@@ -14,7 +14,7 @@ import pytest
 import yaml
 
 from tests.fixtures import cif_import_cases as case
-from tests.fixtures import wish_banks
+from tests.fixtures import experiment_blocks, wish_banks
 from tests.fixtures.cif_import_baseline.generate_metadata import scalars
 from tests.fixtures.cif_import_baseline.generate_readers import source_path
 from tests.fixtures.metadata_transition.source_bytes import previous_bytes
@@ -69,21 +69,22 @@ def test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_b
         return
     project.save_as(tmp_path / 'saved')
     saved = tmp_path / 'saved'
-    grouped = record.parent == case.ROOT / wish_banks.PROJECT
-    if grouped:
-        experiment_file = saved / wish_banks.EXPERIMENT
+    packed = experiment_blocks.packed_experiment(record.parent)
+    if packed is not None:
+        experiment_file = saved / packed.relative_to(record.parent)
         assert sorted(experiment_file.parent.glob('*.edi')) == [experiment_file], (
-            'The WISH descriptions save in one experiment file'
+            'The grouped example descriptions save in one experiment file'
         )
         document = gemmi.cif.read_file(str(experiment_file))
-        assert tuple(block.name for block in document) == wish_banks.BANKS, (
-            'The saved WISH experiment retains every original bank'
+        expected_banks = tuple(Path(experiment['path']).stem for experiment in row['experiments'])
+        assert tuple(block.name for block in document) == expected_banks, (
+            'The saved grouped experiment retains every original bank in source order'
         )
     for experiment in row['experiments']:
         name = Path(experiment['path'])
         values = (
             case.columns(document[name.stem].as_string())
-            if grouped
+            if packed is not None
             else case.columns((saved / 'experiments' / name.name).read_text())
         )
         for tag, expected in experiment['expected'].items():

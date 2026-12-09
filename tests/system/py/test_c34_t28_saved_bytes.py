@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures import wish_banks
+from tests.fixtures import experiment_blocks, wish_banks
 from tests.fixtures.background_estimate import manual_bytes as estimate_bytes
 from tests.fixtures.excluded_display.historical_bytes import (
     current_excluded_bytes,
@@ -85,9 +85,6 @@ def restored_source(source, tmp_path):
         old_saved, new_saved = tmp_path / 'descriptive-old', tmp_path / 'descriptive-new'
         REFERENCE.observe(restored, old_saved)
         REFERENCE.observe(source, new_saved)
-        if source == ROOT / wish_banks.PROJECT:
-            old_saved = wish_banks.expanded_copy(old_saved, tmp_path / 'old-banks')
-            new_saved = wish_banks.expanded_copy(new_saved, tmp_path / 'new-banks')
         metadata_bytes.check_saved(source, old_saved, new_saved)
     else:
         restored = source
@@ -505,8 +502,7 @@ def test_save_matches_the_labelled_pre_move_regression_pin(tmp_path, case, recor
                 and path.relative_to(live_source).as_posix() == estimate_bytes.EXPERIMENT
                 else metadata_bytes.pre_catalogue_bytes(path)
             ).hexdigest()
-            for path in live_source.rglob('*')
-            if path.is_file()
+            for path in experiment_blocks.source_files(live_source)
         }
         assert live_raw == expected_live, (
             'changed live example bytes must equal the complete reviewed pre-catalogue input, '

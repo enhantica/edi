@@ -18,14 +18,14 @@ from pathlib import Path
 
 import gemmi
 
-from tests.fixtures import wish_banks
+from tests.fixtures import experiment_blocks, wish_banks
 from tests.fixtures.metadata_transition import retired_source_fields
 from tests.fixtures.metadata_transition.source_bytes import (
     previous_bytes,
     previous_content,
     previous_example_description,
 )
-from tests.fixtures.project_categories.historical_bytes import units
+from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, units
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as uncertainties
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -323,22 +323,33 @@ def restore(source, destination):
     ]
     updates = json.loads((ROOT / 'tests/fixtures/c06_t8/seed-updates.json').read_text())['files']
     uncertainties = json.loads((HERE / 'source-uncertainties.json').read_text())
-    grouped = source == ROOT / wish_banks.PROJECT
-    files = (
-        wish_banks.source_files(source)
-        if grouped
-        else (path for path in source.rglob('*') if path.is_file())
-    )
-    banks = dict.fromkeys(wish_banks.bank_paths(source)) if grouped else {}
-    for path in files:
+    packed = experiment_blocks.packed_experiment(source, root=ROOT)
+    banks = []
+    for path in experiment_blocks.source_files(source, root=ROOT):
         name = path.relative_to(ROOT).as_posix()
-        if path in banks:
-            banks[path] = pre_catalogue_bytes(path)
+        if packed is not None and path.parent == packed.parent and path.suffix == '.edi':
+            banks.append(pre_catalogue_bytes(path))
         elif name in pins or name in migration or name in updates or name in uncertainties:
             (destination / path.relative_to(source)).write_bytes(pre_catalogue_bytes(path))
-    if grouped:
-        (destination / wish_banks.EXPERIMENT).write_bytes(b'\n'.join(banks.values()))
+    if packed is not None:
+        (destination / packed.relative_to(source)).write_bytes(b'\n'.join(banks))
     return destination
+
+
+def expand_saved_banks(live_input, old, new):
+    packed = experiment_blocks.packed_experiment(live_input, root=ROOT)
+    if packed is None:
+        return
+    relative = packed.relative_to(live_input).as_posix()
+    old_banks = experiment_blocks.unpack(native_edi_bytes(old.pop(relative)))
+    new_banks = experiment_blocks.unpack(native_edi_bytes(new.pop(relative)))
+    assert tuple(old_banks) == tuple(new_banks), (
+        'Descriptive edits preserve every saved bank identity and its file order'
+    )
+    for name in old_banks:
+        relative_bank = f'experiments/{name}.edi'
+        old[relative_bank] = old_banks[name]
+        new[relative_bank] = new_banks[name]
 
 
 def check_saved(live_input, old_saved, new_saved):
@@ -355,6 +366,7 @@ def check_saved(live_input, old_saved, new_saved):
     assert old.keys() == new.keys(), (
         'Descriptive edits must preserve the complete saved file inventory'
     )
+    expand_saved_banks(live_input, old, new)
     for name, old_data in old.items():
         if name != 'project.edi':
             expected_data = old_data

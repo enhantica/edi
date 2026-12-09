@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.e04_t1.project_actor import is_verification
 from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
 from tests.fixtures.metadata_transition import d20_background
@@ -1145,14 +1146,11 @@ def oracle_input_bytes(path):
     # The two magnetic additions were first captured at their contemporary input
     # epoch. Earlier witnesses keep the exact archived metadata/stop-rule bridge.
     relative = path.relative_to(ROOT).parts
-    if relative[:4] == ('docs', 'user', 'cli', 'pd-neut-tof_ferrite-austenite-beer'):
-        # The BEER oracle pins the published fixture after the metadata migration.
-        return path.read_bytes()
     if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
         'pd-neut-tof_ferrite-austenite-beer',
         'pd-neut-tof_ho2bacuo5-wish',
     }:
-        return path.read_bytes()
+        return experiment_blocks.read_source(path)
     if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
         'pd-neut-cwl_cosio-d20_2k',
         'pd-neut-cwl_cosio-d20_scan-213f',

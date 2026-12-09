@@ -10,7 +10,7 @@ import edi
 import pytest
 
 from tests.conftest import tree_bytes_with_normalized_project_metadata
-from tests.fixtures import wish_banks
+from tests.fixtures import experiment_blocks
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, units
 from tests.fixtures.project_text.dictionary_reference import reference
 
@@ -72,6 +72,16 @@ def assert_category_order(after, before, order):
     )
 
 
+def assert_grouped_category_order(after, before, order):
+    original_blocks = experiment_blocks.unpack(before)
+    saved_blocks = experiment_blocks.unpack(after)
+    assert tuple(saved_blocks) == tuple(original_blocks), (
+        'The grouped save preserves the input bank IDs in their original order'
+    )
+    for bank, block in saved_blocks.items():
+        assert_category_order(block, original_blocks[bank], order)
+
+
 @pytest.mark.parametrize('name', PROJECTS)
 def test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point(tmp_path, name):
     source = ROOT / 'docs/user/cli' / name / 'project'
@@ -88,10 +98,12 @@ def test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point(tmp_path
     original = edi.Project.load(supplied)
     first, second = tmp_path / 'first', tmp_path / 'second'
     original.save_as(first)
-    if source == ROOT / wish_banks.PROJECT:
-        experiment_file = first / wish_banks.EXPERIMENT
+    packed = experiment_blocks.packed_experiment(source)
+    packed_name = packed.relative_to(source) if packed is not None else None
+    if packed_name is not None:
+        experiment_file = first / packed_name
         assert sorted(experiment_file.parent.glob('*.edi')) == [experiment_file], (
-            'The WISH file-order witness saves the five banks into one experiment file'
+            'The file-order witness saves the named banks into one experiment file'
         )
     reached = set()
     for file in sorted(first.rglob('*.edi')):
@@ -99,10 +111,8 @@ def test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point(tmp_path
         input_file = supplied / relative
         before = native_edi_bytes(input_file.read_bytes()) if input_file.is_file() else b''
         after = native_edi_bytes(file.read_bytes())
-        if source == ROOT / wish_banks.PROJECT and relative == wish_banks.EXPERIMENT:
-            original_blocks = wish_banks.unpack(before)
-            for bank, block in wish_banks.unpack(after).items():
-                assert_category_order(block, original_blocks[bank], order)
+        if relative == packed_name:
+            assert_grouped_category_order(after, before, order)
         else:
             assert_category_order(after, before, order)
         reached.add(relative.parts[0])

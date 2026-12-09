@@ -60,11 +60,7 @@ def generate(selected_projects=()):
     cases = []
     categories = set()
     for project in projects:
-        files = (
-            wish_banks.source_files(project.parent)
-            if project.parent == ROOT / wish_banks.PROJECT
-            else project.parent.rglob('*.edi')
-        )
+        files = wish_banks.source_files(project.parent)
         for path in sorted(path for path in files if path.suffix == '.edi'):
             data = wish_banks.read_source(path, root=ROOT)
             page = {

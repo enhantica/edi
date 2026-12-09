@@ -38,7 +38,7 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
     original = reference.source_path(row['path'])
     data = wish_banks.read_source(original)
     source = original
-    if original in wish_banks.bank_paths(case.ROOT / wish_banks.PROJECT):
+    if not original.is_file():
         # The single-entity reader takes one file. Use the actual named block,
         # without reserializing it or changing its historical marker key.
         source = tmp_path / original.name

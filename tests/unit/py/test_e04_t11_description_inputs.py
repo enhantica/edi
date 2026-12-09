@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures import wish_banks
+from tests.fixtures import experiment_blocks, wish_banks
 from tests.fixtures.metadata_transition import retired_source_fields
 from tests.fixtures.table_display import metadata_bytes
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as source_bytes
@@ -236,11 +236,18 @@ CATALOGUE_INPUTS = [
 ]
 
 
+def catalogue_source(name):
+    data = wish_banks.read_source(ROOT / name)
+    return retired_source_fields.previous_bytes(
+        name, metadata_bytes.previous_example_description(data)
+    )
+
+
 @pytest.mark.parametrize(('name', 'prior', 'current', 'instrument', 'facility'), CATALOGUE_INPUTS)
 def test_catalogue_description_pairs_preserve_whole_newer_source(
     name, prior, current, instrument, facility
 ):
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
+    raw = catalogue_source(name)
     assert hashlib.sha256(raw).hexdigest() == current, (
         'Required: catalogue description pairs preserve whole newer source.'
     )
@@ -295,7 +302,7 @@ def test_catalogue_whole_pair_refuses_unowned_or_malformed_changes(
     tmp_path, monkeypatch, pair, damage
 ):
     name, prior, current, instrument, _facility = pair
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
+    raw = catalogue_source(name)
     assert hashlib.sha256(raw).hexdigest() == current, (
         'Required: catalogue whole pair refuses unowned or malformed changes.'
     )
@@ -336,7 +343,7 @@ def test_catalogue_reversal_refuses_cross_source_pair_and_leaves_unlisted_paths_
     name, prior, current, instrument, facility
 ):
     del prior, current, instrument, facility
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
+    raw = catalogue_source(name)
     other = next(row[0] for row in CATALOGUE_INPUTS if row[0] != name)
     with pytest.raises(
         AssertionError,
@@ -367,10 +374,9 @@ def test_catalogue_reversal_refuses_cross_source_pair_and_leaves_unlisted_paths_
 def test_catalogue_complete_input_pin_needs_only_its_description_lineage(project, pin):
     digest = hashlib.sha256()
     source = ROOT / project
-    for path in sorted(source.rglob('*')):
-        if path.is_file():
-            digest.update(path.relative_to(source).as_posix().encode() + b'\0')
-            digest.update(metadata_bytes.pre_catalogue_bytes(path))
+    for path in sorted(experiment_blocks.source_files(source)):
+        digest.update(path.relative_to(source).as_posix().encode() + b'\0')
+        digest.update(metadata_bytes.pre_catalogue_bytes(path))
     assert digest.hexdigest() == pin, (
         'No historical profile-token reversal or sampled output may enter this catalogue lineage'
     )
@@ -385,7 +391,7 @@ def test_catalogue_reversal_refuses_real_scientific_and_data_edits(
     tmp_path, monkeypatch, pair, damage
 ):
     name, prior, current, _instrument, _facility = pair
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
+    raw = catalogue_source(name)
     assert hashlib.sha256(raw).hexdigest() == current, (
         'Required: catalogue reversal refuses real scientific and data edits.'
     )

@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+from tests.fixtures import experiment_blocks
 from tools import assistant_matrix as matrix
 
 CASE = 'pd-xray-cwl_pbso4-lab'
@@ -265,11 +266,26 @@ def test_beer_requires_the_weighted_fullprof_objective(beer_report, beer_objecti
     ), 'A comparable objective above the widened FullProf interval must fail'
 
 
+def change_beer_input(target, original, replacement, reason):
+    text = target.read_text(encoding='utf-8')
+    assert text.count(original) == 1, 'The published input has one target mask row or weight'
+    changed = text.replace(original, replacement, 1)
+    if reason == 'observations':
+        before = experiment_blocks.unpack(text.encode())
+        after = experiment_blocks.unpack(changed.encode())
+        assert before.keys() == after.keys(), 'The changed mask retains the original BEER bank IDs'
+        assert before['expt_s2'] == after['expt_s2'], (
+            'The negative control leaves the S2 bank bytes intact'
+        )
+        assert before['expt_n2'] != after['expt_n2'], 'The negative control changes the N2 mask'
+    target.write_text(changed, encoding='utf-8')
+
+
 @pytest.mark.parametrize(
     ('relative', 'original', 'replacement', 'reason'),
     [
         (
-            'experiments/expt_n2.edi',
+            'experiments/beer.edi',
             '3 40221.938961890162 40221.938961890162',
             '3 40253.792848282996 40253.792848282996',
             'observations',
@@ -285,10 +301,7 @@ def test_beer_rejects_a_lower_objective_on_different_inputs(
     expected_inputs = matrix.fixture_hashes(matrix.BEER_CASE)
     example = tmp_path / matrix.BEER_CASE
     shutil.copytree(matrix.CASES / matrix.BEER_CASE, example)
-    target = example / 'project' / relative
-    text = target.read_text(encoding='utf-8')
-    assert original in text, 'The fixture must exercise the actual published mask or weight'
-    target.write_text(text.replace(original, replacement, 1), encoding='utf-8')
+    change_beer_input(example / 'project' / relative, original, replacement, reason)
     monkeypatch.setattr(matrix, 'CASES', tmp_path)
     numbers = matrix.compare(matrix.BEER_CASE, beer_report)
     assert any(reason in problem for problem in numbers['failed']), (

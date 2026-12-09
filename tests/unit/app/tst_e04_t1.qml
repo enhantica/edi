@@ -501,26 +501,35 @@ TestCase {
         verify(!project.loadStructure(Probe.repoUrl(base + "structures/lbco.edi")), "Structure loading: a duplicate structure identity is refused without replacement");
         compare(rows(project.structures).length, 1, "D12: refused second structure preserves the first");
     }
+    function openWishImportTarget() {
+        const project = open("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project");
+        const structure = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/structures/ncaf.edi");
+        verify(project.loadStructure(structure), "The import target holds the structure linked by the WISH banks: " + Session.lastError);
+        return project;
+    }
     function test_edi_batch_refusals_are_atomic() {
-        const project = open("docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project");
+        const project = openWishImportTarget();
         const before = rows(project.experiments).map(r => r.name);
+        const groups = project.experimentGroups.count;
         const current = project.currentExperiment;
-        const third = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish_2_9.edi");
+        const wish = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi");
+        const banks = ["wish_2_9", "wish_4_7", "wish_5_6"];
         ["d20.cif", "d20.edi"].forEach(file => {
             const watch = Probe.watch(project.experiments);
-            verify(!project.loadExperiments([third, Probe.referenceUrl(file)]), "I18: wrong extension or classic CIF content refuses the entire .edi batch");
-            verify(Session.lastError.includes(file), "I18: refusal identifies its offending input");
+            verify(!project.loadExperiments([wish, Probe.referenceUrl(file)]), "I18: wrong extension or classic CIF content refuses the entire .edi batch");
+            verify(Session.lastError.includes(file), "I18: refusal identifies its offending input: " + Session.lastError);
             ordered(rows(project.experiments).map(r => r.name), before, "I18: failed batch inserts no earlier valid file");
             compare(project.currentExperiment, current, "I18: failed batch preserves current experiment identity");
             onlyEvents(watch, [], "I18: a refused batch emits no model update");
         });
-        verify(!project.loadExperiments([third, third]), "I18: duplicates within a new batch refuse atomically");
+        verify(!project.loadExperiments([wish, wish]), "I18: duplicates within a new batch refuse atomically");
         ordered(rows(project.experiments).map(r => r.name), before, "I18: batch-local duplicate inserts nothing");
         const sessionWatch = Probe.watch(Session);
         const modelWatch = Probe.watch(project.experiments);
-        verify(project.loadExperiments([third]), "I18: valid NCAF third bank loads through the GUI view-model");
-        compare(rows(project.experiments).length, 3, "seam 19: successful add produces three experiments");
-        compare(project.currentExperiment.name, "wish_2_9", "seam 19: added third bank is current");
+        verify(project.loadExperiments([wish]), "I18: the valid grouped NCAF file loads through the GUI view-model: " + Session.lastError);
+        ordered(rows(project.experiments).map(r => r.name), before.concat(banks), "Seam 19: all three imported WISH bank IDs follow the existing BEER banks");
+        compare(project.experimentGroups.count, groups + 1, "The single WISH file adds one experiment group");
+        verify(banks.includes(project.currentExperiment.name), "A bank from the imported WISH experiment becomes current");
         compare(project.currentExperiment.beamModeToken, "time-of-flight", "I18: loaded type is unchanged");
         const signals = Probe.events(modelWatch);
         verify(signals.modelReset === undefined && signals.layoutChanged === undefined, "I5/I18: block addition extends models without a reset");
@@ -529,10 +538,11 @@ TestCase {
         verify(rows(project.parameters).some(r => r.path === "experiments[wish_2_9].instrument.calib_d_to_tof_linear"), "seam 5/I18: added bank extends canonical parameter identities");
     }
     function test_add_requires_explicit_complete_experiment_type() {
-        const project = open("docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project");
+        const project = openWishImportTarget();
         const before = rows(project.experiments).map(r => r.name);
+        const groups = project.experimentGroups.count;
         const current = project.currentExperiment;
-        const complete = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish_2_9.edi");
+        const complete = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi");
         const dream = Probe.repoUrl("docs/user/cli/pd-neut-tof_diamond-dream_basic/project/experiments/dream.edi");
         const incomplete = [dream].concat(["sample_form", "beam_mode", "radiation_probe", "scattering_type"].map(axis => Probe.referenceUrl("missing-" + axis + ".edi")));
         incomplete.forEach(file => {
@@ -545,8 +555,9 @@ TestCase {
                 onlyEvents(watch, [], "I18: missing declaration never emits an insertion or reset");
             });
         });
-        verify(project.loadExperiments([complete]), "I18: the fully declared NCAF block is the positive control");
-        compare(rows(project.experiments).length, 3, "I18: valid declared type appends exactly one row");
+        verify(project.loadExperiments([complete]), "I18: the fully declared NCAF file is the positive control: " + Session.lastError);
+        compare(project.experimentGroups.count, groups + 1, "I18: the valid declared file appends exactly one experiment group");
+        ordered(rows(project.experiments).map(r => r.name), before.concat(["wish_2_9", "wish_4_7", "wish_5_6"]), "I18: the complete type preserves all three imported bank IDs");
         const legacy = open("docs/user/cli/pd-neut-tof_diamond-dream_basic/project");
         compare(legacy.currentExperiment.beamModeToken, "time-of-flight", "I18 boundary: whole-project loading retains prior loader-derived type behavior");
     }

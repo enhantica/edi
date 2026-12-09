@@ -3,6 +3,7 @@
 import shutil
 from pathlib import Path
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,15 +18,14 @@ def bank_paths(project):
 
 def unpack(data):
     """Remove only the four separators added by the WISH grouping commit."""
-    first, *following = data.split(b'\ndata_')
-    blocks = [first, *(b'data_' + block for block in following)]
-    assert [block.partition(b'\n')[0] for block in blocks] == [
-        f'data_{name}'.encode() for name in BANKS
-    ], 'The packed WISH experiment preserves exactly the five original bank block IDs in order'
-    assert all(block.endswith(b'\n') for block in blocks[:-1]), (
+    blocks = experiment_blocks.unpack(data)
+    assert tuple(blocks) == BANKS, (
+        'The packed WISH experiment preserves exactly the five original bank block IDs in order'
+    )
+    assert all(blocks[name].endswith(b'\n') for name in BANKS[:-1]), (
         'WISH bank blocks have a separate joining newline'
     )
-    return dict(zip(BANKS, blocks, strict=True))
+    return blocks
 
 
 def read_banks(project, *, saved=False):
@@ -41,15 +41,11 @@ def read_source(path, *, root=ROOT):
     project = root / PROJECT
     if path in bank_paths(project):
         return read_banks(project)[path.stem]
-    return path.read_bytes()
+    return experiment_blocks.read_source(path, root=root)
 
 
 def source_files(project):
-    for path in project.rglob('*'):
-        if path == project / EXPERIMENT:
-            yield from bank_paths(project)
-        elif path.is_file():
-            yield path
+    return experiment_blocks.source_files(project)
 
 
 def expanded_copy(project, destination):
