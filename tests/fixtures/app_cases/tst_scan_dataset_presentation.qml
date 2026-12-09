@@ -181,6 +181,9 @@ Item {
             const line = findChild(selectors, "mainArea.series.bank.line");
             tryVerify(() => bank && bank.visible && line && line.segments.length > 0);
             compare(bank.count, 5);
+            // The row's name is the file group's: editing it must not rename the first bank.
+            const name = findChild(experimentsTable, "experiments.name.0");
+            verify(name && name.locked);
             const first = String(line.segments[0].color);
             compare(first, String(AppColors.experiment(0)));
 

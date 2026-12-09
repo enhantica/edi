@@ -260,7 +260,8 @@ SideBarGroup {
                     copyText: partial ? `${row.fittedCount}/${row.datasetCount}` : FitOutcomes.word(row.fitOutcome)
                     toolTip: row.loadsData ? qsTr("Load data to include this experiment in the fit") : partial ? qsTr("%1 of %2 datasets fitted").arg(row.fittedCount).arg(row.datasetCount) : FitOutcomes.word(row.fitOutcome)
                 }
-                // The experiment's name; one dataset's is its block's, and renaming it renames the block.
+                // The experiment's name; one dataset's is its block's, and renaming it renames the block. A banked
+                // dataset's name is its file group's, which no bank rename changes, so it is locked as in Datasets.
                 TextCell {
                     editMember: row
                     editModel: group.project ? group.project.experimentGroups : null
@@ -269,7 +270,7 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignLeft
                     value: row.name
                     // Not renamed here, but in the normal ink, as a structure's name (the owner, 2026-12-08).
-                    locked: group.scan || row.datasetCount > 1
+                    locked: group.scan || row.datasetCount > 1 || row.bankCount > 1
                     onActiveFocusChanged: ApplicationInfo.finishUiEvent(12, undefined)
                     onCommitted: text => row.experiment.name = text
                 }
