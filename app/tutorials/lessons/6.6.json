@@ -33,20 +33,20 @@
         },
         {
           "title": "Read the Experiments table",
-          "text": "The example comes with its data loaded: the **Experiments** table lists the points, five banks each. For your own files, open **Load** and choose **Folder as a series…** and choose **Series of joint fits**.",
+          "text": "The **Experiments** table lists one WISH experiment. Its datasets are the 100 points, with five banks per point. For your own files, open **Load** and choose **Folder as a series…** and choose **Series of joint fits**.",
           "page": "experiment",
           "target": "experiments.list",
           "tab": "basic"
         },
         {
-          "title": "Read the Run selector",
-          "text": "The **Run** selector above the chart picks a point: **p000** is the first.",
+          "title": "Read the Dataset selector",
+          "text": "The **Dataset** selector above the chart picks a point: **p000** is the first.",
           "page": "experiment",
-          "target": "mainArea.series.point"
+          "target": "mainArea.datasets.box"
         },
         {
-          "title": "Read the Experiment selector",
-          "text": "The **Experiment** selector beside it picks one of that point's five banks, **wish_1_10** first. Choosing another bank there keeps **p000**: the cell length **a** stays the same for all five banks, while each bank has its own scale.",
+          "title": "Read the Bank selector",
+          "text": "The **Bank** selector beside it picks one of that point's five banks, **wish_1_10** first. Choosing another bank there keeps **p000**: the cell length **a** stays the same for all five banks, while each bank has its own scale.",
           "page": "experiment",
           "target": "mainArea.series.bank"
         },
