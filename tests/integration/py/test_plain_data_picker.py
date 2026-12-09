@@ -30,9 +30,16 @@ def by_id(text, name):
     return text[begin:end]
 
 
-def require_picker(text, browser, scenario='accepted', *, sample_form='powder'):
+def require_picker(text, browser, scenario='accepted', *, sample_form='powder', grouped=False):
     selected = block(text, 'function chooseDataForSelected(')
     dialog = by_id(text, 'dataDialog')
+    open_menu = block(text, 'function openDataMenu(')
+    join = block(by_id(text, 'dataMenu'), 'function join(')
+    entry = (
+        item(text, 'experiments.datasets.${row.index}')
+        if grouped
+        else by_id(text, 'loadDataButton')
+    )
     # Keep the old empty-target vectors as refusal controls: Create now owns creation.
     no_target = scenario in {'create-target', 'empty-cancelled', 'empty-failed'}
     existing_scope = text.partition('    readonly property string dataFilter:')[2]
@@ -40,9 +47,11 @@ def require_picker(text, browser, scenario='accepted', *, sample_form='powder'):
 let calls=[];
 const ExperimentViewModel={SingleCrystal:'single crystal'};
 const initiator={id:'initiator',canLoadData:true,calculationOnly:true,sampleForm:SAMPLE_FORM};
-const dataMenu={target:initiator};
+const datasetsCell={height:24};
+const dataMenu={target:null,adding:false,popup:()=>{}};
 const other={id:'other',canLoadData:true,calculationOnly:true};
 const original={currentExperimentIndex:4,currentExperiment:initiator,
+    setDataJoin:target=>calls.push(['join',target?.id ?? null]),
     createExperiment:()=>{
         calls.push(['created']);
         original.currentExperiment=initiator;
@@ -68,7 +77,15 @@ const dataDialog={intent:null,experiment:null,project:null,visible:false,
 group.dataFilter=DATA_FILTER;
 group.chooseData=CHOOSE;
 group.chooseDataForSelected=function() { with(group) SELECTED }
-function click() { const row={experiment:original.currentExperiment}; if (ENABLED) { ACTION } }
+group.openDataMenu=function(experiment,anchor,replacing,adding=false) OPEN_MENU
+dataMenu.join=function(target) { with(dataMenu) JOIN }
+function click() {
+    const row={experiment:original.currentExperiment,datasetCount:DATASET_COUNT};
+    if (ENABLED) {
+        CLICK;
+        with(dataMenu) ACTION
+    }
+}
 function accept() { with(dataDialog) ACCEPTED }
 RECEIVED
 FAILED
@@ -78,9 +95,10 @@ function fail(request) { onFailed(request); }
 function cancel(request) { onCancelled(request); }
 BEFORE
 click();
+const openingCalls=calls.length;
 let desktopFilters=FILTERS;
 SCENARIO
-console.log(JSON.stringify({calls,desktopFilters}));
+console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
 """
     route = (
         'deliver(41,["chosen.dat"]); deliver(41,["duplicate.dat"]);'
@@ -109,8 +127,16 @@ console.log(JSON.stringify({calls,desktopFilters}));
         'DATA_FILTER': property_value(text, 'dataFilter'),
         'CHOOSE': block(text, 'function chooseData('),
         'SELECTED': selected[selected.index('{') :],
-        'BEFORE': 'original.currentExperiment=null;dataMenu.target=null;' if no_target else '',
-        'ENABLED': property_value(by_id(text, 'loadDataButton'), 'enabled'),
+        'OPEN_MENU': open_menu[open_menu.index('{') :],
+        'JOIN': join[join.index('{') :],
+        'BEFORE': 'original.currentExperiment=null;' if no_target else '',
+        'DATASET_COUNT': '2' if grouped else '1',
+        'ENABLED': property_value(entry, 'editable' if grouped else 'enabled'),
+        'CLICK': (
+            property_value(entry, 'onClicked')
+            if grouped
+            else '(' + property_value(entry, 'onClicked') + ')(datasetsCell)'
+        ),
         'ACTION': property_value(item(text, 'experiments.load.dataFile'), 'onTriggered'),
         'ACCEPTED': property_value(dialog, 'onAccepted'),
         'RECEIVED': block(existing_scope, 'function onFilesOpened('),
@@ -122,26 +148,33 @@ console.log(JSON.stringify({calls,desktopFilters}));
     for token, value in substitutions.items():
         program = program.replace(token, value)
     observed = javascript(program)
+    calls = [
+        call
+        for index, call in enumerate(observed['calls'])
+        if call[0] != 'join' or index < observed['openingCalls']
+    ]
     if no_target:
-        assert ['created'] not in observed['calls'], (
+        assert ['created'] not in calls, (
             'Measured-data input without a selected experiment must never create an experiment'
         )
     if no_target:
         expected = []
     elif browser:
-        calls = observed['calls']
-        assert calls and calls[0][0] == 'web', (
+        chooser = next((call for call in calls if call[0] != 'join'), None)
+        assert chooser and chooser[0] == 'web', (
             'The real browser click must open its file chooser before routing a result'
         )
         assert (
             {'.xye', '.xy', '.dat', '.txt', '.csv', '.int'}
             | ({'.hkl'} if sample_form == 'single crystal' else set())
-        ).issubset(set(calls[0][1].split(','))), (
+        ).issubset(set(chooser[1].split(','))), (
             'The browser picker must admit every supported reflection extension, including hkl'
         )
-        expected = [['web', calls[0][1], True]]
+        expected = [['web', chooser[1], True]]
     else:
         expected = [['desktop', 'initiator']]
+    if not no_target:
+        expected[:0] = [['join', None], ['join', 'initiator' if grouped else None]]
     if not no_target and scenario not in {
         'foreign-project',
         'closed-project',
@@ -151,9 +184,10 @@ console.log(JSON.stringify({calls,desktopFilters}));
         'empty-failed',
     }:
         expected.append(['loaded', 'original', 'initiator', 'chosen.dat'])
-    assert observed['calls'] == expected, (
+    assert calls == expected, (
         'Load data routing: the real click opens its chooser, targets its initiating row '
-        'and project through the retained experiment object after row changes; '
+        'and project through the retained experiment object after row changes, '
+        'and sets the grouped add intent before opening the chooser; '
         'foreign, failed, cancelled, duplicate and empty-target results are refused'
     )
     assert (
@@ -208,6 +242,8 @@ def test_load_data_availability_uses_ownership_after_first_load():
 )
 def test_load_data_click_and_result_reach_the_initiating_row(browser, scenario):
     require_picker(source(PATH), browser, scenario)
+    if scenario == 'accepted':
+        require_picker(source(PATH), browser, scenario, grouped=True)
 
 
 @pytest.mark.parametrize('damage', ['always-disabled', 'always-enabled', 'simulation-only'])
@@ -246,7 +282,7 @@ def picker_control():
     ('old', 'new', 'browser', 'scenario'),
     [
         (
-            'group.confirmScanReplacement(() => group.chooseData(target));',
+            'group.chooseData(target);',
             'return;',
             True,
             'accepted',

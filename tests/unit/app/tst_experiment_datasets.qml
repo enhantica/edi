@@ -602,13 +602,15 @@ TestCase {
         clickItem(options[0]);
         tryCompare(checks[0], "checkState", Qt.Checked, 1500, "Selecting Displacive modes checks its row");
         verify(menu.opened, "Checking the first family keeps the menu open for another selection");
-        clickItem(options[2]);
-        tryCompare(checks[2], "checkState", Qt.Checked, 1500, "Selecting Strain modes checks its row");
+        options[2].forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(options[2], "activeFocus", true, 1500, "The Strain option can receive keyboard focus");
+        keyClick(Qt.Key_Return);
+        tryCompare(checks[2], "checkState", Qt.Checked, 1500, "Return selects Strain modes and checks its row");
         compare(Array.from(structure.modeFamilies), ["displ", "strain"], "Each checkbox switches only its own family without confirmation");
         verify(menu.opened && appDialog(() => true) === undefined, "Checking modes keeps the same menu open without a dialog");
         compare(chips(modeCell).map(tag => tag.label), ["displ", "strain"], "The Modes cell renders only the selected families in order");
-        clickItem(options[2]);
-        tryCompare(checks[2], "checkState", Qt.Unchecked, 1500, "Clicking the checked Strain option clears only that family");
+        keyClick(Qt.Key_Space);
+        tryCompare(checks[2], "checkState", Qt.Unchecked, 1500, "Space clears just the focused Strain option");
         verify(menu.opened, "Clearing a family also keeps the menu open");
         mouseClick(app.contentItem, app.contentItem.width - 10, app.contentItem.height / 2);
         tryCompare(menu, "visible", false, 1500, "A click outside the menu releases input before Undo");
@@ -685,12 +687,12 @@ TestCase {
                 labels.shift();
             verify(labels.length === 1 && [caption, declared, shortName].includes(labels[0]),
                 "Each list row shows its Bank N fallback or authored bank name: " + labels.join(" | "));
-            verify(line.segments.some(segment => segment.icon && segment.icon !== "ed:experiment"),
+            verify(line.segments.some(segment => segment.icon === "ed:bank-angle"),
                 "Each bank choice has a dedicated bank icon");
             verify(line.fullWidth <= line.maximumWidth + 1, "The bank name fits in the open list: " + labels[0]);
             if (index === box.currentIndex)
-                compare(closed.segments.filter(segment => segment.text !== undefined).map(segment => segment.text),
-                    [caption], "The closed third selector shows only the short Bank N caption");
+                compare(closed.segments.map(segment => segment.icon ?? segment.text),
+                    ["ed:bank-angle", caption], "The closed third selector shows the bank icon before its short Bank N caption");
         }
     }
 
@@ -704,7 +706,8 @@ TestCase {
         const structures = exposed(page, "project.structures");
         const experimentLines = Render.descendants(experiments).filter(item => item.visible &&
             /^project\.experiments\.\d+$/.test(item.objectName));
-        compare(experimentLines.length, 2, "Project lists both experiment lines from the two-experiment fixture");
+        compare(experimentLines.map(line => line.segments[1].text).sort(), ["east", "west"],
+            "Project lists both experiments by their authored names");
         if (data.tag === "experiments") {
             for (const line of experimentLines)
                 compare(chips(line).map(chip => chip.label), ["pd", "neut", "cwl", "Bragg", "×1"],
@@ -712,8 +715,9 @@ TestCase {
             return;
         }
         const structureLines = Render.descendants(structures).filter(item => item.visible &&
-            Array.isArray(item.segments) && item.segments.some(segment => /^(?:amber|violet)(?:$| · )/.test(segment.text || "")));
-        compare(structureLines.length, 2, "Project lists both named structures in the fixture");
+            /^project\.structures\.\d+$/.test(item.objectName));
+        compare(structureLines.map(line => line.segments[1].text).sort(), ["amber", "violet"],
+            "Project lists both structures by their authored names");
         for (const line of structureLines)
             compare(chips(line).map(chip => chip.label), ["crystal", "Rietveld", "none"],
                 "Each Project structure shows its Structure, Calculation and Modes chips");

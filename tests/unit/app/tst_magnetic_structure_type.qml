@@ -286,15 +286,19 @@ TestCase {
     }
 
     function checkSidebarHasNoModeTypes() {
-        for (const tier of ["basic", "extras", "info"]) {
-            groups(tier);
-            const items = Render.descendants(Ui.page(app));
+        const page = Ui.page(app);
+        for (const tier of ["basic", "extras", "info", "text", "tools", "settings"]) {
+            const pane = Ui.selectSidebarTab(test, page, tier);
+            verify(pane.item, "The current Structure " + tier + " sidebar has loaded its content");
+            if (tier === "basic")
+                verify(Ui.find(pane, "group.structures", true), "Main shows the actual Structures table");
+            const items = Render.descendants(pane);
             verify(!items.some(item => item.visible && (item.categoryId === "iso_mode_type" ||
                         /^Mode types(?: \(|$)/i.test(item.title || "") ||
-                        /^(?:group\.iso_mode_type|modeTypes\.)/.test(item.objectName))),
+                        /^(?:group\.iso_mode_type|modeTypes(?:\.|$))/.test(item.objectName))),
                 "The actual Structure " + tier + " sidebar has no Mode types group or conversion controls");
         }
-        groups("basic");
+        Ui.selectSidebarTab(test, page, "basic");
     }
 
     function toggleModes(tokens) {

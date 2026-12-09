@@ -87,10 +87,10 @@ TestCase {
         verify(value && value.visible && value.text.length > 0, surface + " renders the parameter value");
         tryCompare(value, "color", ink, 1000, surface + " settles to exactly the required value ink");
         const text = value.text;
-        const digits = text.slice(0, -1);
+        const number = text.slice(0, -1);
         const separate = Probe.objectsWithProperty(value, "visible").some(item =>
             item !== value && item.visible && /^valueBadge\./.test(item.objectName));
-        return !separate && text.endsWith(glyph) && /\d$/.test(digits) && !/[\ue000\ue001\uf0c1\uf52c]/.test(digits)
+        return !separate && text.endsWith(glyph) && /^[+\u2212-]?\d+(?:\.\d+)?(?:e[+\u2212-]?\d+)?$/i.test(number)
             ? [] : [surface + " must render a single status glyph immediately after the numeric text: " + text];
     }
     function checkValueSurfaces(bank, uid, glyph) {
@@ -150,7 +150,7 @@ TestCase {
         const sharedBox = findChild(table, "parameters.shared." + alpha);
         verify(sharedBox && sharedBox.enabled, "The selected member has a usable Shared checkbox");
         const ordinaryValue = findChild(table, "parameters.value." + alpha);
-        verify(ordinaryValue && !/[\ue000\ue001]/.test(ordinaryValue.text),
+        verify(ordinaryValue && !/[\ue000\ue001\uf0c1\uf52c]/.test(ordinaryValue.text),
             "An ordinary fixed value has neither status badge");
         mouseClick(sharedBox, sharedBox.width / 2, sharedBox.height / 2);
         tryVerify(() => JSON.stringify(shownGroup()) === JSON.stringify(["alpha"]), 2000,
