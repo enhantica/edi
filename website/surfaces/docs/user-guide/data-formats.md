@@ -144,9 +144,16 @@ experiments, in the XYDATA, stepped, ILL, GSAS ALT and ISIS RALF/FXYE data forma
 hold several reflection datasets with their own wavelength or scale. Compatible commensurate
 magnetic phases become EasyDiffraction magnetic structures. A profile-matching phase (`Jbt=2`)
 becomes a Le Bail structure, with its atoms when it has any; a magnetic one written by EasyDiffraction
-imports back with its magnetic group and reflection file (`Irf=1`). An intensity file it reads (`Irf=2`)
-is not read, so its intensities start again. FullProf codewords become free parameters and
-constraints.
+imports back with its magnetic group and reflection file (`Irf=1`). A profile-matching phase with
+fixed intensities from an intensity file (`Jbt=3`, `Irf=2`) of a constant-wavelength neutron pattern
+becomes a Pawley structure with every intensity held, so its scale is fitted instead. An `Irf=2`
+intensity file of any other phase is not read, so its intensities start again. A phase described by
+symmetry-mode amplitudes (`V_MODES`, `A_MODES`, `M_MODES`, `MA_MODES`) becomes a structure with
+displacive or magnetic mode families, its atoms at their reference positions. Each powder phase
+keeps its own fixed peak widths when they differ from the other phases of its pattern; a width
+refined separately in several phases still needs converting by hand. FullProf codewords become free
+parameters and constraints. `python -m edi fit` and the standalone `edi fit` open a `.pcr` the same
+way and fit it with these rules.
 
 ### GSAS-II
 
