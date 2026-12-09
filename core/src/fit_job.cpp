@@ -327,13 +327,13 @@ bool FitJob::start(const Project* scan_template) {
             FileFittedCallback on_file_fitted;
             if (self->hooks.file_frame && outcome->scan) {
                 on_file_fitted = [&self, &file_frame, &token](const std::string& file,
-                                                              const std::function<PatternSource()>& pattern) {
+                                                              const std::function<FitFrame()>& pattern) {
                     if (!self->following.load(std::memory_order_acquire)) {
                         return;
                     }
                     if (self->every_pattern.load(std::memory_order_acquire)) {
                         try {
-                            file_frame.emplace(file, FitFrame{pattern()});
+                            file_frame.emplace(file, pattern());
                         } catch (const std::exception&) {
                             file_frame.reset();
                         }
@@ -355,7 +355,7 @@ bool FitJob::start(const Project* scan_template) {
                         return;
                     }
                     try {
-                        file_frame.emplace(file, FitFrame{pattern()});
+                        file_frame.emplace(file, pattern());
                     } catch (const std::exception&) {
                         file_frame.reset();
                     }

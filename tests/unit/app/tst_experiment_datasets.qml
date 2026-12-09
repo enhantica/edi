@@ -503,14 +503,24 @@ TestCase {
         const popup = dialog("Create structure");
         compare(fieldLabels(popup), ["Structure", "Calculation"], "Create structure exposes the two choices shared with the table");
         verify(fields(popup).every(item => item.enabled), "Each create-structure selector is available before creating the structure");
-        const structure = fields(popup)[0].options;
+        const structure = exposed(popup.contentItem, "structures.createDialog.type.structure").options;
         compare(Array.from({
             length: structure.count
         }, (_, i) => structure.tokenAt(i)).sort(), ["crystal", "magnetic"], "Create structure can choose crystal or magnetic");
-        const calculation = fields(popup)[1].options;
+        const calculationField = exposed(popup.contentItem, "structures.createDialog.type.calculation");
+        const calculation = calculationField.options;
         compare(Array.from({
             length: calculation.count
         }, (_, i) => calculation.tokenAt(i)).sort(), ["le_bail", "pawley", "rietveld"], "The popup offers the three approved calculation methods");
+        choose(calculationField, "pawley");
+        tryCompare(calculationField, "token", "pawley", 2000, "The chosen method reaches its popup field");
+        tryCompare(calculationField.popup, "visible", false, 2000, "The choice list releases the Create dialog");
+        const before = Session.project.structures.count;
+        popup.accept();
+        tryCompare(Session.project.structures, "count", before + 1, 2000,
+                   "Confirming the popup creates exactly one structure");
+        compare(Session.project.currentStructure.calcMethod, "pawley",
+                "The actual Calculation selector writes the chosen method into the new structure");
     }
 
     function choose(field, token) {
@@ -687,13 +697,74 @@ TestCase {
                 labels.shift();
             verify(labels.length === 1 && [caption, declared, shortName].includes(labels[0]),
                 "Each list row shows its Bank N fallback or authored bank name: " + labels.join(" | "));
-            verify(line.segments.some(segment => segment.icon === "ed:bank-angle"),
-                "Each bank choice has a dedicated bank icon");
+            const icon = line.segments.find(segment => segment.icon !== undefined);
+            verify(icon, "Every bank row draws an icon");
+            compare(icon.icon, "ed:measured-data", "Each bank uses the Datasets group icon");
+            compare(String(icon.color), String(AppColors.experiment(index)), "Each bank row uses its curve colour");
             verify(line.fullWidth <= line.maximumWidth + 1, "The bank name fits in the open list: " + labels[0]);
             if (index === box.currentIndex)
                 compare(closed.segments.map(segment => segment.icon ?? segment.text),
-                    ["ed:bank-angle", caption], "The closed third selector shows the bank icon before its short Bank N caption");
+                    ["ed:measured-data", labels[0]], "The closed selector puts the dataset icon before the authored bank caption");
         }
+    }
+
+    function test_narrow_experiment_table_folds_type_chips_only() {
+        const page = open(project(multi), "experiment");
+        const table = exposed(page, "experiments.list");
+        const row = rowAt(table, 0);
+        const type = exposed(row, "experiments.type.0");
+        const datasets = exposed(row, "experiments.datasets.0");
+        const resolution = exposed(row, "experiments.resolution.0");
+        const labels = ["pd", "neut", "tof", "Bragg"];
+        const originalMode = Preferences.sideBarWidthMode;
+        const originalWidth = Preferences.sideBarManualWidth;
+        try {
+            Preferences.sideBarWidthMode = "manual";
+            Preferences.sideBarManualWidth = 400;
+            tryCompare(Style.Sizes, "sideBarWidth", 400, 2000, "The live sidebar reaches the owner's narrow width");
+            verify(waitForPolish(table), "The narrowed table finishes layout");
+            const visible = chips(type).map(chip => chip.label);
+            verify(visible.length > 0 && /^\+[1-4]$/.test(visible[visible.length - 1]),
+                "A narrow Type cell ends with one chip counting the omitted types");
+            const count = visible.length - 1;
+            compare(visible, labels.slice(0, count).concat("+" + (labels.length - count)),
+                "The Type cell preserves the leading chips and counts exactly the rest");
+            const datasetChips = chips(datasets);
+            compare(datasetChips.map(chip => chip.label), ["×5"], "Datasets keeps the full five-bank chip");
+            verify(datasetChips[0].mapToItem(datasets, datasetChips[0].width, 0).x <= datasets.width,
+                "The full Datasets chip fits inside its column");
+            compare(resolution.text, "Load…", "Resolution retains its complete Load label");
+            verify(resolution.buttonWidth <= resolution.width && caret(resolution),
+                "Resolution keeps room for its complete button and caret");
+            verify(resolution.mapToItem(table, resolution.width, 0).x <= table.width + 0.5,
+                "The entire Resolution column fits inside the narrowed table viewport");
+            clickItem(type);
+            compare(fieldLabels(dialog("Experiment type")), experimentTypes,
+                "The narrowed Type cell still opens every selector");
+        } finally {
+            Preferences.sideBarManualWidth = originalWidth;
+            Preferences.sideBarWidthMode = originalMode;
+        }
+    }
+
+    function test_linked_structure_solo_is_one_undo() {
+        const fixture = Probe.repoUrl("tests/fixtures/analysis_filters/project");
+        const page = open(SettingsProof.copyProject(fixture), "experiment");
+        Ui.expandGroup(test, Probe, app, "group.linked_structure");
+        const table = exposed(page, "linkedStructure.list");
+        compare(table.count, 2, "The authored experiment starts with two linked structures");
+        const enabled = index => exposed(rowAt(table, index), "linkedStructure.enabled." + index).on;
+        const showEnabled = () => [enabled(0), enabled(1)];
+        compare(showEnabled(), [true, true], "Both authored linked structures start enabled");
+        const solo = exposed(rowAt(table, 1), "linkedStructure.solo.1");
+        compare(solo.checked, false, "A mixed selection has no checked Solo radio");
+        clickItem(solo);
+        tryCompare(solo, "checked", true, 2000, "Clicking the second Solo radio checks that row");
+        compare(showEnabled(), [false, true], "One click leaves only the chosen structure enabled");
+        Ui.click(test, Probe, app, "appBar.button.undo");
+        compare(showEnabled(), [true, true], "One ordinary Undo restores the previous pair of enabled rows");
+        verify(!exposed(rowAt(table, 1), "linkedStructure.solo.1").checked,
+            "Restoring both rows also clears the Solo radio");
     }
 
     function test_project_lines_show_type_dataset_and_structure_chips_data() {
@@ -719,8 +790,8 @@ TestCase {
         compare(structureLines.map(line => line.segments[1].text).sort(), ["amber", "violet"],
             "Project lists both structures by their authored names");
         for (const line of structureLines)
-            compare(chips(line).map(chip => chip.label), ["crystal", "Rietveld", "none"],
-                "Each Project structure shows its Structure, Calculation and Modes chips");
+            compare(chips(line).map(chip => chip.label), ["crystal", "Rietveld"],
+                "Each Project structure shows its Structure and Calculation chips without an empty Modes chip");
         const spacing = lines => Math.abs(lines[1].mapToItem(page, 0, 0).y - lines[0].mapToItem(page, 0, 0).y);
         compare(spacing(structureLines), spacing(experimentLines),
             "Project structures and experiments give their chips the same line spacing");

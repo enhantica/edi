@@ -11716,9 +11716,11 @@ std::vector<ScanFileRecord> read_scan_rows(const std::filesystem::path& csv_path
 // A scan file's pattern as crysta's fit left it on `fitted`: the measured and computed columns shared, not copied,
 // the reflections grouped as capture_pattern groups them, the excluded regions and phase places from the template
 // `model`. What a calculation of that file at its fitted values would show, without calculating it again.
-PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& fitted) {
+PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& fitted, std::size_t index) {
     PatternSource source;
-    const ExperimentBase& experiment = model.experiment();
+    const ExperimentBase& experiment =
+        index < model.experiments.size() ? *model.experiments[index] : model.experiment();
+    const crysta::BraggPdExperiment& engine = fitted.experiments[index];
     for (const auto& [start, end] : excluded_region_ranges(experiment.excluded_regions)) {
         source.excluded.push_back({std::min(start, end), std::max(start, end)});
     }
@@ -11726,7 +11728,7 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
     const char* const axis =
         experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH ? "data.two_theta" : "data.time_of_flight";
     source.x_title = label(axis) + " (" + units_label(axis) + ")";
-    const crysta::ComputedView view = crysta::peek(fitted, fitted.experiment());
+    const crysta::ComputedView view = crysta::peek(fitted, engine);
     const auto shared = [](const crysta::ColumnSnapshot<double>& column) -> PatternSource::Column {
         return column.empty() ? nullptr : column.buffer();
     };
@@ -11734,7 +11736,7 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
     source.meas = shared(view.data.intensity_meas);
     source.su = shared(view.data.intensity_meas_su);
     source.current = view.data_state == crysta::ComputedState::Current &&
-                     view.refln_state == crysta::ComputedState::Current && !crysta::holds_infinite(fitted.experiment());
+                     view.refln_state == crysta::ComputedState::Current && !crysta::holds_infinite(engine);
     if (!source.current) {
         return source;
     }
@@ -11751,11 +11753,19 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
                                       view.refln.index_l.values(), names, view.refln.f_squared_calc.values(),
                                       view.refln.f_m_perp_squared_calc.values());
     // Each structure's curve, which crysta's snapshot leaves out, from the fit's own computed columns.
-    const crysta::ComputedData& computed = fitted.experiment().computed().data();
+    const crysta::ComputedData& computed = engine.computed().data();
     source.components = structure_components(computed.component_order.values(), computed.component_intensities_net.values(),
                                              view.data.axis.size(), names, computed.component_intensities_magnetic.values(),
                                              computed.component_intensities_nuclear.values());
     return source;
+}
+
+// Every experiment's pattern of a fitted file: a series point draws whichever bank is selected (the owner, 2026-12-09).
+std::vector<PatternSource> fitted_scan_patterns(const Project& model, const crysta::Project& fitted) {
+    std::vector<PatternSource> patterns;
+    patterns.reserve(fitted.experiments.size());
+    for (std::size_t e = 0; e < fitted.experiments.size(); ++e) patterns.push_back(fitted_scan_pattern(model, fitted, e));
+    return patterns;
 }
 
 }  // namespace
@@ -12058,7 +12068,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 // The name the file's completion event carries, which the followed pattern is
                 // matched to.
                 on_file_fitted(scan_file_name(row[0]),
-                               [this, &fitted] { return fitted_scan_pattern(*this, fitted); });
+                               [this, &fitted] { return fitted_scan_patterns(*this, fitted); });
             };
         }
         // The one Fit entry of a scan (app, Python and CLI alike): crysta's drivers use each point's pending starts and

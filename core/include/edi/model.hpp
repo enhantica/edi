@@ -4953,11 +4953,12 @@ using FileCompleteCallback = std::function<void(const ScanFileRecord&)>;
 
 struct PatternSource;  // presentation.hpp
 // Optional per-file pattern subscriber, fired just before a fitted file's completion event: the file's name and a
-// function that returns its pattern as the fit left it (shared columns, nothing calculated again). The function is
+// function that returns its patterns as the fit left them, one per experiment (a series point: every bank), with
+// shared columns and nothing calculated again. The function is
 // valid only during the call, and a subscriber that does not want this file's pattern does not call it. A file the
 // fit refused fires none (edi ADR-0029).
 using FileFittedCallback =
-    std::function<void(const std::string& file_name, const std::function<PatternSource()>& pattern)>;
+    std::function<void(const std::string& file_name, const std::function<std::vector<PatternSource>()>& pattern)>;
 
 // The whole-scan preamble, fired exactly once before the first file's fit — the seam a progress
 // surface takes its `N` from (the count comes from HERE, never from counting iteration
