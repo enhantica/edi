@@ -467,6 +467,7 @@ def run_fit(args: argparse.Namespace) -> int:
     # status, never paths; the human header's project name is taken from the original argument.
     with contextlib.ExitStack() as stack:
         project = _open(args)
+        # Linked data is checked, from the cache or downloaded once, by the fit itself (ADR-0130).
         if args.dry:
             project._dry_run_into(
                 stack.enter_context(tempfile.TemporaryDirectory(prefix='edi-dry-'))

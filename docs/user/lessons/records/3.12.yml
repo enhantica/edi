@@ -1,0 +1,263 @@
+id: '3.12'
+section: 3
+title: Link measured data from a web address
+summary: Load data from a web address and link it instead of copying it into the project
+level: Intermediate
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+minutes: 10
+prerequisites:
+- '3.1'
+- '3.3'
+before: Load powder data (3.1) and run a fit (3.3).
+interfaces:
+- app
+- cli
+interfaces_note: App and CLI. Python reads linked data when it fits, but has no command that writes a link; the CLI writes
+  it by hand. Use the Python package for `python -m edi` commands.
+learn:
+- Load measured data from a web address.
+- Link the data instead of copying it into the project, and read the link the project saves.
+- Fit a project whose data is linked.
+start:
+  note: 'Start from the HRPT fitting example. Step 2 loads the same HRPT pattern from its address in EasyDiffraction''s data
+    collection on GitHub, 45 kB.'
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the LBCO example.
+  interfaces:
+  - app
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_lbco-hrpt
+  - reveal:examples.open.pd-neut-cwl_lbco-hrpt
+  - examples.open.pd-neut-cwl_lbco-hrpt
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco-hrpt lbco_web
+
+    ls lbco_web/experiments'
+  callouts:
+  - title: Start on the Project page
+    text: 'Before this: lessons 3.1 and 3.3. This lesson opens an example of its own. Click **Start** to begin on the Project
+      page.'
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lbco-hrpt
+  - title: Open the LBCO example
+    text: Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it. Its experiment `hrpt` holds the HRPT pattern in the project.
+    page: project
+    target: examples.open.pd-neut-cwl_lbco-hrpt
+    check: example:pd-neut-cwl_lbco-hrpt
+  explain: The example's experiment file holds the 3098 measured points as a `_data` loop. The next steps replace them with
+    a link to the same file on the web.
+- id: step-02
+  action: Load the HRPT data from its web address.
+  interfaces:
+  - app
+  - cli
+  page: experiment
+  app:
+  - appBar.tab.experiment
+  - experiments.loadData.0
+  - experiments.load.dataWeb
+  - onlineLoad.source
+  - choose:Web address
+  - fill:onlineLoad.field.address=https://github.com/enhantica/edi-data/blob/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye
+  - onlineLoad.search
+  - wait-online
+  - onlineLoad.row.0
+  - wait-online
+  - wait-control:dataLoad.options.ok
+  cli: '# The file at its address, pinned to one commit of the collection, and its checksum and size.
+
+    url=https://raw.githubusercontent.com/enhantica/edi-data/6a93c460e8164a82c6ef02e92f025d9edb68fa1f/data/pd-neut-cwl_lbco-hrpt-hrpt.xye
+
+    curl -sL "$url" -o hrpt.xye
+
+    sha256sum hrpt.xye
+
+    wc -c < hrpt.xye'
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Open the Load data menu
+    text: Click **Load data…** in the **Data file** cell of `hrpt`. The button opens a menu.
+    page: experiment
+    target: experiments.loadData.0
+    tab: basic
+    check: menu:experiments.load.dataWeb
+  - title: Choose From the web
+    text: Choose **From the web…**.
+    page: experiment
+    target: experiments.load.dataWeb
+    tab: basic
+    check: web-dialog:data
+  - title: Choose Web address
+    text: In **Source**, choose **Web address**. It reads what an address you paste holds, instead of searching a collection.
+    page: experiment
+    target: onlineLoad.source
+    check: pick:onlineLoad.source=Web address
+  - title: Paste the address
+    text: 'Copy the address of [the HRPT pattern on GitHub](https://github.com/enhantica/edi-data/blob/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye),
+      in EasyDiffraction''s data collection, and paste it in **Web address**. A GitHub file page is read from the raw file,
+      and the branch `main` becomes the commit it points to now, so the link keeps naming this same file.'
+    page: experiment
+    target: onlineLoad.field.address
+    check: field:onlineLoad.field.address=https://github.com/enhantica/edi-data/blob/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye
+  - title: Read the address
+    text: Press **Search**.
+    page: experiment
+    target: onlineLoad.search
+    check: shown:onlineLoad.row.0
+  - title: Find the file
+    text: The results list the one file the address holds.
+    page: experiment
+    target: onlineLoad.results
+  - title: Load the file
+    text: Click the row **pd-neut-cwl_lbco-hrpt-hrpt.xye** to load it into `hrpt`. **Load measured data** opens.
+    page: experiment
+    target: onlineLoad.row.0
+    check: shown:dataLoad.copy
+  explain: The command line reads the same file from the address the app saves, the raw file's address with the commit in
+    it.
+- id: step-03
+  action: Link the data instead of copying it.
+  interfaces:
+  - app
+  - cli
+  page: experiment
+  app:
+  - dataLoad.excludedRegions
+  - dataLoad.background
+  - dataLoad.copy
+  - choose:OK
+  cli: '# Keep the experiment up to its data loop, then write the link in its place.
+
+    awk ''/^_data\.two_theta$/ {stop = NR; exit} {line[NR] = $0} END {for (i = 1; i < stop - 1; i++) print line[i]}''
+    lbco_web/experiments/hrpt.edi > hrpt.edi
+
+    cat >> hrpt.edi <<EOF
+
+
+    _data_source.file_name pd-neut-cwl_lbco-hrpt-hrpt.xye
+
+    _data_source.url https://raw.githubusercontent.com/enhantica/edi-data/6a93c460e8164a82c6ef02e92f025d9edb68fa1f/data/pd-neut-cwl_lbco-hrpt-hrpt.xye
+
+    _data_source.digest $(sha256sum hrpt.xye | cut -d '' '' -f 1)
+
+    _data_source.bytes $(wc -c < hrpt.xye)
+
+    EOF
+
+    mv hrpt.edi lbco_web/experiments/hrpt.edi
+
+    tail -4 lbco_web/experiments/hrpt.edi'
+  callouts:
+  - title: Keep the example's regions
+    text: The example already excludes its regions, so clear **Excluded regions**.
+    page: experiment
+    target: dataLoad.excludedRegions
+    check: checked:dataLoad.excludedRegions=false
+  - title: Keep the example's background
+    text: It has its background points too, so clear **Automatic background**.
+    page: experiment
+    target: dataLoad.background
+    check: checked:dataLoad.background=false
+  - title: Link the data
+    text: '**Copy data into the project**, the last row, is ticked: a file up to 50 MiB is copied by default. Clear it. The
+      experiment then keeps where the data comes from and its checksum, and the project stays small.'
+    page: experiment
+    target: dataLoad.copy
+    check: checked:dataLoad.copy=false
+  - title: Load the data
+    text: Click **OK**. `hrpt` shows the same 3098 points as before.
+    page: experiment
+    target: dataLoad.options.ok
+    check: hidden:dataLoad.options.ok
+  explain: The data shows as usual in this session. The file is also kept in edi's data cache, which the app, the command
+    line and Python share, so a fit reads it without downloading it again.
+- id: step-04
+  action: Save the project and read the link it keeps.
+  interfaces:
+  - app
+  - cli
+  page: experiment
+  cli: grep '^_data_source' lbco_web/experiments/hrpt.edi
+  callouts:
+  - title: Save the project
+    text: Open the **Project** page and click **Save project as** on the **Main** tab, choose **As project folder…** and
+      save it as a new folder named `lbco_web`.
+    page: experiment
+    target: appBar.tab.project
+  - title: Open the Text tab
+    text: Back on the **Experiment** page, open the **Text** tab of the sidebar. It shows the experiment file as it is saved.
+    page: experiment
+    target: sideBar.tab.text
+    check: open:sideBar.tab.text
+  - title: Read the link
+    text: 'Where the `_data` loop was, the file now holds four `_data_source` lines: the file''s name, its address with the
+      commit, its SHA-256 checksum and its size. The measured points are not in the project any more.'
+    page: experiment
+    tab: text
+  explain: 'Opened later, the project reads the data from the data cache, or downloads it again when a fit needs it and checks
+    it against the checksum: a file that changed is refused. The guide **Copy or link online data** has the details.'
+- id: step-05
+  action: Fit the project with its linked data.
+  interfaces:
+  - app
+  - cli
+  page: analysis
+  app:
+  - appBar.tab.analysis
+  - statusBar.fit.button
+  - wait-fit
+  - close-fit-results
+  cli: python -m edi fit lbco_web
+  callouts:
+  - title: Fit
+    text: Open the **Analysis** page and press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the result
+    expectChi2: 1.30
+    text: '**Goodness-of-fit (reduced χ²)** is about 1.30, as the example gives with its data in the project: the linked
+      file is the same pattern.'
+    page: analysis
+    target: fit.results.list
+  explain: The command line reads the linked file from the same data cache, or downloads it once, before it fits.

@@ -450,8 +450,8 @@ TEST_CASE("E04-T9 I12 I13 transaction stamps every bank structure membership and
 TEST_CASE("E04-T9 I13a publication is byte-equivalent to the retained direct calculation") {
     for (const auto& path : e04_t9::projects()) {
         INFO(path);
-        auto project = edi::load_project(path);
-        auto direct = edi::load_project(path);
+        auto project = e04_t9::load_calculation_input(path);
+        auto direct = e04_t9::load_calculation_input(path);
         // Missing fixture timestamps are generated at load and may straddle a second.
         // Establish identical input metadata; every output byte is still compared.
         direct.metadata.created = project.metadata.created;

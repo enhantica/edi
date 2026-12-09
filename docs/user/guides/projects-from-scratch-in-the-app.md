@@ -23,7 +23,46 @@ simulation: choose its type, and the start, end and step of the range its patter
 **Load data…** in the experiment's File cell reads a plain text file with two or three columns,
 `x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
 experiment and time of flight in µs for a time-of-flight one. The file dialog shows `.xye`, `.xy`,
-`.dat`, `.txt` and `.csv` files, or all files; in the web app the browser's file chooser opens.
+`.dat`, `.txt` and `.csv` files, NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), or all files;
+in the web app the browser's file chooser opens.
+
+From a NeXus file edi reads the pattern its `NXentry` names: the entry's default `NXdata` (or its
+only one), that group's `signal` dataset, the x axis its `axes` attribute names, and the errors in
+`errors` or `<signal>_errors` when there are any. The axis must say its unit: `deg` for 2θ at
+constant wavelength, `us` for time of flight. A Q axis (`1/Angstrom`) becomes 2θ through the file's
+wavelength, `instrument/monochromator/wavelength` with its unit (`Angstrom` or `nm`); a Q no neutron of
+that wavelength reaches is refused by its value. Bin edges are read as their midpoints. The file's
+wavelength presets the experiment's, and for a time-of-flight pattern in `data_bank<k>` the bank
+`instrument/bank<k>` presets the d-to-TOF calibration (`difc`, `difa`, `tzero`) and the bank's 2θ
+(`polar_angle`); each value must carry its unit, and every preset value stays editable. The desktop
+app, the command line and Python read NeXus files; the web app does not yet. The example
+[La₀.₅Ba₀.₅CoO₃ on HRPT, pattern read from a NeXus file](../cli/pd-neut-cwl_lbco-hrpt_nexus/README.md) links such a file
+and fits it as the pattern held in the project.
+
+A NeXus file whose signal has two dimensions holds a series, one pattern per row. **Load data…**
+with **Keep linked** makes it the experiment's scan: the experiment links the file and the signal
+dataset (`_data_source.path` and `_data_source.member`), its points are the rows, keyed `0`, `1`, …
+(zero-padded to the same width, `00000` to `43801` for 43 802 rows), and the first point is the
+template. A MAX IV DanMAX file (an `NXazint1d` entry, or the older `data1d` and `dataxrd1d` groups)
+names its points as plaid-xrd exports them, `<file name>_0`, `<file name>_1`, … in the order of the
+rows. Without stored errors, its uncertainties are √(I / norm), from the `norm` dataset beside the
+intensities, and the bins no detector pixel reached are left out. The scan reads only the rows it
+shows or fits, a whole chunk of the file at a time, and nothing is copied. With **Copy data
+into the project**, a saved project copies the file into its `scans/<name>/` folder and reads the
+series there. A series loaded from the data collection or a web address links its entry or address
+and the file's checksum instead of a path: edi downloads the whole file once into its data cache,
+checks it, and reads the points from there. On the command line and in Python, a file whose address
+also serves a block table (`<address>.blocks`) is read in 4 MiB blocks instead, each checked against
+the table, and only the blocks of the rows a fit reads are downloaded. **Save project as…** with
+**Copy into the project** writes the series file into the project's `scans/<name>/` folder and links
+that copy, so the project opens without the original file or the cache; the copy is checked against
+the saved checksum, or against the original file, before the link goes. The scan has no extract
+rules: there are no data files for them to read.
+
+A time-of-flight NeXus file of several banks (one `NXdata` group `data_bank<k>` per bank, its
+calibration under `instrument/bank<k>`) loads as one experiment per bank, named `<name>_bank<k>`,
+each with its own pattern and d-to-TOF calibration. In Python,
+`ExperimentFactory.banks_from_data_path` returns those experiments.
 
 The reader:
 
@@ -31,6 +70,8 @@ The reader:
 - takes σ = √max(y, 1) when the file has no σ column, and replaces a σ below 0.0001 with 1;
 - skips rows with an intensity of zero or less;
 - sorts the rows by x and keeps the first of two rows with the same x.
+
+A NeXus pattern's rows go through the same rules.
 
 One message in the status bar's Messages says how many points were loaded and what was skipped or
 changed. The data replaces the simulation's range, whose fields then show the data's start, end

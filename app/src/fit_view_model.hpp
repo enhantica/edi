@@ -496,6 +496,7 @@ class FitViewModel : public QObject {
     edi::Project& project_;
     std::uint64_t collection_wait_ = 0;  // the newest fit waiting for collection data
     bool waiting_for_data_ = false;
+    bool data_prepared_ = false;  // the start that follows a preparation it asked for
     void setWaitingForData(bool waiting);
     ProjectViewModel& owner_;
     std::unique_ptr<edi::FitJob> job_;

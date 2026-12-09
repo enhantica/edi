@@ -45,6 +45,18 @@ sites:
     case: lam7o3-p021
   - file: tests/system/py/test_c11_t43_sequential_surfaces.py
     case: cosio-d20-scan-3f
+  - file: tests/system/py/test_online_link_delivery.py
+    case: cosio-d20-scan-3f
+    why: The three corpus patterns are served or staged in disposable projects to exercise link resolution.
+    assertion_feed: Independently checked member bytes, HTTP request logs and the completed scan filenames.
+  - file: tests/integration/py/test_nexus_online_links.py
+    case: cosio-d20-scan-3f
+    why: A reduced NeXus layout carrying the corpus patterns exercises series template admission.
+    assertion_feed: The rejected HDF5 point key from the saved declaration.
+  - file: tests/integration/app/test_online_copy_choice.py
+    case: cosio-d20-scan-3f
+    why: Disposable copies retain the three pinned patterns when the GUI embeds a linked scan.
+    assertion_feed: Raw embedded member bytes and the completed offline scan filenames.
   - file: tests/system/py/test_c11_t43_rejection_classes.py
     case: cosio-d20-scan-3f
   # : the native event gate fits a one-iteration disposable copy, then compares each

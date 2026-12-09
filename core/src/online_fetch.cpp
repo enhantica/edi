@@ -23,6 +23,7 @@
 #endif
 
 #include "edi/io.hpp"
+#include "edi/online_link.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/safe_names.hpp"
 
@@ -270,6 +271,23 @@ std::string sha256_hex(std::string_view bytes) {
     return hash.hex();
 }
 
+struct Sha256Stream::Impl {
+    Sha256 hash;
+};
+Sha256Stream::Sha256Stream() : impl_(new Impl) {}
+Sha256Stream::~Sha256Stream() { delete impl_; }
+Sha256Stream::Sha256Stream(Sha256Stream&& other) noexcept : impl_(other.impl_) { other.impl_ = nullptr; }
+Sha256Stream& Sha256Stream::operator=(Sha256Stream&& other) noexcept {
+    if (this != &other) {
+        delete impl_;
+        impl_ = other.impl_;
+        other.impl_ = nullptr;
+    }
+    return *this;
+}
+void Sha256Stream::update(std::string_view bytes) { impl_->hash.update(bytes); }
+std::string Sha256Stream::hex() { return impl_->hash.hex(); }
+
 Mismatch content_mismatch(std::string_view bytes, const File& file) {
     if (file.bytes >= 0 && static_cast<long long>(bytes.size()) != file.bytes) return Mismatch::size;
     if (!file.sha256.empty() && sha256_hex(bytes) != lowercase(file.sha256)) return Mismatch::digest;
@@ -290,6 +308,8 @@ std::string content_problem(std::string_view bytes, const File& file, const std:
 }
 
 std::string location_url(const std::string& base, const std::string& path) {
+    // A web address's file has no base: its path is the full URL.
+    if (base.empty()) return path;
     std::string root = base;
     while (!root.empty() && root.back() == '/') root.pop_back();
     return root + '/' + path;
@@ -439,20 +459,72 @@ std::vector<std::string> sources_for(const std::string& source, const char* vari
     return defaults;
 }
 
-Reply read_local(const std::string& url) {
+std::uint64_t block_table_bound(std::optional<std::uint64_t> data_bytes) {
+    if (!data_bytes) return kMetadataBytes;
+    // The header line, then a 64-digit digest and its newline per block, with room for line ends and spacing.
+    const std::uint64_t blocks = (*data_bytes + block_size - 1) / block_size;
+    return std::min<std::uint64_t>(kMetadataBytes, 1024 + blocks * 68);
+}
+
+std::uint64_t body_bound(long long bytes) { return bytes >= 0 ? static_cast<std::uint64_t>(bytes) : kUnsizedBytes; }
+
+std::uint64_t FileRead::limit() const noexcept {
+    // A path read by name is metadata unless its caller gives the bound (a measured file it names by path).
+    if (!check_) return cap_ != UINT64_MAX ? cap_ : kMetadataBytes;
+    return std::min(cap_, body_bound(expected_.bytes));
+}
+
+FileTransport file_transport_of(Transport transport) {
+    return [transport = std::move(transport)](const std::string& url, const std::string& path, std::uint64_t limit) {
+        FileReply answer;
+        Reply reply = transport(url, limit);
+        if (!reply.ok) {
+            answer.error = std::move(reply.error);
+            answer.outage = reply.outage;
+            return answer;
+        }
+        if (reply.bytes.size() > limit) {
+            answer.error = url + " is longer than the " + std::to_string(limit) + " bytes its link records";
+            return answer;
+        }
+        std::ofstream out(std::filesystem::path(path), std::ios::binary | std::ios::trunc);
+        out.write(reply.bytes.data(), static_cast<std::streamsize>(reply.bytes.size()));
+        out.close();
+        if (!out) {
+            answer.error = path + " could not be written";
+            return answer;
+        }
+        answer.ok = true;
+        answer.bytes = reply.bytes.size();
+        return answer;
+    };
+}
+
+Reply read_local(const std::string& url, std::uint64_t limit) {
     const std::string path = url.rfind("file://", 0) == 0 ? url.substr(7) : url;
     std::error_code ec;
     if (!fs::is_regular_file(path, ec)) return {false, {}, path + " does not exist", true};
+    if (const std::uintmax_t size = fs::file_size(path, ec); !ec && size > limit)
+        return {false, {}, path + " is larger than the " + std::to_string(limit) + " bytes expected", false};
     std::ifstream in(path, std::ios::binary);
     if (!in) return {false, {}, path + " cannot be read", false};
-    std::ostringstream text;
-    text << in.rdbuf();
-    return {true, std::move(text).str(), {}, false};
+    // Read to the limit and one byte past it, never to the end: the file can grow after its size was taken.
+    std::string bytes;
+    char chunk[1 << 16];
+    while (in && bytes.size() <= limit) {
+        const std::uint64_t room = limit + 1 - bytes.size();
+        in.read(chunk, static_cast<std::streamsize>(std::min<std::uint64_t>(sizeof chunk, room)));
+        bytes.append(chunk, static_cast<std::size_t>(in.gcount()));
+    }
+    if (in.bad()) return {false, {}, path + " cannot be read", false};
+    if (bytes.size() > limit)
+        return {false, {}, path + " is larger than the " + std::to_string(limit) + " bytes expected", false};
+    return {true, std::move(bytes), {}, false};
 }
 
 std::string read_through(FileRead read, const Transport& transport, std::string* served) {
     while (!read.done()) {
-        Reply reply = transport(read.url());
+        Reply reply = transport(read.url(), read.limit());
         if (reply.ok) read.answered(std::move(reply.bytes));
         else read.failed(reply.error, reply.outage);
     }

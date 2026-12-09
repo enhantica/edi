@@ -27,6 +27,7 @@
 #include "edi/fullprof.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
+#include "edi/linked_data.hpp"
 #include "edi/model.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/report.hpp"
@@ -34,6 +35,7 @@
 #include "edi/threading.hpp"
 #include "edi/version.hpp"
 #include "downloads.hpp"
+#include "transport.hpp"
 #include "scan_progress.hpp"
 
 namespace {
@@ -108,6 +110,12 @@ void fit(const std::string& source, const std::string& output, bool dry,
     auto project = edi::load_project(source, [](const std::string& warning) {
         std::cerr << "edi fit: " << warning << '\n';
     });
+    // Linked collection data is read from the shared cache, or downloaded once (ADR-0130). A series read in blocks
+    // stays served while `prepared` lives, through the fit.
+    const edi::online::PreparedData prepared = edi::online::fill_linked_data(
+        project, edi::online::sources_for("", "EDI_COLLECTION", edi::online::default_collection_sources()),
+        edi_cli::fetch, edi_cli::fetch_range, edi_cli::fetch_to_file);
+    for (const std::string& warning : prepared.warnings) std::cerr << "edi fit: " << warning << '\n';
     const bool from_archive = project.path.empty();
     if (from_archive && output.empty() && !dry) {
         std::cerr << "edi fit: use --output DIRECTORY to save results from an archive.\n";

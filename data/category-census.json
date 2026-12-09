@@ -2675,6 +2675,48 @@
           "items": [
             "digest"
           ]
+        },
+        {
+          "member": "ExperimentBase::data_url",
+          "type": "std::string",
+          "items": [
+            "url"
+          ]
+        },
+        {
+          "member": "ExperimentBase::data_bytes",
+          "type": "std::optional<std::uint64_t>",
+          "items": [
+            "bytes"
+          ]
+        },
+        {
+          "member": "ExperimentBase::data_blocks_digest",
+          "type": "std::string",
+          "items": [
+            "blocks_digest"
+          ]
+        },
+        {
+          "member": "ExperimentBase::data_blocks",
+          "type": "std::string",
+          "items": [
+            "blocks"
+          ]
+        },
+        {
+          "member": "ExperimentBase::data_member",
+          "type": "std::string",
+          "items": [
+            "member"
+          ]
+        },
+        {
+          "member": "ExperimentBase::data_file_count",
+          "type": "std::optional<std::uint64_t>",
+          "items": [
+            "file_count"
+          ]
         }
       ],
       "owner": "ExperimentBase"
@@ -3392,6 +3434,16 @@
         },
         {
           "member": "Project::scan_data_root",
+          "type": "std::string",
+          "items": []
+        },
+        {
+          "member": "Project::linked_scan_folder",
+          "type": "std::string",
+          "items": []
+        },
+        {
+          "member": "Project::linked_series_file",
           "type": "std::string",
           "items": []
         },
@@ -6790,9 +6842,44 @@
       "category": "_data_source"
     },
     {
+      "member": "ExperimentBase::data_url",
+      "type": "std::string",
+      "category": "_data_source"
+    },
+    {
+      "member": "ExperimentBase::data_bytes",
+      "type": "std::optional<std::uint64_t>",
+      "category": "_data_source"
+    },
+    {
+      "member": "ExperimentBase::data_blocks_digest",
+      "type": "std::string",
+      "category": "_data_source"
+    },
+    {
+      "member": "ExperimentBase::data_blocks",
+      "type": "std::string",
+      "category": "_data_source"
+    },
+    {
+      "member": "ExperimentBase::data_member",
+      "type": "std::string",
+      "category": "_data_source"
+    },
+    {
+      "member": "ExperimentBase::data_file_count",
+      "type": "std::optional<std::uint64_t>",
+      "category": "_data_source"
+    },
+    {
       "member": "ExperimentBase::description_chosen",
       "type": "bool",
       "not_storage": "whether the user may choose its description (ADR-0054)"
+    },
+    {
+      "member": "ExperimentBase::pending_axis",
+      "type": "std::string",
+      "not_storage": "a NeXus axis held until the load's answers convert it"
     },
     {
       "member": "ExperimentBase::background_estimate_mode",
@@ -7948,6 +8035,36 @@
       "member": "Project::scan_data_root",
       "type": "std::string",
       "category": "project"
+    },
+    {
+      "member": "Project::linked_scan_folder",
+      "type": "std::string",
+      "category": "project"
+    },
+    {
+      "member": "Project::linked_series_file",
+      "type": "std::string",
+      "category": "project"
+    },
+    {
+      "member": "Project::linked_series_serving",
+      "type": "std::uint64_t",
+      "not_storage": "the registration its series read in blocks is served by, in memory only: never saved"
+    },
+    {
+      "member": "Project::linked_series_hold",
+      "type": "std::shared_ptr<const void>",
+      "not_storage": "what keeps that registration serving while the project lives: never saved"
+    },
+    {
+      "member": "Project::linked_scan_folder_hold",
+      "type": "std::shared_ptr<const void>",
+      "not_storage": "what keeps the scan folder's checked view while a project copy reads it: never saved"
+    },
+    {
+      "member": "Project::linked_series_file_hold",
+      "type": "std::shared_ptr<const void>",
+      "not_storage": "what keeps the series file's checked view while a project copy reads it: never saved"
     },
     {
       "member": "Project::archive",

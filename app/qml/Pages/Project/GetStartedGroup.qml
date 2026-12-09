@@ -213,7 +213,7 @@ SideBarGroup {
                 contentWidth: Math.max(saveButton.width - leftPadding - rightPadding, saveProjectHeader.implicitWidth, exportHeader.implicitWidth, saveasFolderItem.implicitWidth, saveasZipItem.implicitWidth, exportCryspyItem.implicitWidth, exportFullprofItem.implicitWidth, exportGsasItem.implicitWidth, saveCopyBox.implicitWidth)
 
                 readonly property Item currentItem: currentIndex >= 0 ? itemAt(currentIndex) : null
-                readonly property real labelWidth: Math.max(saveasFolderItem.labelImplicitWidth, saveasZipItem.labelImplicitWidth, exportCryspyItem.labelImplicitWidth, exportFullprofItem.labelImplicitWidth, exportGsasItem.labelImplicitWidth)
+                readonly property real labelWidth: Math.max(saveasFolderItem.labelImplicitWidth, saveasZipItem.labelImplicitWidth, saveasNexusItem.labelImplicitWidth, exportCryspyItem.labelImplicitWidth, exportFullprofItem.labelImplicitWidth, exportGsasItem.labelImplicitWidth)
                 // A browser without the File System Access API writes no folder on the disk: a .zip copy only.
                 readonly property bool diskWritable: !WebFiles.available || WebStorage.diskAccess
                 property bool copy: false
@@ -249,6 +249,19 @@ SideBarGroup {
                     hint: ".zip"
                     toolTip: qsTr("Save the project as a .zip of its folder")
                     onTriggered: AppState.saveAsFormatRequested(true, saveMenu.copy)
+                }
+                // One NeXus file (edi ADR-0130).
+                LoadMenuItem {
+                    id: saveasNexusItem
+                    objectName: "project.saveAs.h5"
+                    labelWidth: saveMenu.labelWidth
+                    hintRight: true
+                    rightPadding: leftPadding
+                    fontIcon: "ed:manage-an-archive"
+                    text: qsTr("As NeXus file…")
+                    hint: ".h5"
+                    toolTip: qsTr("Save the project as one NeXus (HDF5) file that other programs can plot")
+                    onTriggered: AppState.saveAsNexusRequested(saveMenu.copy)
                 }
                 // Applies to the two EasyDiffraction choices above; the exports below always write a copy.
                 EaElements.CheckBox {

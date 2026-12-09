@@ -2,6 +2,7 @@
 #ifndef EDI_SCAN_HPP
 #define EDI_SCAN_HPP
 
+#include "edi/online_link.hpp"
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -14,8 +15,13 @@
 #include <utility>
 #include <vector>
 
+#include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/scan_views.hpp"
+
+namespace crysta {
+struct ScanPoints;
+}  // namespace crysta
 
 namespace edi {
 
@@ -37,6 +43,9 @@ struct ScanDatasets {
         std::string reason;
     };
     std::vector<IncompletePoint> incomplete;
+    /// What keeps the checked views of linked data this listing names (online::VerifiedView): a worker reading
+    /// through a copy of the listing keeps its files whatever cache upkeep runs meanwhile. Empty for local data.
+    std::shared_ptr<const void> hold;
     bool joint() const { return !experiments.empty(); }
 };
 
@@ -66,8 +75,10 @@ std::string effective_scan_template_file(const Project& scan, const ScanDatasets
 /// The same, listing the scan's files itself; the declared file, or empty, when they cannot be listed.
 std::string effective_scan_template_file(const Project& scan);
 
-/// One dataset's measured pattern, read as the driver reads it, on the axis of `mode`.
-PdDataBase read_scan_dataset(const std::string& directory, const std::string& file, BeamModeEnum mode);
+/// One dataset's measured pattern, read as the driver reads it, on the axis of `mode`; an HDF5 series point's
+/// axis converted by the file's own calibration, else `known` (the experiment's), as the fit converts it.
+PdDataBase read_scan_dataset(const std::string& directory, const std::string& file, BeamModeEnum mode,
+                             const InstrumentPreset& known = {});
 
 /// The values the scan's extract rules take from one dataset file, in rule order.
 std::vector<std::string> scan_extract_values(const Project& project, const std::string& directory,
@@ -345,9 +356,49 @@ void evolution_experiment_point(const Project& project, const ScanPlaces& places
                                 const std::string& parameter, bool by_value, const std::string& point_key,
                                 const std::function<void(std::size_t, const EvolutionPoint&)>& visit);
 
-/// The template dataset (`_sequential_fit.template_file`): `file` must be one of the scan's files as its listing
-/// names them. Throws, naming the file, for anything else (crysta::check_sequential_template_file); reads no file.
+/// The template dataset (`_sequential_fit.template_file`), checked by the scan's source (ADR-0130). A folder scan, or
+/// a linked scan whose files are prepared: `file` must be one of the scan's files as its listing names them
+/// (crysta::check_sequential_template_file). A linked scan not yet prepared: `file` must be a plain name its pattern
+/// selects, with no network or cache read. An HDF5 series (`_data_source.member`): a point key of decimal digits.
+/// Throws, naming the file, for anything else; reads no file.
 void check_scan_template_file(const Project& project, const std::string& file);
+
+/// The experiment whose `_data_source` links a scan of several files (`file_count` above 1), or null for a scan read
+/// from a folder (ADR-0130).
+const BraggPdExperiment* linked_scan_experiment(const Project& project);
+
+/// The experiment whose `_data_source.member` names an HDF5 series, or null (ADR-0130).
+const BraggPdExperiment* hdf5_series_experiment(const Project& project);
+
+/// An HDF5 series' points for crysta's scan driver: one key per row of the member
+/// dataset, zero-padded to the width of the last index, each read through the HDF5 worker when the fit takes it.
+/// A series linked from the collection or a web address reads `Project::linked_series_file`, its verified copy in the
+/// data cache. Throws std::invalid_argument when the file is missing or not yet downloaded, or does not hold the
+/// member as a series on the experiment's axis.
+std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& project);
+
+/// Makes an opened HDF5 series' template hold its template point (the saved key, else the first point), once the
+/// project is whole; nothing for a project without a series, a template that holds data, or a linked series whose file
+/// has not been downloaded yet. Throws as
+/// hdf5_series_points does, or naming a key that is not one of the points.
+void prepare_hdf5_series(Project& project);
+
+/// A linked scan's declaration, checked at open with no network or cache: `_sequential_fit` is declared and the
+/// project holds no folder of that name beside the link; an HDF5 series (`_data_source.member`) needs
+/// `_sequential_fit` too. Does nothing for a folder scan.
+void check_linked_scan_declaration(const Project& project);
+
+/// The scan's configuration as crysta reads its data: the saved `_sequential_fit`, except that a linked scan's
+/// `data_dir` is the absolute path of its verified cache folder (`Project::linked_scan_folder`). The one place that
+/// copy is made; nothing saves it. Throws when a linked scan's data has not been prepared.
+SequentialFitConfig scan_runtime_config(const Project& project);
+
+/// Prepare a linked scan's files (ADR-0130): from the cache when its entry holds exactly the linked files, else
+/// through `online::prepare_files` with the members `members` lists and `fetch` reads. Then every file must be
+/// selected by exactly one of the saved patterns. Sets `Project::linked_scan_folder` and answers it. Throws
+/// online::Unreachable when the files cannot be reached, std::invalid_argument naming the file or field otherwise.
+std::string prepare_scan(Project& project, const std::function<std::vector<online::ListedFile>()>& members,
+                         const online::MemberFetch& fetch);
 
 /// Makes `file` the template dataset: the template experiment's data becomes that file's, read as the driver reads
 /// it, and `_sequential_fit.template_file` names it. No parameter changes; a refusal changes nothing.
