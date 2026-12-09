@@ -489,7 +489,7 @@ inline constexpr CategoryCase kCategoryCases[] = {
     {"parent_propagation_vector", "Propagation vector", "Propagation vectors", "long-arrow-alt-right", true},
     {"k_selection", "k selection", "", "long-arrow-alt-right", false},
     {"irrep", "Order parameter", "Order parameters", "long-arrow-alt-right", true},
-    {"iso_magneticmode", "Symmetry mode", "Symmetry modes", "wave-square", true},
+    {"iso_magneticmode", "Magnetic mode", "Magnetic modes", "wave-square", true},
     {"iso_magneticmodenorm", "Mode norm", "Mode norms", "wave-square", true},
     {"iso_deltamoment", "Deltamoment", "Deltamoments", "wave-square", true},
     {"iso_moment", "Moment formula", "Moment formulas", "wave-square", true},
