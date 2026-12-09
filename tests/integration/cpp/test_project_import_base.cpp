@@ -1,10 +1,12 @@
 #include <doctest/doctest.h>
 
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "edi/data_load.hpp"
@@ -247,15 +249,45 @@ TEST_CASE("Incoming TOF grids check the second phase before publishing observati
                       "Refusal preserves the template file");
     }
     SUBCASE("Show a scan point") {
-        const auto show = [&](const std::string& file) {
-            edi::Edit::scan_view(project, project.experiment(), {}, point(file))();
+        REQUIRE_NOTHROW_MESSAGE(
+            edi::Edit::scan_view(project, project.experiment(), {}, point("point-1.dat"))(),
+            "The scan view admits a point with sigma/tau near five");
+        check_bank(project.experiment(), admitted);
+
+        const auto structure = project.structures.front();
+        const auto& geometry = structure->current_geometry();
+        REQUIRE_MESSAGE((geometry.expanded_atom_sites.size() > 0 && structure->geometry_current()),
+                        "The shown structure starts with a populated current geometry");
+        const auto geometry_source = structure->geometry_source;
+
+        const auto write_ids = [&] {
+            std::vector<std::pair<std::string, std::uint64_t>> identities;
+            for (const auto& slot : edi::named_slots(project)) {
+                identities.emplace_back(slot.unique_name, slot.parameter->value.written());
+            }
+            return identities;
         };
-        REQUIRE_NOTHROW_MESSAGE(show("point-1.dat"),
-                                "The scan view admits a point with sigma/tau near five");
+        const auto before = write_ids();
+        // A dataset with no saved results still projects the template's parameters.
+        std::vector<edi::Edit::ScanValue> projection;
+        bool projects_cell = false;
+        for (const auto& slot : edi::named_slots(project)) {
+            const auto& parameter = *slot.parameter;
+            projection.push_back({slot.unique_name, parameter.value.get(),
+                                  parameter.uncertainty.get(), std::nullopt});
+            projects_cell |= slot.parameter == &structure->cell.length_a;
+        }
+        REQUIRE_MESSAGE(projects_cell, "The dataset projects the held structure's cell length");
+        CHECK_THROWS_WITH_MESSAGE(
+            edi::Edit::scan_view(project, project.experiment(), std::move(projection),
+                                 point("point-2.dat"))(),
+            width_refusal, "The scan view refuses a projected point with sigma/tau near ten");
         check_bank(project.experiment(), admitted);
-        CHECK_THROWS_WITH_MESSAGE(show("point-2.dat"), width_refusal,
-                                  "The scan view refuses a point with sigma/tau near ten");
-        check_bank(project.experiment(), admitted);
+        CHECK_MESSAGE(write_ids() == before,
+                      "A refused scan projection keeps every held parameter's write identity");
+        CHECK_MESSAGE(
+            (structure->geometry_current() && structure->geometry_source == geometry_source),
+            "A refused scan projection leaves the same computed geometry current");
     }
     SUBCASE("Promote an admitted shown point to the template") {
         project.sequential_fit.data_dir = "scans";
