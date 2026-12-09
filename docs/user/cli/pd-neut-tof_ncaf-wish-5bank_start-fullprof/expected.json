@@ -3,7 +3,8 @@
   "source": {
     "engine": "FullProf 8.40 (references); edi (regression pins)",
     "artifact": "../pd-neut-tof_ncaf-wish-5bank_start-5/fullprof/tmpl_five_banks_p1.out",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "bank_blocks": "project/experiments/wish.edi"
   },
   "quantities": {
     "n_free": {

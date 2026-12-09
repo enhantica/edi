@@ -60,3 +60,9 @@ after two consecutive iterations), and the project no longer declares the Shift/
 runs fast descent and the ladder for three iterations each from the start and continues with the one at the lower χ².
 Measured with `python -m edi fit --report machine --verbosity full` linked against crysta `edab5435`,
 `OMP_NUM_THREADS=4`: iterations 2 → 1. No `reference` value moved.
+
+## Experiment and banks
+
+The WISH experiment is stored in `project/experiments/wish.edi`. Its bank blocks are
+`wish_1_10`, `wish_2_9`, `wish_3_8`, `wish_4_7`, `wish_5_6`. Their block IDs still identify the bank-specific settings
+and parameters in the analysis and fit results.
