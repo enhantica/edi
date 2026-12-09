@@ -8,7 +8,8 @@
     },
     "engine": "FullProf 8.50 (the magnetic mode amplitudes and the free-parameter count); edi regression pins for the convergence facts",
     "artifact": "machine record (python -m edi fit --report machine)",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "bank_blocks": "project/experiments/wish.edi"
   },
   "quantities": {
     "n_free": {

@@ -24,7 +24,7 @@ import easydiffraction as edi
 # ## Load the project
 #
 # Download the project from EasyDiffraction's collection and load it. It holds the two structures,
-# the four experiments and the joint fitting mode.
+# one WISH experiment with four bank datasets, and the joint fitting mode.
 
 # %%
 project_path = edi.download_data('pd-neut-tof_ho2bacuo5-wish', destination='data')
@@ -47,10 +47,14 @@ project.display.structure('Ho2BaCuO5')
 project.display.structure('Ho2O3')
 
 # %% [markdown]
-# ## Inspect the experiments
+# ## Inspect the WISH banks
 #
-# Each experiment is one bank pair, named after it, with its own calibration, peak profile,
+# Each bank pair is a dataset of WISH, with its own calibration, peak profile,
 # background, excluded regions, extinction and special reflections.
+
+# %%
+wish = project.experiments['wish']
+print([bank.name for bank in wish.datasets])
 
 # %%
 project.display.pattern('wish_5_6')

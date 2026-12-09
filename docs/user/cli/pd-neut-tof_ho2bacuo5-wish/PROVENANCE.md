@@ -68,3 +68,9 @@ edi's reduced χ² and FullProf's global χ² are not the same quantity, so they
 evaluates the cylinder absorption of every pattern at the last pattern's angle, where edi uses each bank's own angle;
 this moves the calculated profile of the high-angle banks by up to 2.7 % and is why the fit is compared on the
 amplitudes, not on FullProf's calculated profile.
+
+## Experiment and banks
+
+The WISH experiment is stored in `project/experiments/wish.edi`. Its bank blocks are
+`wish_2_9`, `wish_3_8`, `wish_4_7`, `wish_5_6`. Their block IDs still identify the bank-specific settings
+and parameters in the analysis and fit results.

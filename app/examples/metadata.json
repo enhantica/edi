@@ -853,10 +853,7 @@
       "sources": [
         "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/project.edi",
         "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/analysis/analysis.edi",
-        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_2_9.edi",
-        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_3_8.edi",
-        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_4_7.edi",
-        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_5_6.edi",
+        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish.edi",
         "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/structures/Ho2BaCuO5.edi",
         "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/structures/Ho2O3.edi"
       ]
