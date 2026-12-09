@@ -14,6 +14,7 @@ from defusedxml import ElementTree
 
 from tests.fixtures.example_catalogue.current_selection import (
     D20_LINKED_SCAN,
+    LAMN_3T2,
     NIO_TYPE_IV,
     WISH_MODE_FIT,
 )
@@ -56,7 +57,7 @@ def test_notebook_source_inventory_covers_its_declared_python_cases():
     folder = ROOT / 'docs/user/tutorials'
     for suffix in ['.py', '.ipynb']:
         actual = {path.stem for path in folder.glob('*' + suffix)}
-        additions = {NIO_TYPE_IV, D20_LINKED_SCAN, WISH_MODE_FIT}
+        additions = {NIO_TYPE_IV, LAMN_3T2, D20_LINKED_SCAN, WISH_MODE_FIT}
         assert {*CASES, *additions} <= actual <= {*ALL_CASES, *additions}, (
             'Gate 3: every case declaring Python has its source and notebook'
         )

@@ -62,7 +62,8 @@ _ANALYSIS_FINAL_NEWLINE = {
 }
 _PROFILE_LINE = re.compile(rb'(?m)^_peak\.(\w+)([ \t]+)([^\r\n]+)\n')
 _LINK = re.compile(
-    rb'(?m)^_linked_structure\.structure_id\n_linked_structure\.scale\n([^\n]+(?:\n[^_\s][^\n]*)*)'
+    rb'(?m)^_linked_structure\.structure_id\n(?:_linked_structure\.\w+\n)+'
+    rb'([^\n]+(?:\n[^_\s][^\n]*)*)'
 )
 _PHASE_TAGS = (
     b'_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n'
@@ -300,9 +301,31 @@ def generate(before_ref, after_ref):
     for name in changed.splitlines():
         if name.endswith('/project/analysis/analysis.edi') or any(
             name.startswith(f'docs/user/cli/{case}/project/')
-            for case in ('pd-neut-cwl_lbco-hrpt', 'pd-neut-tof_ncaf-wish')
+            for case in (
+                'pd-neut-cwl_cosio-d20_parametric',
+                'pd-neut-cwl_lbco-hrpt',
+                'pd-neut-tof_ncaf-wish',
+            )
         ):
             inventory.add(name)
+    # The App oracles preserve the original input pins for these shipped experiments.
+    oracle_cases = (
+        'pd-neut-cwl_cosio-d20_2k',
+        'pd-neut-cwl_cosio-d20_scan-213f',
+        'pd-neut-cwl_lbco-hrpt_le-bail',
+        'pd-neut-cwl_nio-d20_synthetic',
+        'pd-neut-tof_ho2bacuo5-wish',
+        'pd-neut-tof_ncaf-wish-5bank_scan-6p',
+        'pd-neut-tof_ncaf-wish-5bank_synthetic-100p',
+        'pd-xray-cwl_pbso4-lab_pawley',
+    )
+    inventory.update(
+        name
+        for name in changed.splitlines()
+        if any(
+            name.startswith(f'docs/user/cli/{case}/project/experiments/') for case in oracle_cases
+        )
+    )
     files = {
         name: source_pair(name, before_ref, after_ref)
         for name in sorted(inventory.intersection(changed.splitlines()))

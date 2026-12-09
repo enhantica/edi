@@ -77,6 +77,27 @@
         ]
       ]
     },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi": {
+      "before_sha256": "8bd034e1d8027d7ddaa76976bf8260799fd5086d90e3c37ba11437e502a71284",
+      "after_sha256": "211a09b5988338966418b6d2a1f29b4554c94b5e8c60865aec65a16f82084e00",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 3\n"
+        ],
+        [
+          13,
+          22,
+          "_peak.type cwl-tch-pseudo-voigt-fcj\n_peak.broad_gauss_u 0.273527()\n_peak.broad_gauss_v -0.589718()\n_peak.broad_gauss_w 0.413007()\n_peak.broad_lorentz_x 0\n_peak.broad_lorentz_y 0\n_peak.asym_fcj_1 0()\n_peak.asym_fcj_2 0\n_peak.cutoff_fwhm 8\n"
+        ],
+        [
+          46,
+          48,
+          "_microstructure.broad_gauss_size\n_microstructure.broad_lorentz_size\n"
+        ]
+      ]
+    },
     "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project/analysis/analysis.edi": {
       "before_sha256": "8c378fd4d0ef97fd247452ed0de4e6717a52fa3a7dc1284068f59f14a571ce08",
       "after_sha256": "d08f4dd217717a2a26079e6f166811e9433f66d58080156cc311ca0b9dedd106",
@@ -85,6 +106,27 @@
           24,
           27,
           "d20.peak.broad_gauss_u\nd20.peak.broad_gauss_v\nd20.peak.broad_gauss_w\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project/experiments/d20.edi": {
+      "before_sha256": "19cac05baff17e74cf92c33fea28c752b35d9dad7f6f4e6131fe2cc2eb8adbfc",
+      "after_sha256": "5c4011b68f01bcbdbd415ec4b4d2c4b7a47012c4050ebe316df9bf86afc4e723",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 3\n"
+        ],
+        [
+          13,
+          22,
+          "_peak.type cwl-tch-pseudo-voigt-fcj\n_peak.broad_gauss_u 0.273527()\n_peak.broad_gauss_v -0.589718()\n_peak.broad_gauss_w 0.413007()\n_peak.broad_lorentz_x 0\n_peak.broad_lorentz_y 0\n_peak.asym_fcj_1 0.0619\n_peak.asym_fcj_2 0.0619\n_peak.cutoff_fwhm 8\n"
+        ],
+        [
+          46,
+          48,
+          "_microstructure.broad_gauss_size\n_microstructure.broad_lorentz_size\n"
         ]
       ]
     },
@@ -116,6 +158,27 @@
         [
           42,
           44,
+          "_microstructure.broad_gauss_size\n_microstructure.broad_lorentz_size\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project/experiments/d20.edi": {
+      "before_sha256": "19cac05baff17e74cf92c33fea28c752b35d9dad7f6f4e6131fe2cc2eb8adbfc",
+      "after_sha256": "5c4011b68f01bcbdbd415ec4b4d2c4b7a47012c4050ebe316df9bf86afc4e723",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 3\n"
+        ],
+        [
+          13,
+          22,
+          "_peak.type cwl-tch-pseudo-voigt-fcj\n_peak.broad_gauss_u 0.273527()\n_peak.broad_gauss_v -0.589718()\n_peak.broad_gauss_w 0.413007()\n_peak.broad_lorentz_x 0\n_peak.broad_lorentz_y 0\n_peak.asym_fcj_1 0.0619\n_peak.asym_fcj_2 0.0619\n_peak.cutoff_fwhm 8\n"
+        ],
+        [
+          46,
+          48,
           "_microstructure.broad_gauss_size\n_microstructure.broad_lorentz_size\n"
         ]
       ]
@@ -391,6 +454,27 @@
         ]
       ]
     },
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/experiments/hrpt.edi": {
+      "before_sha256": "f7260b98e847558d23f98d5d803d91586f277f2cee8ec5aadcfa2d9a1567577a",
+      "after_sha256": "564162164d1229bc136c1770cb882d4f9246cf6ae3efb48967fa7761ea8eb076",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 3\n"
+        ],
+        [
+          13,
+          20,
+          "_peak.type cwl-tch-pseudo-voigt\n_peak.broad_gauss_u 0.08()\n_peak.broad_gauss_v -0.1()\n_peak.broad_gauss_w 0.1()\n_peak.broad_lorentz_x 0\n_peak.broad_lorentz_y 0\n_peak.cutoff_fwhm 30\n"
+        ],
+        [
+          40,
+          42,
+          "_microstructure.broad_gauss_size\n_microstructure.broad_lorentz_size\n"
+        ]
+      ]
+    },
     "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project/README.md": {
       "before_sha256": "2b43d862288ef2a7c00de6c43bacb9d366e3ac781fd4bd08f6fbb01ad5243031",
       "after_sha256": "6d96a693e7c367ed2c5005d53da2634112467e8d77eb6a7333f0d7e9e1454768",
@@ -524,6 +608,27 @@
         [
           49,
           51,
+          "_microstructure.broad_gauss_size\n_microstructure.broad_lorentz_size\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/experiments/d20.edi": {
+      "before_sha256": "4bb4e1a038117d6c540a392d2b95110ce21fa3f78c9e978e86bcb1223c431f77",
+      "after_sha256": "9fa0a93b148b56ebd3a086927bce903cbcb75b413b870ad7b1c3eff15de904e4",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 3\n"
+        ],
+        [
+          16,
+          23,
+          "_peak.type cwl-tch-pseudo-voigt\n_peak.broad_gauss_u 0.27\n_peak.broad_gauss_v -0.59\n_peak.broad_gauss_w 0.6()\n_peak.broad_lorentz_x 0\n_peak.broad_lorentz_y 0\n_peak.cutoff_fwhm 8\n"
+        ],
+        [
+          33,
+          35,
           "_microstructure.broad_gauss_size\n_microstructure.broad_lorentz_size\n"
         ]
       ]
@@ -856,6 +961,90 @@
         ]
       ]
     },
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_2_9.edi": {
+      "before_sha256": "5222ab75cad9e7d721f6c696d3ad9939c5030d4369ec90694efe1655ac7b5836",
+      "after_sha256": "a005efe31d5f3b99b4f132729133e3678704ca647d0cf6d3f52d267abd34539f",
+      "spans": [
+        [
+          82,
+          94,
+          "_peak.rise_alpha_0 -0.006635\n_peak.rise_alpha_1 0.095416()\n_peak.decay_beta_0 0.00418()\n_peak.decay_beta_1 0.04346()\n_peak.broad_gauss_sigma_0 0\n_peak.broad_gauss_sigma_1 0\n_peak.broad_gauss_sigma_2 37.3248()\n_peak.broad_gauss_size 0\n_peak.broad_gauss_strain 0\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 0\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_lorentz_size 0\n_peak.broad_lorentz_strain 0\n_peak.cutoff_fwhm 18\n_peak.type tof-jorgensen-von-dreele\n"
+        ],
+        [
+          115,
+          116,
+          "_edi.schema_version 3\n"
+        ],
+        [
+          118,
+          131,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_3_8.edi": {
+      "before_sha256": "4e46f658807902cc92f6066dff3314514fafc9726eb407f4bdc31498f3fe7e70",
+      "after_sha256": "da3316a5c54c0fa86736ef90f88a6a5483d2273bbb53c17a373d013ec5da5264",
+      "spans": [
+        [
+          71,
+          83,
+          "_peak.rise_alpha_0 -0.005966\n_peak.rise_alpha_1 0.083398()\n_peak.decay_beta_0 0.00458()\n_peak.decay_beta_1 0.017203()\n_peak.broad_gauss_sigma_0 0\n_peak.broad_gauss_sigma_1 0\n_peak.broad_gauss_sigma_2 44.3423()\n_peak.broad_gauss_size 0\n_peak.broad_gauss_strain 0\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 0\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_lorentz_size 0\n_peak.broad_lorentz_strain 0\n_peak.cutoff_fwhm 18\n_peak.type tof-jorgensen-von-dreele\n"
+        ],
+        [
+          102,
+          103,
+          "_edi.schema_version 3\n"
+        ],
+        [
+          105,
+          118,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_4_7.edi": {
+      "before_sha256": "8099d10997a4da7da305f2ade7bb54eda9c7a8e8d962bc22ede64cede5cd4f45",
+      "after_sha256": "c37e8a343bca8cb0a7f61f150e6fb9347961704858c37689dbf6b2f89eb41f65",
+      "spans": [
+        [
+          93,
+          105,
+          "_peak.rise_alpha_0 0.000054\n_peak.rise_alpha_1 0.076781()\n_peak.decay_beta_0 0.004876()\n_peak.decay_beta_1 0.010426()\n_peak.broad_gauss_sigma_0 0\n_peak.broad_gauss_sigma_1 0\n_peak.broad_gauss_sigma_2 43.0611()\n_peak.broad_gauss_size 0\n_peak.broad_gauss_strain 0\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 0\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_lorentz_size 0\n_peak.broad_lorentz_strain 0\n_peak.cutoff_fwhm 18\n_peak.type tof-jorgensen-von-dreele\n"
+        ],
+        [
+          126,
+          127,
+          "_edi.schema_version 3\n"
+        ],
+        [
+          129,
+          142,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_5_6.edi": {
+      "before_sha256": "e3d28bd7dedc5d6d99291aad36e0ec053705a46bf54f1a2053dd79eeaa6a494c",
+      "after_sha256": "cf27195c89e865256998c3f6478881eab89aa39bf8cbb52e95cd58f608cf0bec",
+      "spans": [
+        [
+          102,
+          114,
+          "_peak.rise_alpha_0 -0.009349\n_peak.rise_alpha_1 0.088545()\n_peak.decay_beta_0 0.00499()\n_peak.decay_beta_1 0.008116()\n_peak.broad_gauss_sigma_0 0\n_peak.broad_gauss_sigma_1 28.2819()\n_peak.broad_gauss_sigma_2 23.2844()\n_peak.broad_gauss_size 0\n_peak.broad_gauss_strain 0\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 0\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_lorentz_size 0\n_peak.broad_lorentz_strain 0\n_peak.cutoff_fwhm 18\n_peak.type tof-jorgensen-von-dreele\n"
+        ],
+        [
+          133,
+          134,
+          "_edi.schema_version 3\n"
+        ],
+        [
+          136,
+          149,
+          ""
+        ]
+      ]
+    },
     "docs/user/cli/pd-neut-tof_lbco-si-mcstas/project/experiments/mcstas.edi": {
       "before_sha256": "38c082a578e07f028fbd6a987629063c19a9dcfd0824d759c06c00037f41b57a",
       "after_sha256": "25ebd1dd9a98353cd127f26c0521dfe9702e3e4ed2f012dbabe43b17f973a511",
@@ -989,6 +1178,111 @@
         [
           81,
           93,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/experiments/wish_1_10.edi": {
+      "before_sha256": "cb38712d8492a3aa8d56b2dfba65d4cc0f5a3e0c1dbda6a694c0b9de45be63df",
+      "after_sha256": "7e21ff9ee3c836a5d8c8e97e5c1e7a2709a677b0b87f7a2445d8f25f737cf3c5",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 2\n"
+        ],
+        [
+          20,
+          32,
+          "_peak.rise_alpha_0 0.014439\n_peak.rise_alpha_1 0.055070\n_peak.decay_beta_0 0.004707\n_peak.decay_beta_1 0.137368\n_peak.broad_gauss_sigma_0 0\n_peak.broad_gauss_sigma_1 0.0000\n_peak.broad_gauss_sigma_2 15.4063\n_peak.broad_gauss_size 0.\n_peak.broad_gauss_strain 0.\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 8.2904\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_lorentz_size 0.\n_peak.broad_lorentz_strain 0.\n_peak.cutoff_fwhm 8\n_peak.type tof-jorgensen-von-dreele\n"
+        ],
+        [
+          96,
+          108,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/experiments/wish_2_9.edi": {
+      "before_sha256": "8e22671a10bb13c284529298b2f754e8a177499d8323d2dd5dd67b476b2b94ca",
+      "after_sha256": "3bdfee5cf123347ca89eb63cab4cab9b9cbb4ac90b7c05ee327dc3fd4f0163c5",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 2\n"
+        ],
+        [
+          20,
+          32,
+          "_peak.rise_alpha_0 0.040554()\n_peak.rise_alpha_1 0.023869()\n_peak.decay_beta_0 0.005322()\n_peak.decay_beta_1 0.083299()\n_peak.broad_gauss_sigma_0 0\n_peak.broad_gauss_sigma_1 69.8201()\n_peak.broad_gauss_sigma_2 23.0513()\n_peak.broad_gauss_size 0.\n_peak.broad_gauss_strain 0.\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 1.6846()\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_lorentz_size 0.\n_peak.broad_lorentz_strain 0.\n_peak.cutoff_fwhm 8\n_peak.type tof-jorgensen-von-dreele\n"
+        ],
+        [
+          82,
+          94,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/experiments/wish_3_8.edi": {
+      "before_sha256": "25ca926bd7b1a851d734e1dcdb408ff6e1ad58b1fa04cff0a63da29d11dc126d",
+      "after_sha256": "794f511604067e72fdea731747424dd954cb5b70d06effd1325d8b87b14a56bd",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 2\n"
+        ],
+        [
+          20,
+          32,
+          "_peak.rise_alpha_0 -0.012131()\n_peak.rise_alpha_1 0.122897()\n_peak.decay_beta_0 0.005991()\n_peak.decay_beta_1 0.027663()\n_peak.broad_gauss_sigma_0 0\n_peak.broad_gauss_sigma_1 62.2430()\n_peak.broad_gauss_sigma_2 16.8600()\n_peak.broad_gauss_size 0.\n_peak.broad_gauss_strain 0.\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 0.0002\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_lorentz_size 0.\n_peak.broad_lorentz_strain 0.\n_peak.cutoff_fwhm 8\n_peak.type tof-jorgensen-von-dreele\n"
+        ],
+        [
+          82,
+          94,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/experiments/wish_4_7.edi": {
+      "before_sha256": "eb403a405d4ed37f9f49c6caaf0aa56961e04547aa260d0ee52cffb15e91b77e",
+      "after_sha256": "bf995d8a82a0aa1725ca6046a93634781b92806344373bafaba0d34e606dfeff",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 2\n"
+        ],
+        [
+          20,
+          32,
+          "_peak.rise_alpha_0 -0.011598()\n_peak.rise_alpha_1 0.122764()\n_peak.decay_beta_0 0.006428()\n_peak.decay_beta_1 0.014680()\n_peak.broad_gauss_sigma_0 0\n_peak.broad_gauss_sigma_1 29.3563()\n_peak.broad_gauss_sigma_2 18.1966()\n_peak.broad_gauss_size 0.\n_peak.broad_gauss_strain 0.\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 0.0000\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_lorentz_size 0.\n_peak.broad_lorentz_strain 0.\n_peak.cutoff_fwhm 8\n_peak.type tof-jorgensen-von-dreele\n"
+        ],
+        [
+          88,
+          100,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/experiments/wish_5_6.edi": {
+      "before_sha256": "86ba7e25c01e9f7e34f443f6d3a5f7ba6a6f10a9bf65cb79be8682e5ca7aa5d5",
+      "after_sha256": "bb578a7655035047c8baac51aad50aec3622960e62e53e886902ba02cfa033d4",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 2\n"
+        ],
+        [
+          20,
+          32,
+          "_peak.rise_alpha_0 -0.009502()\n_peak.rise_alpha_1 0.110229()\n_peak.decay_beta_0 0.006672()\n_peak.decay_beta_1 0.010073()\n_peak.broad_gauss_sigma_0 0\n_peak.broad_gauss_sigma_1 0.0000\n_peak.broad_gauss_sigma_2 15.7010()\n_peak.broad_gauss_size 0.\n_peak.broad_gauss_strain 0.\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 0.0019\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_lorentz_size 0.\n_peak.broad_lorentz_strain 0.\n_peak.cutoff_fwhm 8\n_peak.type tof-jorgensen-von-dreele\n"
+        ],
+        [
+          88,
+          100,
           ""
         ]
       ]
@@ -1183,6 +1477,111 @@
       ]
     },
     "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project/experiments/wish_5_6.edi": {
+      "before_sha256": "86ba7e25c01e9f7e34f443f6d3a5f7ba6a6f10a9bf65cb79be8682e5ca7aa5d5",
+      "after_sha256": "bb578a7655035047c8baac51aad50aec3622960e62e53e886902ba02cfa033d4",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 2\n"
+        ],
+        [
+          20,
+          32,
+          "_peak.rise_alpha_0 -0.009502()\n_peak.rise_alpha_1 0.110229()\n_peak.decay_beta_0 0.006672()\n_peak.decay_beta_1 0.010073()\n_peak.broad_gauss_sigma_0 0\n_peak.broad_gauss_sigma_1 0.0000\n_peak.broad_gauss_sigma_2 15.7010()\n_peak.broad_gauss_size 0.\n_peak.broad_gauss_strain 0.\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 0.0019\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_lorentz_size 0.\n_peak.broad_lorentz_strain 0.\n_peak.cutoff_fwhm 8\n_peak.type tof-jorgensen-von-dreele\n"
+        ],
+        [
+          88,
+          100,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_1_10.edi": {
+      "before_sha256": "cb38712d8492a3aa8d56b2dfba65d4cc0f5a3e0c1dbda6a694c0b9de45be63df",
+      "after_sha256": "7e21ff9ee3c836a5d8c8e97e5c1e7a2709a677b0b87f7a2445d8f25f737cf3c5",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 2\n"
+        ],
+        [
+          20,
+          32,
+          "_peak.rise_alpha_0 0.014439\n_peak.rise_alpha_1 0.055070\n_peak.decay_beta_0 0.004707\n_peak.decay_beta_1 0.137368\n_peak.broad_gauss_sigma_0 0\n_peak.broad_gauss_sigma_1 0.0000\n_peak.broad_gauss_sigma_2 15.4063\n_peak.broad_gauss_size 0.\n_peak.broad_gauss_strain 0.\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 8.2904\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_lorentz_size 0.\n_peak.broad_lorentz_strain 0.\n_peak.cutoff_fwhm 8\n_peak.type tof-jorgensen-von-dreele\n"
+        ],
+        [
+          96,
+          108,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_2_9.edi": {
+      "before_sha256": "8e22671a10bb13c284529298b2f754e8a177499d8323d2dd5dd67b476b2b94ca",
+      "after_sha256": "3bdfee5cf123347ca89eb63cab4cab9b9cbb4ac90b7c05ee327dc3fd4f0163c5",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 2\n"
+        ],
+        [
+          20,
+          32,
+          "_peak.rise_alpha_0 0.040554()\n_peak.rise_alpha_1 0.023869()\n_peak.decay_beta_0 0.005322()\n_peak.decay_beta_1 0.083299()\n_peak.broad_gauss_sigma_0 0\n_peak.broad_gauss_sigma_1 69.8201()\n_peak.broad_gauss_sigma_2 23.0513()\n_peak.broad_gauss_size 0.\n_peak.broad_gauss_strain 0.\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 1.6846()\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_lorentz_size 0.\n_peak.broad_lorentz_strain 0.\n_peak.cutoff_fwhm 8\n_peak.type tof-jorgensen-von-dreele\n"
+        ],
+        [
+          82,
+          94,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_3_8.edi": {
+      "before_sha256": "25ca926bd7b1a851d734e1dcdb408ff6e1ad58b1fa04cff0a63da29d11dc126d",
+      "after_sha256": "794f511604067e72fdea731747424dd954cb5b70d06effd1325d8b87b14a56bd",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 2\n"
+        ],
+        [
+          20,
+          32,
+          "_peak.rise_alpha_0 -0.012131()\n_peak.rise_alpha_1 0.122897()\n_peak.decay_beta_0 0.005991()\n_peak.decay_beta_1 0.027663()\n_peak.broad_gauss_sigma_0 0\n_peak.broad_gauss_sigma_1 62.2430()\n_peak.broad_gauss_sigma_2 16.8600()\n_peak.broad_gauss_size 0.\n_peak.broad_gauss_strain 0.\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 0.0002\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_lorentz_size 0.\n_peak.broad_lorentz_strain 0.\n_peak.cutoff_fwhm 8\n_peak.type tof-jorgensen-von-dreele\n"
+        ],
+        [
+          82,
+          94,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_4_7.edi": {
+      "before_sha256": "eb403a405d4ed37f9f49c6caaf0aa56961e04547aa260d0ee52cffb15e91b77e",
+      "after_sha256": "bf995d8a82a0aa1725ca6046a93634781b92806344373bafaba0d34e606dfeff",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 2\n"
+        ],
+        [
+          20,
+          32,
+          "_peak.rise_alpha_0 -0.011598()\n_peak.rise_alpha_1 0.122764()\n_peak.decay_beta_0 0.006428()\n_peak.decay_beta_1 0.014680()\n_peak.broad_gauss_sigma_0 0\n_peak.broad_gauss_sigma_1 29.3563()\n_peak.broad_gauss_sigma_2 18.1966()\n_peak.broad_gauss_size 0.\n_peak.broad_gauss_strain 0.\n_peak.broad_lorentz_gamma_0 0\n_peak.broad_lorentz_gamma_1 0.0000\n_peak.broad_lorentz_gamma_2 0\n_peak.broad_lorentz_size 0.\n_peak.broad_lorentz_strain 0.\n_peak.cutoff_fwhm 8\n_peak.type tof-jorgensen-von-dreele\n"
+        ],
+        [
+          88,
+          100,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_5_6.edi": {
       "before_sha256": "86ba7e25c01e9f7e34f443f6d3a5f7ba6a6f10a9bf65cb79be8682e5ca7aa5d5",
       "after_sha256": "bb578a7655035047c8baac51aad50aec3622960e62e53e886902ba02cfa033d4",
       "spans": [
@@ -1502,6 +1901,22 @@
     "docs/user/cli/pd-xray-cwl_pbso4-lab/project/experiments/lab.edi": {
       "before_sha256": "47b9b557d67b3c452769275c66d2a6475cb5585bde3e6552773690b2572976e2",
       "after_sha256": "a29043561299f354d52f33d829b9f1887bcfb9dbaa787f438841418263f219a7",
+      "spans": [
+        [
+          2,
+          3,
+          "_edi.schema_version 3\n"
+        ],
+        [
+          16,
+          28,
+          "_peak.type cwl-pseudo-voigt-berar-baldinozzi\n_peak.broad_gauss_u 0.02()\n_peak.broad_gauss_v -0.02()\n_peak.broad_gauss_w 0.008()\n_peak.mixing_eta_0 0.5()\n_peak.mixing_eta_1 0\n_peak.asym_beba_a0 0()\n_peak.asym_beba_b0 0()\n_peak.asym_beba_a1 0\n_peak.asym_beba_b1 0\n_peak.asym_beba_limit 160\n_peak.cutoff_fwhm 48\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/experiments/lab.edi": {
+      "before_sha256": "96e368e945a2a52da2d34c0c8ef8500acb560d4f207b9278a404318ad7c011de",
+      "after_sha256": "b215dd126cf322cc489fdbeccd7befe186709a3374f45b8e9eabbcb64cc43f9a",
       "spans": [
         [
           2,

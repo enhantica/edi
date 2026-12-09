@@ -21,7 +21,7 @@ import yaml
 
 from tests.fixtures.e04_t1.project_actor import is_verification
 from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
-from tests.fixtures.metadata_transition import d20_background
+from tests.fixtures.metadata_transition import d20_background, schema_six_inputs
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.online_links.hdf5 import archive_members
 from tests.fixtures.stop_defaults import example_inputs
@@ -1144,23 +1144,24 @@ def test_adr_records_the_decision_and_comparison_plan():
 def oracle_input_bytes(path):
     # The two magnetic additions were first captured at their contemporary input
     # epoch. Earlier witnesses keep the exact archived metadata/stop-rule bridge.
-    relative = path.relative_to(ROOT).parts
-    if relative[:4] == ('docs', 'user', 'cli', 'pd-neut-tof_ferrite-austenite-beer'):
-        # The BEER oracle pins the published fixture after the metadata migration.
-        return path.read_bytes()
+    name = path.relative_to(ROOT)
+    relative = name.parts
     if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
         'pd-neut-tof_ferrite-austenite-beer',
         'pd-neut-tof_ho2bacuo5-wish',
     }:
-        return path.read_bytes()
+        data = path.read_bytes()
+        if name.as_posix() in schema_six_inputs.rows():
+            return schema_six_inputs.previous_bytes(name, data, require_current=True)
+        return data
     if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
         'pd-neut-cwl_cosio-d20_2k',
         'pd-neut-cwl_cosio-d20_scan-213f',
         'sc-neut-cwl_tb2ti2o7-heidi_simulation',
         'sc-neut-cwl_cosio-heidi',
     }:
-        name = path.relative_to(ROOT)
-        pattern = d20_background.previous_bytes(name, path.read_bytes())
+        schema_before = schema_six_inputs.previous_profile_bytes(name, path.read_bytes())
+        pattern = d20_background.previous_bytes(name, schema_before)
         return example_inputs.previous_bytes(name, pattern)
     return read_previous(path)
 
@@ -1220,9 +1221,11 @@ def assert_series_oracle_sources(project):
         'Each declared public series retains its independently authored point population'
     )
     for relative, digest in series['files'].items():
-        assert (
-            hashlib.sha256((ROOT / project['path'] / relative).read_bytes()).hexdigest() == digest
-        ), 'Each series bank and point is bound to its independent measured input bytes'
+        name = Path(project['path']) / relative
+        source = schema_six_inputs.previous_bytes(name, (ROOT / name).read_bytes())
+        assert hashlib.sha256(source).hexdigest() == digest, (
+            'Each series bank and point is bound to its independent measured input bytes'
+        )
 
 
 def assert_nio_catalogue_input(nio, case):
@@ -1239,7 +1242,11 @@ def assert_nio_catalogue_input(nio, case):
     assert {ROOT / path for path in nio['sources']} == inputs and all(
         path.is_file() for path in inputs
     ), 'The App uses all four committed NiO starting files'
-    assert hashlib.sha256((directory / 'experiments/d20.edi').read_bytes()).hexdigest() == (
+    experiment = directory / 'experiments/d20.edi'
+    preimage = schema_six_inputs.previous_profile_bytes(
+        experiment.relative_to(ROOT), experiment.read_bytes()
+    )
+    assert hashlib.sha256(preimage).hexdigest() == (
         '3af147f8abc444a3ba6cd79b6c86553adb48c7df784dd3bddd1c27b2712f23b2'
     ), 'The simulated observations match the independent case provenance'
 
@@ -1247,6 +1254,7 @@ def assert_nio_catalogue_input(nio, case):
 def registry_order_with_additions(oracle):
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
         D20_LINKED_SCAN,
+        LAMN_3T2,
         LBCO_WEB,
         NIO_TYPE_IV,
     )
@@ -1254,6 +1262,8 @@ def registry_order_with_additions(oracle):
     expected_ids = [project['id'] for project in oracle['projects']]
     for predecessor, addition in [
         ('pd-neut-cwl_cosio-d20_2k', NIO_TYPE_IV),
+        (NIO_TYPE_IV, LAMN_3T2),
+        ('pd-neut-tof_ncaf-wish-5bank_start-5', 'pd-neut-tof_lamn-pol-str'),
         ('pd-neut-cwl_lbco-hrpt', LBCO_WEB),
         (LBCO_WEB, 'pd-neut-cwl_lbco-hrpt_nexus'),
         ('pd-neut-cwl_lbco-hrpt_nexus', 'pd-neut-cwl_lbco-hrpt_h5'),
@@ -1294,13 +1304,14 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     ids = [p['id'] for p in registry['projects']]
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
         D20_LINKED_SCAN,
+        LAMN_3T2,
         NIO_TYPE_IV,
         public_case_ids,
     )
 
     expected_app_ids = public_case_ids()
     historic_app_ids = [
-        case for case in expected_app_ids if case not in {NIO_TYPE_IV, D20_LINKED_SCAN}
+        case for case in expected_app_ids if case not in {NIO_TYPE_IV, LAMN_3T2, D20_LINKED_SCAN}
     ]
     app_only_ids = ['pd-neut-tof_ncaf-wish-5bank_synthetic-100p']
     assert oracle['app_only_ids'] == app_only_ids, (
