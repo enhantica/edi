@@ -75,3 +75,9 @@ linked against crysta `edab5435`, `OMP_NUM_THREADS=4`: iterations 2 → 1. No `r
 `python -m edi fit <copy> --dry --report machine`, with the pinned SDK and `OMP_NUM_THREADS=1`, reports
 `n_points_fitted=5641`, `n_free=75`, `iterations=1`, `reduced_chi_square=6.926577942` and `rwp=0.07147373667`.
 The regression pin for reduced chi-square follows this run. The FullProf reference values remain as recorded above.
+
+## Experiment and banks
+
+The BEER experiment is stored in `project/experiments/beer.edi`. Its bank blocks are
+`expt_n2`, `expt_s2`. Their block IDs still identify the bank-specific settings
+and parameters in the analysis and fit results.
