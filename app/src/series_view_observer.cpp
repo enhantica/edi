@@ -102,7 +102,13 @@ void addTabRoots(QHash<const QQuickItem*, Location>& locations, const QString& p
     if (!buttons.canCount() || !buttons.canAt()) return;
     for (int index = 0; index < buttons.count(); ++index) {
         const QObject* button = buttons.at(index);
-        if (!button || button->objectName().isEmpty()) continue;
+        if (!button) continue;
+        // Join the observer's tab identity to the QML control, independent of the displayed label.
+        constexpr QLatin1StringView tabSeparator(".tab.");
+        const QString name = button->objectName();
+        const auto separator = name.indexOf(tabSeparator);
+        if (separator < 0 || separator + tabSeparator.size() == name.size()) continue;
+        const QString key = name.sliced(separator + tabSeparator.size()).toLower();
         auto* item = items.canCount() && items.canAt() && index < items.count()
                          ? qobject_cast<QQuickItem*>(items.at(index))
                          : nullptr;
@@ -111,7 +117,6 @@ void addTabRoots(QHash<const QQuickItem*, Location>& locations, const QString& p
                                            Q_RETURN_ARG(QQuickItem*, item), Q_ARG(int, index))) continue;
         }
         if (!item) continue;
-        const QString key = button->objectName().section(QLatin1Char('.'), -1).toLower();
         const auto* control = qobject_cast<const QQuickItem*>(button);
         locations.insert(item, {page, key, {}, control && control->isVisible()});
     }
