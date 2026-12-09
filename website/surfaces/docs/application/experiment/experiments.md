@@ -40,7 +40,7 @@ Use [experiment types and labels](../../user-guide/glossary.md#experiment-types-
 
 ## Load a powder pattern
 
-Create or select an experiment first. Open **Load ▾** and choose **From file…** under **Measured data**. Text files may contain `x y` or `x y sigma` columns separated by spaces, tabs or commas. NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`) give their pattern with the x axis they declare, 2θ, time of flight or Q, which becomes 2θ through the file's wavelength. A file's wavelength or bank calibration presets the experiment's values. A time-of-flight file of several banks loads as one experiment per bank, and a file whose signal has two dimensions loads as a series to fit point by point.
+Create or select an experiment first. Open **Load ▾** and choose **From file…** under **Measured data**. Text files may contain `x y` or `x y sigma` columns separated by spaces, tabs or commas. In the desktop app the file dialog also lists NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), which give their pattern with the x axis they declare, 2θ, time of flight or Q, which becomes 2θ through the file's wavelength. A file's wavelength or bank calibration presets the experiment's values. A time-of-flight file of several banks loads as one experiment per bank. A file whose signal has two dimensions is a series: with only the template experiment in the project, it loads as that experiment's scan, to fit point by point. In the web app the browser's file chooser lists the text formats only and reads a chosen file whole, up to 50 MB; load NeXus data there with **From web…**, or open a project that holds it.
 
 | Measurement | x axis |
 | --- | --- |
@@ -51,13 +51,19 @@ Once the file is read, one popup asks only what the file cannot say and offers t
 constant-wavelength experiment that still has the starting wavelength is asked for it (for X-ray data, the tube's
 lines: the wavelength, and optionally the second line and its intensity ratio), and a time-of-flight experiment for its
 d-to-TOF conversion (DIFC, with the offset and DIFA beside it); an experiment that already has the value is not asked. Three check boxes follow,
-each checked: **Automatic excluded regions** lists the low-angle direct-beam region found in a constant-wavelength
-powder pattern as an editable suggestion, **Automatic background** sets the background to automatic estimation and
+each checked: **Automatic excluded regions** replaces the experiment's excluded regions with those found in the data, the
+low-angle direct-beam region of a constant-wavelength powder pattern (a note under the box says what it found; edit
+the intervals afterwards in [Excluded regions](excluded-regions.md)), **Automatic background** sets the background to automatic estimation and
 estimates it from the data outside the excluded regions, and **Automatic scale** brings the calculated pattern to the
 data's level. A checked step computes its result for the new data in place of what the experiment had for earlier data;
-unchecking it keeps the existing values. For a time-of-flight pattern, **Automatic excluded regions** proposes the
-noisy ends of the pattern instead. For one measured-data file the popup ends with **Copy data into the project**:
-untick it to link the file instead of copying its data (see the documentation's guide *Copy or link online data*). **OK** loads the data and applies the checked steps as one
+unchecking it keeps the existing values. For a time-of-flight pattern, **Automatic excluded regions** uses the
+noisy ends of the pattern instead. The **Estimate** button in Excluded regions, by contrast, adds what it finds and
+keeps the regions already there. For one measured-data file the popup ends with **Copy data into the project**
+(not for a load that gives several bank experiments, or a NeXus series, which has its own **Keep linked** choice).
+Untick it to link instead of copying the data: data from the collection or a web address is saved as its address and
+checksum and downloaded again when needed, and in the desktop app a file from your computer is saved as its location
+and read from there when the project opens. In the web app keep the box ticked for a file from your computer, which
+the page holds only while it is open. See the documentation's guide *Copy or link online data*. **OK** loads the data and applies the checked steps as one
 step, so **Undo** restores the experiment as it was; **Cancel** loads nothing. The popup can be skipped for loads that
 ask no value with **Preferences → Projects → Loading measured data: Apply the defaults**.
 
