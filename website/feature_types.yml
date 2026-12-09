@@ -41,17 +41,19 @@ rows:
   Select scattering-table and dispersion sources: all
   Total scattering and PDF: [pd]
   Incommensurate and modulated structures: all
-  'Symmetry modes: displacive, occupational and magnetic': all
+  'Symmetry modes: displacive, occupancy, strain and magnetic': all
   Commensurate magnetic structures: [neut]
   Magnetic space groups of types I–III: [neut]
   Type IV magnetic space groups (anti-translations): [neut]
   Magnetic symmetry analysis for a propagation vector: [neut]
   Propagation vector search from unexplained peaks: [neut, pd]
   Incommensurate magnetic structures: [neut]
+  'Multi-k magnetic structures: coupled modes and amplitude fitting': [neut]
   Magnetic domains: [neut]
   Classical polarised neutron diffraction (flipping ratios): [sc, neut]
   Multiple phases and phase scales: [pd]
   Derived mass fractions: [pd]
+  One structure in experiments with their own cells: all
   # Experiment model
   Neutron powder: {occurrences: [[pd, neut, cwl], [pd, neut, tof]]}
   X-ray powder: [pd, xray, cwl]
