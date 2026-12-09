@@ -17,7 +17,9 @@
 
 #include "edi/correlation_matrix.hpp"
 #include "edi/io.hpp"
+#if EDI_UI_INSTRUMENTATION
 #include "ui_probe.hpp"
+#endif
 
 namespace edi_app {
 
