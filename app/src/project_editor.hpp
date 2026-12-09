@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QVariant>
 #include <functional>
 #include <memory>
@@ -46,6 +47,10 @@ class ProjectEditor {
     // warning); nonempty only for a refusal before the core operation writes.
     // Native callers use ProjectViewModel's explicit applied/published outcome.
     virtual QString apply(const edi::Edit& change, bool structural) = 0;
+    virtual QString apply_mode_edit(const edi::Edit& change, const QStringList& = {}) {
+        return apply(change, true);
+    }
+    virtual void announce_mode_reference_change(const QStringList&) {}
     // The same closed typed writes used by genuine parameter widgets. A native
     // recorded-input scope may own their Undo without replacing widget events.
     virtual QString assign_parameter_value(edi::Parameter& parameter, double value) {
@@ -129,8 +134,6 @@ class ProjectEditor {
     }
     // A structure's calculation method (edi::Edit::calc_method): applied as `apply` does and recorded with the scale
     // starts a switch to Rietveld gives, so one Undo puts back the method, the scales and the extracted intensities.
-    // A structure edit whose whole effect one Undo step puts back (the structures as they were).
-    virtual QString apply_structure_edit(const edi::Edit& change) { return apply(change, true); }
     virtual QString apply_calc_method(edi::Structure& /*structure*/, const std::string& /*token*/) {
         return QStringLiteral("The calculation method cannot be changed here");
     }

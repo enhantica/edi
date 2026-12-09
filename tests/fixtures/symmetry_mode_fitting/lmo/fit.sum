@@ -8,7 +8,7 @@
                  Refinement of X-ray and/or Neutron Data
 
 
-    Date: 06/12/2026  Time: 21:54:02.752
+    Date: 07/12/2026  Time: 11:19:41.237
 
  => PCR file code: LMO_Modes_Pnma
  => DAT file code: lamn_3t2             -> Relative contribution: 1.0000
@@ -30,7 +30,7 @@
  =>-------> Pattern#  1
  => Structural model: Refinement in terms of amplitudes of symmetry modes for phase: 1
  => The density (volumic mass) of phase 1 is:    6.563 g/cm3
- => Scor: 2.2085
+ => Scor: 2.1257
 
  ==> RESULTS OF REFINEMENT:
 
@@ -55,13 +55,13 @@
 
  => Amplitudes of symmetry modes  ==>
           Name            Value         Sigma
-     Q1_R4+             -1.190221      0.004605
-     Q2_R5+             -0.092774      0.003736
-     Q3_R5+              0.020526      0.005045
-     Q4_X5+             -0.548773      0.003358
-     Q5_X5+             -0.135988      0.004666
-     Q6_M2+              0.353863      0.005159
-     Q7_M3+              0.905749      0.004484
+     Q1_R4+             -1.190218      0.004317
+     Q2_R5+             -0.091991      0.003551
+     Q3_R5+              0.019170      0.004738
+     Q4_X5+             -0.548988      0.003100
+     Q5_X5+             -0.135948      0.004267
+     Q6_M2+              0.354780      0.004811
+     Q7_M3+              0.906506      0.004179
 
 
 
@@ -115,25 +115,25 @@
   => Cycle: 11 => MaxCycle: 20
  => N-P+C:  2272
  =>  R-factors (not corrected for background) for Pattern:  1
- => Rp:  8.49     Rwp:  11.7     Rexp:    3.97 Chi2:  8.62      M.L. refinement
+ => Rp:  8.49     Rwp:  11.1     Rexp:    3.99 Chi2:  7.80      L.S. refinement
  => Conventional Rietveld R-factors for Pattern:  1
- => Rp:  15.6     Rwp:  18.2     Rexp:    6.21 Chi2:  8.62
- => Deviance:  0.152E+04     Dev*  :  0.6667
- => DW-Stat.:    0.4586     DW-exp:     1.8759
- => N-sigma of the GoF:      256.950
+ => Rp:  15.6     Rwp:  17.1     Rexp:    6.14 Chi2:  7.80
+ => Deviance:  0.152E+04     Dev*  :  0.6668
+ => DW-Stat.:    0.4983     DW-exp:     1.8759
+ => N-sigma of the GoF:      229.110
 
  ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
 
  => N-P+C:  2231
  =>  R-factors (not corrected for background) for Pattern:  1
- => Rp:  8.52     Rwp:  11.7     Rexp:    3.94 Chi2:  8.77      M.L. refinement
+ => Rp:  8.52     Rwp:  11.2     Rexp:    3.96 Chi2:  7.92      L.S. refinement
  => Conventional Rietveld R-factors for Pattern:  1
- => Rp:  15.4     Rwp:  18.2     Rexp:    6.16 Chi2:  8.77
+ => Rp:  15.4     Rwp:  17.1     Rexp:    6.08 Chi2:  7.92
  => Deviance:  0.151E+04     Dev*  :  0.6755
- => DW-Stat.:    0.4594     DW-exp:     1.8748
- => N-sigma of the GoF:      259.390
+ => DW-Stat.:    0.4993     DW-exp:     1.8748
+ => N-sigma of the GoF:      231.272
 
- => Global user-weigthed Chi2 (Bragg contrib.):   8.78
+ => Global user-weigthed Chi2 (Bragg contrib.):   7.94
 
    =======================================================================
    === FINAL ATOMS POSITIONS CALCULATED FROM SYMMETRY MODES FOR PHASE:   1
@@ -141,10 +141,10 @@
 
 
                            X             Y             Z           Biso           Occ
-     Atom La     LA+3   0.5492(3)     0.25000       0.0083(4)     0.35051       0.50000
+     Atom La     LA+3   0.5493(3)     0.25000       0.0083(4)     0.35051       0.50000
      Atom Mn     MN+3   0.00000       0.00000       0.00000       0.21228       0.50000
-     Atom O1     O-2    0.1935(3)    -0.0384(3)     0.7252(3)     0.43966       1.00000
-     Atom O2     O-2    0.5122(5)     0.75000       0.4258(5)     0.50236       0.50000
+     Atom O1     O-2    0.1934(3)    -0.0384(2)     0.7252(3)     0.43966       1.00000
+     Atom O2     O-2    0.5122(4)     0.75000       0.4257(4)     0.50236       0.50000
 
 
      -----------------------------------------------------
@@ -152,7 +152,7 @@
      -----------------------------------------------------
 
  => Phase:  1     LaMnO3                         FIX xyz
- => Bragg R-factor:   6.79       Vol:  244.768( 0.000)  Fract(%):  100.00( 0.00)
+ => Bragg R-factor:   6.78       Vol:  244.768( 0.000)  Fract(%):  100.00( 0.00)
  => Rf-factor=  4.45             ATZ:         967.367   Brindley:  1.0000
 
 
@@ -172,15 +172,15 @@
 
     The average FWHM is:   0.3046  Fwhm(av)/step =   6.0913
 
- => Sum(Yiobs-Yical):     -348.99     138.51    -136.71    -185.01 <- Four regions
-            Total ->      -532.20
+ => Sum(Yiobs-Yical):     -348.07     140.72    -139.06    -185.89 <- Four regions
+            Total ->      -532.29
 
-  Expected Rp (background uncorrected):     3.44 Observed->     8.49
-  Expected cRp(background   corrected):     6.32 Observed->    15.59
-  -> Ratio Rp/Exp=cRp/cExp:     2.47
-  Weighted Average Bragg R-factor:     6.79
+  Expected Rp (background uncorrected):     3.54 Observed->     8.49
+  Expected cRp(background   corrected):     6.50 Observed->    15.59
+  -> Ratio Rp/Exp=cRp/cExp:     2.40
+  Weighted Average Bragg R-factor:     6.78
   Weighted Average      RF-factor:     4.45
-  Reduced Chi-square :     8.77
+  Reduced Chi-square :     7.92
 
  => Total number of "independent" reflections:    412
     Effective number (account for resolution) of reflections:
@@ -233,18 +233,18 @@ R:p=1/n: Ratio Enref(Effective)/Nintdp <- "Solvability Index"
  => ANALYSIS OF STANDARD DEVIATIONS
 
     Phase:  1 Degrees of freedom for p=1, 1/2, 1/4:           158.42          231.65          302.83
-              Chi2 based on integrated intensities:            41.29           28.24           21.60
-              Calculated with Scott'S FORMULA     :   110.37   75.79   58.21
+              Chi2 based on integrated intensities:            41.17           28.15           21.54
+              Calculated with Scott'S FORMULA     :    98.52   67.69   52.01
 
  => Standard deviations concern the PRECISION of parameters and
     represent ACCURACY only if there is no systematic errors
     A better estimate of the accuracy of structural parameters
     is obtained multiplying sigmas by the parameter SCOR
- -> SCOR =   2.2085 { Berar'S FORMULA}
+ -> SCOR =   2.1257 { Berar'S FORMULA}
  -> SCOR =   2.4680 {Pawley'S FORMULA}
  -> Application of modified Scott'S FORMULA
-    SCOR(p=1,1/2,1/4) =             2.17            1.79            1.57
-    SCOR(expected Si) =       3.5483      2.9404      2.5769
+    SCOR(p=1,1/2,1/4) =             2.28            1.88            1.65
+    SCOR(expected Si) =       3.5259      2.9226      2.5619
    Warning! Do not take into account Scott'S SCOR
             These indicators are under test....
 
@@ -255,7 +255,7 @@ R:p=1/n: Ratio Enref(Effective)/Nintdp <- "Solvability Index"
  => Your refinement could still be improved!
 
 
-              CPU Time:     0.579 seconds
-                            0.010 minutes
+              CPU Time:     0.652 seconds
+                            0.011 minutes
 
- => Run finished at:     Date: 06/12/2026  Time: 21:54:03.329
+ => Run finished at:     Date: 07/12/2026  Time: 11:19:41.887

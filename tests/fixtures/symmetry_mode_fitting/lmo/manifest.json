@@ -9,12 +9,14 @@
   "environment": [
     "FULLPROF"
   ],
-  "fit": "Only A_MODES varied. Every amplitude starts at 80% of the fixed capture.",
+  "fit": "Only A_MODES varied. Starts are 70% of the fixed amplitudes.",
   "files": {
-    "LMO_Modes_Pnma.prf": "74c37eb8c46830015261759761ce83359967d440ed04e31be2c252452640bb3c",
-    "fit.pcr": "324818917dcb1fe74e1f13d902cb101e85115019c4b54ce9c5d14de62c21cf48",
-    "fit.sum": "a987853f1dc2affa2f1f06b15ae8d22484ba77fabe6c4cb9b26ce295b7ae244c",
-    "fixed.pcr": "2e982e06bf99c8b7c6304ac74a590f5fab89bc241d0d05db6a8650cb82bfa91a",
+    "LMO_Modes_Pnma.prf": "8fec96bccdb064596968d110d1711800176e9ac7243c3c5d3b7520c08a78d842",
+    "fit.pcr": "f087ad6c32b82b357edd26adcdba1175216812e129e9141aca3f74054b2eee30",
+    "fit.sum": "29e8f18ccb4e8e53b88ef9174495ac203f84381f6572faaf6794ebf67522d561",
+    "fit.weighting.txt": "a2d330c9130f99031db93874555332183fd7a2f2c93d4a42eca088a3d493a3df",
+    "fixed.pcr": "d8f9ffe8f96f43f03900b6884a0777d6f373ce858553decd1ed6a0988c277379",
+    "fixed.weighting.txt": "a2d330c9130f99031db93874555332183fd7a2f2c93d4a42eca088a3d493a3df",
     "lamn_3t2.dat": "ca382a76170613ffb5e408e7c670e541448ff392daeaa083a1050371c866305b"
   }
 }

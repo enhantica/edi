@@ -529,6 +529,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     const QList<ExperimentViewModel*>& experimentModels() const { return experiment_models_; }
     const edi::Project& project() const { return *project_; }
     const edi::Project* currentProject() const override { return project_.get(); }
+    QString apply_mode_edit(const edi::Edit& change, const QStringList& families = {}) override;
+    void announce_mode_reference_change(const QStringList& families) override;
     /// Native assistant access to the same model and worker used by manual controls.
     edi::Project* assistantProject() { return project_.get(); }
     // Optional native file spelling on exact current canonical inspection rows.
@@ -1001,7 +1003,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString apply_relation_control(const edi::Edit& change, const ProjectEditor::RelationAction& action) override;
     RelationOutcome append_constraint(edi::Project&, edi::ParameterConstraint&&, const ProjectEditor::RelationAction&) override;
     QString rename_structure(edi::Structure& structure, const std::string& name) override;
-    QString apply_structure_edit(const edi::Edit& change) override;
     QString apply_calc_method(edi::Structure& structure, const std::string& token) override;
     QString rename_experiment(edi::Project& project, edi::ExperimentBase& experiment, const std::string& name) override;
     bool canUndo() const { return can_undo_; }

@@ -9598,6 +9598,47 @@ QString ProjectViewModel::apply(const edi::Edit& change, bool structural) {
     return result.applied ? QString{} : result.message;
 }
 
+QString ProjectViewModel::apply_mode_edit(const edi::Edit& change, const QStringList& families) {
+    const PublicationScope publication(*this);
+    const QPointer<ProjectViewModel> self(this);
+    if (const QString pending = editReadinessRefusal(false); !pending.isEmpty()) return pending;
+    const auto warning =
+        tr("The mode edit was applied and Undo retained, but its presentation was incomplete");
+    undo_history_.emplace_back(edi::capture_structure_edit(*project_));
+    EditOutcome result;
+    try {
+        result = applyEdit(change, true);
+    } catch (...) {
+        if (self) undo_history_.pop_back();
+        throw;
+    }
+    if (!self || retired_) return result.applied ? QString{} : result.message;
+    if (!result.applied) undo_history_.pop_back();
+    const bool publishing_before = std::exchange(editing_, true);
+    const auto release = qScopeGuard([self, publishing_before] {
+        if (self) self->editing_ = publishing_before;
+    });
+    try {
+        syncUndo();
+    } catch (...) {
+        if (!result.applied) throw;
+        holdPublicationFailure(warning);
+    }
+    if (self && !retired_ && result.applied && !families.isEmpty()) {
+        emit information(tr("Mode families changed (%1). Their previous fit starts and relations were discarded. "
+                            "Fit Undo can still restore other parameters.").arg(families.join(QStringLiteral(", "))));
+    }
+    return result.applied ? QString{} : result.message;
+}
+
+void ProjectViewModel::announce_mode_reference_change(const QStringList& families) {
+    if (!retired_ && !families.isEmpty()) {
+        emit information(tr("The structure changed while these modes were off (%1). "
+                            "Their amplitudes now use the edited structure as their reference.")
+                             .arg(families.join(QStringLiteral(", "))));
+    }
+}
+
 ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& change, bool structural, bool restoring) {
     const PublicationScope publication(*this);
     EditOutcome result;
@@ -10272,19 +10313,6 @@ QString ProjectViewModel::apply_calc_method(edi::Structure& structure, const std
     return refusal;
 }
 
-QString ProjectViewModel::apply_structure_edit(const edi::Edit& change) {
-    const PublicationScope publication(*this);
-    const QPointer<ProjectViewModel> self(this);
-    edi::StructuresUndo before = edi::capture_structure_edit(*project_);
-    const QString refusal = apply(change, true);
-    if (!self || retired_) return refusal;
-    if (refusal.isEmpty()) {
-        undo_history_.emplace_back(std::move(before));
-        syncUndo();
-    }
-    return refusal;
-}
-
 QString ProjectViewModel::rename_experiment(edi::Project& project, edi::ExperimentBase& experiment,
                                             const std::string& name) {
     const PublicationScope publication(*this);
@@ -10605,9 +10633,10 @@ void ProjectViewModel::keepStructureView() {
 }
 
 QString ProjectViewModel::applyText(const QString& file, const QString& text) {
-    // A category the dictionary does not hold is a mistake, which the reader would pass over.
+    // The structure reader also holds imported ISODISTORT loops. The readback below checks those items.
+    const bool structure_file = file.startsWith(QStringLiteral("structures/"));
     for (const std::string& id : edi::text_category_ids(text.toStdString())) {
-        if (edi::category_label(id).empty()) {
+        if (!(structure_file && id.starts_with("iso_")) && edi::category_label(id).empty()) {
             return tr("Unknown category '_%1'").arg(QString::fromStdString(id));
         }
     }
@@ -10619,6 +10648,8 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     QStringList warnings;
     QStringList other_files;
     QStringList other_texts;
+    std::vector<std::string> changed_modes;
+    edi::ModeFamilyTextResult mode_families;
     const std::string applied = file.toStdString();
     try {
         read = edi::project_with_file_text(
@@ -10630,7 +10661,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
                     other_files.append(QString::fromStdString(source));
                     other_texts.append(QString::fromStdString(warning));
                 }
-            }));
+            }), &changed_modes, &mode_families);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
@@ -10643,7 +10674,8 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
         const edi::UnappliedItems refused =
             edi::unapplied_items(*read, file.toStdString(), text.toStdString(),
                                  file == QLatin1String("reports/report.edi") ? edi::report_settings_text(*project_)
-                                                                             : savedFile(file.toStdString()));
+                                                                             : savedFile(file.toStdString()),
+                                 mode_families);
         const auto listed = [](const std::vector<std::string>& names) {
             QStringList list;
             for (const std::string& name : names) {
@@ -10700,6 +10732,17 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
     syncUndo();
     if (retired_) return {};
     // Messages follow the state the project took, never a refused one.
+    QStringList rebased;
+    for (const auto& family : mode_families.rebased) rebased.append(QString::fromStdString(family));
+    announce_mode_reference_change(rebased);
+    if (retired_) return {};
+    if (!changed_modes.empty()) {
+        QStringList families;
+        for (const auto& family : changed_modes) families.append(QString::fromStdString(family));
+        emit information(tr("The text replaced mode bases (%1). Previous fit starts and relations for those bases were discarded.")
+                             .arg(families.join(QStringLiteral(", "))));
+        if (retired_) return {};
+    }
     emit fileWarnings(file, other_files, other_texts);
     return {};
 }

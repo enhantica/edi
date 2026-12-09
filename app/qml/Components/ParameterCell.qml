@@ -27,6 +27,8 @@ EaComponents.ListViewParameter {
     // The value shown as usual, free in green bold, with its context menu (free or fixed), but not typed into: an
     // auto-estimated background's points or terms (the owner, 2026-10-20). readOnly would grey it and hide the toggle.
     property bool locked: false
+    // A derived value can use the disabled appearance instead of a fit-status color.
+    property bool muteDisabledValue: false
     // No inline editing from a mouse press: a click opens the popup (ADR-0103 decision 6).
     activeFocusOnPress: false
     // A cell locked while it has the focus keeps it until the focus moves: Qt refuses to take it from the focused item.
@@ -136,7 +138,7 @@ EaComponents.ListViewParameter {
     // A free value is in the status bar's green, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
     // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
     // ADR-0116; the owner, 2026-12-08).
-    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+    color: !enabled && muteDisabledValue ? EaStyle.Colors.themeForegroundMinor : warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
 
     // The badge after a constrained or shared value: a glyph after the idle text (ValueBadge).
     readonly property ValueBadge valueBadge: ValueBadge {
@@ -272,8 +274,9 @@ EaComponents.ListViewParameter {
         if (item)
             item.shared = checked;
     }
-    minimumText: item ? ApplicationInfo.parameterBound(item.minimum) : ""
-    maximumText: item ? ApplicationInfo.parameterBound(item.maximum) : ""
+    readonly property bool modeAmplitude: ParameterNames.isModeAmplitude(item)
+    minimumText: item ? ParameterNames.boundText(item, item.minimum) : ""
+    maximumText: item ? ParameterNames.boundText(item, item.maximum) : ""
     editorComponent: Component {
         ParameterField {
             id: popupEditor
@@ -283,6 +286,12 @@ EaComponents.ListViewParameter {
             opensPopup: false
             // No name line over the value: the menu's first column names it (the owner, 2026-11-22).
             label: ""
+            Binding {
+                target: popupEditor
+                property: "placeholderTextColor"
+                value: EaStyle.Colors.sideBarButtonForeground
+                when: cell.modeAmplitude
+            }
             // A locked cell's value (an auto background's) is shown, not typed into, here as in the cell.
             readOnly: cell.locked
             Connections {

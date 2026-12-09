@@ -778,14 +778,19 @@
    "reason": "the levels box's choice to show every level of magnetic groups, not the structure view's atoms option"
   },
   {
+   "file": "app/qml/Pages/Structure/MagneticPopup.qml",
+   "literal": "all",
+   "reason": "the propagation-vector search choice that uses every arm of the star"
+  },
+  {
+   "file": "app/qml/Components/KVectorPopup.qml",
+   "literal": "single",
+   "reason": "the search choice that finds one propagation vector per result"
+  },
+  {
    "file": "app/qml/Pages/Structure/MagneticSubgroupGraph.qml",
    "literal": "type",
    "reason": "the word before a magnetic group's type (I to IV) on its card, not an item label"
-  },
-  {
-   "file": "app/qml/Pages/Structure/SymmetryModesGroup.qml",
-   "literal": "magnetic",
-   "reason": "the mode's type column, ISODISTORT's kind of mode, not the structure-type option"
   },
   {
    "file": "app/src/range_fetch.cpp",

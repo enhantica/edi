@@ -263,6 +263,8 @@ qt_add_qml_module(edi_app_module
         qml/Components/MeasCalcChart.qml
         qml/Components/NumberLabel.qml
         qml/Components/DerivedCell.qml
+        qml/Components/ModeAmplitudeCell.qml
+        qml/Components/ModeTable.qml
         qml/Components/ParameterCell.qml
         qml/Components/ParameterField.qml
         qml/Components/ValueBadge.qml
@@ -402,6 +404,7 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/PolyhedraGroup.qml
         qml/Pages/Structure/PropagationVectorsGroup.qml
         qml/Pages/Structure/DistortionModesGroup.qml
+        qml/Pages/Structure/ModeTypesGroup.qml
         qml/Pages/Structure/RotationalModesGroup.qml
         qml/Pages/Structure/SymmetryModesGroup.qml
         qml/Pages/Structure/AtomSitesGroup.qml

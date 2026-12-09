@@ -14,6 +14,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -43,10 +44,9 @@ std::vector<ParameterTie> structure_ties(const Structure& structure);
 // An edit of one component of a site's moment in a display form (edi ADR-0078): `form` is
 // "crystal_axes", "cartesian" or "spherical", component `k` takes `value` and the other two keep
 // theirs. The edit is tried on a copy of `project` (which holds `structure` and its `moment`): the
-// independent components are written, every relation of the project is applied, and the moment
-// that results, read in the copy's own final cell, must be the one asked for; no value from before
-// the trial enters that comparison. On success `writes` lists the components to write (0, 1,
-// 2 for a, b, c) with their values; otherwise `refusal` says why and nothing is to be written: a
+// independent inputs of the moment's stored form are written, every relation of the project is
+// applied, and the moment in the final cell must equal the requested one. On success `writes`
+// indexes the row's moment_inputs() in order. Otherwise `refusal` explains the rejection: a
 // direction the site symmetry or a declared constraint does not allow, a component they set, a
 // negative modulus or a polar angle outside 0 to 180 degrees.
 // Every magnetic operation and centring vector of the structure read by crysta's one grammar for
@@ -172,6 +172,12 @@ void sync_mode_amplitudes(Structure& structure);
 // The moments, coordinates, occupancies and cell set to what the amplitudes give, and the family text rewritten to
 // match, so the structure shows what a calculation uses. Returns whether anything changed.
 bool follow_mode_amplitudes(Structure& structure);
+// The fields in an ISODISTORT label. An unrecognised label stays whole in mode.
+struct ModeLabelParts {
+    std::string parent, k, irrep, direction, site, wyckoff, mode;
+};
+ModeLabelParts split_mode_label(std::string_view label);
+
 // One mode of a Mode-based structure, in mode order: its row id, type, number and ISODISTORT label, the label's
 // parts (the irrep, its order-parameter direction, the short name after the site), the sites it moves (empty for
 // strain) and its amplitude parameter.
@@ -189,21 +195,14 @@ struct DistortionModeRow {
 std::vector<DistortionModeRow> distortion_mode_rows(const Structure& structure);
 // The mode types crysta can describe a structure by and convert: `displacive`, `occupancy`, `strain`.
 const std::vector<std::string>& distortion_mode_types();
-// Atom-based to Mode-based for one type, ISODISTORT's method 4: the amplitudes that give the structure from its
-// reference, which is the parent record's undistorted positions and averaged cell, or with a parent (a structure in
-// the parent's cell and group) that structure. The values do not change. A refusal throws crysta's reason and changes nothing.
-void convert_to_mode_based(Structure& structure, const std::string& type, const Structure* parent = nullptr);
-// Mode-based back to atom-based for one type: the family and its amplitudes go, the values they give stay.
-void convert_to_atom_based(Structure& structure, const std::string& type);
+// Set the selected families (displ, occ, strain, mag), using the structure's own parent record. A refusal leaves the structure
+// and its fit history unchanged. Clearing a family keeps the physical values its amplitudes gave.
+void set_structure_mode_families(Structure& structure, const std::vector<std::string>& families,
+                                 std::vector<std::string>* changed_references = nullptr);
 // Makes a Crystal structure Magnetic with the grey group of its space group (every moment zero by symmetry until a
 // magnetic subgroup is chosen), or a Magnetic one Crystal with its family space group, its moments and other
 // magnetic data dropped. A refusal throws its reason and leaves the structure as it was.
 void set_structure_magnetic(Structure& structure, bool magnetic);
-// The structure's symmetry-mode families: each a known token (displ, occ, strain, mag), mag only on a magnetic
-// structure, stored in the fixed order; refuses otherwise and leaves the structure as it was.
-void set_mode_families(Structure& structure, const std::vector<std::string>& families);
-// The families as `_edi_structure.mode_families` holds them, read from its text ("." or empty: none).
-std::vector<std::string> parse_mode_families(const std::string& text);
 // A site's element (the owner, 2026-11-19): a moment the new element has no magnetic ion for goes, and a magnetic
 // form-factor row for an element no site has any more goes, so no ion of the former element stays offered or saved.
 void set_site_type(Structure& structure, AtomSite& site, const std::string& type_symbol);

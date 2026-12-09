@@ -13,8 +13,8 @@ import edi.app
 // The parameter table (easydiffractionbeta Pages/Analysis/SideBarBasic/Fittables.qml): every parameter
 // the Structure and Experiment pages show, in page order, each named by icons as there (ParameterNames),
 // filtered by name and variability; a value or vary change here is the same ParameterItem the pages bind.
-// Minimum and maximum are the admissible range (edi has no user fit bounds), shown "-inf"/"inf" when
-// unbounded. Untitled and fixed open, as the original's group (SideBarBasic.qml): the status bar carries
+// Minimum and maximum show the admissible range. Unbounded mode amplitudes leave both fields blank.
+// Untitled and fixed open, as the original's group (SideBarBasic.qml): the status bar carries
 // the counts; `last`, as there, keeps the untitled group's border out of its content (note 7).
 SideBarGroup {
     id: group
@@ -167,10 +167,6 @@ SideBarGroup {
     // project's list.
     function datablockColor(kind, name) {
         return ApplicationInfo.parameterDatablockColor(kind, name);
-    }
-
-    function bound(value) {
-        return ApplicationInfo.parameterBound(value);
     }
 
     Column {
@@ -929,7 +925,7 @@ SideBarGroup {
                 EaComponents.ListViewLabel {
                     objectName: `parameters.units.${row.index}`
                     visible: table.shows(4)
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.sideBarButtonForeground
                     // The value's family and size, one space after it, but never bold, whatever the value's weight (the
                     // owner, 2026-11-23).
                     font.family: EaStyle.Fonts.fontFamily
@@ -1002,16 +998,16 @@ SideBarGroup {
                     visible: table.shows(7)
                     horizontalAlignment: Text.AlignRight
                     color: EaStyle.Colors.themeForegroundMinor
-                    number: group.bound(row.minimum)
-                    full: NumberText.plainFull(row.minimum)
+                    number: ParameterNames.boundText(row.parameter, row.minimum)
+                    full: number !== "" ? NumberText.plainFull(row.minimum) : ""
                 }
                 // Right-aligned like its header, an infinite bound included.
                 NumberLabel {
                     visible: table.shows(8)
                     horizontalAlignment: Text.AlignRight
                     color: EaStyle.Colors.themeForegroundMinor
-                    number: group.bound(row.maximum)
-                    full: NumberText.plainFull(row.maximum)
+                    number: ParameterNames.boundText(row.parameter, row.maximum)
+                    full: number !== "" ? NumberText.plainFull(row.maximum) : ""
                 }
                 Item {
                     visible: group.measured && table.spareWidth > 0

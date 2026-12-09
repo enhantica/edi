@@ -16,8 +16,7 @@ import edi.app
 //
 // A selector above the table shows and edits the moments in crystal axes, Cartesian (x along a, z along c*) or
 // spherical form (modulus, polar and azimuthal angles in degrees), each with a read-only |M| (the owner, 2026-11-03).
-// The moments are stored, saved and fitted in crystal axes whatever the form; the choice is saved with the
-// structure's view.
+// The display form is saved with the view. Edits use the moment's fitted form.
 Column {
     id: group
 
@@ -26,8 +25,9 @@ Column {
     readonly property AtomSiteMomentListModel moments: structure ? structure.atomSiteMoments : null
     readonly property string form: options ? options.momentForm : "crystal_axes"
     readonly property bool crystalAxes: form === "crystal_axes"
-    // Moments remain directly editable until mode-based structures are available.
-    readonly property bool derivedFromModes: false
+    // With symmetry modes, the amplitudes are edited and the moments follow through the basis (the owner,
+    // 2026-11-30): the table shows them derived, read-only.
+    readonly property bool derivedFromModes: structure !== null && structure.modeFamilies.indexOf("mag") >= 0
     // The decimals a value shows as its cell writes it (up to six significant digits).
     function decimalsOf(value) {
         if (typeof value !== "number" || !isFinite(value))
@@ -111,6 +111,56 @@ Column {
     }
 
     spacing: AppSizes.groupContentSpacing
+
+    component AxisCell: Loader {
+        id: axisCell
+
+        required property int axis
+        required property int siteRow
+        required property string axisName
+        required property var momentParameter
+        required property bool magnetic
+        required property bool spherical
+        readonly property string cellName: "atomSiteMoment." + axisName + "." + siteRow
+        property int columnAlignment: Text.AlignHCenter
+        // The loaded parameter cell takes its parent's height.
+        height: parent ? parent.height : 0
+        sourceComponent: spherical ? sphericalEditor : componentEditor
+
+        Component {
+            id: componentEditor
+
+            ParameterCell {
+                columnAlignment: axisCell.columnAlignment
+                significantDigits: 5
+                objectName: axisCell.cellName
+                enabled: axisCell.magnetic && !!item && refinable && !group.derivedFromModes
+                muteDisabledValue: group.derivedFromModes
+                item: axisCell.momentParameter ?? null
+                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_" + item.uid) : ""
+                helpToolTip: true
+            }
+        }
+
+        Component {
+            id: sphericalEditor
+
+            DerivedCell {
+                readonly property var componentItem: axisCell.momentParameter
+                columnAlignment: axisCell.columnAlignment
+                objectName: axisCell.cellName
+                shownValue: componentItem ? componentItem.fileValue : ""
+                fullValue: componentItem ? NumberText.plainFull(componentItem.value) : ""
+                uid: componentItem ? componentItem.uid : ""
+                derivedName: componentItem ? componentItem.fullName : ""
+                derivedUnits: componentItem ? componentItem.displayUnits : ""
+                editText: fullValue
+                editable: axisCell.magnetic && !group.derivedFromModes
+                enabled: !group.derivedFromModes
+                onCommitted: number => group.moments.setComponent(axisCell.siteRow, "crystal_axes", axisCell.axis, number)
+            }
+        }
+    }
 
     SelectorField {
         objectName: "atomSiteMoments.form"
@@ -205,6 +255,7 @@ Column {
             required property var my
             required property var mz
             required property string symmform
+            required property bool sphericalForm
             // The site's element: the ion choices follow it.
             required property string type
             readonly property bool magnetic: ion !== "none"
@@ -226,6 +277,7 @@ Column {
                 SearchableComboBox {
                     horizontalAlignment: Text.AlignLeft
                     objectName: `atomSiteMoment.ion.${row.index}`
+                    enabled: !group.derivedFromModes
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter
                     model: group.moments ? group.moments.ions(row.index, row.type) : []
@@ -241,35 +293,29 @@ Column {
                     ToolTip.text: qsTr("The magnetic ion whose form factor the moment takes, shared by every site of the atom type; none: the site has no moment")
                 }
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
-                objectName: `atomSiteMoment.mx.${row.index}`
-                enabled: row.magnetic && !!row.mx && refinable && !group.derivedFromModes
-                item: row.mx ? row.mx : null
-                text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_atom_site_moment.crystalaxis_x") : ""
-                helpToolTip: true
+            AxisCell {
+                axis: 0
+                siteRow: row.index
+                axisName: "mx"
+                momentParameter: row.mx
+                magnetic: row.magnetic
+                spherical: row.sphericalForm
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
-                objectName: `atomSiteMoment.my.${row.index}`
-                enabled: row.magnetic && !!row.my && refinable && !group.derivedFromModes
-                item: row.my ? row.my : null
-                text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_atom_site_moment.crystalaxis_y") : ""
-                helpToolTip: true
+            AxisCell {
+                axis: 1
+                siteRow: row.index
+                axisName: "my"
+                momentParameter: row.my
+                magnetic: row.magnetic
+                spherical: row.sphericalForm
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
-                objectName: `atomSiteMoment.mz.${row.index}`
-                enabled: row.magnetic && !!row.mz && refinable && !group.derivedFromModes
-                item: row.mz ? row.mz : null
-                text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_atom_site_moment.crystalaxis_z") : ""
-                helpToolTip: true
+            AxisCell {
+                axis: 2
+                siteRow: row.index
+                axisName: "mz"
+                momentParameter: row.mz
+                magnetic: row.magnetic
+                spherical: row.sphericalForm
             }
             // The moment's modulus, read only.
             DerivedCell {
@@ -450,6 +496,7 @@ Column {
                 derivedName: formRow.name(0)
                 derivedUnits: formRow.unit(0)
                 editable: formRow.magnetic && !group.derivedFromModes
+                enabled: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 0)
                 ToolTip.text: group.componentTip(formRow.parts, 0)
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 0, number)
@@ -463,6 +510,7 @@ Column {
                 derivedName: formRow.name(1)
                 derivedUnits: formRow.unit(1)
                 editable: formRow.magnetic && !group.derivedFromModes
+                enabled: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 1)
                 ToolTip.text: group.componentTip(formRow.parts, 1)
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 1, number)
@@ -476,6 +524,7 @@ Column {
                 derivedName: formRow.name(2)
                 derivedUnits: formRow.unit(2)
                 editable: formRow.magnetic && !group.derivedFromModes
+                enabled: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 2)
                 ToolTip.text: group.componentTip(formRow.parts, 2)
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 2, number)
