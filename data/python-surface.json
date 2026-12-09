@@ -1825,8 +1825,8 @@
    "CwlPseudoVoigtBerarBaldinozzi": {
     "asym_bb_a0": {
      "need": {
-      "by": "counterpart",
-      "ref": "BerarBaldinozziAsymmetryMixin.asym_beba_a0",
+      "by": "deviation",
+      "ref": "D78",
       "verdict": "keep"
      },
      "reason": "C",
@@ -1834,8 +1834,8 @@
     },
     "asym_bb_a1": {
      "need": {
-      "by": "counterpart",
-      "ref": "BerarBaldinozziAsymmetryMixin.asym_beba_a1",
+      "by": "deviation",
+      "ref": "D78",
       "verdict": "keep"
      },
      "reason": "C",
@@ -1843,8 +1843,8 @@
     },
     "asym_bb_b0": {
      "need": {
-      "by": "counterpart",
-      "ref": "BerarBaldinozziAsymmetryMixin.asym_beba_b0",
+      "by": "deviation",
+      "ref": "D78",
       "verdict": "keep"
      },
      "reason": "C",
@@ -1852,8 +1852,8 @@
     },
     "asym_bb_b1": {
      "need": {
-      "by": "counterpart",
-      "ref": "BerarBaldinozziAsymmetryMixin.asym_beba_b1",
+      "by": "deviation",
+      "ref": "D78",
       "verdict": "keep"
      },
      "reason": "C",
