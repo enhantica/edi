@@ -123,6 +123,64 @@ std::string folded_name(std::string name) {
                    [](unsigned char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : static_cast<char>(c); });
     return name;
 }
+
+std::string reserve_experiment_name(std::set<std::string>& taken, const std::string& stem) {
+    std::string name = stem;
+    for (int suffix = 2; !taken.insert(folded_name(name)).second; ++suffix)
+        name = stem + "_" + std::to_string(suffix);
+    return name;
+}
+
+edi::ExperimentDataset loaded_member(const std::string& block, const std::string& group,
+                                    const std::string& dataset = {}) {
+    edi::ExperimentDataset member;
+    member.dataset_id = block;
+    member.experiment_id = group;
+    member.shared_dataset = dataset;
+    return member;
+}
+
+// Every bank of the new file belongs to one dataset in the target experiment (ADR-0134).
+std::vector<std::size_t> replace_with_banks(edi::Project& next, std::size_t target, edi::PlainDataLoad& load) {
+    using ExperimentKey = edi::KeyTraits<edi::BraggPdExperiment>;
+    const std::string replaced = ExperimentKey::canonical(next.experiments[target]->name);
+    std::string owner;
+    std::set<std::string> taken;
+    std::vector<edi::ItemVec<edi::ExperimentDataset>::Ptr> membership;
+    for (std::size_t i = 0; i < next.experiments.size(); ++i)
+        if (i != target) taken.insert(folded_name(ExperimentKey::canonical(next.experiments[i]->name)));
+    for (const auto& member : next.experiment_datasets) {
+        taken.insert(folded_name(member->experiment_id.value()));
+        if (ExperimentKey::canonical(member->dataset_id.value()) == replaced)
+            owner = member->experiment_id.value();
+        else
+            membership.push_back(member);
+    }
+    std::set<std::string> datasets;
+    for (const auto& member : membership)
+        if (member->experiment_id.value() == owner)
+            datasets.insert(folded_name(member->shared_dataset.empty() ? member->dataset_id.value() : member->shared_dataset));
+    const std::string dataset = owner.empty() ? reserve_experiment_name(taken, *load.banked_dataset)
+                                              : reserve_experiment_name(datasets, *load.banked_dataset);
+    if (owner.empty()) owner = dataset;
+
+    std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> blocks(next.experiments.begin(), next.experiments.end());
+    const auto make_bank = [&](edi::BraggPdExperiment& bank) {
+        bank.name = reserve_experiment_name(taken, bank.name.value());
+        membership.push_back(std::make_shared<edi::ExperimentDataset>(loaded_member(bank.name.value(), owner, dataset)));
+        return std::make_shared<edi::BraggPdExperiment>(std::move(bank));
+    };
+    blocks[target] = make_bank(load.experiment);
+    std::vector<std::size_t> produced{target};
+    for (auto& bank : load.more) {
+        produced.push_back(blocks.size());
+        blocks.push_back(make_bank(bank));
+    }
+    next.experiments.assign(std::move(blocks));
+    next.experiment_datasets.assign(std::move(membership));
+    next.adopt_experiments();
+    return produced;
+}
 // A block's selector entry: its name, a dot, and the file it is saved as in the project.
 QString block_label(const QString& name, const QString& fallback) {
     const QString key = name.isEmpty() ? fallback : name;
@@ -3822,12 +3880,14 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     };
     // Where each experiment's data comes from, one decision for every route (edi ADR-0069): copied, the data is held;
     // linked, a file keeps its place and a collection's file its entry and digest, a powder pattern and a single
-    // crystal's reflections alike. A file of several datasets (a FullProf file's codes) is copied, one experiment
-    // each: a link names one file, not one of its datasets.
-    const auto linkSource = [&](edi::BraggPdExperiment& bank, const QUrl& file, bool several = false) -> QString {
+    // crystal's reflections alike. A link names a whole file, so a file split into blocks has to be copied.
+    const auto linkSource = [&](edi::PlainDataLoad& read, const QUrl& file) -> QString {
         if (copy) return {};
-        if (several)
-            return tr("%1 holds several datasets: choose Copy data into the project to load each as its own experiment")
+        if (read.banked_dataset)
+            return tr("%1 holds several detector banks: choose Copy data into the project to load them")
+                .arg(QFileInfo(file.toLocalFile()).fileName());
+        if (!read.more.empty())
+            return tr("%1 holds several datasets: choose Copy data into the project to load them")
                 .arg(QFileInfo(file.toLocalFile()).fileName());
         if (oneEntry)
             return tr("%1 is one of the files of %2, which links only as a whole scan: choose Copy data into the project")
@@ -3835,8 +3895,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         const qsizetype at = files.indexOf(file);
         const CollectionOrigin origin = at >= 0 && at < origins.size() ? origins.at(at) : CollectionOrigin{};
         if (!origin.id.isEmpty() || !origin.url.isEmpty())
-            return link_downloaded(bank, origin, file.toLocalFile().toStdString());
-        bank.data_path = declared_folder(project.path, file.toLocalFile()).toStdString();
+            return link_downloaded(read.experiment, origin, file.toLocalFile().toStdString());
+        read.experiment.data_path = declared_folder(project.path, file.toLocalFile()).toStdString();
         return {};
     };
     // A file holding several datasets (a FullProf reflection file's codes) gives one experiment each, every one kept.
@@ -3846,12 +3906,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     for (const auto& member : base.experiment_datasets)
         taken.insert(edi::KeyTraits<edi::BraggPdExperiment>::canonical(member->experiment_id.value()));
     const auto uniqueName = [&taken](edi::BraggPdExperiment& bank) {
-        std::string name = bank.name.value();
-        const std::string stem = name;
-        for (int n = 2; taken.contains(edi::KeyTraits<edi::BraggPdExperiment>::canonical(name)); ++n)
-            name = stem + "_" + std::to_string(n);
-        taken.insert(edi::KeyTraits<edi::BraggPdExperiment>::canonical(name));
-        bank.name = name;
+        bank.name = reserve_experiment_name(taken, bank.name.value());
     };
     // One NeXus file holding a series of patterns (a 2-D signal): one experiment whose scan reads the file's rows in
     // place, linked by its path and the dataset (ADR-0130). Its template is the first point.
@@ -3965,40 +4020,50 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                            std::move(held));
     }
     if (replacing && files.size() == 1 && !asScan) {
-        // One file in place of a scan: the template experiment takes its data, as Load data does elsewhere; further
-        // datasets of the same file join it, fitted jointly.
+        // One file in place of a scan: the template takes its data, as Load data does elsewhere.
         edi::Project next(base);
+        std::vector<std::size_t> produced{static_cast<std::size_t>(index)};
         try {
             attempt.reading(files.front().toLocalFile());
             const std::string path = files.front().toLocalFile().toStdString();
             auto read = readDataFile(source, path, path, false);
             attempt.read();
-            if (const QString refusal = linkSource(read.experiment, files.front(), !read.more.empty()); !refusal.isEmpty())
+            if (const QString refusal = linkSource(read, files.front()); !refusal.isEmpty())
                 return refuse(refusal);
-            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
-            held.reserve(next.experiments.size() + read.more.size());
-            for (std::size_t i = 0; i < next.experiments.size(); ++i)
-                held.push_back(i == static_cast<std::size_t>(index) ? std::make_shared<edi::BraggPdExperiment>(read.experiment)
-                                                                    : next.experiments[i]);
-            for (auto& more : read.more) {
-                uniqueName(more);
-                held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(more)));
+            if (read.banked_dataset) {
+                produced = replace_with_banks(next, static_cast<std::size_t>(index), read);
+            } else {
+                std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(next.experiments.begin(), next.experiments.end());
+                held[static_cast<std::size_t>(index)] = std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment));
+                for (auto& more : read.more) {
+                    uniqueName(more);
+                    produced.push_back(held.size());
+                    held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(more)));
+                }
+                next.experiments.assign(std::move(held));
+                next.adopt_experiments();
             }
             if (!read.more.empty()) next.fitting_mode = "joint";
-            next.experiments.assign(std::move(held));
-            next.adopt_experiments();
         } catch (const std::exception& problem) {
             return refuse(tr("%1 could not be loaded: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
         }
-        // The template took the file's first dataset; its further datasets joined at the end.
-        std::vector<std::size_t> produced{static_cast<std::size_t>(index)};
-        for (std::size_t i = base.experiments.size(); i < next.experiments.size(); ++i) produced.push_back(i);
         return stage(std::move(next), produced, {files.front().toLocalFile().toStdString()},
                      [] { qCInfo(lcApp, "a scan replaced by one dataset"); }, nullptr);
     }
     if (!asScan) {
         // One experiment per file, its setup the selected experiment's, its name the file's (unique in the project).
         std::vector<edi::BraggPdExperiment> batch;
+        std::vector<edi::ExperimentDataset> members;
+        std::optional<std::string> owner;
+        if (joining && !replacing) {
+            const auto groups = edi::experiment_groups(base);
+            const auto& group = groups.at(static_cast<std::size_t>(
+                edi::experiment_group_of(groups, static_cast<std::size_t>(index))));
+            owner = group.name;
+            if (group.blocks.size() == 1 && !group.datasets.front().banked)
+                members.push_back(loaded_member(source.name.value(), *owner));
+            for (const auto& dataset : group.datasets) taken.insert(folded_name(dataset.name));
+        }
         std::vector<std::string> sources;  // each batch entry's file, for the load's options (edi ADR-0126)
         for (const QUrl& file : files) {
             edi::PlainDataLoad read;
@@ -4010,16 +4075,18 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             } catch (const std::exception& problem) {
                 return refuse(tr("%1 could not be loaded: %2").arg(fileName(file), QString::fromUtf8(problem.what())));
             }
-            uniqueName(read.experiment);
-            if (const QString refusal = linkSource(read.experiment, file, !read.more.empty()); !refusal.isEmpty())
+            if (const QString refusal = linkSource(read, file); !refusal.isEmpty())
                 return refuse(refusal);
-            batch.push_back(std::move(read.experiment));
-            sources.push_back(file.toLocalFile().toStdString());
-            for (auto& more : read.more) {
-                uniqueName(more);
-                batch.push_back(std::move(more));
+            const std::string dataset = read.banked_dataset ? reserve_experiment_name(taken, *read.banked_dataset) : std::string{};
+            const auto add = [&](edi::BraggPdExperiment& block) {
+                uniqueName(block);
+                if (owner || read.banked_dataset)
+                    members.push_back(loaded_member(block.name.value(), owner.value_or(dataset), dataset));
+                batch.push_back(std::move(block));
                 sources.push_back(file.toLocalFile().toStdString());
-            }
+            };
+            add(read.experiment);
+            for (auto& more : read.more) add(more);
         }
         const int count = static_cast<int>(files.size());
         if (replacing) {
@@ -4030,6 +4097,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             for (std::size_t i = 0; i < next.experiments.size(); ++i) held.push_back(next.experiments[i]);
             for (auto& bank : batch) held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(bank)));
             next.experiments.assign(std::move(held));
+            for (const auto& member : members) next.experiment_datasets.push_back(member);
             next.adopt_experiments();
             next.fitting_mode = "joint";
             std::vector<std::size_t> produced;
@@ -4054,40 +4122,21 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 plan.produced.push_back(held.size() - 1);
             }
             plan.next->experiments.assign(std::move(held));
+            for (const auto& member : members) plan.next->experiment_datasets.push_back(member);
             plan.next->adopt_experiments();
         } catch (const std::exception& problem) {
             return refuse(QString::fromUtf8(problem.what()));
         }
         plan.files = std::move(sources);
-        // Added to the chosen experiment, the files are datasets of it (ADR-0134); otherwise experiments of their own.
-        const QPointer<ExperimentViewModel> join = joining ? experiment : nullptr;
-        plan.publish = [this, self, refuse, count, join](const LoadPlan& done, const LoadNotes& notes) {
+        plan.publish = [this, self, refuse, count, members = std::move(members)](const LoadPlan& done, const LoadNotes& notes) {
             edi::Project& live = *project_;
             std::vector<edi::BraggPdExperiment> prepared;
             for (const std::size_t at : done.produced)
                 if (at < done.next->experiments.size()) prepared.emplace_back(*done.next->experiments[at]);
             const std::size_t before = live.experiments.size();
-            std::vector<edi::ExperimentDataset> members;
-            if (const qsizetype target = join ? experiment_models_.indexOf(join.data()) : -1; target >= 0) {
-                const std::vector<edi::ExperimentGroup> groups = edi::experiment_groups(live);
-                const int group = edi::experiment_group_of(groups, static_cast<std::size_t>(target));
-                const std::string block = live.experiments[static_cast<std::size_t>(target)]->name.value();
-                const bool lone = group < 0 ||
-                                  (groups[static_cast<std::size_t>(group)].blocks.size() == 1 &&
-                                   !groups[static_cast<std::size_t>(group)].datasets.front().banked);
-                const std::string name = lone ? block : groups[static_cast<std::size_t>(group)].name;
-                const auto row = [&members, &name](const std::string& dataset) {
-                    edi::ExperimentDataset member;
-                    member.dataset_id = dataset;
-                    member.experiment_id = name;
-                    members.push_back(member);
-                };
-                if (lone) row(block);
-                for (const auto& dataset : prepared) row(dataset.name.value());
-            }
             QString error;
             try {
-                error = apply(edi::Edit::add_experiments(live, std::move(prepared), std::move(members)), true);
+                error = apply(edi::Edit::add_experiments(live, std::move(prepared), members), true);
             } catch (const std::exception& problem) {
                 error = QString::fromUtf8(problem.what());
             }
@@ -4334,7 +4383,10 @@ std::string ProjectViewModel::freeExperimentName() const {
         const bool held = std::any_of(project.experiments.begin(), project.experiments.end(), [&candidate](const auto& item) {
             return folded_name(edi::KeyTraits<edi::BraggPdExperiment>::canonical(item->name)) == candidate;
         });
-        name = held ? std::string() : candidate;
+        const bool grouped = std::ranges::any_of(project.experiment_datasets, [&candidate](const auto& member) {
+            return folded_name(member->experiment_id.value()) == candidate;
+        });
+        if (!held && !grouped) name = candidate;
     }
     return name;
 }
@@ -4451,14 +4503,15 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
     // Every dataset the file holds (a FullProf reflection file's codes), each under a name of its own: one set of taken
     // names over the project and everything staged, so no two staged datasets share one.
     std::set<std::string> taken;
-    for (const auto& held : project.experiments) taken.insert(folded_name(held->name));
+    for (const auto& held : project.experiments)
+        taken.insert(folded_name(edi::KeyTraits<edi::BraggPdExperiment>::canonical(held->name)));
+    for (const auto& member : project.experiment_datasets) taken.insert(folded_name(member->experiment_id.value()));
+    const std::string dataset = read->banked_dataset ? reserve_experiment_name(taken, *read->banked_dataset) : std::string{};
     std::vector<edi::BraggPdExperiment> batch;
+    std::vector<edi::ExperimentDataset> members;
     const auto stage = [&](edi::BraggPdExperiment experiment) {
-        std::string name = experiment.name.value();
-        const std::string stem = name;
-        for (int n = 2; taken.contains(folded_name(name)); ++n) name = stem + "_" + std::to_string(n);
-        taken.insert(folded_name(name));
-        experiment.name = name;
+        experiment.name = reserve_experiment_name(taken, experiment.name.value());
+        if (read->banked_dataset) members.push_back(loaded_member(experiment.name.value(), dataset, dataset));
         batch.push_back(std::move(experiment));
     };
     stage(std::move(read->experiment));
@@ -4475,12 +4528,13 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
             plan.produced.push_back(held.size() - 1);
         }
         plan.next->experiments.assign(std::move(held));
+        for (const auto& member : members) plan.next->experiment_datasets.push_back(member);
         plan.next->adopt_experiments();
     } catch (const std::exception& refusal) {
         return refuse(QString::fromUtf8(refusal.what()));
     }
     plan.files.assign(plan.produced.size(), file.toLocalFile().toStdString());
-    plan.publish = [this, self, refuse](const LoadPlan& done, const LoadNotes& notes) {
+    plan.publish = [this, self, refuse, members = std::move(members)](const LoadPlan& done, const LoadNotes& notes) {
         edi::Project& live = *project_;
         std::vector<edi::BraggPdExperiment> prepared;
         for (const std::size_t at : done.produced)
@@ -4488,7 +4542,7 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
         const auto before = live.experiments.size();
         QString error;
         try {
-            error = apply(edi::Edit::add_experiments(live, std::move(prepared)), true);
+            error = apply(edi::Edit::add_experiments(live, std::move(prepared), members), true);
         } catch (const std::exception& refusal) {
             error = QString::fromUtf8(refusal.what());
         }
@@ -4879,19 +4933,21 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     edi::PlainDataLoad& load = *read;
     // A file name another experiment already has, in any letter case (saved files are told apart without it),
     // keeps the experiment's own.
-    const std::string wanted = folded_name(load.experiment.name);
-    for (const auto& held : project.experiments) {
-        if (held.get() != &experiment && folded_name(held->name) == wanted) {
-            load.experiment.name = name;
+    if (!load.banked_dataset) {
+        const std::string wanted = folded_name(load.experiment.name);
+        for (const auto& held : project.experiments) {
+            if (held.get() != &experiment && folded_name(held->name) == wanted) {
+                load.experiment.name = name;
+            }
         }
-    }
-    // So does the name of an experiment of several datasets this one is not part of: both would be its file.
-    for (const auto& member : project.experiment_datasets) {
-        if (folded_name(member->experiment_id.value()) != wanted) continue;
-        const bool own = std::ranges::any_of(project.experiment_datasets, [&](const auto& other) {
-            return folded_name(other->experiment_id.value()) == wanted && folded_name(other->dataset_id.value()) == folded_name(experiment.name);
-        });
-        if (!own) load.experiment.name = name;
+        // So does the name of an experiment of several datasets this one is not part of: both would be its file.
+        for (const auto& member : project.experiment_datasets) {
+            if (folded_name(member->experiment_id.value()) != wanted) continue;
+            const bool own = std::ranges::any_of(project.experiment_datasets, [&](const auto& other) {
+                return folded_name(other->experiment_id.value()) == wanted && folded_name(other->dataset_id.value()) == folded_name(experiment.name);
+            });
+            if (!own) load.experiment.name = name;
+        }
     }
     if (input && input->bounded_result && !assistant_result_experiment(load.experiment)) {
         input->consumed = true; // The original refused input is one-shot before notifying.
@@ -4904,11 +4960,9 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
         if(!sourceCurrent) { input->source_changed=true;return refuse(tr("The original attached data changed or is unavailable")); }
     }
     const QString file_name = QString::fromStdString(load.file_name);
-    const QString loaded_name = QString::fromStdString(load.experiment.name);
+    QString loaded_name = QString::fromStdString(load.experiment.name);
     const bool reflection_rows = load.experiment.reflections.has_value();
-    // A FullProf file of several datasets: the first takes this experiment's place and each other one becomes its own,
-    // admitted together as one change with one Undo, names reserved over the project and the file's datasets; a
-    // refusal leaves the project as it was.
+    // A banked file or a FullProf file with several datasets is admitted as one edit.
     const std::size_t datasets = load.more.size() + 1;
     // What the reader found goes with the admitted file's receipt, one dataset or several.
     if (input) {
@@ -4922,27 +4976,29 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     plan.next = std::make_shared<edi::Project>(project);
     const bool several = !load.more.empty();
     try {
-        std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(plan.next->experiments.begin(),
-                                                                    plan.next->experiments.end());
-        held[static_cast<std::size_t>(index)] = std::make_shared<edi::BraggPdExperiment>(load.experiment);
-        plan.produced.push_back(static_cast<std::size_t>(index));
-        if (several) {
-            std::set<std::string> taken;
-            for (const auto& other : project.experiments)
-                if (other.get() != &experiment) taken.insert(folded_name(other->name));
-            taken.insert(folded_name(load.experiment.name));
-            for (auto& more : load.more) {
-                std::string unique = more.name.value();
-                const std::string stem = unique;
-                for (int n = 2; taken.contains(folded_name(unique)); ++n) unique = stem + "_" + std::to_string(n);
-                taken.insert(folded_name(unique));
-                more.name = unique;
-                held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(more)));
-                plan.produced.push_back(held.size() - 1);
+        if (load.banked_dataset) {
+            plan.produced = replace_with_banks(*plan.next, static_cast<std::size_t>(index), load);
+            const std::string block = plan.next->experiments[static_cast<std::size_t>(index)]->name.value();
+            loaded_name = QString::fromStdString(std::filesystem::path(edi::experiment_file(*plan.next, block)).stem().string());
+        } else {
+            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(plan.next->experiments.begin(),
+                                                                       plan.next->experiments.end());
+            held[static_cast<std::size_t>(index)] = std::make_shared<edi::BraggPdExperiment>(load.experiment);
+            plan.produced.push_back(static_cast<std::size_t>(index));
+            if (several) {
+                std::set<std::string> taken;
+                for (const auto& other : project.experiments)
+                    if (other.get() != &experiment) taken.insert(folded_name(other->name));
+                taken.insert(folded_name(load.experiment.name));
+                for (auto& more : load.more) {
+                    more.name = reserve_experiment_name(taken, more.name.value());
+                    held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(more)));
+                    plan.produced.push_back(held.size() - 1);
+                }
             }
+            plan.next->experiments.assign(std::move(held));
+            plan.next->adopt_experiments();
         }
-        plan.next->experiments.assign(std::move(held));
-        plan.next->adopt_experiments();
     } catch (const std::exception& refusal) {
         return refuse(QString::fromUtf8(refusal.what()));
     }

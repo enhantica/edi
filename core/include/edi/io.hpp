@@ -580,7 +580,7 @@ struct PlainDataRows {
     std::size_t derived = 0;
     InstrumentPreset preset;
     // A NeXus file of several TOF banks: this pattern is the first bank's, `bank` its label (bank<k> for a
-    // data_bank<k> group, else the group's name), and `banks` the others, each loaded as its own experiment named
+    // data_bank<k> group, else the group's name), and `banks` the others, each loaded as a block named
     // `<name>_<label>`. Empty otherwise.
     std::string bank{};
     std::vector<PlainDataRows> banks{};
@@ -600,12 +600,12 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     std::size_t duplicates = 0;
     std::size_t reordered = 0;
     std::size_t derived = 0;
-    // A FullProf reflection file holding several datasets (its code column): `experiment` takes the first and these
-    // the rest, one experiment each named `<name>_<code>`; empty otherwise.
+    // Further detector banks of a NeXus dataset, or further datasets of a FullProf reflection file.
     std::vector<BraggPdExperiment> more{};
     std::size_t unweighted = 0;  // FullProf reflections with an su of 0, read past
     std::vector<std::size_t> skipped_lines{};  // a plain reflection file's lines that are not reflections
     std::vector<std::int32_t> dataset_codes{};  // reflection dataset codes, in returned experiment order
+    std::optional<std::string> banked_dataset{};  // the NeXus dataset name before adding bank suffixes
 };
 /// Whether a datablock name can name its saved file (crysta's rule: ASCII letters, digits, `_` and `-`, and not
 /// a Windows reserved device name).
