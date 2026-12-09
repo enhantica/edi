@@ -68,11 +68,21 @@ Row {
 
     // The runs and the banks, as the block selector lists blocks: "Run 6 · p005" and "Bank 5 · wish_5_6", the word,
     // the number and the dot greyed (BlockSelector.numberPrefix; the owner, 2026-11-16).
+    // Each read as the block selector reads a project's blocks, `text(row, role)`, so its open list widens to its rows
+    // (the owner, 2026-12-09).
     ListModel {
         id: runModel
+
+        function text(index: int, role: string): string {
+            return index >= 0 && index < count ? String(get(index)[role] ?? "") : "";
+        }
     }
     ListModel {
         id: bankModel
+
+        function text(index: int, role: string): string {
+            return index >= 0 && index < count ? String(get(index)[role] ?? "") : "";
+        }
     }
     function fill(model, labels) {
         if (model.count === labels.length && labels.every((label, i) => model.get(i).label === label))
