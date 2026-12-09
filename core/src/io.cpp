@@ -279,6 +279,13 @@ bool is_space(char character) {
     return character == ' ' || character == '\t' || character == '\n' || character == '\r';
 }
 
+constexpr std::string_view kCif2Heading = "#\\#CIF_2.0";
+
+bool has_cif2_heading(std::string_view text) {
+    return text.starts_with(kCif2Heading) &&
+           (text.size() == kCif2Heading.size() || is_space(text[kCif2Heading.size()]));
+}
+
 // "CIF line N: " for the line holding text[index], so a refusal says where the file went wrong.
 std::string cif_line_prefix(const std::string& text, std::size_t index) {
     const auto end = text.begin() + static_cast<std::ptrdiff_t>(std::min(index, text.size()));
@@ -343,7 +350,7 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
     std::vector<Token> tokens;
     std::size_t index = 0;
     const std::size_t size = text.size();
-    const bool cif2 = text.starts_with("#\\#CIF_2.0") && (size == 10 || is_space(text[10]));
+    const bool cif2 = has_cif2_heading(text);
     while (index < size) {
         const char character = text[index];
         // A `;` in the first column of a line opens a CIF multi-line text field; its value runs to
@@ -4093,7 +4100,15 @@ static std::string data_header_name(const std::string& text, std::size_t start) 
 
 // ADR-0134: an experiment file's text cut at each data_ header outside a text field, one text per block; a text of
 // one block (or none, which the reader then refuses) comes back whole.
-static std::vector<std::string> data_block_texts(const std::string& text) {
+static std::string with_cif2_heading(const std::string& file, std::string block) {
+    // The file's CIF version applies to every block read on its own.
+    if (has_cif2_heading(file) && !has_cif2_heading(block)) {
+        block.insert(0, std::string(kCif2Heading) + '\n');
+    }
+    return block;
+}
+
+static std::vector<std::string> data_block_texts(const std::string& text, bool preserve_cif2 = false) {
     const std::vector<std::size_t> starts = data_block_starts(text);
     if (starts.size() <= 1) return {text};
     std::vector<std::string> blocks;
@@ -4101,7 +4116,8 @@ static std::vector<std::string> data_block_texts(const std::string& text) {
         // Whatever comes before the first header (comments) stays with the first block.
         const std::size_t from = i == 0 ? 0 : starts[i];
         const std::size_t to = i + 1 < starts.size() ? starts[i + 1] : text.size();
-        blocks.push_back(text.substr(from, to - from));
+        std::string block = text.substr(from, to - from);
+        blocks.push_back(preserve_cif2 ? with_cif2_heading(text, std::move(block)) : std::move(block));
     }
     return blocks;
 }
@@ -4454,7 +4470,7 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
     };
     for (const std::string& path : paths) {
         const std::vector<std::string> texts =
-            reading_file(path, [&] { return data_block_texts(read_file(path)); });
+            reading_file(path, [&] { return data_block_texts(read_file(path), true); });
         if (texts.size() > 1 && members == nullptr) {
             throw IoError(path + ": an experiment of several datasets cannot be added here");
         }
@@ -5079,7 +5095,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         source = relative_to_root(path);
         // ADR-0134: an experiment file holds one data_ block per dataset; a file of one block is an experiment of one
         // dataset, named by its block as before.
-        const std::vector<std::string> dataset_texts = data_block_texts(read_file(file.string()));
+        const std::vector<std::string> dataset_texts = data_block_texts(read_file(file.string()), true);
         for (const std::string& dataset_text : dataset_texts) {
             const Block experiment_block = reading_file(file.string(), [&] {
                 return edi_text_block(dataset_text, file.string(), true, file_warning);
@@ -7271,7 +7287,7 @@ UnappliedItems unapplied_items(const Project& read, const std::string& relative,
     UnappliedItems refused;
     // An experiment file of several datasets holds one block per dataset (ADR-0134): an item is repeated only within
     // its own block, and each bank may state the same tags.
-    std::vector<std::string> sections = block ? data_block_texts(text) : std::vector<std::string>{};
+    std::vector<std::string> sections = block ? data_block_texts(text, true) : std::vector<std::string>{};
     const bool banks = sections.size() >= 2;
     if (!banks) sections = {text};
     for (const std::string& section : sections) {
@@ -7279,8 +7295,10 @@ UnappliedItems unapplied_items(const Project& read, const std::string& relative,
         // the same tag.
         const std::vector<std::size_t> header = banks ? data_block_starts(section) : std::vector<std::size_t>{};
         const std::string bank = header.empty() ? std::string() : data_header_name(section, header.front());
-        const std::vector<std::string> bank_kept = banks ? given_item_names(block_section(written, bank), block) : kept;
-        const std::vector<std::string> bank_held = banks ? given_item_names(block_section(current, bank), block) : held;
+        const std::vector<std::string> bank_kept =
+            banks ? given_item_names(with_cif2_heading(written, block_section(written, bank)), block) : kept;
+        const std::vector<std::string> bank_held =
+            banks ? given_item_names(with_cif2_heading(current, block_section(current, bank)), block) : held;
         std::set<std::string> seen;
         for (const std::string& name : given_item_names(section, block)) {
             // The header's version is the one item a text may repeat, as the reader allows.

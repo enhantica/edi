@@ -11,3 +11,7 @@
 
 - During a sequential fit every bank of a fitted point shows its calculated pattern, background, residual and peak ticks, not only the bank selected when the fit started `desktop` `web` <!-- interfaces: desktop,web -->
 - Choosing one structure of many with the solo button or switching one on or off is one step to undo and recalculates once `desktop` `web` <!-- interfaces: desktop,web -->
+
+## Changed
+
+- Multi-bank examples now group detector banks under one experiment, with each bank keeping its own calibration and background. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->

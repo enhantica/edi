@@ -19,7 +19,7 @@
         },
         {
           "title": "Open the Ho₂BaCuO₅ example",
-          "text": "Click **Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS** to open it: two structures and four experiments, one for each pair of WISH detector banks.",
+          "text": "Click **Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS** to open it: two structures and one WISH experiment with four bank-pair datasets.",
           "page": "project",
           "target": "examples.open.pd-neut-tof_ho2bacuo5-wish",
           "check": "example:pd-neut-tof_ho2bacuo5-wish"

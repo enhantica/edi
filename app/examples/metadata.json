@@ -851,11 +851,7 @@
       "sources": [
         "docs/user/cli/pd-neut-tof_ncaf-wish/project/project.edi",
         "docs/user/cli/pd-neut-tof_ncaf-wish/project/analysis/analysis.edi",
-        "docs/user/cli/pd-neut-tof_ncaf-wish/project/experiments/wish_1_10.edi",
-        "docs/user/cli/pd-neut-tof_ncaf-wish/project/experiments/wish_2_9.edi",
-        "docs/user/cli/pd-neut-tof_ncaf-wish/project/experiments/wish_3_8.edi",
-        "docs/user/cli/pd-neut-tof_ncaf-wish/project/experiments/wish_4_7.edi",
-        "docs/user/cli/pd-neut-tof_ncaf-wish/project/experiments/wish_5_6.edi",
+        "docs/user/cli/pd-neut-tof_ncaf-wish/project/experiments/wish.edi",
         "docs/user/cli/pd-neut-tof_ncaf-wish/project/structures/ncaf.edi"
       ]
     },
@@ -910,10 +906,7 @@
       "sources": [
         "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/project.edi",
         "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/analysis/analysis.edi",
-        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_2_9.edi",
-        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_3_8.edi",
-        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_4_7.edi",
-        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_5_6.edi",
+        "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish.edi",
         "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/structures/Ho2BaCuO5.edi",
         "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/structures/Ho2O3.edi"
       ]
@@ -968,8 +961,7 @@
       "sources": [
         "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/project.edi",
         "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/analysis/analysis.edi",
-        "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/experiments/expt_n2.edi",
-        "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/experiments/expt_s2.edi",
+        "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/experiments/beer.edi",
         "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/structures/austenite.edi",
         "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/structures/ferrite.edi"
       ]
@@ -1295,11 +1287,7 @@
       "sources": [
         "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/project.edi",
         "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/analysis/analysis.edi",
-        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_1_10.edi",
-        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_2_9.edi",
-        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_3_8.edi",
-        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_4_7.edi",
-        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_5_6.edi",
+        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish.edi",
         "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/structures/ncaf.edi"
       ]
     },
@@ -1515,12 +1503,7 @@
       "sources": [
         "docs/user/cli/sc-neut-tof_taurine-senju/project/project.edi",
         "docs/user/cli/sc-neut-tof_taurine-senju/project/analysis/analysis.edi",
-        "docs/user/cli/sc-neut-tof_taurine-senju/project/experiments/senju_1.edi",
-        "docs/user/cli/sc-neut-tof_taurine-senju/project/experiments/senju_2.edi",
-        "docs/user/cli/sc-neut-tof_taurine-senju/project/experiments/senju_3.edi",
-        "docs/user/cli/sc-neut-tof_taurine-senju/project/experiments/senju_4.edi",
-        "docs/user/cli/sc-neut-tof_taurine-senju/project/experiments/senju_5.edi",
-        "docs/user/cli/sc-neut-tof_taurine-senju/project/experiments/senju_6.edi",
+        "docs/user/cli/sc-neut-tof_taurine-senju/project/experiments/senju.edi",
         "docs/user/cli/sc-neut-tof_taurine-senju/project/structures/taurine.edi"
       ]
     },

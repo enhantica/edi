@@ -5,7 +5,7 @@
 # Calibrate the BEER instrument at ESS with two McStas-simulated banks of a ferrite and austenite
 # duplex steel, fitted together: each bank has its own zero and resolution.
 #
-# It builds the catalogue case `pd-neut-tof_ferrite-austenite-beer` step by step: the same project
+# It opens the catalogue case `pd-neut-tof_ferrite-austenite-beer`: the same project
 # the command line fits and the app's Examples open. Austenite's displacement follows ferrite's,
 # and each phase's scale in bank n2 follows bank s2.
 
@@ -16,176 +16,32 @@
 import easydiffraction as edi
 
 # %% [markdown]
-# ## Define the project
+# ## Load the project
 #
-# A new project is empty: it holds no structure and no experiment until you add them. The joint
-# fitting mode fits every experiment at once, against one set of structures.
+# Open the catalogue project and identify the banks inside its one experiment.
+#
+# BEER holds the S2 and N2 datasets. Each keeps its own calibration, peak profile
+# and background. The project shares each phase's scale across the banks and ties the
+# phases' iron displacements with an alias and a constraint.
 
 # %%
-project = edi.Project(name='ferrite-austenite-beer')
-project.analysis.fitting_mode = 'joint'
+project_path = edi.download_data('pd-neut-tof_ferrite-austenite-beer', destination='data')
+project = edi.Project.load(project_path)
 
-# %% [markdown]
-# ## Define the structures
-#
-# Load the two structures from EasyDiffraction's collection. Each CIF gives its space group, cell
-# and atom sites.
-
-# %%
-path = edi.download_data('pd-neut-tof_ferrite-austenite-beer-ferrite', destination='data')
-project.structures.add_from_cif_path(path)
-path = edi.download_data('pd-neut-tof_ferrite-austenite-beer-austenite', destination='data')
-project.structures.add_from_cif_path(path)
 ferrite = project.structures['ferrite']
-austenite = project.structures['austenite']
-
-# %%
-project.display.structure('ferrite')
-
-# %% [markdown]
-# ## Define the experiments
-#
-# Create the two experiments from their measured data in EasyDiffraction's collection, then
-# describe each one's instrument, peak profile, background and the structures it links.
-
-# %%
-data_path = edi.download_data(
-    'pd-neut-tof_ferrite-austenite-beer-expt_s2-data', destination='data'
-)
-project.experiments.add_from_data_path(
-    name='expt_s2',
-    data_path=data_path,
-    sample_form='powder',
-    beam_mode='time-of-flight',
-    radiation_probe='neutron',
-    scattering_type='bragg',
-)
-bank_s2 = project.experiments['expt_s2']
-bank_s2.neutron_scattering_length = 'sears1992'
-bank_s2.peak.type = 'tof-pseudo-voigt'
-bank_s2.absorption.type = 'none'
-bank_s2.instrument.name = 'BEER'
-bank_s2.instrument.facility = 'ESS'
-bank_s2.peak.cutoff_fwhm = 12
-bank_s2.peak.broad_gauss_sigma_0 = 900
-bank_s2.peak.broad_gauss_sigma_1 = 1000
-bank_s2.peak.broad_gauss_sigma_2 = 300
-bank_s2.peak.broad_lorentz_gamma_0 = 5
-bank_s2.instrument.setup_twotheta_bank = 90.0
-bank_s2.instrument.calib_d_to_tof_linear = 54902.1875
-bank_s2.excluded_regions.create(start=20000.0, end=40158.2305)
-bank_s2.excluded_regions.create(start=130000.0, end=180000.0)
-bank_s2.linked_structures.create(structure_id='ferrite', scale=400)
-bank_s2.linked_structures.create(structure_id='austenite', scale=100)
-bank_s2.background.create(position=40111.8789, intensity=0.18)
-bank_s2.background.create(position=41193.5664, intensity=0.18)
-bank_s2.background.create(position=42041.3750, intensity=0.18)
-bank_s2.background.create(position=42713.7734, intensity=0.18)
-bank_s2.background.create(position=44409.3945, intensity=0.18)
-bank_s2.background.create(position=45198.7344, intensity=0.18)
-bank_s2.background.create(position=46251.1875, intensity=0.18)
-bank_s2.background.create(position=49350.0742, intensity=0.18)
-bank_s2.background.create(position=51289.6836, intensity=0.18)
-bank_s2.background.create(position=55245.1992, intensity=0.18)
-bank_s2.background.create(position=55679.7070, intensity=0.18)
-bank_s2.background.create(position=56383.9102, intensity=0.18)
-bank_s2.background.create(position=58956.1797, intensity=0.18)
-bank_s2.background.create(position=61536.4570, intensity=0.18)
-bank_s2.background.create(position=63768.0469, intensity=0.18)
-bank_s2.background.create(position=65581.2109, intensity=0.18)
-bank_s2.background.create(position=70183.8516, intensity=0.18)
-bank_s2.background.create(position=71787.8203, intensity=0.18)
-bank_s2.background.create(position=78343.1094, intensity=0.18)
-bank_s2.background.create(position=80016.8047, intensity=0.18)
-bank_s2.background.create(position=98141.8516, intensity=0.18)
-bank_s2.background.create(position=99262.2344, intensity=0.18)
-bank_s2.background.create(position=100985.8516, intensity=0.18)
-bank_s2.background.create(position=101933.8516, intensity=0.18)
-bank_s2.background.create(position=108656.0312, intensity=0.18)
-bank_s2.background.create(position=110896.7500, intensity=0.18)
-bank_s2.background.create(position=113137.4844, intensity=0.18)
-bank_s2.background.create(position=114430.2031, intensity=0.18)
-bank_s2.background.create(position=116929.4844, intensity=0.18)
-bank_s2.background.create(position=119428.7422, intensity=0.18)
-bank_s2.background.create(position=134506.3438, intensity=0.18)
-
-# %%
-data_path = edi.download_data(
-    'pd-neut-tof_ferrite-austenite-beer-expt_n2-data', destination='data'
-)
-project.experiments.add_from_data_path(
-    name='expt_n2',
-    data_path=data_path,
-    sample_form='powder',
-    beam_mode='time-of-flight',
-    radiation_probe='neutron',
-    scattering_type='bragg',
-)
-bank_n2 = project.experiments['expt_n2']
-bank_n2.neutron_scattering_length = 'sears1992'
-bank_n2.peak.type = 'tof-pseudo-voigt'
-bank_n2.absorption.type = 'none'
-bank_n2.instrument.name = 'BEER'
-bank_n2.instrument.facility = 'ESS'
-bank_n2.peak.cutoff_fwhm = 12
-bank_n2.peak.broad_gauss_sigma_0 = 900
-bank_n2.peak.broad_gauss_sigma_1 = 1000
-bank_n2.peak.broad_gauss_sigma_2 = 300
-bank_n2.peak.broad_lorentz_gamma_0 = 5
-bank_n2.instrument.setup_twotheta_bank = 90.0
-bank_n2.instrument.calib_d_to_tof_linear = 54902.1875
-bank_n2.excluded_regions.create(start=20000.0, end=40158.2305)
-bank_n2.excluded_regions.create(start=130000.0, end=180000.0)
-bank_n2.linked_structures.create(structure_id='ferrite', scale=400)
-bank_n2.linked_structures.create(structure_id='austenite', scale=100)
-bank_n2.background.create(position=40111.8789, intensity=0.19)
-bank_n2.background.create(position=41193.5664, intensity=0.19)
-bank_n2.background.create(position=42041.3750, intensity=0.19)
-bank_n2.background.create(position=42713.7734, intensity=0.19)
-bank_n2.background.create(position=44409.3945, intensity=0.19)
-bank_n2.background.create(position=45198.7344, intensity=0.19)
-bank_n2.background.create(position=46251.1875, intensity=0.19)
-bank_n2.background.create(position=49350.0742, intensity=0.19)
-bank_n2.background.create(position=51289.6836, intensity=0.19)
-bank_n2.background.create(position=55245.1992, intensity=0.19)
-bank_n2.background.create(position=55679.7070, intensity=0.19)
-bank_n2.background.create(position=56383.9102, intensity=0.19)
-bank_n2.background.create(position=58956.1797, intensity=0.19)
-bank_n2.background.create(position=61536.4570, intensity=0.19)
-bank_n2.background.create(position=63768.0469, intensity=0.19)
-bank_n2.background.create(position=65581.2109, intensity=0.19)
-bank_n2.background.create(position=70183.8516, intensity=0.19)
-bank_n2.background.create(position=71787.8203, intensity=0.19)
-bank_n2.background.create(position=78343.1094, intensity=0.19)
-bank_n2.background.create(position=80016.8047, intensity=0.19)
-bank_n2.background.create(position=98141.8516, intensity=0.19)
-bank_n2.background.create(position=99262.2344, intensity=0.19)
-bank_n2.background.create(position=100985.8516, intensity=0.19)
-bank_n2.background.create(position=101933.8516, intensity=0.19)
-bank_n2.background.create(position=108656.0312, intensity=0.19)
-bank_n2.background.create(position=110896.7500, intensity=0.19)
-bank_n2.background.create(position=113137.4844, intensity=0.19)
-bank_n2.background.create(position=114430.2031, intensity=0.19)
-bank_n2.background.create(position=116929.4844, intensity=0.19)
-bank_n2.background.create(position=119428.7422, intensity=0.19)
-bank_n2.background.create(position=134506.3438, intensity=0.19)
-
-# %% [markdown]
-# Share each phase's scale across the two banks. Tie the two phases' iron
-# displacements with a constraint between named parameters.
-
-# %%
-project.analysis.aliases.create(id='biso_ferrite', param=ferrite.atom_sites['Fe'].adp_iso)
-project.analysis.aliases.create(id='biso_austenite', param=austenite.atom_sites['Fe'].adp_iso)
-project.analysis.constraints.create(id='1', expression='biso_austenite = biso_ferrite')
-bank_s2.linked_structures['ferrite'].scale.shared = True
-bank_s2.linked_structures['austenite'].scale.shared = True
+beer = project.experiments['beer']
+bank_n2, bank_s2 = beer.datasets
 
 # %%
 project.display.constraints()
+project.display.pattern('expt_s2')
+
+# %% [markdown]
+# Start with the loaded values and hold the free parameters. Release them in stages below.
 
 # %%
-project.display.pattern('expt_s2')
+for parameter in project.free_parameters:
+    parameter.free = False
 
 # %% [markdown]
 # ## Perform the analysis

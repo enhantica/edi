@@ -18,9 +18,12 @@ start follows the catalogue rule (`build_catalogue_projects.py`), read for time 
 
 from __future__ import annotations
 
+import sys
+
 from catalogue_common import (
     BISO,
     CLI,
+    ROOT,
     cell_lines,
     flat_level,
     free,
@@ -29,6 +32,9 @@ from catalogue_common import (
     structure,
     text,
 )
+
+sys.path.insert(0, str(ROOT / 'tools/dev'))
+from example_metadata import experiment_blocks
 
 
 def sig1(value: float) -> str:
@@ -40,10 +46,18 @@ def maybe_free(value: float | str, *, is_free: bool) -> str:
     return free(value) if is_free else str(value)
 
 
+def source_bank(pid: str, name: str) -> list[str]:
+    folder = CLI / pid / 'project' / 'experiments'
+    for path in sorted(folder.glob('*.edi')):
+        for bank, block in experiment_blocks(path):
+            if bank == name:
+                return block.splitlines()
+    raise ValueError(f'{folder}: no bank {name}')
+
+
 def source_rows(pid: str, experiment: str) -> list[tuple[str, str, str, float, float]]:
-    """The measured points of a source project's experiment: (x, y, su, x, y) rows."""
-    path = CLI / pid / 'project' / 'experiments' / f'{experiment}.edi'
-    lines = path.read_text(encoding='utf-8').splitlines()
+    """The measured points of a source project's bank: (x, y, su, x, y) rows."""
+    lines = source_bank(pid, experiment)
     start = next(i for i, line in enumerate(lines) if line.startswith('_data.'))
     columns = []
     i = start
@@ -365,8 +379,7 @@ NCAF_BANKS = {
 
 def source_background(pid: str, experiment: str) -> list[tuple[str, bool]]:
     """The source's background points: [(position, free)]."""
-    path = CLI / pid / 'project' / 'experiments' / f'{experiment}.edi'
-    lines = path.read_text(encoding='utf-8').splitlines()
+    lines = source_bank(pid, experiment)
     i = lines.index('_background.intensity') + 1
     points = []
     while i < len(lines) and len(lines[i].split()) == 3:
@@ -446,8 +459,9 @@ def pd_neut_tof_ncaf_wish() -> dict[str, str]:
             'ncaf', cell_lines(10.250256, 10.250256, 10.250256), 'I 21 3', sites, system='1'
         ),
     }
-    for name, spec in NCAF_BANKS.items():
-        files[f'experiments/{name}.edi'] = ncaf_bank(name, spec)
+    files['experiments/wish.edi'] = text(
+        *(ncaf_bank(name, NCAF_BANKS[name]).rstrip() for name in sorted(NCAF_BANKS))
+    )
     return files
 
 
@@ -650,11 +664,10 @@ def beer_bank(name: str, difc: float, *, scales_free: bool) -> str:
 
 
 def beer_difc(name: str) -> float:
-    path = CLI / BEER_SOURCE / 'project' / 'experiments' / f'{name}.edi'
-    for line in path.read_text(encoding='utf-8').splitlines():
+    for line in source_bank(BEER_SOURCE, name):
         if line.startswith('_instrument.calib_d_to_tof_linear'):
             return float(line.split()[1])
-    raise ValueError(f'{path}: no DIFC')
+    raise ValueError(f'{BEER_SOURCE}: no DIFC for {name}')
 
 
 def pd_neut_tof_ferrite_austenite_beer() -> dict[str, str]:
@@ -688,8 +701,10 @@ def pd_neut_tof_ferrite_austenite_beer() -> dict[str, str]:
         # The two phases' cells are known; the calibration finds each bank's zero and resolution.
         'structures/ferrite.edi': iron('ferrite', 2.886, 'I m -3 m', free(BISO)),
         'structures/austenite.edi': iron('austenite', 3.6468, 'F m -3 m', str(BISO)),
-        'experiments/expt_s2.edi': beer_bank('expt_s2', beer_difc('expt_s2'), scales_free=True),
-        'experiments/expt_n2.edi': beer_bank('expt_n2', beer_difc('expt_n2'), scales_free=False),
+        'experiments/beer.edi': text(
+            beer_bank('expt_n2', beer_difc('expt_n2'), scales_free=False).rstrip(),
+            beer_bank('expt_s2', beer_difc('expt_s2'), scales_free=True).rstrip(),
+        ),
     }
 
 

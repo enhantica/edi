@@ -20,9 +20,29 @@ ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / 'app/examples/metadata.json'
 
 
-def scalars(path: Path) -> dict[str, str]:
-    result = {}
-    for line in path.read_text(encoding='utf-8').splitlines():
+def experiment_blocks(path: Path) -> list[tuple[str, str]]:
+    """Return each bank's ID and text, keeping the file stem for a single block."""
+    contents = path.read_text(encoding='utf-8')
+    starts = []
+    offset = 0
+    in_text = False
+    for line in contents.splitlines(keepends=True):
+        if line.startswith(';'):
+            in_text = not in_text
+        elif not in_text and line.startswith('data_'):
+            starts.append((line.split()[0][5:], offset))
+        offset += len(line)
+    if len(starts) < 2:
+        return [(path.stem, contents)]
+    ends = [offset for _, offset in starts[1:]] + [len(contents)]
+    return [(name, contents[start:end]) for (name, start), end in zip(starts, ends, strict=True)]
+
+
+def scalars(path: Path, contents: str | None = None) -> dict[str, str]:
+    result: dict[str, str] = {}
+    if contents is None:
+        contents = path.read_text(encoding='utf-8')
+    for line in contents.splitlines():
         if line.startswith('_'):
             tokens = shlex.split(line, comments=True)
             if len(tokens) == 2:
@@ -63,11 +83,13 @@ def describe(example_id: str) -> dict[str, object]:
         'probe': 'radiation_probe',
         'scatteringType': 'scattering_type',
     }
+    described = [
+        scalars(path, text) for path in experiments for _, text in experiment_blocks(path)
+    ]
     values = {
-        key: sorted({scalars(p)['_experiment_type.' + field] for p in experiments})
+        key: sorted({block['_experiment_type.' + field] for block in described})
         for key, field in axes.items()
     }
-    described = [scalars(p) for p in experiments]
     # Measured data held in the file, or linked to a file, a collection entry or a web
     # address (ADR-0130).
     measured = any(
