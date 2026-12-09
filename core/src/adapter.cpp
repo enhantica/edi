@@ -7073,16 +7073,18 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     try {
         if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked)) {
             if (demand) {
-                // The template's own file comes first. One that cannot be had now leaves the checked list in place, so
-                // the other files can be shown and fitted; it is fetched again when it is shown or fitted.
-                try {
-                    demand->ensure(chosen);
-                } catch (const online::Unreachable&) {
-                    return view.path;
-                } catch (const std::invalid_argument&) {
-                    if (!std::ranges::binary_search(names, chosen)) throw;  // not one of its files at all
-                    return view.path;
+                // The checked list is the scan. The template's file is asked for by what shows or fits it, so a slow
+                // or unreadable one holds up none of the other files; one already here is read now.
+                if (!std::ranges::binary_search(names, chosen))
+                    throw std::invalid_argument("'" + chosen + "' is not one of the linked scan's files");
+                if (demand->local(chosen)) {
+                    try {
+                        set_scan_template_file(project, chosen);
+                    } catch (const std::exception&) {
+                        // Left without data: the app reports why when it reads the file itself.
+                    }
                 }
+                return view.path;
             }
             set_scan_template_file(project, chosen);
         }

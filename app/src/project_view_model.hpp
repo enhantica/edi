@@ -2091,6 +2091,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Every parameter's share refusal while the registry publishes (publishRegistry), else none.
     std::optional<std::unordered_map<const edi::Parameter*, std::string>> share_refusals_;
     int view_waits_download_ = -1;
+    // The scan demand whose template file was here but could not be read: reported once, not at every arrival.
+    std::shared_ptr<edi::ScanDemand> template_refused_;
     void watchScanDemand(const std::shared_ptr<edi::ScanDemand>& demand);
     void scanFilesArrived();
     QNetworkAccessManager* table_network_ = nullptr;
