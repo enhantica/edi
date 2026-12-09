@@ -10065,6 +10065,7 @@ var frozen = {
         "_metadata.name": "pd-xray-cwl_ceo2-round-robin",
         "_metadata.title": "CeO₂ [Fm-3m] · Laboratory X-ray",
         "_metadata.description": "Size-strain round robin · instrument from a standard",
+        "_metadata.authors": ".",
         "_metadata.created": "05 Dec 2026 20:50:36",
         "_metadata.last_modified": "05 Dec 2026 20:50:37",
         "_metadata.timestamp": "?",
@@ -10137,7 +10138,7 @@ var frozen = {
       "series": null,
       "loaderWarning": "",
       "files": {
-        "project.edi": "79516b3e102c8c1c8b2714937b30069c0b4bd9eb5c65cfaea93a9c10d9761b56",
+        "project.edi": "b38c59120b8fc048349dccbba81d327a7ec00fef3bed747af3aea91bc0557fe8",
         "structures/annealed.edi": "c64f5178ce0aa9c97aba60828805af53cf0b9df267d9c1588d0379f6d310880a",
         "structures/broadened.edi": "75bd37e43bc9b7128ee564feb53a56aa9ea5e46770700f55d8a52523a704ec7c",
         "experiments/sample.edi": "90f9b715d33fd7acdd18de104f54bfeb790e05c0cb62c6a16b99ef5c9374d088",
