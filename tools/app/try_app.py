@@ -63,14 +63,18 @@ def _capture(app: Path, output: Path, script: Path, *, cold_cache: bool) -> int:
         '--demo-script',
         str(script),
     ]
-    if sys.platform.startswith('linux') and not os.getenv('QT_QPA_PLATFORM'):
-        if not (os.getenv('CONDA_PREFIX') and shutil.which('weston') and shutil.which('Xwayland')):
-            launcher[:0] = ['pixi', 'run', '--locked', '-e', 'app', '--']
+    headless_gl = sys.platform.startswith('linux') and not os.getenv('QT_QPA_PLATFORM')
+    if headless_gl and not (
+        os.getenv('CONDA_PREFIX') and shutil.which('weston') and shutil.which('Xwayland')
+    ):
+        launcher[:0] = ['pixi', 'run', '--locked', '-e', 'app', '--']
 
     log_path = output / 'app.log'
     print(f'Output directory: {output}', flush=True)
     with tempfile.TemporaryDirectory(prefix='edi-try-run-') as scratch, log_path.open('wb') as log:
         env = os.environ | {'TMPDIR': scratch}
+        if headless_gl:
+            env['XDG_RUNTIME_DIR'] = scratch
         if cold_cache:
             env['EDI_CACHE_DIR'] = str(Path(scratch) / 'download-cache')
         with subprocess.Popen(
