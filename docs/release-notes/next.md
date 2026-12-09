@@ -6,15 +6,16 @@
 
 - The magnetic symmetry dialog shows each magnetic group's irrep and its isotropy subgroups, can filter the groups by isotropy, and says why a level has no isotropy subgroup `desktop` `web` <!-- interfaces: desktop,web -->
 - Commensurate magnetic structures with several propagation vectors can be chosen in the magnetic symmetry dialog `desktop` `web` <!-- interfaces: desktop,web -->
+- A Mode types table for a structure with a parent record: each mode type can be switched between Atom-based and Mode-based, which decomposes the structure from its parent into that type's modes, and the mode amplitudes appear in the Parameters table `desktop` `web` <!-- interfaces: desktop,web -->
 - Magnetic symmetry analysis, propagation vector search and magnetic group selection from Python and from python -m edi `py` `cli-py` <!-- interfaces: python,cli-python -->
 - The Ikeda-Carpenter time-of-flight peak profile, in the form of FullProf's profile 13. Its parameters are checked against their supported range and the data's time-of-flight range when a project opens, and a project outside it is refused with the reason. A silicon example from SEPD uses it `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- Measured data from the online collection or a supported web address can be linked instead of copied: in the app, untick Copy data into the project when loading it. The project keeps the data's address and checksum, and the app, Python and python -m edi download the data again when a fit of a linked project needs it; offline, only data already in the cache can be fitted `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
+- Measured data from the online collection or a supported web address can be linked instead of copied: in the app, untick Copy data into the project when loading it. The project keeps the data's address and checksum, and the app, Python, python -m edi and the standalone edi fit download the data again when a fit of a linked project needs it; offline, only data already in the cache can be fitted `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A single local measured-data file can be linked the same way, so the experiment reads the file where it is and the project keeps its location `desktop` `py` <!-- interfaces: desktop,python -->
 - From web has a Web address row: a direct file address, a GitHub file or folder (pinned to its commit), or a folder with an edi index or a plain file listing. Structures, experiments and projects loaded this way are always copied `desktop` `web` <!-- interfaces: desktop,web -->
 - A whole collection entry of several files can be linked as one scan `desktop` `web` <!-- interfaces: desktop,web -->
-- Read powder patterns from NeXus files, including Q axes, the wavelength and bank calibration, and MAX IV DanMAX azimuthal integration files. A time-of-flight file of several banks loads as one experiment per bank in the app, or with ExperimentFactory.banks_from_data_path in Python; python -m edi runs a project prepared that way `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
-- Fit a NeXus series point by point. A local file is read in place, only the rows shown or fitted. A series linked from the collection or a web address is checked against its saved checksum: where the host answers range requests and the file has a checked block table, only the blocks a fit needs are downloaded; otherwise the desktop app and Python download the file whole once, and the web app refuses a file over 50 MB `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
-- Save and open a project as one NeXus (HDF5) file, in the desktop and web apps and from Python, with HRPT examples kept that way `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
+- Read powder patterns from NeXus files, including Q axes, the wavelength and bank calibration, and MAX IV DanMAX azimuthal integration files. A time-of-flight file of several banks loads as one experiment per bank in the app, or with ExperimentFactory.banks_from_data_path in Python; python -m edi and the standalone edi fit a project prepared that way `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Fit a NeXus series point by point. A local file is read in place, only the rows shown or fitted. A series linked from the collection or a web address is checked against its saved checksum: where the host answers range requests and the file has a checked block table, only the blocks a fit needs are downloaded; otherwise the desktop app, Python and both command lines download the file whole once, and the web app refuses a file over 50 MB `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Save and open a project as one NeXus (HDF5) file, in the desktop and web apps and from Python, with HRPT examples kept that way; python -m edi and the standalone edi fit such a file `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Loading measured data asks in one popup only what edi cannot read from the file, such as a wavelength or the X-ray tube lines, and offers Automatic excluded regions, Automatic background and Automatic scale as checkboxes `desktop` `web` <!-- interfaces: desktop,web -->
 - The same essential values and detected regions are offered from Python `py` <!-- interfaces: python -->
 - An Estimate button in the Excluded regions group finds the direct-beam region of constant-wavelength powder data and the noisy ends of time-of-flight data, added as one undoable edit `desktop` `web` <!-- interfaces: desktop,web -->
@@ -24,21 +25,23 @@
 - An Info tab in the sidebar collects the read-only results, such as bonds and values written by the program, and its table values can be copied `desktop` `web` <!-- interfaces: desktop,web -->
 - A new icon set shared by the app, the documentation website and exported reports, with an Icon style choice of Solid, Light or Technical in Preferences; tabs show an icon beside their name, or the icon alone when narrow `desktop` `web` <!-- interfaces: desktop,web -->
 - A simulated NiO pattern as a type IV magnetic example `desktop` `web` <!-- interfaces: desktop,web -->
+- FullProf projects that describe structures by symmetry-mode amplitudes open and fit, with FullProf's four-bank Ho2BaCuO5 example from WISH among the examples `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## Changed
 
 - Standard assistant fits follow the same steps whichever provider and model you use, ChatGPT, Claude or GitHub Copilot `desktop` <!-- interfaces: desktop -->
-- Imported FullProf projects keep each powder phase's own peak widths, and a phase with fixed reflection intensities stays fixed, with its scale fitted instead `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- Imported FullProf projects keep each powder phase's own peak widths, and a phase with fixed reflection intensities stays fixed, with its scale fitted instead; python -m edi and the standalone edi fit such projects the same way `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Share phase ratios, which makes the experiments of a set use the template experiment's phase ratios, moved to the Experiment page's Extra tab `desktop` `web` <!-- interfaces: desktop,web -->
 - The parameter popup is laid out like the sidebar's groups, and every tab orders crystal groups before magnetic ones `desktop` `web` <!-- interfaces: desktop,web -->
 - Only the peak types of the experiment's beam mode are listed `desktop` `web` <!-- interfaces: desktop,web -->
 - Tooltips, help and refusals use one tooltip style throughout the app `desktop` `web` <!-- interfaces: desktop,web -->
-- Fit reports show magnetic intensities and the magnetic tick row `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- Fit reports show magnetic intensities and the magnetic tick row, also from python -m edi report `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
 
 ## Fixed
 
 - Edits during a scan no longer refresh every dataset at once, and the pattern axes stay put when the shown dataset changes `desktop` `web` <!-- interfaces: desktop,web -->
 - Appending a constraint keeps free parameters free `desktop` `web` <!-- interfaces: desktop,web -->
+- The standard fit sequence's result table shows an em dash for a parameter without an uncertainty `desktop` `py` <!-- interfaces: desktop,python -->
 - Undo restores a batch edit together with the mode and selection it changed `desktop` `web` <!-- interfaces: desktop,web -->
 - Opening a structure fills in missing Wyckoff letters `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Saved windows reopen on screen when they were left between displays `desktop` <!-- interfaces: desktop -->
