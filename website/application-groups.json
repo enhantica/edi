@@ -167,10 +167,7 @@
         "icon": "wave-square",
         "category": "iso_magneticmode",
         "components": [
-          "SymmetryModesGroup",
-          "DistortionModesGroup",
-          "RotationalModesGroup",
-          "ModeTypesGroup"
+          "SymmetryModesGroup"
         ],
         "when": "Magnetic structure with symmetry modes",
         "tags": {
@@ -181,6 +178,18 @@
             "neutron"
           ]
         }
+      },
+      {
+        "page": "application/structure/mode-types.md",
+        "title": "Mode types",
+        "tab": "Main",
+        "icon": "wave-square",
+        "components": [
+          "ModeTypesGroup",
+          "DistortionModesGroup",
+          "RotationalModesGroup"
+        ],
+        "when": "Any structure; a family's mode table when that family is Mode-based"
       },
       {
         "page": "application/structure/magnetic-moments.md",

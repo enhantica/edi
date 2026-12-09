@@ -15,13 +15,4 @@ On **Structure → Main**, expand **Symmetry modes** when the selected magnetic 
 
 Edit a mode's **Amplitude** in Bohr magnetons (μB) to update the moments shown in [Magnetic moments](magnetic-moments.md). The group total is the square root of the sum of its squared mode amplitudes.
 
-A Mode-based structure also shows a table for each enabled family of distortion modes, displacive, occupancy and strain, in the same layout: each mode's label, the sites it moves where that applies, and its amplitude, which you can edit and fit. Rotational modes imported from a file are listed with their amplitudes held.
-
-## Mode types {#mode-types}
-
-On **Structure → Main**, the **Mode types** group at the bottom has one row per family of symmetry modes: **Magnetic** (for a magnetic structure), **Displacive**, **Occupancy** and **Strain**. Each row's **Description** is **Atom-based** or **Mode-based**.
-
-- **Mode-based** decomposes the structure into that family's modes, against its parent space group and transform as recorded with the structure (its own space group when there is no parent record), using the structure's own sites. The family's mode amplitudes then appear in its mode table and in the **Parameters** table of Analysis, where they can be fitted. The coordinates, occupancies, cell or moments they drive are shown greyed, as derived values.
-- **Atom-based** switches the family back to individual values. The values the modes gave stay in the sites, cell or moments.
-
-Each switch is one edit that **Undo** reverses. Switching a family back to Mode-based with the structure unchanged restores the same modes and amplitudes. If a family has no modes for this structure, or the decomposition is refused, nothing changes.
+To switch the magnetic family between Atom-based and Mode-based, and for the displacive, occupancy and strain tables of any structure, see [Mode types](mode-types.md).
