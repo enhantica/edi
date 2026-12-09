@@ -328,9 +328,10 @@ TestCase {
         return Probe.rows(Session.project.parameters).filter(row => row.blockKind === "structure" && row.blockName === owner && /^iso_(magnetic|displacive|occupancy|strain)mode$/.test(row.category));
     }
 
-    function structureType() {
+    function structureTypeCell() {
+        const pane = Ui.selectSidebarTab(test, Ui.page(app), "basic");
         Ui.expandGroup(test, Probe, app, "group.structures");
-        const table = findChild(Ui.page(app), "structures.list");
+        const table = Ui.find(pane, "structures.list", true);
         verify(table, "The Structure sidebar shows the Structures table");
         const index = Session.project.currentStructureIndex;
         table.positionViewAtIndex(index, ListView.Contain);
@@ -338,7 +339,7 @@ TestCase {
         const row = table.itemAtIndex(index);
         const type = row && findChild(row, "structures.type." + index);
         verify(type && type.visible, "The selected structure has a visible Type cell");
-        return type.text;
+        return type;
     }
 
     function structureModeGroup(category) {
@@ -394,12 +395,19 @@ TestCase {
 
     function modeTypeControl(kind) {
         const pane = Ui.selectSidebarTab(test, Ui.page(app), "basic");
-        const owner = Ui.find(pane, "group.iso_mode_type", true);
-        verify(owner, "The active Structure pane shows the Mode types group");
+        const owners = Render.descendants(pane).filter(item => item.visible && item.objectName === "group.iso_mode_type" && Ui.inPane(Ui.target(item)));
+        compare(owners.length, 1, "The active Structure pane contains exactly one Mode types group");
         Ui.expandGroup(test, Probe, app, "group.iso_mode_type");
-        const control = Ui.find(owner, "modeTypes." + kind + ".description", true);
-        verify(control, "The active Mode types group offers the " + kind + " selector");
+        const control = Ui.find(owners[0], "modeTypes." + kind + ".description", true);
+        verify(control && control.enabled, "The active Mode types group offers an enabled " + kind + " selector");
         return control;
+    }
+
+    function chooseModeType(kind, before, after) {
+        const control = modeTypeControl(kind);
+        compare(control.currentText, before, "The rendered " + kind + " selector starts " + before);
+        choose(control, after);
+        tryCompare(modeTypeControl(kind), "currentText", after, 2000, "Pointer selection changes " + kind + " to " + after);
     }
 
     function analysisCell(table, path, column) {
@@ -482,7 +490,7 @@ TestCase {
 
     function test_k_rotational_import_holds_signed_file_rows() {
         openInput("rotational-only");
-        compare(structureType(), "Atom-based", "Held rotational rows leave the structure Atom-based");
+        compare(structureTypeCell().text, "Atom-based", "Held rotational rows leave the structure Atom-based");
         checkFamilyTables([]);
         checkHeldRotationTable(false);
         verify(!Probe.rows(Session.project.parameters).some(row => row.category === "iso_rotationalmode" && row.parameter.fittable), "Held rotations have no fittable Analysis row");
@@ -497,13 +505,23 @@ TestCase {
     function test_l_mixed_file_import_sets_families_and_analysis_controls() {
         openInput("mixed");
         selectStructure(mixedChild);
-        compare(structureType(), "Mode-based", "Active distortion families make the mixed structure Mode-based");
+        compare(structureTypeCell().text, "Mode-based", "Active distortion families make the mixed structure Mode-based");
         checkFamilyTables(["displ", "occ", "strain"]);
         checkHeldRotationTable(true);
         const saved = saveHeldRotations();
         const header = SettingsProof.text(saved, "structures/" + mixedChild + ".edi").split(/\r?\n/).find(line => line.startsWith("_edi_structure.mode_families"));
         verify(header, "Save writes the family list in the agreed structure item");
         compare(header.slice("_edi_structure.mode_families".length).match(/[a-z]+/g).sort(), ["displ", "occ", "strain"], "Save writes the exact short family tokens");
+
+        const families = [["displacive", "displ"], ["occupancy", "occ"], ["strain", "strain"]];
+        for (let index = 0; index < families.length; ++index) {
+            chooseModeType(families[index][0], "Mode-based", "Atom-based");
+            const remaining = families.slice(index + 1).map(([, token]) => token);
+            checkFamilyTables(remaining);
+        }
+        checkHeldRotationTable(false);
+        tryCompare(structureTypeCell(), "text", "Atom-based", 2000, "Clearing the last distortion family updates the rendered Structure Type");
+
         Session.closeProject();
         openProject(saved);
         selectStructure("spectator");
@@ -549,7 +567,7 @@ TestCase {
 
     function test_m_magnetic_family_uses_analysis_and_one_undo() {
         openInput("magnetic-only");
-        compare(structureType(), "Mode-based", "The active magnetic family makes the structure Mode-based");
+        compare(structureTypeCell().text, "Mode-based", "The active magnetic family makes the structure Mode-based");
         checkFamilyTables(["mag"]);
         const magnetic = modeRows().filter(row => row.category === "iso_magneticmode");
         compare(magnetic.length, 4, "The imported cobalt family retains all four mode parameters");
@@ -560,13 +578,22 @@ TestCase {
         Ui.click(test, Probe, app, "appBar.tab.structure", true);
         Ui.selectSidebarTab(test, Ui.page(app), "basic");
         const moved = modeState();
-        applyFamilies([]);
+        chooseModeType("magnetic", "Mode-based", "Atom-based");
+        checkFamilyTables([]);
+        tryCompare(structureTypeCell(), "text", "Atom-based", 2000, "Clearing the last magnetic family updates the rendered Structure Type");
+        const pane = Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        verify(!Ui.find(pane, "group.iso_magneticmode", true), "The Atom-based magnetic family hides its amplitude table and species controls");
         Session.project.undo();
         checkFamilyTables(["mag"]);
         compare(modeState(), moved, "One Undo restores the adjusted magnetic amplitude and complete basis");
-        applyFamilies([]);
+        chooseModeType("magnetic", "Mode-based", "Atom-based");
+        checkFamilyTables([]);
         const cleared = modeState();
-        applyFamilies(["mag"]);
+        chooseModeType("magnetic", "Atom-based", "Mode-based");
+        checkFamilyTables(["mag"]);
+        tryCompare(structureTypeCell(), "text", "Mode-based", 2000, "Restoring Magnetic updates the rendered Structure Type");
+        structureAmplitude("magnetic", "symmetryModes.list", "symmetryMode", 2);
+        verify(Render.descendants(pane).some(item => item.visible && Ui.inPane(item) && item.objectName.startsWith("symmetryModes.species.") && item.text === "Co"), "Restoring Magnetic reveals the cobalt species control again");
         Session.project.undo();
         checkFamilyTables([]);
         compare(modeState(), cleared, "One Undo of activation restores the per-atom moment representation");
