@@ -134,7 +134,8 @@ EaElements.StatusBar {
         keyIcon: "ed:experiment"
         keyIconColor: AppColors.experimentGroupIcon
         keyText: qsTr("Experiments")
-        valueText: bar.project ? bar.project.experiments.count : ""
+        // Experiments, as the Project page and the Experiments table count them: a scan's datasets are one experiment's.
+        valueText: bar.project ? bar.project.experimentGroups.count : ""
         ToolTip.text: bar.project && bar.project.scan ? qsTr("1 template experiment, %1 datasets").arg(bar.project.experiments.count) : qsTr("Number of experiments")
     }
     StatusBarItem {
