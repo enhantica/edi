@@ -498,6 +498,26 @@ Popup {
     function closeResults() {
         AppState.fitResultsCloseRequested();
     }
+    // The tutorial files this tutorial's steps read: an instrument file a step loads, with the onboarding structure and
+    // pattern when a step reads those. Empty asks for the onboarding pair, as every tutorial without an instrument file
+    // did before.
+    function inputFiles() {
+        const instruments = [];
+        let structure = false, data = false;
+        for (const entry of panel.steps) {
+            for (const clause of panel.checkClauses(entry.check)) {
+                const colon = clause.indexOf(":");
+                const name = colon < 0 ? clause : clause.slice(0, colon);
+                if (name === "instrument-file" && !instruments.includes(clause.slice(colon + 1)))
+                    instruments.push(clause.slice(colon + 1));
+                structure = structure || name === "structure-file";
+                data = data || name === "data";
+            }
+        }
+        if (instruments.length === 0)
+            return [];
+        return (structure ? ["lbco.cif"] : []).concat(data ? ["hrpt.xye"] : [], instruments);
+    }
     // A tutorial file's URL in that folder, empty if it could not be written.
     function tutorialFile(name) {
         const folder = panel.tutorialFolder();
@@ -519,7 +539,7 @@ Popup {
         const argument = colon < 0 ? "" : check.slice(colon + 1);
         // An exported instrument file goes where a saved project goes, the tutorial's own folder.
         const savingProject = name === "saved-as" || name === "instrument-exported";
-        // An instrument file this run did not export is the tutorial files' copy (lesson 3.15's second part).
+        // An instrument file this run did not export is the tutorial files' copy (lesson 3.16).
         const stagedInstrument = name === "instrument-file" && !panel.savedInstruments[argument];
         if ((savingProject && panel.projectSaveFolder === "") || ((panel.needsFiles(name) || stagedInstrument) && panel.stagedFolder === "")) {
             if (panel.afterStaging !== null)
@@ -531,7 +551,7 @@ Popup {
                 check: check,
                 savingProject: savingProject
             };
-            waiting.request = Session.stageTutorialFiles(!savingProject);
+            waiting.request = Session.stageTutorialFiles(!savingProject, panel.inputFiles());
             panel.afterStaging = waiting;
             return;
         }
@@ -1627,7 +1647,7 @@ Popup {
     }
     // Saves the tutorial's files where the user chose, or downloads them in the browser.
     function saveFiles(folder) {
-        panel.savingRequest = Session.saveTutorialFiles(folder);
+        panel.savingRequest = Session.saveTutorialFiles(folder, panel.inputFiles());
     }
     // The callout's outline, `w` by `h` with rounded corners, with the pointer on the side facing the control, as an
     // SVG path. Drawn on half pixels, so its 1 px border is sharp.
@@ -3255,11 +3275,15 @@ Popup {
         function onInstrumentExported(path) {
             if (!panel.opened || !panel.current)
                 return;
-            const name = path.slice(path.lastIndexOf("/") + 1);
-            const check = "instrument-exported:" + name;
-            if (panel.checkClauses(panel.current.check).includes(check) || panel.checkClauses(panel.steps[panel.step + 1]?.check).includes(check))
+            const file = path.slice(path.lastIndexOf("/") + 1);
+            const suffix = file.slice(file.lastIndexOf("."));
+            const clauses = panel.checkClauses(panel.current.check).concat(panel.checkClauses(panel.steps[panel.step + 1]?.check));
+            // The browser names the download after the experiment, so there any export the step asks for in that
+            // format counts; elsewhere the user typed the name the step gives.
+            const wanted = clauses.filter(clause => clause.startsWith("instrument-exported:")).map(clause => clause.slice(clause.indexOf(":") + 1)).find(name => name === file || (WebFiles.available && name.endsWith(suffix)));
+            if (wanted !== undefined)
                 panel.savedInstruments = Object.assign({}, panel.savedInstruments, {
-                    [name]: {
+                    [wanted]: {
                         path: path
                     }
                 });

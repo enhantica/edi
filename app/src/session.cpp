@@ -1832,25 +1832,38 @@ bool Session::openExampleNamed(const QString& exampleId) {
 }
 
 namespace {
-// The tutorials' inputs, by their ids in the collection and the names the tutorial text gives them: lesson 3.15's
-// second part starts from the Le Mans instrument file its first part exports.
+// The tutorials' inputs, by their ids in the collection and the names the tutorial text gives them. A tutorial asks
+// for the ones it reads, so a lesson's own file never holds up another tutorial's download.
 const QList<QPair<QString, QString>> kTutorialFiles{{QStringLiteral("tutorial-lbco"), QStringLiteral("lbco.cif")},
                                                     {QStringLiteral("tutorial-hrpt"), QStringLiteral("hrpt.xye")},
                                                     {QStringLiteral("tutorial-lemans"), QStringLiteral("lemans.irf")}};
+// What a request without names gets: the onboarding tutorials' structure and pattern.
+const QStringList kOnboardingFiles{QStringLiteral("lbco.cif"), QStringLiteral("hrpt.xye")};
 }  // namespace
 
-// Downloads the tutorials' files one after the other; `done` gets every (name, bytes) pair or the first error.
-void Session::fetchTutorialFiles(const std::function<void(const QList<QPair<QString, QByteArray>>&, const QString&)>& done) {
+// Downloads the named tutorial files one after the other; `done` gets every (name, bytes) pair or the first error.
+void Session::fetchTutorialFiles(const QStringList& names,
+                                 const std::function<void(const QList<QPair<QString, QByteArray>>&, const QString&)>& done) {
+    auto wanted = std::make_shared<QList<QPair<QString, QString>>>();
+    for (const QString& name : names.isEmpty() ? kOnboardingFiles : names) {
+        const auto known = std::find_if(kTutorialFiles.begin(), kTutorialFiles.end(),
+                                        [&name](const auto& file) { return file.second == name; });
+        if (known == kTutorialFiles.end()) {
+            done({}, tr("%1 is not a tutorial file").arg(name));
+            return;
+        }
+        wanted->append(*known);
+    }
     const QPointer<Session> receiver(this);
     auto fetched = std::make_shared<QList<QPair<QString, QByteArray>>>();
     auto step = std::make_shared<std::function<void(int)>>();
-    *step = [receiver, fetched, step, done](int index) {
+    *step = [receiver, wanted, fetched, step, done](int index) {
         if (!receiver) return;
-        if (index == kTutorialFiles.size()) {
+        if (index == wanted->size()) {
             done(*fetched, {});
             return;
         }
-        const QString id = kTutorialFiles[index].first, name = kTutorialFiles[index].second;
+        const QString id = (*wanted)[index].first, name = (*wanted)[index].second;
         receiver->collection_examples_->whenRead(id, [receiver, fetched, step, done, index, id, name] {
             if (!receiver) return;
             receiver->collection_examples_->fetchBytes(id, [receiver, fetched, step, done, index, name](const QByteArray& bytes, const QString& error) {
@@ -1867,7 +1880,7 @@ void Session::fetchTutorialFiles(const std::function<void(const QList<QPair<QStr
     (*step)(0);
 }
 
-int Session::stageTutorialFiles(bool includeInputs) {
+int Session::stageTutorialFiles(bool includeInputs, const QStringList& names) {
     // Each request stages into a folder of its own, written only while it is the current request: a late reply to an
     // earlier one can neither overwrite the files a newer one staged nor answer (edi ADR-0069 operations).
     auto operation = std::make_shared<TutorialFilesOperation>();
@@ -1909,20 +1922,20 @@ int Session::stageTutorialFiles(bool includeInputs) {
             Qt::QueuedConnection);
     };
     if (includeInputs)
-        fetchTutorialFiles(finish);
+        fetchTutorialFiles(names, finish);
     else
         finish({}, {});
     return operation->request;
 }
 
-int Session::saveTutorialFiles(const QUrl& folder) {
+int Session::saveTutorialFiles(const QUrl& folder, const QStringList& names) {
     auto operation = std::make_shared<TutorialFilesOperation>();
     operation->request = ++tutorial_files_request_;
     operation->folder = folder.toLocalFile();
     tutorial_saving_ = operation;
     const bool download = edi_app::WebFiles::available();
-    fetchTutorialFiles([this, download, operation](const QList<QPair<QString, QByteArray>>& fetched,
-                                                   const QString& failure) {
+    fetchTutorialFiles(names, [this, download, operation](const QList<QPair<QString, QByteArray>>& fetched,
+                                                          const QString& failure) {
         QMetaObject::invokeMethod(
             this,
             [this, download, operation, files = fetched, error = failure] {

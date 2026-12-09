@@ -213,12 +213,13 @@ class Session : public QObject {
     qint64 exampleDownloadReceived() const { return example_download_received_; }
     qint64 exampleDownloadTotal() const { return example_download_total_; }
     QString examplesNotice() const;
-    /// Make a temporary folder for a tutorial action. Include the collection inputs for a step that reads them.
+    /// Make a temporary folder for a tutorial action. Include the collection inputs for a step that reads them:
+    /// the files named in `names`, or the onboarding tutorials' two when it is empty.
     /// tutorialFilesStaged brings the folder, tutorialFilesFailed the reason, each with the returned request number.
-    Q_INVOKABLE int stageTutorialFiles(bool includeInputs = true);
+    Q_INVOKABLE int stageTutorialFiles(bool includeInputs = true, const QStringList& names = {});
     /// The same files written where the user chose, or handed to the browser to download; tutorialFilesSaved or
     /// tutorialFilesFailed follows with the request number returned here.
-    Q_INVOKABLE int saveTutorialFiles(const QUrl& folder);
+    Q_INVOKABLE int saveTutorialFiles(const QUrl& folder, const QStringList& names = {});
     /// A Stop, a new tutorial run or the panel closing: no earlier staging or saving request writes or answers.
     Q_INVOKABLE void cancelTutorialFiles();
     QString lastError() const { return last_error_; }
@@ -574,7 +575,8 @@ class Session : public QObject {
     qint64 example_download_received_ = 0;
     qint64 example_download_total_ = -1;
     quint64 example_request_ = 0;
-    void fetchTutorialFiles(const std::function<void(const QList<QPair<QString, QByteArray>>&, const QString&)>& done);
+    void fetchTutorialFiles(const QStringList& names,
+                            const std::function<void(const QList<QPair<QString, QByteArray>>&, const QString&)>& done);
     WarningListModel* warnings_;
     int project_messages_ = 0;  // the keys of the project's messages
     QString opened_example_;
