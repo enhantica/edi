@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures.example_catalogue.current_selection import D20_LINKED_SCAN
 from tests.fixtures.example_catalogue.tutorial_assets import assets
 from tests.fixtures.example_catalogue.tutorial_identity import assert_case_downloads
 from tests.fixtures.example_catalogue.tutorial_identity_cases import (
@@ -50,6 +51,7 @@ EXPECTED = {
     'pd-xray-cwl_lam7o3-p021': 'tutorial-runner',
     'pd-neut-xray-cwl_pbso4-d1a-lab': 'tutorial-runner',
     'pd-neut-cwl_cosio-d20_scan-213f': 'sequential-scan-tutorial',
+    D20_LINKED_SCAN: 'sequential-scan-tutorial',
     'pd-xray-cwl_latp-bm01_scan': 'sequential-scan-tutorial',
     'sc-neut-cwl_tb2ti2o7-heidi': 'tutorial-runner',
     'sc-neut-cwl_pr2nio4-5c2': 'tutorial-runner',

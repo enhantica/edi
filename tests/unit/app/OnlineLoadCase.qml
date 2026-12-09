@@ -27,6 +27,7 @@ TestCase {
             visible: true
             property bool showStructures: true
             readonly property Item activeGroup: showStructures ? structures : experiments
+            DataLoadOptionsDialog {}
             StructuresGroup {
                 id: structures
                 width: Style.Sizes.sideBarContentWidth + leftPadding + rightPadding
@@ -82,7 +83,7 @@ TestCase {
         Session.onlineSources.remove("new-source");
         const page = pageItem();
         if (page) {
-            for (const name of ["structures.load.menu", "experiments.load.menu", "onlineLoad"]) {
+            for (const name of ["structures.load.menu", "experiments.load.menu", "experiments.load.dataMenu", "onlineLoad"]) {
                 const popup = findChild(page, name);
                 if (popup && popup.visible)
                     popup.close();
@@ -179,9 +180,18 @@ TestCase {
     function loadResult(row) { click(onlineControl("id." + row)); }
 
     function menuAction(data) {
-        click(openPage(data));
+        const load = openPage(data);
+        const measured = data.action.startsWith("data");
+        if (measured) {
+            const project = Session.project;
+            const empty = !project.scan && project.currentExperiment.calculationOnly;
+            const prefix = empty ? "experiments.loadData." : "experiments.datasets.";
+            click(pageControl(prefix + project.currentExperimentGroup));
+        } else {
+            click(load);
+        }
         const page = pageItem();
-        const menu = findChild(page, data.group + ".load.menu");
+        const menu = findChild(page, data.group + (measured ? ".load.dataMenu" : ".load.menu"));
         verify(menu !== null, "The workflow page owns the Load menu");
         renderedLoadMenu = menu;
         tryCompare(menu, "opened", true, 3000, "The actual Load menu opens");
@@ -258,7 +268,7 @@ TestCase {
     function check_actions_and_formats_data() {
         return [
             {tag: "structure", page: AppState.Page.Structure, group: "structures",
-             groups: [["Structure", ".cif .edi", "COD · EasyDiffraction"]]},
+             groups: [["Structure", ".cif .mcif .edi", "COD · EasyDiffraction"]]},
             {tag: "experiment", page: AppState.Page.Experiment, group: "experiments",
              groups: [["Full experiment", ".edi .cif", "EasyDiffraction"]]}
         ];
@@ -269,34 +279,22 @@ TestCase {
         const load = openPage(data);
         const create = pageControl(data.group + ".create");
         const duplicate = pageControl(data.group + ".duplicate");
+        const entity = data.group === "experiments" ? "experiment" : "structure";
         const items = [create, load, duplicate];
         tryVerify(() => {
             const [first, second, third] = items.map(item => item.mapToItem(app.contentItem, 0, item.height / 2));
             return first.x < second.x && second.x < third.x &&
                    Math.abs(second.y - first.y) < 1 && Math.abs(third.y - first.y) < 1;
-        }, 3000, "Create, Load and Duplicate share the approved order for this rendered group");
-        verify(/^Load(?: (?:experiment|structure))?(?:\s*[▾▼])?$/.test(load.text), "The group button names its Load menu");
-        const carets = [Style.Fonts.icon("fa-solid:caret-down").text, Style.Fonts.icon("ed:caret-down").text];
-        verify(/[▾▼]/.test(load.text) || Render.texts(load).some(item => carets.includes(item.text)),
+        }, 3000, "Create, Load and Duplicate share one rendered row in that order");
+        verify(["Create", "Create " + entity].includes(create.text), "The first action creates this entity");
+        compare(load.text.replace(/\s*[▾▼]$/, ""), create.text.replace("Create", "Load"),
+                "The Load and Create buttons use the same short or full entity label");
+        compare(duplicate.text, create.text.replace("Create", "Duplicate"),
+                "The third action duplicates this entity using the same label width");
+        const carets = ["fa-solid:caret-down", "ed:caret-down"].map(icon => Style.Fonts.icon(icon));
+        verify(/[▾▼]$/.test(load.text) || Render.texts(load).some(item => Ui.rendered(item) &&
+                   carets.some(caret => item.font.family === caret.family && item.text === caret.text)),
                "The rendered Load button includes its downward menu caret");
-        if (data.group === "experiments") {
-            const dataCell = pageControl("experiments.loadData.0");
-            verify(dataCell.enabled && /^Load(?:…|\.\.\.)$/.test(dataCell.text),
-                   "The empty experiment exposes its in-cell measured-data action");
-            click(dataCell);
-            const dataMenu = findChild(pageItem(), "experiments.load.dataMenu");
-            tryCompare(dataMenu, "opened", true, 3000, "The empty dataset cell opens the separate measured-data menu");
-            for (const [name, hint] of [["dataFile", ".xye .xy .dat .txt .csv · .int .hkl"],
-                                       ["dataWeb", "EasyDiffraction"]]) {
-                const action = findChild(dataMenu.contentItem, "experiments.load." + name);
-                verify(action && action.enabled, "The dataset menu exposes its own file and web entry: " + name);
-                verify(Render.texts(action.contentItem).some(item => item.text === hint),
-                       "The dataset menu shows the format or source for " + name);
-            }
-            dataMenu.close();
-            tryCompare(dataMenu, "visible", false, 3000, "The dataset menu releases the full experiment Load button");
-        }
-
         click(load);
         const menu = findChild(pageItem(), data.group + ".load.menu");
         verify(menu !== null, "The current page owns a Load menu");
@@ -318,17 +316,39 @@ TestCase {
             for (const [offset, labelText] of [[1, "From file…"], [2, "From web…"]]) {
                 const action = menu.itemAt(3 * index + offset);
                 compare(action.text, labelText, "The group presents file and web actions in order");
+                const glyph = Style.Fonts.icon(action.fontIcon);
                 const labels = Render.texts(action.contentItem).filter(
-                    item => Ui.rendered(item) && item.font.family !== Style.Fonts.iconsFamily);
+                    item => Ui.rendered(item) && !(item.font.family === glyph.family && item.text === glyph.text));
                 compare(labels.map(item => item.text), [labelText, group[offset]],
                         "The action displays only its name and its own formats or sources");
                 compare(String(labels[1].color), String(Style.Colors.themeForegroundMinor),
                         "The format or source hint uses the secondary text colour");
             }
         }
-        const entity = data.group === "experiments" ? "experiment" : "structure";
-        compare(create.text, "Create " + entity, "The Create action names the entity it creates");
-        compare(duplicate.text, "Duplicate " + entity, "The third action names the entity it duplicates");
+        if (data.group === "experiments") {
+            menu.close();
+            tryCompare(menu, "visible", false, 3000, "The full experiment menu releases the measured-data cell");
+            const dataCell = pageControl("experiments.loadData.0");
+            verify(dataCell.enabled && /^Load(?:…|\.\.\.)$/.test(dataCell.text),
+                   "The empty experiment exposes its in-cell measured-data action");
+            click(dataCell);
+            const dataMenu = findChild(pageItem(), "experiments.load.dataMenu");
+            tryCompare(dataMenu, "opened", true, 3000, "The empty dataset cell opens the separate measured-data menu");
+            compare(dataMenu.target, Session.project.currentExperiment,
+                    "The row's measured-data menu targets its own experiment");
+            compare(Array.from({length: dataMenu.count - 1}, (_, index) => dataMenu.itemAt(index + 1).text),
+                    ["From file…", "Several files as a series…", "Folder as a series…", "From web…"],
+                    "The measured-data menu offers the exact file, folder and web actions");
+            for (const [name, hint] of [["dataFile", ".xye .xy .dat .txt .csv · .int .hkl"],
+                                       ["dataWeb", "EasyDiffraction"]]) {
+                const action = findChild(dataMenu.contentItem, "experiments.load." + name);
+                verify(action && action.enabled, "The dataset menu exposes its own file and web entry: " + name);
+                verify(Render.texts(action.contentItem).some(item => item.text === hint),
+                       "The dataset menu shows the format or source for " + name);
+            }
+            dataMenu.close();
+            tryCompare(dataMenu, "visible", false, 3000, "The dataset menu releases the experiment page");
+        }
     }
 
     function check_from_web_opens_source_selector_data() {
@@ -343,27 +363,35 @@ TestCase {
     }
 
     function check_from_web_opens_source_selector(data) {
+        resetProject();
         const selector = openOnline(data);
-        compare(Array.from({length: selector.count}, (_, index) => selector.textAt(index)),
-                data.sources, "From web shows the enabled sources for the page");
-        compare(selector.currentText, data.sources[0], "The source selector shows the default database");
-        const content = onlineDialog.contentItem;
-        const fields = Render.descendants(content).filter(
-            item => /^onlineLoad\.(field|choice)\./.test(item.objectName) && Ui.rendered(item));
-        const position = field => field.parent.mapToItem(content, 0, 0);
-        fields.sort((left, right) => {
-            const a = position(left);
-            const b = position(right);
-            return a.y - b.y || a.x - b.x;
-        });
-        const labels = fields.map(field => {
-            if (field.objectName.startsWith("onlineLoad.choice."))
-                return field.currentText.replace(/^Any ([a-z])/, (_, initial) => initial.toUpperCase());
-            return field.placeholderText.split(", ", 1)[0];
-        });
-        compare(labels, data.fields, "The source renders its declared search fields in order with ID first");
-        if (data.group === "structures")
-            checkPreferences(onlineDialog);
+        try {
+            const sources = Array.from({length: selector.count}, (_, index) => selector.textAt(index));
+            compare(sources.filter(source => source === "Web address").length, 1,
+                    "From web offers one custom address on each route");
+            compare(sources.filter(source => source !== "Web address"),
+                    data.sources, "From web retains the enabled collection sources in order");
+            compare(selector.currentText, data.sources[0], "The source selector shows the default database");
+            const content = onlineDialog.contentItem;
+            const fields = Render.descendants(content).filter(
+                item => /^onlineLoad\.(field|choice)\./.test(item.objectName) && Ui.rendered(item));
+            const position = field => field.parent.mapToItem(content, 0, 0);
+            fields.sort((left, right) => {
+                const a = position(left);
+                const b = position(right);
+                return a.y - b.y || a.x - b.x;
+            });
+            const labels = fields.map(field => {
+                if (field.objectName.startsWith("onlineLoad.choice."))
+                    return field.currentText.replace(/^Any ([a-z])/, (_, initial) => initial.toUpperCase());
+                return field.placeholderText.split(", ", 1)[0];
+            });
+            compare(labels, data.fields, "The source renders its declared search fields in order with ID first");
+            if (data.group === "structures")
+                checkPreferences(onlineDialog);
+        } finally {
+            cleanupOnlineControls();
+        }
     }
 
     function checkPreferences(dialog) {
@@ -382,15 +410,18 @@ TestCase {
         tryVerify(() => table !== null && table.visible, 3000, "The Projects tab shows its online sources table");
         Ui.scrollIntoView(table);
         for (const [id, name, kinds] of [
-            ["cod", "Crystallography Open Database (COD)", "structures"],
-            ["easydiffraction", "EasyDiffraction Database", "structures, experiments, data, projects"]
+            ["cod", "Crystallography Open Database (COD)", ["Structures"]],
+            ["easydiffraction", "EasyDiffraction Database", ["Structures", "Experiments", "Measured data", "Projects"]]
         ]) {
             const row = "preferences.online.source.";
             const cell = () => Render.descendants(table).find(item => item.objectName === row + "name." + id);
             tryVerify(() => cell() !== undefined, 3000, "Preferences lists " + name + " as an online source");
             compare(cell().value, name, "The source has the same name in Preferences and the search selector");
-            compare(Render.descendants(table).find(item => item.objectName === row + "kinds." + id).text, kinds,
-                    "Preferences lists the entry types provided by this source");
+            const tags = Render.descendants(table).find(item => item.objectName === row + "kinds." + id);
+            tryVerify(() => tags !== undefined && tags.children.length > 0, 3000,
+                      "Preferences renders entry type tags for the source");
+            compare(Array.from(tags.children).filter(item => typeof item.label === "string" && Ui.rendered(item))
+                    .map(item => item.label), kinds, "Preferences lists the entry types provided by this source");
         }
     }
 
@@ -571,11 +602,24 @@ TestCase {
             result(data.id, "Data");
             if (data.success)
                 MeasuredLoad.run(this, app, project, () => loadResult(0));
-            else
-                loadResult(0);
+            else {
+                const outcomes = [];
+                const record = (id, loaded) => outcomes.push([id, loaded]);
+                project.dataLoadSettled.connect(record);
+                try {
+                    loadResult(0);
+                    tryVerify(() => outcomes.length === 1, 10000,
+                              "A refused web import reports one terminal outcome");
+                    compare(outcomes, [[project.startedDataLoad(), false]],
+                            "The downloaded data is refused before publication");
+                    verify(project.lastError !== "", "A refused web import explains what failed");
+                } finally {
+                    project.dataLoadSettled.disconnect(record);
+                }
+            }
             tryCompare(onlineDialog.search, "busy", false, 3000, "The downloaded file reaches the import boundary");
-            tryCompare(onlineDialog, "visible", !data.success, 3000,
-                       "The online popup closes on success and stays available on refusal");
+            tryCompare(onlineDialog, "visible", false, 3000,
+                       "The online popup hands off the download before the data read settles");
         }
         if (data.success) {
             compare(project.experiments.count, 1, "Import fills the explicitly created experiment without adding another");
@@ -657,7 +701,8 @@ TestCase {
         openOnline(route);
         const search = onlineDialog.search;
         const sources = Session.onlineSources;
-        const disabled = Array.from({length: search.sources.count}, (_, index) => search.sources.keyAt(index));
+        const disabled = Array.from({length: search.sources.count}, (_, index) => search.sources.keyAt(index))
+            .filter(id => id !== "web");
         verify(disabled.includes("easydiffraction"), "The previously selected fixture source is initially enabled");
         onlineDialog.close();
         settle();
@@ -665,7 +710,8 @@ TestCase {
             for (const id of disabled)
                 sources.setEnabled(id, false);
             const selector = openOnline(route);
-            compare(selector.count, 0, "No source remains for the same kind after disabling them");
+            compare(selector.count, 1, "Disabling collections leaves only the direct web source");
+            compare(selector.textAt(0), "Web address", "The remaining source takes a typed URL");
             if (data.dispatch) {
                 search.sourceId = "easydiffraction";
                 search.setField("id", "lbco-hrpt");
@@ -673,7 +719,8 @@ TestCase {
                 verify(!search.busy, "Dispatch refuses a stale disabled id before starting work");
                 compare(search.results.count, 0, "A disabled source cannot return its known matching entry");
             } else {
-                verify(!onlineControl("search").enabled, "An empty source selector leaves Search disabled");
+                verify(onlineControl("field.address").visible,
+                       "The remaining source requires an address instead of collection filters");
             }
         } finally {
             for (const id of disabled)
@@ -852,6 +899,7 @@ TestCase {
         verify(OnlineHttpFixture.attach(search), "HTTP status comes from the socket-free fixture transport");
         OnlineHttpFixture.clear();
         const selector = openOnline({page: AppState.Page.Structure, group: "structures", action: "web"});
+        click(onlineControl("clear"));
         if (data.download) {
             const body = SettingsProof.fileObservation(fixture({file: ""}), "cod_response.json");
             verify(body.exists, "The downloaded-file case starts from a known COD entry");
@@ -869,9 +917,10 @@ TestCase {
             searchFor(data.status === 200 ? "9999999" : "");
         }
         tryCompare(search, "busy", false, 3000, "The controlled reply reaches the rendered result state");
-        const message = onlineControl("message");
         if (data.status === 503) {
-            verify(/COD.*cannot be reached/i.test(message.text), "A 503 identifies COD as unavailable");
+            const alternative = onlineControl("alternative");
+            verify(/COD.*cannot be reached.*EasyDiffraction/i.test(alternative.text),
+                   "The fallback action identifies the unavailable COD service and names the alternative");
             verify(search.detail.includes("503"), "The error detail retains the actual status code");
             if (data.download) {
                 const field = onlineControl("field.id");
@@ -880,11 +929,13 @@ TestCase {
                 keyClick(Qt.Key_Backspace);
                 compare(field.text, "", "The alternate database search starts without the COD-specific id");
             }
-            const alternative = onlineControl("alternative");
             clickAlternative(alternative);
             tryCompare(selector, "currentText", "EasyDiffraction Database", 3000, "The alternative selects EasyDiffraction");
+            tryVerify(() => !search.busy && search.results.count === 1, 3000,
+                      "The automatic fallback search returns its fixture entry: " + search.message + " " + search.detail);
             result("lbco", "Structure");
         } else {
+            const message = onlineControl("message");
             verify(!search.unreachable && search.alternativeId === "",
                    "An absent file or entry does not report a COD service outage");
             if (data.status === 404)

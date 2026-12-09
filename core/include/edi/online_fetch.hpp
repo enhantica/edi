@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <stdexcept>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -44,6 +46,15 @@ class FileRead {
     const std::string& served_by() const noexcept { return served_by_; }
     const std::string& error() const noexcept { return error_; }
     bool unreachable() const noexcept { return unreachable_; }
+    /// The most bytes a location may send for this read: an index file's recorded size (kUnsizedBytes when it records
+    /// none), or for a path read by name the bound its caller gave (at_most), else kMetadataBytes (`index.json`).
+    std::uint64_t limit() const noexcept;
+    /// Lowers limit() to `bytes` (what the caller's link records), for a file whose index gives no size or a larger one;
+    /// for a path read by name, sets it.
+    FileRead& at_most(std::uint64_t bytes) noexcept {
+        cap_ = bytes;
+        return *this;
+    }
 
    private:
     void next();
@@ -51,6 +62,7 @@ class FileRead {
     std::string path_;
     bool check_ = false;
     File expected_;
+    std::uint64_t cap_ = UINT64_MAX;
     std::size_t position_ = 0;
     bool done_ = false, unreachable_ = false;
     std::string url_, bytes_, served_by_, error_;
@@ -105,7 +117,45 @@ struct Reply {
     std::string error;
     bool outage = false;
 };
-using Transport = std::function<Reply(const std::string& url)>;
+/// A blocking transport for one URL. It stops receiving and refuses once the body passes `limit` bytes, an error
+/// response's body included, so no body larger than its caller expects is ever held whole.
+using Transport = std::function<Reply(const std::string& url, std::uint64_t limit)>;
+
+/// Receive bounds. Metadata: an index, a folder listing, a block table whose link records no size. A whole body with
+/// no recorded size (a link saved before sizes were): read at most this much. A host may lower either (the browser
+/// to its full-read bound, edi ADR-0110).
+inline constexpr std::uint64_t kMetadataBytes = std::uint64_t{64} << 20;
+inline constexpr std::uint64_t kUnsizedBytes = std::uint64_t{2} << 30;
+/// The largest block table a file of `data_bytes` can have (one line per 4 MiB block), or kMetadataBytes when the
+/// size is not known.
+std::uint64_t block_table_bound(std::optional<std::uint64_t> data_bytes);
+/// The bound on a body whose size `bytes` is recorded (negative or absent: unknown).
+std::uint64_t body_bound(long long bytes);
+
+/// What a transport that writes a body to a file answers: whether it did, why not and whether that was an outage, and
+/// how many bytes it wrote.
+struct FileReply {
+    bool ok = false;
+    std::string error;
+    bool outage = false;
+    std::uint64_t bytes = 0;
+};
+/// Writes the body at `url` to the file `path` as it arrives, so a large file never sits in memory; a body longer than
+/// `limit` bytes stops the transfer and fails. The caller checks what was written.
+using FileTransport = std::function<FileReply(const std::string& url, const std::string& path, std::uint64_t limit)>;
+/// A FileTransport over `transport`, for an interface that cannot stream (the browser): the body is read in memory,
+/// then written, with the same limit.
+FileTransport file_transport_of(Transport transport);
+
+/// One HTTP range request's answer: the reply, its status and its `Content-Range`, which decide whether the host
+/// served the range asked.
+struct RangeReply {
+    Reply reply;
+    int status = 0;
+    std::string content_range;
+};
+using RangeTransport =
+    std::function<RangeReply(const std::string& url, std::uint64_t first, std::uint64_t last)>;
 
 /// Every location of a read was unreachable.
 struct Unreachable : std::runtime_error {
@@ -114,7 +164,7 @@ struct Unreachable : std::runtime_error {
 
 /// A file path or `file://` URL read from disk: a missing file is an outage, the offline stand-in for a host that
 /// does not answer. Transports use it for anything that is not http(s).
-Reply read_local(const std::string& url);
+Reply read_local(const std::string& url, std::uint64_t limit);
 
 /// Drive `read` to its end through `transport`: the bytes, with the location that served them in `served`. Throws
 /// Unreachable when no location could be reached, std::invalid_argument for an answer or a failed check.

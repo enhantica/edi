@@ -67,6 +67,7 @@ FOREIGN_DIALECT_SOURCES = {
     'core/src/cryspy_project.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/cryspy_export.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/gpx_records.cpp': "Python pickle names in GSAS-II's .gpx (ADR-0097)",
+    'core/src/nexus_read.cpp': 'NeXus dataset names in HDF5 files (ADR-0130)',
 }
 
 # Classes of model.hpp that hold no model category, each with its reason.
@@ -156,11 +157,24 @@ NOT_STORAGE = {
     'Structure::mode_families': (
         'the chosen symmetry-mode families, read by hand as _edi_structure.mode_families'
     ),
+    'ExperimentBase::pending_axis': "a NeXus axis held until the load's answers convert it",
     'Project::edits_': "the project's editor record",
     'Project::experiment_datasets': (
         'which experiment file holds each dataset block, saved as the file layout (ADR-0129)'
     ),
     'Project::tail_': "the project's last member, which links its collections to its record",
+    'Project::linked_series_serving': (
+        'the registration its series read in blocks is served by, in memory only: never saved'
+    ),
+    'Project::linked_series_hold': (
+        'what keeps that registration serving while the project lives: never saved'
+    ),
+    'Project::linked_scan_folder_hold': (
+        "what keeps the scan folder's checked view while a project copy reads it: never saved"
+    ),
+    'Project::linked_series_file_hold': (
+        "what keeps the series file's checked view while a project copy reads it: never saved"
+    ),
     'FitResultRecord::scan_results': "a scan's results by file, shared, not saved (ADR-0034)",
     'FitResultRecord::start_adjustments': 'the starting values the fit moved off zero, not saved',
     'FitResultRecord::undefined_su': 'the free parameters without a computed s.u., not saved',

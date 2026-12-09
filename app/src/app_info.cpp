@@ -3796,11 +3796,13 @@ void ApplicationInfo::acceptProjectSaveChoice(const QJSValue& tutorialOwnsSave, 
         return;
     }
     if (!panelUsageTruth(panelUsageContextRead(frame, "diskWritable"))) {
-        projectInvoke(frame, "Session", "downloadWebProject", {tutorialOwnsSave, QJSValue(tutorialDownloadName)});
+        projectInvoke(frame, "Session", "downloadWebProject",
+                      {tutorialOwnsSave, QJSValue(tutorialDownloadName), QJSValue(panelUsageTruth(panelUsageContextRead(frame, "h5")))});
         return;
     }
     if (panelUsageTruth(assistantContextField(frame, "WebFiles", "available"))) {
         const auto zip = panelUsageContextRead(frame, "zip");
+        const bool h5 = panelUsageTruth(panelUsageContextRead(frame, "h5"));
         const auto copy = panelUsageContextRead(frame, "copy");
         // Untitled work moves to a place of its own only by being named (ADR-0100): Create does it in the browser.
         if (!panelUsageTruth(copy) && panelUsageTruth(assistantContextField(frame, "Session", "untitled"))) {
@@ -3808,7 +3810,8 @@ void ApplicationInfo::acceptProjectSaveChoice(const QJSValue& tutorialOwnsSave, 
             return;
         }
         projectInvoke(frame, "Session", "saveWebProjectAs",
-                      {QJSValue(panelUsageTruth(zip) ? QStringLiteral("zip") : QStringLiteral("folder")), copy, tutorialOwnsSave});
+                      {QJSValue(h5 ? QStringLiteral("h5") : panelUsageTruth(zip) ? QStringLiteral("zip") : QStringLiteral("folder")),
+                       copy, tutorialOwnsSave});
         return;
     }
     const bool zip = panelUsageTruth(panelUsageContextRead(frame, "zip"));

@@ -26,6 +26,9 @@ Each surface lists only its own column: the application's About window reads thi
 | nanobind | 2.13.0 | BSD-3-Clause | — | — | compiled in | — | the Python bindings, compiled into the Python extension |
 | robin-map |  | MIT | — | — | compiled in | — | the hash map inside nanobind, compiled into the Python extension |
 | miniz | 3.0.2 | MIT | compiled in | compiled in | compiled in | compiled in | reads and writes project .zip archives, compiled into edi's core |
+| HDF5 | 2.2.0 | BSD-3-Clause | compiled in | compiled in | compiled in | compiled in | reads and writes NeXus and HDF5 files, built from source and compiled into edi's core |
+| HighFive | 3.3.0 | BSL-1.0 | compiled in | compiled in | compiled in | compiled in | the C++ headers edi reads HDF5 through, compiled into edi's core |
+| zlib | 1.3.2 | Zlib | compiled in | compiled in | compiled in | compiled in | compressed HDF5 datasets, compiled into edi's core with HDF5 |
 | JKQTMathText / JKQTCommon | 5.0.0 (9e9f0af8) | LGPL-2.1-or-later | linked | — | — | — | native assistant equation layout and generated images; only MathText/Common |
 | Emscripten runtime | 4.0.7 | MIT AND Apache-2.0 WITH LLVM-exception | — | compiled in | — | — | the C and C++ runtime of the web build (Emscripten's libc from musl, libc++ and libc++abi from LLVM) |
 
