@@ -7057,7 +7057,18 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     const std::string chosen = project.sequential_fit.template_file;
     try {
         if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked)) {
-            if (demand) demand->ensure(chosen);  // the template's own file comes first
+            if (demand) {
+                // The template's own file comes first. One that cannot be had now leaves the checked list in place, so
+                // the other files can be shown and fitted; it is fetched again when it is shown or fitted.
+                try {
+                    demand->ensure(chosen);
+                } catch (const online::Unreachable&) {
+                    return view.path;
+                } catch (const std::invalid_argument&) {
+                    if (!std::ranges::binary_search(names, chosen)) throw;  // not one of its files at all
+                    return view.path;
+                }
+            }
             set_scan_template_file(project, chosen);
         }
     } catch (...) {

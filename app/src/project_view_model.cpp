@@ -522,12 +522,9 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     preview_ = std::make_unique<edi::LivePreview>(*project_, *worker_, std::move(hooks));
     fit_ = new FitViewModel(*project_, *worker_, *this, this);
     scan_downloader_ = new ScanDownloader(this);
-#ifndef __EMSCRIPTEN__
-    // Linked scans open on demand, and a read on this (the GUI) thread never waits for a download; the browser build
-    // prepares on this thread and keeps the whole-folder preparation.
+    // Linked scans open on demand in every build, and a read on this (the GUI) thread never waits for a download.
     edi::set_linked_scans_on_demand(true);
     edi::set_scan_reads_wait(false);
-#endif
     connect(scan_downloader_, &ScanDownloader::countsChanged, this, &ProjectViewModel::downloadChanged);
     connect(scan_downloader_, &ScanDownloader::arrived, this, &ProjectViewModel::scanFilesArrived);
     // The read-ahead follows the shown dataset, and the fit's while one runs.
@@ -2740,13 +2737,7 @@ int ProjectViewModel::downloadLocal() const { return scan_downloader_ != nullptr
 int ProjectViewModel::downloadTotal() const { return scan_downloader_ != nullptr ? scan_downloader_->total() : 0; }
 
 QString ProjectViewModel::pendingCollectionData() const {
-    // A linked scan's files, until they are in the data cache (ADR-0130); read on demand they come as they are needed,
-    // shown in the status bar, never as a pending download here.
-    if (linkedScanPending() && !edi::linked_scans_on_demand()) {
-        const edi::BraggPdExperiment& scan =
-            *edi::linked_scan_experiment(scan_template_ ? *scan_template_ : *project_);
-        return QString::fromStdString(scan.collection_id.empty() ? scan.data_url : scan.collection_id);
-    }
+    // A linked scan's files come as they are needed, shown in the status bar, never as a pending download here.
     if (scan_ || current_experiment_ < 0 || static_cast<std::size_t>(current_experiment_) >= project_->experiments.size())
         return {};
     const edi::BraggPdExperiment& experiment = *project_->experiments[static_cast<std::size_t>(current_experiment_)];
@@ -3042,11 +3033,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
     };
     // The scan's files arrive together: listed once, then each member taken from that answer. Read on demand, the
     // listing carries no files and each member is fetched when it is needed, on whichever thread needs it.
-#ifdef Q_OS_WASM
-    const bool on_demand = false;
-#else
     const bool on_demand = edi::linked_scans_on_demand();
-#endif
     auto scan = std::make_shared<std::shared_ptr<const FetchedScan>>();
     auto scan_lock = std::make_shared<std::mutex>();
     const auto scan_of = [self, await, scan, scan_lock, on_demand](const std::string& id) -> std::shared_ptr<const FetchedScan> {
@@ -3224,10 +3211,16 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
     if (const edi::BraggPdExperiment* scan = edi::linked_scan_experiment(target);
         scan != nullptr && !prepared.scan_folder.empty() && target.experiments.size() == 1 &&
         !target.sequential_fit.template_file.empty() && !edi::holds_measured_data(*scan)) {
-        try {
-            edi::set_scan_template_file(target, target.sequential_fit.template_file);
-        } catch (const std::exception& refusal) {
-            return QString::fromUtf8(refusal.what());
+        // Read on demand, a template file the preparation could not have is asked for, and taken when it comes.
+        if (const auto& demand = prepared.scan_demand;
+            demand && !demand->local(target.sequential_fit.template_file)) {
+            demand->want(target.sequential_fit.template_file);
+        } else {
+            try {
+                edi::set_scan_template_file(target, target.sequential_fit.template_file);
+            } catch (const std::exception& refusal) {
+                return QString::fromUtf8(refusal.what());
+            }
         }
     }
     for (std::size_t i = 0; i < ran.size() && i < project_->experiments.size(); ++i) {
@@ -7839,6 +7832,22 @@ void ProjectViewModel::watchScanDemand(const std::shared_ptr<edi::ScanDemand>& d
 }
 
 void ProjectViewModel::scanFilesArrived() {
+    // A template file that could not be had when the scan opened is taken once it is here.
+    edi::Project& target = scan_template_ ? *scan_template_ : *project_;
+    if (const edi::BraggPdExperiment* scan = edi::linked_scan_experiment(target);
+        scan != nullptr && target.linked_scan_demand && target.experiments.size() == 1 &&
+        !target.sequential_fit.template_file.empty() && !edi::holds_measured_data(*scan) &&
+        target.linked_scan_demand->local(target.sequential_fit.template_file)) {
+        const QPointer<ProjectViewModel> self(this);
+        try {
+            edi::set_scan_template_file(target, target.sequential_fit.template_file);
+        } catch (const std::exception& refusal) {
+            emit message(QString::fromUtf8(refusal.what()));
+            return;
+        }
+        publishPreparedScan();
+        if (!self || retired_) return;
+    }
     // The shown dataset's view refused for want of its files: shown again once they are here.
     if (view_waits_download_ >= 0 && view_waits_download_ == current_dataset_ && scan_session_ != nullptr) {
         view_waits_download_ = -1;

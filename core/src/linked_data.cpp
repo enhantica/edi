@@ -22,6 +22,7 @@
 #include "edi/online_location.hpp"
 #include "edi/safe_names.hpp"
 #include "edi/scan.hpp"
+#include "edi/scan_demand.hpp"
 
 namespace edi::online {
 
@@ -722,6 +723,14 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
         prepared.scan_folder = project.linked_scan_folder;
         prepared.scan_folder_hold = project.linked_scan_folder_hold;
         prepared.scan_demand = project.linked_scan_demand;
+        // Read on demand, a template file that could not be had now leaves the scan open without it.
+        const std::string& chosen = project.sequential_fit.template_file;
+        if (const BraggPdExperiment* opened = linked_scan_experiment(project);
+            prepared.scan_demand && opened != nullptr && !chosen.empty() && project.experiments.size() == 1 &&
+            !holds_measured_data(*opened) && !prepared.scan_demand->local(chosen)) {
+            prepared.warnings.push_back("The scan's template file " + chosen +
+                                        " could not be downloaded now; it is tried again when it is shown or fitted");
+        }
     }
     // An HDF5 series' template point, from the file the project links.
     prepare_hdf5_series(project);
