@@ -922,6 +922,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void fetchCollectionData(std::function<void(const QString&)> done);
     /// The Experiment page's Download for data not here yet.
     Q_INVOKABLE void downloadCollectionData();
+    // A linked scan read on demand, once its fetchers are set: its file list and its template file, so the views
+    // and Fit work at once (the owner, 2026-12-09). Nothing for any other project, or in the browser.
+    void prepareLinkedScan();
     /// Reads collection entry `id`'s file `member` (or a web address, with `member` empty), never more than `limit`
     /// bytes.
     using CollectionFetcher = std::function<void(const QString& id, const QString& member, std::uint64_t limit,

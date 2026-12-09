@@ -3048,6 +3048,8 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
             if (examples.isNull()) return done({}, tr("The data collections are not available"), false);
             examples->fetchMember(id, name, done);
         });
+        // A linked scan opens with its list and its template file, the rest downloaded as it is needed.
+        project_->prepareLinkedScan();
         connect(project_, &ProjectViewModel::projectEdited, this, [this] {
             auto* source=qobject_cast<ProjectViewModel*>(sender());
             if(source!=project_ || assistantSaveNotified(source))return;

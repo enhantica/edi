@@ -15,6 +15,7 @@
 #include <string_view>
 
 #include "analysis_view_model.hpp"
+#include "edi/scan_demand.hpp"
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/edit.hpp"
@@ -1022,6 +1023,9 @@ void FitViewModel::sync() {
         reason = tr("A fit needs measured data: no experiment in this project has any");
     } else if (!project_.anything_to_fit()) {
         reason = tr("Select at least one free parameter");
+    } else if (scan && edi::linked_scans_on_demand() && owner_.linkedScanPending()) {
+        // A linked scan still being listed: Fit joins that preparation, and the scan is checked again before the
+        // fit starts.
     } else if (scan) {
         reason = owner_.scanRefusal();
         // A complete scan is fitted again from each dataset's own latest result.

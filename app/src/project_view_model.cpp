@@ -702,7 +702,8 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     // An open project holds the cache entries its links name from the start, a cold one too, so upkeep and Clear
     // keep what it will read.
     holdCacheEntries();
-    preview_->recalculate();
+    // A linked scan still to be listed has no pattern to calculate yet; its prepared data asks for the first one.
+    if (!(edi::linked_scans_on_demand() && linkedScanPending())) preview_->recalculate();
     publishCalculating();
 }
 
@@ -3335,6 +3336,18 @@ void ProjectViewModel::downloadCollectionData() {
             if (self && !self->retired_ && failed.isEmpty()) self->keepCacheEntries();
             announce(failed);
         });
+    });
+}
+
+void ProjectViewModel::prepareLinkedScan() {
+    if (!edi::linked_scans_on_demand() || !linkedScanPending()) return;
+    const QPointer<ProjectViewModel> self(this);
+    fetchCollectionData([self](const QString& error) {
+        if (!self || self->retired_ || error.isEmpty()) return;
+        const PublicationScope publication(*self);
+        self->setLastError(error);
+        if (self->retired_) return;
+        self->announceRefused(error);
     });
 }
 
@@ -7795,7 +7808,8 @@ void ProjectViewModel::watchScanDemand(const std::shared_ptr<edi::ScanDemand>& d
         }
     }
     view_waits_download_ = -1;
-    scan_downloader_->setScan(datasets.empty() ? nullptr : demand, std::move(datasets));
+    // setScan takes no scan for an empty list itself.
+    scan_downloader_->setScan(demand, std::move(datasets));
     scan_downloader_->setShown(std::max(0, current_dataset_));
 }
 
