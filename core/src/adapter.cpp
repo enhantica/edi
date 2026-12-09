@@ -6619,10 +6619,10 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     std::shared_ptr<ScanDemand> demand;
     std::shared_ptr<const void> demand_lease;
     if (!folder && linked_scans_on_demand()) {
-        std::vector<online::ListedFile> listed = members();
-        online::check_member_list(link, listed);
+        std::vector<online::ListedFile> listing = members();
+        online::check_member_list(link, listing);
         online::VerifiedView view = online::demand_view(link);
-        demand = std::make_shared<ScanDemand>(link, std::move(listed), fetch, view.path);
+        demand = std::make_shared<ScanDemand>(link, std::move(listing), fetch, view.path);
         demand_lease = std::move(view.lease);
         folder = demand->folder();
     }
