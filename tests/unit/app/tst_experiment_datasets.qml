@@ -130,7 +130,7 @@ TestCase {
                 tag: "five-banks",
                 source: project(multi),
                 rows: 1,
-                counts: ["×5"]
+                counts: ["5 banks"]
             },
             {
                 tag: "mixed",
@@ -153,24 +153,25 @@ TestCase {
             verify(number, "Each Experiment row starts with its number");
             const fit = unfittedMark(row, "experiments.fit." + index);
             const count = chips(row).find(item => item.label === data.counts[index]);
-            verify(count, "Each setup displays its own dataset count chip");
+            verify(count, "Each setup displays its own dataset or bank count chip");
             const positions = [number, exposed(row, "experiments.color." + index), fit, exposed(row, "experiments.name." + index), exposed(row, "experiments.type." + index), count, exposed(row, "experiments.remove." + index)].map(item => item.mapToItem(row, 0, 0).x);
             verify(positions.every((x, i) => i === 0 || x > positions[i - 1]), "The rendered row keeps number, colour, Fitted, Name, Type, Datasets and remove in column order");
         }
         compare(exposed(page, "experiments.load").text, "Load experiment", "The experiment group names what it loads");
         if (data.tag === "single") {
-            verify(!Render.descendants(page).some(item => item.visible && item.contentItem && /^Datasets( \(\d+\))?$/.test(item.title || "")), "A one-dataset experiment needs no separate Datasets group");
+            verify(!visibleDatasetGroup(page), "A one-dataset experiment needs no separate Datasets group");
             const band = exposed(page, "mainArea.blockSelectorRow");
             compare(blockSelectors(band).map(item => item.blockKind), ["experiment"], "A one-dataset experiment keeps just its experiment selector");
         }
     }
 
+    function visibleDatasetGroup(page) {
+        return Render.descendants(page).find(item => item.visible && item.contentItem && /^Datasets( \(\d+\))?$/.test(item.title || ""));
+    }
+
     function datasetGroup(page) {
         let group;
-        tryVerify(() => {
-            group = Render.descendants(page).find(item => item.visible && item.contentItem && typeof item.title === "string" && /^Datasets( \(\d+\))?$/.test(item.title));
-            return !!group;
-        }, 1500, "A multi-dataset experiment has a Datasets group below Experiments");
+        tryVerify(() => !!(group = visibleDatasetGroup(page)), 1500, "A multi-dataset experiment has a Datasets group below Experiments");
         const experiments = exposed(page, "experiments.list");
         verify(group.mapToItem(page, 0, 0).y >= experiments.mapToItem(page, 0, experiments.height).y, "The Datasets group starts below the Experiments table");
         if (group.collapsed)
@@ -206,8 +207,44 @@ TestCase {
         return table;
     }
 
+    function ordinaryWish() {
+        const source = SettingsProof.copyProject(project(multi));
+        const file = "experiments/wish.edi";
+        const data = SettingsProof.text(source, file);
+        const declaration = /^_edi\.dataset_id wish\r?\n/gm;
+        compare((data.match(declaration) || []).length, banks.length, "The source declares the same dataset once per bank before making the unlabelled control");
+        verify(SettingsProof.write(source, file, data.replace(declaration, "")), "The control packs the same five measured patterns as five independent datasets");
+        return source;
+    }
+
+    function assertBankedWish(page) {
+        const project = Session.project;
+        compare(exposed(page, "experiments.list").count, 1, "The application shows one WISH setup");
+        compare(project.datasets.count, 1, "WISH has one measured dataset");
+        compare(project.datasets.text(0, "name"), "wish", "The shared dataset retains its authored name");
+        verify(!visibleDatasetGroup(page), "The single dataset needs no separate Datasets table");
+        const band = exposed(page, "mainArea.blockSelectorRow");
+        const boxes = blockSelectors(band);
+        compare(boxes.map(item => item.blockKind), ["bank"], "One setup and one banked dataset need only the bank selector");
+        const selector = boxes[0];
+        compare(selector.count, banks.length, "The selector exposes all five authored banks");
+        clickItem(exposed(selector, "mainArea.series.bank.box"));
+        tryCompare(selector.popup, "opened", true, 1500, "The bank selector opens its real list");
+        const popup = selector.popup.contentItem;
+        for (const [index, name] of banks.entries()) {
+            const line = exposed(popup, "mainArea.series.bank.entry." + index);
+            verify(line.segments.some(segment => segment.text === name), "The bank choices keep the authored ID in order: " + name);
+            verify(!line.segments.some(segment => segment.text === "wish.edi"), "The bank selector leaves file names out of its choices");
+        }
+        clickItem(exposed(popup, "mainArea.series.bank.entry.1"));
+        tryCompare(selector.popup, "opened", false, 1500, "Choosing a bank closes its list");
+        tryCompare(project, "currentBank", 1, 2000, "Pointer input selects the requested bank");
+        compare(project.currentExperiment.name, banks[1], "The chart targets the selected bank's block");
+        compare(project.currentDatasetIndex, 0, "Bank selection keeps the same dataset");
+    }
+
     function test_wish_dataset_group() {
-        const page = open(project(multi), "experiment");
+        const page = open(ordinaryWish(), "experiment");
         assertDatasetGroup(page, banks, banks.length);
     }
 
@@ -215,11 +252,17 @@ TestCase {
         open(project(multi), "experiment");
         const target = Probe.scratchProjectUrl();
         verify(target.toString() !== "", "The application save gets its own empty destination");
-        verify(Session.saveAs(target), "The real app writes a copy of the experiment and its datasets: " + Session.lastError);
+        verify(Session.saveAs(target), "The real app writes a copy of the experiment and its banks: " + Session.lastError);
+        const file = "experiments/wish.edi";
+        const savedFiles = Object.keys(SettingsProof.projectBytes(target)).filter(path => path.startsWith("experiments/") && path.endsWith(".edi"));
+        compare(savedFiles, [file], "Save keeps all WISH banks in one physical experiment file");
+        const content = SettingsProof.text(target, file);
+        const blocks = content.split(/\r?\ndata_/).map((block, index) => index === 0 ? block : "data_" + block);
+        compare(blocks.map(block => block.split(/\r?\n/, 1)[0]), banks.map(bank => "data_" + bank), "Save preserves all five bank block IDs in order");
+        for (const block of blocks)
+            compare(block.match(/^_edi\.dataset_id [^\r\n]+/gm), ["_edi.dataset_id wish"], "Each saved bank declares the shared dataset exactly once");
         Session.closeProject();
-        const reopened = open(target, "experiment");
-        compare(exposed(reopened, "experiments.list").count, 1, "The saved application project still has one WISH setup");
-        assertDatasetGroup(reopened, banks, banks.length);
+        assertBankedWish(open(target, "experiment"));
     }
 
     function appDialog(predicate) {
@@ -730,7 +773,7 @@ TestCase {
             compare(visible, labels.slice(0, count).concat("+" + (labels.length - count)),
                 "The Type cell preserves the leading chips and counts exactly the rest");
             const datasetChips = chips(datasets);
-            compare(datasetChips.map(chip => chip.label), ["×5"], "Datasets keeps the full five-bank chip");
+            compare(datasetChips.map(chip => chip.label), ["5 banks"], "Datasets keeps the full five-bank chip");
             verify(datasetChips[0].mapToItem(datasets, datasetChips[0].width, 0).x <= datasets.width,
                 "The full Datasets chip fits inside its column");
             compare(resolution.text, "Load…", "Resolution retains its complete Load label");
@@ -860,10 +903,10 @@ TestCase {
     }
 
     function test_selector_lines_drop_auxiliary_pieces_in_order() {
-        const page = open(project(multi), "experiment");
+        const page = open(ordinaryWish(), "experiment");
         const band = exposed(page, "mainArea.blockSelectorRow");
         const boxes = blockSelectors(band);
-        compare(boxes.map(item => item.blockKind), ["experiment", "dataset"], "The WISH setup and its current dataset have separate chart selectors");
+        compare(boxes.map(item => item.blockKind), ["experiment", "dataset"], "The unlabelled multi-dataset setup has separate experiment and dataset selectors");
         const dataRow = rowAt(datasetTable(datasetGroup(page)), 0);
         const file = exposed(dataRow, "datasets.file.0").text;
         verify(/\.edi$/i.test(file), "The selected dataset row has a visible EDI file name");
@@ -879,12 +922,12 @@ TestCase {
         clickItem(Render.descendants(boxes[1]).find(item => item.objectName === boxes[1].objectName + ".box"));
         tryCompare(boxes[1].popup, "opened", true, 1500, "The dataset selector opens its real list");
         const datasetChoices = boxes[1].popup.contentItem;
-        compare(exposed(datasetChoices, "datasets.popup.name.0").text, banks[0], "The open selector labels a dataset by its bank name");
+        compare(exposed(datasetChoices, "datasets.popup.name.0").text, banks[0], "The open selector labels the unbanked dataset by its block name");
         verify(!Render.texts(datasetChoices).some(item => item.text === file), "The open dataset selector leaves the file label to the table");
         keyClick(Qt.Key_Escape);
         tryCompare(boxes[1].popup, "visible", false, 1500, "Escape closes the dataset choices before changing the selector width");
         assertDropOrder(boxes[1], banks[0], file, ["number icon fit name", "number icon name", "number name"]);
-        compare(file, "wish.edi", "The Datasets table names the experiment file that contains the selected bank");
+        compare(file, "wish.edi", "The Datasets table names the file containing the selected dataset");
     }
 
     function test_open_experiment_selector_aligns_the_dataset_count_column() {

@@ -48,11 +48,12 @@ def dataset_declaration(dataset):
 def historical_bank_bytes(block, dataset):
     """Verify the declared owner before comparing with a pre-membership bank pin."""
     declaration = dataset_declaration(dataset)
-    records = [line for line in block.splitlines(keepends=True) if DATASET_ID.match(line)]
+    lines = block.splitlines(keepends=True)
+    records = [line for line in lines if DATASET_ID.match(line)]
     assert records == [declaration], (
         f'Each packed bank must declare dataset {dataset!r} exactly once'
     )
-    return block.replace(declaration, b'', 1)
+    return b''.join(line for line in lines if line != declaration)
 
 
 def patterns(project):

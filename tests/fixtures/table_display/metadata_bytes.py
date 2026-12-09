@@ -329,9 +329,11 @@ def restore(source, destination):
         name = path.relative_to(ROOT).as_posix()
         if packed is not None and path.parent == packed.parent and path.suffix == '.edi':
             bank = pre_catalogue_bytes(path)
-            header, newline, body = bank.partition(b'\n')
+            schema = re.search(rb'^_edi\.schema_version [^\n]+\n', bank, re.MULTILINE)
+            assert schema is not None, 'Each restored bank retains its archived schema header'
+            end = schema.end()
             banks.append(
-                header + newline + experiment_blocks.dataset_declaration(packed.stem) + body
+                bank[:end] + experiment_blocks.dataset_declaration(packed.stem) + bank[end:]
             )
         elif name in pins or name in migration or name in updates or name in uncertainties:
             (destination / path.relative_to(source)).write_bytes(pre_catalogue_bytes(path))
