@@ -43,6 +43,10 @@ class ScanDemand {
     /// in the background first.
     void set_wanted(std::function<void(const std::string& name)> wanted);
     void want(const std::string& name) const;
+    /// No more files: every wait ends and every later ensure throws ScanClosed. The project that prepared the scan
+    /// closes it when it closes, so nothing waits on a window that is going away.
+    void close();
+    bool closed() const;
 
    private:
     enum class State : unsigned char { absent, fetching, local };
@@ -58,7 +62,29 @@ class ScanDemand {
     std::size_t local_ = 0;
     std::function<void(const std::string&)> observer_;
     std::function<void(const std::string&)> wanted_;
+    bool closed_ = false;
 };
+
+/// An ensure that ended without the file: its scan was closed, or the wait was cancelled (ScanWaitCancel).
+struct ScanClosed : std::runtime_error {
+    explicit ScanClosed(const std::string& name) : std::runtime_error(name + ": the download was stopped") {}
+};
+
+/// While it lives, waits for scan files on this thread end once `cancelled` answers true (a fit's Stop).
+class ScanWaitCancel {
+   public:
+    explicit ScanWaitCancel(std::function<bool()> cancelled);
+    ScanWaitCancel(const ScanWaitCancel&) = delete;
+    ScanWaitCancel& operator=(const ScanWaitCancel&) = delete;
+    ScanWaitCancel(ScanWaitCancel&&) = delete;
+    ScanWaitCancel& operator=(ScanWaitCancel&&) = delete;
+    ~ScanWaitCancel();
+
+   private:
+    std::function<bool()> before_;
+};
+/// Whether this thread's wait for a scan file was cancelled.
+bool scan_wait_cancelled();
 
 /// A scan file a reader that may not wait asked for before it was local: it is being fetched.
 struct ScanFileNotLocal : std::invalid_argument {

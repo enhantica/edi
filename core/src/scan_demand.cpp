@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <stdexcept>
 #include <utility>
@@ -15,6 +16,7 @@ std::atomic<bool>& on_demand() {
     return on;
 }
 thread_local bool reads_wait = true;
+thread_local std::function<bool()> wait_cancelled;
 std::mutex& registry_lock() {
     static std::mutex lock;
     return lock;
@@ -54,10 +56,20 @@ std::shared_ptr<const void> register_scan_demand(const std::shared_ptr<ScanDeman
 
 std::shared_ptr<ScanDemand> scan_demand_for(const std::string& folder) {
     const std::lock_guard held(registry_lock());
-    for (const auto& [key, demand] : registry())
-        if (demand->folder() == folder) return demand;
+    // The newest registration: a scan prepared again, or opened again, reads through its own.
+    const auto& demands = registry();
+    for (auto it = demands.rbegin(); it != demands.rend(); ++it)
+        if (it->second->folder() == folder && !it->second->closed()) return it->second;
     return nullptr;
 }
+
+ScanWaitCancel::ScanWaitCancel(std::function<bool()> cancelled) : before_(std::move(wait_cancelled)) {
+    wait_cancelled = std::move(cancelled);
+}
+
+ScanWaitCancel::~ScanWaitCancel() { wait_cancelled = std::move(before_); }
+
+bool scan_wait_cancelled() { return wait_cancelled && wait_cancelled(); }
 
 void ensure_scan_file(const std::string& directory, const std::string& file) {
     const std::shared_ptr<ScanDemand> demand = scan_demand_for(directory);
@@ -136,12 +148,28 @@ void ScanDemand::want(const std::string& name) const {
     if (wanted) wanted(name);
 }
 
+void ScanDemand::close() {
+    {
+        const std::lock_guard held(lock_);
+        closed_ = true;
+    }
+    changed_.notify_all();
+}
+
+bool ScanDemand::closed() const {
+    const std::lock_guard held(lock_);
+    return closed_;
+}
+
 void ScanDemand::ensure(const std::string& name) {
     const std::size_t i = index(name);
     {
         std::unique_lock held(lock_);
-        changed_.wait(held, [&] { return state_[i] != State::fetching; });
+        // Woken by the other fetch, a close, or every 100 ms to see whether this wait was cancelled.
+        while (!closed_ && state_[i] == State::fetching && !scan_wait_cancelled())
+            changed_.wait_for(held, std::chrono::milliseconds(100));
         if (state_[i] == State::local) return;
+        if (closed_ || scan_wait_cancelled()) throw ScanClosed(name);
         state_[i] = State::fetching;
     }
     try {

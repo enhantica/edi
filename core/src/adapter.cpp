@@ -4367,19 +4367,27 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
             files_of->emplace(datasets.files[i], datasets.point_files[i]);
         }
         points->series = std::move(series);
-        points->ready = [demand, files_of](const std::string& key) {
+        points->ready = [demand, files_of, cancelled](const std::string& key) {
+            const ScanWaitCancel stop(cancelled);  // Stop ends a wait for a file
             for (const std::string& file : files_of->at(key)) demand->ensure(file);
         };
     } else {
         points->files = std::make_shared<crysta::SequentialScanFiles>(
             crysta::SequentialScanFiles{datasets.directory, datasets.files});
-        points->ready = [demand](const std::string& file) { demand->ensure(file); };
+        points->ready = [demand, cancelled](const std::string& file) {
+            const ScanWaitCancel stop(cancelled);
+            demand->ensure(file);
+        };
     }
     return points;
 }
 
+ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand) {
+    return listed_datasets(project, &demand);
+}
+
 ScanDatasets scan_datasets(const Project& project) {
-    ScanDatasets datasets = listed_datasets(project);
+    ScanDatasets datasets = listed_datasets(project, project.linked_scan_demand.get());
     // The listing names checked views of linked data: it keeps them while anything reads through it.
     if (project.linked_scan_folder_hold || project.linked_series_file_hold)
         datasets.hold = std::make_shared<const std::pair<std::shared_ptr<const void>, std::shared_ptr<const void>>>(
@@ -11979,7 +11987,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // An HDF5 series is read point by point through the HDF5 reader, in place of the folder listing.
         if (hdf5_series_experiment(*this) != nullptr) cproject.scan_points = hdf5_series_points(*this);
         // A linked scan read on demand fetches each file as the fit reaches it.
-        if (linked_scan_demand) cproject.scan_points = demand_scan_points(*this);
+        if (linked_scan_demand) cproject.scan_points = demand_scan_points(*this, should_cancel);
 
         // The scan's own preamble and per-file completion events. The walk mirrors
         // crysta's (the helpers above) and the resume rows come from results.csv, read ONCE, for

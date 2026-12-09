@@ -726,6 +726,14 @@ void ProjectViewModel::retire() noexcept {
         pending_load_->cancelled->store(true);
         pending_load_.reset();  // its ScanCopy removes a folder no job writes any more
     }
+    // A fit or a view waiting for a scan file, or for an answer only this window's event loop can give, stops
+    // waiting now: the window is closing, and a worker joined below must not wait on it (the GUI thread).
+    for (const edi::Project* held : {project_.get(), scan_template_ ? &*scan_template_ : nullptr})
+        if (held != nullptr && held->linked_scan_demand) held->linked_scan_demand->close();
+    if (const std::shared_ptr<edi::ScanDemand> watched = scan_downloader_ ? scan_downloader_->demand() : nullptr)
+        watched->close();
+    if (scan_downloader_) scan_downloader_->setScan(nullptr, {});
+    if (range_fetcher_) range_fetcher_->close();
     // apply/recalculate own a local shared State and stop when the destructor
     // closes it. No worker request may continue from a retired publication hook.
     preview_.reset();
@@ -3013,7 +3021,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
         const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
             "file\x1f" + id + "\x1f" + name + "\x1f" + std::to_string(limit),
             [self, id, name, limit](const RangeFetcher::Answered& answered) {
-                if (!self || !self->collection_fetcher_) {
+                if (!self || self->retired_ || !self->collection_fetcher_) {
                     answered(std::make_shared<const FetchedBytes>(FetchedBytes{{}, tr("The data collections are not available")}));
                     return;
                 }
@@ -3071,19 +3079,21 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
         const FetchedScan& fetched = *held;
         if (on_demand && fetched.files != nullptr && !fetched.files->bytes.contains(member.name)) {
             const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
-                "member\x1f" + id + "\x1f" + member.name, [self, id, name = member.name](const RangeFetcher::Answered& answered) {
-                    if (!self || !self->scan_member_fetcher_) {
+                "member\x1f" + id + "\x1f" + member.name,
+                [self, id, name = member.name, sha256 = member.sha256](const RangeFetcher::Answered& answered) {
+                    if (!self || self->retired_ || !self->scan_member_fetcher_) {
                         answered(std::make_shared<const FetchedBytes>(FetchedBytes{{}, tr("The data collections are not available")}));
                         return;
                     }
                     self->scan_member_fetcher_(QString::fromStdString(id), QString::fromStdString(name),
-                                               [answered](const QByteArray& bytes, const QString& error, bool /*offline*/) {
-                                                   answered(std::make_shared<const FetchedBytes>(FetchedBytes{bytes, error}));
+                                               QString::fromStdString(sha256),
+                                               [answered](const QByteArray& bytes, const QString& error, bool offline) {
+                                                   answered(std::make_shared<const FetchedBytes>(FetchedBytes{bytes, error, offline}));
                                                });
                 }, kWholeWait));
             if (answer == nullptr || !answer->error.isEmpty()) {
                 reply.error = answer ? answer->error.toStdString() : "no answer in time";
-                reply.outage = true;
+                reply.outage = answer == nullptr || answer->offline;
                 return reply;
             }
             reply.ok = true;
@@ -3105,7 +3115,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
     reader.address = [self, await](const std::string& id, const std::string& name) -> std::vector<std::string> {
         const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
             "address\x1f" + id + "\x1f" + name, [self, id, name](const RangeFetcher::Answered& answered) {
-                if (!self || !self->collection_addresser_) {
+                if (!self || self->retired_ || !self->collection_addresser_) {
                     answered(std::make_shared<const FetchedBytes>(FetchedBytes{{}, {}}));  // no ranges here
                     return;
                 }

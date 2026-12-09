@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "range_fetch.hpp"
 
+#include "edi/scan_demand.hpp"
+
 #include <QCoreApplication>
 #include <QNetworkAccessManager>
 #include <QNetworkProxyFactory>
@@ -9,6 +11,7 @@
 #include <QPointer>
 #include <QThread>
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -54,6 +57,7 @@ struct RangeFetcher::State {
     std::uint64_t next_operation = 0;
     std::uint64_t operation = 0;  // the attempt reading on the owner's thread now; read and written there only
     std::uint64_t arrivals = 0;  // answers kept so far, under `lock`; a retry compares it with the count it began at
+    std::atomic<bool> closed{false};  // set by close(): no thread waits for this fetcher any more
 
     // Runs on the owner's thread.
     void request(const Key& key, const Answer& done) {
@@ -162,9 +166,12 @@ RangeFetcher::RangeFetcher(QObject* parent) : QObject(parent), state_(std::make_
 }
 
 RangeFetcher::~RangeFetcher() {
+    close();
     const std::lock_guard guard(state_->lock);
     state_->manager = nullptr;  // a child, deleted with this object
 }
+
+void RangeFetcher::close() { state_->closed.store(true); }
 
 std::uint64_t RangeFetcher::beginOperation() {
     const std::lock_guard guard(state_->lock);
@@ -246,7 +253,12 @@ RangeFetcher::Await RangeFetcher::awaiter() {
             std::call_once(*once, [&] { promise->set_value(std::move(answer)); });
         });
     }, Qt::QueuedConnection);
-    if (!queued || future.wait_for(wait) != std::future_status::ready) return nullptr;
+    if (!queued) return nullptr;
+    // Waited in slices, so a closed fetcher or a cancelled fit (Stop) ends the wait at once, never only at `wait`.
+    const auto until = std::chrono::steady_clock::now() + wait;
+    while (future.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready) {
+        if (state->closed.load() || edi::scan_wait_cancelled() || std::chrono::steady_clock::now() >= until) return nullptr;
+    }
     return future.get();
     };
 }
