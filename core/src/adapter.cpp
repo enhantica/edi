@@ -4752,12 +4752,23 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
     ScanDatasets datasets = listed_datasets(project, demand.get());
     auto points = std::make_shared<crysta::ScanPoints>();
     const auto ready_file = [demand, cancelled](const std::string& file) {
-        const ScanWaitCancel stop(cancelled);  // Stop ends a wait for a file; it is no refusal to skip
+        const ScanWaitCancel stop(cancelled);
+        const auto check_stop = [] {
+            if (scan_wait_cancelled()) throw crysta::ScanReadCancelled{};
+        };
         try {
             demand->ensure(file);
+        } catch (const ScanClosed&) {
+            throw crysta::ScanReadCancelled{};
         } catch (const online::Unreachable& error) {
+            // A cancelled network wait can return an unavailable reply.
+            check_stop();
             throw std::invalid_argument(error.what());
+        } catch (...) {
+            check_stop();
+            throw;
         }
+        check_stop();
     };
     if (datasets.joint()) {
         auto series = std::make_shared<crysta::SequentialScanPoints>();
