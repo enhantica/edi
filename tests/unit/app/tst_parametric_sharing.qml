@@ -88,8 +88,10 @@ TestCase {
         tryCompare(value, "color", ink, 1000, surface + " settles to exactly the required value ink");
         const text = value.text;
         const digits = text.slice(0, -1);
-        return text.endsWith(glyph) && /\d$/.test(digits) && !/[\ue000\ue001\uf0c1\uf52c]/.test(digits)
-            ? [] : [surface + " must render the numeric text immediately followed by one status glyph: " + text];
+        const separate = Probe.objectsWithProperty(value, "visible").some(item =>
+            item !== value && item.visible && /^valueBadge\./.test(item.objectName));
+        return !separate && text.endsWith(glyph) && /\d$/.test(digits) && !/[\ue000\ue001\uf0c1\uf52c]/.test(digits)
+            ? [] : [surface + " must render a single status glyph immediately after the numeric text: " + text];
     }
     function checkValueSurfaces(bank, uid, glyph) {
         const index = rowIndex(bank, uid);
