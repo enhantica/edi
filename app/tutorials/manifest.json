@@ -440,11 +440,11 @@
       "tour": "lessons/3.12.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -461,11 +461,11 @@
       "tour": "lessons/3.13.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
@@ -850,11 +850,11 @@
       "tour": "lessons/6.8.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:sequential",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:sequential"
       ]
     },
     {
