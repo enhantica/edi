@@ -21,16 +21,16 @@ Rectangle {
     function chipWidth(chip: var): real {
         return chip ? Math.ceil(chipMetrics.advanceWidth(chip.label ?? "") + (chip.glyph ? EaStyle.Sizes.smallIconPixelSize + AppSizes.fieldSpacing / 2 : 0) + 2 * AppSizes.fieldSpacing) : 0;
     }
-    // The widest structure or experiment name, so the chips after the names start in one column in both lists (the
-    // owner, 2026-12-08).
-    readonly property real experimentNameWidth: {
+    // The widest name of a list, so its chips start in one column after its names; the structures and the experiments
+    // each have their own column (the owner, 2026-12-09).
+    function widestName(rows: var): real {
         let widest = 0;
-        for (const rows of project ? [project.experimentGroups, project.structures] : []) {
-            for (let i = 0; rows && i < rows.count; ++i)
-                widest = Math.max(widest, experimentNameMetrics.advanceWidth(rows.text(i, "name")));
-        }
+        for (let i = 0; rows && i < rows.count; ++i)
+            widest = Math.max(widest, nameMetrics.advanceWidth(rows.text(i, "name")));
         return Math.ceil(widest);
     }
+    readonly property real structureNameWidth: widestName(project ? project.structures : null)
+    readonly property real experimentNameWidth: widestName(project ? project.experimentGroups : null)
     // The gap IconLine leaves between two pieces.
     readonly property real chipGap: EaStyle.Sizes.fontPixelSize * 0.5
     // A row's chips of one column as line pieces, the last one padded to the column's width, so the next column starts
@@ -72,15 +72,15 @@ Rectangle {
         const structure = structureAt(row);
         if (!structure)
             return [];
-        const tags = structure.modeFamilies.map(family => Session.tag("modes", family));
-        return tags.length > 0 ? tags : [Session.tag("modes", "none")];
+        // No chip for a structure without symmetry modes (the owner, 2026-12-09).
+        return structure.modeFamilies.map(family => Session.tag("modes", family));
     }
     readonly property real typeColumnWidth: widestChips(project ? project.experimentGroups : null, typeTags)
     readonly property real structureColumnWidth: widestChips(project ? project.structures : null, structureTags)
     readonly property real calculationColumnWidth: widestChips(project ? project.structures : null, calculationTags)
     readonly property real modesColumnWidth: widestChips(project ? project.structures : null, modeTags)
     FontMetrics {
-        id: experimentNameMetrics
+        id: nameMetrics
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
@@ -296,7 +296,7 @@ Rectangle {
                                 },
                                 {
                                     "text": structureLine.name,
-                                    "fixed": tab.experimentNameWidth
+                                    "fixed": tab.structureNameWidth
                                 }
                             ].concat(tab.chipPieces(tab.structureTags(structureLine.index), tab.structureColumnWidth), tab.chipPieces(tab.calculationTags(structureLine.index), tab.calculationColumnWidth), tab.chipPieces(tab.modeTags(structureLine.index), tab.modesColumnWidth))
                         }
