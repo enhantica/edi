@@ -14,6 +14,11 @@ ALIASES = {
 }
 
 
+def _replace_once(text, old, new):
+    assert text.count(old) == 1, f'The measured source has one exact {old!r} to replace'
+    return text.replace(old, new)
+
+
 def materialize(root, *, active='obsidian', additions=False, broken=False, sequential=False):
     for category in ('analysis', 'experiments', 'structures'):
         (root / category).mkdir(parents=True, exist_ok=True)
@@ -35,11 +40,15 @@ def materialize(root, *, active='obsidian', additions=False, broken=False, seque
     experiment = (
         ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
     ).read_text()
-    link_source = '_linked_structure.scale\ncosio 1.817226()'
-    assert experiment.count(link_source) == 1, 'The measured source has one exact link to replace'
     links = '\n'.join(f'{phase} 1.817226() {str(phase == active).lower()}' for phase in PHASES)
-    experiment = experiment.replace(
-        link_source, '_linked_structure.scale\n_linked_structure.enabled\n' + links
+    experiment = _replace_once(
+        experiment,
+        '_linked_structure.scale\ncosio 1.817226()',
+        '_linked_structure.scale\n_linked_structure.enabled\n' + links,
+    )
+    sizes = '\n'.join(f'{phase} isotropic none 0 0.017548()' for phase in PHASES)
+    experiment = _replace_once(
+        experiment, '\ncosio isotropic none 0 0.017548()\n', '\n' + sizes + '\n'
     )
     texture = '\n'.join(f'{phase} .92 .13 1 0 0' for phase in PHASES)
     (root / 'experiments/d20.edi').write_text(
@@ -52,11 +61,11 @@ def materialize(root, *, active='obsidian', additions=False, broken=False, seque
         'aa_saffron': 'd20.preferred_orientation.saffron.march_r',
         'ab_indigo': 'd20.indigo.march_r',
         'ac_azure': 'd20.preferred_orientation.azure.march_r',
-        'zy_width': 'd20.peak.broad_lorentz_x',
-        'zz_drop': 'd20.peak.broad_gauss_v',
+        'zy_width': 'd20.instrument_profile.broad_lorentz_x',
+        'zz_drop': 'd20.instrument_profile.broad_gauss_v',
         'zz_obsidian': 'd20.preferred_orientation.obsidian.march_r',
         'zz_reference': 'd20.instrument.calib_twotheta_offset',
-        'zz_unused': 'd20.peak.broad_gauss_w',
+        'zz_unused': 'd20.instrument_profile.broad_gauss_w',
         'zz_wavelength': 'd20.instrument.setup_wavelength',
     }
     if additions:
@@ -93,10 +102,13 @@ def materialize(root, *, active='obsidian', additions=False, broken=False, seque
         '_fit_parameter_correlation.parameter_unique_name_i\n'
         '_fit_parameter_correlation.parameter_unique_name_j\n'
         '_fit_parameter_correlation.correlation\n'
-        '1 deterministic d20.linked_structure.obsidian.scale d20.peak.broad_gauss_u .91\n'
-        '2 deterministic d20.linked_structure.saffron.scale d20.peak.broad_gauss_u .93\n'
-        '3 deterministic d20.linked_structure.indigo.scale d20.peak.broad_gauss_u .88\n'
-        '4 deterministic d20.linked_structure.azure.scale d20.peak.broad_gauss_u .84\n'
+        + ''.join(
+            f'{n} deterministic d20.linked_structure.{phase}.scale '
+            f'd20.instrument_profile.broad_gauss_u {r}\n'
+            for n, (phase, r) in enumerate(
+                zip(PHASES, ('.91', '.93', '.88', '.84'), strict=True), 1
+            )
+        )
     )
     (root / 'analysis/analysis.edi').write_text(
         f'_edi.schema_version 3\n_fitting_mode.type {mode}\n_minimizer.max_iterations 2\n'
