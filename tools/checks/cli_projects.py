@@ -442,18 +442,28 @@ def _check_prefix_rows(rows: list[dict], reproduced: list[dict]) -> None:
                 raise ValueError(f'raw scan prefix changed reported {column}')
 
 
+def _experiment_blocks(project) -> list:
+    """Every experiment block the engine reports on: each dataset's, or each detector bank's."""
+    blocks = []
+    for item in project.experiments:
+        for dataset in getattr(item, 'datasets', None) or (item,):
+            blocks.extend(getattr(dataset, 'banks', None) or (dataset,))
+    return blocks
+
+
 def _raw_outcome_columns(project, outcome) -> dict[str, float]:
     values = {
         'fit_result.reduced_chi_square': outcome.reduced_chi_square,
         'fit_result.iterations': outcome.iterations,
         'fit_result.success': float(outcome.success),
     }
+    blocks = _experiment_blocks(project)
     roots = [(f'structures[{item.name}].', item.name + '.') for item in project.structures]
-    roots += [(f'experiments[{item.name}].', item.name + '.') for item in project.experiments]
+    roots += [(f'experiments[{item.name}].', item.name + '.') for item in blocks]
     if len(project.structures):
         roots.append(('structure.', project.structures[0].name + '.'))
-    if len(project.experiments):
-        roots.append(('experiment.', project.experiments[0].name + '.'))
+    if blocks:
+        roots.append(('experiment.', blocks[0].name + '.'))
     for raw_path, value in outcome.values.items():
         matches = [
             label + raw_path[len(head) :] for head, label in roots if raw_path.startswith(head)
