@@ -249,6 +249,7 @@ data.time_of_flight	TOF
 data.two_theta	2θ		
 dataLoad.background	Automatic background		
 dataLoad.background.note	Estimates the background from the new data and keeps it estimated. You can remove, re-estimate or adjust it in the sidebar's Background group.		
+dataLoad.copy	Copy data into the project		
 dataLoad.excludedRegions	Automatic excluded regions		
 dataLoad.options	Load measured data		
 dataLoad.scale	Automatic scale		
@@ -266,10 +267,16 @@ data_range.two_theta_max	Max
 data_range.two_theta_min	Min		
 data_range.two_theta_step	Step		
 data_source	Data source		file-import
+data_source.blocks	Block table		
+data_source.blocks_digest	Block table digest		
+data_source.bytes	Data size		
 data_source.collection_id	Collection entry		
 data_source.digest	Data digest		
+data_source.file_count	File count		
 data_source.file_name	Data file		
+data_source.member	Data member		
 data_source.path	Data path		
+data_source.url	Data address		
 datasets.copy	Copy data into the project		
 datasets.replaceScan	Replace the scan		
 datasets.scan	Sequential fit: one experiment for all datasets		
@@ -740,6 +747,7 @@ preferences	Preferences
 preferences.ai.sources.add	Add skill source		plus-circle
 preferences.ai.sources.folder	Choose a skill folder or collection		
 preferences.ai.sources.webDialog	Add skills from web		
+preferences.dataCache.clear	Clear data cache		eraser
 preferences.diagnostics	Show diagnostics		info-circle
 preferences.includeTestBuilds	Include test builds		
 preferences.online.sources.add	Add online source		plus-circle
@@ -775,6 +783,7 @@ project.openZipChooser	Open an edi project archive
 project.saveAs	Save project as		file-export
 project.saveAs.copy	Save a copy		
 project.saveAs.folder	As project folder…		folder-open
+project.saveAs.h5	As NeXus file…		archive
 project.saveAs.zip	As project zip…		archive
 propagationVectors.append	Add vector		plus-circle
 refine_ls	Fitted reflections		cut
@@ -837,6 +846,7 @@ saveAs.copy	Save a copy
 saveAs.dataCopy	Copy into the project		
 saveAs.dataLinked	Keep linked		
 saveAs.folder	Folder		
+saveAs.h5	NeXus file (.h5)		
 saveAs.zip	Zip archive		
 scatteringLengths.append	Append a scattering length		plus-circle
 scattering_length	Scattering lengths		ruler

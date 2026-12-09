@@ -5,6 +5,7 @@
 
 #include <nanobind/nanobind.h>
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <iostream>
 #include <nanobind/ndarray.h>
@@ -39,6 +40,7 @@
 #include "edi/sharing.hpp"
 #include "scan_progress.hpp"
 #include "edi/online_fetch.hpp"
+#include "edi/linked_data.hpp"
 #include "edi/online_index.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/data_load.hpp"
@@ -1142,16 +1144,60 @@ static nb::dict copy_registry(const nb::object& registry) {
 // which left disk one successful save behind forever.
 static void save_project_advancing_last_modified(edi::Project& self,
                                                  const std::string& directory) {
-    const std::string previous = self.metadata.last_modified;
-    self.metadata.update_last_modified();
+    // The whole save sequence runs on a copy (edi ADR-0052): the project takes the copy's settled state only once
+    // the files hold their final bytes, so a refusal anywhere in it leaves the project as it was.
+    edi::Project candidate = self;
+    candidate.metadata.update_last_modified();
+    edi::save_project(candidate, directory);
+    edi::adopt_saved_project(candidate, directory);
+    self.metadata.last_modified = candidate.metadata.last_modified;
+    edi::adopt_settled_project(self, candidate);
+}
+
+// A save to one file (.zip or .h5). A private copy of the project is written to `stage` with last_modified advanced,
+// read back, recalculated and written again as the save sequence does (edi ADR-0052), so `stage` holds the final
+// bytes; only those are published. Any refusal before that removes the stage and leaves the project and the archive
+// as they were. The project then takes the copy's settled state, with no file read or written, and works from
+// `stage`. Python holds references into the project, so it is never replaced by the copy.
+static void save_archive_then_adopt(edi::Project& self, const std::string& stage, const std::string& archive) {
+    std::string modified;
+    std::optional<edi::Project> settled;
     try {
-        edi::save_project(self, directory);
+        settled.emplace(self);
+        edi::Project& candidate = *settled;
+        candidate.metadata.update_last_modified();
+        edi::save_project(candidate, stage);
+        edi::adopt_saved_project(candidate, stage);
+        modified = candidate.metadata.last_modified;
+        edi::write_project_archive(stage, archive);
     } catch (...) {
-        self.metadata.last_modified = previous;
+        edi::remove_archive_directory(stage);
         throw;
     }
-    // The project then holds what its files hold, as a reopen reads them, calculated from that (edi ADR-0052).
-    edi::adopt_saved_project(self, directory);
+    // The archive now holds the candidate's final bytes: the project takes the candidate's settled state without a
+    // further read or write, so nothing after publication can fail half done.
+    self.metadata.last_modified = modified;
+    edi::adopt_settled_project(self, *settled);
+    self.path = stage;
+    self.metadata.path = stage;
+    self.archive = archive;
+}
+
+// Rewrite the archive a project was opened from or saved to: staged on a copy of the folder it works in, which keeps
+// the files the save does not write (copied data, reports).
+static void resave_archive(edi::Project& self) {
+    const std::string stage = edi::fresh_archive_directory("save");
+    try {
+        std::filesystem::copy(std::filesystem::path(self.path), std::filesystem::path(stage),
+                              std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
+    } catch (...) {
+        edi::remove_archive_directory(stage);
+        throw;
+    }
+    const std::string old = self.path;
+    save_archive_then_adopt(self, stage, self.archive);
+    // The stage holds everything the old folder did; only a folder an archive was unpacked into is ever removed.
+    edi::remove_archive_directory(old);
 }
 
 static nb::object star_datetime(const std::string& stored) {
@@ -1200,6 +1246,12 @@ static edi::Project* host_of(const edi::ItemKey& key) {
 
 // Before a calculation or fit: crysta re-marks every parameter and clears a dependent's stale free flag
 // with its warning, as crysta's own entry points do. A set that cannot hold is refused by the call itself.
+// The project's linked data, checked and fetched through the Python transports (edi._collection), before
+// anything reads it (edi ADR-0130): a fit or a calculation never reads a linked file the cache holds unchecked.
+static void prepare_linked(edi::Project& self) {
+    nb::module_::import_("edi._collection").attr("_fill_linked")(nb::cast(self, nb::rv_policy::reference));
+}
+
 static void warn_dependents(edi::Project& project) {
     try {
         edi::refresh_relations(project, warn_python);
@@ -2643,6 +2695,34 @@ NB_MODULE(_edi, m) {
             return edi::experiment_from_edi_text(text);
         },
         "name"_a, "beam_mode"_a);
+    // An experiment with the data a file holds, read by the reader its kind takes (reflections, a plain pattern, or a
+    // NeXus pattern with the instrument values it gives).
+    m.def(
+        "_experiment_with_data_file",
+        [](const edi::BraggPdExperiment& experiment, const std::string& path) {
+            edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, core_path_text(path), false);
+            if (!load.more.empty())
+                throw edi::IoError(path + " holds " + std::to_string(load.more.size() + 1) +
+                                   " TOF banks: read them with ExperimentFactory.banks_from_data_path");
+#if defined(_WIN32)
+            load.experiment.data_file = utf8_text(path_from_utf8(path).filename());
+#endif
+            return edi::BraggPdExperiment(load.experiment);
+        },
+        "experiment"_a, "path"_a);
+    // Every pattern of a NeXus file, one experiment per TOF bank (`<name>_bank<k>`), or the one pattern it holds.
+    m.def(
+        "_experiments_with_data_file",
+        [](const edi::BraggPdExperiment& experiment, const std::string& path) {
+            edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, core_path_text(path), false);
+            std::vector<edi::BraggPdExperiment> all{load.experiment};
+            for (const edi::BraggPdExperiment& more : load.more) all.push_back(more);
+#if defined(_WIN32)
+            for (edi::BraggPdExperiment& each : all) each.data_file = utf8_text(path_from_utf8(path).filename());
+#endif
+            return all;
+        },
+        "experiment"_a, "path"_a);
     m.def(
         "_single_crystal_with_reflections",
         [](const edi::BraggPdExperiment& experiment, const std::string& path) {
@@ -2693,7 +2773,7 @@ NB_MODULE(_edi, m) {
         return e == nullptr ? nb::none() : nb::object(collection_entry(*e));
     }, "text"_a, "id"_a);
     // Downloads from a collection (ADR-0075): the core resolves, falls back, checks and places; Python supplies only
-    // `transport(url) -> (bytes | None, message, outage)`.
+    // `transport(url, limit) -> (bytes | None, message, outage)`, never more than `limit` bytes.
     m.def("_collection_listing", [](const std::string& text, const std::string& kind) {
         const edi::online::Index index = edi::online::parse_index(text);
         nb::list out;
@@ -2706,14 +2786,18 @@ NB_MODULE(_edi, m) {
     }, "text"_a, "name"_a, "kind"_a = "");
     // The blocking download flow lives in the core (ADR-0075); Python supplies only the transport.
     const auto python_transport = [](const nb::callable& transport) {
-        return edi::online::Transport([transport](const std::string& url) {
-            const nb::tuple answer = nb::cast<nb::tuple>(transport(url));
+        return edi::online::Transport([transport](const std::string& url, std::uint64_t limit) {
+            const nb::tuple answer = nb::cast<nb::tuple>(transport(url, limit));
             edi::online::Reply reply;
             if (answer[0].is_none()) {
                 reply.error = nb::cast<std::string>(answer[1]);
                 reply.outage = nb::cast<bool>(answer[2]);
             } else {
                 const nb::bytes bytes = nb::cast<nb::bytes>(answer[0]);  // MSVC finds the direct constructor ambiguous
+                if (bytes.size() > limit) {
+                    reply.error = url + " is longer than the " + std::to_string(limit) + " bytes expected";
+                    return reply;
+                }
                 reply.ok = true;
                 reply.bytes.assign(bytes.c_str(), bytes.size());
             }
@@ -2761,6 +2845,78 @@ NB_MODULE(_edi, m) {
                                                       core_path_text(destination), overwrite,
                                                       python_transport(transport)));
     }, "sources"_a, "text"_a, "name"_a, "kind"_a, "format"_a, "destination"_a, "overwrite"_a, "transport"_a);
+    m.def("_fill_linked_data", [python_transport](edi::Project& project, const std::vector<std::string>& sources,
+                                                  const nb::callable& transport, const nb::object& ranges,
+                                                  const nb::object& to_file) {
+        // A callable the core keeps after the call returns and calls from the fit, which runs with the GIL released:
+        // it is let go under the GIL too, or left alone once Python has shut down (the reader's registry outlives the
+        // interpreter).
+        const auto keep = [](const nb::object& callable) {
+            return std::shared_ptr<nb::object>(new nb::object(callable), [](nb::object* object) {
+                if (Py_IsInitialized() == 0) {
+                    object->release();
+                } else {
+                    const nb::gil_scoped_acquire gil;
+                    object->reset();
+                }
+                delete object;
+            });
+        };
+        edi::online::FileTransport file_transport;
+        if (!to_file.is_none()) {
+            file_transport = [held = keep(to_file)](const std::string& url, const std::string& path, std::uint64_t limit) {
+                const nb::gil_scoped_acquire gil;
+                edi::online::FileReply reply;
+                try {
+                    const nb::tuple answer = nb::cast<nb::tuple>((*held)(url, path, limit));
+                    if (answer[0].is_none()) {
+                        reply.error = nb::cast<std::string>(answer[1]);
+                        reply.outage = nb::cast<bool>(answer[2]);
+                    } else {
+                        reply.ok = true;
+                        reply.bytes = nb::cast<std::uint64_t>(answer[0]);
+                    }
+                } catch (const std::exception& error) {  // a Python error stays on this side of the GIL
+                    reply = {};
+                    reply.error = error.what();
+                }
+                return reply;
+            };
+        }
+        edi::online::RangeTransport range_transport;
+        if (!ranges.is_none()) {
+            // Kept by the block reader, so it takes the GIL itself.
+            const std::shared_ptr<nb::object> held = keep(ranges);
+            range_transport = [held](const std::string& url, std::uint64_t first, std::uint64_t last) {
+                const nb::gil_scoped_acquire gil;
+                edi::online::RangeReply reply;
+                try {
+                    const nb::tuple answer = nb::cast<nb::tuple>((*held)(url, first, last));
+                    reply.status = nb::cast<int>(answer[1]);
+                    reply.content_range = nb::cast<std::string>(answer[2]);
+                    if (answer[0].is_none()) {
+                        reply.reply.error = nb::cast<std::string>(answer[3]);
+                        reply.reply.outage = nb::cast<bool>(answer[4]);
+                    } else {
+                        const nb::bytes bytes = nb::cast<nb::bytes>(answer[0]);
+                        reply.reply.ok = true;
+                        reply.reply.bytes.assign(bytes.c_str(), bytes.size());
+                    }
+                } catch (const std::exception& error) {  // a Python error stays on this side of the GIL
+                    reply = {};
+                    reply.reply.error = error.what();
+                }
+                return reply;
+            };
+        }
+        // A series read in blocks stays served for this project until its next fill or until the project goes (the
+        // project holds the serving), so the fit that follows reads its points and a closed project serves nothing.
+        edi::online::PreparedData prepared =
+            edi::online::fill_linked_data(project, sources, python_transport(transport), range_transport, file_transport);
+        project.linked_series_hold = std::move(prepared.serving);
+        for (const std::string& warning : prepared.warnings)
+            nb::module_::import_("warnings").attr("warn")(warning, nb::module_::import_("builtins").attr("UserWarning"));
+    }, "project"_a, "sources"_a, "transport"_a, "ranges"_a = nb::none(), "to_file"_a = nb::none());
     m.def("_sha256_hex", [](const nb::bytes& bytes) { return edi::online::sha256_hex(std::string_view(bytes.c_str(), bytes.size())); },
           "bytes"_a);
     m.def("_descent_ids", [] { return edi::descent_ids(); },
@@ -5911,6 +6067,16 @@ NB_MODULE(_edi, m) {
                     "Saving project to '" + utf8_text(directory) + "'");
                 // review-32 F2: upstream advances on save;: BEFORE the write, rolled back
                 // on failure, so the record holds the advanced value.
+                // A path ending in .h5 or .zip saves the project as that one file (ADR-0052, ADR-0130). It then
+                // works from a temporary folder, as a project loaded from that file does, and save() rewrites it.
+                std::string suffix = directory.extension().string();
+                std::transform(suffix.begin(), suffix.end(), suffix.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (suffix == ".h5" || suffix == ".zip") {
+                    save_archive_then_adopt(self, edi::fresh_archive_directory("save"),
+                                            core_path(std::filesystem::absolute(directory)));
+                    return;
+                }
                 save_project_advancing_last_modified(self, where);
                 self.path = where;
                 self.metadata.path = where;
@@ -5919,7 +6085,9 @@ NB_MODULE(_edi, m) {
             "directory"_a,
             "Write the project out as a .edi project directory and remember it (inverse of "
             "load). The project then holds the values its files hold, as a reopen reads them. A project "
-            "opened from a .zip is in that folder from now on, and its archive is left as it was.")
+            "opened from a .zip is in that folder from now on, and its archive is left as it was. A path "
+            "ending in .h5 or .zip writes the project as that one file, a NeXus file or a zip archive, "
+            "and later saves rewrite it, as for a project loaded from such a file.")
         .def(
             "_background_estimates_due",
             [](const edi::Project& self) { return edi::background_estimates_due(self); },
@@ -6014,10 +6182,11 @@ NB_MODULE(_edi, m) {
                         "this project has no directory yet (never loaded or saved): use "
                         "save_as(directory) first");
                 }
-                save_project_advancing_last_modified(self, self.path);
                 if (!self.archive.empty()) {
-                    edi::write_project_archive(self.path, self.archive);
+                    resave_archive(self);
+                    return;
                 }
+                save_project_advancing_last_modified(self, self.path);
             },
             "Internal: write the project back silently (the machine channel's save).")
         .def(
@@ -6032,11 +6201,13 @@ NB_MODULE(_edi, m) {
                 nb::module_::import_("builtins").attr("print")(
                     "Saving project to '" + python_path_text(self.archive.empty() ? self.path : self.archive) + "'");
                 // review-32 F2 +: advance before the write, roll back on failure.
-                save_project_advancing_last_modified(self, self.path);
-                // A project opened from a .zip: the archive is rewritten from the folder it works in (edi ADR-0052).
+                // A project opened from a .zip or .h5: the archive is rewritten from a copy of the folder it works in,
+                // and the project takes the saved state only once the archive is written (edi ADR-0052).
                 if (!self.archive.empty()) {
-                    edi::write_project_archive(self.path, self.archive);
+                    resave_archive(self);
+                    return;
                 }
+                save_project_advancing_last_modified(self, self.path);
             },
             "Write the project back to where it is: the directory it was loaded from or last saved to, or the "
             ".zip it was loaded from, rewritten whole. The project then holds the values its files hold, as a "
@@ -6055,6 +6226,7 @@ NB_MODULE(_edi, m) {
         .def(
             "calculate",
             [](edi::Project& self) {
+                prepare_linked(self);  // every entry that reads measured data checks its links first
                 // The model is the single source of truth — no grid, bank, cutoff or
                 // scattering argument exists; the result is read from
                 // experiment.data.intensity_calc.
@@ -6072,6 +6244,7 @@ NB_MODULE(_edi, m) {
             [](edi::Project& self, const std::optional<nb::callable>& on_iteration,
                const std::optional<nb::callable>& on_start,
                const std::optional<nb::callable>& should_cancel) {
+                prepare_linked(self);  // every entry that reads measured data checks its links first
                 warn_dependents(self);
                 return fit_with_callbacks(
                     on_iteration, on_start, should_cancel,
@@ -6095,6 +6268,7 @@ NB_MODULE(_edi, m) {
             [](edi::Project& self, const std::optional<nb::callable>& on_iteration,
                const std::optional<nb::callable>& on_start,
                const std::optional<nb::callable>& should_cancel) {
+                prepare_linked(self);  // every entry that reads measured data checks its links first
                 warn_dependents(self);
                 return fit_with_callbacks(
                     on_iteration, on_start, should_cancel,
@@ -6115,6 +6289,7 @@ NB_MODULE(_edi, m) {
             "fit_sequence",
             [](edi::Project& self, const std::optional<nb::dict>& scope, const std::optional<nb::dict>& givens,
                const std::optional<nb::callable>& on_iteration, const std::optional<nb::callable>& should_cancel) {
+                prepare_linked(self);  // every entry that reads measured data checks its links first
                 const auto json = nb::module_::import_("json");
                 const auto text = [&](const std::optional<nb::dict>& value) {
                     return value ? nb::cast<std::string>(json.attr("dumps")(*value)) : std::string();
@@ -6152,6 +6327,7 @@ NB_MODULE(_edi, m) {
                const std::optional<nb::callable>& on_scan_start,
                const std::optional<nb::callable>& on_file_complete,
                const std::optional<nb::callable>& should_cancel) {
+                prepare_linked(self);  // every entry that reads measured data checks its links first
                 warn_dependents(self);
                 return fit_with_scan_callbacks(
                     on_iteration, on_start, on_scan_start, on_file_complete, should_cancel,
@@ -6187,6 +6363,7 @@ NB_MODULE(_edi, m) {
                const std::optional<nb::callable>& on_scan_start,
                const std::optional<nb::callable>& on_file_complete,
                const std::optional<nb::callable>& should_cancel) {
+                prepare_linked(self);  // every entry that reads measured data checks its links first
                 warn_dependents(self);
                 return fit_with_scan_callbacks(
                     on_iteration, on_start, on_scan_start, on_file_complete, should_cancel,
@@ -6215,6 +6392,7 @@ NB_MODULE(_edi, m) {
                const std::optional<nb::callable>& on_scan_start,
                const std::optional<nb::callable>& on_file_complete,
                const std::optional<nb::callable>& should_cancel) {
+                prepare_linked(self);  // every entry that reads measured data checks its links first
                 warn_dependents(self);
                 return fit_with_scan_callbacks(
                     on_iteration, on_start, on_scan_start, on_file_complete, should_cancel,

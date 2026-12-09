@@ -427,6 +427,48 @@
       ]
     },
     {
+      "id": "lesson-3.12",
+      "title": "3.12. Link measured data from a web address",
+      "description": "Load data from a web address and link it instead of copying it into the project",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.12.json",
+      "tags": [
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength"
+      ]
+    },
+    {
+      "id": "lesson-3.13",
+      "title": "3.13. Save a project as a NeXus file",
+      "description": "Save a project as one NeXus file, open it again and fit it",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.13.json",
+      "tags": [
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength"
+      ]
+    },
+    {
       "id": "lesson-4.1",
       "title": "4.1. Load reflections and set the experiment",
       "description": "Load single-crystal reflections and choose the ones the fit uses",
@@ -792,6 +834,27 @@
         "probe:neutron",
         "beamMode:constant wavelength",
         "structure:magnetic"
+      ]
+    },
+    {
+      "id": "lesson-6.8",
+      "title": "6.8. Fit a scan linked from the data collection",
+      "description": "Open a project whose scan stays in the data collection, download it once and fit it",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/6.8.json",
+      "tags": [
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:sequential",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength"
       ]
     },
     {

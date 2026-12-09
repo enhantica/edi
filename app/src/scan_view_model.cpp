@@ -18,6 +18,7 @@
 #include <stdexcept>
 
 #include "background.hpp"
+#include "edi/hdf5_blocks.hpp"
 #include "edi/display.hpp"
 #include "edi/presentation.hpp"
 #include "edi/scan.hpp"
@@ -302,6 +303,8 @@ void ScanViewModel::setScan(const ScanSession* session, const edi::Project* proj
             publish(d_available_, true, &ScanViewModel::dAvailableChanged);
         }
         mode_ = project->experiment().effective_beam_mode();
+        known_ = edi::experiment_calibration(project->experiment());
+        serving_ = {project->linked_series_file, project->linked_series_serving};
         emit timeOfFlightChanged();
     }
     listing_values_ = source_ != nullptr && !source_->sequential_fit.extract.empty() && !extracted_title.isEmpty();
@@ -708,10 +711,11 @@ void ScanViewModel::readNext() {
         batch.push_back(by_bank ? files_.at(at_point) : files_.at(unit.index));
     }
     run_in_background([self, generation, stop, chosen_units, batch = std::move(batch), source = source_, directory = directory_,
-                       mode = mode_, values = has_values_, datasets = datasets_, index, rule = rule_,
+                       mode = mode_, known = known_, serving = serving_, values = has_values_, datasets = datasets_, index, rule = rule_,
                        chosen = rows_experiment_, by_bank,
                        at_point] {
         std::vector<Read> done;
+        const edi::nexus::ServingScope pin(serving.first, serving.second);  // the project's own series registration
         for (std::size_t k = 0; k < batch.size(); ++k) {
             const std::string& key = batch[k];
             if (stop->load()) {
@@ -757,7 +761,7 @@ void ScanViewModel::readNext() {
             // The pattern: unreadable, it is not drawn and is counted as such.
             if (!datasets && !value_only) {
                 try {
-                    const edi::PdDataBase data = edi::read_scan_dataset(directory, file, mode);
+                    const edi::PdDataBase data = edi::read_scan_dataset(directory, file, mode, known);
                     const std::vector<double>& x = data.axis();
                     const std::vector<double>& y = data.intensity_meas.get();
                     if (std::none_of(x.begin(), x.end(), [](double value) { return std::isfinite(value); })) {

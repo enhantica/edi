@@ -196,6 +196,7 @@ AppDialog {
             ok.objectName = "preferences.ok";
         if (ApplicationInfo.assistantBuilt)
             Session.assistant.refreshSkillSources();
+        DataCache.refresh();
     }
     // A page's Performance line opens the dialog on that tab.
     onAboutToShow: {
@@ -758,6 +759,22 @@ AppDialog {
                 fontIcon: "ed:add-an-item"
                 ToolTip.text: qsTr("Add a collection to search: a URL holding an index.json and the files it names")
                 onClicked: Session.onlineSources.add()
+            }
+            // Linked measured data is kept here for offline use (ADR-0130): its size and Clear, as Updates shows its
+            // status beside its button.
+            Field {
+                label: qsTr("Data cache")
+                ReadOnlyField {
+                    objectName: "preferences.dataCache"
+                    text: DataCache.size
+                }
+            }
+            FieldButton {
+                objectName: "preferences.dataCache.clear"
+                text: qsTr("Clear data cache")
+                fontIcon: "ed:eraser"
+                ToolTip.text: qsTr("Delete the downloaded copies of linked data; a project downloads them again when it needs them")
+                onClicked: DataCache.clear()
             }
         }
 

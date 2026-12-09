@@ -4,14 +4,21 @@
 // started while another is being reported, and an example whose download answers after another open failed.
 #include <QCryptographicHash>
 #include <QDir>
+#include <QScopeGuard>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 #include <cmath>
 
+#include "edi/nexus.hpp"
+#include "edi/online_link.hpp"
 #include "edi/project_archive.hpp"
+#include "collection_origin.hpp"
 #include "engine_setup.hpp"
 #include "example_list_model.hpp"
 #include "experiment_view_model.hpp"
@@ -19,6 +26,7 @@
 #include "load_wait.hpp"
 #include "session.hpp"
 #include "structure_view_model.hpp"
+#include "web_files.hpp"
 
 // The load refuses, and its refusal attaches `file` (by name; empty for none).
 #define REFUSES(call, file)                                   \
@@ -31,6 +39,62 @@ namespace edi_app {
 namespace {
 
 const QString kFixtures = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/app_cases/load_failure");
+
+// A one-file HTTP server for range reads: it answers `Range: bytes=a-b` with 206 and those bytes, and anything else
+// with 404, so a whole-file read of the data cannot succeed. Every request line is kept for the test to read.
+class RangeServer : public QObject {
+   public:
+    explicit RangeServer(QByteArray data) : data_(std::move(data)) {
+        connect(&server_, &QTcpServer::newConnection, this, [this] {
+            while (QTcpSocket* socket = server_.nextPendingConnection()) {
+                connect(socket, &QTcpSocket::readyRead, socket, [this, socket] { answer(socket); });
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            }
+        });
+        server_.listen(QHostAddress::LocalHost);
+    }
+    QString url(const QString& name) const { return QStringLiteral("http://127.0.0.1:%1/%2").arg(server_.serverPort()).arg(name); }
+    QStringList requests;
+    // How many range requests are answered with the range; after that (0 at once) they get the whole file with 200, a
+    // host that stops serving ranges. Negative: every one.
+    int ranges_left = -1;
+    // Whether a plain GET gets the whole file (else 404).
+    bool serves_whole = false;
+
+   private:
+    void answer(QTcpSocket* socket) {
+        buffer_[socket] += socket->readAll();
+        if (!buffer_[socket].contains("\r\n\r\n")) return;
+        const QByteArray head = buffer_.take(socket);
+        const QList<QByteArray> lines = head.split('\n');
+        QByteArray range;
+        for (const QByteArray& line : lines)
+            if (line.toLower().startsWith("range:")) range = line.mid(6).trimmed();
+        requests.append(QString::fromLatin1(lines.value(0).trimmed() + (range.isEmpty() ? "" : " " + range)));
+        QByteArray reply;
+        const bool ranged = range.startsWith("bytes=") && ranges_left != 0;
+        if (ranged && ranges_left > 0) --ranges_left;
+        if (!ranged && (serves_whole || range.startsWith("bytes="))) {
+            reply = "HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(data_.size()) +
+                    "\r\nConnection: close\r\n\r\n" + data_;
+        } else if (ranged) {
+            const QList<QByteArray> ends = range.mid(6).split('-');
+            const qsizetype first = ends.value(0).toLongLong();
+            const qsizetype last = qMin(ends.value(1).toLongLong(), data_.size() - 1);
+            const QByteArray body = data_.mid(first, last - first + 1);
+            reply = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes " + QByteArray::number(first) + '-' +
+                    QByteArray::number(last) + '/' + QByteArray::number(data_.size()) +
+                    "\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
+        } else {
+            reply = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        }
+        socket->write(reply);
+        socket->disconnectFromHost();
+    }
+    QByteArray data_;
+    QTcpServer server_;
+    QHash<QTcpSocket*, QByteArray> buffer_;
+};
 
 QUrl fixture(const QString& relative) { return QUrl::fromLocalFile(kFixtures + u'/' + relative); }
 // A file by name; one that is gone by the time it is checked is marked, as its popup could no longer attach it.
@@ -303,6 +367,390 @@ private slots:
         QVERIFY(!session.openProject(fixture(QStringLiteral("bad_structure"))));
         // The nested failure is announced inside the first one, so the spy, connected first, sees the first first.
         QCOMPARE(loadFailures(failed), (QStringList{"phase.edi", "bank.edi"}));
+    }
+
+    // A series linked from a web address, saved with its data copied in: the file goes to scans/<experiment>/, the
+    // saved series reads it there with its dataset kept and no address, and the copy reopens with the cache empty.
+    void linkedSeriesIsCopiedIntoTheSavedProject() {
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5");
+
+        Session session(nullptr);
+        // A saved project of one constant-wavelength experiment, which becomes the series' template.
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("linked"))), false, false),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QCOMPARE(project->experimentModels().size(), 1);
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        CollectionOrigin origin;
+        origin.url = QStringLiteral("https://example.org/data/series.h5");
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, false,
+                                                               {origin})),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+
+        const QString saved = root.filePath(QStringLiteral("copied"));
+        session.setNextSaveData(QStringLiteral("copy"));  // Save as's "Copy into the project", answered up front
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+        QDirIterator copies(saved + QStringLiteral("/scans"), {QStringLiteral("series.h5")}, QDir::Files,
+                            QDirIterator::Subdirectories);
+        QVERIFY2(copies.hasNext(), "the series file was not copied under scans/");
+        const QString copy = copies.next();
+        QCOMPARE(bytes(copy), bytes(series));
+        QString text;
+        QDirIterator experiments(saved + QStringLiteral("/experiments"), {QStringLiteral("*.edi")}, QDir::Files);
+        while (experiments.hasNext()) text += QString::fromUtf8(bytes(experiments.next()));
+        QVERIFY2(text.contains(QStringLiteral("_data_source.member")), qPrintable(text));
+        QVERIFY2(!text.contains(QStringLiteral("example.org")), qPrintable(text));
+        QVERIFY2(text.contains(QDir(saved).relativeFilePath(copy)), qPrintable(text));
+
+        session.closeProject();
+        QVERIFY(QDir(cache.path()).removeRecursively());
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(!project->needsCollectionData());
+        QVERIFY(!QDir(cache.path()).exists() || QDir(cache.path()).isEmpty());
+    }
+
+    // Copy, the preset for a small file, works for a series too: a saved project holds the file under scans/ and
+    // reads the series there.
+    void seriesLoadCopiesIntoTheProject() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5");
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        const QString saved = root.filePath(QStringLiteral("copied"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, true, {})),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QDirIterator copies(saved + QStringLiteral("/scans"), {QStringLiteral("series.h5")}, QDir::Files,
+                            QDirIterator::Subdirectories);
+        QVERIFY2(copies.hasNext(), "the series file was not copied under scans/");
+        QCOMPARE(bytes(copies.next()), bytes(series));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QString text;
+        QDirIterator experiments(saved + QStringLiteral("/experiments"), {QStringLiteral("*.edi")}, QDir::Files);
+        while (experiments.hasNext()) text += QString::fromUtf8(bytes(experiments.next()));
+        QVERIFY2(text.contains(QStringLiteral("_data_source.member")), qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("scans/")), qPrintable(text));
+        QVERIFY2(!text.contains(QStringLiteral("online_links")), qPrintable(text));
+    }
+
+    // Linking a web-address series enrols it for reads in blocks (ADR-0130 §5): the cache holds its table beside the
+    // file and the link names the table's digest. The table is rebuilt here from the file with Qt's own SHA-256, one
+    // digest per 4 MiB block, as the ADR spells its text.
+    void webSeriesLinkEnrolsItsBlockTable() {
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5");
+
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("linked"))), false, false),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        CollectionOrigin origin;
+        origin.url = QStringLiteral("https://example.org/data/series.h5");
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, false,
+                                                               {origin})),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+
+        const QByteArray file = bytes(series);
+        const qsizetype block = 4 * 1024 * 1024;
+        QByteArray expected = "edi-blocks/1\n" + QByteArray::number(file.size()) + ' ' +
+                              QCryptographicHash::hash(file, QCryptographicHash::Sha256).toHex() + ' ' +
+                              QByteArray::number(block) + '\n';
+        for (qsizetype offset = 0; offset < file.size(); offset += block)
+            expected += QCryptographicHash::hash(file.mid(offset, block), QCryptographicHash::Sha256).toHex() + '\n';
+        const QByteArray expected_digest = QCryptographicHash::hash(expected, QCryptographicHash::Sha256).toHex();
+
+        const edi::BraggPdExperiment* linked = edi::hdf5_series_experiment(project->project());
+        QVERIFY(linked);
+        QCOMPARE(QByteArray::fromStdString(linked->data_blocks_digest), expected_digest);
+        QCOMPARE(QByteArray::fromStdString(linked->data_blocks), expected);
+        QDirIterator tables(cache.path(), {QStringLiteral("*.blocks")}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY2(tables.hasNext(), "no block table in the cache");
+        QCOMPARE(bytes(tables.next()), expected);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QString text;
+        QDirIterator saved(root.filePath(QStringLiteral("linked/experiments")), {QStringLiteral("*.edi")}, QDir::Files);
+        while (saved.hasNext()) text += QString::fromUtf8(bytes(saved.next()));
+        QVERIFY2(text.contains(QString::fromLatin1(expected_digest)), qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("_data_source.blocks\n;edi-blocks/1\n")), qPrintable(text));
+        // The table reads back unchanged, from the project alone.
+        session.closeProject();
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(root.filePath(QStringLiteral("linked")))),
+                 qPrintable(session.lastError()));
+        const edi::BraggPdExperiment* reopened = edi::hdf5_series_experiment(session.project()->project());
+        QVERIFY(reopened);
+        QCOMPARE(QByteArray::fromStdString(reopened->data_blocks), expected);
+    }
+
+    // A web-linked series on a machine whose cache holds nothing of it, not even its block table, is read in blocks by
+    // HTTP range (ADR-0130 §5) with the table the project saved: opening and Download fetch only ranges of the file,
+    // every one answered 206, never the whole file, which this host refuses, and no table from the host. The
+    // template's pattern is then in the project.
+    void webSeriesIsReadByRange() {
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5");
+        RangeServer host(bytes(series));
+
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        const QString linked = root.filePath(QStringLiteral("linked"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(linked), false, false), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        CollectionOrigin origin;
+        origin.url = host.url(QStringLiteral("series.h5"));
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(),
+                                                               {QUrl::fromLocalFile(series)}, true, false, {origin})),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        session.closeProject();
+
+        // A cold machine: the file and its table are gone from the cache.
+        QDirIterator files(cache.path(), {QStringLiteral("series.h5"), QStringLiteral("series.h5.blocks")}, QDir::Files,
+                           QDirIterator::Subdirectories);
+        int removed = 0;
+        while (files.hasNext()) removed += QFile::remove(files.next()) ? 1 : 0;
+        QCOMPARE(removed, 2);
+
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(linked)), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(project->needsCollectionData());
+        // What a fit asks for: the template, read in blocks.
+        bool fetched = false;
+        QString fetch_error;
+        project->fetchCollectionData([&](const QString& error) {
+            fetch_error = error;
+            fetched = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(fetched, 15000);
+        QVERIFY2(fetch_error.isEmpty(), qPrintable(fetch_error));
+        QVERIFY(!project->needsCollectionData());
+        QVERIFY2(!host.requests.isEmpty(), "nothing was asked of the host");
+        for (const QString& request : std::as_const(host.requests))
+            QVERIFY2(request.startsWith(QStringLiteral("GET /series.h5 HTTP/1.1 bytes=")), qPrintable(request));
+        const edi::BraggPdExperiment* read = edi::hdf5_series_experiment(project->project());
+        QVERIFY(read && edi::holds_measured_data(*read));
+        auto cached_whole = [&cache] {
+            QDirIterator whole(cache.path(), {QStringLiteral("series.h5")}, QDir::Files, QDirIterator::Subdirectories);
+            return whole.hasNext() ? bytes(whole.next()) : QByteArray();
+        };
+        QVERIFY(cached_whole().isEmpty());
+
+        // Only part of the file is here, so a save that copies it in refuses and says to download it.
+        session.setNextSaveData(QStringLiteral("copy"));
+        QVERIFY(!session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("early"))), false, false));
+        QVERIFY2(session.lastError().contains(QStringLiteral("download")), qPrintable(session.lastError()));
+
+        // Download fetches the rest, by range again, and keeps the whole file, the same bytes as the source.
+        project->downloadCollectionData();
+        QTRY_COMPARE_WITH_TIMEOUT(cached_whole(), bytes(series), 15000);
+        for (const QString& request : std::as_const(host.requests))
+            QVERIFY2(request.startsWith(QStringLiteral("GET /series.h5 HTTP/1.1 bytes=")), qPrintable(request));
+        session.setNextSaveData(QStringLiteral("copy"));
+        const QString copied = root.filePath(QStringLiteral("copied"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(copied), false, false), qPrintable(session.lastError()));
+        QDirIterator copies(copied + QStringLiteral("/scans"), {QStringLiteral("series.h5")}, QDir::Files,
+                            QDirIterator::Subdirectories);
+        QVERIFY2(copies.hasNext(), "the series is not in the saved project");
+        QCOMPARE(bytes(copies.next()), bytes(series));
+    }
+
+    // A host that answers range requests with the whole file (ADR-0130 §5): on a machine whose cache holds nothing of
+    // the series, the read goes on through one plain download, written to the cache as it arrives on the worker and
+    // checked against the link. (The fixture is one block, so the refusal comes at the first.)
+    void webSeriesReadsWholeWhenRangesAreRefused() {
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5");
+        RangeServer host(bytes(series));
+
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        const QString linked = root.filePath(QStringLiteral("linked"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(linked), false, false), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        CollectionOrigin origin;
+        origin.url = host.url(QStringLiteral("series.h5"));
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(),
+                                                               {QUrl::fromLocalFile(series)}, true, false, {origin})),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        session.closeProject();
+        QVERIFY(QDir(cache.path()).removeRecursively());
+
+        host.ranges_left = 0;
+        host.serves_whole = true;
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(linked)), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        bool fetched = false;
+        QString fetch_error;
+        project->fetchCollectionData([&](const QString& error) {
+            fetch_error = error;
+            fetched = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(fetched, 30000);
+        QVERIFY2(fetch_error.isEmpty(), qPrintable(fetch_error));
+        const edi::BraggPdExperiment* read = edi::hdf5_series_experiment(project->project());
+        QVERIFY(read && edi::holds_measured_data(*read));
+        QVERIFY2(host.requests.contains(QStringLiteral("GET /series.h5 HTTP/1.1")), qPrintable(host.requests.join(u'\n')));
+    }
+
+    // A NeXus pattern in Q with no wavelength in the file or the experiment: the load asks for it, then turns Q into
+    // 2θ = 2·asin(Qλ/4π) with the answer (λ = 1.5406 Å, Q = 2 Å⁻¹ → 28.3866°, the closed form).
+    void nexusQAsksForTheWavelength() {
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->createExperiment());
+        const int index = static_cast<int>(project->experimentModels().size()) - 1;
+        const QUrl file = QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/q_no_wavelength.h5"));
+        QCOMPARE(wait_for_load_question(*project, project->loadData(index, file)), LoadWait::asking);
+        const int load = project->startedDataLoad();
+        bool asked = false;
+        for (const DataLoadEssential& value : project->dataLoadQuestion().essentials)
+            asked = asked || value.item == QStringLiteral("instrument.setup_wavelength");
+        QVERIFY(asked);
+        QVERIFY2(project->applyDataLoad({project->dataLoadAnswer(QStringLiteral("instrument.setup_wavelength"), 1.5406)},
+                                        false, false, false),
+                 qPrintable(project->lastError()));
+        QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+        const auto& experiment = *project->project().experiments[static_cast<std::size_t>(index)];
+        QVERIFY(experiment.data.has_value() && experiment.pending_axis.empty());
+        const std::optional<std::vector<double>>& two_theta = experiment.data->two_theta;
+        QVERIFY(two_theta && two_theta->size() == 31);
+        QVERIFY(std::abs((*two_theta)[10] - 28.386610072324036) < 1e-9);
+        QVERIFY(std::abs(two_theta->front() - 14.084019367344904) < 1e-9);
+    }
+
+    // What the browser stores or downloads for a place named .h5 is a NeXus project holding the folder's files; any
+    // other name gets the .zip (ADR-0130).
+    void browserArchiveFollowsThePlaceName() {
+        const QString folder = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project");
+        const QByteArray h5 = WebFiles::packAs(folder, QStringLiteral("kept.H5"));
+        QCOMPARE(h5.left(4), QByteArray("\x89HDF", 4));
+        QCOMPARE(WebFiles::packAs(folder, QStringLiteral("kept.zip")).left(2), QByteArray("PK"));
+
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString file = root.filePath(QStringLiteral("kept.h5"));
+        QFile out(file);
+        QVERIFY(out.open(QIODevice::WriteOnly) && out.write(h5) == h5.size());
+        out.close();
+        const QString unpacked = QString::fromStdString(
+            edi::unpack_project_file(file.toStdString(), root.filePath(QStringLiteral("unpacked")).toStdString()));
+        QDirIterator files(folder, QDir::Files, QDirIterator::Subdirectories);
+        int count = 0;
+        while (files.hasNext()) {
+            const QString path = files.next();
+            QCOMPARE(bytes(QDir(unpacked).filePath(QDir(folder).relativeFilePath(path))), bytes(path));
+            ++count;
+        }
+        QVERIFY(count > 1);
+    }
+
+    // The same series saved as one NeXus file: the copy sits in the file's project collection and the reopened project
+    // reads it offline (ADR-0130).
+    void linkedSeriesIsEmbeddedInASavedH5() {
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5");
+
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("linked"))), false, false),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        CollectionOrigin origin;
+        origin.url = QStringLiteral("https://example.org/data/series.h5");
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, false,
+                                                               {origin})),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+
+        const QString saved = root.filePath(QStringLiteral("copied.h5"));
+        session.setNextSaveData(QStringLiteral("copy"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), true, false), qPrintable(session.lastError()));
+        QCOMPARE(bytes(saved).left(4), QByteArray("\x89HDF", 4));
+        // Its NeXus layer plots the series' template: the entry's default NXdata holds one pattern with errors.
+        const edi::nexus::Layout plotted = edi::nexus::layout(saved.toStdString());
+        QCOMPARE(plotted.shape.size(), std::size_t{1});
+        QVERIFY(plotted.kind == edi::nexus::Axis::TwoTheta);
+        QVERIFY(!plotted.errors.empty());
+        const edi::nexus::Rows rows = edi::nexus::read_rows(saved.toStdString(), plotted, 0);
+        QVERIFY(rows.x.size() > 10);
+        QCOMPARE(rows.y.size(), rows.x.size());
+
+        // What the file holds, unpacked the way opening it does.
+        const QString unpacked = root.filePath(QStringLiteral("unpacked"));
+        const QString folder = QString::fromStdString(edi::unpack_project_file(saved.toStdString(), unpacked.toStdString()));
+        QDirIterator copies(folder + QStringLiteral("/scans"), {QStringLiteral("series.h5")}, QDir::Files,
+                            QDirIterator::Subdirectories);
+        QVERIFY2(copies.hasNext(), "the series file is not in the saved project collection");
+        QCOMPARE(bytes(copies.next()), bytes(series));
+        QString text;
+        QDirIterator experiments(folder + QStringLiteral("/experiments"), {QStringLiteral("*.edi")}, QDir::Files);
+        while (experiments.hasNext()) text += QString::fromUtf8(bytes(experiments.next()));
+        QVERIFY2(text.contains(QStringLiteral("_data_source.member")), qPrintable(text));
+        QVERIFY2(!text.contains(QStringLiteral("example.org")), qPrintable(text));
+
+        session.closeProject();
+        QVERIFY(QDir(cache.path()).removeRecursively());
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(!project->needsCollectionData());
+        QVERIFY(!QDir(cache.path()).exists() || QDir(cache.path()).isEmpty());
     }
 };
 

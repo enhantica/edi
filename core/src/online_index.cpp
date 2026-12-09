@@ -11,6 +11,7 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "edi/online_link.hpp"
 #include "json.hpp"
 
 namespace edi::online {
@@ -248,6 +249,13 @@ Index parse_index(const std::string& text) {
             entry.files.push_back(std::move(f));
         }
         if (entry.files.empty()) throw std::invalid_argument("entry " + entry.id + " has no files");
+        if (entry.files.size() > 1) {
+            try {
+                entry_members(entry);
+            } catch (const std::invalid_argument& error) {
+                throw std::invalid_argument("entry " + entry.id + ": " + error.what());
+            }
+        }
         index.entries.push_back(std::move(entry));
     }
     return index;

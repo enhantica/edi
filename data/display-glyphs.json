@@ -76,7 +76,8 @@
     "app/tutorials/lessons/5.2.json",
     "app/tutorials/lessons/5.3.json",
     "app/tutorials/lessons/5.4.json",
-    "app/tutorials/lessons/6.1.json"
+    "app/tutorials/lessons/6.1.json",
+    "core/src/adapter.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -88,6 +89,7 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/src/session.cpp",
+    "core/src/adapter.cpp",
     "crysta:src/core/magnetic_scattering.cpp",
     "crysta:src/core/model.cpp"
    ],
@@ -165,6 +167,8 @@
     "app/tutorials/lessons/2.5.json",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.12.json",
+    "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
     "app/tutorials/lessons/3.5.json",
@@ -272,6 +276,7 @@
     "app/tutorials/lessons/3.7.json",
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/3.9.json",
+    "core/src/adapter.cpp",
     "core/src/assistant.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -283,6 +288,7 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "core/src/adapter.cpp",
     "core/src/assistant.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -341,6 +347,7 @@
     "app/src/demo_driver.cpp",
     "app/src/example_list_model.cpp",
     "app/src/fit_view_model.cpp",
+    "app/src/online_search.cpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/1.1.json",
     "app/tutorials/lessons/1.2.json",
@@ -353,6 +360,8 @@
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.12.json",
+    "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/3.7.json",
@@ -395,6 +404,7 @@
     "app/src/demo_driver.cpp",
     "app/src/example_list_model.cpp",
     "app/src/fit_view_model.cpp",
+    "app/src/online_search.cpp",
     "app/src/project_view_model.cpp",
     "core/src/adapter.cpp",
     "core/src/report.cpp",
@@ -531,6 +541,7 @@
     "app/tutorials/lessons/7.3.json",
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
+    "core/src/nexus_read.cpp",
     "core/src/presentation.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -545,6 +556,7 @@
     "app/src/app_info.cpp",
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
+    "core/src/nexus_read.cpp",
     "core/src/presentation.cpp",
     "crysta:src/core/magnetic.cpp",
     "crysta:src/core/magnetic_modes.cpp"
@@ -590,6 +602,26 @@
     "app/src/structure_view_controller.cpp",
     "core/src/report.cpp",
     "core/src/report_html.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "å",
+   "code": "U+00E5",
+   "font": "Edi Sans",
+   "sites": [
+    "core/src/nexus_read.cpp"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "å",
+   "code": "U+00E5",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/nexus_read.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -866,7 +898,9 @@
     "app/tutorials/lessons/5.2.json",
     "app/tutorials/lessons/5.3.json",
     "app/tutorials/lessons/5.6.json",
-    "app/tutorials/lessons/7.3.json"
+    "app/tutorials/lessons/7.3.json",
+    "core/src/adapter.cpp",
+    "core/src/nexus_read.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -879,6 +913,8 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/src/demo_driver.cpp",
     "app/src/session.cpp",
+    "core/src/adapter.cpp",
+    "core/src/nexus_read.cpp",
     "crysta:src/bindings/bind_model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -1046,6 +1082,8 @@
     "app/tutorials/lessons/2.5.json",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.12.json",
+    "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
     "app/tutorials/lessons/3.5.json",
@@ -1334,6 +1372,8 @@
     "app/tutorials/lessons/2.1.json",
     "app/tutorials/lessons/2.2.json",
     "app/tutorials/lessons/3.1.json",
+    "app/tutorials/lessons/3.12.json",
+    "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
@@ -1687,6 +1727,8 @@
     "app/tutorials/lessons/2.2.json",
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.12.json",
+    "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
@@ -1768,7 +1810,8 @@
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.6.json",
-    "app/tutorials/lessons/6.7.json"
+    "app/tutorials/lessons/6.7.json",
+    "app/tutorials/lessons/6.8.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1800,6 +1843,8 @@
     "app/tutorials/lessons/2.5.json",
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.12.json",
+    "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
@@ -1847,7 +1892,8 @@
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.5.json",
     "app/tutorials/lessons/6.6.json",
-    "app/tutorials/lessons/6.7.json"
+    "app/tutorials/lessons/6.7.json",
+    "app/tutorials/lessons/6.8.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1874,6 +1920,8 @@
     "app/tutorials/lessons/2.2.json",
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.12.json",
+    "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/5.7.json",

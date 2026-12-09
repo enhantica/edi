@@ -19,9 +19,12 @@
 #include <QtQml/qqmllist.h>
 #include <QtQml/qqmlregistration.h>
 #include "collection_origin.hpp"
+#include "scan_files.hpp"
 #include "data_load_values.hpp"
+#include "web_data_cache.hpp"
 #include "magnetic_values.hpp"
 #include "edi/io.hpp"
+#include "edi/linked_data.hpp"
 #include <atomic>
 #include <functional>
 #include <map>
@@ -43,6 +46,7 @@
 #include "edi/live_preview.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/model.hpp"
+#include "edi/nexus.hpp"
 #include "edi/assistant_files.hpp"
 #include "edi/scan.hpp"
 #include "edi/worker.hpp"
@@ -58,6 +62,8 @@
 #include "row_table_model.hpp"
 #include "structure_view_model.hpp"
 #include "structure_view_options.hpp"
+
+class QNetworkAccessManager;
 
 namespace edi_app {
 
@@ -88,6 +94,7 @@ struct SaveDataPlan {
     operator QVariantMap() const;
 };
 class OptionListModel;
+class RangeFetcher;
 
 struct ImmutableAssistantResult;
 
@@ -708,8 +715,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool loadingData() const { return pending_load_.has_value(); }
     QString readingData() const;
     // Apply the popup's answers and selected steps in one undo step (ADR-0126).
+    // `copy` false links a file from a data collection or a web address instead of copying it (ADR-0130).
     Q_INVOKABLE bool applyDataLoad(const QList<edi_app::DataLoadAnswer>& essentials, bool excludedRegions,
-                                   bool background, bool scale);
+                                   bool background, bool scale, bool copy = true);
     Q_INVOKABLE edi_app::DataLoadAnswer dataLoadAnswer(const QString& item, double value) const {
         return {item, value};
     }
@@ -727,7 +735,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void setAskDataLoadOptions(bool ask);
     // Load data for the experiment a chooser was opened for, wherever its row is now: refused when that experiment
     // is no longer in the project (removed, or replaced by an Undo or a type change since).
-    Q_INVOKABLE bool loadDataInto(edi_app::ExperimentViewModel* experiment, const QUrl& file);
+    // `origin`: the data collection entry or web address the file was downloaded from, so it may be linked (ADR-0130).
+    Q_INVOKABLE bool loadDataInto(edi_app::ExperimentViewModel* experiment, const QUrl& file,
+                                  const edi_app::CollectionOrigin& origin = {});
     /// Several measured data files at once (owner, 2026-11-04), as one undoable change. `asScan` false: one new
     /// experiment per file, each a copy of `experiment`'s setup named after its file. `asScan` true: `experiment` becomes
     /// a scan's template and the files its datasets, copied into `scans/<name>` in the saved project's folder (a scan's
@@ -765,6 +775,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // own documents instead, from the data the project holds.
         int scanFiles = 0;
         qint64 scanBytes = 0;
+        // A linked input whose data is not here (not downloaded, or not found): the default save keeps the links.
+        bool missing = false;
     };
     LinkedInventory linkedInventory() const;
     // Whether the project reads data from outside its folder, and the copy-or-link choice Save as presets (edi
@@ -833,20 +845,35 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString pendingCollectionData() const;
     /// Whether an experiment's data comes from a data collection and is not here yet (edi ADR-0069).
     bool needsCollectionData() const;
+    // Whether any experiment links its data to a collection entry or a web address: a fit then prepares it first,
+    // every time (ADR-0130).
+    bool hasOnlineLinks() const;
     /// Fetches that data, from the app's cache or else the collection, checks each file's digest and fills the
     /// experiments; `done` gets empty or why not. Each call is an operation of its own: a later one, or the project's
     /// retirement, keeps an earlier one from filling or answering.
     void fetchCollectionData(std::function<void(const QString&)> done);
     /// The Experiment page's Download for data not here yet.
     Q_INVOKABLE void downloadCollectionData();
-    using CollectionFetcher =
-        std::function<void(const QString& id, std::function<void(const QByteArray&, const QString&)> done)>;
+    /// Reads collection entry `id`'s file `member` (or a web address, with `member` empty), never more than `limit`
+    /// bytes.
+    using CollectionFetcher = std::function<void(const QString& id, const QString& member, std::uint64_t limit,
+                                                 std::function<void(const QByteArray&, const QString&)> done)>;
     void setCollectionFetcher(CollectionFetcher fetcher) { collection_fetcher_ = std::move(fetcher); }
+    /// The web address of entry `id`'s file `member`, for its reads in blocks; `done` gets it, empty for a source
+    /// without ranges, or an error.
+    using CollectionAddresser = std::function<void(const QString& id, const QString& member,
+                                                   std::function<void(const QString&, const QString&)> done)>;
+    void setCollectionAddresser(CollectionAddresser addresser) { collection_addresser_ = std::move(addresser); }
+    /// The files of a linked scan's collection entry (ADR-0130), downloaded through the collections the app reads.
+    using ScanFilesFetcher = std::function<void(
+        const QString& id, std::function<void(std::shared_ptr<const ScanFiles>, const QString&)> done)>;
+    void setScanFilesFetcher(ScanFilesFetcher fetcher) { scan_files_fetcher_ = std::move(fetcher); }
     /// Measured data into a new experiment, made only once the file has been read: the type is the pending one
     /// above unless a token is given; an impossible type or an unreadable file leaves the project untouched. One
     /// Undo entry.
     Q_INVOKABLE bool loadDataIntoNewExperiment(const QUrl& file, const QString& sampleForm = QString(),
-                                               const QString& beamMode = QString(), const QString& radiationProbe = QString());
+                                               const QString& beamMode = QString(), const QString& radiationProbe = QString(),
+                                               const edi_app::CollectionOrigin& origin = {});
     /// One axis of the pending new-experiment type (sampleForm, beamMode, radiationProbe); a single crystal is
     /// neutron and constant wavelength, as setExperimentType keeps it.
     Q_INVOKABLE bool setNewExperimentType(const QString& axis, const QString& token);
@@ -1647,9 +1674,14 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                                    const edi::SeriesPointCheck& own, const edi::SeriesPointCheck& from);
     // Reads dataset `index` into `view`: its file, or a series point's file of each experiment (beam modes in
     // project order). Throws as edi::read_scan_dataset does.
+    // `serving` is the project's series file and its registration (seriesServing), which the read keeps to.
     static void readDataset(DatasetView& view, const edi::ScanDatasets& datasets, int index,
-                            const std::vector<edi::BeamModeEnum>& modes);
+                            const std::vector<edi::BeamModeEnum>& modes,
+                            const edi::InstrumentPreset& known,
+                            const std::pair<std::string, std::uint64_t>& serving);
+    std::pair<std::string, std::uint64_t> seriesServing() const;
     std::vector<edi::BeamModeEnum> beamModes() const;
+    edi::InstrumentPreset templateCalibration() const;
     void syncDatasets();
     // One dataset's row in the lists (its outcome, extracted values, template tag).
     void syncDataset(int index);
@@ -1674,7 +1706,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // needs (a copied scan's files copied first), then the route's own code runs again here with those reads.
     struct DataReadOrder {
         DataReadOrder(std::string reader_path, std::string source_path, edi::DataKind read_kind)
-            : reader(std::move(reader_path)), source(std::move(source_path)), kind(read_kind) {}
+            : reader(std::move(reader_path)), source(std::move(source_path)), kind(read_kind) {
+            // Every such read ends in the load's popup, which asks for what a NeXus axis conversion lacks.
+            kind.defer_axis = true;
+        }
         std::string reader;  // the file read, the key the second phase asks for
         std::string source;  // the user's file, for its name
         edi::DataKind kind;
@@ -1712,6 +1747,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::optional<edi::DataFileRead> read;
         QString error;
         std::vector<ReadPreview> previews;  // the load as the job previewed it on the read's base; none when it failed
+        // An HDF5 file's layout, read by the job just before its first point, so the second phase takes the series'
+        // shape and member from the read it publishes instead of opening the file again on this thread.
+        std::optional<edi::nexus::Layout> layout;
     };
     struct DataLoadOrder {
         QPointer<ExperimentViewModel> target;  // null for a new experiment
@@ -1719,6 +1757,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<DataReadOrder> reads;
         std::optional<PreparedScan> scan;
         std::function<bool()> second;
+        // Load datasets asked copy or link already (an HDF5 series): the popup does not ask it again.
+        bool storage_chosen = false;
     };
     // The copied scan or series folder a load made (edi ADR-0126): owned by the pending load from the moment no job
     // writes it until a publication takes it, and removed with its owner on every other exit, a project closing in a
@@ -1764,6 +1804,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::map<std::string, ReadOutcome> outcomes;
         std::vector<ReadPreview> previews;
         std::optional<LoadPlan> plan;
+        // Where the one file came from when it may be linked (ADR-0130): a collection entry or a web address, and the
+        // size of the bytes received.
+        CollectionOrigin origin;
+        qint64 origin_bytes = -1;
+        bool storage_chosen = false;  // DataLoadOrder::storage_chosen
     };
     // The popup's choices, parsed, for the options job.
     struct LoadChoices {
@@ -1772,6 +1817,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::map<std::string, std::vector<std::pair<double, double>>> regions;  // by file
         bool background = true;
         bool scale = true;
+        // ADR-0130: false links the file to `origin` instead of copying it.
+        bool copy = true;
+        CollectionOrigin origin;
     };
     // The options the experiment made from `file` takes: the popup's choices while there are any, else the defaults.
     static edi::DataLoadOptions optionsFor(const std::optional<LoadChoices>& choices, const std::string& file,
@@ -1795,7 +1843,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     static void removeScanCopy(const std::optional<PreparedScan>& scan) noexcept;
     // The popup's question for the load as previewed (edi ADR-0126); empty when nothing is asked and the Settings
     // switch is off.
-    DataLoadQuestion dataLoadQuestionFor(const std::vector<ReadPreview>& previews) const;
+    DataLoadQuestion dataLoadQuestionFor(const PendingLoad& pending) const;
     std::optional<LoadPlan> staged_plan_;
     void noteLoaded(const LoadNotes& notes);
     void noteLoaded(const QString& name, const edi::DataLoadOutcome& outcome);
@@ -1807,11 +1855,16 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     edi::PlainDataLoad readDataFile(const edi::BraggPdExperiment& experiment, const std::string& reader,
                                     const std::string& source, bool take_file_name);
     bool loadDataNow(int index, const QUrl& file);
+    // Keep where the one file of the load starting now came from, so its storage choice may link it (ADR-0130).
+    void rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file);
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                          const QList<CollectionOrigin>& origins);
     std::optional<PendingLoad> pending_load_;
+    // The origin of the single file the load starting in this call reads (loadDataInto, loadDataIntoNewExperiment).
+    CollectionOrigin load_origin_;
+    qint64 load_origin_bytes_ = -1;
     // A load attempt while it is staged and published, by its load id (edi ADR-0126, the copy's states): its copied
     // folder, and whether an edit of its own publication applied. The edit that applies the publication hands the
     // folder to the project; only this attempt's own refusals remove it, before they are announced, so another load
@@ -1891,6 +1944,39 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool releasing_ = false;
     bool release_owed_ = false;
     CollectionFetcher collection_fetcher_;
+    CollectionAddresser collection_addresser_;
+    ScanFilesFetcher scan_files_fetcher_;
+    // A web-linked series read in blocks (ADR-0130 §5): the range reader, the request for its block table, and the
+    // sparse copy being served, which stops being served when this project goes.
+    RangeFetcher* range_fetcher_ = nullptr;
+    QNetworkAccessManager* table_network_ = nullptr;
+    std::string served_series_;
+    std::shared_ptr<const void> serving_;  // keeps served_series_ served (nexus::serve_blocks)
+    // A linked scan whose files are not in the data cache yet (ADR-0130).
+    bool linkedScanPending() const;
+    // The app's one way to its linked data (ADR-0130): edi::online::prepare_linked_data, the path the command line and
+    // Python take, run off the GUI thread on a copy of the project and then applied to it. Every call checks the
+    // cache again, whatever the project already holds; `done` hears why not (empty on success) and whether anything
+    // was filled.
+    void prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done);
+    // In the browser, keeps this project's linked entries of the memory cache in the browser's storage for the next
+    // page load, each as its link names it.
+    void keepCacheEntries();
+    std::vector<edi_app::web_data_cache::Wanted> linkedCacheEntries() const;
+    // Why a fit of this project cannot start here, empty when it can: the single-thread browser build refuses a scan of
+    // a series still read in blocks (Download first). Download itself is never refused for it.
+    QString scanFitNeedsDownload() const;
+    // The same attempt again (`operation`, from RangeFetcher::beginOperation), keeping the answers it already had.
+    void prepareLinkedData(const std::function<void(const QString& error, bool filled)>& done, std::uint64_t operation);
+    // Holds the data cache entries every link of the project and its scan template names (edi ADR-0130).
+    void holdCacheEntries();
+    // Applies what prepare_linked_data left the copy reading from, if the experiments it ran for are still the
+    // project's, with the same links; else why not.
+    // `copy` is the project the preparation ran on: a single file's pattern is taken from it, read from checked bytes.
+    QString applyPreparedData(const std::vector<std::pair<const edi::ExperimentBase*, std::string>>& ran,
+                              const edi::Project& copy, const edi::online::PreparedData& prepared, bool& filled);
+    // The scan lists its datasets from the prepared folder, and the template shows the data it took.
+    void publishPreparedScan();
     quint64 collection_fetch_ = 0;  // the collection data fetch under way: only it fills or answers
     bool collection_fetching_ = false;
     // What a request waits for: each experiment without data that names a collection entry, by the experiment itself,
@@ -1898,7 +1984,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct CollectionTarget {
         const edi::ExperimentBase* experiment = nullptr;
         QString id;
-        QString digest;
+        QString identity;  // prepared_identity: the whole link the download is for
         bool operator==(const CollectionTarget&) const = default;
     };
     struct CollectionWaiter {
@@ -1918,6 +2004,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // whose digest was checked; whether it filled.
     QString collectionCacheFile(const edi::ExperimentBase& experiment) const;
     bool fillCollectionData(std::size_t index, const QString& file);
+    // Fetches every block of the series read in blocks that is not here yet, checks the whole file against its
+    // digest and keeps it in the cache as the whole file, which the series then reads: what Download and a save that
+    // copies the series need. `done` hears the error, empty on success; nothing to do answers at once.
+    void completeServedSeries(std::function<void(const QString&)> done);
     void publishFilledData();  // a release left its calculation running: its publication carries the release
     bool released_registry_ = false;
     bool released_texts_due_ = false;

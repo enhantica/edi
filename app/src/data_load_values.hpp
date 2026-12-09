@@ -33,6 +33,9 @@ struct DataLoadQuestion {
     Q_PROPERTY(bool powder MEMBER powder CONSTANT)
     Q_PROPERTY(bool timeOfFlight MEMBER timeOfFlight CONSTANT)
     Q_PROPERTY(bool hasRegions MEMBER hasRegions CONSTANT)
+    Q_PROPERTY(bool linkable MEMBER linkable CONSTANT)
+    Q_PROPERTY(bool copy MEMBER copy CONSTANT)
+    Q_PROPERTY(bool online MEMBER online CONSTANT)
 
    public:
     bool active = false;
@@ -41,6 +44,11 @@ struct DataLoadQuestion {
     bool powder = false;
     bool timeOfFlight = false;
     bool hasRegions = false;
+    // ADR-0130: one measured-data file from a data collection or a web address may be linked instead of copied; the
+    // storage choice's preset, ADR-0069's rule (copied up to 50 MiB).
+    bool linkable = false;
+    bool copy = true;
+    bool online = false;  // the file came from a collection or a web address, not from a local file
     bool operator==(const DataLoadQuestion&) const = default;
 };
 
