@@ -152,6 +152,9 @@ project.display.parameters.free()
 project.analysis.fit()
 project.display.fit.results()
 
+# %%
+project.display.pattern('d20')
+
 # %% [markdown]
 # ### Peak mixing
 #

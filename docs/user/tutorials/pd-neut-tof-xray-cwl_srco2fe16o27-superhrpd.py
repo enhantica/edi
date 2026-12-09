@@ -67,6 +67,11 @@ hexaferrite.cell.length_c.free = False
 synchrotron.cell.length_c.free = False
 first_fit = project.analysis.fit()
 print(f'Joint Rwp with hexaferrite c held: {100 * first_fit.rwp:.2f}%')
+project.display.fit.results()
+project.display.pattern('high_angle')
+project.display.pattern('ninety_degree')
+project.display.pattern('low_angle')
+project.display.pattern('sxrd')
 
 hexaferrite.cell.length_c.free = True
 synchrotron.cell.length_c.free = True
@@ -74,6 +79,11 @@ fit = project.analysis.fit()
 print(f'Joint Rwp: {100 * fit.rwp:.2f}%')
 for bank in fit.banks:
     print(f'{bank.name}: {100 * bank.rwp:.3f}%')
+project.display.fit.results()
+project.display.pattern('high_angle')
+project.display.pattern('ninety_degree')
+project.display.pattern('low_angle')
+project.display.pattern('sxrd')
 
 # %% [markdown]
 # ## Result

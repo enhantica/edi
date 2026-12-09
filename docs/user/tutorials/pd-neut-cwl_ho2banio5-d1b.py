@@ -49,6 +49,9 @@ project.analysis.fit()
 project.display.fit.results()
 
 # %%
+project.display.pattern('pattern')
+
+# %%
 experiment.peak.mixing_eta_0.free = True
 project.analysis.fit()
 project.display.fit.results()
@@ -83,3 +86,6 @@ amplitudes[3].free = False
 amplitudes[3].value = 0
 project.analysis.fit()
 project.display.fit.results()
+
+# %%
+project.display.pattern('pattern')
