@@ -40,7 +40,7 @@ Use [experiment types and labels](../../user-guide/glossary.md#experiment-types-
 
 ## Load a powder pattern
 
-Create or select an experiment first. Open **Load ▾** and choose **From file…** under **Measured data**. Text files may contain `x y` or `x y sigma` columns separated by spaces, tabs or commas.
+Create or select an experiment first. Open **Load ▾** and choose **From file…** under **Measured data**. Text files may contain `x y` or `x y sigma` columns separated by spaces, tabs or commas. NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`) give their pattern with the x axis they declare, 2θ, time of flight or Q, which becomes 2θ through the file's wavelength. A file's wavelength or bank calibration presets the experiment's values. A time-of-flight file of several banks loads as one experiment per bank, and a file whose signal has two dimensions loads as a series to fit point by point.
 
 | Measurement | x axis |
 | --- | --- |
@@ -48,13 +48,16 @@ Create or select an experiment first. Open **Load ▾** and choose **From file�
 | Time of flight | Time in microseconds |
 
 Once the file is read, one popup asks only what the file cannot say and offers the automatic starting steps. A
-constant-wavelength experiment that still has the starting wavelength is asked for it, and a time-of-flight experiment
-for its d-to-TOF conversion (DIFC); an experiment that already has the value is not asked. Three check boxes follow,
+constant-wavelength experiment that still has the starting wavelength is asked for it (for X-ray data, the tube's
+lines: the wavelength, and optionally the second line and its intensity ratio), and a time-of-flight experiment for its
+d-to-TOF conversion (DIFC, with the offset and DIFA beside it); an experiment that already has the value is not asked. Three check boxes follow,
 each checked: **Automatic excluded regions** lists the low-angle direct-beam region found in a constant-wavelength
 powder pattern as an editable suggestion, **Automatic background** sets the background to automatic estimation and
 estimates it from the data outside the excluded regions, and **Automatic scale** brings the calculated pattern to the
 data's level. A checked step computes its result for the new data in place of what the experiment had for earlier data;
-unchecking it keeps the existing values. **OK** loads the data and applies the checked steps as one
+unchecking it keeps the existing values. For a time-of-flight pattern, **Automatic excluded regions** proposes the
+noisy ends of the pattern instead. For one measured-data file the popup ends with **Copy data into the project**:
+untick it to link the file instead of copying its data (see the documentation's guide *Copy or link online data*). **OK** loads the data and applies the checked steps as one
 step, so **Undo** restores the experiment as it was; **Cancel** loads nothing. The popup can be skipped for loads that
 ask no value with **Preferences → Projects → Loading measured data: Apply the defaults**.
 

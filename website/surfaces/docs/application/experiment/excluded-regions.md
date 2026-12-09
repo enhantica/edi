@@ -17,6 +17,8 @@ An excluded region removes a measurement interval from the fit, which is a diffe
 
 Use **Excluded regions** on the Experiment page to declare intervals that should not be fitted. The group appears once the experiment has measured data. Check the boundaries against the pattern. An excluded region remains a deliberate omission from the analysis; it does not repair the model of that interval.
 
+**Estimate**, beside **Append new region**, adds the regions edi finds in the measured powder pattern: the low-angle direct-beam region of constant-wavelength data, and the noisy ends of time-of-flight data. They are added as one edit, which **Undo** reverses. When nothing is found, a note under the buttons says why. Estimate is off for single-crystal data and for an experiment without measured data, and its tooltip says so. The loading popup's **Automatic excluded regions** uses the same detection.
+
 Save the project to keep its background settings and excluded regions.
 
 <!-- gui-guide:exclude-an-interval -->
