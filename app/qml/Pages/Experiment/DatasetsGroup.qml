@@ -126,11 +126,17 @@ SideBarGroup {
                     const text = role === "file" ? group.project.datasets.text(row, "fileLabel") : group.project ? group.project.datasets.text(row, role) : "";
                     const whole = advance(text);
                     const shown = cut && text.length > 12 && !(role === "file" && text.startsWith(".")) ? Math.min(whole, advance(text.slice(0, 6) + "…" + text.slice(-6))) : whole;
-                    // A file's ▾ after it, less the gap round its box, or the button that loads one.
-                    const tail = role === "name" ? 0 : EaStyle.Sizes.fontPixelSize * 1.75;
+                    // A file's ▾ after it as LoadCellButton places it (the caret and its 1.25 em), or the button that
+                    // loads one.
+                    const tail = role === "name" ? 0 : caretMetrics.advanceWidth("\uf0d7") + EaStyle.Sizes.fontPixelSize * 1.25;
                     widest = Math.max(widest, role === "file" && table.empty(row) ? advance(qsTr("Load data…")) + tail : shown + tail);
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
+            }
+            FontMetrics {
+                id: caretMetrics
+                font.family: EaStyle.Fonts.iconsFamily
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
             }
             readonly property real nameLeast: widestText("name", qsTr("Name"), true)
             // The data file column at its narrowest, and with every file's name whole (T5), each as its cell shows it (only
