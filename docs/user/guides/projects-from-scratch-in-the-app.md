@@ -35,7 +35,7 @@ that wavelength reaches is refused by its value. Bin edges are read as their mid
 wavelength presets the experiment's, and for a time-of-flight pattern in `data_bank<k>` the bank
 `instrument/bank<k>` presets the d-to-TOF calibration (`difc`, `difa`, `tzero`) and the bank's 2θ
 (`polar_angle`); each value must carry its unit, and every preset value stays editable. The desktop
-app, the command line and Python read NeXus files; the web app does not yet. The example
+and web apps and Python read NeXus files, and both command lines fit projects that use them. The example
 [La₀.₅Ba₀.₅CoO₃ on HRPT, pattern read from a NeXus file](../cli/pd-neut-cwl_lbco-hrpt_nexus/README.md) links such a file
 and fits it as the pattern held in the project.
 
@@ -50,10 +50,12 @@ intensities, and the bins no detector pixel reached are left out. The scan reads
 shows or fits, a whole chunk of the file at a time, and nothing is copied. With **Copy data
 into the project**, a saved project copies the file into its `scans/<name>/` folder and reads the
 series there. A series loaded from the data collection or a web address links its entry or address
-and the file's checksum instead of a path: edi downloads the whole file once into its data cache,
-checks it, and reads the points from there. On the command line and in Python, a file whose address
-also serves a block table (`<address>.blocks`) is read in 4 MiB blocks instead, each checked against
-the table, and only the blocks of the rows a fit reads are downloaded. **Save project as…** with
+and the file's checksum instead of a path. Where the host answers range requests and the file has a
+checked block table (saved with the project, or `<address>.blocks` beside the file), the series is
+read in 4 MiB blocks, each checked against the table, and only the blocks of the rows a fit reads are
+downloaded. Otherwise the desktop app, Python and both command lines download the whole file once
+into the data cache, check it, and read the points from there; the web app refuses such a file over
+50 MB. **Save project as…** with
 **Copy into the project** writes the series file into the project's `scans/<name>/` folder and links
 that copy, so the project opens without the original file or the cache; the copy is checked against
 the saved checksum, or against the original file, before the link goes. The scan has no extract
@@ -80,9 +82,11 @@ excluded regions stay as they were. An experiment still called `experimentN` tak
 a name you gave it stays.
 
 The File cell then shows the file's name; clicking it loads another file in place of the data.
-**Undo** takes a load back, to the simulation or to the data before. Saving stores the data in the
-experiment's `.edi` file, so the project no longer needs the file you loaded; the File column still
-shows that file's name.
+**Undo** takes a load back, to the simulation or to the data before. With **Copy data into the
+project** ticked in the loading popup, saving stores the data in the experiment's `.edi` file, so the
+project no longer needs the file you loaded; the File column still shows that file's name. With it
+unticked, the desktop app links the file instead: the project keeps the file's location and reads it
+there ([Copy or link online data](copy-or-link-online-data.md#link-a-local-file)).
 
 ## Experiments with and without data
 
