@@ -2942,6 +2942,7 @@ namespace {
 struct FetchedBytes {
     QByteArray bytes;
     QString error;
+    bool offline = true;  // an error because no location could be reached
 };
 struct FetchedScan {
     std::shared_ptr<const edi_app::ScanFiles> files;
@@ -3054,7 +3055,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
             *scan = std::static_pointer_cast<const FetchedScan>(await(
                 (on_demand ? "list\x1f" : "scan\x1f") + id, [self, id, on_demand](const RangeFetcher::Answered& answered) {
                     const ScanFilesFetcher* fetcher =
-                        !self ? nullptr : on_demand && self->scan_list_fetcher_ ? &self->scan_list_fetcher_ : &self->scan_files_fetcher_;
+                        !self || self->retired_ ? nullptr : on_demand && self->scan_list_fetcher_ ? &self->scan_list_fetcher_ : &self->scan_files_fetcher_;
                     if (fetcher == nullptr || !*fetcher) {
                         answered(std::make_shared<const FetchedScan>(FetchedScan{nullptr, tr("The data collections are not available")}));
                         return;

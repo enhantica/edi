@@ -73,10 +73,12 @@ public:
     /// The files an entry of several files lists, from the first index that holds it, with nothing downloaded: `done`
     /// gets them (ScanFiles::bytes empty) or an error. fetchMember then reads each from that same location.
     void listFiles(const QString& id, const FilesDone& done);
-    /// One file of an entry listFiles has listed, by its name, checked against the index: a linked scan read on demand
-    /// (the owner, 2026-12-09). `done` gets its bytes or an error, `offline` when the location could not be reached.
+    /// One file of an entry listFiles has listed, by its name, checked against `sha256`, the digest the caller's own
+    /// list records: a linked scan read on demand (the owner, 2026-12-09). Read from the location that listed it, then
+    /// from each other location of the entry in turn. `done` gets its bytes or an error, `offline` when no location
+    /// could be reached.
     using MemberDone = std::function<void(const QByteArray& bytes, const QString& error, bool offline)>;
-    void fetchMember(const QString& id, const QString& name, const MemberDone& done);
+    void fetchMember(const QString& id, const QString& name, const QString& sha256, const MemberDone& done);
     // The files of a folder linked by its web address (a GitHub folder at its commit or a listed HTTP folder): listed
     // again from the address, then each read; prepare_scan checks them against the saved file list (ADR-0130).
     void fetchWebFiles(const QString& address, const FilesDone& done);
@@ -116,6 +118,8 @@ private:
     };
     QHash<QString, Listed> listed_;
     void listFilesAt(const QString& id, const QStringList& bases, int at, const FilesDone& done);
+    void fetchMemberAt(const QStringList& bases, int at, const edi::online::File& file, const QString& name,
+                       const QString& sha256, bool offline, const QString& failed, const MemberDone& done);
     struct Updated {
         QByteArray bytes;
         QString name;

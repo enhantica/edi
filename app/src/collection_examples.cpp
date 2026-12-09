@@ -388,26 +388,39 @@ void CollectionExamples::listFilesAt(const QString& id, const QStringList& bases
     });
 }
 
-void CollectionExamples::fetchMember(const QString& id, const QString& name, const MemberDone& done) {
+void CollectionExamples::fetchMember(const QString& id, const QString& name, const QString& sha256,
+                                     const MemberDone& done) {
     const auto it = listed_.constFind(id);
     const auto file = it == listed_.constEnd() ? decltype(it->files)::const_iterator{} : it->files.find(name.toStdString());
     if (it == listed_.constEnd() || file == it->files.end()) {
         done({}, tr("'%1' does not list its file '%2'").arg(id, name), false);
         return;
     }
-    const edi::online::File listed = file->second;
-    fetch_url(this, network_, located(it->base, QString::fromStdString(listed.path)), edi::online::body_bound(listed.bytes),
-              [done, listed, name](const QByteArray& data, const QString& failure, bool offline) {
-        if (!failure.isEmpty()) {
-            done({}, failure, offline);
-            return;
-        }
-        if (const QString problem = content_problem(data, listed.bytes, QString::fromStdString(listed.sha256), name);
-            !problem.isEmpty()) {
-            done({}, problem, false);
-            return;
-        }
-        done(data, {}, false);
+    // The location that listed it first, then the entry's other locations: they hold the same files at the same paths.
+    QStringList bases{it->base};
+    if (const auto known = known_.constFind(id); known != known_.constEnd())
+        for (const QString& base : known->sources)
+            if (!bases.contains(base) && !QUrl(base).isLocalFile()) bases.append(base);
+    fetchMemberAt(bases, 0, file->second, name, sha256, true, {}, done);
+}
+
+void CollectionExamples::fetchMemberAt(const QStringList& bases, int at, const edi::online::File& file, const QString& name,
+                                       const QString& sha256, bool offline, const QString& failed, const MemberDone& done) {
+    if (at >= bases.size()) {
+        done({}, failed.isEmpty() ? tr("No online source serves '%1'").arg(name) : failed, offline);
+        return;
+    }
+    const QPointer<CollectionExamples> receiver(this);
+    fetch_url(this, network_, located(bases.at(at), QString::fromStdString(file.path)), edi::online::body_bound(file.bytes),
+              [receiver, bases, at, file, name, sha256, offline, done](const QByteArray& data, const QString& failure,
+                                                                     bool unreachable) {
+        if (!receiver) return done({}, tr("The data collections are not available"), false);
+        QString problem = failure;
+        if (problem.isEmpty()) problem = content_problem(data, file.bytes, sha256, name);
+        if (problem.isEmpty()) return done(data, {}, false);
+        // Offline only when no location could be reached at all.
+        receiver->fetchMemberAt(bases, at + 1, file, name, sha256, offline && unreachable && !failure.isEmpty(), problem,
+                                done);
     });
 }
 

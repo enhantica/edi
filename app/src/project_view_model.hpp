@@ -942,7 +942,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// A linked scan read on demand (the owner, 2026-12-09): its entry's file list with nothing downloaded (a folder
     /// at a web address may come with its files), then each file by its name when it is needed.
     void setScanListFetcher(ScanFilesFetcher fetcher) { scan_list_fetcher_ = std::move(fetcher); }
-    using ScanMemberFetcher = std::function<void(const QString& id, const QString& name,
+    // `sha256`: the digest the scan's own checked list records for the file.
+    using ScanMemberFetcher = std::function<void(const QString& id, const QString& name, const QString& sha256,
                                                  std::function<void(const QByteArray&, const QString&, bool)> done)>;
     void setScanMemberFetcher(ScanMemberFetcher fetcher) { scan_member_fetcher_ = std::move(fetcher); }
     /// Measured data into a new experiment, made only once the file has been read: the type is the pending one
