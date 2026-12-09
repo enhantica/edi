@@ -345,58 +345,56 @@ def test_create_location_joins_folder_and_edited_name_once(folder, name, expecte
 
 def test_save_asks_once_then_uses_the_existing_location():
     source = text('Main.qml')
-    script = """let asks=0,saves=0;
-    const WebFiles={available:false};const saveAsChoice={open(){asks++}};
-    const saveError={open(){throw Error('save failed')}};
-    const Session={project:{path:'/chosen/first'},needsSaveAs:true,save(){saves++;return true}};
-    """
-    script += 'function saveProject(){' + body(source, 'function saveProject(') + '}'
-    script += (
-        'let assistantSaveIntent="";function saveProjectAs(intent=""){'
-        + body(source, 'function saveProjectAs(')
-        + '}'
-    )
-    script += 'const window={saveProjectAs};'
-    script += 'saveProject();Session.needsSaveAs=false;saveProject();'
-    script += 'process.stdout.write(JSON.stringify([asks,saves]));'
-    result = run_javascript(script, timeout=3)
-    assert result.returncode == 0, (
-        'The production Save action must execute through both lifecycle states'
-    )
-    assert json.loads(result.stdout) == [1, 1], (
-        'Save must open the format dialog once and save later changes in '
-        'place without another dialog'
-    )
     accepted = body(item(source, 'saveAs.choice'), 'onAccepted:')
-    script = """let calls=[];
-    const saveAsChoice={zip:false,copy:false,diskWritable:true,linkedData:false,dataChoice:"copy"};
+    script = (
+        """let asks=0,saves=0,assistantSaveIntent="";
+    const calls=[];
+    const saveAsChoice={
+      zip:false,h5:false,copy:false,diskWritable:true,linkedData:false,dataChoice:"copy",
+      open(){asks++}};
     const WebFiles={available:false};
-    const window={assistantSaveIntent:''};
+    const window={saveProjectAs,assistantSaveIntent:''};
+    const saveError={open(){throw Error('save failed')}};
     let tutorial=false;
     const guard=()=>true;
     const tutorialPanel={browserSaveRequest(){
       return tutorial?{ownsSave:guard,downloadName:'lesson.zip'}:null;
     }};
-    const Session={untitled:false,
+    const Session={project:{path:'/chosen/first'},untitled:false,needsSaveAs:true,
+      save(){saves++;return true},
       setNextSaveData(value){if(value!=="")throw Error('Unexpected linked data')},
       downloadWebProject(owner,name){calls.push(['download',owner===guard,name])},
       saveWebProjectAs(format,copy,owner){calls.push(['web',format,copy,owner===guard])},
       suggestedSaveTarget(zip){return zip?'/chosen/name.zip':'/chosen/name'}};
     const saveZip={openAt(path){calls.push(['zip',path])}};
     const saveFolder={openAt(path){calls.push(['folder',path])}};
-    function accept(){with(saveAsChoice){BODY}}
+    function saveProject(){SAVE_ACTION}
+    function saveProjectAs(intent=""){SAVE_AS_ACTION}
+    function accept(){with(saveAsChoice){ACCEPT_CHOICE}}
+    saveProject();Session.needsSaveAs=false;saveProject();
     for(const browser of [false,true])
     for(const zip of [false,true])for(const copy of [false,true]){
       WebFiles.available=browser;Object.assign(saveAsChoice,{zip,copy});accept();}
     WebFiles.available=true;saveAsChoice.diskWritable=false;accept();
     tutorial=true;accept();saveAsChoice.diskWritable=true;accept();
-    process.stdout.write(JSON.stringify(calls));""".replace('BODY', accepted)
+    tutorial=false;saveAsChoice.h5=true;
+    for(const copy of [false,true]){saveAsChoice.copy=copy;accept();}
+    process.stdout.write(JSON.stringify({lifecycle:[asks,saves],calls}));"""
+        .replace('SAVE_ACTION', body(source, 'function saveProject('))
+        .replace('SAVE_AS_ACTION', body(source, 'function saveProjectAs('))
+        .replace('ACCEPT_CHOICE', accepted)
+    )
     outcome = run_javascript(script, timeout=3)
     assert outcome.returncode == 0, (
-        'The actual Save-as acceptance must execute every desktop and browser destination: '
+        'The actual Save actions must execute both lifecycle states and all destinations: '
         + outcome.stderr
     )
-    assert json.loads(outcome.stdout) == [
+    observed = json.loads(outcome.stdout)
+    assert observed['lifecycle'] == [1, 1], (
+        'Save must open the format dialog once and save later changes in '
+        'place without another dialog'
+    )
+    assert observed['calls'] == [
         ['folder', '/chosen/name'],
         ['folder', '/chosen/name'],
         ['zip', '/chosen/name.zip'],
@@ -408,9 +406,11 @@ def test_save_asks_once_then_uses_the_existing_location():
         ['download', False, ''],
         ['download', True, 'lesson.zip'],
         ['web', 'zip', True, True],
+        ['web', 'h5', False, False],
+        ['web', 'h5', True, False],
     ], (
-        'The native Save chooser preserves destinations and flags, and carries tutorial '
-        'ownership across both browser routes'
+        'The native Save chooser preserves destinations and flags, routes NeXus, and carries '
+        'tutorial ownership across both browser routes'
     )
 
 

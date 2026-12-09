@@ -10,11 +10,14 @@
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 
 #include "collection_origin.hpp"
+#include "edi/online_fetch.hpp"
 #include "edi/online_index.hpp"
+#include "edi/online_location.hpp"
 #include "online_values.hpp"
 
 class QNetworkAccessManager;
@@ -212,10 +215,18 @@ signals:
 
 private:
     using Bytes = std::function<void(const QByteArray& bytes, const QString& error, bool unreachable)>;
-    void fetch(const QUrl& url, const Bytes& done);
+    // A search answer, a listing or an index: at most the metadata bound unless the caller names the file's size.
+    void fetch(const QUrl& url, const Bytes& done, std::uint64_t limit = edi::online::kMetadataBytes);
     void withIndex(const QStringList& bases, const std::function<void(const edi::online::Index*, const QString& error, bool unreachable)>& done);
-    void fetchFrom(const QStringList& bases, const QString& path, const Bytes& done);
+    void fetchFrom(const QStringList& bases, const QString& path, const Bytes& done,
+                   std::uint64_t limit = edi::online::kMetadataBytes);
     void fetchChecked(const QStringList& bases, const QString& path, long long bytes, const QString& digest, const QString& name, const Bytes& done);
+    // A measured file into its own folder under `folder`, for both Load and Load N: on the desktop a web address's file
+    // is streamed to disk and checked there; otherwise read within its size, checked and written. `done` gets the
+    // written path, or why not and whether that was an outage.
+    using Written = std::function<void(const QString& written, const QString& error, bool unreachable)>;
+    void fetchToFile(const QStringList& bases, const QString& path, long long bytes, const QString& digest,
+                     const QString& name, const std::shared_ptr<QTemporaryDir>& folder, const Written& done);
     void finish(std::vector<edi::online::Entry> entries);
     void refreshSources();
     void refreshFields();
@@ -235,6 +246,14 @@ private:
     bool codService(const QString& url) const;
     /// Whether `id` is an enabled source offering the current kind.
     bool eligible(const QString& id) const;
+    /// The locations a chosen file's path is read from: the source's, or one empty base for a web address.
+    QStringList locations() const;
+    /// Resolve a web address (edi::online::Resolve) and list what it names.
+    void searchAddress(const QString& address, int generation);
+    /// The rows of a resolved address for this kind: each file, and for a folder of measured data one row of all.
+    std::vector<edi::online::Entry> webEntries(const edi::online::Location& location) const;
+    /// Download `files` for Load N datasets as; `ids` names each file's collection entry, in order.
+    void downloadFiles(const std::vector<edi::online::File>& files, const QStringList& ids, QObject* project, QObject* target);
 
     QPointer<OnlineSourcesModel> sources_;
     OnlineResultsModel* results_;
@@ -244,6 +263,8 @@ private:
     QNetworkAccessManager* network_ = nullptr;
     QString kind_ = QStringLiteral("structure");
     QString source_id_, message_, detail_, alternative_id_;
+    // The address of the last folder a web address resolved to, which a folder's row links whole.
+    QString web_folder_;
     bool busy_ = false, unreachable_ = false, searched_ = false;
     int generation_ = 0;
     QHash<QString, std::shared_ptr<edi::online::Index>> indexes_;

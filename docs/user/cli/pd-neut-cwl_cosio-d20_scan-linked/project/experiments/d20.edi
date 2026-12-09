@@ -1,0 +1,70 @@
+data_d20
+
+_edi.schema_version 3
+
+_experiment_type.sample_form powder
+_experiment_type.beam_mode "constant wavelength"
+_experiment_type.radiation_probe neutron
+_experiment_type.scattering_type bragg
+_experiment_type.dimensionality 1d
+_experiment_type.polarisation unpolarised
+_instrument.name D20
+_instrument.facility ILL
+
+_data_source.file_name 01_213_002p3440.dat
+_data_source.collection_id pd-neut-cwl_cosio-d20_scan-213f-scan-files
+_data_source.digest 84254be2c56d9f72b03ae9c531f9939616d963577cb2a2724a6d1a6c0b520b06
+_data_source.bytes 12926118
+_data_source.file_count 213
+
+_peak.type cwl-tch-pseudo-voigt-fcj
+_peak.broad_gauss_u 0.273527()
+_peak.broad_gauss_v -0.589718()
+_peak.broad_gauss_w 0.413007()
+_peak.broad_lorentz_x 0
+_peak.broad_lorentz_y 0.0114
+_peak.asym_fcj_1 0.0619
+_peak.asym_fcj_2 0.0619
+_peak.cutoff_fwhm 8
+
+_absorption.type cylinder-hewat
+_absorption.mu_r 0.230
+
+_instrument.setup_wavelength 1.87
+_instrument.calib_twotheta_offset 0.29433()
+
+loop_
+_excluded_region.id
+_excluded_region.start
+_excluded_region.end
+1 0 6
+2 64.65 64.74
+3 150 180
+
+loop_
+_linked_structure.structure_id
+_linked_structure.scale
+cosio 1.817226()
+
+_background.type line-segment
+
+loop_
+_background.id
+_background.position
+_background.intensity
+1 6 603.5()
+2 6.5 585.0()
+3 7 568.5()
+4 7.6 528.8()
+5 12.6 418.9()
+6 13 420.2()
+7 13.5 416.5()
+8 15 416.0542()
+9 25 394.7747()
+10 30 373.1628()
+11 50 406.3737()
+12 70 408.5056()
+13 90 395.9971()
+14 110 345.9223()
+15 130 279.0409()
+16 150 230.6987()

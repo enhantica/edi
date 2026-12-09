@@ -23,6 +23,8 @@ AppDialog {
     // The experiment measured data goes into; null creates one from the entry's radiation and technique.
     property ExperimentViewModel targetExperiment: null
     readonly property OnlineSearch search: Session.onlineSearch
+    // The source row that reads a typed web address instead of a collection.
+    readonly property bool webAddress: search.sourceId === "web"
     property var values: ({})
     // The source last used for each kind; a kind opens at its first source until one is chosen.
     property var lastSource: ({})
@@ -150,6 +152,8 @@ AppDialog {
     // A field's name: the dictionary's for an item it holds, the popup's own for the rest.
     function fieldLabel(key) {
         switch (key) {
+        case "address":
+            return qsTr("Web address");
         case "id":
             return qsTr("ID");
         case "name":
@@ -253,10 +257,10 @@ AppDialog {
                 dialog.deliveryMessage = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
                 return;
             } else if (!newTarget)
-                done = dialog.project.loadDataInto(target, file);
+                done = dialog.project.loadDataInto(target, file, entry.origin);
             else {
                 const type = dialog.typeTokens(entry);
-                done = dialog.project.loadDataIntoNewExperiment(file, type.sampleForm, type.beamMode, type.radiationProbe);
+                done = dialog.project.loadDataIntoNewExperiment(file, type.sampleForm, type.beamMode, type.radiationProbe, entry.origin);
             }
             if (done) {
                 // A started data load ends later; a structure or an experiment file is loaded now.
@@ -349,14 +353,22 @@ AppDialog {
                     dialog.search.prepare();
                 }
             }
+            // A web address (ADR-0130) is one field in the ID field's place; the other fields search collections.
             FieldSlot {
+                visible: dialog.webAddress
+                key: "address"
+            }
+            FieldSlot {
+                visible: !dialog.webAddress
                 key: "id"
             }
             FieldSlot {
+                visible: !dialog.webAddress
                 key: "name"
             }
         }
         Row {
+            visible: !dialog.webAddress
             spacing: EaStyle.Sizes.fontPixelSize
             FieldSlot {
                 key: "formula"
@@ -371,7 +383,7 @@ AppDialog {
         }
         // Experiments and measured data: Radiation, Technique and Instrument on one row (the owner, 2026-11-04).
         Row {
-            visible: dialog.kind !== "structure"
+            visible: dialog.kind !== "structure" && !dialog.webAddress
             spacing: EaStyle.Sizes.fontPixelSize
             FieldSlot {
                 key: "radiation"
@@ -541,6 +553,10 @@ AppDialog {
                 required property string referenceStyled
                 required property string referenceUrl
                 objectName: `onlineLoad.row.${row.index}`
+                // A plain click on the row, for a tutorial step that names the row as its control.
+                function click() {
+                    dialog.loadRow(row.index);
+                }
                 // A click loads the row's entry (the owner, 2026-11-04); in the measured-data popup Ctrl or Shift selects
                 // several rows instead, for Load N. Above the row's own selection input, which would take the click; a
                 // reference's link is opened from here.

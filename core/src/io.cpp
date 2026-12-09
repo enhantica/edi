@@ -8,6 +8,7 @@
 // than a parity to prove.
 
 #include "edi/io.hpp"
+#include "edi/calculation.hpp"
 #include "edi/data_load.hpp"
 
 #include "edi/project_import.hpp"
@@ -25,6 +26,7 @@
 #include "edi/parameter_spec.hpp"
 #include "edi/edits.hpp"
 #include "edi/scan.hpp"
+#include "edi/online_link.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include "edi/worker.hpp"
@@ -886,6 +888,8 @@ const std::set<std::string>& known_covered_tags() {
         "_instrument.setup_wavelength_2_to_1_ratio", "_instrument.name", "_instrument.facility",
         // _data_source (the plain-data file the measured data was read from)
         "_data_source.file_name", "_data_source.path", "_data_source.collection_id", "_data_source.digest",
+        "_data_source.url", "_data_source.bytes", "_data_source.blocks_digest", "_data_source.member",
+        "_data_source.file_count",
         // _background_estimate (the automatic background estimate's settings, ADR-0040)
         "_background_estimate.in_peaks", "_background_estimate.inputs_digest", "_background_estimate.max_terms",
         "_background_estimate.method", "_background_estimate.mode", "_background_estimate.n_points",
@@ -2181,6 +2185,41 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
 // ADR-0054: an experiment's description, each item as declared: `1d` the only
 // dimensionality, `unpolarised` the polarisation of a neutron experiment and `.` that of an X-ray
 // one, the instrument and facility any text (`?` an unknown one).
+// Where an experiment's data comes from (crysta's linked-data ADR, ADR-0130). The two counts are whole numbers so a
+// save writes back what was read; what the tags mean together is checked by ambiguous_data_source.
+void read_data_source(const Block& block, ExperimentBase& experiment, const std::string& where) {
+    const auto text = [&block](const char* tag) {
+        const std::string* value = block.find(tag);
+        return value == nullptr ? std::string() : *value;
+    };
+    const auto count = [&](const char* tag) -> std::optional<std::uint64_t> {
+        const std::string* value = block.find(tag);
+        if (value == nullptr) return std::nullopt;
+        std::uint64_t number = 0;
+        const auto [end, error] = std::from_chars(value->data(), value->data() + value->size(), number);
+        if (error != std::errc() || end != value->data() + value->size())
+            throw IoError(where + ": " + tag + " is '" + *value + "', not a whole number");
+        return number;
+    };
+    experiment.data_file = text("_data_source.file_name");
+    experiment.data_path = text("_data_source.path");
+    experiment.collection_id = text("_data_source.collection_id");
+    // A SHA-256 is hexadecimal in any case on file and kept, and so written again, in lowercase.
+    const auto digest = [&](const char* tag) {
+        std::string value = text(tag);
+        std::transform(value.begin(), value.end(), value.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return value;
+    };
+    experiment.data_digest = digest("_data_source.digest");
+    experiment.data_url = text("_data_source.url");
+    experiment.data_bytes = count("_data_source.bytes");
+    experiment.data_blocks_digest = digest("_data_source.blocks_digest");
+    experiment.data_blocks = text("_data_source.blocks");
+    experiment.data_member = text("_data_source.member");
+    experiment.data_file_count = count("_data_source.file_count");
+}
+
 void read_description(const Block& block, ExperimentBase& experiment, const std::string& where) {
     if (const std::string* dimensionality = block.find("_experiment_type.dimensionality")) {
         if (*dimensionality != "1d") {
@@ -2441,10 +2480,7 @@ BraggPdExperiment single_crystal_from_block(const Block& block, const std::strin
     }
     read_description(block, experiment, where);
     // A single crystal's reflection file, linked as a powder pattern's file is (crysta's linked-data ADR).
-    if (const std::string* file = block.find("_data_source.file_name")) experiment.data_file = *file;
-    if (const std::string* path = block.find("_data_source.path")) experiment.data_path = *path;
-    if (const std::string* id = block.find("_data_source.collection_id")) experiment.collection_id = *id;
-    if (const std::string* digest = block.find("_data_source.digest")) experiment.data_digest = *digest;
+    read_data_source(block, experiment, where);
     if (cw) {
         experiment.instrument.setup_wavelength =
             require_spec_parameter(block, spec::instrument_wavelength, where);
@@ -2656,11 +2692,26 @@ std::string ambiguous_data_source(const BraggPdExperiment& experiment) {
     const bool own = holds_measured_data(experiment);
     const bool path = !experiment.data_path.empty();
     const bool collection = !experiment.collection_id.empty();
+    const bool url = !experiment.data_url.empty();
     if (path && collection)
         return "names both a linked data file (_data_source.path) and a collection entry (_data_source.collection_id); "
                "keep one";
-    if (own && (path || collection))
-        return "declares both its own data and a linked data source (_data_source.path or collection_id); keep one";
+    if (url && (path || collection))
+        return std::string("names both a web address (_data_source.url) and ") +
+               (path ? "a linked data file (_data_source.path)" : "a collection entry (_data_source.collection_id)") +
+               "; keep one";
+    if (own && (path || collection || url))
+        return "declares both its own data and a linked data source (_data_source.path, collection_id or url); keep "
+               "one";
+    // ADR-0130's meaning table: the tags alone say what a link is, so a combination no row admits is refused here.
+    if (const std::string problem = online::link_problem(online::data_link(experiment)); !problem.empty())
+        return problem;
+    if (experiment.data_file_count && *experiment.data_file_count > 1 && !experiment.data_member.empty())
+        return "declares both several files (_data_source.file_count) and an HDF5 dataset (_data_source.member); "
+               "keep one";
+    if (!experiment.data_member.empty() && !path && !collection && !url)
+        return "names an HDF5 dataset (_data_source.member) without the file holding it (_data_source.path, "
+               "collection_id or url)";
     return {};
 }
 
@@ -2748,14 +2799,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                                                          : experiment.neutron_scattering_length) = *value;
     }
     read_description(block, experiment, where);
-    if (const std::string* file = block.find("_data_source.file_name")) {
-        experiment.data_file = *file;
-    }
-    if (const std::string* path = block.find("_data_source.path")) {
-        experiment.data_path = *path;  // read by the project's loader
-    }
-    if (const std::string* id = block.find("_data_source.collection_id")) experiment.collection_id = *id;
-    if (const std::string* digest = block.find("_data_source.digest")) experiment.data_digest = *digest;
+    read_data_source(block, experiment, where);  // a path is read by the project's loader
     read_background_estimate(block, experiment, where);
     validate_experiment_selectors(block, resolved.peak_type, resolved.mode, where);
     experiment.peak.cutoff_fwhm = to_double(block.require("_peak.cutoff_fwhm", where), where);
@@ -4293,7 +4337,7 @@ static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path
     // load_project's rule for every experiment of a project: measured data, a calculation grid, or a linked data
     // file the project reads.
     if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&
-        experiment.collection_id.empty()) {
+        experiment.collection_id.empty() && experiment.data_url.empty()) {
         throw IoError(path + ": experiment '" + experiment.name +
                       "' declares neither an embedded _data loop nor a _data_range grid - an "
                       "experiment must say what it computes over");
@@ -4807,7 +4851,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             }
         }
         if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&
-            experiment.collection_id.empty() && whole) {
+            experiment.collection_id.empty() && experiment.data_url.empty() && whole) {
             throw IoError("project " + directory + ": experiment '" + experiment.name +
                           "' (" + file.string() +
                           ") declares neither an embedded _data loop nor a _data_range grid - a "
@@ -5745,7 +5789,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     project.path = directory;
     project.metadata.path = directory;
     project.scan_data_root = data_root;
-    // A declared template dataset must be one of the scan's files.
+    // A linked scan's declaration, then a declared template dataset checked by the scan's source (ADR-0130).
+    check_linked_scan_declaration(project);
     if (!project.sequential_fit.template_file.empty()) {
         check_scan_template_file(project, project.sequential_fit.template_file);
     }
@@ -5879,7 +5924,7 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
         return load_project_folder(folder.string(), on_warning,policy);
     }
     if (is_project_archive(path)) {
-        const std::string folder = unpack_project_archive(read_file(path), fresh_archive_directory("open"));
+        const std::string folder = unpack_project_file(path, fresh_archive_directory("open"));
         Project project = load_project_folder(folder, on_warning,policy);
         // The unpacked folder is temporary: the project has no directory of its own until it is saved somewhere, and
         // reads its scan data from the unpacked folder meanwhile.
@@ -6663,63 +6708,75 @@ bool adopt_values(Project& project, const Project& saved) {
 
 namespace {
 
-// What a save's recalculation rewrites, as it was: the fit's agreement records, each bank's calculated columns and
-// each structure's geometry, every one as a step that puts it back.
+// Every field a save's recalculation rewrites, of `project` and, beside it, the same field of `other`, a copy of the
+// same project: the fit's agreement records, each bank's calculated columns and each structure's geometry.
+template <class Visit>
+void calculation_fields(Project& project, const Project& other, Visit&& visit) {
+    visit(project.fit_result.prof_wr_factor, other.fit_result.prof_wr_factor);
+    visit(project.fit_result.prof_r_factor, other.fit_result.prof_r_factor);
+    visit(project.fit_result.prof_wr_expected, other.fit_result.prof_wr_expected);
+    visit(project.fit_result.prof_cr_factor, other.fit_result.prof_cr_factor);
+    visit(project.fit_result.prof_cwr_factor, other.fit_result.prof_cwr_factor);
+    visit(project.fit_result.reduced_chi_square, other.fit_result.reduced_chi_square);
+    visit(project.fit_result.objective_value, other.fit_result.objective_value);
+    visit(project.fit_result.n_data_points, other.fit_result.n_data_points);
+    visit(project.fit_result.degrees_of_freedom, other.fit_result.degrees_of_freedom);
+    for (std::size_t e = 0; e < project.experiments.size() && e < other.experiments.size(); ++e) {
+        auto& experiment = *project.experiments[e];
+        const auto& same = *other.experiments[e];
+        visit(experiment.fit_n_data_points, same.fit_n_data_points);
+        visit(experiment.fit_prof_r_factor, same.fit_prof_r_factor);
+        visit(experiment.fit_prof_wr_factor, same.fit_prof_wr_factor);
+        visit(experiment.fit_prof_wr_expected, same.fit_prof_wr_expected);
+        visit(experiment.fit_prof_cr_factor, same.fit_prof_cr_factor);
+        visit(experiment.fit_prof_cwr_factor, same.fit_prof_cwr_factor);
+        visit(experiment.fit_chi_square, same.fit_chi_square);
+        for (std::size_t l = 0; l < experiment.linked_structures.size() && l < same.linked_structures.size(); ++l) {
+            auto& link = *experiment.linked_structures[l];
+            const auto& held = *same.linked_structures[l];
+            visit(link.fit_bragg_r_factor, held.fit_bragg_r_factor);
+            visit(link.fit_f_r_factor, held.fit_f_r_factor);
+            visit(link.fit_magnetic_r_factor, held.fit_magnetic_r_factor);
+        }
+        if (experiment.data.has_value() && same.data.has_value()) {
+            PdDataBase& data = *experiment.data;
+            const PdDataBase& from = *same.data;
+            visit(data.d_spacing, from.d_spacing);
+            visit(data.intensity_calc, from.intensity_calc);
+            visit(data.intensity_bkg, from.intensity_bkg);
+            visit(data.calc_status, from.calc_status);
+            visit(data.component_intensities_net, from.component_intensities_net);
+            visit(data.component_intensities_magnetic, from.component_intensities_magnetic);
+            visit(data.component_intensities_nuclear, from.component_intensities_nuclear);
+            visit(data.component_order, from.component_order);
+            visit(data.residual, from.residual);
+        }
+        if (experiment.reflections.has_value() && same.reflections.has_value()) {
+            ReflnDataBase& reflections = *experiment.reflections;
+            const ReflnDataBase& from = *same.reflections;
+            visit(reflections.d_spacing, from.d_spacing);
+            visit(reflections.sin_theta_over_lambda, from.sin_theta_over_lambda);
+            visit(reflections.intensity_calc, from.intensity_calc);
+            visit(reflections.generated_index_h, from.generated_index_h);
+            visit(reflections.generated_index_k, from.generated_index_k);
+            visit(reflections.generated_index_l, from.generated_index_l);
+        }
+        visit(experiment.refln, same.refln);
+        visit(experiment.computed_source, same.computed_source);
+        visit(experiment.carried_calculation, same.carried_calculation);
+    }
+    for (std::size_t s = 0; s < project.structures.size() && s < other.structures.size(); ++s) {
+        visit(project.structures[s]->geometry, other.structures[s]->geometry);
+        visit(project.structures[s]->geometry_source, other.structures[s]->geometry_source);
+    }
+}
+
+// What a save's recalculation rewrites, as it was: every one of those fields as a step that puts it back.
 std::vector<std::function<void()>> hold_calculation(Project& project) {
     std::vector<std::function<void()>> back;
-    const auto keep = [&back](auto& field) { back.emplace_back([&field, value = field] { field = value; }); };
-    FitResultRecord& result = project.fit_result;
-    keep(result.prof_wr_factor);
-    keep(result.prof_r_factor);
-    keep(result.prof_wr_expected);
-    keep(result.prof_cr_factor);
-    keep(result.prof_cwr_factor);
-    keep(result.reduced_chi_square);
-    keep(result.objective_value);
-    keep(result.n_data_points);
-    keep(result.degrees_of_freedom);
-    for (const auto& experiment : project.experiments) {
-        keep(experiment->fit_n_data_points);
-        keep(experiment->fit_prof_r_factor);
-        keep(experiment->fit_prof_wr_factor);
-        keep(experiment->fit_prof_wr_expected);
-        keep(experiment->fit_prof_cr_factor);
-        keep(experiment->fit_prof_cwr_factor);
-        keep(experiment->fit_chi_square);
-        for (const auto& link : experiment->linked_structures) {
-            keep(link->fit_bragg_r_factor);
-            keep(link->fit_f_r_factor);
-            keep(link->fit_magnetic_r_factor);
-        }
-        if (std::optional<PdDataBase>& held = experiment->data; held.has_value()) {
-            PdDataBase& data = *held;
-            keep(data.d_spacing);
-            keep(data.intensity_calc);
-            keep(data.intensity_bkg);
-            keep(data.calc_status);
-            keep(data.component_intensities_net);
-            keep(data.component_intensities_magnetic);
-            keep(data.component_intensities_nuclear);
-            keep(data.component_order);
-            keep(data.residual);
-        }
-        if (std::optional<ReflnDataBase>& held = experiment->reflections; held.has_value()) {
-            ReflnDataBase& reflections = *held;
-            keep(reflections.d_spacing);
-            keep(reflections.sin_theta_over_lambda);
-            keep(reflections.intensity_calc);
-            keep(reflections.generated_index_h);
-            keep(reflections.generated_index_k);
-            keep(reflections.generated_index_l);
-        }
-        keep(experiment->refln);
-        keep(experiment->computed_source);
-        keep(experiment->carried_calculation);
-    }
-    for (const auto& structure : project.structures) {
-        keep(structure->geometry);
-        keep(structure->geometry_source);
-    }
+    calculation_fields(project, project, [&back](auto& field, const auto&) {
+        back.emplace_back([&field, value = field] { field = value; });
+    });
     return back;
 }
 
@@ -6795,6 +6852,31 @@ void settle_saved_values(Project& project, const std::string& directory) {
     if (adopt_values(project, read_saved_project(directory))) {
         save_project(project, directory);
     }
+}
+
+void adopt_settled_project(Project& project, const Project& settled) {
+    // The settled copy's calculation sources name the copy's own collections and records, so `project` takes the
+    // values and is then stamped current against its own; a calculation the copy did not hold current keeps the
+    // source `project` already had.
+    std::vector<bool> computed;
+    std::vector<std::shared_ptr<const detail::ComputedSource>> computed_before;
+    for (std::size_t e = 0; e < settled.experiments.size(); ++e) {
+        computed.push_back(settled.experiments[e]->computed_current());
+        computed_before.push_back(e < project.experiments.size() ? project.experiments[e]->computed_source : nullptr);
+    }
+    std::vector<bool> geometry;
+    std::vector<std::shared_ptr<const detail::GeometrySource>> geometry_before;
+    for (std::size_t s = 0; s < settled.structures.size(); ++s) {
+        geometry.push_back(settled.structures[s]->geometry_current());
+        geometry_before.push_back(s < project.structures.size() ? project.structures[s]->geometry_source : nullptr);
+    }
+    adopt_values(project, settled);
+    calculation_fields(project, settled, [](auto& field, const auto& value) { field = value; });
+    for (std::size_t e = 0; e < project.experiments.size() && e < computed.size(); ++e)
+        if (!computed[e]) project.experiments[e]->computed_source = computed_before[e];
+    for (std::size_t s = 0; s < project.structures.size() && s < geometry.size(); ++s)
+        if (!geometry[s]) project.structures[s]->geometry_source = geometry_before[s];
+    mark_calculation_current(project, computed, geometry);
 }
 
 bool adopt_saved_project(Project& project, const std::string& directory) {

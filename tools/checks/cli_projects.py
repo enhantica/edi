@@ -591,6 +591,11 @@ def _measurement(
     return measured, findings
 
 
+def archived(case: Path) -> bool:
+    """Whether the case keeps its project as one NeXus file, ``project.h5``, not a folder."""
+    return (case / 'project.h5').is_file() and not (case / 'project').exists()
+
+
 def run_project(root: Path, pid: str) -> list[str]:
     """Run every unit of one project; return its deviations (empty ⇒ it agrees)."""
     source = root / CLI_DIR / pid
@@ -600,8 +605,16 @@ def run_project(root: Path, pid: str) -> list[str]:
         with tempfile.TemporaryDirectory(
             prefix=f'edi-cli-{pid}-', dir=os.environ.get('RUNNER_TEMP') or None
         ) as scratch:
-            project = Path(scratch) / 'project'
-            shutil.copytree(source / 'project', project, symlinks=True)
+            if archived(source):
+                # A project kept as one NeXus file runs as committed: nothing edits it first.
+                if conditions or change is not None or expected.get('template') is True:
+                    deviations.append(f'{label}: a project.h5 case runs only as committed')
+                    continue
+                project = Path(scratch) / 'project.h5'
+                shutil.copy2(source / 'project.h5', project)
+            else:
+                project = Path(scratch) / 'project'
+                shutil.copytree(source / 'project', project, symlinks=True)
             if expected.get('template') is True:
                 fit_template_only(project)
             if change is not None:

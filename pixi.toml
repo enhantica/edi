@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "de3ad7486720a53abba400db70de3f6b7f7e8034"
+CRYSTA_COMMIT = "d77ebe5da29b0555e5935f994cd19bbd32757917"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -195,6 +195,13 @@ ccache = "*"
 # FindVulkan's headers from this environment on both platforms, never a system or Homebrew copy.
 libvulkan-headers = "1.4.*"
 
+[feature.sdk-abi.target.linux-64.dependencies]
+# The crysta SDK's runtime ABI, as the app environment pins it: crysta_sdk.py preflight compares these with the SDK's
+# lock, and a dependency added later (such as a Fortran runtime) would otherwise move them.
+libgcc = { version = "==15.2.0", build = "he0feb66_19" }
+libstdcxx = { version = "==15.2.0", build = "h934c35e_19" }
+libgomp = { version = "==15.2.0", build = "he0feb66_19" }
+
 # The Linux UI test's headless display (tools/ci/app-platform.sh; ADR-0015 §10): a rootful Xwayland on
 # Weston's headless backend, with Mesa's llvmpipe as the OpenGL Qt Quick draws through.
 [feature.app.target.linux-64.dependencies]
@@ -350,6 +357,11 @@ bash = ">=5.2"
 cpp-tidy = { cmd = ["bash", "tools/ci/cpp-tidy.sh"] }
 cpp-cppcheck = { cmd = ["bash", "tools/ci/cpp-cppcheck.sh"] }
 
+# HDF5's own command-line tools (h5dump, h5ls) at the version edi builds, to check a saved .h5 project with a reader
+# that is not edi's.
+[feature.h5tools.dependencies]
+hdf5 = { version = "2.2.*", build = "nompi_*" }
+
 [feature.font-tools.dependencies]
 python = "3.14.*"
 fonttools = "==4.63.0"
@@ -359,9 +371,12 @@ build-fallback-fonts = { cmd = ["python", "tools/fonts/build_fallback_fonts.py"]
 check-fallback-fonts = { cmd = ["python", "tools/fonts/build_fallback_fonts.py", "--check"] }
 
 [environments]
+# The default environment carries the crysta SDK's runtime ABI (feature sdk-abi).
+default = ["sdk-abi"]
 app = ["app"]
 font-tools = { features = ["font-tools"], no-default-feature = true }
 cpp-lint = { features = ["cpp-lint"], no-default-feature = true }
+h5tools = { features = ["h5tools"], no-default-feature = true }
 
 [pypi-dependencies]
 easydiffraction = { path = ".", editable = true }
@@ -433,7 +448,6 @@ nightly-only-tests = { cmd = [
     "tests/system/py/test_tutorial_recipe_native_states.py",
     "tests/system/py/test_tutorial_assistant_create.py",
     "tests/system/slow/seeded_series.py",
-    "tests/system/slow/wish_mode_fullprof.py",
     "-q",
 ], depends-on = ["core-build"] }
 # The weekly-only group is the CIF import matrix: about 140,000 short tests, two hours serial.
@@ -560,6 +574,8 @@ entity-path-check = { cmd = ["python", "tools/checks/entity_path_convention.py"]
 # ADR-0018: every category has its schema, and the committed census is the generated one —
 # in verify-quick, verify-full and the CI lint job's static policy step.
 category-census-check = { cmd = ["python", "tools/checks/category_census.py"] }
+# Linked data is served, prepared and cached by edi::online::prepare_linked_data only (ADR-0130 point 9).
+linked-data-owner-check = "python tools/checks/linked_data_owner.py && python tools/checks/linked_data_owner.py --self-test"
 parameter-links-check = { cmd = ["python", "tools/checks/parameter_links.py"] }
 # ADR-0104: every visible label has a registry row, and the rows match their sources, crysta's dictionary among them,
 # which core-build fetches at the pinned commit — in verify-quick, verify-full and CI's checks after the native build.

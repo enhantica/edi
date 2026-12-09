@@ -88,6 +88,8 @@ QtObject {
     // Save as with the format already chosen from Get started's Save menu: the EasyDiffraction folder or a .zip, and
     // whether to write a copy and keep working where the project is.
     signal saveAsFormatRequested(bool zip, bool copy)
+    // Save as a NeXus file (.h5, edi ADR-0130), from Get started's Save menu.
+    signal saveAsNexusRequested(bool copy)
     // Open project (a folder, or a .zip with `zip`) and Import, asked for from Get started's Load menu. The window
     // answers them: dealing with unsaved changes can close the project and rebuild that page, so the page cannot.
     signal openProjectRequested(bool zip)

@@ -281,6 +281,10 @@ bool adopt_values(Project& project, const Project& saved);
 // adopted the same way. After a rewrite, verifies parameter values/s.u.s and bank settings from the final
 // original files. Throws IoError when readback fails or disagrees with the adopted scientific inputs.
 bool adopt_saved_project(Project& project, const std::string& directory);
+/// Take what `settled`, a copy of `project` that went through the save sequence (adopt_saved_project), holds: its
+/// values and its calculated columns, records and geometry, assigned field by field so every object of `project`
+/// stays where it is. Reads and writes no file.
+void adopt_settled_project(Project& project, const Project& settled);
 
 // The delegated write — converts the model and calls crysta::save_project. Implemented in
 // the adapter (the one crysta-touching TU); edi-only signature (ADR-0003). With `source`, the
@@ -495,6 +499,16 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
 /// it dropped or changed: lines that are not two or three numbers, rows with y <= 0, repeated
 /// x, rows moved by the sort, and rows whose σ was derived from y. Throws IoError when the file cannot be read or
 /// keeps no row.
+// Instrument values a data file gives (a NeXus file's wavelength or bank calibration, ADR-0130), in edi's units;
+// each preset the loaded experiment's field when present. A plain text file gives none.
+struct InstrumentPreset {
+    std::optional<double> wavelength;          // Å
+    std::optional<double> d_to_tof_offset;     // µs
+    std::optional<double> d_to_tof_linear;     // µs/Å
+    std::optional<double> d_to_tof_quadratic;  // µs/Å²
+    std::optional<double> d_to_tof_reciprocal; // µs·Å
+    std::optional<double> twotheta_bank;       // degrees
+};
 struct PlainDataRows {
     std::vector<double> x;
     std::vector<double> y;
@@ -504,6 +518,14 @@ struct PlainDataRows {
     std::size_t duplicates = 0;
     std::size_t reordered = 0;
     std::size_t derived = 0;
+    InstrumentPreset preset;
+    // A NeXus file of several TOF banks: this pattern is the first bank's, `bank` its label (bank<k> for a
+    // data_bank<k> group, else the group's name), and `banks` the others, each loaded as its own experiment named
+    // `<name>_<label>`. Empty otherwise.
+    std::string bank{};
+    std::vector<PlainDataRows> banks{};
+    // A NeXus axis kept as it is for the popup ("Q" or "d"); empty when converted (DataKind::defer_axis).
+    std::string pending_axis{};
 };
 PlainDataRows read_plain_data(const std::string& path);
 
@@ -546,8 +568,21 @@ PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, co
 struct DataKind {
     bool reflections = false;  // a single crystal's reflections, not a powder pattern
     BeamModeEnum beam_mode = BeamModeEnum::CONSTANT_WAVELENGTH;  // what the reflection reader takes
+    // The experiment's wavelength and d-to-TOF conversion, which turn a NeXus Q or d axis into its x when the file
+    // gives none (ADR-0130, S7).
+    InstrumentPreset known;
+    // The app's load, whose popup asks for what a conversion lacks: a NeXus Q or d axis with neither the file nor the
+    // experiment giving the value that converts it is kept as it is (ExperimentBase::pending_axis) instead of refused.
+    bool defer_axis = false;
 };
 DataKind data_kind(const BraggPdExperiment& experiment);
+/// Turns a pattern a load kept in its file's axis (ExperimentBase::pending_axis) into the experiment's x with the
+/// experiment's own wavelength or d-to-TOF conversion, as a NeXus read does; nothing when none is pending. Throws
+/// naming the value still missing or a point the wavelength does not reach.
+void convert_pending_axis(BraggPdExperiment& experiment);
+/// The experiment's own wavelength and d-to-TOF conversion, each left empty while it is the start value nobody set
+/// (ADR-0126): what a NeXus axis conversion falls back on.
+InstrumentPreset experiment_calibration(const BraggPdExperiment& experiment);
 struct ReflectionRead;
 struct DataFileRead {
     std::string source_path;  // the user's file, for its name
