@@ -252,6 +252,13 @@ Row {
             }
             if (row.numberPrefix === "" || line.length < 2)
                 return line;
+            // A dataset's bank reads "Bank 3" in the closed box, its label only in the list (the owner, 2026-12-09).
+            if (row.blockKind === "bank" && !inList) {
+                const bankIcon = line.find(piece => piece.icon !== undefined && piece.slot !== true);
+                return [Object.assign({}, line[0], {
+                        "text": `${row.numberPrefix} ${line[0].text}`
+                    })].concat(bankIcon ? [bankIcon] : []);
+            }
             // The word before the number, the icon kept after it, coloured as the run's or bank's curve (the owner,
             // 2026-11-17).
             line[0].text = `${row.numberPrefix} ${line[0].text} ·`;
@@ -488,7 +495,7 @@ Row {
         spacing: 0
         enabled: row.blockIndex > 0
         fontIcon: "ed:previous-experiment"
-        ToolTip.text: row.blockKind === "experiment" ? qsTr("Previous experiment") : row.blockKind === "parameter" ? qsTr("Previous parameter") : row.blockKind === "run" ? qsTr("Previous run") : row.blockKind === "bank" ? qsTr("Previous experiment") : row.blockKind === "dataset" ? qsTr("Previous dataset") : qsTr("Previous structure")
+        ToolTip.text: row.blockKind === "experiment" ? qsTr("Previous experiment") : row.blockKind === "parameter" ? qsTr("Previous parameter") : row.blockKind === "run" ? qsTr("Previous run") : row.blockKind === "bank" ? qsTr("Previous bank") : row.blockKind === "dataset" ? qsTr("Previous dataset") : qsTr("Previous structure")
         autoRepeat: true
         autoRepeatDelay: 300
         autoRepeatInterval: 50
@@ -504,7 +511,7 @@ Row {
         spacing: 0
         enabled: row.blockIndex >= 0 && row.blockIndex < selector.count - 1
         fontIcon: "ed:next-experiment"
-        ToolTip.text: row.blockKind === "experiment" ? qsTr("Next experiment") : row.blockKind === "parameter" ? qsTr("Next parameter") : row.blockKind === "run" ? qsTr("Next run") : row.blockKind === "bank" ? qsTr("Next experiment") : row.blockKind === "dataset" ? qsTr("Next dataset") : qsTr("Next structure")
+        ToolTip.text: row.blockKind === "experiment" ? qsTr("Next experiment") : row.blockKind === "parameter" ? qsTr("Next parameter") : row.blockKind === "run" ? qsTr("Next run") : row.blockKind === "bank" ? qsTr("Next bank") : row.blockKind === "dataset" ? qsTr("Next dataset") : qsTr("Next structure")
         autoRepeat: true
         autoRepeatDelay: 300
         autoRepeatInterval: 50

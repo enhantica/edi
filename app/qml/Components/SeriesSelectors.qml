@@ -112,7 +112,7 @@ Row {
         blocks: bankModel
         blocksTextRole: "label"
         blockKind: "bank"
-        numberPrefix: qsTr("Experiment")
+        numberPrefix: qsTr("Bank")
         blockIndex: row.project ? row.project.currentBank : -1
         onBlockActivated: index => row.project.currentBank = index
     }

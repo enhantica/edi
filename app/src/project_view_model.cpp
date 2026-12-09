@@ -6372,7 +6372,7 @@ ExperimentListModel::Dataset ProjectViewModel::seriesRow(int index) const {
     if (at < files.size()) {
         if (files[at].size() == 1) dataset.name = QFileInfo(QString::fromStdString(files[at].front())).completeBaseName();
         dataset.file = files[at].size() == 1 ? QString::fromStdString(files[at].front())
-                                             : tr("%1 experiments").arg(files[at].size());
+                                             : tr("%1 banks").arg(files[at].size());
     }
     return dataset;
 }
