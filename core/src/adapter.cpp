@@ -12651,8 +12651,8 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         fill_crysta_relations(*this, project);
         // The atom-site rule on exactly this fit's participants: the selected bank's enabled phases.
         detail::require_populated_participants(project, "edi fit");
-        if (phases) {
-            // The phase-sum residual reads the measured pattern from the experiment, and masks it itself.
+        if (!single_crystal) {
+            // The advisory needs the fitted range even when the caller supplied the pattern.
             project.experiment().data = crysta::PdDataBase(grid, observed, sigma);
         }
         const std::size_t considered = project.collect_parameters().size();  // _fit_result
@@ -12683,6 +12683,10 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         if (free.empty() && !crysta::fits_intensities(project)) {
             throw std::invalid_argument(
                 "edi fit: no free parameters (mark parameters refinable via their free flags)");
+        }
+
+        if (!single_crystal) {
+            crysta::apply_declared_starts(project);
         }
 
         const auto finish = [&](auto& provider) -> FitResultBase {
@@ -13783,14 +13787,6 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
         append_shared_ties(*this, project);  // ADR-0116: shared across the experiments, for this fit only
         // The atom-site rule on exactly this fit's participants: every bank's enabled phases.
         detail::require_populated_participants(project, "edi fit_joint");
-        if (phases) {
-            // The phase-sum residual reads each bank's measured pattern from its experiment, and masks
-            // it itself.
-            for (std::size_t bank = 0; bank < patterns.size(); ++bank) {
-                project.experiments[bank].data = crysta::PdDataBase(
-                    patterns[bank].axis(), patterns[bank].intensity_meas.get(), patterns[bank].intensity_meas_su.get());
-            }
-        }
         const std::size_t considered = project.collect_parameters().size();  // _fit_result
         project.fitting_mode = crysta::model_token_from_file(
             crysta::TokenField::FittingMode, crysta::BeamModeEnum::TimeOfFlight,
@@ -13820,6 +13816,14 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                     experiments[bank]->name + "' after applying its excluded regions");
             }
             measured.push_back(std::move(pattern));
+        }
+
+        if (!single_crystals) {
+            for (std::size_t bank = 0; bank < patterns.size(); ++bank) {
+                project.experiments[bank].data = crysta::PdDataBase(
+                    patterns[bank].axis(), patterns[bank].intensity_meas.get(), patterns[bank].intensity_meas_su.get());
+            }
+            crysta::apply_declared_starts(project);
         }
 
         const auto finish = [&](auto& provider) -> FitResultBase {
