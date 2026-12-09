@@ -5219,8 +5219,9 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         }
     }
     if (!rows.banks.empty()) {
-        // One experiment per bank, each with its own pattern and calibration (S7c).
+        // Keep the dataset name alongside the bank blocks so the project can group them (ADR-0134).
         const std::string base = load.experiment.name.value();
+        load.banked_dataset = base.empty() ? KeyTraits<BraggPdExperiment>::canonical(base) : base;
         load.experiment.name = base + '_' + rows.bank;
         for (PlainDataRows& bank : rows.banks) {
             BraggPdExperiment next(blank);
