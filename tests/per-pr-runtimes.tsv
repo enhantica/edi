@@ -12,8 +12,8 @@
 # measurement_source = local
 # measured_utc = 2026-12-09T21:56:26Z
 #
-# Merged E04-T80 and development runtime inventories by node and fixture key without remeasurement.
-# E04-T80 bank rendered 2026-12-09T16:21:46Z.
+# Merged task and development runtime inventories by node and fixture key without remeasurement.
+# Task bank rendered 2026-12-09T16:21:46Z.
 # Rows merged by node id from two records, both kept:
 # Recorded from: scoped linked-scan red-first replay
 #   Collected tests: 287554; with a reported duration: 95817; Module-scoped fixture costs recorded: 247
