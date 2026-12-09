@@ -154,10 +154,11 @@ bool dataset_fitted(const QString& outcome) {
 }  // namespace
 
 ExperimentListModel::ExperimentListModel(QObject* parent)
-    : RowTableModel({"name", "label", "experiment", "fitOutcome", "file", "extracted", "isTemplate", "block", "fileLabel", "fitted"}, parent) {}
+    : RowTableModel({"name", "label", "experiment", "fitOutcome", "file", "extracted", "isTemplate", "block",
+                     "fileLabel", "fitted", "banked"}, parent) {}
 
 void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& experiments, const edi::Project& project,
-                                         const QList<int>& blocks) {
+                                         const QList<int>& blocks, const edi::ExperimentGroup* group) {
     // A fit records each fitted experiment's share (`_fit_result_bank`); a single fit recorded before that has none
     // and fitted the first.
     const QString outcome = recorded_outcome(project.fit_result);
@@ -167,8 +168,8 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
     showDatasetsOf(nullptr);
     // The file each block is saved in: its experiment's, which holds all of that experiment's datasets (edi ADR-0134).
     std::map<std::size_t, std::string> file_of;
-    for (const auto& group : edi::experiment_groups(project))
-        for (const std::size_t dataset : group.datasets) file_of[dataset] = group.name;
+    for (const auto& owner : edi::experiment_groups(project))
+        for (const std::size_t block : owner.blocks) file_of[block] = owner.name;
     QList<Row> rows;
     for (int row = 0; row < experiments.size(); ++row) {
         ExperimentViewModel* experiment = experiments[row];
@@ -182,16 +183,27 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
         // Data held in the project are in the experiment's own file, which the selector line names too.
         const QString file = saved == file_of.end() ? experiment->name() + QStringLiteral(".edi")
                                                     : QString::fromStdString(saved->second) + QStringLiteral(".edi");
-        const QString data_file = experiment->dataFile().isEmpty() ? file : experiment->dataFile();
-        QString label = saved == file_of.end() ? block_label(experiment->name(), QStringLiteral("experiment"))
-                                               : experiment->name() + QStringLiteral(" · ") + file;
+        const auto* dataset = group == nullptr ? nullptr : &group->datasets[static_cast<std::size_t>(row)];
+        const bool banked = dataset != nullptr && dataset->banked;
+        const bool complete = banked && dataset->blocks.size() > 1
+                                  ? shares && std::ranges::all_of(dataset->blocks, [&](std::size_t block) {
+                                        return project.experiments[block]->fit_share_held();
+                                    })
+                                  : fitted;
+        const QString name = dataset == nullptr ? experiment->name() : QString::fromStdString(dataset->name);
+        const QString data_file = dataset != nullptr && dataset->blocks.size() > 1
+                                      ? tr("%1 banks").arg(dataset->blocks.size())
+                                      : experiment->dataFile().isEmpty() ? file : experiment->dataFile();
+        QString label = saved == file_of.end() ? block_label(name, QStringLiteral("experiment"))
+                                               : name + QStringLiteral(" · ") + file;
         if (!reliability.empty()) {
             label += QStringLiteral(" · ") + QString::fromStdString(reliability);
         }
         rows.append({experiment,
-                     {experiment->name(), label,
-                      QVariant::fromValue<QObject*>(experiment), experiment->fitOutcome(),
-                      data_file, QStringList(), false, i, data_file, dataset_fitted(experiment->fitOutcome())}});
+                     {name, label,
+                      QVariant::fromValue<QObject*>(experiment), complete ? experiment->fitOutcome() : QString(),
+                      data_file, QStringList(), false, i, data_file,
+                      complete && dataset_fitted(experiment->fitOutcome()), banked}});
     }
     setTableRows(rows);
 }
@@ -221,7 +233,7 @@ QList<QVariant> dataset_values(ExperimentViewModel* experiment, const Experiment
     const QString file_label = !suffix.isEmpty() && file.completeBaseName() == name ? QLatin1Char('.') + suffix
                                                                                   : dataset.file;
     return {name, label, QVariant::fromValue<QObject*>(experiment), dataset.outcome, dataset.file, dataset.extracted,
-            dataset.is_template, block, file_label, dataset_fitted(dataset.outcome)};
+            dataset.is_template, block, file_label, dataset_fitted(dataset.outcome), false};
 }
 
 }  // namespace
@@ -257,16 +269,16 @@ QList<QVariant> ExperimentListModel::rowValues(int row) const {
 
 namespace {
 // The fitting mode supplies the chip's icon and colour.
-QVariantMap datasets_tag(const QString& mode, int count) {
+QVariantMap datasets_tag(const QString& mode, int count, int banks) {
     TagChip chip = tagChip(QStringLiteral("fittingMode"), mode, mode);
-    chip.label = QStringLiteral("×%1").arg(count);
+    chip.label = banks > 1 ? ExperimentGroupListModel::tr("%1 banks").arg(banks) : QStringLiteral("×%1").arg(count);
     return tagChipMap(chip);
 }
 }  // namespace
 
 ExperimentGroupListModel::ExperimentGroupListModel(QObject* parent)
     : RowTableModel({"name", "experiment", "fitOutcome", "datasetCount", "typeTags", "colorIndex", "resolution",
-                     "fittingMode", "firstDataset", "datasetsTag", "fittedCount"},
+                     "fittingMode", "firstDataset", "datasetsTag", "fittedCount", "bankCount"},
                     parent) {}
 
 QVariantList ExperimentGroupListModel::tagsAt(int row, const QString& role) const {
@@ -281,7 +293,8 @@ void ExperimentGroupListModel::setGroups(const QList<Group>& groups) {
                                                  : reinterpret_cast<const void*>(static_cast<std::uintptr_t>(rows.size() + 1)),
                      {group.name, QVariant::fromValue<QObject*>(group.experiment), group.fit_outcome, group.dataset_count,
                       group.type_tags, group.color_index, group.resolution, group.fitting_mode, group.first_dataset,
-                      datasets_tag(group.fitting_mode, group.dataset_count), group.fitted_count}});
+                      datasets_tag(group.fitting_mode, group.dataset_count, group.bank_count), group.fitted_count,
+                      group.bank_count}});
     }
     setTableRows(rows);
 }
@@ -447,6 +460,7 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     loadScan();
     correlations_ = new CorrelationViewModel(this);
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, &ProjectViewModel::syncCorrelations);
+    connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, &ProjectViewModel::currentDatasetIndexChanged);
     // The data-not-found line names the selected experiment's linked file: it follows the selection and every change
     // the folder's line follows.
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, &ProjectViewModel::missingDataFileChanged);
@@ -4057,7 +4071,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 const std::vector<edi::ExperimentGroup> groups = edi::experiment_groups(live);
                 const int group = edi::experiment_group_of(groups, static_cast<std::size_t>(target));
                 const std::string block = live.experiments[static_cast<std::size_t>(target)]->name.value();
-                const bool lone = group < 0 || groups[static_cast<std::size_t>(group)].datasets.size() < 2;
+                const bool lone = group < 0 ||
+                                  (groups[static_cast<std::size_t>(group)].blocks.size() == 1 &&
+                                   !groups[static_cast<std::size_t>(group)].datasets.front().banked);
                 const std::string name = lone ? block : groups[static_cast<std::size_t>(group)].name;
                 const auto row = [&members, &name](const std::string& dataset) {
                     edi::ExperimentDataset member;
@@ -4551,11 +4567,11 @@ bool ProjectViewModel::duplicateExperiment() {
         const int group = edi::experiment_group_of(groups, static_cast<std::size_t>(current_experiment_));
         const std::vector<std::size_t> datasets =
             group < 0 ? std::vector<std::size_t>{static_cast<std::size_t>(current_experiment_)}
-                      : groups[static_cast<std::size_t>(group)].datasets;
+                      : groups[static_cast<std::size_t>(group)].blocks;
         std::vector<edi::ExperimentDataset> members;
         auto copies = edi::experiment_copies(project, datasets, members);
         copied = copies.size();
-        error = datasets.size() == 1
+        error = members.empty() && datasets.size() == 1
                     ? apply(edi::Edit::create_experiment(project, std::move(copies.front())), true)
                     : apply(edi::Edit::add_experiments(project, std::move(copies), std::move(members)), true);
     } catch (const std::exception& refusal) {
@@ -7158,16 +7174,67 @@ bool ProjectViewModel::series() const {
     return scan_ && scan_session_ != nullptr && scan_session_->datasets().joint();
 }
 
+const edi::ExperimentGroup* ProjectViewModel::selectedExperimentGroup() const {
+    if (scan_ || current_group_ < 0 || current_group_ >= static_cast<int>(groups_.size())) return nullptr;
+    return &groups_[static_cast<std::size_t>(current_group_)];
+}
+
+int ProjectViewModel::currentDatasetIndex() const {
+    if (scan_) return current_dataset_;
+    const auto* group = selectedExperimentGroup();
+    if (group == nullptr || current_experiment_ < 0) return -1;
+    const auto block = static_cast<std::size_t>(current_experiment_);
+    const auto dataset = std::ranges::find_if(group->datasets, [block](const auto& item) {
+        return std::ranges::find(item.blocks, block) != item.blocks.end();
+    });
+    return dataset == group->datasets.end() ? -1 : static_cast<int>(dataset - group->datasets.begin());
+}
+
+const edi::DatasetGroup* ProjectViewModel::selectedDataset() const {
+    const int dataset = currentDatasetIndex();
+    const auto* group = selectedExperimentGroup();
+    return group != nullptr && dataset >= 0 ? &group->datasets[static_cast<std::size_t>(dataset)] : nullptr;
+}
+
+int ProjectViewModel::currentBank() const {
+    if (series()) return current_experiment_;
+    const auto* dataset = selectedDataset();
+    if (dataset == nullptr || !dataset->banked) return -1;
+    const auto bank = std::ranges::find(dataset->blocks, static_cast<std::size_t>(current_experiment_));
+    return static_cast<int>(bank - dataset->blocks.begin());
+}
+
+int ProjectViewModel::bankBlock(int bank) const {
+    if (bank < 0) return -1;
+    if (series()) return bank < experiment_models_.size() ? bank : -1;
+    const auto* dataset = selectedDataset();
+    if (dataset == nullptr || !dataset->banked || bank >= static_cast<int>(dataset->blocks.size())) return -1;
+    return static_cast<int>(dataset->blocks[static_cast<std::size_t>(bank)]);
+}
+
 void ProjectViewModel::setCurrentBank(int bank) {
-    if (bank == current_experiment_ || bank < 0 || bank >= experiment_models_.size()) return;
-    current_experiment_ = bank;
+    const int block = bankBlock(bank);
+    if (block < 0 || block == current_experiment_) return;
+    if (!series()) {
+        setCurrentExperimentIndex(block);
+        return;
+    }
+    current_experiment_ = block;
     emit currentBankChanged();
     publishCurrent();
 }
 
 QStringList ProjectViewModel::bankLabels() const {
     QStringList labels;
-    for (const ExperimentViewModel* experiment : experiment_models_) labels.append(experiment->name());
+    if (series()) {
+        for (const ExperimentViewModel* experiment : experiment_models_) labels.append(experiment->name());
+    } else if (const auto* dataset = selectedDataset(); dataset != nullptr && dataset->banked) {
+        for (const std::size_t block : dataset->blocks) {
+            if (const auto* experiment = experiment_models_.value(static_cast<int>(block))) {
+                labels.append(experiment->name());
+            }
+        }
+    }
     return labels;
 }
 
@@ -7428,48 +7495,58 @@ void ProjectViewModel::syncExperimentGroups() {
             dataset_list_->datasetsChanged();
         }
         group_list_->setGroups(rows);
+        emit bankLabelsChanged();
         return;
     }
     groups_ = edi::experiment_groups(*project_);
     current_group_ = edi::experiment_group_of(groups_, static_cast<std::size_t>(std::max(current_experiment_, 0)));
     if (current_experiment_ < 0) current_group_ = -1;
     for (const auto& group : groups_) {
-        if (group.datasets.empty()) continue;
-        const int first = static_cast<int>(group.datasets.front());
+        const int first = static_cast<int>(group.blocks.front());
         ExperimentViewModel* experiment = experiment_models_.value(first);
         // The group's fit outcome is its first fitted dataset's.
         QString outcome;
         int fitted = 0;
-        for (const std::size_t dataset : group.datasets) {
-            ExperimentViewModel* member = experiment_models_.value(static_cast<int>(dataset));
-            if (member == nullptr) continue;
-            if (outcome.isEmpty() && !member->fitOutcome().isEmpty()) outcome = member->fitOutcome();
-            if (dataset_fitted(member->fitOutcome())) ++fitted;
+        for (const auto& dataset : group.datasets) {
+            bool complete = true;
+            for (const std::size_t block : dataset.blocks) {
+                const auto* member = experiment_models_.value(static_cast<int>(block));
+                const QString result = member != nullptr ? member->fitOutcome() : QString();
+                if (outcome.isEmpty() && !result.isEmpty()) outcome = result;
+                complete &= dataset_fitted(result);
+            }
+            if (complete) ++fitted;
         }
+        const int banks = group.datasets.size() == 1 && group.datasets.front().banked
+                              ? static_cast<int>(group.blocks.size()) : 0;
         rows.append({QString::fromStdString(group.name), experiment, outcome, static_cast<int>(group.datasets.size()),
                      type_tags(experiment), first, {},
-                     group.datasets.size() == 1 ? QStringLiteral("single")
+                     group.blocks.size() == 1 ? QStringLiteral("single")
                                                 : QString::fromStdString(edi::effective_fitting_mode(*project_)),
-                     first, fitted});
+                     first, fitted, banks});
     }
-    if (current_group_ >= 0 && current_group_ < static_cast<int>(groups_.size())) {
-        for (const std::size_t dataset : groups_[static_cast<std::size_t>(current_group_)].datasets) {
-            if (ExperimentViewModel* member = experiment_models_.value(static_cast<int>(dataset))) {
+    const auto* selected = selectedExperimentGroup();
+    if (selected != nullptr) {
+        for (const auto& dataset : selected->datasets) {
+            const int block = static_cast<int>(dataset.blocks.front());
+            if (ExperimentViewModel* member = experiment_models_.value(block)) {
                 datasets.append(member);
-                blocks.append(static_cast<int>(dataset));
+                blocks.append(block);
             }
         }
-        group_dataset_.insert(QString::fromStdString(groups_[static_cast<std::size_t>(current_group_)].name),
-                              current_experiment_);
+        group_dataset_.insert(QString::fromStdString(selected->name), current_experiment_);
     }
     dataset_list_->setColumns({});
-    dataset_list_->setExperiments(datasets, *project_, blocks);
+    dataset_list_->setExperiments(datasets, *project_, blocks, selected);
     group_list_->setGroups(rows);
+    emit currentDatasetIndexChanged();
+    emit bankLabelsChanged();
+    emit currentBankChanged();
 }
 
 void ProjectViewModel::selectExperimentGroup(int group) {
     if (scan_ || group < 0 || group >= static_cast<int>(groups_.size())) return;
-    const auto& members = groups_[static_cast<std::size_t>(group)].datasets;
+    const auto& members = groups_[static_cast<std::size_t>(group)].blocks;
     if (members.empty()) return;
     // The dataset last shown in that experiment, else its first.
     int block = static_cast<int>(members.front());
@@ -9318,7 +9395,16 @@ void ProjectViewModel::removeExperiment(int index) {
 
 void ProjectViewModel::removeExperimentGroup(int group) {
     if (scan_ || group < 0 || group >= static_cast<int>(groups_.size())) return;
-    const auto& members = groups_[static_cast<std::size_t>(group)].datasets;
+    removeExperimentBlocks(groups_[static_cast<std::size_t>(group)].blocks);
+}
+
+void ProjectViewModel::removeDataset(int row) {
+    const auto* group = selectedExperimentGroup();
+    if (group == nullptr || row < 0 || row >= static_cast<int>(group->datasets.size())) return;
+    removeExperimentBlocks(group->datasets[static_cast<std::size_t>(row)].blocks);
+}
+
+void ProjectViewModel::removeExperimentBlocks(const std::vector<std::size_t>& members) {
     if (members.size() == 1) {
         removeExperiment(static_cast<int>(members.front()));
         return;

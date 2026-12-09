@@ -318,6 +318,7 @@ Rectangle {
                             required property string name
                             required property var datasetsTag
                             required property int datasetCount
+                            required property int bankCount
                             required property int firstDataset
                             objectName: `project.experiments.${index}`
                             // As tall as a chip and a little more, so the lines are evenly apart and chips never touch.
@@ -325,7 +326,7 @@ Rectangle {
                             segments: [
                                 {
                                     "icon": ParameterNames.blockIcon("experiment"),
-                                    "color": AppColors.experimentFlask(group.datasetCount, group.firstDataset, tab.project)
+                                    "color": AppColors.experimentFlask(Math.max(group.datasetCount, group.bankCount), group.firstDataset, tab.project)
                                 },
                                 {
                                     "text": group.name,

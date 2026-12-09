@@ -1,6 +1,7 @@
 data_expt_n2
 
 _edi.schema_version 3
+_edi.dataset_id beer
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode "time-of-flight"
@@ -3088,6 +3089,7 @@ _data.intensity_meas_su
 data_expt_s2
 
 _edi.schema_version 3
+_edi.dataset_id beer
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode "time-of-flight"

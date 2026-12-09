@@ -5372,11 +5372,12 @@ struct KeyTraits<ExperimentSetMember> {
     static const char* category() { return "experiment set member"; }
 };
 
-// ADR-0134: one dataset of an experiment, keyed by the dataset (an experiment block belongs to at most one experiment).
-// Not a file category: the experiment is the file `experiments/<experiment>.edi` holding the datasets' blocks.
+// ADR-0134: one block's membership in an experiment file, keyed by the block name.
 struct ExperimentDataset {
     ItemKey dataset_id;
     detail::WrittenText experiment_id;
+    // Blocks with the same nonempty name are detector banks of one dataset.
+    std::string shared_dataset;
 };
 
 template <>

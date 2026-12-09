@@ -50,7 +50,7 @@ Item {
         blockKind: "experiment"
         outcomeRole: "fitOutcome"
         datasets: project ? project.datasets : null
-        datasetIndex: project ? project.currentExperimentIndex : -1
+        datasetIndex: project ? project.currentDatasetIndex : -1
         chipFor: project ? index => selectors.project.experimentGroups.tagsAt(index, "datasetsTag")[0] : null
         onDatasetActivated: index => project.currentExperimentIndex = index
         function watcherFor(openProject: ProjectViewModel): var {
@@ -169,11 +169,27 @@ Item {
             selectors.areaWidth = 1050;
         }
 
-        function test_few_datasets_keep_their_own_colours() {
+        function test_banks_keep_their_own_colours() {
             open(root.wish);
-            tryVerify(() => datasetIcon(0) && datasetIcon(1));
-            verify(datasetIcon(0).iconColor !== datasetIcon(1).iconColor);
-            compare(datasetIcon(1).iconColor, String(AppColors.experiment(1)));
+            const project = Session.project;
+            compare(project.experimentGroups.count, 1);
+            compare(project.datasets.count, 1);
+            compare(project.experimentGroups.tagsAt(0, "datasetsTag")[0].label, "5 banks");
+            verify(!findChild(selectors, "mainArea.blocks").visible);
+            verify(!findChild(selectors, "mainArea.datasets").visible);
+            const bank = findChild(selectors, "mainArea.series.bank");
+            const line = findChild(selectors, "mainArea.series.bank.line");
+            tryVerify(() => bank && bank.visible && line && line.segments.length > 0);
+            compare(bank.count, 5);
+            const first = String(line.segments[0].color);
+            compare(first, String(AppColors.experiment(0)));
+
+            bank.blockActivated(1);
+            tryCompare(project, "currentBank", 1);
+            compare(project.currentExperiment.name, "wish_2_9");
+            compare(project.currentDatasetIndex, 0);
+            tryVerify(() => String(line.segments[0].color) === String(AppColors.experiment(1)));
+            verify(String(line.segments[0].color) !== first);
         }
 
         function test_start_survives_selection_fit_and_undo() {

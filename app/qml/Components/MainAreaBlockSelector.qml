@@ -69,7 +69,7 @@ Item {
         when: placement.current
         restoreMode: Binding.RestoreNone
     }
-    height: selector.height
+    height: showsExperiment ? selector.height : bankSelector.height
 
     // The row's band, across the main area, in the chart's background.
     Rectangle {
@@ -81,16 +81,18 @@ Item {
         color: EaStyle.Colors.chartBackground
     }
 
-    // A series of joint fits with several banks also chooses its bank (SeriesSelectors); its points are its datasets.
-    readonly property bool series: blockKind === "experiment" && Session.project !== null && Session.project.series && Session.project.bankLabels.length > 1
-    // The experiment and the dataset selectors share the row, a toolbar group's gap apart.
+    readonly property bool showsBanks: blockKind === "experiment" && project !== null && project.bankLabels.length > 1
+    // With one experiment and one measured dataset, choosing the bank is enough.
+    readonly property bool showsExperiment: !showsBanks || showsDatasets || (blocks !== null && blocks.count > 1)
+    // The selectors share the row, a toolbar group's gap apart.
     readonly property real groupGap: AppSizes.toolbarSpacing * 4
-    readonly property int parts: 1 + (showsDatasets ? 1 : 0) + (series ? 1 : 0)
+    readonly property int parts: (showsExperiment ? 1 : 0) + (showsDatasets ? 1 : 0) + (showsBanks ? 1 : 0)
     readonly property real selectorWidth: Math.floor((width - (parts - 1) * groupGap) / parts)
 
     BlockSelector {
         id: selector
         objectName: "mainArea.blocks"
+        visible: placement.showsExperiment
         width: placement.selectorWidth
         project: placement.project
         backgroundColor: EaStyle.Colors.chartBackground
@@ -100,7 +102,7 @@ Item {
         id: datasetSelector
         objectName: "mainArea.datasets"
         visible: placement.showsDatasets
-        x: placement.selectorWidth + placement.groupGap
+        x: placement.showsExperiment ? placement.selectorWidth + placement.groupGap : 0
         width: placement.selectorWidth
         project: placement.project
         backgroundColor: EaStyle.Colors.chartBackground
@@ -113,12 +115,13 @@ Item {
         onBlockActivated: index => placement.datasetActivated(index)
     }
     SeriesSelectors {
+        id: bankSelector
         objectName: "mainArea.series"
-        visible: placement.series
+        visible: placement.showsBanks
         pointShown: false
         x: (placement.parts - 1) * (placement.selectorWidth + placement.groupGap)
         width: placement.selectorWidth
-        project: placement.series ? Session.project : null
+        project: placement.showsBanks ? placement.project : null
         viewKey: AppState.mainView?.currentKey ?? ""
     }
 }

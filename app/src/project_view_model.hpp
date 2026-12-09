@@ -146,7 +146,7 @@ class ExperimentListModel : public RowTableModel {
    public:
     explicit ExperimentListModel(QObject* parent);
     void setExperiments(const QList<ExperimentViewModel*>& experiments, const edi::Project& project,
-                        const QList<int>& blocks = {});
+                        const QList<int>& blocks = {}, const edi::ExperimentGroup* group = nullptr);
     struct Dataset {
         QString file;
         QString outcome;
@@ -209,6 +209,7 @@ class ExperimentGroupListModel : public RowTableModel {
         int first_dataset = 0;
         // How many of its datasets the last fit fitted (see dataset_fitted).
         int fitted_count = 0;
+        int bank_count = 0;  // the single dataset's bank count, when it has several
     };
     void setGroups(const QList<Group>& groups);
 };
@@ -254,6 +255,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(edi_app::ExperimentGroupListModel* experimentGroups READ experimentGroups CONSTANT)
     Q_PROPERTY(edi_app::ExperimentListModel* datasets READ datasets CONSTANT)
     Q_PROPERTY(int currentExperimentGroup READ currentExperimentGroup WRITE selectExperimentGroup NOTIFY currentExperimentIndexChanged)
+    Q_PROPERTY(int currentDatasetIndex READ currentDatasetIndex NOTIFY currentDatasetIndexChanged)
     Q_PROPERTY(edi_app::ParameterTableModel* parameters READ parameters CONSTANT)
     Q_PROPERTY(edi_app::AnalysisViewModel* analysis READ analysis CONSTANT)
     // Start fitting, its progress and its result.
@@ -458,6 +460,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     ExperimentGroupListModel* experimentGroups() const { return group_list_; }
     ExperimentListModel* datasets() const { return dataset_list_; }
     int currentExperimentGroup() const { return current_group_; }
+    int currentDatasetIndex() const;
     // Make the experiment at `group` current: its dataset shown last, else its first.
     Q_INVOKABLE void selectExperimentGroup(int group);
     ParameterTableModel* parameters() const { return parameters_; }
@@ -481,9 +484,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool canCreateExperiment() const;
     bool scan() const { return scan_; }
     bool series() const;
-    int currentBank() const { return current_experiment_; }
+    int currentBank() const;
     void setCurrentBank(int bank);
     QStringList bankLabels() const;
+    Q_INVOKABLE int bankBlock(int bank) const;
     QString seriesName() const;
     QString seriesVariable() const;
     int seriesPointCount() const;
@@ -755,6 +759,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void removeExperiment(int index);
     // edi ADR-0134: an experiment of the Experiments table removed with all its datasets, as one undoable step.
     Q_INVOKABLE void removeExperimentGroup(int group);
+    Q_INVOKABLE void removeDataset(int row);
     // A new experiment without data (edi::simulation_experiment), selected, of the pending new-experiment type
     // (setNewExperimentType; powder, constant wavelength, neutron, Bragg until chosen), linked to every structure. One
     // undoable step, as a load of experiments is.
@@ -1119,6 +1124,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void currentStructureIndexChanged();
     void currentStructureChanged();
     void currentExperimentIndexChanged();
+    void currentDatasetIndexChanged();
     void currentExperimentChanged();
     void patternBraggRowsChanged();
     void canLoadStructureChanged();
@@ -1479,6 +1485,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     int current_group_ = -1;
     std::vector<edi::ExperimentGroup> groups_;
     QHash<QString, int> group_dataset_;  // the dataset last shown in each experiment, by its name
+    const edi::ExperimentGroup* selectedExperimentGroup() const;
+    const edi::DatasetGroup* selectedDataset() const;
+    void removeExperimentBlocks(const std::vector<std::size_t>& blocks);
     void syncExperimentGroups();
     void syncDatasetRows();
     ExperimentListModel::Dataset seriesRow(int index) const;

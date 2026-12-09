@@ -29,7 +29,7 @@ Row {
     // The points a chart can show: the complete ones, which the grid lists first.
     readonly property var points: {
         const list = [];
-        if (project === null || revision < 0)
+        if (!pointShown || project === null || revision < 0)
             return list;
         for (let i = 0; i < project.seriesPointCount; ++i) {
             if (project.pointProblem(i) !== "")
@@ -122,6 +122,7 @@ Row {
         blocks: bankModel
         blocksTextRole: "label"
         blockKind: "bank"
+        project: row.project
         numberPrefix: qsTr("Bank")
         blockIndex: row.project ? row.project.currentBank : -1
         onBlockActivated: index => row.project.currentBank = index

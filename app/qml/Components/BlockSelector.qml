@@ -202,8 +202,11 @@ Row {
                         "color": EaStyle.Colors.themeAccent
                     });
             } else if (row.experimentList) {
-                line[1].color = AppColors.experimentFlask(Number(row.blocks.text(index, "datasetCount")), Number(row.blocks.text(index, "firstDataset")), row.project);
+                const patterns = Math.max(Number(row.blocks.text(index, "datasetCount")), Number(row.blocks.text(index, "bankCount")));
+                line[1].color = AppColors.experimentFlask(patterns, Number(row.blocks.text(index, "firstDataset")), row.project);
                 line.splice(2, 1, ...FitOutcomes.experimentMark(Number(row.blocks.text(index, "fittedCount")), Number(row.blocks.text(index, "datasetCount"))));
+            } else if (row.blockKind === "bank" && row.project && !row.project.scan && row.project.currentDatasetIndex >= 0) {
+                line[1].color = AppColors.dataset(row.project.bankBlock(index), row.project);
             }
             const chip = row.chipFor !== null && index >= 0 ? row.chipFor(index) : null;
             const gap = EaStyle.Sizes.fontPixelSize * 0.5;

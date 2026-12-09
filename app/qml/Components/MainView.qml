@@ -458,17 +458,7 @@ EaComponents.MainContent {
         datasets: experiments && view.project ? view.project.datasets : null
         datasetTemplateRole: experiments && view.project !== null && view.project.scan ? "isTemplate" : ""
         currentDatasetTemplate: experiments && view.project !== null && view.project.scan && view.project.currentExperimentIndex === view.project.templateIndex
-        datasetIndex: {
-            const project = view.project;
-            if (!experiments || !project)
-                return -1;
-            if (project.scan)
-                return project.currentExperimentIndex;
-            for (let row = 0; row < project.datasets.count; ++row)
-                if (Number(project.datasets.text(row, "block")) === project.currentExperimentIndex)
-                    return row;
-            return -1;
-        }
+        datasetIndex: experiments && view.project ? view.project.currentDatasetIndex : -1
         onDatasetActivated: index => {
             const project = view.project;
             project.currentExperimentIndex = project.scan ? index : Number(project.datasets.text(index, "block"));

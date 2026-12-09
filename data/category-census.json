@@ -6809,12 +6809,17 @@
     {
       "member": "ExperimentDataset::dataset_id",
       "type": "ItemKey",
-      "not_storage": "a dataset's experiment, saved as the experiment file holding its block (ADR-0134)"
+      "not_storage": "associates a block with its experiment file and shared dataset (ADR-0134)"
     },
     {
       "member": "ExperimentDataset::experiment_id",
       "type": "detail::WrittenText",
-      "not_storage": "a dataset's experiment, saved as the experiment file holding its block (ADR-0134)"
+      "not_storage": "associates a block with its experiment file and shared dataset (ADR-0134)"
+    },
+    {
+      "member": "ExperimentDataset::shared_dataset",
+      "type": "std::string",
+      "not_storage": "associates a block with its experiment file and shared dataset (ADR-0134)"
     },
     {
       "member": "ParameterAlias::id",

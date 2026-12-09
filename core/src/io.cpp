@@ -4543,21 +4543,36 @@ BraggPdExperiment load_experiment_edi_file(const std::string& path) { return loa
 
 static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path, const WarningSink& on_warning);
 
+static constexpr const char* kDatasetId = "_edi.dataset_id";
+
+static std::string shared_dataset_id(const Block& block, const std::string& where) {
+    if (block.loop_with(kDatasetId) != nullptr) {
+        throw IoError(where + ": _edi.dataset_id must be a scalar");
+    }
+    const std::string* id = block.find(kDatasetId);
+    if (id == nullptr) return {};
+    if (id->empty() || *id == "." || *id == "?") {
+        throw IoError(where + ": _edi.dataset_id requires a dataset name");
+    }
+    return *id;
+}
+
 
 BraggPdExperiment load_experiment_file(const std::string& path, const WarningSink& on_warning) {
     return reading_file(path, [&] { return load_experiment_file_unrecorded(path, on_warning); });
 }
 
 static BraggPdExperiment load_experiment_text(const std::string& path, const std::string& text,
-                                              const WarningSink& on_warning);
+                                              const WarningSink& on_warning, std::string* shared_dataset = nullptr);
 
 static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path, const WarningSink& on_warning) {
     return load_experiment_text(path, read_file(path), on_warning);
 }
 
 static BraggPdExperiment load_experiment_text(const std::string& path, const std::string& text,
-                                              const WarningSink& on_warning) {
+                                              const WarningSink& on_warning, std::string* shared_dataset) {
     const Block block = edi_text_block(text, path, true, on_warning);
+    if (shared_dataset != nullptr) *shared_dataset = shared_dataset_id(block, path);
     require_edi_schema(block, path);
     // An edi file must say what it is: all four type axes, read from the block itself, because the
     // builder would supply an absent one (beam mode from `_peak.type`, the others by default). A CIF
@@ -4618,8 +4633,11 @@ static BraggPdExperiment load_experiment_text(const std::string& path, const std
 static void settle_extracted_intensities(const Project& project, ExperimentBase& experiment, const std::string& where,
                                          const std::function<void(const std::string&)>& warn);
 
-std::size_t experiment_edi_block_count(const std::string& path) {
-    return reading_file(path, [&] { return data_block_texts(read_file(path)); }).size();
+bool experiment_edi_is_grouped(const std::string& path) {
+    return reading_file(path, [&] {
+        const auto blocks = data_block_texts(read_file(path));
+        return blocks.size() > 1 || !shared_dataset_id(edi_text_block(blocks.front(), path, true, {}), path).empty();
+    });
 }
 
 std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
@@ -4655,22 +4673,30 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
         // A group's name may be one of its own blocks' (an append keeps the first experiment's name for both), so it
         // is checked against everything else first and reserved after its blocks.
         if (texts.size() > 1 && names.contains(KeyTraits<BraggPdExperiment>::canonical(group))) taken(path, group);
+        bool grouped = texts.size() > 1;
         for (const std::string& text : texts) {
+            std::string shared_dataset;
             BraggPdExperiment experiment =
-                reading_file(path, [&] { return load_experiment_text(path, text, on_warning); });
+                reading_file(path, [&] { return load_experiment_text(path, text, on_warning, &shared_dataset); });
+            if (!grouped && !shared_dataset.empty()) {
+                if (members == nullptr) throw IoError(path + ": a grouped experiment cannot be added here");
+                if (names.contains(KeyTraits<BraggPdExperiment>::canonical(group))) taken(path, group);
+                grouped = true;
+            }
             link_savable_names(experiment);
             require_held_links(project, experiment, path + ": ");
             settle_extracted_intensities(project, experiment, path + ": ", on_warning);
             taken(path, experiment.name);
-            if (texts.size() > 1) {
+            if (grouped) {
                 ExperimentDataset member;
                 member.dataset_id = experiment.name.value();
                 member.experiment_id = group;
+                member.shared_dataset = std::move(shared_dataset);
                 members->push_back(member);
             }
             loaded.push_back(std::move(experiment));
         }
-        if (texts.size() > 1) names.insert(KeyTraits<BraggPdExperiment>::canonical(group));
+        if (grouped) names.insert(KeyTraits<BraggPdExperiment>::canonical(group));
     }
     return loaded;
 }
@@ -4812,24 +4838,36 @@ void add_loaded_experiment(Project& project, BraggPdExperiment experiment) {
 }
 
 std::vector<ExperimentGroup> experiment_groups(const Project& project) {
-    std::map<std::string, std::string> owner;  // dataset key -> experiment name
+    std::map<std::string, const ExperimentDataset*> owner;
     for (const auto& member : project.experiment_datasets) {
-        owner[KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value())] = member->experiment_id.value();
+        owner[KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value())] = member.get();
     }
     std::vector<ExperimentGroup> groups;
     std::map<std::string, std::size_t> at;  // experiment name -> index into groups
+    std::map<std::pair<std::size_t, std::string>, std::size_t> shared;
     std::size_t index = 0;
     for (const auto& experiment : project.experiments) {
         const auto found = owner.find(KeyTraits<BraggPdExperiment>::canonical(experiment->name));
-        const std::string name = found == owner.end() ? experiment->name.value() : found->second;
+        const ExperimentDataset* member = found == owner.end() ? nullptr : found->second;
+        const std::string name = member == nullptr ? experiment->name.value() : member->experiment_id.value();
         // A lone block never joins an experiment of the same name: it keeps an entry of its own.
         const std::string key = (found == owner.end() ? "block:" : "experiment:") +
                                 KeyTraits<BraggPdExperiment>::canonical(name);
         const auto [place, fresh] = at.try_emplace(key, groups.size());
         if (fresh) {
-            groups.push_back({name, {}});
+            groups.push_back({name, {}, {}});
         }
-        groups[place->second].datasets.push_back(index++);
+        ExperimentGroup& group = groups[place->second];
+        group.blocks.push_back(index);
+        if (member == nullptr || member->shared_dataset.empty()) {
+            group.datasets.push_back({experiment->name.value(), {index}, false});
+        } else {
+            const auto [dataset, first] =
+                shared.try_emplace({place->second, member->shared_dataset}, group.datasets.size());
+            if (first) group.datasets.push_back({member->shared_dataset, {}, true});
+            group.datasets[dataset->second].blocks.push_back(index);
+        }
+        ++index;
     }
     return groups;
 }
@@ -4901,7 +4939,8 @@ void settle_experiment_datasets(Project& project) {
         }
     }
     std::erase_if(kept, [&members](const auto& member) {
-        return members[KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value())] < 2;
+        return member->shared_dataset.empty() &&
+               members[KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value())] < 2;
     });
     if (kept.size() != project.experiment_datasets.size()) {
         project.experiment_datasets.assign(kept);
@@ -4919,14 +4958,14 @@ void require_distinct_experiment_files(const Project& project) {
         const std::string key = KeyTraits<BraggPdExperiment>::canonical(experiment->name);
         if (!grouped.contains(key) && experiments.contains(key)) {
             throw IoError("the dataset '" + detail::printable_id(experiment->name) +
-                          "' has the name of an experiment of several datasets: rename one of them");
+                          "' has the name of a grouped experiment: rename one of them");
         }
     }
 }
 
 int experiment_group_of(const std::vector<ExperimentGroup>& groups, std::size_t dataset) {
     for (std::size_t group = 0; group < groups.size(); ++group) {
-        if (std::ranges::find(groups[group].datasets, dataset) != groups[group].datasets.end()) {
+        if (std::ranges::find(groups[group].blocks, dataset) != groups[group].blocks.end()) {
             return static_cast<int>(group);
         }
     }
@@ -5089,15 +5128,21 @@ std::vector<BraggPdExperiment> experiment_copies(const Project& project, const s
         copy.fit_chi_square.reset();
         copies.push_back(std::move(copy));
     }
-    if (datasets.size() > 1) {
+    if (!datasets.empty()) {
         const std::vector<ExperimentGroup> groups = experiment_groups(project);
         const int group = experiment_group_of(groups, datasets.front());
-        const std::string from = group < 0 ? copies.front().name.value() : groups[static_cast<std::size_t>(group)].name;
+        const auto* original = group < 0 ? nullptr : &groups[static_cast<std::size_t>(group)];
+        if (datasets.size() == 1 && (original == nullptr || !original->datasets.front().banked)) return copies;
+        const std::string from = original == nullptr ? copies.front().name.value() : original->name;
         const std::string name = copy_name(KeyTraits<BraggPdExperiment>::canonical(from), lower_names(names));
-        for (const auto& copy : copies) {
+        for (std::size_t i = 0; i < copies.size(); ++i) {
             ExperimentDataset member;
-            member.dataset_id = copy.name.value();
+            member.dataset_id = copies[i].name.value();
             member.experiment_id = name;
+            const auto source = std::ranges::find_if(project.experiment_datasets, [&](const auto& row) {
+                return row->dataset_id.value() == project.experiments[datasets[i]]->name.value();
+            });
+            if (source != project.experiment_datasets.end()) member.shared_dataset = (*source)->shared_dataset;
             members.push_back(member);
         }
     }
@@ -5294,8 +5339,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     for (const std::string& path : experiment_files) {
         const fs::path file(path);
         source = relative_to_root(path);
-        // ADR-0134: an experiment file holds one data_ block per dataset; a file of one block is an experiment of one
-        // dataset, named by its block as before.
+        // ADR-0134: an experiment file holds its datasets' blocks, including individual detector banks.
         const std::vector<std::string> dataset_texts = data_block_texts(read_file(file.string()), true);
         for (const std::string& dataset_text : dataset_texts) {
             const Block experiment_block = reading_file(file.string(), [&] {
@@ -5362,10 +5406,12 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 settle_extracted_intensities(project, experiment, "project " + directory + ": ", warn);
             }
             experiment_source[datablock_key(experiment.name, "experiment")] = source;
-            if (dataset_texts.size() > 1) {
+            std::string shared_dataset = shared_dataset_id(experiment_block, file.string());
+            if (dataset_texts.size() > 1 || !shared_dataset.empty()) {
                 ExperimentDataset member;
                 member.dataset_id = experiment.name.value();
                 member.experiment_id = file.stem().string();
+                member.shared_dataset = std::move(shared_dataset);
                 project.experiment_datasets.push_back(member);
             }
             project.experiments.push_back(std::move(experiment));
