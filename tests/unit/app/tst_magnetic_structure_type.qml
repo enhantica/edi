@@ -85,7 +85,7 @@ TestCase {
             verify(waitForRendering(app.contentItem), "The pointer target finishes its rendered layout");
         }
         const point = Ui.clickPoint(item);
-        verify(point && item.enabled, "A real visible enabled control receives the pointer");
+        verify(point && item.enabled, "A real visible enabled control receives the pointer: " + item.objectName);
         let inputDelay = 0;
         for (let parent = item.parent; parent; parent = parent.parent)
             if (typeof parent.pressDelay === "number")
@@ -134,6 +134,7 @@ TestCase {
         tryCompare(create, "opened", true, 2000, "Create opens the structure dialog");
         press(create.standardButton(Dialog.Ok), false);
         tryCompare(Session.project.structures, "count", count + 1, 2000, "Accepting Create adds exactly one structure");
+        tryCompare(create, "visible", false, 2000, "The Create dialog releases the Structures sidebar after acceptance");
     }
     function choose(combo, label) {
         const index = Array.from({
@@ -477,7 +478,6 @@ TestCase {
         checkFamilyTables([]);
         selectStructure(mixedChild);
         checkFamilyTables(["displ", "occ", "strain"]);
-        checkHeldRotationTable(true);
 
         const cell = structureCell("modes");
         const families = ["displ", "occ", "strain"];
@@ -489,6 +489,7 @@ TestCase {
         }
         closeModesMenu(menu);
         checkFamilyTables(families);
+        checkHeldRotationTable(true);
         // ISODISTORT supplies the signed amplitude, ID and size for each imported family.
         const witnesses = [["displacive", 3, -.014, 11], ["occupancy", 3, -.014, 6], ["strain", 1, .030, 3]];
         for (const witness of witnesses)
