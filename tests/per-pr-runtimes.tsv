@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-09T04:40:35Z
+# measured_utc = 2026-12-09T06:37:29Z
 #
-# Recorded from: union of branch and edi dev 252f9050f with one case-record alias retired; two linked-scan cases measured in measure-edi-catalogue.log
-# Collected tests: 288074; with a reported duration: 96029
+# Recorded from: focused Linux deferred NeXus and retained collection replay (final-edi-native.log, final-existing-collection.log)
+# Collected tests: 288075; with a reported duration: 96030
 # Module-scoped fixture costs recorded: 248
 #
 # Breaches are decided PER TIER against the table
@@ -30,8 +30,8 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 288049
-# inventory_cpp = 25
-# inventory_measured = 198758
+# inventory_cpp = 26
+# inventory_measured = 198759
 # inventory_unmeasured = 89316
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 97501
@@ -1459,6 +1459,7 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_tran
 0.034	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
 0.064	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type I native and FullProf editor paths
 0.023	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type III native and FullProf editor paths
+0.027	tests/integration/cpp/test_project_import_base.cpp::A deferred NeXus bank admits its converted TOF grid under the supplied calibration
 0.017	tests/integration/cpp/test_project_import_base.cpp::Deferred TOF data checks the fixed phase width before publishing observations
 0.061	tests/integration/cpp/test_project_import_base.cpp::Incoming TOF grids check the second phase before publishing observations
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi save and reopen preserve a type IV site's written general position

@@ -89,7 +89,7 @@ TEST_CASE("Deferred TOF data checks the fixed phase width before publishing obse
             const auto collection_id = bank.collection_id;
             const auto data = scratch.path / "measurements.dat";
             {
-                std::ofstream output(data);
+                std::ofstream output(data, std::ios::binary);
                 output << "2990 12 1\n2995 14 2\n3000 16 3\n";
                 output.close();
                 REQUIRE_MESSAGE(output.good(),
@@ -122,7 +122,11 @@ TEST_CASE("Deferred TOF data checks the fixed phase width before publishing obse
         check_arrival("_data_source.path measurements.dat\n");
     }
     SUBCASE("Collection data awaiting a local copy") {
-        check_arrival("_data_source.collection_id 'two-phase-profile'\n");
+        // The collection declaration names the SHA-256 of the three authored LF-terminated rows.
+        check_arrival(
+            "_data_source.collection_id 'two-phase-profile'\n"
+            "_data_source.digest "
+            "75ece4923192050e870c673a065c552cb8a9c2ba1ec3f0b83b46b10115743133\n");
     }
 }
 
@@ -329,6 +333,60 @@ TEST_CASE("Incoming TOF grids check the second phase before publishing observati
         check_bank(*project.experiments[0], admitted);
         check_bank(*project.experiments[1], admitted);
     }
+}
+
+TEST_CASE("A deferred NeXus bank admits its converted TOF grid under the supplied calibration") {
+    const auto path = (std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
+                       "fixtures/online_links/tof_d_without_calibration.h5")
+                          .string();
+    auto bank = edi::experiment_from_edi_text(tof_bank_text +
+                                              "\"broad_gauss_sigma_0=400 rise_alpha_1=1\"\n");
+    bank.instrument.calib_d_to_tof_linear.value = 0.0;
+    bank.instrument.calib_d_to_tof_linear.placeholder = true;
+    auto kind = edi::data_kind(bank);
+    kind.defer_axis = true;
+    REQUIRE_FALSE_MESSAGE(kind.known.d_to_tof_linear.has_value(),
+                          "The NeXus reader starts without a known TOF calibration");
+    auto loaded = edi::experiment_with_read(bank, edi::read_data_file(kind, path, path), false);
+    REQUIRE_MESSAGE(loaded.experiment.pending_axis == "d",
+                    "The NeXus d coordinates wait for the Load data calibration answers");
+    REQUIRE_MESSAGE(loaded.experiment.data.has_value(),
+                    "The deferred bank stages the observed pattern before converting its axis");
+    const auto raw = loaded.experiment.data->axis();
+    REQUIRE_MESSAGE(
+        (std::vector<double>(raw.begin(), raw.end()) == std::vector<double>{2, 2.5, 3}),
+        "The deferred bank holds the authored axis in angstroms");
+
+    edi::Project admitted;
+    admitted.experiments.assign(
+        {std::make_shared<edi::BraggPdExperiment>(std::move(loaded.experiment))});
+    admitted.adopt_experiments();
+    edi::Project rejected(admitted);
+    rejected.experiment().linked_structures.back()->fixed_peak_profile =
+        "broad_gauss_sigma_0=625 rise_alpha_1=1";
+    edi::DataLoadOptions options;
+    options.essentials = {{"instrument.calib_d_to_tof_offset", 10},
+                          {"instrument.calib_d_to_tof_linear", 1000},
+                          {"instrument.calib_d_to_tof_quadratic", 0}};
+    options.excluded_regions = false;
+    options.background = false;
+    options.scale = false;
+
+    // At 60 degrees, lambda = d. The second phase has tau = 1 + d, so at d = 2
+    // the two Gaussian variances give sigma/tau = 20/3 (inside) and 25/3 (outside).
+    REQUIRE_NOTHROW_MESSAGE(edi::apply_load_options(admitted, 0, options),
+                            "Load data admits the in-domain bank after converting d to TOF");
+    REQUIRE_MESSAGE(
+        (admitted.experiment().data.has_value() && admitted.experiment().pending_axis.empty()),
+        "The admitted bank holds observations with no pending axis conversion");
+    const auto time = admitted.experiment().data->axis();
+    CHECK_MESSAGE(
+        (std::vector<double>(time.begin(), time.end()) == std::vector<double>{2010, 2510, 3010}),
+        "The admitted axis is Zero plus Dtt1 times each authored d");
+    CHECK_THROWS_WITH_AS_MESSAGE(
+        edi::apply_load_options(rejected, 0, options),
+        doctest::Contains("phase 'second': Ikeda-Carpenter Gaussian width over fast time"),
+        edi::IoError, "Load data checks the out-of-domain phase over the converted TOF grid");
 }
 
 TEST_CASE("One registered converter receives shared naming description and native round trip") {
