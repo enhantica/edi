@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import QtQuick
+import QtQuick.Controls
+import edi.app
+import EdiAcceptance 1.0
+import ReportAcceptance 1.0
+import "MeasuredLoad.js" as MeasuredLoad
+import "RenderedTable.js" as Render
+
+OnlineLoadSession {
+    function fixtureInputs() {
+        const input = SettingsProof.fileObservation(mailbox, "nexus.json");
+        verify(input.exists, "The chooser test uses independently written HDF5 arrays");
+        return JSON.parse(input.text);
+    }
+
+    function chooseFile(input, file) {
+        resetProject(false);
+        const project = Session.project;
+        verify(project.createExperiment(), "From file starts with a selected powder experiment");
+        const action = menuAction({ page: AppState.Page.Experiment, group: "experiments", action: "dataFile" });
+        const hint = action.hint;
+        const chooser = Probe.objectsWithProperty(app, "selectedFile").find(
+            item => item.fileMode !== undefined && /load measured/i.test(item.title));
+        verify(chooser !== undefined, "The load group owns the measured-data chooser");
+        chooser.currentFolder = input.directory;
+        chooser.selectedFile = file;
+        click(action);
+        tryCompare(chooser, "visible", true, 3000, "From file opens the real measured-data chooser");
+        compare(String(chooser.selectedFile), file, "The chooser carries the independent NeXus input");
+        return {project, chooser, hint};
+    }
+
+    function check_nexus_formats() {
+        const input = fixtureInputs();
+        const {chooser, hint} = chooseFile(input, input.single);
+        const formats = chooser.nameFilters.join(" ").match(/\*\.[a-z0-9]+/gi) ?? [];
+        const extensions = hint.match(/\.[a-z0-9]+/gi) ?? [];
+        verify(formats.includes("*.nxs"), "The measured-data filter explicitly admits NeXus files");
+        verify(formats.every(format => extensions.includes(format.slice(1))),
+               "Every format named by the powder chooser also appears in the From file hint");
+        chooser.reject();
+    }
+
+    function seriesQuestion() {
+        const dialogs = Probe.objectsWithProperty(app, "opened").filter(
+            item => item.opened && item.contentItem && typeof item.standardButton === "function");
+        for (const dialog of dialogs) {
+            const footer = dialog.footer ? Render.descendants(dialog.footer) : [];
+            const controls = Render.descendants(dialog.contentItem).concat(footer).filter(
+                    item => item.visible && typeof item.clicked === "function" && typeof item.text === "string");
+            const first = controls.find(item => /\bfirst\b/i.test(item.text));
+            const series = controls.find(item => /\b(series|all|sequential)\b/i.test(item.text) && item !== first);
+            if (first && series)
+                return {dialog, first, series};
+        }
+        return null;
+    }
+
+    function settleLoad(project, asScan) {
+        tryVerify(() => {
+            settle();
+            return project.dataLoadQuestion.active || !project.currentExperiment.calculationOnly;
+        }, 5000, "The chosen NeXus route starts the normal measured-data load");
+        if (project.dataLoadQuestion.active)
+            MeasuredLoad.confirm(this, app, {uncheck: ["excludedRegions", "background", "scale"]});
+        tryVerify(() => {
+            settle();
+            return project.scan === asScan && !project.currentExperiment.calculationOnly;
+        }, 5000, "The measured NeXus data is published in the selected experiment mode");
+    }
+
+    function check_nexus_load_data() {
+        return ["series", "first", "single"].map(tag => ({tag}));
+    }
+
+    function check_nexus_load(data) {
+        const input = fixtureInputs();
+        const single = data.tag === "single";
+        const asScan = data.tag === "series";
+        const file = single ? input.single : input.series;
+        const {project, chooser} = chooseFile(input, file);
+        const initialMessages = Probe.rows(Session.loadWarnings).map(row => row.message);
+        chooser.accept();
+        tryCompare(chooser, "visible", false, 3000, "The file selection closes after being accepted");
+
+        if (single) {
+            compare(seriesQuestion(), null, "A rank-one NeXus signal needs no series question");
+        } else {
+            // The old direct load reaches the measured-data options without offering this choice.
+            tryVerify(() => {
+                settle();
+                return seriesQuestion() !== null || project.dataLoadQuestion.active;
+            }, 3000, "Accepting a rank-two NeXus signal must reach its load question");
+            const question = seriesQuestion();
+            verify(question !== null, "The series question offers both all patterns and first pattern only");
+            const choice = asScan ? question.series : question.first;
+            click(choice);
+            if (question.dialog.opened && choice.checked) {
+                const ok = question.dialog.standardButton(Dialog.Ok);
+                verify(ok && ok.enabled, "An offered choice can be confirmed");
+                click(ok);
+            }
+        }
+
+        settleLoad(project, asScan);
+        compare(seriesQuestion(), null, "Loading completes without another series question");
+        const expected = asScan ? input.patterns : input.patterns.slice(0, 1);
+        compare(project.experiments.count, expected.length, "The experiment table has one row per requested pattern");
+        for (let index = 0; index < expected.length; ++index) {
+            if (asScan) {
+                project.currentExperimentIndex = index;
+                tryVerify(() => project.currentExperimentIndex === index && Probe.datasetReady(project),
+                          5000, "The scan can display the selected point through the ordinary dataset route");
+            }
+            const pattern = Probe.rows(project.currentExperiment.pattern)
+                .map(row => [row.x, row.intensityMeas]);
+            compare(pattern, expected[index], "Each displayed point has the independently written axis and intensities");
+        }
+        if (data.tag === "first") {
+            const messages = Probe.rows(Session.loadWarnings).filter(row => !initialMessages.includes(row.message));
+            verify(messages.some(row => /\bfirst\b/i.test(row.message) && /\b(pattern|dataset)\b/i.test(row.message)),
+                   "Messages tells the user that only the first pattern was loaded");
+        }
+    }
+}
