@@ -51,6 +51,12 @@ without computing any of them itself.
   that depends on it shows an undefined s.u., and a missing correlation withholds the s.u. it would need rather than
   falling back to uncorrelated propagation. A component no fitted parameter moves contributes nothing; a component
   tied by symmetry or set by a constraint takes its s.u. from the parameters it follows, whatever its free flag says.
+  For a fit in spherical form, the modulus and angles belong to the same moment row as the
+  crystal-axis components. The loader infers the fitted form from the values supplied in the
+  row, so the file needs no separate form field. The moment controls translate edits in
+  the displayed form to the row's stored inputs. The Parameters table edits those inputs
+  directly. The crystal-axis parameters of a spherical row are derived and reject direct
+  writes through the parameter API.
   An edit that changes the inputs to an admitted magnetic mode basis checks the completed candidate
   before writing values or relations. Cell, site and moment inputs include changes propagated from
   other structures or experiments. A new basis is checked on import, and Undo checks the state it
@@ -141,33 +147,74 @@ without computing any of them itself.
   so a refusal there greys the irrep lines and disables the filter, the reason on their tooltips. The dialog shows
   labels with Greek letters and superscript signs and keeps ISODISTORT's ASCII spelling (`mGM1+`) in files and
   comparisons; a label with `~` is crysta's own numbering, not yet aligned with ISODISTORT.
-- **Symmetry modes** (2026-11-30, the owner's direction of the same day). On the Structure page's Main tier a Magnetic
-  structure whose modes crysta computes (a parent record with its child transform, one propagation vector, a group
-  whose pure translations are the vector's kernel) shows **Symmetry modes**, grouped by irrep: an irrep row with its
-  order-parameter direction and the total amplitude of its modes, then one row per magnetic mode of its own group over
-  every Fourier sector of its cell, numbered among the modes, with the mode's short name (`m1(a)`; the full ISODISTORT
-  name is the row's tooltip), its type, its site and its amplitude As with the s.u. the moments carry. The amplitudes
-  are derived from the current moments through the structure's mode basis and recomputed when a moment changes, by an
-  edit or a fit. An amplitude is edited here: the edit sets every moment the amplitudes give through the basis, in one
-  undoable step, since the moments own the value; while a mode family exists the **Magnetic moments** table shows the
-  moments derived, grey and read-only, and the 3D view follows them. Fitting by amplitude is a later task. A structure
-  built from the magnetic dialog carries crysta's canonical basis; an imported ISODISTORT file keeps its own when
-  crysta's checks accept it.
+- **Mode tables.** Each row represents one mode from the CIF loop. The label supplies the irrep and
+  its order-parameter direction, the short mode name, k, and, for site modes, Site and WP. The family
+  group names the type and shows the parent group once. The Irrep cell's tooltip shows the total
+  amplitude for its irrep, direction and k. Editing or fitting a magnetic amplitude moves the
+  moments through the basis, and the 3D view follows them. The magnetic dialog uses crysta's
+  canonical basis. An imported ISODISTORT file keeps its own basis when crysta accepts it.
 - **Partial magnetic mode selections.** Edi loads and saves `_edi_k_selection.admits` and the `_irrep` rows with
   the magnetic structure. Crysta uses those declarations to classify the family and adapt mixed columns
   (Crysta ADR-0143). Edi publishes the resulting amplitude parameters by mode ID. Held columns stay in the saved
   family at zero.
-- **Mode-based structures.** The Structures table's Type reads Mode-based for a structure whose file holds a
-  displacive, occupancy or strain mode family, whose amplitudes crysta fits; every other structure reads Atom-based.
+- **Mode-based structures.** A structure is Mode-based when at least one family is enabled. An Atom-based structure
+  has editable atom sites and moments and shows no amplitude tables. For each enabled family,
+  the parameters driven by its amplitudes are greyed as derived values. Other families keep their usual controls.
   The basis stays in the structure's `_iso_` text and each mode's amplitude is a parameter row (`iso_<type>mode`, by
-  mode number), listed, edited and freed in the Parameters table like any other. Every calculation, fit and save
-  takes the values the amplitudes give; the structure's own coordinates, occupancies and cell follow them after an
+  mode number). Structure and Analysis use the same parameter and popup, so both show and edit its Free state.
+  Analysis names each amplitude as Irrep · Site · Mode, omitting Site for strain.
+  When those parts repeat, the structure, family and mode number distinguish the names.
+  Every calculation, fit and save takes the values the amplitudes give. The structure's coordinates,
+  occupancies and cell follow them after an
   edit in the mode group and after a fit, with the family text rewritten to match, so the two never disagree when
-  the file is read back. Main shows one group per mode type: a row per mode (label, the sites it moves, amplitude,
-  Free) under a row of species that frees or fixes every mode moving one species (the type x species grid; strain's
-  one column is the cell). A structure with a parent record also shows Mode types, which turns each type Mode-based
-  by decomposing the structure (ISODISTORT's method 4) from that record's undistorted positions and averaged cell or
-  from another structure in the parent's cell and group, and back to Atom-based; neither changes the values.
+  the file is read back. On Structure, mode tables use the same compact layout as Magnetic moments, with numeric
+  values aligned at the right of their content-width columns. They show the mode label, the sites it moves where
+  applicable, and its amplitude. On Main and in the Analysis category selector, mode groups follow
+  the other structure groups in this order: magnetic, displacive, occupancy, strain and rotational.
+  Until the Structures table offers the **Symmetry modes** popup, use **Mode types** at the bottom of Main.
+  Each row selects Atom-based or Mode-based for one family in a single undoable edit. The Structures table's
+  Modes column will open the popup for the same displacive, occupancy, strain and magnetic families. The structure block stores its selection in
+  `_edi_structure.mode_families` as a space-separated list in the order `displ occ strain mag`.
+  An absent item takes the selection from the admitted mode loops in an older file. A bare dot
+  selects no families. With any explicit list, unselected loops stay in the file and only the
+  selected families supply amplitudes for calculation and fitting.
+  Magnetic modes require a magnetic structure. Checking a distortion family uses the authored sites in
+  the declared parent frame. With no parent record, the structure's group and identity transform give
+  its zone-centre modes. Clearing a family saves its basis and signed coefficients in inactive
+  ISO loops. The structure keeps a signature of the inputs to that basis in
+  `_edi_structure.mode_reference`. With those inputs unchanged, reactivating the family restores
+  the same basis, signed amplitudes and uncertainties across save and reopen. The popup and Text
+  Apply use the same transition. Text and file readers consume the signature when that family is
+  reactivated. Changing only a target's uncertainty updates the amplitude uncertainties through the
+  held basis. The signed coefficients stay the same. A change to geometry or the admitted magnetic
+  directions gives the family a new reference and a message explains the change. A declared dormant
+  reference requires its family basis in the same file.
+  A fixed cell, coordinate or occupancy uncertainty supplied in a companion item keeps its
+  optional value through Text edits and saves, including when every family is off. A declared
+  companion remains in the structure file when every entry is blank. Saving keeps an explicitly
+  reported zero distinct from an omitted uncertainty.
+  Magnetic conversion uses the zero-moment reference. The magnetic directions use the cell and
+  positions given by the active strain and displacive families. Unchecking a family keeps the
+  physical values its amplitudes gave. For magnetic modes, the current crystal-axis moment
+  components become the per-atom inputs. Applying the whole selection is one
+  edit. If any requested family has no modes or the decomposition is refused, the existing selection, basis
+  and fit state stay in place.
+  Changing a family's basis gives its new amplitudes their own parameter rows with the uncertainties propagated
+  by the decomposition. The edit discards fit starts and relations for the replaced parameters and reports this
+  in Messages. Other families retain their rows and fit history. Fit Undo restores only starts that still belong
+  to the current description. Edit Undo restores the previous family set, basis and fit state together.
+  Replacing a mode basis in Text clears that family's old fit starts and relations. When Text leaves an amplitude
+  and its basis alone, Apply retains its live value and uncertainty at full precision, including when another
+  project file is edited. Apply also retains the full precision of untouched cell, site and moment values when
+  rebuilding a basis from the edited text. A magnetic matrix row names its moment component through the numbered deltamoment
+  table. Changing that assignment changes the basis even when the matrix numbers stay the same.
+  Making a magnetic structure a Crystal removes its magnetic amplitudes and the relations to them and to its
+  removed moments and form factors. Distortion families and their fit state stay when the crystal setting has
+  the same spatial operations. For a different crystal setting the Kind edit clears the incompatible families
+  and their fit state after carrying their derived values into the sites and cell. The confirmation explains this
+  before the change. Adding a grey group to a Crystal keeps its distortion basis and parent. Undo restores the
+  previous Kind and data.
+  A Mode-based structure also lists imported rotational rows with their held amplitudes.
   The engine adapter keeps the admitted magnetic basis at its original cell. A cell change carries the basis
   into the new cell using the same rule as the engine.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose

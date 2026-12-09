@@ -60,7 +60,7 @@ TAG_SOURCES = ('core', 'lib/src', 'app/src', 'cli')
 CIF_SOURCES = ('core/',)
 # The item suffixes the loader composes `_data_range.<axis>_min`, `_max` and `_step` from, and
 # the `_iso_` prefix the loader looks for to keep a magnetic text whole for crysta.
-TAG_FRAGMENTS = {'_min', '_max', '_step', '_iso_'}
+TAG_FRAGMENTS = {'_min', '_max', '_step', '_iso_', '_iso_rotationalmode_'}
 # Core sources that read or write another program's files (ADR-0098): their plain underscore
 # names are that program's tags, not edi's CIF tags, so only their dotted file tags are checked.
 FOREIGN_DIALECT_SOURCES = {
@@ -147,6 +147,10 @@ NOT_MODEL = {
 # Members of a model class that are not model storage, each with its reason.
 NOT_STORAGE = {
     'ParametricFitStart::serial': "a pending scan edit's own number, in memory only: never saved",
+    'Structure::fixed_target_uncertainty_companions': (
+        'the cell and site uncertainty items declared by the file, including blank entries; '
+        'presence metadata kept with those categories (ADR-0078)'
+    ),
     'Structure::geometry_source': 'what the stored geometry was computed from',
     'ExperimentBase::computed_source': 'what the computed categories were computed from',
     'ExperimentBase::carried_calculation': 'whether its file held calculated results',
@@ -169,6 +173,9 @@ NOT_STORAGE = {
     'FitResultRecord::scan_results': "a scan's results by file, shared, not saved (ADR-0034)",
     'FitResultRecord::start_adjustments': 'the starting values the fit moved off zero, not saved',
     'FitResultRecord::undefined_su': 'the free parameters without a computed s.u., not saved',
+    'AtomSiteMoment::spherical_form': (
+        'whether the moment uses the spherical columns, inferred from its file row'
+    ),
     'Structure::magnetic': (
         "the magnetic description as written, crysta's to read, check and write (ADR-0078)"
     ),
@@ -228,7 +235,7 @@ COLUMN = re.compile(
 )
 CONTAINER = re.compile(r'\bstd::(?:vector|deque|list|map|set|unordered_map|unordered_set)\b')
 SCALAR = re.compile(
-    r'^(?:std::optional<)?(?:std::string|double|int|bool|std::uint64_t|\w+Enum)>?$|^std::optional<Parameter>$|^OptionalParameter$'
+    r'^(?:std::optional<)?(?:std::string|double|int|bool|std::uint64_t|\w+Enum)>?$|^std::optional<Parameter>$|^OptionalParameter$|^std::vector<std::string>$'
 )
 
 

@@ -2,7 +2,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 
 import EasyApplication.Gui.Components as EaComponents
 
@@ -24,9 +23,6 @@ WorkflowPage {
         restoreMode: Binding.RestoreNone
     }
 
-    // All structures are Atom-based here until mode-based structures are available.
-    readonly property var modeCategories: ["iso_magneticmode", "iso_displacivemode", "iso_occupancymode", "iso_rotationalmode", "iso_strainmode"]
-
     // Each category's content, by `.edi` category id.
     readonly property var contents: ({
             "space_group": spaceGroupContent,
@@ -40,7 +36,6 @@ WorkflowPage {
             "parent_space_group": parentSpaceGroupContent,
             "parent_propagation_vector": propagationVectorsContent,
             "iso_magneticmode": symmetryModesContent,
-            "iso_mode_type": modeTypesContent,
             "iso_displacivemode": displaciveModesContent,
             "iso_occupancymode": occupancyModesContent,
             "iso_strainmode": strainModesContent,
@@ -80,9 +75,11 @@ WorkflowPage {
                 delegate: CategoryGroup {
                     textSource: page.structure ? page.structure.text : null
                     shownTier: "Basic"
-                    admitted: !page.modeCategories.includes(categoryId)
                     contents: page.contents
                 }
+            }
+            ModeTypesGroup {
+                structure: page.structure
             }
         }
     }
@@ -97,7 +94,6 @@ WorkflowPage {
                 delegate: CategoryGroup {
                     textSource: page.structure ? page.structure.text : null
                     shownTier: "Extras"
-                    admitted: !page.modeCategories.includes(categoryId)
                     contents: page.contents
                 }
             }
@@ -114,7 +110,6 @@ WorkflowPage {
                 delegate: CategoryGroup {
                     textSource: page.structure ? page.structure.text : null
                     shownTier: "Info"
-                    admitted: !page.modeCategories.includes(categoryId)
                     contents: page.contents
                 }
             }
@@ -201,12 +196,6 @@ WorkflowPage {
     Component {
         id: propagationVectorsContent
         PropagationVectorsGroup {
-            structure: page.structure
-        }
-    }
-    Component {
-        id: modeTypesContent
-        ModeTypesGroup {
             structure: page.structure
         }
     }

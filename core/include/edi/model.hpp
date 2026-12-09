@@ -1932,6 +1932,10 @@ inline void encode_cell(std::string& out, const std::string& text) {
     out += text;
     out += '\x1e';
 }
+inline void encode_cell(std::string& out, const std::vector<std::string>& values) {
+    encode_bits(out, values.size());
+    for (const auto& value : values) encode_cell(out, value);
+}
 inline void encode_cell(std::string& out, double value) {
     encode_bits(out, std::bit_cast<std::uint64_t>(value));
 }
@@ -2829,6 +2833,9 @@ struct AtomSiteMoment : std::enable_shared_from_this<AtomSiteMoment> {
 
     std::vector<Parameter*> parameters() { return {&crystalaxis_x, &crystalaxis_y, &crystalaxis_z}; }
     std::vector<Parameter*> spherical_parameters() { return {&spherical_modulus, &spherical_polar, &spherical_azimuthal}; }
+    std::vector<Parameter*> moment_inputs() {
+        return spherical_form.get() ? spherical_parameters() : parameters();
+    }
     std::vector<Parameter*> free_parameters();
     detail::RowLink row;
     detail::Epoch epoch;
@@ -2985,6 +2992,7 @@ namespace crysta {
 template <>
 struct RowSchema<edi::AtomSite> {
     static constexpr const char* name = "_atom_site";
+    static constexpr std::array legacy{"_edi_atom_site"};
     static constexpr auto fields = std::tuple{&edi::AtomSite::id, &edi::AtomSite::type_symbol, &edi::AtomSite::wyckoff_letter, &edi::AtomSite::signed_site_symmetry, &edi::AtomSite::adp_type, &edi::AtomSite::fract_x, &edi::AtomSite::fract_y, &edi::AtomSite::fract_z, &edi::AtomSite::occupancy, &edi::AtomSite::adp_iso};
     static constexpr std::array items{"id", "type_symbol", "wyckoff_letter", "signed_site_symmetry", "adp_type", "fract_x", "fract_y", "fract_z", "occupancy", "adp_iso"};
 };
@@ -3001,13 +3009,17 @@ struct RowSchema<edi::AtomSiteAniso> {
 template <>
 struct RowSchema<edi::AtomSiteMoment> {
     static constexpr const char* name = "_atom_site_moment";
-    static constexpr auto fields = std::tuple{&edi::AtomSiteMoment::id, &edi::AtomSiteMoment::crystalaxis_x,
-                                              &edi::AtomSiteMoment::crystalaxis_y, &edi::AtomSiteMoment::crystalaxis_z,
-                                              &edi::AtomSiteMoment::symmform, &edi::AtomSiteMoment::spherical_form,
-                                              &edi::AtomSiteMoment::spherical_modulus, &edi::AtomSiteMoment::spherical_polar,
+    static constexpr auto fields = std::tuple{&edi::AtomSiteMoment::id,
+                                              &edi::AtomSiteMoment::crystalaxis_x,
+                                              &edi::AtomSiteMoment::crystalaxis_y,
+                                              &edi::AtomSiteMoment::crystalaxis_z,
+                                              &edi::AtomSiteMoment::symmform,
+                                              &edi::AtomSiteMoment::spherical_modulus,
+                                              &edi::AtomSiteMoment::spherical_polar,
                                               &edi::AtomSiteMoment::spherical_azimuthal};
-    static constexpr std::array items{"id", "crystalaxis_x", "crystalaxis_y", "crystalaxis_z", "symmform",
-                                      "spherical_form", "spherical_modulus", "spherical_polar", "spherical_azimuthal"};
+    static constexpr std::array items{
+        "id",       "crystalaxis_x",     "crystalaxis_y",   "crystalaxis_z",
+        "symmform", "spherical_modulus", "spherical_polar", "spherical_azimuthal"};
 };
 
 // The columns of the `_magnetic_form_factor` table.
@@ -3032,6 +3044,8 @@ struct RowSchema<edi::ModeAmplitude> {
     static constexpr auto fields = std::tuple{&edi::ModeAmplitude::id, &edi::ModeAmplitude::value};
     static constexpr std::array items{"ID", "value"};
     static constexpr std::array legacy{"_iso_magneticmode", "_iso_occupancymode", "_iso_strainmode"};
+    // The magnetic loop keys the amplitude by ID and keeps the declared name with the basis.
+    static constexpr std::array cif{"_iso_magneticmode_ID", "_iso_magneticmode_label"};
 };
 }  // namespace crysta
 
@@ -3195,6 +3209,10 @@ struct Structure : std::enable_shared_from_this<Structure> {
     // token, empty for Rietveld. Le Bail and Pawley take them from the measured pattern; the atoms are kept and
     // saved under every method. Changed through select_calc_method.
     detail::WrittenText calc_method;
+    // The enabled mode families, in popup and file order.
+    std::vector<std::string> mode_families;
+    // The fixed target companion tags the file declared, including blank items.
+    std::set<std::string> fixed_target_uncertainty_companions;
     // ADR-0018: the row of the structure's own non-loop category (`_structure`).
     detail::CategoryRow table_row;
 
@@ -3248,6 +3266,8 @@ inline Structure::Structure(const Structure& other)
       scattering_lengths_fm(other.scattering_lengths_fm),
       view(other.view),
       calc_method(other.calc_method),
+      mode_families(other.mode_families),
+      fixed_target_uncertainty_companions(other.fixed_target_uncertainty_companions),
       epoch(other.epoch),
       geom(other.geom),
       geometry(other.geometry),
@@ -5214,6 +5234,7 @@ struct SphericalMoment {
 SphericalMoment spherical_moment(const AtomSiteMoment& moment);
 // Each moment held in spherical form takes the components its modulus and angles give in the structure's cell (crysta's
 // map), so what is shown matches what a calculation uses. Returns whether a component changed.
+void check_spherical_moments(const Structure& structure);
 bool follow_spherical_moments(Structure& structure);
 std::uint64_t engine_structure_factor_evaluations() noexcept;
 // The chi-square tolerance a fit uses when `_minimizer.chi_square_tolerance` is not declared: the
@@ -6296,6 +6317,7 @@ inline void rename_structure_links(Project& project, const std::string& from, co
 struct CellCategory {
     using Owner = Cell;
     static constexpr const char* name = "_cell";
+    static constexpr std::array legacy{"_edi_cell"};
     static constexpr auto columns = std::tuple{&Cell::length_a, &Cell::length_b, &Cell::length_c, &Cell::angle_alpha, &Cell::angle_beta, &Cell::angle_gamma};
     static constexpr std::array items{"length_a", "length_b", "length_c", "angle_alpha", "angle_beta", "angle_gamma"};
 };
@@ -6322,8 +6344,8 @@ static_assert(detail::one_entry_per_column(GeomCategory::columns, GeomCategory::
 struct StructureCategory {
     using Owner = Structure;
     static constexpr const char* name = "_structure";
-    static constexpr auto columns = std::tuple{&Structure::calc_method};
-    static constexpr std::array items{"calc_method"};
+    static constexpr auto columns = std::tuple{&Structure::calc_method, &Structure::mode_families};
+    static constexpr std::array items{"calc_method", "mode_families"};
     static constexpr std::array legacy{"_edi_structure"};
 };
 static_assert(detail::one_entry_per_column(StructureCategory::columns, StructureCategory::items));
