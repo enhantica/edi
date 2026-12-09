@@ -177,6 +177,9 @@ without computing any of them itself.
   engine's parent-cell limit, is underdetermined or incommensurate at this resolution says so.
   On the experiment pattern, **Find k** applies the last pending plot tap before taking its search snapshot.
   A double-click on the plot still resets the view.
+  Stopping marking keeps the table. The chart then shows only the peak whose row is selected, until the
+  selection is cleared or the user leaves the group. The search uses the current experiment's one linked
+  and enabled Crystal structure, ignoring linked Magnetic structures.
 - **Find k at the command line.** `magnetic peaks` and `magnetic find-k` use the named powder
   bank. The forward calculation uses that bank and its linked phases, after applying any declared
   relations that supply their values. If the bank cannot calculate, measured peak marks still work

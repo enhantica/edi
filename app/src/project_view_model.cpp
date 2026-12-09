@@ -6131,7 +6131,7 @@ void ProjectViewModel::recordFitAdoption() {
 }
 
 int ProjectViewModel::magneticParentOf(int experiment) const {
-    // The experiment's one enabled atom-based Crystal structure: -1 with none, -2 with several, so link order never
+    // The experiment's one enabled Crystal structure: -1 with none, -2 with several, so link order never
     // chooses.
     if (experiment < 0 || experiment >= static_cast<int>(project_->experiments.size())) return -1;
     int found = -1;
@@ -6142,8 +6142,7 @@ int ProjectViewModel::magneticParentOf(int experiment) const {
             // A lone link with no id names the lone structure, as crysta resolves it.
             const bool named = structure->name.value() == link->structure_id.value() ||
                                (link->structure_id.value().empty() && project_->structures.size() == 1);
-            if (named && structure->magnetic->operations.empty() &&
-                !structure->atom_sites.empty()) {
+            if (named && !edi::structure_magnetic(*structure)) {
                 if (found >= 0) return -2;
                 found = static_cast<int>(s);
             }

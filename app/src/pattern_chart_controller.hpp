@@ -236,6 +236,7 @@ class PatternChartController : public QObject {
     double barWidth() const { return bar_width_; }
     bool componentBars() const { return component_bars_; }
     bool dSpacing() const { return axis_ == edi::PatternAxis::DSpacing; }
+    Q_INVOKABLE double dOnAxis(double d) const { return edi::d_on_axis(axis_, d); }
     bool dAvailable() const { return d_available_; }
     void setDSpacing(bool on);
     bool includedOnly() const { return included_only_; }
