@@ -308,7 +308,7 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(
     const std::function<void(const std::string&)>& on_kept = {}, bool preserve_fixed_zero = false);
 // A Uniaxial's axis [h k l] as every edi entry point admits it (file, FullProf and GSAS-II imports, the app's cell,
 // Python): three integers, not all zero, each at most kPreferredOrientationAxisBound in magnitude, kept as written.
-// crysta's own reader and model apply the same rule (crysta::admit_axis). Throws std::invalid_argument naming why.
+// crysta::admit_axis applies the rule. Throws std::invalid_argument naming why.
 std::array<int, 3> admit_axis(const std::array<double, 3>& hkl);
 // The same axis for `structure`, also kept by every rotation of its Laue class, as equivalent reflections must share a
 // width (crysta::admit_structure_axis): the rule a selector and an import apply. Python's per-index setters pass

@@ -53,6 +53,7 @@
 #include "assistant_project_io.hpp"  // edi-only logic: core/src-private, never installed
 #include "fullprof_project_io.hpp"
 #include "crysta/broadening_bases.hpp"
+#include "crysta/normal_system.hpp"
 #include "import_symmetry.hpp"
 #include "crysta/expression.hpp"
 #include "crysta/project_spelling.hpp"
@@ -1480,30 +1481,8 @@ std::vector<std::array<double, 6>> detail::native_broadening_tensor_basis(const 
 }
 
 namespace {
-// The rank of a set of vectors, by elimination with a tolerance relative to their largest entry.
-std::size_t vector_rank(std::vector<std::vector<double>> rows) {
-    double scale = 0.0;
-    for (const auto& row : rows)
-        for (double entry : row) scale = std::max(scale, std::abs(entry));
-    if (scale == 0.0) return 0;
-    const double tolerance = 1e-9 * scale;
-    std::size_t rank = 0;
-    const std::size_t columns = rows.empty() ? 0 : rows.front().size();
-    for (std::size_t c = 0; c < columns && rank < rows.size(); ++c) {
-        std::size_t pivot = rank;
-        for (std::size_t r = rank + 1; r < rows.size(); ++r)
-            if (std::abs(rows[r][c]) > std::abs(rows[pivot][c])) pivot = r;
-        if (std::abs(rows[pivot][c]) <= tolerance) continue;
-        std::swap(rows[pivot], rows[rank]);
-        for (std::size_t r = 0; r < rows.size(); ++r) {
-            if (r == rank) continue;
-            const double factor = rows[r][c] / rows[rank][c];
-            for (std::size_t k = c; k < columns; ++k) rows[r][k] -= factor * rows[rank][k];
-        }
-        ++rank;
-    }
-    return rank;
-}
+// The importer's rank of a set of vectors: crysta's pivoted QR, a direction counting above 1e-9 of the largest.
+std::size_t vector_rank(const std::vector<std::vector<double>>& rows) { return crysta::vector_rank(rows, 1e-9); }
 }  // namespace
 
 detail::NativeFree detail::native_free_set(const std::vector<std::vector<double>>& source,
@@ -8199,15 +8178,11 @@ std::string project_item_value(std::string_view tag, std::string_view value, int
 }
 
 std::vector<std::pair<std::string, std::string>> legacy_isotropic_terms(int version) {
-    std::vector<std::pair<std::string, std::string>> terms;
-    const std::string prefix = std::string(crysta::microstructure::kLoop) + ".";
-    for (const crysta::ProjectItemMove& move : crysta::project_item_moves) {
-        if (version >= move.first && version <= move.last && move.to.starts_with(prefix)) {
-            terms.emplace_back(move.from.substr(move.from.find('.') + 1),
-                               move.to.substr(move.to.find('.') + 1));
-        }
-    }
-    return terms;
+    return crysta::legacy_isotropic_terms(version);
+}
+
+std::string microstructure_term_name(const std::string& experiment, const std::string& entry, const std::string& term) {
+    return crysta::microstructure_term_name(experiment, entry, term);
 }
 
 // The link an older experiment's terms move to: the first enabled one, as the older fit moved only the phases taking
@@ -8231,25 +8206,14 @@ std::map<std::string, std::string> legacy_isotropic_names(const Project& project
         }
         const std::string key = datablock_key(experiment->name.value(), "experiment");
         const std::string entry = datablock_key(legacy_width_owner(*experiment).structure_id.value(), "structure");
-        for (const auto& [old_term, new_term] : terms->second) {
-            if (slot_ids) {
-                out.emplace(key + "." + old_term, key + "." + entry + "." + new_term);
-            } else {
-                out.emplace(key + ".peak." + old_term,
-                            key + "." + microstructure_category() + "." + entry + "." + new_term);
-            }
-        }
+        crysta::add_legacy_term_names(out, key, entry, terms->second, slot_ids);
     }
     return out;
 }
 
 std::string current_parameter_reference(const std::map<std::string, std::string>& legacy,
-                         const std::map<std::string, int>& versions, const std::string& name) {
-    if (const auto found = legacy.find(name); found != legacy.end()) {
-        return found->second;
-    }
-    const auto version = versions.find(name.substr(0, name.find('.')));
-    return version == versions.end() ? name : crysta::project_parameter_reference(name, version->second);
+                                        const std::map<std::string, int>& versions, const std::string& name) {
+    return crysta::current_parameter_reference(legacy, versions, name);
 }
 
 std::string project_constraint_expression(const std::string& expression,
@@ -11415,6 +11379,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     }
     if (follow) follow();
 }
+
+std::array<int, 3> admit_axis(const std::array<double, 3>& hkl) { return crysta::admit_axis(hkl); }
 
 std::array<int, 3> admit_structure_axis(const Structure& structure, const std::array<double, 3>& hkl) {
     return crysta::admit_structure_axis(to_crysta_structure(structure), hkl);

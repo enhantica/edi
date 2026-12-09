@@ -70,24 +70,6 @@ namespace fs = std::filesystem;
 
 namespace edi {
 
-std::array<int, 3> admit_axis(const std::array<double, 3>& hkl) {
-    std::ostringstream shown;
-    shown << "[" << hkl[0] << " " << hkl[1] << " " << hkl[2] << "]";
-    std::array<int, 3> out{};
-    for (std::size_t i = 0; i < 3; ++i) {
-        if (!std::isfinite(hkl[i]) || hkl[i] != std::round(hkl[i])) {
-            throw std::invalid_argument("the axis " + shown.str() + " is not three integer Miller indices");
-        }
-        if (std::abs(hkl[i]) > kPreferredOrientationAxisBound) {
-            throw std::invalid_argument("the axis " + shown.str() + " has an index above " +
-                                        std::to_string(kPreferredOrientationAxisBound) + " in magnitude");
-        }
-        out[i] = static_cast<int>(hkl[i]);
-    }
-    if (out == std::array<int, 3>{0, 0, 0}) throw std::invalid_argument("the axis [0 0 0] has no direction");
-    return out;
-}
-
 namespace {
 
 // "'a', 'b' or 'c'", for a refusal naming the tokens a field admits.
@@ -1838,7 +1820,7 @@ void group_legacy_isotropic(Project& project, const detail::LegacyWidthTerms& le
             if (link.get() != &lead) entries.push_back(datablock_key(link->structure_id.value(), "structure"));
         }
         const auto copy = [&key](const std::string& entry, const std::string& term) {
-            return key + "." + detail::microstructure_category() + "." + entry + "." + term;
+            return detail::microstructure_term_name(key, entry, term);
         };
         std::map<std::string, std::string> term_of;  // alias id -> term, for the first phase's copies
         for (const auto& alias : project.aliases) {

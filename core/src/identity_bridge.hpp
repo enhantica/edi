@@ -127,6 +127,8 @@ struct ProjectItemSpelling {
 ProjectItemSpelling project_item_spelling(const std::string& tag, int version, bool every_name);
 std::string project_item_value(std::string_view tag, std::string_view value, int version);
 std::vector<std::pair<std::string, std::string>> legacy_isotropic_terms(int version);
+// `<experiment>.microstructure.<entry>.<term>`, the phase row `entry`'s copy of a microstructure term.
+std::string microstructure_term_name(const std::string& experiment, const std::string& entry, const std::string& term);
 using LegacyWidthTerms = std::map<std::string, std::vector<std::pair<std::string, std::string>>>;
 const LinkedStructure& legacy_width_owner(const ExperimentBase& experiment);
 std::map<std::string, std::string> legacy_isotropic_names(const Project& project, const LegacyWidthTerms& legacy,
