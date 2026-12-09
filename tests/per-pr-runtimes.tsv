@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T12:13:56Z
+# measured_utc = 2026-12-09T04:40:35Z
 #
-# Recorded from: banked rows of the branch and edi dev 252f9050f, merged by node
-# Collected tests: 288073; with a reported duration: 96030
+# Recorded from: union of branch and edi dev 252f9050f with one case-record alias retired; two linked-scan cases measured in measure-edi-catalogue.log
+# Collected tests: 288074; with a reported duration: 96029
 # Module-scoped fixture costs recorded: 248
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 288048
+# inventory_python = 288049
 # inventory_cpp = 25
-# inventory_measured = 198757
+# inventory_measured = 198758
 # inventory_unmeasured = 89316
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 97500
+# inventory_pr_python = 97501
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -196766,6 +196766,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_cosio-d20]
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_cosio-d20_2k]
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_cosio-d20_scan-213f]
+0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_cosio-d20_scan-linked]
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_hs-hrpt]
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_lbco-hrpt]
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_lbco_simulation]
@@ -196791,6 +196792,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_cosio-d20]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_cosio-d20_2k]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_cosio-d20_scan-213f]
+0.000	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_cosio-d20_scan-linked]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_hs-hrpt]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_lbco-hrpt]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_lbco_simulation]
@@ -202176,7 +202178,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_case_records.py
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_case_records.py::test_each_record_carries_the_complete_ordered_tag_set[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 0.160	tests/integration/py/test_tutorial_case_records.py::test_each_record_carries_the_complete_ordered_tag_set[sc-neut-tof_taurine-senju]
 0.310	tests/integration/py/test_tutorial_case_records.py::test_owner_inventory_has_every_public_case_once_in_order
-0.280	tests/integration/py/test_tutorial_case_records.py::test_owner_inventory_has_exactly_one_record_for_every_selected_case
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_case_records.py::test_owner_inventory_has_exactly_twenty_four_unique_case_records
 0.030	tests/integration/py/test_tutorial_case_records.py::test_tutorial_intro_retains_caveats_without_code_or_stage_content
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_docs_presentation.py::test_built_navigation_groups_short_titles_under_the_five_iconed_sections[Application]
