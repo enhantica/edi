@@ -11116,10 +11116,12 @@ void ProjectViewModel::syncParameterTable(bool refresh_report) {
     if (retired_) return;
     // The Analysis table follows the fitting mode (owner, 2026-09-29; edi ADR-0019): a joint fit varies
     // every experiment's parameters together, so all are listed; a scan mode (sequential, independent)
-    // fits one experiment at a time, so only the selected experiment's are, beside the structures'.
+    // fits one experiment at a time, so only the selected experiment's are, beside the structures'. A series' point
+    // fits all its banks together, so every bank of the current dataset is listed, as in a single fit (the owner,
+    // 2026-12-09).
     const ExperimentViewModel* selected = currentExperiment();
     const bool scan = edi::fits_a_scan(*project_);
-    const QString scope = scan && selected != nullptr ? selected->name() : QString();
+    const QString scope = scan && selected != nullptr && !series() ? selected->name() : QString();
     parameters_->setExperimentScope(scope);
     // The extracted intensities this fit holds, in the scope's experiments, which the status bar names apart from the
     // rows (edi ADR-0114 §5).
