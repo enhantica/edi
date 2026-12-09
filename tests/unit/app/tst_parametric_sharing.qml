@@ -83,33 +83,13 @@ TestCase {
         return Probe.rows(visibleRows).filter(row => row.parameter.uid === "peak.broad_gauss_w")
             .map(row => row.parameter.blockName).sort();
     }
-    function descendants(parent) {
-        const items = [];
-        for (const child of parent.children ?? [])
-            items.push(child, ...descendants(child));
-        return items;
-    }
-    function badge(value, glyph) {
-        return descendants(value).find(child => child.visible && child.text === glyph);
-    }
     function badgeFindings(value, glyph, ink, surface) {
         verify(value && value.visible && value.text.length > 0, surface + " renders the parameter value");
         tryCompare(value, "color", ink, 1000, surface + " settles to exactly the required value ink");
-        const issues = [];
-        const icon = badge(value, glyph);
-        if (icon === undefined)
-            return issues.concat(surface + " has no visible status glyph");
-        const font = Style.Fonts.icon(glyph === "\uf0c1" ? "fa-solid:link" : "fa-solid:equals");
-        if (icon.font.family !== font.family || String(icon.color) !== String(ink))
-            issues.push(surface + " badge needs Font Awesome and ink " + ink);
-        let frame = icon;
-        while (frame !== value && frame.radius === undefined)
-            frame = frame.parent;
-        if (frame === value || frame.radius <= 0 || frame.width <= 0 || Math.abs(frame.width - frame.height) > 1)
-            return issues.concat(surface + " badge needs a rounded square");
-        if (frame.mapToItem(value, frame.width, 0).x > value.positionToRectangle(0).x + 1)
-            issues.push(surface + " badge must precede the value text");
-        return issues;
+        const text = value.text;
+        const digits = text.slice(0, -1);
+        return text.endsWith(glyph) && /\d$/.test(digits) && !/[\ue000\ue001\uf0c1\uf52c]/.test(digits)
+            ? [] : [surface + " must render the numeric text immediately followed by one status glyph: " + text];
     }
     function checkValueSurfaces(bank, uid, glyph) {
         const index = rowIndex(bank, uid);
@@ -131,15 +111,25 @@ TestCase {
             const theme = dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
             Style.Colors.theme = theme;
             tryCompare(Style.Colors, "isDarkPalette", dark, 1000, "The selected palette is active before reading value ink");
-            const ink = glyph === "\uf0c1" ? AppColors.shared : Style.Colors.themeForegroundMinor;
-            if (glyph === "\uf0c1")
+            const ink = glyph === "\ue000" ? AppColors.shared : Style.Colors.themeForegroundMinor;
+            if (glyph === "\ue000")
                 verify(ink.b > ink.g && ink.g > ink.r, "The Shared token is indigo in the active theme");
             const mode = dark ? " in dark mode" : " in light mode";
             issues.push(...badgeFindings(cell, glyph, ink, "Analysis value cell" + mode));
             issues.push(...badgeFindings(field, glyph, ink, "Experiment value field" + mode));
             cell.openContextMenu(cell);
-            tryVerify(() => cell.contextMenu.visible, 1000, "The real parameter popup opens");
+            tryVerify(() => cell.contextMenu.opened, 1000, "The real parameter popup opens");
             const editor = findChild(cell.contextMenu, cell.objectName + ".popup.value");
+            verify(editor, "The opened parameter popup contains the visible value field");
+            if (glyph === "\ue000") {
+                tryCompare(editor, "activeFocus", true, 1000, "A shared value opens ready to edit");
+                verify(/\d$/.test(editor.text) && !/[\ue000\ue001]/.test(editor.text),
+                    "The focused shared value editor contains only the number");
+                const shared = findChild(cell.contextMenu, cell.objectName + ".popup.shared");
+                verify(shared && shared.visible, "The popup has a neighboring control to receive focus");
+                shared.forceActiveFocus(Qt.TabFocusReason);
+                tryCompare(editor, "activeFocus", false, 1000, "The popup value returns to display when focus moves");
+            }
             issues.push(...badgeFindings(editor, glyph, ink, "Parameter popup value" + mode));
             cell.contextMenu.close();
             tryVerify(() => !cell.contextMenu.visible, 1000, "The parameter popup closes before changing theme");
@@ -158,7 +148,7 @@ TestCase {
         const sharedBox = findChild(table, "parameters.shared." + alpha);
         verify(sharedBox && sharedBox.enabled, "The selected member has a usable Shared checkbox");
         const ordinaryValue = findChild(table, "parameters.value." + alpha);
-        verify(ordinaryValue && !badge(ordinaryValue, "\uf0c1") && !badge(ordinaryValue, "\uf52c"),
+        verify(ordinaryValue && !/[\ue000\ue001]/.test(ordinaryValue.text),
             "An ordinary fixed value has neither status badge");
         mouseClick(sharedBox, sharedBox.width / 2, sharedBox.height / 2);
         tryVerify(() => JSON.stringify(shownGroup()) === JSON.stringify(["alpha"]), 2000,
@@ -173,7 +163,7 @@ TestCase {
             compare(parameter.free, false, "Checking Shared preserves a fixed group");
             compare(parameter.value, 1.3, "The clicked member supplies the common value");
         });
-        const badgeIssues = checkValueSurfaces("alpha", uid, "\uf0c1");
+        const badgeIssues = checkValueSurfaces("alpha", uid, "\ue000");
         Session.project.undo();
         tryVerify(() => shownGroup().length === 3, 2000, "Undo restores the three separate Analysis rows");
         parameters = members();
@@ -193,7 +183,7 @@ TestCase {
             compare(parameter.free, false, "One undo restores the whole group Free flag");
             compare(parameter.shared, true, "Undoing Free retains Shared");
         });
-        verify(badgeIssues.length === 0, "Shared values show an indigo link badge before the value\n" + badgeIssues.join("\n"));
+        verify(badgeIssues.length === 0, "Shared values show an indigo link glyph after the value\n" + badgeIssues.join("\n"));
     }
     function test_click_shared_uses_any_free_and_the_clicked_value() {
         const parameters = members();
@@ -245,7 +235,7 @@ TestCase {
         Preferences.analysisShowByConstraint = false;
         verify(!shownGroup().includes("zeta"), "Analysis initially hides the user-dependent copy");
         Preferences.analysisShowByConstraint = true;
-        const badgeIssues = checkValueSurfaces("zeta", "peak.broad_gauss_w", "\uf52c");
+        const badgeIssues = checkValueSurfaces("zeta", "peak.broad_gauss_w", "\ue001");
         for (const bank of ["zeta", "alpha", "third"]) {
             const index = rowIndex(bank, "peak.broad_gauss_w");
             const box = findChild(table, "parameters.shared." + index);
@@ -256,7 +246,7 @@ TestCase {
         const box = findChild(table, "parameters.shared." + orphan);
         verify(box && !box.enabled, "An incomplete group has a disabled Shared checkbox");
         verify(/not in every experiment/i.test(box.ToolTip.text), "The incomplete group tooltip explains its missing counterpart");
-        verify(badgeIssues.length === 0, "Constrained values are grey and show a grey equals badge before the value\n" + badgeIssues.join("\n"));
+        verify(badgeIssues.length === 0, "Constrained values are grey and show a grey equals glyph after the value\n" + badgeIssues.join("\n"));
     }
     function test_column_follows_fitting_mode() {
         compare(table.sharedShown, true, "Joint mode shows the Shared column");

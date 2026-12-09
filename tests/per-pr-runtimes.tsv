@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T20:16:02Z
+# measured_utc = 2026-12-09T01:02:38Z
 #
-# Recorded from: measured test run (1 node(s) measured once, 197056 banked, 0 stale row(s) dropped)
-# Collected tests: 276142; with a reported duration: 94875
+# Recorded from: focused native magnetic control replay
+# Collected tests: 276164; with a reported duration: 94875
 # Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276144
+# inventory_python = 276147
 # inventory_cpp = 17
 # inventory_measured = 197058
-# inventory_unmeasured = 79103
+# inventory_unmeasured = 79106
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94236
+# inventory_pr_python = 94239
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -194695,6 +194695,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_ty
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[h_derived_symbols_are_read_only_on_extra]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[i_parent_is_always_on_extra]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[j_sites_show_the_published_wyckoff_positions_and_fit_freedom]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[k_rotational_import_uses_none_and_read_only_rows]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[l_mixed_modes_use_the_modes_menu_and_species_controls]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[m_magnetic_modes_use_the_modes_menu_and_species_controls]
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_groups_follow_the_info_and_extra_order
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_has_the_tabulated_and_operator_derived_symbols
 0.004	tests/system/app/test_monoclinic_sidebar.py::test_candidate_settings_are_right_handed_and_monoclinic
@@ -276275,7 +276278,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.951	tests/system/app/test_likes_feedback.py
 # module-cost: 1.357	tests/system/app/test_magnetic_k_set.py
 # module-cost: 1.390	tests/system/app/test_magnetic_operator_workflow.py
-# module-cost: 1.325	tests/system/app/test_magnetic_structure_type_native.py
+# module-cost: 1.694	tests/system/app/test_magnetic_structure_type_native.py
 # module-cost: 17.026	tests/system/app/test_monoclinic_sidebar.py
 # module-cost: 12.650	tests/system/app/test_rendered_caption_capitalisation.py
 # module-cost: 84.777	tests/system/app/test_replaced_data_drawn.py

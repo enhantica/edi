@@ -97,12 +97,11 @@ def _mask_badged_slider_tooltip(qml):
     assert (
         property_value(tooltip, 'reason') == '!control.enabled && control.T.ToolTip.text !== ""'
         and property_value(tooltip, 'text')
-        == 'reason ? control.T.ToolTip.text : control.toolTipText'
+        == 'reason ? control.T.ToolTip.text : control.toolTipText + toolTip.valueBadge.glyph'
     ), 'The shared tooltip must display the supplied value and keep the disabled reason separate'
-    assert (
-        property_value(badge, 'item') == 'toolTip.reason ? null : control.badgeItem'
-        and property_value(badge, 'parent') == 'toolTip.background'
-    ), 'The shared ValueBadge must render the parameter in the value tooltip only'
+    assert property_value(badge, 'item') == 'toolTip.reason ? null : control.badgeItem', (
+        'The glyph is derived from the selected parameter only in the value tooltip'
+    )
     pattern = r'(?m)^([ \t]*toolTipText:[ \t]*)' + re.escape(value) + r'[ \t]*$'
     masked, count = re.subn(pattern, r'\1""', slider)
     assert count == 1, 'Exclude only the verified slider value binding from the badge scan'

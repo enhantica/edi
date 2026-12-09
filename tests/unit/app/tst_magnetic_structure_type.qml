@@ -76,22 +76,35 @@ TestCase {
         app.update();
         verify(waitForRendering(app.contentItem), "The real pointer action produces its rendered result");
     }
-    function typeChoice() {
+    function structureCell(column) {
         const table = findChild(Ui.page(app), "structures.list");
         verify(table && table.count > 0, "The Structures table has a real current row");
-        table.positionViewAtIndex(Session.project.currentStructureIndex, ListView.Contain);
-        table.forceLayout();
-        const row = table.itemAtIndex(Session.project.currentStructureIndex);
-        const choices = Render.descendants(row).filter(item => item.visible && typeof item.textAt === "function" && Array.from({
-                length: item.count
-            }, (_, i) => item.textAt(i)).includes("Crystal") && Array.from({
-                length: item.count
-            }, (_, i) => item.textAt(i)).includes("Magnetic"));
-        compare(choices.length, 1, "An atom-based structure offers one Crystal or Magnetic choice");
-        const oldType = Render.descendants(row).find(item => item.value === "Atom-based");
-        verify(oldType, "The original atom-based Type column remains visible");
-        verify(choices[0].mapToItem(row, 0, 0).x > oldType.mapToItem(row, 0, 0).x, "The Crystal or Magnetic column follows the original Type column");
-        return choices[0];
+        const index = Session.project.currentStructureIndex;
+        let cell;
+        tryVerify(() => {
+            table.positionViewAtIndex(index, ListView.Contain);
+            table.forceLayout();
+            const row = table.itemAtIndex(index);
+            cell = row && findChild(row, "structures." + column + "." + index);
+            return cell && cell.visible;
+        }, 2000, "The Structure table renders the current " + column + " cell");
+        return cell;
+    }
+    function openCellMenu(cell) {
+        press(cell);
+        const menu = findChild(cell, cell.objectName + ".menu");
+        verify(menu, "The current structure cell owns a menu: " + cell.objectName);
+        tryCompare(menu, "opened", true, 2000, "The visible structure cell opens its own menu");
+        return menu;
+    }
+    function menuOption(menu, token) {
+        const option = Array.from({length: menu.count}, (_, i) => menu.itemAt(i))
+            .find(item => item.objectName.endsWith(".option." + token));
+        verify(option && option.enabled, "The current structure menu offers " + token);
+        return option;
+    }
+    function chooseStructure(token) {
+        press(menuOption(openCellMenu(structureCell("structure")), token));
     }
     function choose(combo, label) {
         const index = Array.from({
@@ -126,21 +139,28 @@ TestCase {
     function test_a_create_defaults_to_crystal() {
         openInput("crystal");
         Ui.click(test, Probe, app, "structures.create");
-        compare(typeChoice().currentText, "Crystal", "Create makes a Crystal structure");
+        const create = findChild(app, "structures.createDialog");
+        tryCompare(create, "opened", true, 2000, "Create opens the structure dialog");
+        press(create.standardButton(Dialog.Ok));
+        tryCompare(Session.project.structures, "count", 2, 2000, "Accepting the defaults creates the second structure");
+        compare(structureCell("structure").token, "crystal", "Create makes a Crystal structure");
         const ids = groups("basic").map(item => item.categoryId).concat(groups("extras").map(item => item.categoryId));
         verify(ids.includes("space_group"), "Crystal exposes its ordinary space group");
         verify(!ids.some(id => /magn|moment|parent_space_group|propagation/.test(id)), "Crystal exposes no magnetic groups, including moments");
     }
     function test_b_magnetic_cif_selects_magnetic() {
         openInput("magnetic");
-        compare(typeChoice().currentText, "Magnetic", "A magnetic CIF opens as Magnetic even before a moment edit");
+        compare(structureCell("structure").token, "magnetic", "A magnetic CIF opens as Magnetic even before a moment edit");
         const ids = groups("basic").map(item => item.categoryId);
         verify(ids.includes("space_group_magn") && !ids.includes("space_group"), "Magnetic space group replaces Space group on Main");
     }
     function test_c_switch_to_magnetic_opens_the_parent_popup() {
         openInput("crystal");
         const before = Session.project.currentStructure.text.text;
-        choose(typeChoice(), "Magnetic");
+        chooseStructure("magnetic");
+        const confirm = confirmation();
+        compare(Session.project.currentStructure.text.text, before, "The confirmation has not altered the current structure");
+        press(confirm.standardButton(Dialog.Ok));
         tryVerify(() => Probe.objectsWithProperty(app, "opened").some(item => item.opened && item.objectName === "structures.magneticPopup"), 1000, "Crystal to Magnetic opens the parent candidate popup");
         compare(Session.project.currentStructure.text.text, before, "Opening candidate selection preserves the parent structure");
     }
@@ -155,15 +175,16 @@ TestCase {
     function test_d_return_to_crystal_requires_confirmation() {
         openInput("magnetic");
         const before = Session.project.currentStructure.text.text;
-        choose(typeChoice(), "Crystal");
+        chooseStructure("crystal");
         let dialog = confirmation();
         press(dialog.standardButton(Dialog.Cancel) ?? dialog.standardButton(Dialog.No));
-        compare(typeChoice().currentText, "Magnetic", "Cancelling keeps the magnetic structure type");
+        tryCompare(dialog, "visible", false, 2000, "Cancelling dismisses the modal and returns input to the Structures row");
+        compare(structureCell("structure").token, "magnetic", "Cancelling keeps the magnetic structure type");
         compare(Session.project.currentStructure.text.text, before, "Cancelling retains the nonzero moments and every scientific declaration");
-        choose(typeChoice(), "Crystal");
+        chooseStructure("crystal");
         dialog = confirmation();
         press(dialog.standardButton(Dialog.Ok) ?? dialog.standardButton(Dialog.Yes) ?? dialog.standardButton(Dialog.Discard));
-        compare(typeChoice().currentText, "Crystal", "Confirming returns the structure to Crystal");
+        compare(structureCell("structure").token, "crystal", "Confirming returns the structure to Crystal");
         compare(Session.project.currentStructure.spaceGroup.itNumber, 62, "Ignoring time reversal returns the magnetic group's own Pnma space group");
         verify(!/_atom_site_moment\.|_space_group_magn\./i.test(Session.project.currentStructure.text.text), "Returning to Crystal drops the magnetic moments and magnetic symmetry from the file");
     }
@@ -247,16 +268,7 @@ TestCase {
         }
     }
 
-    function structureType() {
-        const table = findChild(Ui.page(app), "structures.list");
-        verify(table && table.count === 1, "The mode witness has one visible structure row");
-        table.forceLayout();
-        const type = findChild(table.itemAtIndex(0), "structures.type.0");
-        verify(type && type.visible, "The real Structures Type cell is visible");
-        return type.value;
-    }
-
-    function checkRotations(expectedType) {
+    function checkRotations() {
         const owner = group("iso_rotationalmode");
         const table = findChild(owner, "rotationalModes.list");
         const expected = [-.014, .030, .040, -.014, .030, .040, -.014, .030, .040, -.014];
@@ -270,14 +282,34 @@ TestCase {
             verify(!value.activeFocusOnTab && !Render.descendants(row).some(item => item.checkable),
                    "Rotational values offer neither an editor nor a free checkbox");
         }
-        compare([structureType(), table.count], [expectedType, expected.length],
-                "The Structures Type and exact rotational row count reflect the remaining families");
+        compare(table.count, expected.length, "The rotational table retains the exact external row count");
     }
 
-    function familyChoice(kind) {
-        const option = findChild(Ui.page(app), "modeTypes." + kind + ".description");
-        verify(option && option.visible, "The requested family has a visible conversion selector");
-        return option;
+    function checkSidebarHasNoModeTypes() {
+        for (const tier of ["basic", "extras", "info"]) {
+            groups(tier);
+            const items = Render.descendants(Ui.page(app));
+            verify(!items.some(item => item.visible && (item.categoryId === "iso_mode_type" ||
+                        /^Mode types(?: \(|$)/i.test(item.title || "") ||
+                        /^(?:group\.iso_mode_type|modeTypes\.)/.test(item.objectName))),
+                "The actual Structure " + tier + " sidebar has no Mode types group or conversion controls");
+        }
+        groups("basic");
+    }
+
+    function toggleModes(tokens) {
+        const menu = openCellMenu(structureCell("modes"));
+        for (const token of tokens) {
+            const option = menuOption(menu, token);
+            const wasChecked = option.checked;
+            press(option);
+            tryVerify(() => Array.from(Session.project.currentStructure.modeFamilies).includes(token) !== wasChecked,
+                2000, "The Modes menu changes the requested mode family: " + token);
+            tryCompare(option, "checked", !wasChecked, 2000, "The open menu follows the selected mode family");
+            verify(menu.opened, "Changing a mode keeps the menu open for other families");
+        }
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "opened", false, 2000, "Escape closes the Modes menu");
     }
 
     function freeModeRows() {
@@ -300,45 +332,38 @@ TestCase {
         compare(freeModeRows(), before, "Fixing that species restores the original parameter set");
     }
 
-    function test_k_rotational_import_uses_atom_type_and_read_only_rows() {
+    function test_k_rotational_import_uses_none_and_read_only_rows() {
         openInput("rotational-only");
-        checkRotations("Atom-based");
+        compare(Array.from(structureCell("modes").checkedTokens), [], "Rotational readouts do not enable a fitted mode family");
+        checkSidebarHasNoModeTypes();
+        checkRotations();
     }
 
-    function test_l_mixed_modes_use_per_family_controls() {
+    function test_l_mixed_modes_use_the_modes_menu_and_species_controls() {
         openInput("mixed");
-        compare(structureType(), "Mode-based", "Fittable mode families control the mixed structure Type");
+        checkSidebarHasNoModeTypes();
+        const before = Array.from(structureCell("modes").checkedTokens);
+        const families = ["displ", "occ", "strain"];
+        toggleModes(families);
+        compare(Array.from(structureCell("modes").checkedTokens), families.filter(token => !before.includes(token)),
+            "The Modes cell shows precisely the toggled imported families");
         speciesControls(group("iso_displacivemode"), "distortionModes.displacive", "Si", 2);
         speciesControls(group("iso_occupancymode"), "distortionModes.occupancy", "Si", 1);
-        group("iso_mode_type");
-        for (const kind of ["displacive", "occupancy", "strain"]) {
-            const option = familyChoice(kind);
-            compare(option.currentText, "Mode-based", "The captured " + kind + " family starts mode-based");
-            choose(option, "Atom-based");
-            if (kind !== "strain") {
-                tryCompare(familyChoice(kind), "currentText", "Atom-based", 2000,
-                           "Choosing Atom-based converts the selected " + kind + " family");
-            }
-        }
-        checkRotations("Atom-based");
+        checkRotations();
     }
 
-    function test_m_magnetic_modes_use_species_and_conversion_controls() {
+    function test_m_magnetic_modes_use_the_modes_menu_and_species_controls() {
         openInput("magnetic-only");
-        compare(structureType(), "Mode-based", "The magnetic family controls the Structures Type");
+        checkSidebarHasNoModeTypes();
+        const before = Array.from(structureCell("modes").checkedTokens);
+        toggleModes(["mag", "mag"]);
+        compare(Array.from(structureCell("modes").checkedTokens), before,
+            "A second pointer action restores the imported magnetic selection");
         const magneticGroups = groups("basic").filter(item => item.categoryId === "iso_magneticmode");
         Ui.expandGroup(test, Probe, app, "group.iso_magneticmode");
         const owner = Ui.find(Ui.page(app), "group.iso_magneticmode", true);
         verify(owner, "The magnetic mode controls are rendered on the Structure page");
         speciesControls(owner, "symmetryModes", "Co", 4);
-        group("iso_mode_type");
-        choose(familyChoice("magnetic"), "Atom-based");
-        tryCompare(familyChoice("magnetic"), "currentText", "Atom-based", 2000,
-                   "The magnetic family converts through its own control");
-        compare(structureType(), "Atom-based", "Dropping the magnetic family updates the Structures Type");
-        choose(familyChoice("magnetic"), "Mode-based");
-        tryCompare(familyChoice("magnetic"), "currentText", "Mode-based", 2000,
-                   "The magnetic family can be restored through the same actual control");
         compare(magneticGroups.length, 1, "The visible sidebar lists the magnetic mode family once");
     }
 }

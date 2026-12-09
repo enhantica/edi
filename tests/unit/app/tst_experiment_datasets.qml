@@ -660,6 +660,67 @@ TestCase {
         verify(Ui.find(selectorBand, "mainArea.series.point", true) === null, "The one-bank series has no separate point selector");
     }
 
+    function test_multibank_dataset_file_cell_counts_banks() {
+        const page = open(project("pd-neut-tof_ncaf-wish-5bank_synthetic-100p"), "experiment");
+        const table = datasetTable(datasetGroup(page));
+        const file = exposed(rowAt(table, 0), "datasets.file.0");
+        compare(file.text, "5 banks", "The Data file cell calls the five parts banks");
+        verify(file.contentWidth + file.leftPadding + file.rightPadding <= file.width + 1,
+            "The full five-bank summary fits in its Data file cell");
+    }
+
+    function test_multibank_series_selector_uses_short_bank_names() {
+        const page = open(project("pd-neut-tof_ncaf-wish-5bank_synthetic-100p"), "experiment");
+        const selector = exposed(page, "mainArea.series.bank");
+        const box = exposed(selector, "mainArea.series.bank.box");
+        const closed = exposed(box, "mainArea.series.bank.line");
+        clickItem(box);
+        tryCompare(selector.popup, "opened", true, 1500, "The third selector opens its bank choices");
+        for (const [index, declared] of banks.entries()) {
+            const line = exposed(selector.popup.contentItem, "mainArea.series.bank.entry." + index);
+            const labels = line.segments.filter(segment => segment.text !== undefined).map(segment => segment.text);
+            const shortName = declared.substring("wish_".length).replace("_", "-");
+            verify(labels.length === 1 && ["Bank " + (index + 1), declared, shortName].includes(labels[0]),
+                "Each list row has just its Bank N fallback or authored bank name: " + labels.join(" | "));
+            verify(line.segments.some(segment => segment.icon && segment.icon !== "ed:experiment"),
+                "Each bank choice has a dedicated bank icon");
+            verify(line.fullWidth <= line.maximumWidth + 1, "The bank name fits in the open list: " + labels[0]);
+            if (index === box.currentIndex)
+                compare(closed.segments.filter(segment => segment.text !== undefined).map(segment => segment.text),
+                    labels, "The closed third selector shows the selected short bank name alone");
+        }
+    }
+
+    function test_project_lines_show_type_dataset_and_structure_chips_data() {
+        return [{tag: "experiments"}, {tag: "structures"}];
+    }
+
+    function test_project_lines_show_type_dataset_and_structure_chips(data) {
+        const page = open(Probe.repoUrl("tests/fixtures/analysis_filters/project"), "project");
+        const experiments = exposed(page, "project.experiments");
+        const structures = exposed(page, "project.structures");
+        const experimentLines = Render.descendants(experiments).filter(item => item.visible &&
+            /^project\.experiments\.\d+$/.test(item.objectName));
+        compare(experimentLines.length, 2, "Project lists both experiment lines from the two-experiment fixture");
+        if (data.tag === "experiments") {
+            for (const line of experimentLines)
+                compare(chips(line).map(chip => chip.label), ["pd", "neut", "cwl", "Bragg", "×1"],
+                    "Each Project experiment shows its four declared Type chips and its Datasets chip");
+            return;
+        }
+        const structureLines = Render.descendants(structures).filter(item => item.visible &&
+            Array.isArray(item.segments) && item.segments.some(segment => /^(?:amber|violet)(?:$| · )/.test(segment.text || "")));
+        compare(structureLines.length, 2, "Project lists both named structures in the fixture");
+        for (const line of structureLines)
+            compare(chips(line).map(chip => chip.label), ["crystal", "Rietveld", "none"],
+                "Each Project structure shows its Structure, Calculation and Modes chips");
+        const spacing = lines => Math.abs(lines[1].mapToItem(page, 0, 0).y - lines[0].mapToItem(page, 0, 0).y);
+        compare(spacing(structureLines), spacing(experimentLines),
+            "Project structures and experiments give their chips the same line spacing");
+        verify(spacing(structureLines) >= chips(structureLines[0])[0].height,
+            "Chips on adjacent Project structure lines have separate room");
+    }
+
     function blockSelectors(band) {
         return Render.descendants(band).filter(item => item.visible && item.popup && typeof item.blockKind === "string" && typeof item.currentIndex === "number" && item.objectName && !item.objectName.endsWith(".box"));
     }
