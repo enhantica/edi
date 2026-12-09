@@ -55,11 +55,9 @@ For a Le Bail or Pawley structure:
 - In **Linked structures**, the scale's free box is disabled with the reason (except for a Pawley structure with
   all its intensities held, whose scale can be fitted), and the experiment shows every weight
   fraction as "—".
-- In **Reflections**, the rows show **F² extracted**, and for Pawley its **s.u.**, in place of the calculated F, F²
+- In **Reflections**, on the Experiment page's **Info** tab for a powder experiment, the rows show **F² extracted**, and for Pawley its **s.u.**, in place of the calculated F, F²
   and |F_M⊥|². The values are in the units of F² calc, so they compare directly with a Rietveld F².
 - R Bragg, R F and the magnetic R show "—" in the **Least-squares fit results** window.
-- Once a fit has extracted them, the Experiment page's **Extra** tab has an **Extracted intensities** group with
-  the saved values.
 - Le Bail and Pawley intensities have no rows on the Analysis page: they are fitted, or, for a Pawley structure
   with all of them held, kept at their values. The status bar counts
   the Analysis page's rows and names the intensities after them, for example "27 in this fit (25 free, 2 fixed) + 247
