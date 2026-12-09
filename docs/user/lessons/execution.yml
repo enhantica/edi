@@ -279,7 +279,36 @@
         - '^397 extracted intensities$'
         - '^52 held at zero$'
 
+'3.12':
+  app:
+    checkpoints: [step-05]
+  cli:
+    commands: [step-01, step-02, step-03, step-04, step-05]
+    result:
+      step-02:
+        - '^45384$'
+      step-04:
+        - '^_data_source\.digest 83c7f3d27d2e254367dd7dc3730261b9a5ebb811baaeed01fde050a7ba99be24$'
+
 '3.13':
+  app:
+    manual: Save the example as lbco.h5, open it again and check the fit's reduced χ² in the App.
+  python:
+    result:
+      step-02:
+        - '^HDF$'
+      step-03:
+        - '^15 free parameters, reduced χ² 1\.(?:29|30|31)$'
+  cli:
+    commands: [step-01, step-02, step-03]
+    result:
+      step-02:
+        - '^HDF$'
+      step-03:
+        - '^_fit_result\.n_free_parameters 15$'
+        - '^_fit_result\.reduced_chi_square 1\.(?:29|30|31)'
+
+'3.14':
   app:
     manual: Inspect the pulse terms or fit values in the App.
   python:
@@ -579,6 +608,17 @@
       step-07:
         - '^2\.344 K, Co1 3\.[12]\d ± '
         - '^51\.848 K, Co1 0\.[78]\d ± '
+
+'6.8':
+  app:
+    manual: Inspect the downloaded scan and the scan results in the App.
+  cli:
+    commands: [step-01, step-02, step-04]
+    result:
+      step-02:
+        - '^_data_source\.file_count 213$'
+      step-04:
+        - '^213 patterns, 213 converged$'
 
 '7.1':
   app:

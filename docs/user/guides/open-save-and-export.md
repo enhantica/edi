@@ -13,20 +13,24 @@ opens the same folder, and every part can hand it on as one `.zip` file that the
 - Right after a project opens, its pages are prepared one after another; the status bar shows how many are ready, and a
   page's button in the top bar becomes available once its page is ready.
 - If the project has unsaved changes when you open another project, create one or quit, edi asks whether to save them.
-- **Save project as…** asks first for the format, **Folder** or **Zip archive**, and whether to **Save a copy**, then
-  where. A project saved as a zip archive keeps that `.zip` as its location, and later saves rewrite it. A copy is
-  written as the project stands now, and you keep working where you were.
+- **Save project as…** asks first for the format, **Folder**, **Zip archive** or **NeXus file (.h5)**, and whether
+  to **Save a copy**, then where. A project saved as a zip archive or a NeXus file keeps that file as its location, and
+  later saves rewrite it. A copy is written as the project stands now, and you keep working where you were.
+- A NeXus file (**As NeXus file…** in the Save menu) holds the project folder's files unchanged (in
+  `/entry/edi_project`), opens like a `.zip`, and other programs that read NeXus can plot its data. The edi command
+  line, Python and the web app open and save it too.
 
 ## In the web app
 
-- **Open project…** asks whether to open a project **Folder** or a **Zip archive**, then your browser asks which.
-- In **Chrome and Edge** the project stays where it is on your computer: **Save** writes the folder or the `.zip` back.
-  **Save project as…** asks for a folder or a `.zip` on your computer, as the desktop app does.
+- **Open project…** asks whether to open a project **Folder** or a **Zip archive** (a `.zip` or a NeXus `.h5`), then
+  your browser asks which.
+- In **Chrome and Edge** the project stays where it is on your computer: **Save** writes the folder, the `.zip` or the
+  `.h5` back. **Save project as…** asks for a folder, a `.zip` or a `.h5` on your computer, as the desktop app does.
 - In **Firefox and Safari**, and for an example or a new project in any browser, the project is kept in your browser
   and its Location reads *In this browser only*. **Save** writes it there; the first time, edi reminds you that the
-  browser may clear it. **Save project as…** can only save a copy as a `.zip`: the browser downloads it with the name
-  the project came with. Downloads go to the browser's downloads folder; to replace the original file, set the
-  browser to ask where to save downloads and choose that file.
+  browser may clear it. **Save project as…** can only save a copy as a `.zip` or a `.h5`: the browser downloads it
+  with the name the project came with. Downloads go to the browser's downloads folder; to replace the original file,
+  set the browser to ask where to save downloads and choose that file.
 - A **private window** may keep nothing for edi: the project is then only in that tab, Save says so, and **Save
   project as…** is the way to keep it.
 - **Recent projects** lists the projects your browser keeps and, after a reload or a closed tab, offers **Continue
@@ -44,8 +48,8 @@ python -m edi fit path/to/project/project.edi          # a project.edi opens its
 python -m edi export path/to/project -o project.zip
 ```
 
-`fit` and `calc` take a folder, a `project.edi` or a `.zip`. A command never changes the `.zip` it was given: without
-`--output` nothing is written back.
+`fit` and `calc` take a folder, a `project.edi`, a `.zip` or a NeXus `.h5`. A command never changes the `.zip` or
+`.h5` it was given: without `--output` nothing is written back.
 
 ## In Python
 
@@ -56,6 +60,7 @@ project = edi.Project.load('project.zip')   # or the folder, or its project.edi
 project.location                            # the .zip's path: where save() writes
 project.save()                              # rewrites project.zip
 project.save_as('kept-project')             # the project is in this folder from now on
+project.save_as('kept.h5')                  # a NeXus file (or kept.zip, a zip); save() rewrites it from now on
 project.export_zip('handed-on.zip')
 ```
 

@@ -113,6 +113,7 @@ ExperimentBase.linked_structure	other-public
 ExperimentBase.name	other-public
 ExperimentBase.parameters	other-public
 ExperimentFactory	other-public
+ExperimentFactory.banks_from_data_path	other-public
 ExperimentFactory.create	other-public
 ExperimentFactory.create_default_for	other-public
 ExperimentFactory.default_tag	other-public

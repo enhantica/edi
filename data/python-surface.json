@@ -2578,6 +2578,15 @@
     }
    },
    "ExperimentFactory": {
+    "banks_from_data_path": {
+     "need": {
+      "by": "deviation",
+      "ref": "D51",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "create": {
      "need": {
       "by": "deviation",
@@ -8878,6 +8887,7 @@
   "ExperimentFactory": {
    "kind": "class",
    "members": [
+    "banks_from_data_path",
     "create",
     "create_default_for",
     "default_tag",
