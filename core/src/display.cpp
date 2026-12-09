@@ -194,8 +194,12 @@ struct TextUnits {
 
 // The category id of an item line, `_cell.length_a 5` giving `cell`.
 std::string category_of(const std::string& line) {
-    const std::size_t end = line.find_first_of(". \t");
-    return line.substr(1, end == std::string::npos ? std::string::npos : end - 1);
+    const auto tag = std::string_view(line).substr(0, line.find_first_of(" \t"));
+    const auto* item = crysta::find_dictionary_item_by_edi_name(tag);
+    if (item != nullptr) return item->category;
+    const std::size_t end = tag.starts_with("_iso_") && tag.find('.') == std::string_view::npos
+                                ? tag.rfind('_') : tag.find('.');
+    return std::string(tag.substr(1, end == std::string_view::npos ? end : end - 1));
 }
 
 TextUnits text_units(const std::string& text, const std::vector<std::string>& fixed = {}) {
@@ -479,6 +483,11 @@ std::string display_text(const Parameter& parameter, const std::string& su_rule,
 std::string display_text(std::string_view uid, double value, std::string_view variant) {
     const crysta::DictionaryItem& found = item(uid);
     return crysta::format_display(value, format_of(found, variant));
+}
+
+std::string edit_text(double value) {
+    return crysta::format_display(value, {crysta::DisplayFormat::Kind::Significant,
+                                         std::numeric_limits<double>::max_digits10});
 }
 
 std::string shown_text(std::string_view uid, double value, std::string_view variant, bool display) {

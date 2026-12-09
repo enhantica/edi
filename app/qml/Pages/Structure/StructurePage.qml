@@ -2,7 +2,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 
 import EasyApplication.Gui.Components as EaComponents
 
@@ -37,7 +36,6 @@ WorkflowPage {
             "parent_space_group": parentSpaceGroupContent,
             "parent_propagation_vector": propagationVectorsContent,
             "iso_magneticmode": symmetryModesContent,
-            "iso_mode_type": modeTypesContent,
             "iso_displacivemode": displaciveModesContent,
             "iso_occupancymode": occupancyModesContent,
             "iso_strainmode": strainModesContent,
@@ -77,9 +75,11 @@ WorkflowPage {
                 delegate: CategoryGroup {
                     textSource: page.structure ? page.structure.text : null
                     shownTier: "Basic"
-                    admitted: categoryId !== "iso_magneticmode" || (page.structure !== null && page.structure.modeBased && page.structure.hasModes("magnetic"))
                     contents: page.contents
                 }
+            }
+            ModeTypesGroup {
+                structure: page.structure
             }
         }
     }
@@ -196,12 +196,6 @@ WorkflowPage {
     Component {
         id: propagationVectorsContent
         PropagationVectorsGroup {
-            structure: page.structure
-        }
-    }
-    Component {
-        id: modeTypesContent
-        ModeTypesGroup {
             structure: page.structure
         }
     }

@@ -789,7 +789,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // and the dark theme: the Structures table's Type reads Mode-based, each mode type's group on Main, the
     // amplitudes in the Parameters table and the conversions both ways; then CoSiO's magnetic modes. Run only when
     // asked (`--demo-only modes-`).
-    if (only.startsWith(QLatin1String("modes-"))) {
+    if (only.startsWith(QLatin1String("modes-")) && !only.startsWith(QLatin1String("modes-layout-"))) {
         const QString imported = "open-project:" + qEnvironmentVariable("EDI_DEMO_IMPORT_PROJECT");
         const auto both = [this](const QString& id, const QStringList& actions) {
             steps_.push_back({id + "-light", QStringList{"platform:light", "theme:light"} + actions});
@@ -809,7 +809,35 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         both("modes-8-atom-based", {structure, basic, "fold:group.iso_strainmode", "expand:group.iso_mode_type",
                                     "modeTypes.displacive.description", "choose:Atom-based"});
         both("modes-9-magnetic", {"appBar.tab.project", "open-cli-project:pd-neut-cwl_cosio-d20_2k", structure, basic,
+                                  "expand:group.iso_mode_type", "modeTypes.magnetic.description", "choose:Mode-based",
                                   "reveal:group.iso_magneticmode", "expand:group.iso_magneticmode"});
+    }
+    // Capture the mode tables and their derived values under each appearance setting.
+    if (only.startsWith(QLatin1String("modes-layout-"))) {
+        const QString magnetic = "open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_MODES");
+        const QString distortions =
+            "open-project:" + qEnvironmentVariable("EDI_DEMO_DISTORTION_MODES");
+        const auto capture = [this](const QString& name, const QStringList& actions) {
+            const QString id = "modes-layout-" + name;
+            steps_.push_back(
+                {id + "-light", QStringList{"platform:light", "theme:light"} + actions});
+            steps_.push_back({id + "-dark", {"platform:dark", "theme:dark"}});
+            steps_.push_back({id + "-system-light", {"platform:light", "theme:system"}});
+            steps_.push_back({id + "-system-dark", {"platform:dark"}});
+        };
+        capture("atom-based",
+                QStringList{"resize:1480x1000"} + start +
+                    QStringList{"open-cli-project:pd-neut-cwl_cosio-d20_2k", structure, basic,
+                                "expand:group.structures", "expand:group.atom_site_moment"});
+        capture("magnetic", {magnetic, structure, basic, "expand:group.structures",
+                             "fold:group.atom_site_moment", "expand:group.iso_magneticmode"});
+        capture("derived-moments",
+                {"fold:group.iso_magneticmode", "expand:group.atom_site_moment"});
+        capture("amplitudes", {"appBar.tab.analysis", basic, "expand:group.parameters"});
+        capture("displacive", {distortions, structure, basic, "expand:group.iso_displacivemode"});
+        capture("occupancy", {"fold:group.iso_displacivemode", "expand:group.iso_occupancymode"});
+        capture("strain", {"fold:group.iso_occupancymode", "expand:group.iso_strainmode"});
+        capture("rotational", {"fold:group.iso_strainmode", "expand:group.iso_rotationalmode"});
     }
     // The one main view on a new empty project, its first visits and its kept tab, and after an example loads; then
     // frames taken while the pages slide,

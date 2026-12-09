@@ -15,6 +15,14 @@ TestCase {
     when: windowShown
     property var app
     property string selector: ""
+    readonly property string mixedChild: "isodistort-output"
+    readonly property var familyCategories: ({
+            displ: "displacive",
+            occ: "occupancy",
+            strain: "strain",
+            mag: "magnetic"
+        })
+    readonly property var rotationValues: [-.014, .030, .040, -.014, .030, .040, -.014, .030, .040, -.014]
     Component {
         id: application
         Main {}
@@ -45,30 +53,37 @@ TestCase {
             app.destroy();
     }
     function openInput(name) {
-        verify(Session.openProject(SettingsProof.copyProject(Probe.referenceUrl(name))), "The app opens the independently authored " + name + " input: " + Session.lastError);
+        openProject(SettingsProof.copyProject(Probe.referenceUrl(name)));
+    }
+    function openProject(location) {
+        verify(Session.openProject(location), "The application opens the captured or saved mode project");
         tryVerify(() => app.pagesWanted > 0 && app.pagesBuilt === app.pagesWanted, 10000, "The magnetic input's real workflow pages finish preparing");
         tryCompare(Session.project, "calculating", false, 15000, "The magnetic input calculation finishes before editing");
         Ui.click(test, Probe, app, "appBar.tab.structure");
-        Ui.click(test, Probe, app, "sideBar.tab.basic");
-    }
-    function visibleGroups() {
-        return Render.descendants(Ui.page(app)).filter(item => item.categoryId !== undefined && item.shown && Ui.inPane(Ui.target(item)));
+        Ui.selectSidebarTab(test, Ui.page(app), "basic");
     }
     function groups(tier) {
-        Ui.click(test, Probe, app, "sideBar.tab." + tier);
+        Ui.selectSidebarTab(test, Ui.page(app), tier);
         verify(waitForPolish(app.contentItem), "The selected sidebar completes its category layout");
-        return visibleGroups();
+        return Render.descendants(Ui.page(app)).filter(item => item.categoryId !== undefined && item.objectName === "group." + item.categoryId && item.shown && Ui.inPane(Ui.target(item)));
     }
-    function group(id, tier = "basic") {
+    function group(id, tier = "basic", render = true) {
         const found = groups(tier).filter(item => item.categoryId === id);
         compare(found.length, 1, "The selected sidebar contains exactly one " + id + " group");
+        const owner = found[0];
+        if (!render && owner.collapsed) {
+            press(Ui.target(owner), false);
+            tryCompare(owner, "collapsed", false, 2000, "The mode group opens from its visible header");
+        }
         Ui.expandGroup(test, Probe, app, "group." + id);
-        return found[0];
+        return owner;
     }
-    function press(item) {
+    function press(item, render = true) {
         Ui.scrollIntoView(item);
-        app.update();
-        verify(waitForRendering(app.contentItem), "The pointer target finishes its rendered layout");
+        if (render) {
+            app.update();
+            verify(waitForRendering(app.contentItem), "The pointer target finishes its rendered layout");
+        }
         const point = Ui.clickPoint(item);
         verify(point && item.enabled, "A real visible enabled control receives the pointer");
         let inputDelay = 0;
@@ -76,8 +91,10 @@ TestCase {
             if (typeof parent.pressDelay === "number")
                 inputDelay = Math.max(inputDelay, parent.pressDelay + 1);
         mouseClick(item, point.x, point.y, undefined, undefined, inputDelay);
-        app.update();
-        verify(waitForRendering(app.contentItem), "The real pointer action produces its rendered result");
+        if (render) {
+            app.update();
+            verify(waitForRendering(app.contentItem), "The real pointer action produces its rendered result");
+        }
     }
     function typeChoice() {
         const table = findChild(Ui.page(app), "structures.list");
@@ -91,9 +108,6 @@ TestCase {
                 length: item.count
             }, (_, i) => item.textAt(i)).includes("Magnetic"));
         compare(choices.length, 1, "An atom-based structure offers one Crystal or Magnetic choice");
-        const oldType = Render.descendants(row).find(item => item.value === "Atom-based");
-        verify(oldType, "The original atom-based Type column remains visible");
-        verify(choices[0].mapToItem(row, 0, 0).x > oldType.mapToItem(row, 0, 0).x, "The Crystal or Magnetic column follows the original Type column");
         return choices[0];
     }
     function choose(combo, label) {
@@ -109,8 +123,7 @@ TestCase {
         list.forceLayout();
         tryVerify(() => list.itemAtIndex(index) && Ui.exposed(list.itemAtIndex(index)), 2000, "The requested choice is visibly instantiated");
         press(list.itemAtIndex(index));
-        tryVerify(() => !popup || !popup.opened, 2000,
-                  "The selector closes after pointer selection, including when its row is replaced");
+        tryVerify(() => !popup || !popup.opened, 2000, "The selector closes after pointer selection, including when its row is replaced");
     }
     function identifies(item, suffix) {
         return String(item.uid || "").toLowerCase().replace(/-/g, "_").endsWith(suffix) || String(item.objectName || "").toLowerCase().startsWith("generated.") && String(item.objectName).toLowerCase().replace(/-/g, "_").endsWith(suffix);
@@ -139,6 +152,8 @@ TestCase {
         compare(typeChoice().currentText, "Magnetic", "A magnetic CIF opens as Magnetic even before a moment edit");
         const ids = groups("basic").map(item => item.categoryId);
         verify(ids.includes("space_group_magn") && !ids.includes("space_group"), "Magnetic space group replaces Space group on Main");
+        Session.closeProject();
+        checkAtomBasedCoSiOModeTypes();
     }
     function test_c_switch_to_magnetic_opens_the_parent_popup() {
         openInput("crystal");
@@ -209,8 +224,7 @@ TestCase {
         const fields = [[".name_uni", "Name UNI", "Pnma.1"], [".number_og", "Number OG", "62.1.502"], [".name_og", "Name OG", "Pnma"], [".point_group_name_uni", "Point group name UNI", "mmm.1"], [".point_group_number_litvin", "Point group number Litvin", "8.1.24"]];
         verify(!Render.descendants(main).some(item => item.visible && fields.some(row => identifies(item, row[0]))), "Derived symbols have no duplicate fields under the Main BNS selector");
         const extra = groups("extras");
-        verify(!extra.some(owner => owner.categoryId === "space_group_magn_symbols"),
-               "The magnetic symbol readouts appear only on Info");
+        verify(!extra.some(owner => owner.categoryId === "space_group_magn_symbols"), "The magnetic symbol readouts appear only on Info");
         const symbols = group("space_group_magn_symbols", "info");
         verify(waitForPolish(symbols), "Info builds the magnetic symbol readouts before discovery");
         for (const row of fields) {
@@ -250,180 +264,666 @@ TestCase {
         }
     }
 
-    function structureType() {
-        const table = findChild(Ui.page(app), "structures.list");
-        verify(table && table.count === 1, "The mode witness has one visible structure row");
-        table.forceLayout();
-        const type = findChild(table.itemAtIndex(0), "structures.type.0");
-        verify(type && type.visible, "The real Structures Type cell is visible");
-        return type.value;
+    function selectedFamilies() {
+        return Array.from(Session.project.currentStructure.modeFamilies).sort();
     }
 
-    function checkRotations(expectedType) {
-        const owner = group("iso_rotationalmode");
-        const table = findChild(owner, "rotationalModes.list");
-        const expected = [-.014, .030, .040, -.014, .030, .040, -.014, .030, .040, -.014];
-        verify(table && table.count >= expected.length, "The rotational group includes every external row");
-        for (let i = 0; i < expected.length; ++i) {
+    function checkFamilyTables(expected) {
+        compare(selectedFamilies(), [...expected].sort(), "The structure reports exactly the enabled family tokens");
+        const visible = groups("extras").concat(groups("basic"));
+        verify(!visible.some(item => item.categoryId === "iso_mode_type"), "The dictionary categories do not duplicate the separate Mode types controls");
+        for (const token of Object.keys(familyCategories)) {
+            const category = "iso_" + familyCategories[token] + "mode";
+            const enabled = expected.includes(token);
+            compare(visible.filter(item => item.categoryId === category).length, enabled ? 1 : 0, "The rendered mode table is present exactly when its family is selected");
+            compare(modeRows().some(row => row.category === category), enabled, "Analysis exposes amplitudes exactly for the selected families");
+        }
+    }
+
+    function checkHeldRotationTable(displacementSelected) {
+        const visible = groups("extras").concat(groups("basic"));
+        compare(visible.filter(item => item.categoryId === "iso_rotationalmode").length, displacementSelected ? 1 : 0, "The held rotation table follows the selected displacement family");
+        if (!displacementSelected)
+            return;
+        const table = findChild(group("iso_rotationalmode", "basic", false), "rotationalModes.list");
+        verify(table, "The selected displacement family shows the held rotational rows");
+        compare(table.count, rotationValues.length, "The table has exactly the captured rotational rows");
+        for (let i = 0; i < rotationValues.length; ++i) {
             table.positionViewAtIndex(i, ListView.Contain);
             table.forceLayout();
             const row = table.itemAtIndex(i);
             const value = findChild(row, "rotationalMode.value." + i);
-            compare(Number(value.text), expected[i], "The visible signed rotational value matches ISODISTORT");
-            verify(!value.activeFocusOnTab && !Render.descendants(row).some(item => item.checkable),
-                   "Rotational values offer neither an editor nor a free checkbox");
+            verify(value && value.visible, "The common mode table renders each held rotational amplitude");
+            compare(Number(value.text), rotationValues[i], "The visible signed rotational value matches ISODISTORT");
+            verify(value.readOnly && !value.clickOpensMenu && !value.activeFocusOnTab && !Render.descendants(row).some(item => item.checkable), "The shared amplitude cell leaves held rotations read-only with no popup or Free checkbox");
         }
-        compare([structureType(), table.count], [expectedType, expected.length],
-                "The Structures Type and exact rotational row count reflect the remaining families");
     }
 
-    function familyChoice(kind) {
-        const option = findChild(Ui.page(app), "modeTypes." + kind + ".description");
-        verify(option && option.visible, "The requested family has a visible conversion selector");
-        return option;
+    function setFamilyList(expected) {
+        const refusal = Session.project.currentStructure.setModeFamilies(expected);
+        compare(refusal, "", "The popup model accepts the complete family list. " + refusal);
+        tryVerify(() => JSON.stringify(selectedFamilies()) === JSON.stringify([...expected].sort()), 2000, "One family-list edit publishes the whole selection");
     }
 
-    function freeModeRows() {
-        return Probe.rows(Session.project.parameters).filter(row =>
-            row.category.startsWith("iso_") && row.parameter.free).map(row => row.path).sort();
+    function applyFamilies(expected) {
+        setFamilyList(expected);
+        checkFamilyTables(expected);
     }
 
-    function speciesControls(owner, prefix, species, expectedCount) {
-        const box = Render.descendants(owner).find(item =>
-            item.objectName.startsWith(prefix + ".species.") && item.text === species);
-        verify(box && box.visible, "The independently named species has a visible free and fix control");
-        compare(box.checkState, Qt.Unchecked, "The imported species starts fixed");
-        const before = freeModeRows();
-        press(box);
-        tryCompare(box, "checkState", Qt.Checked, 1000, "A pointer action frees the selected species");
-        const freed = freeModeRows().filter(path => !before.includes(path));
-        compare(freed.length, expectedCount, "The parameter table gains exactly the external species columns");
-        press(box);
-        tryCompare(box, "checkState", Qt.Unchecked, 1000, "A second pointer action fixes the same species");
-        compare(freeModeRows(), before, "Fixing that species restores the original parameter set");
+    function modeState() {
+        return [selectedFamilies(), modeRows().map(row => [row.path, row.parameter.value, row.parameter.free, String(row.parameter.uncertainty)]).sort(), Session.project.currentStructure.text.text];
     }
 
-    function test_k_rotational_import_uses_atom_type_and_read_only_rows() {
-        openInput("rotational-only");
-        checkRotations("Atom-based");
+    function checkRefusal(requested, reason) {
+        const before = modeState();
+        const canUndo = Session.project.canUndo;
+        const refusal = Session.project.currentStructure.setModeFamilies(requested);
+        verify(reason.test(refusal), "The family-list refusal identifies its cause. " + refusal);
+        compare(modeState(), before, "Refusal preserves the selection, basis, values, Free flags and uncertainties");
+        compare(Session.project.canUndo, canUndo, "A refused list adds no Undo entry");
     }
 
-    function test_l_mixed_modes_use_per_family_controls() {
-        openInput("mixed");
-        compare(structureType(), "Mode-based", "Fittable mode families control the mixed structure Type");
-        speciesControls(group("iso_displacivemode"), "distortionModes.displacive", "Si", 2);
-        speciesControls(group("iso_occupancymode"), "distortionModes.occupancy", "Si", 1);
-        group("iso_mode_type");
-        for (const kind of ["displacive", "occupancy", "strain"]) {
-            const option = familyChoice(kind);
-            compare(option.currentText, "Mode-based", "The captured " + kind + " family starts mode-based");
-            choose(option, "Atom-based");
-            if (kind !== "strain") {
-                tryCompare(familyChoice(kind), "currentText", "Atom-based", 2000,
-                           "Choosing Atom-based converts the selected " + kind + " family");
-            }
-        }
-        checkRotations("Atom-based");
+    function modeRows() {
+        const owner = Session.project.currentStructure.name;
+        return Probe.rows(Session.project.parameters).filter(row => row.blockKind === "structure" && row.blockName === owner && /^iso_(magnetic|displacive|occupancy|strain)mode$/.test(row.category));
     }
 
-    function test_m_magnetic_modes_use_species_and_conversion_controls() {
-        openInput("magnetic-only");
-        compare(structureType(), "Mode-based", "The magnetic family controls the Structures Type");
-        const pane = Ui.selectSidebarTab(test, Ui.page(app), "basic");
-        Ui.expandGroup(test, Probe, app, "group.iso_magneticmode");
-        const magneticGroup = Ui.find(pane, "group.iso_magneticmode", true);
-        verify(magneticGroup, "Before conversion, the Main pane shows the magnetic mode group");
-        const amplitudeTable = findChild(magneticGroup, "symmetryModes.list");
-        verify(amplitudeTable && amplitudeTable.visible, "Mode-based structures show the magnetic amplitude table");
-        tryVerify(() => Render.descendants(amplitudeTable).some(item =>
-            item.objectName.startsWith("symmetryMode.amplitude.") && item.visible && item.editable),
-            2000, "Mode-based structures show editable magnetic amplitude rows");
-        const magneticRows = Probe.rows(Session.project.parameters).filter(row => row.category === "iso_magneticmode");
-        compare(magneticRows.length, 4, "The imported cobalt family retains all four mode parameters");
-        verify(magneticRows.every(row => !row.parameter.free), "The imported cobalt modes start fixed");
-        speciesControls(magneticGroup, "symmetryModes", "Co", 4);
-        compare(Render.descendants(pane).filter(item =>
-            item.categoryId === "iso_mode_type" && item.shown && Ui.inPane(Ui.target(item))).length, 1,
-                "The selected sidebar contains exactly one mode conversion group");
-        Ui.expandGroup(test, Probe, app, "group.iso_mode_type");
-        choose(familyChoice("magnetic"), "Atom-based");
-        tryCompare(familyChoice("magnetic"), "currentText", "Atom-based", 2000,
-                   "The magnetic family converts through its own control");
-        compare(structureType(), "Atom-based", "Dropping the magnetic family updates the Structures Type");
-        verify(waitForPolish(app.contentItem), "The converted structure completes the sidebar layout");
-        verify(!Render.descendants(pane).some(item => item.categoryId === "iso_magneticmode" && item.shown),
-                "After conversion to Atom-based, the magnetic amplitude and species controls are hidden");
-        verify(!Ui.find(Ui.page(app), "group.iso_magneticmode", true),
-               "The converted structure has no visible magnetic mode group");
-        choose(familyChoice("magnetic"), "Mode-based");
-        tryCompare(familyChoice("magnetic"), "currentText", "Mode-based", 2000,
-                   "The magnetic family can be restored through the same actual control");
-        verify(waitForPolish(app.contentItem), "The restored family completes the sidebar layout");
-        verify(Ui.find(pane, "group.iso_magneticmode", true),
-                "Converting back to Mode-based restores the magnetic amplitude and species controls");
+    function structureType() {
+        Ui.expandGroup(test, Probe, app, "group.structures");
+        const table = findChild(Ui.page(app), "structures.list");
+        verify(table, "The Structure sidebar shows the Structures table");
+        const index = Session.project.currentStructureIndex;
+        table.positionViewAtIndex(index, ListView.Contain);
+        table.forceLayout();
+        const row = table.itemAtIndex(index);
+        const type = row && findChild(row, "structures.type." + index);
+        verify(type && type.visible, "The selected structure has a visible Type cell");
+        return type.text;
     }
 
-    function openMainGroup(pane, groupId) {
-        const owner = Ui.find(pane, "group." + groupId, true);
-        verify(owner, "The active Main pane exposes " + groupId);
-        if (owner.collapsed)
-            press(Ui.target(owner));
-        tryVerify(() => !owner.collapsed && Math.abs(owner.height -
-            (owner.titleArea.height + owner.spacing + owner.contentHeight + owner.bottomPadding)) < 0.01,
-            2000, "The Main group opens and completes its layout: " + groupId);
+    function structureModeGroup(category) {
+        const owner = group(category, "basic", false);
+        const visible = Render.descendants(owner).filter(item => item.visible);
+        verify(!visible.some(item => /\.free\.\d+$/.test(item.objectName) || item.text === "Free"), "Structure leaves the individual mode Free checkboxes to Analysis");
+        verify(visible.filter(item => item.objectName.includes(".species.")).every(item => category === "iso_magneticmode" && item.objectName.startsWith("symmetryModes.species.")), "Only magnetic modes offer species controls on Structure");
         return owner;
     }
 
-    function mainFamilyChoice(pane, kind) {
-        const owner = Ui.find(pane, "group.iso_mode_type", true);
-        const option = Ui.find(owner, "modeTypes." + kind + ".description", true);
-        verify(option, "The active Main pane exposes the " + kind + " family selector");
-        return option;
+    function structureAmplitude(kind, tableName, cellPrefix, number) {
+        const owner = structureModeGroup("iso_" + kind + "mode");
+        const table = findChild(owner, tableName);
+        verify(table && table.visible && table.sourceModel, "Structure exposes the shared " + kind + " mode table");
+        const indices = Array.from({
+            length: table.count
+        }, (_, i) => i).filter(i => table.sourceModel.text(i, "modeNumber") === String(number));
+        compare(indices.length, 1, "The shared mode table has one row for the published " + kind + " mode number");
+        const index = indices[0];
+        table.positionViewAtIndex(index, ListView.Contain);
+        table.forceLayout();
+        let cell;
+        tryVerify(() => {
+            cell = Ui.find(table, cellPrefix + ".amplitude." + index, true);
+            return cell && cell.enabled && cell.item && !cell.locked;
+        }, 2000, "The numbered " + kind + " mode has a live amplitude editor");
+        Ui.scrollIntoView(cell);
+        tryVerify(() => Ui.exposed(cell), 2000, "The numbered " + kind + " amplitude editor is reachable");
     }
 
-    function checkAmplitudeControl(pane, groupId, prefix, requirement) {
-        const owner = openMainGroup(pane, groupId);
-        let control;
+    function checkMagneticSpeciesControl(owner, species, numbers) {
+        const controls = Render.descendants(owner).filter(item => item.visible && item.objectName.startsWith("symmetryModes.species.") && item.text === species);
+        compare(controls.length, 1, "The magnetic table has one visible control for " + species);
+        const box = controls[0];
+        const freeModePaths = () => modeRows().filter(row => row.parameter.free).map(row => row.path).sort();
+        const magnetic = modeRows().filter(row => row.category === "iso_magneticmode");
+        const targets = numbers.map(number => magnetic.find(row => row.path.endsWith("[" + number + "].value")));
+        verify(targets.every(row => !!row), "The captured species has each of its published mode numbers");
+        const previouslyFree = targets.filter(row => row.parameter.free);
+        for (const row of previouslyFree)
+            row.parameter.free = false;
+        const before = freeModePaths();
+        tryCompare(box, "checkState", Qt.Unchecked, 1000, "The control reflects the fixed species flags");
+        press(box, false);
+        tryCompare(box, "checkState", Qt.Checked, 1000, "A pointer action frees the selected magnetic species");
+        compare(freeModePaths(), before.concat(targets.map(row => row.path)).sort(), "The species control frees exactly its numbered magnetic modes");
+        press(box, false);
+        tryCompare(box, "checkState", Qt.Unchecked, 1000, "A second pointer action fixes the same species");
+        compare(freeModePaths(), before, "Fixing the species preserves every other mode flag");
+        for (const row of previouslyFree)
+            row.parameter.free = true;
+    }
+
+    function modeTypeControl(kind) {
+        const pane = Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        const owner = Ui.find(pane, "group.iso_mode_type", true);
+        verify(owner, "The active Structure pane shows the Mode types group");
+        Ui.expandGroup(test, Probe, app, "group.iso_mode_type");
+        const control = Ui.find(owner, "modeTypes." + kind + ".description", true);
+        verify(control, "The active Mode types group offers the " + kind + " selector");
+        return control;
+    }
+
+    function analysisCell(table, path, column) {
+        const index = Probe.rows(table.sourceModel).findIndex(row => row.path === path);
+        verify(index >= 0, "The captured amplitude has a row in the rendered Analysis table");
+        table.positionViewAtIndex(index, ListView.Contain);
+        table.forceLayout();
+        let cell;
         tryVerify(() => {
-            control = Render.descendants(owner).find(item =>
-                item.objectName.startsWith(prefix) && item.enabled && item.editable && Ui.inPane(item));
-            return !!control;
-        }, 2000, requirement);
-        Ui.scrollIntoView(control);
-        tryVerify(() => Ui.exposed(control), 2000, requirement);
+            cell = Ui.find(table, "parameters." + column + "." + index, true);
+            return cell !== null;
+        }, 2000, "The selected Analysis amplitude exposes its actual " + column + " cell");
+        return cell;
+    }
+
+    function exerciseAnalysisAmplitude(parameters, table, kind, number, expected, familySize) {
+        const family = modeRows().filter(row => row.category === "iso_" + kind + "mode");
+        compare(family.length, familySize, "Analysis exposes all captured " + kind + " amplitudes");
+        const row = family.find(candidate => candidate.path.endsWith("[" + number + "].value"));
+        verify(row && row.parameter.fittable, "The independently numbered amplitude is fittable");
+        const item = row.parameter;
+        fuzzyCompare(item.value, expected, 1e-8, "Analysis starts at the signed external amplitude");
+        const siblings = () => modeRows().filter(other => other.path !== row.path).map(other => [other.path, other.parameter.value, other.parameter.free]).sort();
+        const unchanged = siblings();
+        const before = item.value;
+
+        press(analysisCell(table, row.path, "name"), false);
+        tryCompare(parameters, "selected", item, 2000, "Pointer selection addresses the expected amplitude");
+        compare(item.free, false, "The captured Analysis amplitude starts fixed");
+        press(analysisCell(table, row.path, "free"), false);
+        tryCompare(item, "free", true, 2000, "The actual Analysis checkbox frees only the selected amplitude");
+        compare(item.value, before, "Free preserves the selected numerical value");
+        compare(siblings(), unchanged, "Free preserves every other mode value and flag");
+
+        const slider = Ui.control(Probe, app, "parameters.slider");
+        verify(slider && slider.enabled, "The selected Analysis amplitude enables the actual slider");
+        Ui.scrollIntoView(slider);
+        verify(Ui.exposed(slider), "The Analysis slider is exposed for pointer input");
+        const from = slider.leftPadding + slider.availableWidth * slider.visualPosition;
+        const to = slider.leftPadding + slider.availableWidth * 0.62;
+        mouseDrag(slider, from, slider.height / 2, to - from, 0);
+        tryVerify(() => Math.abs(item.value - before) > 1e-6, 2000, "Dragging the actual Analysis slider changes the selected amplitude");
+        compare(item.free, true, "Slider input preserves the selected Free flag");
+        compare(siblings(), unchanged, "Slider input preserves every other mode value and flag");
+
+        const moved = item.value;
+        press(analysisCell(table, row.path, "free"), false);
+        tryCompare(item, "free", false, 2000, "The same Analysis checkbox fixes the adjusted amplitude");
+        compare(item.value, moved, "Fix preserves the adjusted value");
+        compare(siblings(), unchanged, "Fix preserves every other mode value and flag");
+    }
+
+    function analysisAmplitudes(witnesses) {
+        Ui.click(test, Probe, app, "appBar.tab.analysis", true);
+        Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        Ui.expandGroup(test, Probe, app, "group.parameters");
+        const parameters = Ui.control(Probe, app, "group.parameters");
+        const table = Ui.control(Probe, app, "parameters.list");
+        verify(parameters && table && table.sourceModel, "Analysis exposes its production parameter table");
+        for (const witness of witnesses)
+            exerciseAnalysisAmplitude(parameters, table, ...witness);
+    }
+
+    function saveHeldRotations() {
+        const saved = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "held-rotations");
+        verify(Session.saveAs(saved), "The app writes the structure and its held rotations to disk. " + Session.lastError);
+        const path = "structures/" + Session.project.currentStructure.name + ".edi";
+        verify(SettingsProof.fileFacts(saved, path).bytes > 0, "The saved project contains the current child file");
+        const lines = SettingsProof.text(saved, path).split(/\r?\n/);
+        const header = lines.findIndex(line => /^_iso_rotationalmode[_.]value$/i.test(line.trim()));
+        verify(header >= 0, "The saved file retains its held rotational amplitude loop");
+        for (let i = 0; i < rotationValues.length; ++i) {
+            const row = lines[header + i + 1].trim().split(/\s+/);
+            compare(Number(row[0]), i + 1, "The file preserves the captured rotational mode ID");
+            compare(Number(row[row.length - 1]), rotationValues[i], "The saved Atom-based file retains the held signed rotational value");
+        }
+        verify(!/^\s*\d+\s/.test(lines[header + rotationValues.length + 1]), "The saved rotational amplitude loop contains exactly the captured rows");
+        return saved;
+    }
+
+    function test_k_rotational_import_holds_signed_file_rows() {
+        openInput("rotational-only");
+        compare(structureType(), "Atom-based", "Held rotational rows leave the structure Atom-based");
+        checkFamilyTables([]);
+        checkHeldRotationTable(false);
+        verify(!Probe.rows(Session.project.parameters).some(row => row.category === "iso_rotationalmode" && row.parameter.fittable), "Held rotations have no fittable Analysis row");
+        const saved = saveHeldRotations();
+        Session.closeProject();
+        openProject(saved);
+        checkFamilyTables([]);
+        checkHeldRotationTable(false);
+        saveHeldRotations();
+    }
+
+    function test_l_mixed_file_import_sets_families_and_analysis_controls() {
+        openInput("mixed");
+        selectStructure(mixedChild);
+        compare(structureType(), "Mode-based", "Active distortion families make the mixed structure Mode-based");
+        checkFamilyTables(["displ", "occ", "strain"]);
+        checkHeldRotationTable(true);
+        const saved = saveHeldRotations();
+        const header = SettingsProof.text(saved, "structures/" + mixedChild + ".edi").split(/\r?\n/).find(line => line.startsWith("_edi_structure.mode_families"));
+        verify(header, "Save writes the family list in the agreed structure item");
+        compare(header.slice("_edi_structure.mode_families".length).match(/[a-z]+/g).sort(), ["displ", "occ", "strain"], "Save writes the exact short family tokens");
+        Session.closeProject();
+        openProject(saved);
+        selectStructure("spectator");
+        checkFamilyTables([]);
+        selectStructure(mixedChild);
+        checkFamilyTables(["displ", "occ", "strain"]);
+        checkHeldRotationTable(true);
+        // ISODISTORT supplies the signed amplitude, ID and size for each imported family.
+        const witnesses = [["displacive", 3, -.014, 11], ["occupancy", 3, -.014, 6], ["strain", 1, .030, 3]];
+        for (const witness of witnesses)
+            structureModeGroup("iso_" + witness[0] + "mode");
+        analysisAmplitudes(witnesses);
+    }
+
+    function checkPublishedMagneticModeRows() {
+        const owner = group("iso_magneticmode", "basic", false);
+        const table = findChild(owner, "symmetryModes.list");
+        verify(table, "The Magnetic modes group has a rendered table");
+        // Source: cosio-nonzero-algebraic.mcif, the four rows in its magnetic mode loop.
+        const modes = [["Ag_1(a)", "Co1", "a"], ["Ag_2(a)", "Co1", "a"], ["Ag_3(a)", "Co1", "a"], ["A'(a)", "Co2", "c"]];
+        compare(table.count, modes.length, "Each declared mode has one numbered row, with no extra irrep rows");
+        for (let index = 0; index < modes.length; ++index) {
+            table.positionViewAtIndex(index, ListView.Contain);
+            table.forceLayout();
+            const row = table.itemAtIndex(index);
+            verify(row, "Each declared magnetic mode is reachable in the rendered table");
+            compare(row.modeNumber, String(index + 1), "Each rendered magnetic row retains its published mode number");
+            const [mode, site, wyckoff] = modes[index];
+            compare(findChild(row, "symmetryMode.name." + index).text, mode, "The Mode column displays the short label from the captured row");
+            const displayed = Render.texts(row).map(item => item.text);
+            verify(displayed.includes(site) && displayed.includes(wyckoff), "The same row splits the captured site and Wyckoff letter into their own cells");
+            const irrep = findChild(row, "symmetryMode.irrep." + index);
+            verify(irrep, "Each rendered mode has an Irrep cell");
+            compare(irrep.text, "mΓ1⁺(a)", "The Irrep column retains the captured order-parameter direction");
+            compare(irrep.ToolTip.text, "Total amplitude: 2.5", "The Irrep tooltip gives the norm of the captured 1.5 and 2 amplitudes");
+        }
+        compare(Render.descendants(owner).filter(item => item.visible && item.text === "Parent: Pnma").length, 1, "The parent group appears once for the complete family");
+        const headers = Render.texts(table.headerItem).map(item => item.text);
+        verify(headers.includes("k"), "The k column stays visible for a single propagation vector");
+        verify(headers.includes("WP"), "The Wyckoff column uses the WP heading from Atom sites");
+        verify(!headers.includes("Type"), "The Magnetic modes table has no Type column");
+    }
+
+    function test_m_magnetic_family_uses_analysis_and_one_undo() {
+        openInput("magnetic-only");
+        compare(structureType(), "Mode-based", "The active magnetic family makes the structure Mode-based");
+        checkFamilyTables(["mag"]);
+        const magnetic = modeRows().filter(row => row.category === "iso_magneticmode");
+        compare(magnetic.length, 4, "The imported cobalt family retains all four mode parameters");
+        verify(magnetic.every(row => !row.parameter.free), "The imported cobalt modes start fixed");
+        checkMagneticSpeciesControl(structureModeGroup("iso_magneticmode"), "Co", [1, 2, 3, 4]);
+        checkPublishedMagneticModeRows();
+        analysisAmplitudes([["magnetic", 2, 1.5, 4]]);
+        Ui.click(test, Probe, app, "appBar.tab.structure", true);
+        Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        const moved = modeState();
+        applyFamilies([]);
+        Session.project.undo();
+        checkFamilyTables(["mag"]);
+        compare(modeState(), moved, "One Undo restores the adjusted magnetic amplitude and complete basis");
+        applyFamilies([]);
+        const cleared = modeState();
+        applyFamilies(["mag"]);
+        Session.project.undo();
+        checkFamilyTables([]);
+        compare(modeState(), cleared, "One Undo of activation restores the per-atom moment representation");
+    }
+
+    function selectStructure(name) {
+        const project = Session.project;
+        const index = project.structureIndex(name);
+        verify(index >= 0, "The project contains the independently named structure " + name);
+        project.currentStructureIndex = index;
+        tryCompare(project.currentStructure, "name", name, 2000, "The app selects the requested structure");
     }
 
     function test_n_magnetic_conversion_preserves_displacive_modes() {
         openInput("wish");
-        const project = Session.project;
-        const ho = project.structureIndex("Ho2BaCuO5");
-        verify(ho >= 0, "The WISH project contains the published Ho2BaCuO5 phase");
-        project.currentStructureIndex = ho;
-        verify(waitForPolish(app.contentItem), "The selected WISH phase completes its sidebar layout");
+        selectStructure("Ho2BaCuO5");
+        compare(modeTypeControl("magnetic").currentText, "Mode-based", "The published WISH magnetic family starts Mode-based");
+        compare(modeTypeControl("displacive").currentText, "Mode-based", "The published WISH displacive family starts Mode-based");
+        structureAmplitude("magnetic", "symmetryModes.list", "symmetryMode", 2);
+        structureAmplitude("displacive", "distortionModes.displacive.list", "distortionMode.displacive", 1);
+        checkMagneticSpeciesControl(structureModeGroup("iso_magneticmode"), "Cu", [7, 8, 9, 12, 17, 18]);
+        const displacive = () => modeRows().filter(row => row.category === "iso_displacivemode").map(row => [row.path, row.parameter.value, row.parameter.free]).sort();
+        const before = displacive();
 
+        choose(modeTypeControl("magnetic"), "Atom-based");
+        tryCompare(modeTypeControl("magnetic"), "currentText", "Atom-based", 2000, "The Magnetic selector clears its own family");
+        compare(modeTypeControl("displacive").currentText, "Mode-based", "Changing Magnetic preserves Displacive's selector");
+        compare(displacive(), before, "Changing Magnetic preserves every displacive amplitude and flag");
         const pane = Ui.selectSidebarTab(test, Ui.page(app), "basic");
-        openMainGroup(pane, "iso_mode_type");
-        compare(mainFamilyChoice(pane, "magnetic").currentText, "Mode-based", "The published WISH magnetic family starts Mode-based");
-        compare(mainFamilyChoice(pane, "displacive").currentText, "Mode-based", "The published WISH displacive family starts Mode-based");
-        checkAmplitudeControl(pane, "iso_magneticmode", "symmetryMode.amplitude.",
-                              "Before conversion, the magnetic amplitude editor is visible and reachable");
-        checkAmplitudeControl(pane, "iso_displacivemode", "distortionMode.displacive.amplitude.",
-                              "Before conversion, the displacive amplitude editor is visible and reachable");
+        verify(!Ui.find(pane, "group.iso_magneticmode", true), "The Atom-based magnetic family has no visible mode table");
+        verify(!Render.descendants(pane).some(item => item.visible && Ui.inPane(item) && (item.objectName.startsWith("symmetryMode.amplitude.") || item.objectName.startsWith("symmetryModes.species."))), "The mixed structure has no reachable magnetic amplitude or species control after conversion");
+        structureAmplitude("displacive", "distortionModes.displacive.list", "distortionMode.displacive", 1);
+    }
 
-        openMainGroup(pane, "iso_mode_type");
-        choose(mainFamilyChoice(pane, "magnetic"), "Atom-based");
-        tryCompare(mainFamilyChoice(pane, "magnetic"), "currentText", "Atom-based", 2000,
-                   "The magnetic family converts through its own selector");
-        compare(mainFamilyChoice(pane, "displacive").currentText, "Mode-based",
-                "Converting Magnetic preserves the displacive family's Mode-based selector");
-        verify(waitForPolish(app.contentItem), "The converted WISH phase completes its sidebar layout");
-        verify(!Ui.find(pane, "group.iso_magneticmode", true),
-               "With Displacive still Mode-based, the Atom-based magnetic family has no visible amplitude group");
-        verify(!Render.descendants(pane).some(item => Ui.inPane(item) &&
-            (item.objectName.startsWith("symmetryMode.amplitude.") ||
-             item.objectName.startsWith("symmetryModes.species."))),
-               "The Structure sidebar has no reachable magnetic amplitude editor or species control");
-        checkAmplitudeControl(pane, "iso_displacivemode", "distortionMode.displacive.amplitude.",
-                              "After magnetic conversion, the displacive amplitude editor stays visible and reachable");
+    function test_n_mixed_modes_reopen_held_rotations() {
+        openInput("mixed");
+        selectStructure(mixedChild);
+        const before = modeState();
+        applyFamilies([]);
+        checkHeldRotationTable(false);
+        Session.project.undo();
+        checkFamilyTables(["displ", "occ", "strain"]);
+        compare(modeState(), before, "Undo restores all three signed imported families and their fixed rotations");
+        checkHeldRotationTable(true);
+        applyFamilies([]);
+        const saved = saveHeldRotations();
+        Session.closeProject();
+        openProject(saved);
+        selectStructure(mixedChild);
+        checkFamilyTables([]);
+        checkHeldRotationTable(false);
+        saveHeldRotations();
+        applyFamilies(["displ", "occ", "strain"]);
+        checkHeldRotationTable(true);
+        saveHeldRotations();
+    }
+
+    function test_o_parent_record_converts_all_families() {
+        openInput("parent-record");
+        checkFamilyTables([]);
+        const atom = modeState();
+        applyFamilies(["displ", "occ", "strain"]);
+        const sizes = {
+            displacive: 6,
+            occupancy: 2,
+            strain: 6
+        };
+        for (const kind of Object.keys(sizes))
+            compare(modeRows().filter(row => row.category === "iso_" + kind + "mode").length, sizes[kind], "The embedded cubic parent supplies every independent amplitude");
+        const cell = Math.sqrt((4.1 * 4.1 + 4.0 * 4.0 + 3.9 * 3.9) / 3);
+        const diagonal = [4.1 / cell - 1, 4.0 / cell - 1, 3.9 / cell - 1];
+        // Cubic strain has two unit traceless diagonal directions and one trace.
+        const signed = [[1, (2 * diagonal[0] - diagonal[1] - diagonal[2]) / Math.sqrt(6)], [2, (diagonal[1] - diagonal[2]) / Math.sqrt(2)], [6, (diagonal[0] + diagonal[1] + diagonal[2]) / Math.sqrt(3)]];
+        for (const [id, expected] of signed) {
+            const row = modeRows().find(candidate => candidate.path.endsWith("iso_strainmode[" + id + "].value"));
+            verify(row, "The selected cubic strain has its numbered Analysis identity");
+            fuzzyCompare(row.parameter.value, expected, 1e-8, "Signed strain follows the independent cubic metric projection");
+        }
+        Session.project.undo();
+        checkFamilyTables([]);
+        compare(modeState(), atom, "One Undo restores the atom description after simultaneous activation");
+    }
+
+    function test_p_each_family_set_and_clear_has_one_undo() {
+        openInput("parent-record");
+        for (const family of ["displ", "occ", "strain"]) {
+            const atom = modeState();
+            applyFamilies([family]);
+            Session.project.undo();
+            checkFamilyTables([]);
+            compare(modeState(), atom, "One Undo of a single-family activation restores its atom parameters");
+            applyFamilies([family]);
+            const active = modeState();
+            applyFamilies([]);
+            Session.project.undo();
+            checkFamilyTables([family]);
+            compare(modeState(), active, "One Undo of clearing restores the exact active family basis and amplitudes");
+            applyFamilies([]);
+        }
+    }
+
+    function test_q_invalid_family_selection_preserves_the_previous_edit() {
+        openInput("parent-record");
+        const atom = modeState();
+        applyFamilies(["occ"]);
+        checkRefusal(["unknown-mode-token"], /unknown|unsupported/i);
+        checkRefusal(["mag"], /magnetic.*structure/i);
+        Session.project.undo();
+        checkFamilyTables([]);
+        compare(modeState(), atom, "One Undo still reaches the preceding successful selection");
+    }
+
+    function test_r_no_modes_refuses_a_mixed_list_atomically() {
+        openInput("no-displacement");
+        const atom = modeState();
+        applyFamilies(["occ"]);
+        checkRefusal(["displ"], /no.*displac/i);
+        Session.project.undo();
+        checkFamilyTables([]);
+        compare(modeState(), atom, "One Undo of the prior selection confirms the refused list wrote no history");
+    }
+
+    function test_s_created_general_site_is_its_own_reference() {
+        openInput("crystal");
+        Ui.click(test, Probe, app, "structures.create");
+        const created = Session.project.currentStructure;
+        const index = Probe.rows(created.atomSites).length;
+        created.atomSites.append();
+        compare(Probe.rows(created.atomSites).length, index + 1, "Create appends one general-position site after the fixed seed");
+        const site = () => Probe.rows(Session.project.currentStructure.atomSites)[index];
+        site().fractX.value = .173;
+        tryCompare(site().fractX, "value", .173, 2000, "The appended site accepts the authored x coordinate");
+        site().fractY.value = .311;
+        tryCompare(site().fractY, "value", .311, 2000, "The appended site accepts the authored y coordinate");
+        site().fractZ.value = .427;
+        tryCompare(site().fractZ, "value", .427, 2000, "The appended site accepts the authored z coordinate");
+        const phase = created.name;
+        const tokens = ["displ", "occ", "strain"];
+        applyFamilies(tokens);
+        applyFamilies([]);
+        const saved = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "created-reference");
+        verify(Session.saveAs(saved), "The authored structure saves after clearing its families");
+        Session.closeProject();
+        openProject(saved);
+        selectStructure(phase);
+        checkFamilyTables([]);
+        applyFamilies(tokens);
+        for (const [axis, expected] of [["X", .173], ["Y", .311], ["Z", .427]])
+            fuzzyCompare(site()["fract" + axis].value, expected, 1e-8, "Reactivation preserves every authored coordinate on the appended site");
+    }
+
+    function test_t_structure_text_admits_saved_family_metadata() {
+        openInput("parent-record");
+        applyFamilies(["displ", "occ", "strain"]);
+        const structure = Session.project.currentStructure;
+        const item = /^(_edi_structure\.mode_families)[ \t]+.*$/mi;
+        let edited = structure.text.text;
+        verify(item.test(edited), "The real structure Text view publishes the saved family key");
+        edited = edited.replace(item, "$1 occ");
+        compare(Session.project.applyText(structure.text.file, edited), "", "Production Text Apply accepts the explicit family item alongside the retained ISO loops");
+        checkFamilyTables(["occ"]);
+
+        const retained = Session.project.currentStructure;
+        const before = retained.cell.lengthA.value;
+        const record = /^(_cell\.length_a)[ \t]+.*$/mi;
+        edited = retained.text.text;
+        verify(record.test(edited) && item.test(edited), "A normal structure Text edit retains its mode metadata");
+        edited = edited.replace(record, "$1 " + (before + .02));
+        compare(Session.project.applyText(retained.text.file, edited), "", "Production Text Apply admits a scientific structure edit with its mode key present");
+        fuzzyCompare(Session.project.currentStructure.cell.lengthA.value, before + .02, 1e-8, "Text Apply installs the independent length change");
+        checkFamilyTables(["occ"]);
+        const unexpected = Session.project.currentStructure.text.text + "\n_unknown_category.value 17\n";
+        verify(Session.project.applyText(retained.text.file, unexpected) !== "", "Admitting the family item leaves ordinary unknown-category refusal in force");
+
+        Session.closeProject();
+        openInput("mixed");
+        selectStructure(mixedChild);
+        const archival = Session.project.currentStructure;
+        const original = archival.text.text;
+        const refused = Session.project.applyText(archival.text.file, original.replace(item, "$1 occ"));
+        verify(/occupancy.*outside.*admissible range/i.test(refused), "The archival CoSiO occupancies still trigger the ordinary warning and refusal");
+        compare(Session.project.currentStructure.text.text, original, "Refused Text leaves the archival structure and family metadata intact");
+    }
+
+    function textInverseFixture() {
+        openInput("parent-record");
+        applyFamilies(["occ", "strain"]);
+        const item = /^(_edi_structure\.mode_families)[ \t]+.*$/mi;
+        const occurrence = () => modeRows().find(row => row.path.endsWith("iso_occupancymode[1].value"));
+        const signed = -.0235;
+        verify(occurrence(), "The independent parent supplies the named occupancy coefficient");
+        occurrence().parameter.value = signed;
+        tryCompare(occurrence().parameter, "value", signed, 2000, "The active occupancy coefficient accepts the signed edit");
+        return {item, occurrence, signed};
+    }
+
+    function test_u_text_family_inverse_retains_signed_amplitude() {
+        const {item, occurrence, signed} = textInverseFixture();
+        const edited = Session.project.currentStructure.text;
+        compare(Session.project.applyText(edited.file, edited.text.replace(item, "$1 strain")), "", "Text suspends only occupancy on the unchanged authored reference");
+        checkFamilyTables(["strain"]);
+        applyFamilies(["occ", "strain"]);
+        fuzzyCompare(occurrence().parameter.value, signed, 1e-10, "The live selector resumes the signed coefficient after Text suspension");
+    }
+
+    function test_v_text_resumes_held_reference_with_one_undo() {
+        const {item, occurrence, signed} = textInverseFixture();
+        applyFamilies(["strain"]);
+        const held = Session.project.currentStructure.text;
+        verify(held.text.includes("_edi_structure.mode_reference"), "The suspended file carries its authored reference signature");
+        const before = modeState();
+        compare(Session.project.applyText(held.file, held.text.replace(item, "$1 'occ strain'")), "", "Text resumes occupancy while consuming the held reference without an unread warning");
+        checkFamilyTables(["occ", "strain"]);
+        fuzzyCompare(occurrence().parameter.value, signed, 1e-10, "Text resumes the same signed coefficient on the unchanged reference");
+        Session.project.undo();
+        checkFamilyTables(["strain"]);
+        compare(modeState(), before, "One Edit Undo restores the suspended state, basis and sibling");
+    }
+
+    function test_w_text_admits_fixed_cell_uncertainty_companions() {
+        const project = SettingsProof.copyProject(Probe.referenceUrl("text-parent-record"));
+        verify(Session.openProject(project), "The rendered application opens the authored structure-only reference");
+        tryVerify(() => Session.project.currentStructure !== null, 3000, "Text Apply has a selected structure");
+        setFamilyList(["strain"]);
+        const coefficient = () => modeRows().find(row => row.path.endsWith("iso_strainmode[1].value")).parameter;
+        const signed = -.0125;
+        coefficient().value = signed;
+        tryCompare(coefficient(), "value", signed, 2000, "The active strain accepts a signed coefficient");
+        setFamilyList([]);
+        compare(modeRows().length, 0, "Suspending strain removes its live analysis rows before the Text edit");
+
+        const currentText = () => Session.project.currentStructure.text;
+        const before = currentText().text;
+        const records = [["length_a", "lengthA", .03125], ["length_b", "lengthB", 0], ["length_c", "lengthC", 0], ["angle_alpha", "angleAlpha", 0], ["angle_beta", "angleBeta", 0], ["angle_gamma", "angleGamma", 0]];
+        let edited = before;
+        for (const [name, member, sigma] of records) {
+            const tag = "_edi_cell." + name + "_uncertainty";
+            const line = new RegExp("^" + tag.replace(".", "\\.") + "[ \\t]+.*$", "mi");
+            edited = line.test(edited) ? edited.replace(line, tag + " " + sigma) : edited + "\n" + tag + " " + sigma + "\n";
+        }
+        const file = currentText().file;
+        const control = before.replace(/^_edi_cell\.[a-z_]+_uncertainty[ \t]+.*\n?/gmi, "");
+        const refused = Session.project.applyText(file, control + "\n_unknown_category.value 17\n");
+        verify(/unknown_category/.test(refused), "The unrelated undeclared item still receives its own Text refusal");
+        compare(currentText().text, before, "Refused Text leaves the suspended structure unchanged");
+        compare(Session.project.applyText(file, edited), "", "Production Text Apply admits all registered fixed cell companions");
+        compare(selectedFamilies(), [], "Text edits the suspended structure without selecting a mode family");
+        compare(modeRows().length, 0, "Analysis exposes no amplitudes while the Text-edited strain is suspended");
+
+        const checkCell = () => {
+            const cell = Session.project.currentStructure.cell;
+            for (const [name, member, sigma] of records) {
+                const parameter = cell[member];
+                verify(parameter.hasUncertainty && !parameter.free, "The imported " + name + " retains a reported fixed uncertainty");
+                compare(parameter.uncertainty, sigma, "The " + name + " companion retains its authored zero or positive value");
+            }
+        };
+        checkCell();
+
+        const lines = currentText().text.split("\n");
+        const adp = lines.findIndex(line => line.trim() === "_atom_site.adp_iso");
+        verify(adp >= 0, "The real Text view writes the unrelated displacement parameter");
+        let start = adp;
+        while (lines[start - 1].trim().startsWith("_"))
+            --start;
+        let row = adp + 1;
+        while (lines[row].trim().startsWith("_"))
+            ++row;
+        const tokens = lines[row].trim().split(/\s+/);
+        compare(tokens[0], "C1", "The independent parent fixture starts with the named carbon site");
+        tokens[adp - start] = (Number(tokens[adp - start]) + .01).toString();
+        lines[row] = tokens.join(" ");
+        compare(Session.project.applyText(file, lines.join("\n")), "", "An unrelated displacement edit keeps the returned fixed cell companions");
+        checkCell();
+
+        setFamilyList(["strain"]);
+        fuzzyCompare(coefficient().value, signed, 1e-10, "Reactivation keeps the signed strain in its held basis");
+        verify(coefficient().hasUncertainty && coefficient().uncertainty > 0, "Reactivation projects the edited fixed cell uncertainty into the held strain");
+    }
+
+    function checkAuthoredCoSiOMoments() {
+        const model = Session.project.currentStructure.atomSiteMoments;
+        // These are the crystal-axis components in the original CoSiO structure fixture.
+        for (const [label, expected] of [["Co1_1", [0.7, 2.6, 0.3]], ["Co2_1", [0, 2.97, 0]]]) {
+            const index = Array.from({
+                length: model.count
+            }, (_, i) => model.text(i, "label")).indexOf(label);
+            verify(index >= 0, "The authored CoSiO moment site survives the representation change: " + label);
+            const values = model.components(index, "crystalaxis");
+            verify(values.length >= 3, "The authored site still has three physical moment components");
+            for (let axis = 0; axis < 3; ++axis)
+                verify(Math.abs(values[axis] - expected[axis]) <= 1e-10, "The authored crystal-axis component is preserved: " + label + " axis " + axis);
+        }
+    }
+
+    function magneticModeType() {
+        const control = findChild(Ui.page(app), "modeTypes.magnetic.description");
+        verify(control && control.visible && control.enabled, "The restored Mode types group offers a real Magnetic selector");
+        return control;
+    }
+
+    function pressModeControl(item) {
+        tryVerify(() => {
+            Ui.scrollIntoView(item);
+            return item.enabled && Ui.exposed(item);
+        }, 2000, "The real Mode types route exposes the next pointer control");
+        press(item, false);
+    }
+
+    function chooseMagneticModeWithKey(key, expected) {
+        const control = magneticModeType();
+        compare([control.textAt(0), control.textAt(1)], ["Atom-based", "Mode-based"], "The visible Magnetic selector offers both representation choices");
+        Ui.scrollIntoView(control);
+        tryVerify(() => Ui.exposed(control), 2000, "Keyboard input targets the exposed Magnetic selector");
+        control.forceActiveFocus(Qt.TabFocusReason);
+        verify(control.activeFocus, "The real Magnetic selector receives keyboard focus");
+        keyClick(key);
+        tryCompare(magneticModeType(), "currentText", expected, 2000, "Keyboard input changes the rendered Magnetic selector");
+    }
+
+    function checkAtomBasedCoSiOModeTypes() {
+        const location = SettingsProof.copyProject(Probe.referenceUrl("atom-based-cosio"));
+        verify(Session.openProject(location), "The authored atom-based CoSiO project opens normally");
+        tryVerify(() => Session.project?.currentStructure?.name === "cosio", 5000, "The authored CoSiO structure is selected");
+        const structureTab = findChild(app, "appBar.tab.structure");
+        pressModeControl(structureTab);
+        tryCompare(structureTab, "checked", true, 2000, "Real pointer input opens the Structure page");
+        Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        let group;
+        tryVerify(() => (group = Ui.find(Ui.page(app), "group.iso_mode_type", true)) !== null, 2000, "The Structure sidebar contains the restored Mode types group");
+        if (group.collapsed)
+            pressModeControl(Ui.target(group));
+        tryCompare(group, "collapsed", false, 2000, "A pointer action expands the restored Mode types group");
+        compare(magneticModeType().currentText, "Atom-based", "The authored atom-based CoSiO opens with the Magnetic row atom-based");
+        compare(selectedFamilies(), [], "The authored structure starts with no selected mode family");
+        compare(modeRows().length, 0, "The atom-based structure starts with no analysis amplitudes");
+        verify(!Ui.find(Ui.page(app), "group.iso_magneticmode", true), "The capture starts with the magnetic mode table hidden");
+        verify(!Session.project.canUndo, "Opening the authored project adds no Undo entry");
+        checkAuthoredCoSiOMoments();
+
+        chooseMagneticModeWithKey(Qt.Key_Down, "Mode-based");
+        compare(selectedFamilies(), ["mag"], "The pointer action selects just the magnetic family");
+        verify(modeRows().some(row => row.category === "iso_magneticmode" && Math.abs(row.parameter.value) > 0), "The converted structure owns a nonzero magnetic amplitude");
+        const table = findChild(structureModeGroup("iso_magneticmode"), "symmetryModes.list");
+        verify(table && table.visible && table.count > 0, "Selecting Magnetic Mode-based makes the captured amplitude table visible");
+        checkAuthoredCoSiOMoments();
+        const mode = modeState();
+
+        Ui.expandGroup(test, Probe, app, "group.iso_mode_type");
+        chooseMagneticModeWithKey(Qt.Key_Up, "Atom-based");
+        compare(selectedFamilies(), [], "The inverse clears only the selected magnetic family");
+        compare(modeRows().length, 0, "The atom-based inverse exposes no analysis amplitudes");
+        checkAuthoredCoSiOMoments();
+
+        pressModeControl(Ui.control(Probe, app, "appBar.button.undo"));
+        tryCompare(magneticModeType(), "currentText", "Mode-based", 2000, "One rendered Undo restores the converted family after clearing it");
+        compare(modeState(), mode, "That Undo restores the signed amplitudes and complete magnetic basis");
+        checkAuthoredCoSiOMoments();
     }
 }
