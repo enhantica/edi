@@ -88,8 +88,11 @@ std::vector<edi::Category> shown_categories(edi::Structure& structure, std::size
         if (!has("space_group_symop_magn_operation"))
             categories.push_back({"space_group_symop_magn_operation", true, structure.magnetic->operations.size()});
         categories.push_back({"space_group_magn_symbols"});
-        // The symmetry modes crysta computes for the structure's own group (edi ADR-0078, 2026-11-30).
-        if (symmetry_modes > 0) categories.push_back({"iso_magneticmode", true, symmetry_modes});
+        // The symmetry modes crysta computes for the structure's own group (edi ADR-0078, 2026-11-30), listed once the
+        // structure's moments are Mode-based (the Structures table's Modes cell); imported amplitudes list themselves.
+        const bool mode_based = std::ranges::find(structure.mode_families, "mag") != structure.mode_families.end();
+        if (symmetry_modes > 0 && mode_based && !has("iso_magneticmode"))
+            categories.push_back({"iso_magneticmode", true, symmetry_modes});
     }
     // Imported rotational modes are listed, not fitted.
     if (const std::size_t rotational = rotational_modes_of(structure).size(); rotational > 0) {
