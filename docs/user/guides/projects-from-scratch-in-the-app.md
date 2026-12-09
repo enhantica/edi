@@ -42,15 +42,16 @@ reads them too, and both command lines fit projects that use them. The example
 [La₀.₅Ba₀.₅CoO₃ on HRPT, pattern read from a NeXus file](../cli/pd-neut-cwl_lbco-hrpt_nexus/README.md) links such a file
 and fits it as the pattern held in the project.
 
-A NeXus file whose signal has two dimensions holds a series, one pattern per row. **Load data…** into
-an ordinary experiment reads its first pattern only, in place of the experiment's data. To fit every
-row, open a project whose scan already declares the file, or load the file into an experiment that is
-already a scan, such as one of the bundled scan examples, in a project holding only that experiment (a
-scan fits one experiment; otherwise the load is refused and says so). The file then replaces the scan
-and is copied into the project, under `scans/<name>/` once the project is saved. Choose **Sequential**
-on the Analysis page to fit the points. In such a scan the experiment refers to the file and the signal
-dataset (`_data_source.path` and `_data_source.member`), its points are the rows, keyed `0`, `1`, …
-(zero-padded to the same width, `00000` to `43801` for 43 802 rows), and the first point is the
+A NeXus file whose signal has two dimensions holds a series, one pattern per row. When you choose one
+with **Load data… → From file…**, edi asks whether to load all its patterns for a sequential fit or the
+first pattern only. All patterns turn the experiment into a scan with one point per row. This needs a
+project holding only that experiment; with several experiments only the first pattern can be loaded.
+**Copy data into the project** copies the file, under `scans/<name>/` once the project is saved;
+unticked, the scan reads the file where it is. The box starts ticked for a file of up to 50 MB. Choose
+**Sequential** on the Analysis page to fit the points. The first pattern only replaces the experiment's
+data, and Messages says how many patterns the file holds. In a scan made from such a file
+the experiment refers to the file and the signal dataset (`_data_source.path` and `_data_source.member`), its points
+are the rows, keyed `0`, `1`, … (zero-padded to the same width, `00000` to `43801` for 43 802 rows), and the first point is the
 template. A MAX IV DanMAX file (an `NXazint1d` entry, or the older `data1d` and `dataxrd1d` groups)
 names its points as plaid-xrd exports them, `<file name>_0`, `<file name>_1`, … in the order of the
 rows. Without stored errors, its uncertainties are √(I / norm), from the `norm` dataset beside the
