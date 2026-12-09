@@ -165,6 +165,8 @@ nav:
           - "ADR-0127 Shared icon fonts": dev/adrs/0127-shared-icon-fonts.md
           - "ADR-0128 Fast dev checks and full CI": dev/adrs/0128-fast-dev-checks-and-full-ci.md
           - "ADR-0129 Crystallite size and strain per phase": dev/adrs/0129-crystallite-size-and-strain-per-phase.md
+          - "ADR-0130 Copy or link online data": dev/adrs/0130-copy-or-link-online-data.md
+          - "ADR-0131 One HDF5 build for every platform": dev/adrs/0131-one-hdf5-build-for-every-platform.md
           - "ADR-0132 Text fonts with built-in fallback": dev/adrs/0132-text-fonts-with-built-in-fallback.md
           - "ADR-0133 Reuse dev's Linux native build for focused replays": dev/adrs/0133-focused-native-replays.md
           - dev/adrs/template.md
@@ -233,6 +235,7 @@ nav:
           - "Perovskite, P02.1": user/cli/pd-xray-cwl_lam7o3-p021/index.md
           - "PbSO₄, neutron and X-ray": user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/index.md
           - "Co₂SiO₄ D20 scan": user/cli/pd-neut-cwl_cosio-d20_scan-213f/index.md
+          - "Co₂SiO₄ D20 scan, linked": user/cli/pd-neut-cwl_cosio-d20_scan-linked/index.md
           - user/cli/pd-xray-cwl_latp-bm01_scan/index.md
           - user/cli/sc-neut-cwl_tb2ti2o7-heidi/index.md
           - "Tb₂Ti₂O₇, HEiDi (calc.)": user/cli/sc-neut-cwl_tb2ti2o7-heidi_simulation/index.md
@@ -242,6 +245,7 @@ nav:
       - Guides:
           - user/guides/complete-project-loading.md
           - user/guides/reading-cif-files.md
+          - "Copy or link online data": user/guides/copy-or-link-online-data.md
           - user/guides/sequential-fitting-in-the-app.md
           - user/guides/series-of-joint-fits.md
           - "Shared parameters": user/guides/shared-parameters-and-the-parametric-fit.md
@@ -282,6 +286,7 @@ nav:
           - "Perovskite, P02.1": user/tutorials/pd-xray-cwl_lam7o3-p021.ipynb
           - "PbSO₄, neutron and X-ray": user/tutorials/pd-neut-xray-cwl_pbso4-d1a-lab.ipynb
           - "Co₂SiO₄ D20 scan": user/tutorials/pd-neut-cwl_cosio-d20_scan-213f.ipynb
+          - "Co₂SiO₄ D20 scan, linked": user/tutorials/pd-neut-cwl_cosio-d20_scan-linked.ipynb
           - "Sequential fit: LATP, BM01": user/tutorials/pd-xray-cwl_latp-bm01_scan.ipynb
           - "Single-crystal fit: Tb₂Ti₂O₇, HEiDi": user/tutorials/sc-neut-cwl_tb2ti2o7-heidi.ipynb
           - "Tb₂Ti₂O₇, HEiDi (calc.)": user/tutorials/sc-neut-cwl_tb2ti2o7-heidi_simulation.ipynb

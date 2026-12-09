@@ -328,6 +328,8 @@ void ScanSession::noteIndexedStamp(const edi::Project& project) {
 
 QString ScanSession::changedFile(const edi::Project& project) const {
     // Read under the publication lock, as the index was: a publication is either wholly before or wholly after.
+    // Nothing read yet (a linked scan reopened cold, its data not here): nothing shown can be another generation's.
+    if (indexed_stamp_.empty()) return {};
     const crysta::PublicationReadLock reading(analysis_dir(project));
     const auto now = stampOf(project);
     for (std::size_t at = 0; at < now.size(); ++at) {

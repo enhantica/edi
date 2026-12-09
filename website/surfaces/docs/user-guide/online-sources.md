@@ -22,6 +22,14 @@ has the newest entries.
 - **Command line:** `edi collection list`, `edi collection find ID` and `edi collection fetch ID`, each with
   `--source URL_OR_FOLDER` for another collection.
 
+## Load from a web address, copy or link
+
+The **Web address** source in **From web…** reads a file, a GitHub file or folder, or a folder that serves an
+`index.json`, from the address you paste. Measured data from the web can be copied into the project or linked: the
+popup's last row, **Copy data into the project**, is ticked up to 50 MiB. A linked file is saved as its address or
+collection entry with its SHA-256 checksum, kept in a data cache the application, the command line and Python share,
+and downloaded again when a fit needs it. The documentation's guide *Copy or link online data* has the details.
+
 ## Add your own source
 
 1. Open **Preferences** and the **Projects** tab.

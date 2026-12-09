@@ -1,8 +1,8 @@
 id: '3.12'
 section: 3
-title: Crystallite size and strain
-summary: Fit isotropic and anisotropic size and strain, and read the sizes each reflection sees
-level: Advanced
+title: Link measured data from a web address
+summary: Load data from a web address and link it instead of copying it into the project
+level: Intermediate
 purpose:
 - refinement
 tags:
@@ -14,38 +14,35 @@ tags:
   - neutron
   beamMode:
   - constant wavelength
-minutes: 20
+minutes: 10
 prerequisites:
+- '3.1'
 - '3.3'
-- '3.6'
-before: Fit peak widths and read a powder profile (3.3, 3.6).
+before: Load powder data (3.1) and run a fit (3.3).
 interfaces:
 - app
-- python
 - cli
-interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. The command line edits the experiment
-  file with awk and reads the sizes per reflection from the report.
+interfaces_note: App and CLI. Python reads linked data when it fits, but has no command that writes a link; the CLI writes
+  it by hand. Use the Python package for `python -m edi` commands.
 learn:
-- Choose a size and a strain model per phase.
-- Tell isotropic from anisotropic strain by the fit.
-- Fit a crystallite shape and read the sizes each reflection sees.
-- Recognise size and strain that the data cannot separate.
+- Load measured data from a web address.
+- Link the data instead of copying it into the project, and read the link the project saves.
+- Fit a project whose data is linked.
 start:
-  note: 'The LaMnO₃ example measured on 3T2, FullProf''s `lamn_str` example started at FullProf''s refined values: Isotropic
-    size and Stephens strain with S040 free.'
+  note: 'Start from the HRPT fitting example. Step 2 loads the same HRPT pattern from its address in EasyDiffraction''s data
+    collection on GitHub, 45 kB.'
   cases:
-  - case: pd-neut-cwl_lamn-3t2
+  - case: pd-neut-cwl_lbco-hrpt
     files:
     - analysis/analysis.edi
-    - experiments/pattern.edi
+    - experiments/hrpt.edi
     - project.edi
-    - structures/LaMnO3.edi
+    - structures/lbco.edi
 steps:
 - id: step-01
-  action: Open the LaMnO₃ example.
+  action: Open the LBCO example.
   interfaces:
   - app
-  - python
   - cli
   page: project
   app:
@@ -56,555 +53,211 @@ steps:
   - reveal:group.examples
   - expand:group.examples
   - reveal:examples.search
-  - fill:examples.search=pd-neut-cwl_lamn-3t2
-  - reveal:examples.open.pd-neut-cwl_lamn-3t2
-  - examples.open.pd-neut-cwl_lamn-3t2
-  python: 'path = edi.download_data(''pd-neut-cwl_lamn-3t2'', destination=''data'')
-
-    project = edi.Project.load(path)
-
-    experiment = project.experiments[''pattern'']
-
-    broadening = experiment.microstructure[''LaMnO3'']'
+  - fill:examples.search=pd-neut-cwl_lbco-hrpt
+  - reveal:examples.open.pd-neut-cwl_lbco-hrpt
+  - examples.open.pd-neut-cwl_lbco-hrpt
   cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
-    python -m edi download-data pd-neut-cwl_lamn-3t2 -d downloads
+    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
 
-    mv downloads/*/pd-neut-cwl_lamn-3t2 lamn'
+    mv downloads/*/pd-neut-cwl_lbco-hrpt lbco_web
+
+    ls lbco_web/experiments'
   callouts:
   - title: Start on the Project page
-    text: 'Before this: lessons 3.3 and 3.6. This lesson opens the LaMnO₃ example, so it needs nothing saved from them. Click
-      **Start** to begin on the Project page.'
+    text: 'Before this: lessons 3.1 and 3.3. This lesson opens an example of its own. Click **Start** to begin on the Project
+      page.'
     page: home
     target: home.start
     check: page:project
-  - title: Open Examples
-    text: Open **Examples** in the Project sidebar.
-    page: project
-    target: group.examples
-    check: open:group.examples
-    tab: basic
   - title: Search the examples
-    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lamn-3t2**.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
     page: project
     target: examples.search
-    check: examples-search:pd-neut-cwl_lamn-3t2
-  - title: Open the LaMnO₃ example
-    text: 'Click **LaMnO₃ [Pbnm] · 3T2 @ LLB** to open it: LaMnO₃ measured on 3T2 at LLB, FullProf''s `lamn_str` example,
-      started at FullProf''s refined values.'
+    check: examples-search:pd-neut-cwl_lbco-hrpt
+  - title: Open the LBCO example
+    text: Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it. Its experiment `hrpt` holds the HRPT pattern in the project.
     page: project
-    target: examples.open.pd-neut-cwl_lamn-3t2
-    check: example:pd-neut-cwl_lamn-3t2
-  explain: 'The project is FullProf''s `lamn_str` example: LaMnO₃ (Pbnm) on 3T2, started at the values FullProf refined, with
-    27 free parameters.'
+    target: examples.open.pd-neut-cwl_lbco-hrpt
+    check: example:pd-neut-cwl_lbco-hrpt
+  explain: The example's experiment file holds the 3098 measured points as a `_data` loop. The next steps replace them with
+    a link to the same file on the web.
 - id: step-02
-  action: Read the size and strain models.
+  action: Load the HRPT data from its web address.
   interfaces:
   - app
-  - python
   - cli
   page: experiment
-  python: 'print(''size model:'', broadening.size_model)
+  app:
+  - appBar.tab.experiment
+  - experiments.loadData.0
+  - experiments.load.dataWeb
+  - onlineLoad.source
+  - choose:Web address
+  - fill:onlineLoad.field.address=https://github.com/enhantica/edi-data/blob/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye
+  - onlineLoad.search
+  - wait-online
+  - onlineLoad.row.0
+  - wait-online
+  - wait-control:dataLoad.options.ok
+  cli: '# The file at its address, pinned to one commit of the collection, and its checksum and size.
 
-    print(''strain model:'', broadening.strain_model)
+    url=https://raw.githubusercontent.com/enhantica/edi-data/6a93c460e8164a82c6ef02e92f025d9edb68fa1f/data/pd-neut-cwl_lbco-hrpt-hrpt.xye
 
-    print(broadening.size_lorentz)'
-  cli: "# A small awk program that reads or sets items of the LaMnO3 rows of the microstructure loops\ncat > sample.awk <<'EOF'\n\
-    # awk -f sample.awk -v get='size_model strain_model' FILE       prints those items\n# awk -f sample.awk -v set='strain_model=isotropic'\
-    \ FILE > NEW  the file with those items set\n# A file has only the items its models use, so an item set here that a loop\
-    \ lacks is added\n# (other rows get .), and a shape item adds the _microstructure_shape loop if there is none.\nBEGIN {\n\
-    \  shape = \" shape shape_axis length_1 length_2 length_3 angle_1 angle_2 angle_3 size_tau \"\n  n = split(get, names, \"\
-    \ \")\n  m = split(set, pairs, \" \")\n  for (i = 1; i <= m; i++) {\n    split(pairs[i], kv, \"=\")\n    item[i] = kv[1];\
-    \ want[kv[1]] = kv[2]\n    home[kv[1]] = index(shape, \" \" kv[1] \" \") ? \"_microstructure_shape\" : \"_microstructure\"\
-    \n  }\n}\nfunction flush(   i, j, k, line, it) {\n  if (!cols) return\n  for (i = 1; i <= m; i++) if (home[item[i]] == cat)\
-    \ {\n    for (j = 1; j <= cols && col[j] != cat \".\" item[i]; j++);\n    if (j > cols) col[++cols] = cat \".\" item[i]\n\
-    \  }\n  if (m) { print \"loop_\"; for (j = 1; j <= cols; j++) print col[j] }\n  for (r = 1; r <= rows; r++) {\n    k = split(row[r],\
-    \ cell, \" \")\n    for (j = k + 1; j <= cols; j++) cell[j] = \".\"\n    if (cell[1] == \"LaMnO3\") for (j = 1; j <= cols;\
-    \ j++) {\n      it = substr(col[j], length(cat) + 2)\n      if (it in want) cell[j] = want[it]\n      for (i = 1; i <= n;\
-    \ i++) if (it == names[i]) print it, cell[j]\n    }\n    line = cell[1]; for (j = 2; j <= cols; j++) line = line \" \" cell[j]\n\
-    \    if (m) print line\n  }\n  done[cat] = 1; cols = 0; rows = 0\n}\n/^loop_/ { flush(); pending = 1; next }\npending &&\
-    \ /^_/ {\n  if (!cols) { cat = $1; sub(/\\.[^.]*$/, \"\", cat) }\n  if (cat == \"_microstructure\" || cat == \"_microstructure_shape\"\
-    ) { col[++cols] = $1; next }\n  if (m) print \"loop_\"; pending = 0\n}\ncols && NF && !/^_/ { row[++rows] = $0; next }\n\
-    cols { flush(); pending = 0 }\n{ pending = 0; if (m) print }\nEND {\n  flush()\n  for (i = 1; i <= m; i++) if (home[item[i]]\
-    \ == \"_microstructure_shape\" && !done[\"_microstructure_shape\"]) {\n    cat = \"_microstructure_shape\"; col[++cols]\
-    \ = cat \".structure_id\"; row[++rows] = \"LaMnO3\"\n    if (m) print \"\"\n    flush()\n  }\n}\nEOF\nawk -f sample.awk\
-    \ -v get='size_model strain_model size_lorentz' lamn/experiments/pattern.edi\n# The Stephens coefficients; () marks\
-    \ the free one\ngrep '^LaMnO3 S' lamn/experiments/pattern.edi"
+    curl -sL "$url" -o hrpt.xye
+
+    sha256sum hrpt.xye
+
+    wc -c < hrpt.xye'
   callouts:
   - title: Open the Experiment page
     text: Open the **Experiment** page.
     page: project
     target: appBar.tab.experiment
     check: page:experiment
-  - title: Open Peak profile
-    text: 'Open the **Peak profile** group in the sidebar: its **Microstructure** table holds the size and strain of the phase.'
+  - title: Open the Load data menu
+    text: Click **Load data…** in the **Data file** cell of `hrpt`. The button opens a menu.
     page: experiment
-    target: group.peak_profile
-    check: open:group.peak_profile
+    target: experiments.loadData.0
     tab: basic
-  - title: Read the two models
-    text: '**Size model** is **Isotropic**, with **Lₛ**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain model** is
-      **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S040.'
+    check: menu:experiments.load.dataWeb
+  - title: Choose From the web
+    text: Choose **From the web…**.
     page: experiment
-    target: microstructure.strain_model.0
+    target: experiments.load.dataWeb
     tab: basic
-  explain: Each phase linked to an experiment has its own size and strain. Here the size model is Isotropic, its Lorentzian
-    size 0.033741° (FullProf's Y), and the strain model is Stephens with S040 free at 1656.
+    check: web-dialog:data
+  - title: Choose Web address
+    text: In **Source**, choose **Web address**. It reads what an address you paste holds, instead of searching a collection.
+    page: experiment
+    target: onlineLoad.source
+    check: pick:onlineLoad.source=Web address
+  - title: Paste the address
+    text: 'Copy the address of [the HRPT pattern on GitHub](https://github.com/enhantica/edi-data/blob/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye),
+      in EasyDiffraction''s data collection, and paste it in **Web address**. A GitHub file page is read from the raw file,
+      and the branch `main` becomes the commit it points to now, so the link keeps naming this same file.'
+    page: experiment
+    target: onlineLoad.field.address
+    check: field:onlineLoad.field.address=https://github.com/enhantica/edi-data/blob/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye
+  - title: Read the address
+    text: Press **Search**.
+    page: experiment
+    target: onlineLoad.search
+    check: shown:onlineLoad.row.0
+  - title: Find the file
+    text: The results list the one file the address holds.
+    page: experiment
+    target: onlineLoad.results
+  - title: Load the file
+    text: Click the row **pd-neut-cwl_lbco-hrpt-hrpt.xye** to load it into `hrpt`. **Load measured data** opens.
+    page: experiment
+    target: onlineLoad.row.0
+    check: shown:dataLoad.copy
+  explain: The command line reads the same file from the address the app saves, the raw file's address with the commit in
+    it.
 - id: step-03
-  action: Choose the Isotropic strain model and free its Lorentzian term.
+  action: Link the data instead of copying it.
   interfaces:
   - app
-  - python
   - cli
   page: experiment
-  python: 'broadening.strain_model = ''isotropic''
+  app:
+  - dataLoad.excludedRegions
+  - dataLoad.background
+  - dataLoad.copy
+  - choose:OK
+  cli: '# Keep the experiment up to its data loop, then write the link in its place.
 
-    broadening.strain_lorentz.free = True'
-  cli: '# Isotropic strain, its Lorentzian term free at 0, and no Stephens coefficients
+    awk ''/^_data\.two_theta$/ {stop = NR; exit} {line[NR] = $0} END {for (i = 1; i < stop - 1; i++) print line[i]}''
+    lbco_web/experiments/hrpt.edi > hrpt.edi
 
-    awk -f sample.awk -v set=''strain_model=isotropic strain_lorentz=0()'' lamn/experiments/pattern.edi > pattern.edi
+    cat >> hrpt.edi <<EOF
 
-    mv pattern.edi lamn/experiments/pattern.edi
 
-    awk ''BEGIN {RS = ""; ORS = "\n\n"} !/^loop_\n_microstructure_strain_coefficient\./'' lamn/experiments/pattern.edi > pattern.edi
+    _data_source.file_name pd-neut-cwl_lbco-hrpt-hrpt.xye
 
-    mv pattern.edi lamn/experiments/pattern.edi
+    _data_source.url https://raw.githubusercontent.com/enhantica/edi-data/6a93c460e8164a82c6ef02e92f025d9edb68fa1f/data/pd-neut-cwl_lbco-hrpt-hrpt.xye
 
-    awk -f sample.awk -v get=''strain_model strain_lorentz'' lamn/experiments/pattern.edi'
-  callouts:
-  - title: Choose Isotropic strain
-    text: 'Choose **Isotropic** in **Strain model**: one strain for every direction. The Stephens coefficients go, and **Gₑ** and **Lₑ**, its Gaussian and Lorentzian strain, appear.'
-    page: experiment
-    target: microstructure.strain_model.0
-    check: pick:microstructure.strain_model.0=Isotropic
-    tab: basic
-  - title: Open the Analysis page
-    text: Open the **Analysis** page.
-    page: experiment
-    target: appBar.tab.analysis
-    check: page:analysis
-  - title: Show the microstructure parameters
-    text: Choose **Microstructure** in the category filter above the **Parameters** table.
-    page: analysis
-    target: parameters.category
-    check: pick:parameters.category=Microstructure
-    tab: basic
-  - title: Free Lₑ
-    text: Tick **Free** for **LaMnO3 Lₑ** in the **Parameters** table.
-    page: analysis
-    target: parameters.free@experiment.microstructure.LaMnO3.strain_lorentz
-    check: tick:experiment.microstructure.LaMnO3.strain_lorentz
-    tab: basic
-  explain: The Isotropic strain model has a Gaussian and a Lorentzian term; the Lorentzian one is now free, beside the Lorentzian
-    size.
-- id: step-04
-  action: Fit with isotropic size and strain.
-  interfaces:
-  - app
-  - python
-  - cli
-  page: analysis
-  python: |-
-    result = project.analysis.fit()
-    project.display.fit.results()
-    project.display.pattern('pattern')
-    print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
-    print(broadening.size_lorentz)
-    print(broadening.strain_lorentz)
-  cli: |-
-    python -m edi fit lamn
+    _data_source.digest $(sha256sum hrpt.xye | cut -d '' '' -f 1)
 
-    # The saved reduced χ²
-    grep '^_fit_result.reduced_chi_square' lamn/analysis/analysis.edi
-    awk -f sample.awk -v get='size_lorentz strain_lorentz' lamn/experiments/pattern.edi
-
-    # Open lamn-isotropic.html to see the fitted pattern and residual.
-    python -m edi report lamn --offline --output lamn-isotropic.html
-  callouts:
-  - title: Fit
-    text: Press **Fit** in the status bar.
-    page: analysis
-    target: statusBar.fit.button
-    check: fit-done
-  - title: Read the fit result
-    expectChi2: 2.54
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.54, above
-      the 2.48 the project started at. In the table, **Lₑ** comes out negative, about -0.019°: one strain for every
-      direction does not describe this sample.'
-    page: analysis
-    target: fit.results.list
-  - title: Close the fit results
-    text: Close the results with **OK** in the dialog.
-      Compare the measured and calculated patterns.
-    page: analysis
-    target: fit.results.ok
-    check: results-closed
-  explain: 'The fit ends at reduced χ² 2.54 and Rwp 6.33 %, higher than the Stephens model it replaced, and the Lorentzian
-    strain comes out negative, -0.0188(94)°. A width term below zero means the model is wrong, not the sample: the strain
-    is not the same along every direction.'
-- id: step-05
-  action: Go back to Stephens strain and free S040.
-  interfaces:
-  - app
-  - python
-  - cli
-  page: analysis
-  python: "# An isotropic term must be 0 and fixed before another model of its kind is chosen\nbroadening.strain_lorentz\
-    \ = 0\nbroadening.strain_lorentz.free = False\nbroadening.strain_model = 'stephens'\nfor coefficient in experiment.microstructure_strain_coefficients:\n\
-    \    coefficient.value.free = coefficient.basis_label == 'S040'\n    print(coefficient.basis_label, coefficient.value)"
-  cli: '# Stephens strain, the isotropic term back at 0 and fixed, and its six coefficients with S040 free
-
-    awk -f sample.awk -v set=''strain_model=stephens strain_lorentz=0'' lamn/experiments/pattern.edi > pattern.edi
-
-    mv pattern.edi lamn/experiments/pattern.edi
-
-    cat >> lamn/experiments/pattern.edi <<''EOF''
-
-    loop_
-
-    _microstructure_strain_coefficient.structure_id
-
-    _microstructure_strain_coefficient.basis_label
-
-    _microstructure_strain_coefficient.value
-
-    LaMnO3 S400 0
-
-    LaMnO3 S040 0()
-
-    LaMnO3 S004 0
-
-    LaMnO3 S220 0
-
-    LaMnO3 S202 0
-
-    LaMnO3 S022 0
+    _data_source.bytes $(wc -c < hrpt.xye)
 
     EOF
 
-    grep ''^LaMnO3 S'' lamn/experiments/pattern.edi'
+    mv hrpt.edi lbco_web/experiments/hrpt.edi
+
+    tail -4 lbco_web/experiments/hrpt.edi'
   callouts:
-  - title: Fix Lₑ
-    text: Clear **Free** for **LaMnO3 Lₑ**.
-    page: analysis
-    target: parameters.free@experiment.microstructure.LaMnO3.strain_lorentz
-    check: untick:experiment.microstructure.LaMnO3.strain_lorentz
-    tab: basic
-  - title: Open the Experiment page
-    text: Open the **Experiment** page.
-    page: analysis
-    target: appBar.tab.experiment
-    check: page:experiment
-  - title: Set Lₑ to 0
-    text: Enter `0` in **Lₑ** under the **Microstructure** table. Another strain model can be chosen only once both isotropic
-      terms are 0 and fixed, so no width is dropped unseen.
+  - title: Keep the example's regions
+    text: The example already excludes its regions, so clear **Excluded regions**.
     page: experiment
-    target: microstructure.LaMnO3.strain.strain_lorentz
-    check: field:microstructure.LaMnO3.strain.strain_lorentz=0
-    tab: basic
-  - title: Choose Stephens strain
-    text: 'Choose **Stephens** in **Strain model**. Its six coefficients appear at 0: S400, S040, S004, S220, S202
-      and S022.'
+    target: dataLoad.excludedRegions
+    check: checked:dataLoad.excludedRegions=false
+  - title: Keep the example's background
+    text: It has its background points too, so clear **Automatic background**.
     page: experiment
-    target: microstructure.strain_model.0
-    check: pick:microstructure.strain_model.0=Stephens
-    tab: basic
-  - title: Open the Analysis page
-    text: Open the **Analysis** page.
+    target: dataLoad.background
+    check: checked:dataLoad.background=false
+  - title: Link the data
+    text: '**Copy data into the project**, the last row, is ticked: a file up to 50 MiB is copied by default. Clear it. The
+      experiment then keeps where the data comes from and its checksum, and the project stays small.'
     page: experiment
-    target: appBar.tab.analysis
-    check: page:analysis
-  - title: Show the strain coefficients
-    text: Choose **Strain coefficients** in the category filter above the **Parameters** table.
-    page: analysis
-    target: parameters.category
-    check: pick:parameters.category=Strain coefficients
-    tab: basic
-  - title: Free S040
-    text: Tick **Free** for **LaMnO3 S040**, the coefficient FullProf fits.
-    page: analysis
-    target: parameters.free@experiment.microstructure_strain_coefficient.LaMnO3.S040
-    check: tick:experiment.microstructure_strain_coefficient.LaMnO3.S040
-    tab: basic
-  explain: Stephens' model gives each direction its own strain through one coefficient per term the Laue class keeps; orthorhombic
-    mmm keeps six. They start at 0, and S040 is free.
-- id: step-06
-  action: Fit with Stephens strain.
+    target: dataLoad.copy
+    check: checked:dataLoad.copy=false
+  - title: Load the data
+    text: Click **OK**. `hrpt` shows the same 3098 points as before.
+    page: experiment
+    target: dataLoad.options.ok
+    check: hidden:dataLoad.options.ok
+  explain: The data shows as usual in this session. The file is also kept in edi's data cache, which the app, the command
+    line and Python share, so a fit reads it without downloading it again.
+- id: step-04
+  action: Save the project and read the link it keeps.
   interfaces:
   - app
-  - python
-  - cli
-  page: analysis
-  python: |-
-    result = project.analysis.fit()
-    project.display.fit.results()
-    project.display.pattern('pattern')
-    print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
-    for coefficient in experiment.microstructure_strain_coefficients:
-        print(coefficient.basis_label, coefficient.value)
-  cli: |-
-    python -m edi fit lamn
-
-    # The saved reduced χ²
-    grep '^_fit_result.reduced_chi_square' lamn/analysis/analysis.edi
-    grep '^LaMnO3 S040' lamn/experiments/pattern.edi
-
-    # Open lamn-stephens.html to see the fitted pattern and residual.
-    python -m edi report lamn --offline --output lamn-stephens.html
-  callouts:
-  - title: Fit
-    text: Press **Fit** in the status bar.
-    page: analysis
-    target: statusBar.fit.button
-    check: fit-done
-  - title: Read the fit result
-    expectChi2: 2.48
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.48 again.
-      **S040** is about 1630 with an s.u. of about 210: the strain is along b.'
-    page: analysis
-    target: fit.results.list
-  - title: Close the fit results
-    text: Close the results with **OK** in the dialog.
-      Compare the measured and calculated patterns using Stephens strain.
-    page: analysis
-    target: fit.results.ok
-    check: results-closed
-  explain: The fit ends at reduced χ² 2.48 and Rwp 6.25 %, and S040 at 1630(210), FullProf's 1634(212) in edi's units. The
-    strain is along b.
-- id: step-07
-  action: Choose an ellipsoid crystallite shape and free its lengths.
-  interfaces:
-  - app
-  - python
-  - cli
-  page: analysis
-  python: 'broadening.size_lorentz = 0
-
-    broadening.size_lorentz.free = False
-
-    broadening.size_model = ''shape''
-
-    shape = experiment.microstructure_shape[''LaMnO3'']
-
-    shape.shape = ''ellipsoid''
-
-    # A new shape with no size to take over starts too large to broaden; start it at 50, 80 and 120 nm along a, b and c
-
-    shape.length_1 = 50
-
-    shape.length_2 = 80
-
-    shape.length_3 = 120
-
-    shape.length_1.free = True
-
-    shape.length_2.free = True
-
-    shape.length_3.free = True'
-  cli: '# An ellipsoid of three free lengths in nm along a, b and c, the isotropic size back at 0 and fixed
-
-    awk -f sample.awk -v set=''size_model=shape shape=ellipsoid size_lorentz=0 length_1=50() length_2=80() length_3=120()''
-    lamn/experiments/pattern.edi > pattern.edi
-
-    mv pattern.edi lamn/experiments/pattern.edi
-
-    awk -f sample.awk -v get=''size_model shape length_1 length_2 length_3'' lamn/experiments/pattern.edi'
-  callouts:
-  - title: Show the microstructure parameters
-    text: Choose **Microstructure** in the category filter above the **Parameters** table.
-    page: analysis
-    target: parameters.category
-    check: pick:parameters.category=Microstructure
-    tab: basic
-  - title: Fix Lₛ
-    text: Clear **Free** for **LaMnO3 Lₛ**.
-    page: analysis
-    target: parameters.free@experiment.microstructure.LaMnO3.size_lorentz
-    check: untick:experiment.microstructure.LaMnO3.size_lorentz
-    tab: basic
-  - title: Open the Experiment page
-    text: Open the **Experiment** page.
-    page: analysis
-    target: appBar.tab.experiment
-    check: page:experiment
-  - title: Set Lₛ to 0
-    text: Enter `0` in **Lₛ** under the **Microstructure** table.
-    page: experiment
-    target: microstructure.LaMnO3.size.size_lorentz
-    check: field:microstructure.LaMnO3.size.size_lorentz=0
-    tab: basic
-  - title: Choose a crystallite shape
-    text: 'Choose **Crystallite shape** in **Size model**. The **Form** column shows **Ellipsoid**, with its three lengths
-      along a, b and c at **∞**: with no size to take over, the shape starts too large to broaden, so the pattern stays
-      as it was.'
-    page: experiment
-    target: microstructure.size_model.0
-    check: pick:microstructure.size_model.0=Crystallite shape
-    tab: basic
-  - title: Set L₁ to 50
-    text: Enter `50` in **L₁**, the length along a in nm.
-    page: experiment
-    target: microstructure.LaMnO3.size.length_1
-    check: field:microstructure.LaMnO3.size.length_1=50
-    tab: basic
-  - title: Set L₂ to 80
-    text: Enter `80` in **L₂**, the length along b.
-    page: experiment
-    target: microstructure.LaMnO3.size.length_2
-    check: field:microstructure.LaMnO3.size.length_2=80
-    tab: basic
-  - title: Set L₃ to 120
-    text: Enter `120` in **L₃**, the length along c. Each length now has its own effect.
-    page: experiment
-    target: microstructure.LaMnO3.size.length_3
-    check: field:microstructure.LaMnO3.size.length_3=120
-    tab: basic
-  - title: Open the Analysis page
-    text: Open the **Analysis** page.
-    page: experiment
-    target: appBar.tab.analysis
-    check: page:analysis
-  - title: Show the crystallite shapes
-    text: Choose **Crystallite shapes** in the category filter above the **Parameters** table.
-    page: analysis
-    target: parameters.category
-    check: pick:parameters.category=Crystallite shapes
-    tab: basic
-  - title: Free L₁
-    text: Tick **Free** for **LaMnO3 L₁**, the length along a.
-    page: analysis
-    target: parameters.free@experiment.microstructure_shape.LaMnO3.length_1
-    check: tick:experiment.microstructure_shape.LaMnO3.length_1
-    tab: basic
-  - title: Free L₂
-    text: Tick **Free** for **LaMnO3 L₂**, the length along b.
-    page: analysis
-    target: parameters.free@experiment.microstructure_shape.LaMnO3.length_2
-    check: tick:experiment.microstructure_shape.LaMnO3.length_2
-    tab: basic
-  - title: Free L₃
-    text: Tick **Free** for **LaMnO3 L₃**, the length along c.
-    page: analysis
-    target: parameters.free@experiment.microstructure_shape.LaMnO3.length_3
-    check: tick:experiment.microstructure_shape.LaMnO3.length_3
-    tab: basic
-  explain: 'The size now comes from the shape of the crystallites: an ellipsoid whose three lengths are fitted. Each reflection
-    sees the ellipsoid along its own direction.'
-- id: step-08
-  action: Fit the crystallite shape.
-  interfaces:
-  - app
-  - python
-  - cli
-  page: analysis
-  python: |-
-    result = project.analysis.fit()
-    project.display.fit.results()
-    project.display.pattern('pattern')
-    print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
-    print(shape.length_1)
-    print(shape.length_2)
-    print(shape.length_3)
-    for coefficient in experiment.microstructure_strain_coefficients:
-        print(coefficient.basis_label, coefficient.value)
-  cli: |-
-    python -m edi fit lamn
-
-    # The saved reduced χ²
-    grep '^_fit_result.reduced_chi_square' lamn/analysis/analysis.edi
-    awk -f sample.awk -v get='length_1 length_2 length_3' lamn/experiments/pattern.edi
-    grep '^LaMnO3 S040' lamn/experiments/pattern.edi
-
-    # Open lamn-shape.html to see the fitted pattern and residual.
-    python -m edi report lamn --offline --output lamn-shape.html
-  callouts:
-  - title: Fit
-    text: Press **Fit** in the status bar.
-    page: analysis
-    target: statusBar.fit.button
-    check: fit-done
-  - title: Read the fit result
-    expectChi2: 2.34
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.34, the lowest
-      yet. **L₁**, **L₂** and **L₃** are about 155, 80 and 122 nm, and **S040** has fallen to about 0 with an s.u. near 300.
-    page: analysis
-    target: fit.results.list
-  - title: Close the fit results
-    text: Close the results with **OK** in the dialog.
-      Inspect the fitted pattern before reading the sizes per reflection.
-    page: analysis
-    target: fit.results.ok
-    check: results-closed
-  explain: 'The fit ends at reduced χ² 2.34 and Rwp 6.07 %. The crystallite is about 155(14), 80(3) and 122(7) nm along a,
-    b and c, shortest along b, and S040 falls to about 0 with an s.u. near 300. A crystallite short along b widens the 0k0
-    peaks as the strain along b did, and these data cannot tell the two apart: fix one of them, or keep the model with the
-    lower reduced χ², and say which when you report the sizes.'
-- id: step-09
-  action: Read the sizes each reflection sees.
-  interfaces:
-  - app
-  - python
   - cli
   page: experiment
-  python: "sizes = experiment.apparent_sizes('LaMnO3')\n# Each reflection: hkl, d in Å, LVol and LArea in nm, the apparent\
-    \ strain in 10⁻⁶\nfor i in range(8):\n    print(sizes['index_h'][i], sizes['index_k'][i], sizes['index_l'][i],\n     \
-    \     round(sizes['d_spacing'][i], 3), round(sizes['size_lvol'][i], 1),\n          round(sizes['size_larea'][i], 1), round(sizes['strain'][i]))\n\
-    for name, (value, uncertainty) in experiment.crystallite('LaMnO3').items():\n    print(name, value, uncertainty)"
-  cli: '# The report lists every reflection with its LVol, LArea (nm) and apparent strain (10⁻⁶)
-
-    python -m edi report lamn
-
-    ls lamn/reports'
+  cli: grep '^_data_source' lbco_web/experiments/hrpt.edi
   callouts:
-  - title: Open the Experiment page
-    text: Open the **Experiment** page.
+  - title: Save the project
+    text: Open the **Project** page and click **Save project as** on the **Main** tab, choose **As project folder…** and
+      save it as a new folder named `lbco_web`.
+    page: experiment
+    target: appBar.tab.project
+  - title: Open the Text tab
+    text: Back on the **Experiment** page, open the **Text** tab of the sidebar. It shows the experiment file as it is saved.
+    page: experiment
+    target: sideBar.tab.text
+    check: open:sideBar.tab.text
+  - title: Read the link
+    text: 'Where the `_data` loop was, the file now holds four `_data_source` lines: the file''s name, its address with the
+      commit, its SHA-256 checksum and its size. The measured points are not in the project any more.'
+    page: experiment
+    tab: text
+  explain: 'Opened later, the project reads the data from the data cache, or downloads it again when a fit needs it and checks
+    it against the checksum: a file that changed is refused. The guide **Copy or link online data** has the details.'
+- id: step-05
+  action: Fit the project with its linked data.
+  interfaces:
+  - app
+  - cli
+  page: analysis
+  app:
+  - appBar.tab.analysis
+  - statusBar.fit.button
+  - wait-fit
+  - close-fit-results
+  cli: python -m edi fit lbco_web
+  callouts:
+  - title: Fit
+    text: Open the **Analysis** page and press **Fit** in the status bar.
     page: analysis
-    target: appBar.tab.experiment
-    check: page:experiment
-  - title: Open the Settings tab
-    text: Open the **Settings** tab of the sidebar.
-    page: experiment
-    target: sideBar.tab.settings
-    check: open:sideBar.tab.settings
-  - title: Open Reflection columns
-    text: Open **Reflection columns** on the Settings tab.
-    page: experiment
-    target: group.reflectionColumns
-    check: open:group.reflectionColumns
-    tab: settings
-  - title: Show the sizes
-    text: Make sure **Sizes and strain** is ticked in **Reflection columns**.
-    page: experiment
-    target: experiment.show.reflectionSizes
-    check: checked:experiment.show.reflectionSizes=true
-    tab: settings
-  - title: Open the Info tab
-    text: Open the **Info** tab of the sidebar.
-    page: experiment
-    target: sideBar.tab.info
-    check: open:sideBar.tab.info
-  - title: Open Reflections
-    text: Open **Reflections** on the Info tab.
-    page: experiment
-    target: group.refln
-    check: open:group.refln
-    tab: info
-  - title: Read the sizes per reflection
-    text: 'The **Reflections** table now gives each reflection **LVol** and **LArea**, the volume- and area-weighted sizes
-      it sees in nm, and its apparent strain. 2 0 0, along a, sees about 116 nm LVol; 0 2 0, along b, about 60 nm; 0 0 2,
-      along c, about 91 nm. Next: lesson 4.1, **4.1. Load reflections and set the experiment**, in **Home › Tutorials**.'
-    page: experiment
-    target: reflections.list
-    tab: info
-  explain: 'Each reflection sees the crystallite along its own direction. For an ellipsoid LVol is three quarters of the length:
-    2 0 0 sees 116 nm, 0 2 0 60 nm and 0 0 2 91 nm, and a mixed reflection lies between. The crystallite is about 787 000
-    nm³, a sphere of the same volume 115 nm across.'
-results:
-- 'Isotropic size and strain: **Success**, reduced χ² 2.54, Rwp 6.33 %, Lorentzian strain -0.0188(94)°.'
-- 'Stephens strain: **Success**, reduced χ² 2.48, Rwp 6.25 %, S040 1630(210).'
-- 'Ellipsoid shape: **Success**, reduced χ² 2.34, Rwp 6.07 %, lengths 155(14), 79.7(33) and 121.9(74) nm along a, b and c;
-  S040 about 0 with an s.u. near 300.'
-- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
-data:
-- Catalogue project `pd-neut-cwl_lamn-3t2` → `projects/pd-neut-cwl_lamn-3t2.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-next: '4.1'
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the result
+    expectChi2: 1.30
+    text: '**Goodness-of-fit (reduced χ²)** is about 1.30, as the example gives with its data in the project: the linked
+      file is the same pattern.'
+    page: analysis
+    target: fit.results.list
+  explain: The command line reads the linked file from the same data cache, or downloads it once, before it fits.

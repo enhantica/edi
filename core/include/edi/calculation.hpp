@@ -99,6 +99,11 @@ WorkStamps work_stamps(const Project& live);
 // no callback, partial capture or change to injective scientific byte semantics.
 WorkStamps work_stamps(const Project& live, std::size_t construction_bytes);
 
+// Owner thread. Marks the calculation of each experiment and the geometry of each structure the flags name as
+// current against `live` as it stands now, with `live`'s own stamps as `publish` writes them: for values calculated
+// on a copy of `live` and assigned into it (adopt_settled_project). A flag past the end, or false, changes nothing.
+void mark_calculation_current(Project& live, const std::vector<bool>& experiments, const std::vector<bool>& structures);
+
 // Owner thread. Takes the stamps, then copies the project.
 WorkSnapshot snapshot_for_work(const Project& live);
 

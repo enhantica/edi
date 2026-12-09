@@ -5,32 +5,24 @@
       "steps": [
         {
           "title": "Start on the Project page",
-          "text": "Before this: lessons 3.3 and 3.6. This lesson opens the LaMnO₃ example, so it needs nothing saved from them. Click **Start** to begin on the Project page.",
+          "text": "Before this: lessons 3.1 and 3.3. This lesson opens an example of its own. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open Examples",
-          "text": "Open **Examples** in the Project sidebar.",
-          "page": "project",
-          "target": "group.examples",
-          "check": "open:group.examples",
-          "tab": "basic"
-        },
-        {
           "title": "Search the examples",
-          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lamn-3t2**.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
           "page": "project",
           "target": "examples.search",
-          "check": "examples-search:pd-neut-cwl_lamn-3t2"
+          "check": "examples-search:pd-neut-cwl_lbco-hrpt"
         },
         {
-          "title": "Open the LaMnO₃ example",
-          "text": "Click **LaMnO₃ [Pbnm] · 3T2 @ LLB** to open it: LaMnO₃ measured on 3T2 at LLB, FullProf's `lamn_str` example, started at FullProf's refined values.",
+          "title": "Open the LBCO example",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it. Its experiment `hrpt` holds the HRPT pattern in the project.",
           "page": "project",
-          "target": "examples.open.pd-neut-cwl_lamn-3t2",
-          "check": "example:pd-neut-cwl_lamn-3t2"
+          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
+          "check": "example:pd-neut-cwl_lbco-hrpt"
         },
         {
           "title": "Open the Experiment page",
@@ -40,321 +32,116 @@
           "check": "page:experiment"
         },
         {
-          "title": "Open Peak profile",
-          "text": "Open the **Peak profile** group in the sidebar: its **Microstructure** table holds the size and strain of the phase.",
+          "title": "Open the Load data menu",
+          "text": "Click **Load data…** in the **Data file** cell of `hrpt`. The button opens a menu.",
           "page": "experiment",
-          "target": "group.peak_profile",
-          "check": "open:group.peak_profile",
-          "tab": "basic"
+          "target": "experiments.loadData.0",
+          "tab": "basic",
+          "check": "menu:experiments.load.dataWeb"
         },
         {
-          "title": "Read the two models",
-          "text": "**Size model** is **Isotropic**, with **Lₛ**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain model** is **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S040.",
+          "title": "Choose From the web",
+          "text": "Choose **From the web…**.",
           "page": "experiment",
-          "target": "microstructure.strain_model.0",
-          "tab": "basic"
+          "target": "experiments.load.dataWeb",
+          "tab": "basic",
+          "check": "web-dialog:data"
         },
         {
-          "title": "Choose Isotropic strain",
-          "text": "Choose **Isotropic** in **Strain model**: one strain for every direction. The Stephens coefficients go, and **Gₑ** and **Lₑ**, its Gaussian and Lorentzian strain, appear.",
+          "title": "Choose Web address",
+          "text": "In **Source**, choose **Web address**. It reads what an address you paste holds, instead of searching a collection.",
           "page": "experiment",
-          "target": "microstructure.strain_model.0",
-          "check": "pick:microstructure.strain_model.0=Isotropic",
-          "tab": "basic"
+          "target": "onlineLoad.source",
+          "check": "pick:onlineLoad.source=Web address"
         },
         {
-          "title": "Open the Analysis page",
-          "text": "Open the **Analysis** page.",
+          "title": "Paste the address",
+          "text": "Copy the address of [the HRPT pattern on GitHub](https://github.com/enhantica/edi-data/blob/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye), in EasyDiffraction's data collection, and paste it in **Web address**. A GitHub file page is read from the raw file, and the branch `main` becomes the commit it points to now, so the link keeps naming this same file.",
           "page": "experiment",
-          "target": "appBar.tab.analysis",
-          "check": "page:analysis"
+          "target": "onlineLoad.field.address",
+          "check": "field:onlineLoad.field.address=https://github.com/enhantica/edi-data/blob/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye"
         },
         {
-          "title": "Show the microstructure parameters",
-          "text": "Choose **Microstructure** in the category filter above the **Parameters** table.",
-          "page": "analysis",
-          "target": "parameters.category",
-          "check": "pick:parameters.category=Microstructure",
-          "tab": "basic"
+          "title": "Read the address",
+          "text": "Press **Search**.",
+          "page": "experiment",
+          "target": "onlineLoad.search",
+          "check": "shown:onlineLoad.row.0"
         },
         {
-          "title": "Free Lₑ",
-          "text": "Tick **Free** for **LaMnO3 Lₑ** in the **Parameters** table.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.microstructure.LaMnO3.strain_lorentz",
-          "check": "tick:experiment.microstructure.LaMnO3.strain_lorentz",
-          "tab": "basic"
+          "title": "Find the file",
+          "text": "The results list the one file the address holds.",
+          "page": "experiment",
+          "target": "onlineLoad.results"
+        },
+        {
+          "title": "Load the file",
+          "text": "Click the row **pd-neut-cwl_lbco-hrpt-hrpt.xye** to load it into `hrpt`. **Load measured data** opens.",
+          "page": "experiment",
+          "target": "onlineLoad.row.0",
+          "check": "shown:dataLoad.copy"
+        },
+        {
+          "title": "Keep the example's regions",
+          "text": "The example already excludes its regions, so clear **Excluded regions**.",
+          "page": "experiment",
+          "target": "dataLoad.excludedRegions",
+          "check": "checked:dataLoad.excludedRegions=false"
+        },
+        {
+          "title": "Keep the example's background",
+          "text": "It has its background points too, so clear **Automatic background**.",
+          "page": "experiment",
+          "target": "dataLoad.background",
+          "check": "checked:dataLoad.background=false"
+        },
+        {
+          "title": "Link the data",
+          "text": "**Copy data into the project**, the last row, is ticked: a file up to 50 MiB is copied by default. Clear it. The experiment then keeps where the data comes from and its checksum, and the project stays small.",
+          "page": "experiment",
+          "target": "dataLoad.copy",
+          "check": "checked:dataLoad.copy=false"
+        },
+        {
+          "title": "Load the data",
+          "text": "Click **OK**. `hrpt` shows the same 3098 points as before.",
+          "page": "experiment",
+          "target": "dataLoad.options.ok",
+          "check": "hidden:dataLoad.options.ok"
+        },
+        {
+          "title": "Save the project",
+          "text": "Open the **Project** page and click **Save project as** on the **Main** tab, choose **As project folder…** and save it as a new folder named `lbco_web`.",
+          "page": "experiment",
+          "target": "appBar.tab.project"
+        },
+        {
+          "title": "Open the Text tab",
+          "text": "Back on the **Experiment** page, open the **Text** tab of the sidebar. It shows the experiment file as it is saved.",
+          "page": "experiment",
+          "target": "sideBar.tab.text",
+          "check": "open:sideBar.tab.text"
+        },
+        {
+          "title": "Read the link",
+          "text": "Where the `_data` loop was, the file now holds four `_data_source` lines: the file's name, its address with the commit, its SHA-256 checksum and its size. The measured points are not in the project any more.",
+          "page": "experiment",
+          "tab": "text",
+          "target": ""
         },
         {
           "title": "Fit",
-          "text": "Press **Fit** in the status bar.",
+          "text": "Open the **Analysis** page and press **Fit** in the status bar.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
-          "title": "Read the fit result",
-          "expectChi2": 2.54,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.54, above the 2.48 the project started at. In the table, **Lₑ** comes out negative, about -0.019°: one strain for every direction does not describe this sample.",
+          "title": "Read the result",
+          "expectChi2": 1.3,
+          "text": "**Goodness-of-fit (reduced χ²)** is about 1.30, as the example gives with its data in the project: the linked file is the same pattern.",
           "page": "analysis",
           "target": "fit.results.list"
-        },
-        {
-          "title": "Close the fit results",
-          "text": "Close the results with **OK** in the dialog. Compare the measured and calculated patterns.",
-          "page": "analysis",
-          "target": "fit.results.ok",
-          "check": "results-closed"
-        },
-        {
-          "title": "Fix Lₑ",
-          "text": "Clear **Free** for **LaMnO3 Lₑ**.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.microstructure.LaMnO3.strain_lorentz",
-          "check": "untick:experiment.microstructure.LaMnO3.strain_lorentz",
-          "tab": "basic"
-        },
-        {
-          "title": "Open the Experiment page",
-          "text": "Open the **Experiment** page.",
-          "page": "analysis",
-          "target": "appBar.tab.experiment",
-          "check": "page:experiment"
-        },
-        {
-          "title": "Set Lₑ to 0",
-          "text": "Enter `0` in **Lₑ** under the **Microstructure** table. Another strain model can be chosen only once both isotropic terms are 0 and fixed, so no width is dropped unseen.",
-          "page": "experiment",
-          "target": "microstructure.LaMnO3.strain.strain_lorentz",
-          "check": "field:microstructure.LaMnO3.strain.strain_lorentz=0",
-          "tab": "basic"
-        },
-        {
-          "title": "Choose Stephens strain",
-          "text": "Choose **Stephens** in **Strain model**. Its six coefficients appear at 0: S400, S040, S004, S220, S202 and S022.",
-          "page": "experiment",
-          "target": "microstructure.strain_model.0",
-          "check": "pick:microstructure.strain_model.0=Stephens",
-          "tab": "basic"
-        },
-        {
-          "title": "Open the Analysis page",
-          "text": "Open the **Analysis** page.",
-          "page": "experiment",
-          "target": "appBar.tab.analysis",
-          "check": "page:analysis"
-        },
-        {
-          "title": "Show the strain coefficients",
-          "text": "Choose **Strain coefficients** in the category filter above the **Parameters** table.",
-          "page": "analysis",
-          "target": "parameters.category",
-          "check": "pick:parameters.category=Strain coefficients",
-          "tab": "basic"
-        },
-        {
-          "title": "Free S040",
-          "text": "Tick **Free** for **LaMnO3 S040**, the coefficient FullProf fits.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.microstructure_strain_coefficient.LaMnO3.S040",
-          "check": "tick:experiment.microstructure_strain_coefficient.LaMnO3.S040",
-          "tab": "basic"
-        },
-        {
-          "title": "Fit",
-          "text": "Press **Fit** in the status bar.",
-          "page": "analysis",
-          "target": "statusBar.fit.button",
-          "check": "fit-done"
-        },
-        {
-          "title": "Read the fit result",
-          "expectChi2": 2.48,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.48 again. **S040** is about 1630 with an s.u. of about 210: the strain is along b.",
-          "page": "analysis",
-          "target": "fit.results.list"
-        },
-        {
-          "title": "Close the fit results",
-          "text": "Close the results with **OK** in the dialog. Compare the measured and calculated patterns using Stephens strain.",
-          "page": "analysis",
-          "target": "fit.results.ok",
-          "check": "results-closed"
-        },
-        {
-          "title": "Show the microstructure parameters",
-          "text": "Choose **Microstructure** in the category filter above the **Parameters** table.",
-          "page": "analysis",
-          "target": "parameters.category",
-          "check": "pick:parameters.category=Microstructure",
-          "tab": "basic"
-        },
-        {
-          "title": "Fix Lₛ",
-          "text": "Clear **Free** for **LaMnO3 Lₛ**.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.microstructure.LaMnO3.size_lorentz",
-          "check": "untick:experiment.microstructure.LaMnO3.size_lorentz",
-          "tab": "basic"
-        },
-        {
-          "title": "Open the Experiment page",
-          "text": "Open the **Experiment** page.",
-          "page": "analysis",
-          "target": "appBar.tab.experiment",
-          "check": "page:experiment"
-        },
-        {
-          "title": "Set Lₛ to 0",
-          "text": "Enter `0` in **Lₛ** under the **Microstructure** table.",
-          "page": "experiment",
-          "target": "microstructure.LaMnO3.size.size_lorentz",
-          "check": "field:microstructure.LaMnO3.size.size_lorentz=0",
-          "tab": "basic"
-        },
-        {
-          "title": "Choose a crystallite shape",
-          "text": "Choose **Crystallite shape** in **Size model**. The **Form** column shows **Ellipsoid**, with its three lengths along a, b and c at **∞**: with no size to take over, the shape starts too large to broaden, so the pattern stays as it was.",
-          "page": "experiment",
-          "target": "microstructure.size_model.0",
-          "check": "pick:microstructure.size_model.0=Crystallite shape",
-          "tab": "basic"
-        },
-        {
-          "title": "Set L₁ to 50",
-          "text": "Enter `50` in **L₁**, the length along a in nm.",
-          "page": "experiment",
-          "target": "microstructure.LaMnO3.size.length_1",
-          "check": "field:microstructure.LaMnO3.size.length_1=50",
-          "tab": "basic"
-        },
-        {
-          "title": "Set L₂ to 80",
-          "text": "Enter `80` in **L₂**, the length along b.",
-          "page": "experiment",
-          "target": "microstructure.LaMnO3.size.length_2",
-          "check": "field:microstructure.LaMnO3.size.length_2=80",
-          "tab": "basic"
-        },
-        {
-          "title": "Set L₃ to 120",
-          "text": "Enter `120` in **L₃**, the length along c. Each length now has its own effect.",
-          "page": "experiment",
-          "target": "microstructure.LaMnO3.size.length_3",
-          "check": "field:microstructure.LaMnO3.size.length_3=120",
-          "tab": "basic"
-        },
-        {
-          "title": "Open the Analysis page",
-          "text": "Open the **Analysis** page.",
-          "page": "experiment",
-          "target": "appBar.tab.analysis",
-          "check": "page:analysis"
-        },
-        {
-          "title": "Show the crystallite shapes",
-          "text": "Choose **Crystallite shapes** in the category filter above the **Parameters** table.",
-          "page": "analysis",
-          "target": "parameters.category",
-          "check": "pick:parameters.category=Crystallite shapes",
-          "tab": "basic"
-        },
-        {
-          "title": "Free L₁",
-          "text": "Tick **Free** for **LaMnO3 L₁**, the length along a.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.microstructure_shape.LaMnO3.length_1",
-          "check": "tick:experiment.microstructure_shape.LaMnO3.length_1",
-          "tab": "basic"
-        },
-        {
-          "title": "Free L₂",
-          "text": "Tick **Free** for **LaMnO3 L₂**, the length along b.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.microstructure_shape.LaMnO3.length_2",
-          "check": "tick:experiment.microstructure_shape.LaMnO3.length_2",
-          "tab": "basic"
-        },
-        {
-          "title": "Free L₃",
-          "text": "Tick **Free** for **LaMnO3 L₃**, the length along c.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.microstructure_shape.LaMnO3.length_3",
-          "check": "tick:experiment.microstructure_shape.LaMnO3.length_3",
-          "tab": "basic"
-        },
-        {
-          "title": "Fit",
-          "text": "Press **Fit** in the status bar.",
-          "page": "analysis",
-          "target": "statusBar.fit.button",
-          "check": "fit-done"
-        },
-        {
-          "title": "Read the fit result",
-          "expectChi2": 2.34,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.34, the lowest yet. **L₁**, **L₂** and **L₃** are about 155, 80 and 122 nm, and **S040** has fallen to about 0 with an s.u. near 300.",
-          "page": "analysis",
-          "target": "fit.results.list"
-        },
-        {
-          "title": "Close the fit results",
-          "text": "Close the results with **OK** in the dialog. Inspect the fitted pattern before reading the sizes per reflection.",
-          "page": "analysis",
-          "target": "fit.results.ok",
-          "check": "results-closed"
-        },
-        {
-          "title": "Open the Experiment page",
-          "text": "Open the **Experiment** page.",
-          "page": "analysis",
-          "target": "appBar.tab.experiment",
-          "check": "page:experiment"
-        },
-        {
-          "title": "Open the Settings tab",
-          "text": "Open the **Settings** tab of the sidebar.",
-          "page": "experiment",
-          "target": "sideBar.tab.settings",
-          "check": "open:sideBar.tab.settings"
-        },
-        {
-          "title": "Open Reflection columns",
-          "text": "Open **Reflection columns** on the Settings tab.",
-          "page": "experiment",
-          "target": "group.reflectionColumns",
-          "check": "open:group.reflectionColumns",
-          "tab": "settings"
-        },
-        {
-          "title": "Show the sizes",
-          "text": "Make sure **Sizes and strain** is ticked in **Reflection columns**.",
-          "page": "experiment",
-          "target": "experiment.show.reflectionSizes",
-          "check": "checked:experiment.show.reflectionSizes=true",
-          "tab": "settings"
-        },
-        {
-          "title": "Open the Info tab",
-          "text": "Open the **Info** tab of the sidebar.",
-          "page": "experiment",
-          "target": "sideBar.tab.info",
-          "check": "open:sideBar.tab.info"
-        },
-        {
-          "title": "Open Reflections",
-          "text": "Open **Reflections** on the Info tab.",
-          "page": "experiment",
-          "target": "group.refln",
-          "check": "open:group.refln",
-          "tab": "info"
-        },
-        {
-          "title": "Read the sizes per reflection",
-          "text": "The **Reflections** table now gives each reflection **LVol** and **LArea**, the volume- and area-weighted sizes it sees in nm, and its apparent strain. 2 0 0, along a, sees about 116 nm LVol; 0 2 0, along b, about 60 nm; 0 0 2, along c, about 91 nm. Next: lesson 4.1, **4.1. Load reflections and set the experiment**, in **Home › Tutorials**.",
-          "page": "experiment",
-          "target": "reflections.list",
-          "tab": "info"
         }
       ]
     }

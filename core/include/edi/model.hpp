@@ -4838,9 +4838,24 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // (`_data_source.digest`): the app fetches the file when a fit needs it, checks the digest and fills `data`.
     std::string collection_id;
     std::string data_digest;
+    // ADR-0130: a web address the data is fetched from instead of a collection entry (`_data_source.url`), the
+    // data's total size (`bytes`), the digest of the block table that binds piecewise reads (`blocks_digest`), a
+    // dataset path inside an HDF5 file (`member`) and the number of files of a source of several files
+    // (`file_count`, a scan's template only). Empty or unset: not declared.
+    std::string data_url;
+    std::optional<std::uint64_t> data_bytes;
+    std::string data_blocks_digest;
+    // The block table itself (`_data_source.blocks`, ADR-0130 §5), saved with the link so a machine that never
+    // downloaded the file still reads it in blocks. Used only when it hashes to `data_blocks_digest`.
+    std::string data_blocks;
+    std::string data_member;
+    std::optional<std::uint64_t> data_file_count;
     // Whether a data file was loaded into the experiment in this session, so the app lets the user choose its
     // facility and instrument (ADR-0054). Never saved or read: a reopened file states its own description.
     bool description_chosen = false;
+    // A NeXus pattern a load holds in its file's own axis ("Q" or "d") until the load's popup gives the wavelength or
+    // d-to-TOF conversion that turns it into the experiment's x (ADR-0126). Never saved; empty once converted.
+    std::string pending_axis;
     // The automatic background estimate's settings (`_background_estimate`, ADR-0040), each empty until
     // declared: the mode (`manual` or `auto`; empty is manual), the method (`auto`, `arpls`, `snip` or
     // `fabc`; empty is auto), the width, smoothness and point count (empty is derived from the data), the
@@ -6132,6 +6147,26 @@ class Project : public detail::ProjectAnchor {
     // so scan data are read in place and never copied. Forwarded to crysta's
     // Project::scan_data_root; never persisted.
     std::string scan_data_root;
+    // ADR-0130: the verified cache folder of a linked scan's files, set by prepare_scan; the scan's crysta
+    // configuration reads its data there (scan_runtime_config) while `_sequential_fit.data_dir` keeps the saved
+    // folder. Empty until the scan's data has been prepared. Never persisted.
+    std::string linked_scan_folder;
+    // ADR-0130: the verified file in the data cache that an HDF5 series linked from the collection or a web address
+    // reads, set once its file is fetched and checked against the link's digest. Empty for a local series and until
+    // the file is here. Never persisted.
+    std::string linked_series_file;
+    // The registration a linked_series_file read block by block is served by (nexus::serving_id), which every read
+    // of it for this project keeps to, so another project serving the same cache path never answers it. 0 for a
+    // file read whole. Never persisted.
+    std::uint64_t linked_series_serving = 0;
+    // What keeps that registration serving while this project lives, for an interface that holds nothing else for
+    // it (Python): it goes with the project, so a closed project serves nothing. Never persisted.
+    std::shared_ptr<const void> linked_series_hold;
+    // What keeps the views linked_scan_folder and linked_series_file name (online::VerifiedView): a copy of the
+    // project carries them, so a fit or reader working on one keeps its files whatever upkeep runs meanwhile. Never
+    // persisted.
+    std::shared_ptr<const void> linked_scan_folder_hold;
+    std::shared_ptr<const void> linked_series_file_hold;
     // The .zip a project opened from an archive works for (edi ADR-0052): Python's `save()` writes `path` (the
     // unpacked folder) and then rewrites this archive from it; empty for a project in a folder. Never persisted.
     std::string archive;
@@ -6735,9 +6770,13 @@ static_assert(detail::one_entry_per_column(ReflnsCategory::columns, ReflnsCatego
 struct DataSourceCategory {
     using Owner = ExperimentBase;
     static constexpr const char* name = "_data_source";
-    static constexpr auto columns = std::tuple{&ExperimentBase::data_file, &ExperimentBase::data_path,
-                                               &ExperimentBase::collection_id, &ExperimentBase::data_digest};
-    static constexpr std::array items{"file_name", "path", "collection_id", "digest"};
+    static constexpr auto columns = std::tuple{
+        &ExperimentBase::data_file,          &ExperimentBase::data_path,   &ExperimentBase::collection_id,
+        &ExperimentBase::data_digest,        &ExperimentBase::data_url,    &ExperimentBase::data_bytes,
+        &ExperimentBase::data_blocks_digest, &ExperimentBase::data_blocks, &ExperimentBase::data_member,
+        &ExperimentBase::data_file_count};
+    static constexpr std::array items{"file_name", "path",          "collection_id", "digest", "url",
+                                      "bytes",     "blocks_digest", "blocks",        "member", "file_count"};
 };
 static_assert(detail::one_entry_per_column(DataSourceCategory::columns, DataSourceCategory::items));
 
@@ -6933,8 +6972,10 @@ static_assert(detail::one_entry_per_column(MetadataCategory::columns, MetadataCa
 struct ProjectStateCategory {
     using Owner = Project;
     static constexpr const char* name = "project";
-    static constexpr auto columns = std::tuple{&Project::path, &Project::scan_data_root, &Project::archive};
-    static constexpr std::array items{"", "", ""};
+    static constexpr auto columns =
+        std::tuple{&Project::path, &Project::scan_data_root, &Project::linked_scan_folder,
+                   &Project::linked_series_file, &Project::archive};
+    static constexpr std::array items{"", "", "", "", ""};
 };
 static_assert(detail::one_entry_per_column(ProjectStateCategory::columns, ProjectStateCategory::items));
 

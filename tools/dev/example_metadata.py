@@ -68,8 +68,14 @@ def describe(example_id: str) -> dict[str, object]:
         for key, field in axes.items()
     }
     described = [scalars(p) for p in experiments]
+    # Measured data held in the file, or linked to a file, a collection entry or a web
+    # address (ADR-0130).
     measured = any(
-        re.search(r'^_(data|refln)\.', p.read_text(encoding='utf-8'), re.MULTILINE)
+        re.search(
+            r'^_(data|refln)\.|^_data_source\.(path|collection_id|url) ',
+            p.read_text(encoding='utf-8'),
+            re.MULTILINE,
+        )
         for p in experiments
     )
     values.update(

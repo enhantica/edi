@@ -177,6 +177,7 @@ qt_add_qml_module(edi_app_module
         src/range_animation.hpp src/range_animation.cpp
         src/scan_lines.hpp src/scan_lines.cpp
         src/rendering_info.hpp src/rendering_info.cpp
+        src/data_cache.hpp src/data_cache.cpp
         src/correlation_view_model.hpp src/correlation_view_model.cpp
         src/scan_session.hpp src/scan_session.cpp
         src/experiment_view_model.hpp src/experiment_view_model.cpp
@@ -191,12 +192,16 @@ qt_add_qml_module(edi_app_module
         src/load_attempt.hpp src/load_attempt.cpp
         src/online_sources.hpp src/online_sources.cpp
         src/collection_origin.hpp
+        src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
         src/online_values.hpp
         src/online_fetch.hpp src/online_fetch.cpp
+        src/range_fetch.hpp src/range_fetch.cpp
+        src/web_fetch.hpp src/web_fetch.cpp
         src/collection_examples.hpp src/collection_examples.cpp
         src/web_files.hpp src/web_files.cpp
         src/web_storage.hpp src/web_storage.cpp
+        src/web_data_cache.hpp src/web_data_cache.cpp
     QML_FILES
         qml/Main.qml
         feedback/Payload.js
@@ -460,7 +465,8 @@ set(_verification_ids)
 foreach(line IN LISTS _registry_lines)
     if(line MATCHES "^  - id: *(.+)$")
         set(id ${CMAKE_MATCH_1})
-        if(NOT IS_DIRECTORY ${_cli}/${id}/project)
+        # A case keeps its project as a folder, or as one NeXus file (project.h5, ADR-0130).
+        if(NOT IS_DIRECTORY ${_cli}/${id}/project AND NOT EXISTS ${_cli}/${id}/project.h5)
             message(FATAL_ERROR "docs/user/cli/projects.yml lists '${id}', which has no docs/user/cli/${id}/project/")
         endif()
         list(APPEND _registered_ids ${id})
@@ -504,7 +510,7 @@ foreach(id IN LISTS EDI_APP_EXAMPLE_IDS)
 endforeach()
 # Keep small lesson starts that require the current app's version of the project (ADR-0068).
 set(_lesson_starts pd-neut-cwl_nio-d20_synthetic pd-neut-cwl_lamn-3t2 sc-neut-tof_taurine-senju
-                   pd-neut-tof_ferrite-austenite-beer)
+                   pd-neut-tof_ferrite-austenite-beer pd-neut-cwl_cosio-d20_scan-linked)
 set(_lesson_archives)
 foreach(id IN LISTS _lesson_starts)
     set(_lesson_project "${_cli}/${id}/project")

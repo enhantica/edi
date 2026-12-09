@@ -6,6 +6,7 @@ The numerical authority remains each committed expected.json and its reference/p
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -16,6 +17,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures.online_links.hdf5 import archived_project_bytes
 from tests.fixtures.powder_calculation import (
     PAWLEY_EXAMPLE,
     PAWLEY_TEST_ANALYSIS,
@@ -34,8 +36,32 @@ PROJECTS = [
     for row in yaml.safe_load((CLI / 'projects.yml').read_text())['projects']
     if row['executing'] or row['id'] in SEEDS
 ]
+
+
+def project_source(case):
+    archive = case / 'project.h5'
+    return archive if archive.is_file() else case / 'project'
+
+
+def project_payload(project):
+    if project.is_file():
+        return archived_project_bytes(project)
+    return {
+        path.relative_to(project).as_posix(): path.read_bytes() for path in project.rglob('*.edi')
+    }
+
+
+def experiment_texts(inputs):
+    return {
+        name.removeprefix('experiments/'): data.decode()
+        for name, data in inputs.items()
+        if Path(name).parent.as_posix() == 'experiments'
+    }
+
+
 AUDITED = """
-import json, pathlib, runpy, sys
+import hashlib, json, pathlib, runpy, sys
+from tests.system.py.test_c34_t24_cli_variants import experiment_texts, project_payload
 log, runner, root, project_id = sys.argv[1:]
 sys.argv = [runner, '--root', root, '--project', project_id]
 def audit(event, arguments):
@@ -44,9 +70,15 @@ def audit(event, arguments):
     argv = arguments[1]
     if isinstance(argv, (list, tuple)) and len(argv) > 3 and argv[3] in {'fit', 'calc'}:
         project = pathlib.Path(argv[4])
-        files = sorted((project / 'experiments').glob('*.edi'))
-        entry = dict(argv=list(argv), analysis=(project / 'analysis/analysis.edi').read_text(),
-                     experiments={p.name: p.read_text() for p in files})
+        inputs = project_payload(project)
+        entry = dict(argv=list(argv), analysis=inputs['analysis/analysis.edi'].decode(),
+                     experiments=experiment_texts(inputs))
+        if project.is_file():
+            entry['archive_digests'] = {
+                name: hashlib.sha256(data).hexdigest() for name, data in inputs.items()
+            }
+        elif 'structures/cosio.edi' in inputs:
+            entry['cosio_structure'] = inputs['structures/cosio.edi'].decode()
         with open(log, 'a') as stream:
             stream.write(json.dumps(entry) + '\\n')
 sys.addaudithook(audit)
@@ -106,10 +138,10 @@ def run_project(
         if project_id == PAWLEY_EXAMPLE:
             use_pawley_test_stop(target / 'project')
     if corrupt_status:
-        assert expected['variants']['asymmetry-off']['status'] == 'max_iter', (
-            'The status control must begin with the decided LATP iteration-limit outcome'
+        assert expected['variants']['asymmetry-off']['status'] == 'done', (
+            'The status control must begin with the pinned converged LATP fit'
         )
-        expected['variants']['asymmetry-off']['status'] = 'done'
+        expected['variants']['asymmetry-off']['status'] = 'max_iter'
         expected_path.write_text(json.dumps(expected))
     if corrupt:
         blocks = list(expected.get('variants', {}).values())
@@ -119,7 +151,8 @@ def run_project(
     (target.parent / 'projects.yml').write_text(
         yaml.safe_dump({'schema': 1, 'projects': [{'id': project_id, 'executing': True}]})
     )
-    analysis_before = (target / 'project/analysis/analysis.edi').read_bytes()
+    source = project_source(target)
+    before = source.read_bytes() if source.is_file() else project_payload(source)
     log = tmp_path / 'launches.jsonl'
     env = {**os.environ, 'OMP_NUM_THREADS': '1', 'OPENBLAS_NUM_THREADS': '1'}
     if project_id == PAWLEY_EXAMPLE and variant_index is not None:
@@ -147,8 +180,9 @@ def run_project(
     )
     assert log.is_file(), ' CLI runner must reach the child-fit boundary: ' + result.stderr
     calls = [json.loads(line) for line in log.read_text().splitlines()]
-    assert (target / 'project/analysis/analysis.edi').read_bytes() == analysis_before, (
-        ' per-variant conditions must be written into a disposable copy'
+    after = source.read_bytes() if source.is_file() else project_payload(source)
+    assert after == before, (
+        'The named source project must be identical before and after the variant runs'
     )
     return result, calls, expected
 
@@ -174,6 +208,14 @@ def expected_labels(expected):
     )
 
 
+def assert_minimizer_unchanged(call, source):
+    assert [line for line in call['analysis'].splitlines() if line.startswith('_minimizer.')] == [
+        line
+        for line in source['analysis/analysis.edi'].decode().splitlines()
+        if line.startswith('_minimizer.')
+    ], 'A project variant retains all minimizer conditions, including implicit defaults'
+
+
 def assert_launched_unit(call, selected, expected, project_id):
     assert call['argv'][3] == ('calc' if selected == 'calc' else 'fit'), (
         'Each declared unit must launch calculation or fitting according to its record'
@@ -184,19 +226,25 @@ def assert_launched_unit(call, selected, expected, project_id):
         '--chi-square-tolerance',
         '--max-iter',
     }, 'Every unit must carry its conditions in project data rather than CLI switches'
-    if selected not in {'default', 'edi', 'calc', 'asymmetry-off'}:
+    if selected not in {'default', 'edi', 'calc', 'asymmetry-off', 'form-factor-j0'}:
         assert declared(call['analysis'], 'descent') == selected.replace('-', '_'), (
             'Each descent variant must declare its own registered descent'
         )
-    original = {
-        path.name: path.read_text()
-        for path in sorted((CLI / project_id / 'project/experiments').glob('*.edi'))
-    }
+    source = project_source(CLI / project_id)
+    parsed = project_payload(source)
+    original = experiment_texts(parsed)
+    if source.is_file():
+        assert Path(call['argv'][4]).name == source.name and call['archive_digests'] == {
+            name: hashlib.sha256(data).hexdigest() for name, data in parsed.items()
+        }, 'The archive variant fits the committed project.h5 with every named input intact'
     if selected == 'asymmetry-off':
         assert call['experiments'].keys() == original.keys(), (
             'A project variant must retain every original experiment file'
         )
-        coefficients = {f'_instrument_profile.asym_bb_{item}' for item in ('a0', 'b0', 'a1', 'b1')}
+        coefficients = {
+            f'_instrument_profile.asym_{item}'
+            for item in ('bb_a0', 'bb_b0', 'bb_a1', 'bb_b1', 'fcj_sl', 'fcj_dl')
+        }
         found = 0
         for name, text in original.items():
             before = text.splitlines(keepends=True)
@@ -207,26 +255,27 @@ def assert_launched_unit(call, selected, expected, project_id):
                 if fields and fields[0] in coefficients:
                     found += 1
                     assert launched.split() == [fields[0], '0'], (
-                        'Declared BeBa coefficients must be fixed at zero, without a free flag'
+                        'Declared asymmetry coefficients must be fixed at zero'
                     )
                 else:
                     assert launched == source, (
                         'Asymmetry-off retains every other experiment line byte for byte'
                     )
-        assert found > 0, 'The asymmetry-off control must reach declared BeBa coefficients'
-        assert [
-            line for line in call['analysis'].splitlines() if line.startswith('_minimizer.')
-        ] == [
-            line
-            for line in (CLI / project_id / 'project/analysis/analysis.edi')
-            .read_text()
-            .splitlines()
-            if line.startswith('_minimizer.')
-        ], 'A project variant retains all minimizer conditions, including implicit defaults'
+        assert found > 0, 'The asymmetry-off control must reach declared asymmetry coefficients'
+        assert_minimizer_unchanged(call, parsed)
     else:
         assert call['experiments'] == original, (
             'A descent, default or calculation unit must preserve every experiment byte'
         )
+    if selected == 'form-factor-j0':
+        before = parsed['structures/cosio.edi'].decode()
+        assert before.count('Co Co2+ dipole 0()\n') == 1, (
+            'The form-factor control starts with the free dipole coefficient'
+        )
+        assert call['cosio_structure'] == before.replace(
+            'Co Co2+ dipole 0()\n', 'Co Co2+ j0 0\n'
+        ), 'The j0 variant fixes the unused coefficient and retains every other structure byte'
+        assert_minimizer_unchanged(call, parsed)
     if expected.get('template') is True:
         assert '_fitting_mode.type single' in call['analysis'].splitlines(), (
             'A declared scan template comparison must launch a single fit'
@@ -308,8 +357,8 @@ def test_project_variant_terminal_status_is_enforced(tmp_path):
     assert result.returncode != 0, (
         'A numerically agreeing fit must still refuse the wrong terminal status'
     )
-    assert "asymmetry-off: status='max_iter', expected done" in result.stdout + result.stderr, (
-        'The decided iteration-limit fit cannot masquerade as convergence'
+    assert "asymmetry-off: status='done', expected max_iter" in result.stdout + result.stderr, (
+        'The runner reports the actual convergence instead of the corrupted expected status'
     )
     assert len(calls) == 1, 'The status control must reach the real asymmetry-off template fit'
     assert_launched_unit(calls[0], 'asymmetry-off', expected, 'pd-xray-cwl_latp-bm01_scan')

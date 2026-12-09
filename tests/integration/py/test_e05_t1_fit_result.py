@@ -15,7 +15,6 @@ import shutil
 import sys
 from operator import itemgetter
 from pathlib import Path
-from types import SimpleNamespace
 
 import edi
 import pytest
@@ -24,6 +23,7 @@ import yaml
 from tests.fixtures.e05_t1 import declarations, generate_joint_scan, wish_save
 from tests.fixtures.example_catalogue.current_selection import WISH_MODE_FIT
 from tests.fixtures.metadata_transition.source_bytes import read_previous
+from tests.fixtures.online_links.hdf5 import archive_members, committed_project_source
 from tests.fixtures.project_save.agreement import rounded_model_reference
 from tests.fixtures.project_save.reference import (
     declared_rule,
@@ -37,6 +37,8 @@ ROOT = Path(__file__).resolve().parents[3]
 CASES = json.loads((ROOT / 'tests/fixtures/e05_t1/cli.json').read_text())['cases']
 WISH_LEGACY_CASES = [case for case in CASES if case['id'] == WISH_MODE_FIT]
 OTHER_LEGACY_CASES = [case for case in CASES if case['id'] != WISH_MODE_FIT]
+# This ADR-0130 transport case uses the ordinary model's persisted fit witness.
+ARCHIVE_FIT_WITNESSES = {'pd-neut-cwl_lbco-hrpt_h5': 'pd-neut-cwl_lbco-hrpt'}
 # Independent diffraction-lib selection, including fixed parameters and active profiles.
 MODEL_COUNTS = {
     row['id']: row['n_parameters']
@@ -94,36 +96,41 @@ def projection(case):
 
 
 def test_cli_fixture_inventory():
-    registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
+    cli = ROOT / 'docs/user/cli'
+    registry = yaml.safe_load((cli / 'projects.yml').read_text())['projects']
     synthetic = 'pd-neut-cwl_nio-d20_synthetic'
     [synthetic_row] = [row for row in registry if row['id'] == synthetic]
     assert synthetic_row['title'] == 'NiO on D20, simulated pattern', (
         'The Type IV witness uses a simulated pattern with counting noise'
     )
+    sources = {row['id']: committed_project_source(cli / row['id']) for row in registry}
+    archives = {name for name, source in sources.items() if source.is_file()}
+    assert archives == set(ARCHIVE_FIT_WITNESSES), (
+        ' gate 1 every registered NeXus project must name its persisted fit witness'
+    )
     # Inventory admission follows declared inputs, independently of the loader under test.
     expected = {
-        row['id']
-        for row in registry
-        if row['id'] != synthetic
+        name
+        for name, source in sources.items()
+        if name != synthetic
+        and name not in archives
         and scalars(
-            (ROOT / 'docs/user/cli' / row['id'] / 'project/analysis/analysis.edi').read_text(),
+            (source / 'analysis/analysis.edi').read_text(),
             '_fitting_mode.',
         ).get('_fitting_mode.type', 'single')
         in {'single', 'joint'}
-        and scalars(
-            read_previous(ROOT / 'docs/user/cli' / row['id'] / 'project/project.edi').decode(),
-            '_metadata.',
-        ).get('_metadata.purpose')
+        and scalars(read_previous(source / 'project.edi').decode(), '_metadata.').get(
+            '_metadata.purpose'
+        )
         != 'simulation'
-        and declarations.has_measured_data(ROOT / 'docs/user/cli' / row['id'] / 'project')
+        and declarations.has_measured_data(source)
     }
     # A Joint scan reports one CSV result per input pattern, unlike the ordinary
     # fits below which exercise the project's single persisted fit category.
     scans = {
         name
         for name in expected
-        if '_sequential_fit.data_dir '
-        in (ROOT / 'docs/user/cli' / name / 'project/analysis/analysis.edi').read_text()
+        if '_sequential_fit.data_dir ' in (sources[name] / 'analysis/analysis.edi').read_text()
     }
     witness = json.loads(generate_joint_scan.OUTPUT.read_text())
     assert scans == {witness['id']}, (
@@ -136,6 +143,17 @@ def test_cli_fixture_inventory():
         'The registered CoSiO scan must retain all 213 independent pattern identities'
     )
     expected -= scans
+    for archive, witness in ARCHIVE_FIT_WITNESSES.items():
+        assert witness in expected, ' gate 1 each archive must name an admitted fitted folder'
+        folder = sources[witness]
+        assert archive_members(sources[archive]) == sorted(
+            path.relative_to(folder).as_posix() for path in folder.rglob('*') if path.is_file()
+        ), ' gate 1 the NeXus project must carry the complete fitted folder inventory'
+        archived_fit = json.loads((cli / archive / 'expected.json').read_text())['quantities']
+        folder_fit = json.loads((cli / witness / 'expected.json').read_text())['quantities']
+        assert archived_fit == folder_fit, (
+            ' gate 1 the NeXus case must retain the fitted folder references and regression pins'
+        )
     assert len(CASES) == len(expected) and {row['id'] for row in CASES} == expected, (
         ' gate 1 every registered measured single and joint project has exactly one CLI fixture; '
         f'missing={sorted(expected - {row["id"] for row in CASES})}'
@@ -362,30 +380,7 @@ def test_result_descent_provenance_survives_current_setting_change(status, tmp_p
 def test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses(escape, monkeypatch):
     module = sys.modules[__name__]
     project_id = 'pd-neut-cwl_yap-spodi_3k'
-    original_project = edi.Project
-    observed_modes = {}
-
-    def observed_load(path):
-        project = original_project.load(path)
-        observed_modes[path] = str(project.fitting_mode)
-        return project
-
-    # The positive caller loads every real registered input once. The negative
-    # caller reuses those observed modes while changing only its fixture witness;
-    # this avoids repeating unrelated scientific parsing for each escape.
-    monkeypatch.setattr(
-        module, 'edi', SimpleNamespace(Project=SimpleNamespace(load=observed_load))
-    )
     test_cli_fixture_inventory()
-    monkeypatch.setattr(
-        module,
-        'edi',
-        SimpleNamespace(
-            Project=SimpleNamespace(
-                load=lambda path: SimpleNamespace(fitting_mode=observed_modes[path])
-            )
-        ),
-    )
     if escape == 'cli-omission':
         monkeypatch.setattr(module, 'CASES', [row for row in CASES if row['id'] != project_id])
     elif escape == 'cli-duplicate':

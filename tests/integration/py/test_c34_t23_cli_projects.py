@@ -35,6 +35,7 @@ from tests.fixtures.e09_t75_workflow import active, ci_jobs, ci_route, expressio
 from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
 from tests.fixtures.metadata_transition import retired_source_fields, schema_six_inputs
+from tests.fixtures.online_links.hdf5 import committed_project_source
 from tests.fixtures.table_display.metadata_bytes import restore
 from tests.integration.py.ci_runner_contract import self_hosted_runners
 from tests.integration.py.test_e04_t1_app_contract import (
@@ -452,9 +453,7 @@ def test_effective_docs_navigation_has_descriptive_project_pages():
         candidates = [ROOT / 'docs' / path for path in paths if path.startswith(prefix)]
         if not row.get('user-facing', False):
             assert not candidates, 'Retained fixture pages must leave the user navigation'
-            assert (CLI / row['id'] / 'project').is_dir(), (
-                'Non-public fixtures must retain their materialized project'
-            )
+            committed_project_source(CLI / row['id'])
             continue
         assert candidates, 'Every user-facing case must appear in effective docs navigation'
         descriptions = []

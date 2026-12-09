@@ -361,7 +361,7 @@ steps:
       free intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. An intensity
       held at zero has no s.u. The table has 389 rows, the last at 163.098°. The fit counts 397 intensities: the other 8 lie
       above 164°, past the last measured point at 160°. The app has no export of this table; the Python and command-line versions
-      of this step write it to a file. Next: lesson 3.12, **3.12. Crystallite size and strain**, in **Home › Tutorials**.'
+      of this step write it to a file. Next: lesson 3.14, **3.14. Crystallite size and strain**, in **Home › Tutorials**.'
     page: experiment
     target: reflections.list
     tab: info
