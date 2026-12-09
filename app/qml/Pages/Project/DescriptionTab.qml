@@ -26,7 +26,7 @@ Rectangle {
     function widestName(rows: var): real {
         let widest = 0;
         for (let i = 0; rows && i < rows.count; ++i)
-            widest = Math.max(widest, nameMetrics.advanceWidth(rows.text(i, "name")));
+            widest = Math.max(widest, listNameMetrics.advanceWidth(rows.text(i, "name")));
         return Math.ceil(widest);
     }
     readonly property real structureNameWidth: widestName(project ? project.structures : null)
@@ -80,7 +80,7 @@ Rectangle {
     readonly property real calculationColumnWidth: widestChips(project ? project.structures : null, calculationTags)
     readonly property real modesColumnWidth: widestChips(project ? project.structures : null, modeTags)
     FontMetrics {
-        id: nameMetrics
+        id: listNameMetrics
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
