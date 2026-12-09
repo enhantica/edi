@@ -18,7 +18,7 @@ Row {
     id: row
 
     property ProjectViewModel project: null
-    // The point selector; the main area's dataset selector chooses the run instead (edi ADR-0129).
+    // The point selector; the main area's dataset selector chooses the run instead (edi ADR-0134).
     property bool pointShown: true
     // The shown tab's key: the Rows switch is Stacked's and Map's.
     property string viewKey: ""

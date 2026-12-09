@@ -2217,7 +2217,7 @@ class Edit {
         });
     }
 
-    // ADR-0129: an experiment of several datasets is saved under its name, so a dataset may take that name only as one of
+    // ADR-0134: an experiment of several datasets is saved under its name, so a dataset may take that name only as one of
     // its own datasets (the first after an append keeps it). `self` is the dataset being replaced, if any; `extra` the
     // rows a batch brings.
     static void require_free_group_name(const Project& project, const std::string& name, const ExperimentBase* self,
@@ -2243,7 +2243,7 @@ class Edit {
     // Loaded experiments added, all or none: every name is checked against the project and against
     // the others, and every linked structure against the project's (add_loaded_experiment's rules
     // and messages), then the collection takes them in one mutation.
-    // With `members`: the membership rows of the experiments of several datasets the batch brings (ADR-0129).
+    // With `members`: the membership rows of the experiments of several datasets the batch brings (ADR-0134).
     static Edit add_experiments(Project& project, std::vector<BraggPdExperiment> experiments,
                                 std::vector<ExperimentDataset> members = {}) {
         auto batch = std::make_shared<std::vector<BraggPdExperiment>>(std::move(experiments));
@@ -2330,7 +2330,7 @@ class Edit {
             }
             require_free_group_name(project, next->name, &experiment);
             auto inserted = std::make_shared<BraggPdExperiment>(*next);
-            // The replacement stays in its experiment under its own name (ADR-0129).
+            // The replacement stays in its experiment under its own name (ADR-0134).
             const std::string before = KeyTraits<BraggPdExperiment>::canonical(experiment.name);
             *found = inserted;
             project.experiments.assign(std::move(all));

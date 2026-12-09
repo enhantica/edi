@@ -18,7 +18,7 @@ Item {
     property alias blocksTextRole: selector.blocksTextRole
     property alias blockKind: selector.blockKind
     property alias chipFor: selector.chipFor
-    // edi ADR-0129: an experiment with several datasets has a second selector, of its datasets, beside the experiment's
+    // edi ADR-0134: an experiment with several datasets has a second selector, of its datasets, beside the experiment's
     // (the owner, 2026-12-07). Its rows are told to `rowWatcher` (a scan's values are read for the rows its list draws).
     property ProjectViewModel project: null
     property var datasets: null

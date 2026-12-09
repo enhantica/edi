@@ -439,7 +439,7 @@ EaComponents.MainContent {
         current: view.shown
         // The whole width with the standard padding on every view, the structure view's included; only the controls
         // row below is centred (the owner, 2026-11-17).
-        // The experiments (edi ADR-0129), and beside them the current experiment's datasets when it has several.
+        // The experiments (edi ADR-0134), and beside them the current experiment's datasets when it has several.
         blocks: view.project ? (experiments ? view.project.experimentGroups : view.project.structures) : null
         blocksTextRole: experiments ? "name" : "label"
         blockKind: experiments ? "experiment" : "structure"

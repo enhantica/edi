@@ -182,7 +182,7 @@ class ExperimentListModel : public RowTableModel {
     QPointer<ExperimentViewModel> dataset_experiment_;
 };
 
-// edi ADR-0129: the project's experiments, each a group of datasets: roles `name`, `experiment` (the first dataset's
+// edi ADR-0134: the project's experiments, each a group of datasets: roles `name`, `experiment` (the first dataset's
 // ExperimentViewModel), `fitOutcome`, `datasetCount`, `typeTags` (the experiment type's chips, each a map of label, icon,
 // light, dark and outlined), `colorIndex` (its first dataset's), `resolution` (the instrument resolution file, empty
 // until one is loaded), `fittingMode` (single, joint or sequential: how its datasets are fitted), `firstDataset`
@@ -249,7 +249,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(QString lastModified READ lastModified NOTIFY lastModifiedChanged)
     Q_PROPERTY(edi_app::StructureListModel* structures READ structures CONSTANT)
     Q_PROPERTY(edi_app::ExperimentListModel* experiments READ experiments CONSTANT)
-    // edi ADR-0129: the experiments as the Experiments table lists them, and the current one's datasets (a scan's
+    // edi ADR-0134: the experiments as the Experiments table lists them, and the current one's datasets (a scan's
     // files, else its experiment blocks; rows as `experiments`', `block` the index among those).
     Q_PROPERTY(edi_app::ExperimentGroupListModel* experimentGroups READ experimentGroups CONSTANT)
     Q_PROPERTY(edi_app::ExperimentListModel* datasets READ datasets CONSTANT)
@@ -751,7 +751,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The same ordinary estimator with actual application/publication and preowned Undo.
     EditOutcome estimateBackgroundOutcome(EditOutcome* receipt = nullptr);
     Q_INVOKABLE void removeExperiment(int index);
-    // edi ADR-0129: an experiment of the Experiments table removed with all its datasets, as one undoable step.
+    // edi ADR-0134: an experiment of the Experiments table removed with all its datasets, as one undoable step.
     Q_INVOKABLE void removeExperimentGroup(int group);
     // A new experiment without data (edi::simulation_experiment), selected, of the pending new-experiment type
     // (setNewExperimentType; powder, constant wavelength, neutron, Bragg until chosen), linked to every structure. One
@@ -799,7 +799,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // `origin`: the data collection entry or web address the file was downloaded from, so it may be linked (ADR-0130).
     Q_INVOKABLE bool loadDataInto(edi_app::ExperimentViewModel* experiment, const QUrl& file,
                                   const edi_app::CollectionOrigin& origin = {});
-    // The experiment the next data load adds datasets to (the Datasets group's Load data, ADR-0129), or null: the load
+    // The experiment the next data load adds datasets to (the Datasets group's Load data, ADR-0134), or null: the load
     // replaces the chosen dataset's data as before.
     Q_INVOKABLE void setDataJoin(edi_app::ExperimentViewModel* experiment) { data_join_ = experiment; }
     // Whether the next load of files for `experiment` adds them to it as datasets.
@@ -1468,7 +1468,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QList<ExperimentViewModel*> experiment_models_;
     StructureListModel* structure_list_;
     ExperimentListModel* experiment_list_;
-    // edi ADR-0129: the experiments and the current one's datasets (syncExperimentGroups).
+    // edi ADR-0134: the experiments and the current one's datasets (syncExperimentGroups).
     ExperimentGroupListModel* group_list_;
     ExperimentListModel* dataset_list_;
     int current_group_ = -1;
@@ -1968,7 +1968,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file);
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
-    // `joining`: the files are added to `experiment` as datasets of it (ADR-0129), decided when the request arrived.
+    // `joining`: the files are added to `experiment` as datasets of it (ADR-0134), decided when the request arrived.
     bool loadDatasetsJoining(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                              const QList<CollectionOrigin>& origins, bool joining);
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,

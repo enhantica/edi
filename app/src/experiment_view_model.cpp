@@ -177,7 +177,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       scattering_source_(new ScatteringSourceViewModel(experiment, editor, this)),
       measured_range_(new RangeViewModel(experiment, this)),
       pattern_(new PatternModel(experiment, this)),
-      // The file the block is saved in, its experiment's when it shares one (ADR-0129); the categories found are its
+      // The file the block is saved in, its experiment's when it shares one (ADR-0134); the categories found are its
       // own block's.
       text_(new BlockText([saved, &project, &experiment] { return saved(edi::experiment_file(project, experiment.name)); }, this,
                           [&project, &experiment] { return edi::experiment_file(project, experiment.name); },

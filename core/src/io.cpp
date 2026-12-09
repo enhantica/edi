@@ -3925,7 +3925,7 @@ static void report_notes(const std::vector<std::string>& notes, const WarningSin
     }
 }
 
-// ADR-0129: where each data_ header of a file's text starts, outside a text field: the one partition the reader, the
+// ADR-0134: where each data_ header of a file's text starts, outside a text field: the one partition the reader, the
 // Text editor and the block helpers share.
 static std::vector<std::size_t> data_block_starts(const std::string& text) {
     std::vector<std::size_t> starts;
@@ -3958,7 +3958,7 @@ static std::string data_header_name(const std::string& text, std::size_t start) 
     return first + 5 <= last ? text.substr(first + 5, last + 1 - first - 5) : std::string();
 }
 
-// ADR-0129: an experiment file's text cut at each data_ header outside a text field, one text per block; a text of
+// ADR-0134: an experiment file's text cut at each data_ header outside a text field, one text per block; a text of
 // one block (or none, which the reader then refuses) comes back whole.
 static std::vector<std::string> data_block_texts(const std::string& text) {
     const std::vector<std::size_t> starts = data_block_starts(text);
@@ -4646,7 +4646,7 @@ void rename_experiment(Project& project, ExperimentBase& experiment, const std::
                           "' is already in the project");
         }
     }
-    // Nor an experiment of several datasets' name, which a lone dataset would share a file with (ADR-0129); one of
+    // Nor an experiment of several datasets' name, which a lone dataset would share a file with (ADR-0134); one of
     // its own datasets may take it, as the file stays that experiment's.
     bool grouped = false;
     bool member_of = false;
@@ -4944,7 +4944,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     for (const std::string& path : experiment_files) {
         const fs::path file(path);
         source = relative_to_root(path);
-        // ADR-0129: an experiment file holds one data_ block per dataset; a file of one block is an experiment of one
+        // ADR-0134: an experiment file holds one data_ block per dataset; a file of one block is an experiment of one
         // dataset, named by its block as before.
         const std::vector<std::string> dataset_texts = data_block_texts(read_file(file.string()));
         for (const std::string& dataset_text : dataset_texts) {
@@ -5021,7 +5021,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             project.experiments.push_back(std::move(experiment));
         }
     }
-    // A one-block file whose block is named as a file of several blocks would merge with it (ADR-0129).
+    // A one-block file whose block is named as a file of several blocks would merge with it (ADR-0134).
     require_distinct_experiment_files(project);
     source.clear();
 
@@ -7095,7 +7095,7 @@ std::vector<std::string> saved_file_order(const Project& project) {
     for (const auto& structure : project.structures) {
         files.push_back(fs::path(entity_path("", "structure", structure->name)).generic_string());
     }
-    // ADR-0129: an experiment of several datasets is one file.
+    // ADR-0134: an experiment of several datasets is one file.
     for (const auto& experiment : project.experiments) {
         std::string file = experiment_file(project, experiment->name);
         if (std::ranges::find(files, file) == files.end()) files.push_back(std::move(file));
@@ -7136,7 +7136,7 @@ UnappliedItems unapplied_items(const Project& read, const std::string& relative,
         return std::ranges::find(names, name) != names.end();
     };
     UnappliedItems refused;
-    // An experiment file of several datasets holds one block per dataset (ADR-0129): an item is repeated only within
+    // An experiment file of several datasets holds one block per dataset (ADR-0134): an item is repeated only within
     // its own block, and each bank may state the same tags.
     std::vector<std::string> sections = block ? data_block_texts(text) : std::vector<std::string>{};
     const bool banks = sections.size() >= 2;

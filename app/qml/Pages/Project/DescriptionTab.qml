@@ -303,7 +303,7 @@ Rectangle {
                     }
                 }
             }
-            // Each experiment with its dataset-count chip (ADR-0129).
+            // Each experiment with its dataset-count chip (ADR-0134).
             DescriptionRow {
                 label: qsTr("Experiments (%1)").arg(tab.project ? tab.project.experimentGroups.count : 0)
                 Column {

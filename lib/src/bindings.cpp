@@ -1543,7 +1543,7 @@ static void change_collection_membership(View& view, const Change& change) {
 }
 
 // An experiment added from Python: proven on a copy of the project first, then its membership rows settled and the
-// experiment files kept distinct (ADR-0129), as every other change of the collection.
+// experiment files kept distinct (ADR-0134), as every other change of the collection.
 static void add_experiment_checked(edi::views::ExperimentsView& view, const std::string& key,
                                    std::shared_ptr<edi::BraggPdExperiment> item) {
     change_collection_membership(view, [&](edi::views::ExperimentsView& target, auto trial) {
@@ -1857,7 +1857,7 @@ static void def_collection_views(nb::module_& m) {
     experiments_view.def(
         "add_from_edi_path",
         [](ExperimentsView& self, const std::filesystem::path& edi_path) {
-            // A file of several datasets adds them all, as one experiment named by the file (ADR-0129); a file of one
+            // A file of several datasets adds them all, as one experiment named by the file (ADR-0134); a file of one
             // keeps the single experiment's route, which replaces one of the same name.
             if (edi::experiment_edi_block_count(edi_path.string()) > 1) {
                 std::vector<edi::ExperimentDataset> members;
@@ -5787,7 +5787,7 @@ NB_MODULE(_edi, m) {
                                                    &edi::ExperimentBase::name};
             },
             nb::keep_alive<0, 1>())
-        // ADR-0129: the experiments as groups of datasets, for the Python experiments view (edi/__init__.py).
+        // ADR-0134: the experiments as groups of datasets, for the Python experiments view (edi/__init__.py).
         .def("_experiment_groups",
              [](const edi::Project& p) {
                  nb::list out;

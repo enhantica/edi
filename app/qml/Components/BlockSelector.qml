@@ -117,7 +117,7 @@ Row {
     // A row with room gives the selector this width (Evolution's parameter selector, the owner, 2026-11-17).
     readonly property real contentWidth: Math.ceil(shownLine.fullWidth + EaStyle.Sizes.fontPixelSize * 2.5 + (selector.indicator ? selector.indicator.width : 0)) + 2 * (up.width + spacing)
     property real lineExtraWidth: EaStyle.Sizes.fontPixelSize * 7
-    // edi ADR-0129: an entry's chip after its name (an experiment's ×N), `chipFor(index)`, or null for none. The list
+    // edi ADR-0134: an entry's chip after its name (an experiment's ×N), `chipFor(index)`, or null for none. The list
     // gives every name the longest name's width, so the chips stand in one column; the box drops the chip first
     // when short of room, then the Fit mark, then the icon; the number and the name stay (the owner, 2026-12-07).
     property var chipFor: null
@@ -228,7 +228,7 @@ Row {
                         "factors": n > 1
                     })));
             }
-            // edi ADR-0129: an experiment's ×N chip after its name; the list pads the names to the longest, so every chip
+            // edi ADR-0134: an experiment's ×N chip after its name; the list pads the names to the longest, so every chip
             // starts in one column.
             if (chip && line.length > 0) {
                 if (inList && at >= 0) {

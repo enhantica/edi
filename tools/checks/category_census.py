@@ -144,7 +144,7 @@ NOT_MODEL = {
     'AbsorptionRetirement': 'an absorption parameter an Undo retires (ADR-0012)',
     'ExtinctionRetirement': 'an extinction parameter an Undo retires (ADR-0012)',
     'ExperimentDataset': (
-        "a dataset's experiment, saved as the experiment file holding its block (ADR-0129)"
+        "a dataset's experiment, saved as the experiment file holding its block (ADR-0134)"
     ),
 }
 # Members of a model class that are not model storage, each with its reason.
@@ -160,7 +160,7 @@ NOT_STORAGE = {
     'ExperimentBase::pending_axis': "a NeXus axis held until the load's answers convert it",
     'Project::edits_': "the project's editor record",
     'Project::experiment_datasets': (
-        'which experiment file holds each dataset block, saved as the file layout (ADR-0129)'
+        'which experiment file holds each dataset block, saved as the file layout (ADR-0134)'
     ),
     'Project::tail_': "the project's last member, which links its collections to its record",
     'Project::linked_series_serving': (

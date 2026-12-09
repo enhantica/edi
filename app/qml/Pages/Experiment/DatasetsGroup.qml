@@ -10,7 +10,7 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// Datasets (N), under Experiments (edi ADR-0129): the current experiment's datasets, its banks or a scan's files, each
+// Datasets (N), under Experiments (edi ADR-0134): the current experiment's datasets, its banks or a scan's files, each
 // with how the last fit ended on it, its name and the file its data is in; a scan's also with the dataset it starts
 // from and the values its extract rules read. One Load data ▾ adds data to the experiment. Shown only for an experiment
 // with several datasets (the owner, 2026-12-07).
@@ -450,7 +450,7 @@ SideBarGroup {
                 text: resolvedIcon.text
             }
             ToolTip.text: qsTr("Load measured data into this experiment from a file, a folder of a series or the web")
-            // More datasets for the experiment (ADR-0129): a scan's files join its scan as before.
+            // More datasets for the experiment (ADR-0134): a scan's files join its scan as before.
             onClicked: group.dataMenuRequested(group.project.currentExperiment, loadData, false, !group.scan)
         }
     }

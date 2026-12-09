@@ -125,7 +125,7 @@ BraggPdExperiment load_experiment_edi_file(const std::string& path);
 // A batch, checked as a whole before anything is added: every file as above, each name unique
 // against the project and within the batch, and each linked structure one the project holds. The
 // first refusal names its file.
-// ADR-0129: a file of several data_ blocks is an experiment of several datasets, named by the file: its blocks are
+// ADR-0134: a file of several data_ blocks is an experiment of several datasets, named by the file: its blocks are
 // loaded in order and `members` gets their membership rows (a caller passing none refuses such a file).
 // How many experiment data blocks the .edi file at `path` holds: one is an ordinary experiment, more a group of datasets.
 std::size_t experiment_edi_block_count(const std::string& path);
@@ -133,7 +133,7 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                                                          const std::vector<std::string>& paths,
                                                          const WarningSink& on_warning = {},
                                                          std::vector<ExperimentDataset>* members = nullptr);
-// ADR-0129: copies of the datasets `datasets` (indices into project.experiments) with fresh names; an experiment of
+// ADR-0134: copies of the datasets `datasets` (indices into project.experiments) with fresh names; an experiment of
 // several datasets also gets a fresh experiment name, and `members` its rows.
 std::vector<BraggPdExperiment> experiment_copies(const Project& project, const std::vector<std::size_t>& datasets,
                                                  std::vector<ExperimentDataset>& members);
@@ -152,7 +152,7 @@ void add_loaded_experiment(Project& project, BraggPdExperiment experiment);
 // Rename an experiment of the project, the adder's rule: refused when the new name is already in the
 // project, so a rename never makes two experiments share one name.
 void rename_experiment(Project& project, ExperimentBase& experiment, const std::string& name);
-// ADR-0129: an experiment and its datasets, each dataset an index into `project.experiments`, in the blocks' order.
+// ADR-0134: an experiment and its datasets, each dataset an index into `project.experiments`, in the blocks' order.
 struct ExperimentGroup {
     std::string name;
     std::vector<std::size_t> datasets;
@@ -160,7 +160,7 @@ struct ExperimentGroup {
 // The project's experiments: each file of several data_ blocks one experiment (named by the file), and each other block
 // an experiment of its own. The experiments follow the order of their first datasets; a row naming no block is ignored.
 std::vector<ExperimentGroup> experiment_groups(const Project& project);
-// ADR-0129: the file a dataset block is saved in, relative to the project directory: experiments/<experiment>.edi for a
+// ADR-0134: the file a dataset block is saved in, relative to the project directory: experiments/<experiment>.edi for a
 // dataset of an experiment of several, else experiments/<block>.edi.
 std::string experiment_file(const Project& project, const std::string& block);
 // The part of an experiment file's `text` that is the block `block`: from its data_ line to the next one, data_ lines
@@ -175,11 +175,11 @@ std::vector<std::string> data_block_names(const std::string& text);
 // A file's text cut into its data blocks as the reader cuts it, anything before the first header kept with the first;
 // a text of one block or none comes back whole.
 std::vector<std::string> data_block_sections(const std::string& text);
-// ADR-0129: the membership rows made true again after blocks were removed or replaced: a row naming no block goes, and
+// ADR-0134: the membership rows made true again after blocks were removed or replaced: a row naming no block goes, and
 // an experiment left with one dataset loses its row, so that dataset is an experiment of its own, named and saved as
 // its block, as a reopen reads it.
 void settle_experiment_datasets(Project& project);
-// ADR-0129: refuses (IoError) a dataset of no experiment named as an experiment of several datasets: both would be
+// ADR-0134: refuses (IoError) a dataset of no experiment named as an experiment of several datasets: both would be
 // saved as experiments/<name>.edi.
 void require_distinct_experiment_files(const Project& project);
 // The experiment holding the block `dataset` (an index into `project.experiments`), or -1.

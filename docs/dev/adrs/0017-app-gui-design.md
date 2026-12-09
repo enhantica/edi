@@ -1554,7 +1554,7 @@ selection before its controls are used. QObject deletion clears a retained block
 The shared main-view selector and chart continue to follow the project directly. This extends the
 existing hidden-chart/hidden-text policy to the original sidebar trees; it adds no second selection store.
 
-## Amendment, 2026-12: experiments, datasets and selector lines (ADR-0129)
+## Amendment, 2026-12: experiments, datasets and selector lines (ADR-0134)
 
 The Experiments table lists one row per experiment: number, colour, Fit, Name, Type (tag chips), Datasets (×N in the
 fitting mode's chip, or Load… ▾ without data), Resolution and remove. A Datasets group under it lists the current

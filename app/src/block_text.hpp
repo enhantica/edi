@@ -31,7 +31,7 @@ class BlockText : public QObject {
     using Source = std::function<std::string()>;  // throws the writer's refusal
     using File = std::function<std::string()>;
     // A block's input categories the user may not edit now (edi::fixed_categories), shown as its outputs are: for the
-    // block named, each block of a file of several by its own (ADR-0129); an empty name is a one-block file's.
+    // block named, each block of a file of several by its own (ADR-0134); an empty name is a one-block file's.
     using Fixed = std::function<std::vector<std::string>(const std::string& block)>;
     // `discovery` is the file as a save writes it without calculating (discoveryText).
     BlockText(Source source, QObject* parent, File file = {}, Fixed fixed = {}, Source discovery = {});
@@ -47,7 +47,7 @@ class BlockText : public QObject {
     // An edit of inputText with the text's output categories after it: what an apply writes. In a file of several
     // datasets each block keeps its own outputs and fixed categories.
     Q_INVOKABLE QString withOutputs(const QString& edited) const;
-    // A dataset saved with others in one file (ADR-0129): its block's name. The Text tab still shows and applies the
+    // A dataset saved with others in one file (ADR-0134): its block's name. The Text tab still shows and applies the
     // whole file; finding and editing the generated categories reads and writes this block only.
     void setBlock(File block) { block_ = std::move(block); }
     // The block's own part of the text (the whole text for a file of one block).

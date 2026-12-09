@@ -165,14 +165,14 @@ void ExperimentListModel::setExperiments(const QList<ExperimentViewModel*>& expe
                                     [](const auto& experiment) { return experiment->fit_share_held(); });
     dataset_row_ = nullptr;
     showDatasetsOf(nullptr);
-    // The file each block is saved in: its experiment's, which holds all of that experiment's datasets (edi ADR-0129).
+    // The file each block is saved in: its experiment's, which holds all of that experiment's datasets (edi ADR-0134).
     std::map<std::size_t, std::string> file_of;
     for (const auto& group : edi::experiment_groups(project))
         for (const std::size_t dataset : group.datasets) file_of[dataset] = group.name;
     QList<Row> rows;
     for (int row = 0; row < experiments.size(); ++row) {
         ExperimentViewModel* experiment = experiments[row];
-        // Its index among the project's blocks: a dataset list (ADR-0129) holds some of them.
+        // Its index among the project's blocks: a dataset list (ADR-0134) holds some of them.
         const int i = blocks.isEmpty() ? row : blocks[row];
         const bool fitted = shares ? experiment->experiment()->fit_share_held() : i == 0;
         experiment->setFitOutcome(fitted ? outcome : QString());
@@ -469,7 +469,7 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, report_, &ReportViewModel::refresh);
     current_structure_ = structure_models_.isEmpty() ? -1 : 0;
     current_experiment_ = experiment_models_.isEmpty() ? -1 : 0;
-    // The first experiment is current only now, so its datasets are listed now (edi ADR-0129).
+    // The first experiment is current only now, so its datasets are listed now (edi ADR-0134).
     syncExperimentGroups();
     showStructureView();  // the opened project's shown structure, as it saved its view, once it is the current one
     syncParameterTable();
@@ -1195,7 +1195,7 @@ void ProjectViewModel::publishCurrent() {
     }
     if (currentExperimentIndex() != published_experiment_index_) {
         published_experiment_index_ = currentExperimentIndex();
-        // The current experiment and its datasets follow the dataset shown (edi ADR-0129).
+        // The current experiment and its datasets follow the dataset shown (edi ADR-0134).
         if (!scan_) syncExperimentGroups();
         emit currentExperimentIndexChanged();
     }
@@ -1633,7 +1633,7 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
     std::size_t added = 0;
     try {
         const auto show = [this](const std::string& note) { emit message(QString::fromStdString(note)); };
-        // A file of several datasets brings them all, as one experiment (ADR-0129).
+        // A file of several datasets brings them all, as one experiment (ADR-0134).
         std::vector<edi::ExperimentDataset> members;
         auto loaded = edi::load_experiment_edi_files(project, paths, show, &members);
         added = loaded.size();
@@ -3797,7 +3797,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     // A file holding several datasets (a FullProf reflection file's codes) gives one experiment each, every one kept.
     std::set<std::string> taken;
     for (const auto& held : base.experiments) taken.insert(edi::KeyTraits<edi::BraggPdExperiment>::canonical(held->name));
-    // An experiment of several datasets is saved under its own name too (ADR-0129).
+    // An experiment of several datasets is saved under its own name too (ADR-0134).
     for (const auto& member : base.experiment_datasets)
         taken.insert(edi::KeyTraits<edi::BraggPdExperiment>::canonical(member->experiment_id.value()));
     const auto uniqueName = [&taken](edi::BraggPdExperiment& bank) {
@@ -4014,7 +4014,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             return refuse(QString::fromUtf8(problem.what()));
         }
         plan.files = std::move(sources);
-        // Added to the chosen experiment, the files are datasets of it (ADR-0129); otherwise experiments of their own.
+        // Added to the chosen experiment, the files are datasets of it (ADR-0134); otherwise experiments of their own.
         const QPointer<ExperimentViewModel> join = joining ? experiment : nullptr;
         plan.publish = [this, self, refuse, count, join](const LoadPlan& done, const LoadNotes& notes) {
             edi::Project& live = *project_;
@@ -4516,7 +4516,7 @@ bool ProjectViewModel::duplicateExperiment() {
     QString error;
     std::size_t copied = 1;
     try {
-        // The whole experiment the dataset belongs to, every dataset of it (ADR-0129).
+        // The whole experiment the dataset belongs to, every dataset of it (ADR-0134).
         const std::vector<edi::ExperimentGroup> groups = edi::experiment_groups(project);
         const int group = edi::experiment_group_of(groups, static_cast<std::size_t>(current_experiment_));
         const std::vector<std::size_t> datasets =
@@ -4977,7 +4977,7 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
     const QList<CollectionOrigin> origins =
         origin.id.isEmpty() && origin.url.isEmpty() ? QList<CollectionOrigin>{} : QList<CollectionOrigin>{origin};
     if (widget_file_input_) return scan || joining ? loadDatasetsNow(experiment, {file}, false, true, origins, joining) : loadDataNow(index, file);
-    // One file added to the experiment, as a dataset of its own (ADR-0129).
+    // One file added to the experiment, as a dataset of its own (ADR-0134).
     if (scan || joining) return loadDatasetsJoining(experiment, {file}, false, true, origins, joining);
     return loadData(index, file);
 }
@@ -7317,7 +7317,7 @@ void ProjectViewModel::syncDatasets() {
 
 namespace {
 // The experiment type's chips in the Experiments table: the sample form, the probe, the beam mode and the scattering
-// type, as tags.json names them (edi ADR-0129).
+// type, as tags.json names them (edi ADR-0134).
 QVariantList type_tags(const ExperimentViewModel* experiment) {
     QVariantList tags;
     if (experiment == nullptr) return tags;
@@ -7333,7 +7333,7 @@ QVariantList type_tags(const ExperimentViewModel* experiment) {
 ExperimentListModel::Dataset ProjectViewModel::seriesRow(int index) const {
     ExperimentListModel::Dataset dataset = datasetRow(index);
     // A series' dataset is named by its matched data file's stem, not by its point key; the series is the experiment
-    // (edi ADR-0129).
+    // (edi ADR-0134).
     dataset.is_template = false;
     const auto& files = scan_session_->datasets().point_files;
     const auto at = static_cast<std::size_t>(index);

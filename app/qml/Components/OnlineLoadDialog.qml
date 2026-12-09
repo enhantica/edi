@@ -22,7 +22,7 @@ AppDialog {
     property ProjectViewModel project: null
     // The experiment measured data goes into; null creates one from the entry's radiation and technique.
     property ExperimentViewModel targetExperiment: null
-    // Whether the measured data is added to the target as datasets of it (ADR-0129): the menu's intent, held here and
+    // Whether the measured data is added to the target as datasets of it (ADR-0134): the menu's intent, held here and
     // handed to the project only with the delivered files, so a closed or failed search leaves none behind.
     property bool joining: false
     readonly property OnlineSearch search: Session.onlineSearch

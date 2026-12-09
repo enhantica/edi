@@ -762,7 +762,7 @@ Project.analysis = property(_analysis)
 
 
 class ExperimentGroup:
-    """An experiment holding several datasets (ADR-0129).
+    """An experiment holding several datasets (ADR-0134).
 
     Each dataset is an experiment block. The group's other attributes are its first dataset's.
     """
@@ -790,7 +790,7 @@ class ExperimentGroup:
 
 
 class _GroupedExperiments:
-    """The experiments of a project whose experiments hold several datasets (ADR-0129).
+    """The experiments of a project whose experiments hold several datasets (ADR-0134).
 
     Names, iteration and lookup go by experiment; a dataset is still found by its own name,
     and every other member is the block collection's.
@@ -854,7 +854,7 @@ _experiments_blocks = Project.experiments
 
 
 def _experiments(self: Project) -> object:
-    """The project's experiments; an experiment holding several datasets lists once (ADR-0129)."""
+    """The project's experiments; an experiment holding several datasets lists once (ADR-0134)."""
     blocks = _experiments_blocks.__get__(self)
     groups = self._experiment_groups()
     names = [name for name, _ in groups]

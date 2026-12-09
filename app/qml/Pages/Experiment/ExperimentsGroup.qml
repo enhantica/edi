@@ -11,7 +11,7 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// Experiments (N) (easydiffractionbeta Pages/Experiment/SideBarBasic/Experiments.qml; edi ADR-0129): the project's
+// Experiments (N) (easydiffractionbeta Pages/Experiment/SideBarBasic/Experiments.qml; edi ADR-0134): the project's
 // experiments, one current, each a measurement setup with one or more datasets: how the last fit ended on it (Fit), its
 // type's chips, its datasets as ×N (Load… ▾ while it has no measured data) and its resolution file. The current one's
 // datasets are listed in the Datasets group below. Under the table: Create experiment (a new experiment without data, a
@@ -68,7 +68,7 @@ SideBarGroup {
     Column {
         spacing: AppSizes.groupContentSpacing
 
-        // One row per experiment (edi ADR-0129): No. · colour · Fit · Name · Type · Datasets · Resolution · remove. The
+        // One row per experiment (edi ADR-0134): No. · colour · Fit · Name · Type · Datasets · Resolution · remove. The
         // current experiment's datasets are listed in the Datasets group below it.
         DataTable {
             id: table

@@ -6785,12 +6785,12 @@
     {
       "member": "ExperimentDataset::dataset_id",
       "type": "ItemKey",
-      "not_storage": "a dataset's experiment, saved as the experiment file holding its block (ADR-0129)"
+      "not_storage": "a dataset's experiment, saved as the experiment file holding its block (ADR-0134)"
     },
     {
       "member": "ExperimentDataset::experiment_id",
       "type": "detail::WrittenText",
-      "not_storage": "a dataset's experiment, saved as the experiment file holding its block (ADR-0129)"
+      "not_storage": "a dataset's experiment, saved as the experiment file holding its block (ADR-0134)"
     },
     {
       "member": "ParameterAlias::id",
@@ -7267,7 +7267,7 @@
     {
       "member": "Project::experiment_datasets",
       "type": "ItemVec<ExperimentDataset>",
-      "not_storage": "which experiment file holds each dataset block, saved as the file layout (ADR-0129)"
+      "not_storage": "which experiment file holds each dataset block, saved as the file layout (ADR-0134)"
     },
     {
       "member": "Project::fit_result",

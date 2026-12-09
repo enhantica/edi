@@ -5350,7 +5350,7 @@ struct KeyTraits<ExperimentSetMember> {
     static const char* category() { return "experiment set member"; }
 };
 
-// ADR-0129: one dataset of an experiment, keyed by the dataset (an experiment block belongs to at most one experiment).
+// ADR-0134: one dataset of an experiment, keyed by the dataset (an experiment block belongs to at most one experiment).
 // Not a file category: the experiment is the file `experiments/<experiment>.edi` holding the datasets' blocks.
 struct ExperimentDataset {
     ItemKey dataset_id;
@@ -5915,7 +5915,7 @@ class Project : public detail::ProjectAnchor {
     // `_experiment_set_member`).
     ItemVec<ExperimentSet> experiment_sets;
     ItemVec<ExperimentSetMember> experiment_set_members;
-    // ADR-0129: which experiment each dataset (experiment block) belongs to: the file of several data_ blocks it was
+    // ADR-0134: which experiment each dataset (experiment block) belongs to: the file of several data_ blocks it was
     // read from, `experiments/<experiment>.edi`. A block no row names is an experiment of its own, one block in its file.
     ItemVec<ExperimentDataset> experiment_datasets;
     // The last fit's result (`_fit_result`; see FitResultRecord).

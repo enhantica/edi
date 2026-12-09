@@ -93,7 +93,7 @@ void after_change(const AliasesView& view);
 void after_change(const AtomSitesView& view);
 void after_change(const AtomSiteAnisoView& view);
 void after_change(const AtomSiteMomentView& view);
-// ADR-0129: a dataset added, removed or replaced leaves the membership rows true and the experiment files distinct.
+// ADR-0134: a dataset added, removed or replaced leaves the membership rows true and the experiment files distinct.
 void after_change(const ExperimentsView& view);
 void after_change(const ConstraintsView& view);
 
