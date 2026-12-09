@@ -283,8 +283,6 @@ def pre_catalogue_bytes(path):
     """Bind a live descriptive file to its whole source pair before retaining old bytes."""
     data = path.read_bytes()
     if path.suffix != '.edi':
-        if path.is_relative_to(ROOT):
-            return schema_six_inputs.previous_bytes(path.relative_to(ROOT).as_posix(), data)
         return data
     if not path.is_relative_to(ROOT):
         return previous_content(data)
