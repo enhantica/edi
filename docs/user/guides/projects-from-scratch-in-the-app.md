@@ -23,8 +23,10 @@ simulation: choose its type, and the start, end and step of the range its patter
 **Load data…** in the experiment's File cell reads a plain text file with two or three columns,
 `x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
 experiment and time of flight in µs for a time-of-flight one. The file dialog shows `.xye`, `.xy`,
-`.dat`, `.txt` and `.csv` files, NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), or all files;
-in the web app the browser's file chooser opens.
+`.dat`, `.txt` and `.csv` files, NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), or all files.
+In the web app the browser's file chooser opens; it lists the text formats only, and reads a chosen file
+whole, up to 50 MB. To use a NeXus pattern in the web app, load it from the data collection or a web
+address (**Load → From web…**), or open a project that already holds it.
 
 From a NeXus file edi reads the pattern its `NXentry` names: the entry's default `NXdata` (or its
 only one), that group's `signal` dataset, the x axis its `axes` attribute names, and the errors in
@@ -35,12 +37,14 @@ that wavelength reaches is refused by its value. Bin edges are read as their mid
 wavelength presets the experiment's, and for a time-of-flight pattern in `data_bank<k>` the bank
 `instrument/bank<k>` presets the d-to-TOF calibration (`difc`, `difa`, `tzero`) and the bank's 2θ
 (`polar_angle`); each value must carry its unit, and every preset value stays editable. The desktop
-and web apps and Python read NeXus files, and both command lines fit projects that use them. The example
+app reads NeXus files from your computer and the web app from the collection or a web address; Python
+reads them too, and both command lines fit projects that use them. The example
 [La₀.₅Ba₀.₅CoO₃ on HRPT, pattern read from a NeXus file](../cli/pd-neut-cwl_lbco-hrpt_nexus/README.md) links such a file
 and fits it as the pattern held in the project.
 
-A NeXus file whose signal has two dimensions holds a series, one pattern per row. **Load data…**
-with **Keep linked** makes it the experiment's scan: the experiment links the file and the signal
+A NeXus file whose signal has two dimensions holds a series, one pattern per row. To fit it point by
+point, keep only the template experiment in the project (a scan fits one experiment; otherwise the load
+is refused and says so), then **Load data…** with **Keep linked** makes it the experiment's scan: the experiment links the file and the signal
 dataset (`_data_source.path` and `_data_source.member`), its points are the rows, keyed `0`, `1`, …
 (zero-padded to the same width, `00000` to `43801` for 43 802 rows), and the first point is the
 template. A MAX IV DanMAX file (an `NXazint1d` entry, or the older `data1d` and `dataxrd1d` groups)
@@ -61,9 +65,10 @@ that copy, so the project opens without the original file or the cache; the copy
 the saved checksum, or against the original file, before the link goes. The scan has no extract
 rules: there are no data files for them to read.
 
-A time-of-flight NeXus file of several banks (one `NXdata` group `data_bank<k>` per bank, its
-calibration under `instrument/bank<k>`) loads as one experiment per bank, named `<name>_bank<k>`,
-each with its own pattern and d-to-TOF calibration. In Python,
+A time-of-flight NeXus file of several banks (one `NXdata` group per bank, its calibration under
+`instrument/<group>`, or `instrument/bank<k>` for a group named `data_bank<k>`) loads as one
+experiment per bank, named `<name>_bank<k>` or `<name>_<group>`, each with its own pattern and d-to-TOF
+calibration. In Python,
 `ExperimentFactory.banks_from_data_path` returns those experiments.
 
 The reader:
@@ -77,8 +82,11 @@ A NeXus pattern's rows go through the same rules.
 
 One message in the status bar's Messages says how many points were loaded and what was skipped or
 changed. The data replaces the simulation's range, whose fields then show the data's start, end
-and step, and the experiment's type can no longer change. Its instrument, peak, background and
-excluded regions stay as they were. An experiment still called `experimentN` takes the file's name;
+and step, and the experiment's type can no longer change. Its peak profile stays as it was. The
+loading popup can change the rest: a value you enter there sets the wavelength or d-to-TOF
+conversion, and its checked steps replace the excluded regions with those found in the data, set the
+background to automatic estimation and bring the scale to the data's level. Uncheck a step to keep
+what the experiment had. An experiment still called `experimentN` takes the file's name;
 a name you gave it stays.
 
 The File cell then shows the file's name; clicking it loads another file in place of the data.

@@ -250,8 +250,9 @@ After loading, the measured data are stored in the experiment's `.edi` file. The
 
 A NeXus file gives the pattern of its entry's default `NXdata` group: the signal, the x axis its `axes` attribute names, and the errors when there are any. The axis may be 2θ in degrees, time of flight in µs, or Q in Å⁻¹, which becomes 2θ through the wavelength the file gives. The file's wavelength, and for time-of-flight data each bank's d-to-TOF calibration and 2θ, preset the experiment's values, which stay editable. MAX IV DanMAX azimuthal integration files are read too.
 
-- A time-of-flight file of several banks loads as one experiment per bank in the app, or with `ExperimentFactory.banks_from_data_path` in Python.
-- A signal with two dimensions is a series, one pattern per row, fitted point by point. A local file is read in place, only the rows shown or fitted.
+- A time-of-flight file of several banks loads as one experiment per bank in the app, or with `ExperimentFactory.banks_from_data_path` in Python, named after `bank<k>` or the NXdata group.
+- A signal with two dimensions is a series, one pattern per row. The desktop app loads it as the scan of a project's only experiment, fitted point by point; a local file is read in place, only the rows shown or fitted. Python's `ExperimentFactory.from_data_path` reads only its first pattern, while `Project.load` opens and fits a project whose scan already links it.
+- The desktop app opens NeXus files from your computer. The web app's file chooser lists text formats only, so load NeXus data there from the collection or a web address, or open a project that holds it.
 - `python -m edi` and the standalone `edi fit` fit a project prepared this way.
 
 The documentation's guide *A project from scratch in the app* gives the full reading rules.
