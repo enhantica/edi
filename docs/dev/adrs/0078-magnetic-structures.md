@@ -205,7 +205,8 @@ without computing any of them itself.
   to the current description. Edit Undo restores the previous family set, basis and fit state together.
   Replacing a mode basis in Text clears that family's old fit starts and relations. When Text leaves an amplitude
   and its basis alone, Apply retains its live value and uncertainty at full precision, including when another
-  project file is edited. A magnetic matrix row names its moment component through the numbered deltamoment
+  project file is edited. Apply also retains the full precision of untouched cell, site and moment values when
+  rebuilding a basis from the edited text. A magnetic matrix row names its moment component through the numbered deltamoment
   table. Changing that assignment changes the basis even when the matrix numbers stay the same.
   Making a magnetic structure a Crystal removes its magnetic amplitudes and the relations to them and to its
   removed moments and form factors. Distortion families and their fit state stay when the crystal setting has

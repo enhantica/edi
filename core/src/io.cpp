@@ -1296,6 +1296,46 @@ void refuse_superspace(const Block& block, const std::string& where) {
     }
 }
 
+bool keep_text_parameter(Parameter& edited, const Parameter& live, const Parameter& shown) {
+    const bool keep_value = edited.value.get() == shown.value.get() && edited.value.get() != live.value.get();
+    const bool keep_su = edited.uncertainty.get() == shown.uncertainty.get() &&
+                         edited.uncertainty.get() != live.uncertainty.get();
+    if (keep_value) edited.value = live.value.get();
+    if (keep_su) edited.uncertainty = live.uncertainty.get();
+    return keep_value || keep_su;
+}
+
+// The unchanged numbers in Text are rounded views of the live targets. Restore them before
+// deriving a reference or reconciling moments against a changed basis (ADR-0078).
+void keep_text_targets(Structure& edited, const Structure& live, const Structure& shown) {
+    const auto keep_row = [](auto& row, const auto& original, const auto& printed, const auto& members) {
+        for (auto member : members) {
+            keep_text_parameter(row.*member, original.*member, printed.*member);
+        }
+    };
+    keep_row(edited.cell, live.cell, shown.cell,
+             std::array{&Cell::length_a, &Cell::length_b, &Cell::length_c,
+                        &Cell::angle_alpha, &Cell::angle_beta, &Cell::angle_gamma});
+    const auto keep_rows = [&keep_row](auto& rows, const auto& original, const auto& printed,
+                                       const auto& members, const auto& match) {
+        for (const auto& row : rows) {
+            const auto matches = [&](const auto& item) { return row->id.value() == item->id.value() && match(*row, *item); };
+            const auto old = std::ranges::find_if(original, matches);
+            const auto text = std::ranges::find_if(printed, matches);
+            if (old != original.end() && text != printed.end()) keep_row(*row, **old, **text, members);
+        }
+    };
+    keep_rows(edited.atom_sites, live.atom_sites, shown.atom_sites,
+              std::array{&AtomSite::fract_x, &AtomSite::fract_y, &AtomSite::fract_z, &AtomSite::occupancy},
+              [](const AtomSite&, const AtomSite&) { return true; });
+    const auto cartesian = [](const AtomSiteMoment& a, const AtomSiteMoment& b) {
+        return !a.spherical_form.get() && !b.spherical_form.get();
+    };
+    keep_rows(edited.atom_site_moment, live.atom_site_moment, shown.atom_site_moment,
+              std::array{&AtomSiteMoment::crystalaxis_x, &AtomSiteMoment::crystalaxis_y, &AtomSiteMoment::crystalaxis_z},
+              cartesian);
+}
+
 struct StructureTextEdit {
     const Structure& live;
     const Structure& saved;
@@ -1579,6 +1619,10 @@ Structure structure_from_block(const Block& block, const std::string& where,
                 fail_schema(where, "magnetic-refused", error.what());
             }
         }
+    }
+    if (edit && (!edit->live.mode_amplitudes.empty() || !structure.magnetic->kept_iso.empty())) {
+        keep_text_targets(structure, edit->live, edit->saved);
+        require_realizable_cell(structure.cell, where);
     }
     // A displacive, occupancy or strain family in the `_iso_` text gives the structure its amplitude rows.
     try {
@@ -7068,18 +7112,7 @@ void keep_unedited_mode_values(Structure& edited, const Structure& live, const S
         const auto printed = std::ranges::find_if(saved.mode_amplitudes, same_id);
         if (old == live.mode_amplitudes.end() || printed == saved.mode_amplitudes.end()) continue;
 
-        // Text uses the save's precision. Applying another item must keep this mode's live digits.
-        auto& parameter = row->value;
-        if (parameter.value.get() == (*printed)->value.value.get() &&
-            parameter.value.get() != (*old)->value.value.get()) {
-            parameter.value = (*old)->value.value.get();
-            changed = true;
-        }
-        if (parameter.uncertainty.get() == (*printed)->value.uncertainty.get() &&
-            parameter.uncertainty.get() != (*old)->value.uncertainty.get()) {
-            parameter.uncertainty = (*old)->value.uncertainty.get();
-            changed = true;
-        }
+        changed |= keep_text_parameter(row->value, (*old)->value, (*printed)->value);
     }
     if (changed) (void)follow_mode_amplitudes(edited);
 }
@@ -7156,7 +7189,8 @@ Project project_with_file_text(const Project& project, const std::string& relati
         if (held != project.structures.end()) {
             const auto saved = save.text(relative);
             if (saved != text || !(*held)->mode_amplitudes.empty()) {
-                const auto before = structure_from_edi_text(saved, relative);
+                const auto saved_block = edi_text_block(saved, relative, false, {});
+                const auto before = structure_from_block(saved_block, relative);
                 const StructureTextEdit edit{**held, before, &mode_result};
                 const auto warn = [&](const std::string& message) {
                     if (sourced_warnings) (*sourced_warnings)(relative, message);
@@ -7164,8 +7198,16 @@ Project project_with_file_text(const Project& project, const std::string& relati
                 };
                 const auto block = edi_text_block(text, relative, false, warn);
                 edited.emplace(structure_from_block(block, relative, warn, &edit));
-                replaced = detail::changed_mode_bases(before, *edited);
-                keep_unedited_mode_values(*edited, **held, before, replaced);
+                // Compare at the same target precision so restoring an untouched
+                // target cannot invalidate a family's fit state.
+                std::optional<Structure> exact_before;
+                if (!before.mode_amplitudes.empty()) {
+                    const StructureTextEdit baseline{**held, before, nullptr};
+                    exact_before.emplace(structure_from_block(saved_block, relative, {}, &baseline));
+                }
+                const auto& baseline = exact_before ? *exact_before : before;
+                replaced = detail::changed_mode_bases(baseline, *edited);
+                keep_unedited_mode_values(*edited, **held, baseline, replaced);
             }
             // Old relations and fit IDs can prevent opening the candidate if a column was removed.
             if (!replaced.empty()) {
