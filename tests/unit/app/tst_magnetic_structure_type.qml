@@ -469,14 +469,17 @@ TestCase {
             compare(irrep.ToolTip.text, "Total amplitude: 2.5", "The Irrep tooltip gives the norm of the captured 1.5 and 2 amplitudes");
         }
         compare(Render.descendants(owner).filter(item => item.visible && item.text === "Parent: Pnma").length, 1, "The parent group appears once for the complete family");
-        return Render.descendants(table.headerItem).some(item => item.visible && item.text === "k");
+        const headers = Render.texts(table.headerItem).map(item => item.text);
+        verify(headers.includes("k"), "The k column stays visible for a single propagation vector");
+        verify(headers.includes("WP"), "The Wyckoff column uses the WP heading from Atom sites");
+        verify(!headers.includes("Type"), "The Magnetic modes table has no Type column");
     }
 
     function test_m_magnetic_family_uses_analysis_and_one_undo() {
         openInput("magnetic-only");
         checkFamilyTables(["mag"]);
         structureModeGroup("iso_magneticmode");
-        const showsK = checkPublishedMagneticModeRows();
+        checkPublishedMagneticModeRows();
         analysisAmplitudes([["magnetic", 2, 1.5, 4]]);
         Ui.click(test, Probe, app, "appBar.tab.structure", true);
         Ui.selectSidebarTab(test, Ui.page(app), "basic");
@@ -491,7 +494,6 @@ TestCase {
         Session.project.undo();
         checkFamilyTables([]);
         compare(modeState(), cleared, "One Undo of activation restores the per-atom moment representation");
-        verify(!showsK, "The captured single-k structure omits the k column under the owner layout");
     }
 
     function selectStructure(name) {
