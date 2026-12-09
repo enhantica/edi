@@ -28,6 +28,13 @@ own angle, with both phases and the corresponding calibration, range, background
 exclusions, extinction and special reflections from `fixed/input.pcr`. The fitted
 amplitudes and the edi input still come from the four-bank control.
 
+For pattern 2 (WISH bank 4), the one-pattern capture uses the listed
+literal index (1, −1, 1) for the width increment originally entered at
+(1, −1, −1). These indices belong to the same orbit. FullProf matches
+the literal index, so the representative is needed to apply the increment
+to the corresponding coincident peak. The frozen four-bank control and
+fit inputs retain their original bytes.
+
 As a control, the profile rows and reflection ticks of each one-pattern run
 with zero absorption match the corresponding four-pattern zero-absorption
 output byte for byte. With absorption restored, pattern 4 also matches its
@@ -90,7 +97,6 @@ two low-angle odd-k magnetic-phase peak windows taken from the PLT tick list
 (each spans plus/minus 1% of its TOF centre). The amplitude fit
 holds the captured nuisance values fixed and varies the fourteen active magnetic
 modes from 80% of their fitted values; every amplitude must return within its
-FullProf s.u., allowing only a whole-domain sign reversal. The physical calculation
-and fit assertions remain behind the loader until it supports this magnetic PCR;
-a refusal is an expected red, never a parity pass. Once those assertions are
-reachable their durations must be measured again against the system-tier bound.
+FullProf s.u., allowing only a whole-domain sign reversal. The four profile comparisons run in the regular system suite. The full
+amplitude fit runs in the explicitly selected slow suite because its measured
+duration exceeds the regular system limit.

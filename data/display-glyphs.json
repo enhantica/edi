@@ -360,6 +360,7 @@
     "app/src/example_list_model.cpp",
     "app/src/fit_view_model.cpp",
     "app/src/online_search.cpp",
+    "app/src/parameter_registry.cpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/1.1.json",
     "app/tutorials/lessons/1.2.json",
@@ -421,6 +422,7 @@
     "app/src/example_list_model.cpp",
     "app/src/fit_view_model.cpp",
     "app/src/online_search.cpp",
+    "app/src/parameter_registry.cpp",
     "app/src/project_view_model.cpp",
     "core/src/adapter.cpp",
     "core/src/report.cpp",
@@ -536,6 +538,7 @@
     "app/qml/Pages/Structure/AppearanceGroup.qml",
     "app/qml/Pages/Structure/DistortionModesGroup.qml",
     "app/qml/Pages/Structure/PolyhedraGroup.qml",
+    "app/qml/Pages/Structure/RotationalModesGroup.qml",
     "app/src/app_info.cpp",
     "app/src/experiment_view_model.cpp",
     "app/tutorials/lbco-simulation-by-hand.json",
@@ -712,7 +715,8 @@
     "app/src/irrep_label.hpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/5.2.json",
-    "app/tutorials/lessons/5.3.json"
+    "app/tutorials/lessons/5.3.json",
+    "app/tutorials/lessons/5.7.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1242,16 +1246,6 @@
    "weight": 200
   },
   {
-   "char": " ",
-   "code": "U+2003",
-   "font": "Edi Sans",
-   "sites": [
-    "app/qml/Pages/Structure/SymmetryModesGroup.qml"
-   ],
-   "drawn_by": "Edi Sans",
-   "weight": 400
-  },
-  {
    "char": "–",
    "code": "U+2013",
    "font": "Edi Mono",
@@ -1323,6 +1317,7 @@
     "app/docs/y2o3-spodi.js",
     "app/qml/Components/DerivedCell.qml",
     "app/qml/Components/KVectorPopup.qml",
+    "app/qml/Components/ModeAmplitudeCell.qml",
     "app/qml/Pages/Experiment/LinkedStructureGroup.qml",
     "app/qml/Pages/Experiment/MicrostructureTable.qml",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
@@ -1801,6 +1796,7 @@
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/5.7.json",
     "app/tutorials/lessons/6.5.json",
     "core/src/report_html.cpp"
    ],

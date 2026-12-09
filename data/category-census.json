@@ -126,7 +126,10 @@
           ]
         }
       ],
-      "row": "AtomSite"
+      "row": "AtomSite",
+      "legacy": [
+        "_edi_atom_site"
+      ]
     },
     {
       "name": "_atom_site_aniso",
@@ -296,16 +299,6 @@
           ]
         },
         {
-          "member": "AtomSiteMoment::spherical_form",
-          "type": "detail::Written<bool>",
-          "items": [
-            "spherical_form"
-          ],
-          "storage": [
-            "crysta::Column<std::uint8_t>"
-          ]
-        },
-        {
           "member": "AtomSiteMoment::spherical_modulus",
           "type": "Parameter",
           "items": [
@@ -466,6 +459,10 @@
         "_iso_magneticmode",
         "_iso_occupancymode",
         "_iso_strainmode"
+      ],
+      "cif": [
+        "_iso_magneticmode_ID",
+        "_iso_magneticmode_label"
       ]
     },
     {
@@ -1835,7 +1832,10 @@
           ]
         }
       ],
-      "owner": "Cell"
+      "owner": "Cell",
+      "legacy": [
+        "_edi_cell"
+      ]
     },
     {
       "name": "_space_group",
@@ -1895,6 +1895,13 @@
           "type": "detail::WrittenText",
           "items": [
             "calc_method"
+          ]
+        },
+        {
+          "member": "Structure::mode_families",
+          "type": "std::vector<std::string>",
+          "items": [
+            "mode_families"
           ]
         }
       ],
@@ -4580,7 +4587,7 @@
     {
       "member": "AtomSiteMoment::spherical_form",
       "type": "detail::Written<bool>",
-      "category": "_atom_site_moment"
+      "not_storage": "whether the moment uses the spherical columns, inferred from its file row"
     },
     {
       "member": "AtomSiteMoment::spherical_modulus",
@@ -5085,6 +5092,16 @@
       "member": "Structure::calc_method",
       "type": "detail::WrittenText",
       "category": "_structure"
+    },
+    {
+      "member": "Structure::mode_families",
+      "type": "std::vector<std::string>",
+      "category": "_structure"
+    },
+    {
+      "member": "Structure::fixed_target_uncertainty_companions",
+      "type": "std::set<std::string>",
+      "not_storage": "the cell and site uncertainty items declared by the file, including blank entries; presence metadata kept with those categories (ADR-0078)"
     },
     {
       "member": "Structure::table_row",
@@ -8061,6 +8078,12 @@
     ],
     "_edi": [
       "_edi"
+    ],
+    "_edi_atom_site": [
+      "_atom_site"
+    ],
+    "_edi_cell": [
+      "_cell"
     ],
     "_edi_extracted_intensity": [
       "_extracted_intensity"

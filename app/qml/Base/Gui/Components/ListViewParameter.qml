@@ -294,6 +294,7 @@ EaElements.TextInput {
                         width: Math.min(control.naturalRowWidth(nameRow, spacing), control.menuRowRoom)
 
                         IconLine {
+                            visible: control.nameSegments.length > 0
                             segments: control.nameSegments
                         }
                     }
@@ -351,7 +352,8 @@ EaElements.TextInput {
 
                         Column {
                             EaElements.Label {
-                                color: EaStyle.Colors.themeForegroundMinor
+                                leftPadding: FieldTitles.inset
+                                color: EaStyle.Colors.themeForeground
                                 text: qsTr("Value")
                             }
                             Loader {
@@ -369,7 +371,8 @@ EaElements.TextInput {
                         // keeps its layout (the owner, 2026-11-22, 2026-11-23).
                         Column {
                             EaElements.Label {
-                                color: EaStyle.Colors.themeForegroundMinor
+                                leftPadding: FieldTitles.inset
+                                color: EaStyle.Colors.themeForeground
                                 text: control.errorTitle
                             }
                             EaElements.TextField {
@@ -385,7 +388,8 @@ EaElements.TextInput {
                         }
                         Column {
                             EaElements.Label {
-                                color: EaStyle.Colors.themeForegroundMinor
+                                leftPadding: FieldTitles.inset
+                                color: EaStyle.Colors.themeForeground
                                 text: qsTr("Min")
                             }
                             EaElements.TextField {
@@ -399,7 +403,8 @@ EaElements.TextInput {
                         }
                         Column {
                             EaElements.Label {
-                                color: EaStyle.Colors.themeForegroundMinor
+                                leftPadding: FieldTitles.inset
+                                color: EaStyle.Colors.themeForeground
                                 text: qsTr("Max")
                             }
                             EaElements.TextField {
@@ -414,7 +419,8 @@ EaElements.TextInput {
                         Column {
                             visible: control.fittable
                             EaElements.Label {
-                                color: EaStyle.Colors.themeForegroundMinor
+                                leftPadding: FieldTitles.inset
+                                color: EaStyle.Colors.themeForeground
                                 text: control.fitTitle
                             }
                             Rectangle {
@@ -438,7 +444,8 @@ EaElements.TextInput {
                         Column {
                             visible: control.sharedShown
                             EaElements.Label {
-                                color: EaStyle.Colors.themeForegroundMinor
+                                leftPadding: FieldTitles.inset
+                                color: EaStyle.Colors.themeForeground
                                 text: qsTr("Shared")
                             }
                             Rectangle {

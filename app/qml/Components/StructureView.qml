@@ -100,7 +100,7 @@ Rectangle {
         // Every style colour from EasyApp's EaStyle.Colors, as easydiffractionbeta's structure view uses them (the
         // owner, 2026-10-02): the cell edges grey, the axes red, green and blue, the labels in the foreground
         // colour over a halo of the background. Lighting and atom colours are diffraction-lib's.
-        edgeColor: view.colors.grey
+        edgeColor: view.colors.isDarkPalette ? view.colors.themeForeground : view.colors.grey
         axisColorA: view.colors.axisA
         axisColorB: view.colors.axisB
         axisColorC: view.colors.axisC

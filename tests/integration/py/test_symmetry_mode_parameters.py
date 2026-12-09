@@ -2,6 +2,7 @@
 
 import importlib
 import math
+import shutil
 from contextlib import suppress
 from pathlib import Path
 
@@ -120,7 +121,7 @@ def test_monoclinic_spherical_coordinates_use_the_cartesian_metric():
 def test_a_crysta_fitted_spherical_project_opens_with_its_physical_moment(tmp_path):
     api = importlib.import_module(API)
     source = ROOT / 'tests/fixtures/symmetry_mode_fitting/crysta-spherical-fit'
-    project = api.Project.load(source)
+    project = api.Project.load(shutil.copytree(source, tmp_path / 'input'))
     moment = project.structure.atom_site_moment['A']
     polar, azimuth = map(math.radians, [50, 33])
     x = 1.2 * math.sin(polar) * math.cos(azimuth)
