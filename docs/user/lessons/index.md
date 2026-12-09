@@ -39,7 +39,7 @@ The learning path, section by section. Each lesson also runs in the app, from **
 | 3.13. Save a project as a NeXus file | Intermediate |
 | 3.14. Ikeda-Carpenter profile | Advanced |
 | 3.15. Instrument from a standard | Advanced |
-| 3.16. A sample with an instrument file | Advanced |
+| 3.17. A sample with an instrument file | Advanced |
 
 ## 4. Single-crystal diffraction
 

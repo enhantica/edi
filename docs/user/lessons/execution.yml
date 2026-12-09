@@ -337,7 +337,7 @@
       step-02:
         - '^\s*done · converged · \d+ iters · reduced χ² 8\.1[78] · Rwp 12\.2\d %'
 
-'3.16':
+'3.17':
   app:
     manual: Check that the new X-ray experiment lists lemans.irf and is Locked before its first observations, then run the sample fit and verify Success and the reduced chi-square shown in the lesson.
   python:

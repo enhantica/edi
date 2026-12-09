@@ -511,8 +511,8 @@
       ]
     },
     {
-      "id": "lesson-3.16",
-      "title": "3.16. A sample with an instrument file",
+      "id": "lesson-3.17",
+      "title": "3.17. A sample with an instrument file",
       "description": "Load a provided instrument file with a sample, locked, and fit only the sample's broadening",
       "project": "temporary",
       "start": "aside",
@@ -521,7 +521,7 @@
         "discard"
       ],
       "stop": "restore-user-project",
-      "tour": "lessons/3.16.json",
+      "tour": "lessons/3.17.json",
       "tags": [
         "tutorial:Lesson",
         "purpose:refinement",

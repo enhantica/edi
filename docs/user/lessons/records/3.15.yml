@@ -26,10 +26,10 @@ interfaces:
 learn:
 - 'Part 1, for instrument scientists: fit the instrument on a standard with its cell fixed, and export it as an
   instrument file.'
-- Part 2, for users, is lesson 3.16, which starts from the provided file.
+- Part 2, for users, is lesson 3.17, which starts from the provided file.
 start:
   note: 'The CeO₂ size-strain round robin measured in Le Mans with the Cu Kα doublet: its annealed standard, whose lines
-    are as narrow as the instrument makes them. Lesson 3.16, Part 2, fits the round robin''s nanocrystalline sample with
+    are as narrow as the instrument makes them. Lesson 3.17, Part 2, fits the round robin''s nanocrystalline sample with
     the instrument file this lesson exports.'
   cases:
   - case: pd-xray-cwl_ceo2-round-robin
@@ -162,4 +162,4 @@ results:
 data:
 - Catalogue project `pd-xray-cwl_ceo2-round-robin` → `projects/pd-xray-cwl_ceo2-round-robin.zip`. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-next: '3.16'
+next: '3.17'

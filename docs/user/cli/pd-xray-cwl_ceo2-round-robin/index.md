@@ -18,7 +18,7 @@ certified standard, at its certificate value. The round robin's annealed ceria h
 assumed value, NIST SRM 674b's certified 5.41153 (30) Å for another ceria. With the known wavelengths, the zero shift and
 the sample displacement carry the angle calibration. The fit frees them with U, V, W, X, Y, the asymmetry S/L and D/L, the scale and the
 background, and the instrument is exported as `lemans.irf`. At a synchrotron or a constant-wavelength neutron source,
-fit the wavelength against the fixed cell instead. The second part, lesson 3.16, a user's sample with that file, is
+fit the wavelength against the fixed cell instead. The second part, lesson 3.17, a user's sample with that file, is
 [`pd-xray-cwl_ceo2-round-robin_sample`](../pd-xray-cwl_ceo2-round-robin_sample/index.md).
 The app lists it as **CeO₂ [Fm-3m] · Laboratory X-ray**, the standard.
 

@@ -1,4 +1,4 @@
-id: '3.16'
+id: '3.17'
 section: 3
 title: A sample with an instrument file
 summary: Load a provided instrument file with a sample, locked, and fit only the sample's broadening

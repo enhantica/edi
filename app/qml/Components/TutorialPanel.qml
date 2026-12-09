@@ -539,7 +539,7 @@ Popup {
         const argument = colon < 0 ? "" : check.slice(colon + 1);
         // An exported instrument file goes where a saved project goes, the tutorial's own folder.
         const savingProject = name === "saved-as" || name === "instrument-exported";
-        // An instrument file this run did not export is the tutorial files' copy (lesson 3.16).
+        // An instrument file this run did not export is the tutorial files' copy (lesson 3.17).
         const stagedInstrument = name === "instrument-file" && !panel.savedInstruments[argument];
         if ((savingProject && panel.projectSaveFolder === "") || ((panel.needsFiles(name) || stagedInstrument) && panel.stagedFolder === "")) {
             if (panel.afterStaging !== null)
