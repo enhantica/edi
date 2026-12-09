@@ -2,7 +2,6 @@
 #include "experiment_view_model.hpp"
 #include "background.hpp"
 #include <QPointer>
-#include <QVariantList>
 #include <QCoreApplication>
 #include <QMetaMethod>
 #include <QScopeGuard>
@@ -661,7 +660,7 @@ std::vector<edi::CategoryField> ExperimentViewModel::line_fields(const std::stri
 
 // The lines in table order; a phase's line model is kept while the line shows, so its fields keep their items.
 void ExperimentViewModel::syncMicrostructureLines() {
-    QVariantList lines;
+    QList<MicrostructureLine> lines;
     std::map<std::pair<std::string, std::string>, ParameterListModel*> kept;
     for (const auto& link : experiment_.linked_structures) {
         const std::string phase = link->structure_id.value();
@@ -701,9 +700,7 @@ void ExperimentViewModel::syncMicrostructureLines() {
             }
             fields->sync();
             kept[key] = fields;
-            lines.append(QVariantMap{{QStringLiteral("phase"), QString::fromStdString(phase)},
-                                     {QStringLiteral("kind"), QString::fromStdString(kind)},
-                                     {QStringLiteral("fields"), QVariant::fromValue<QObject*>(fields)}});
+            lines.append(MicrostructureLine{QString::fromStdString(phase), QString::fromStdString(kind), fields});
         }
     }
     for (const auto& [key, unused] : line_fields_) {
@@ -711,7 +708,7 @@ void ExperimentViewModel::syncMicrostructureLines() {
     }
     line_fields_ = std::move(kept);
     if (lines != microstructure_lines_) {
-        microstructure_lines_ = lines;
+        microstructure_lines_ = std::move(lines);
         emit microstructureLinesChanged();
     }
 }
@@ -803,27 +800,21 @@ QString ExperimentViewModel::facility() const {
 // name is not that: it comes back when the project is reopened, and then the file's description stands.
 void ExperimentViewModel::sync_description() {
     const QPointer<ExperimentViewModel> receiver(this);
-    if (!property_notifications_.contains("facilityToken")) property_notifications_["facilityToken"] = QVariant::fromValue(facility_token_);
-    if (!property_notifications_.contains("instrumentToken")) property_notifications_["instrumentToken"] = QVariant::fromValue(instrument_token_);
-    if (!property_notifications_.contains("descriptionEditable")) property_notifications_["descriptionEditable"] = QVariant::fromValue(description_editable_);
     quint64 publication = 0;
     const auto propertyNotifications = qScopeGuard([receiver, &publication] {
         if (!receiver || publication == 0 || receiver->notification_publication_ != publication) return;
-        const QVariant facilityToken = QVariant::fromValue(receiver->facility_token_);
-        if (receiver->property_notifications_.value("facilityToken") != facilityToken) {
-            receiver->property_notifications_["facilityToken"] = facilityToken;
+        if (receiver->description_notifications_.facility_token != receiver->facility_token_) {
+            receiver->description_notifications_.facility_token = receiver->facility_token_;
             emit receiver->facilityTokenChanged();
         }
         if (!receiver || publication == 0 || receiver->notification_publication_ != publication) return;
-        const QVariant instrumentToken = QVariant::fromValue(receiver->instrument_token_);
-        if (receiver->property_notifications_.value("instrumentToken") != instrumentToken) {
-            receiver->property_notifications_["instrumentToken"] = instrumentToken;
+        if (receiver->description_notifications_.instrument_token != receiver->instrument_token_) {
+            receiver->description_notifications_.instrument_token = receiver->instrument_token_;
             emit receiver->instrumentTokenChanged();
         }
         if (!receiver || publication == 0 || receiver->notification_publication_ != publication) return;
-        const QVariant descriptionEditable = QVariant::fromValue(receiver->description_editable_);
-        if (receiver->property_notifications_.value("descriptionEditable") != descriptionEditable) {
-            receiver->property_notifications_["descriptionEditable"] = descriptionEditable;
+        if (receiver->description_notifications_.editable != receiver->description_editable_) {
+            receiver->description_notifications_.editable = receiver->description_editable_;
             emit receiver->descriptionEditableChanged();
         }
     });
@@ -1505,8 +1496,8 @@ void ExperimentViewModel::setColourPlace(std::optional<std::size_t> place, std::
     emit patternSourceChanged();
 }
 
-QVariantMap ExperimentViewModel::measCalcPoints(int scale) const {
-    QList<double> calc, meas, su;
+MeasCalcPlotPoints ExperimentViewModel::measCalcPoints(int scale) const {
+    MeasCalcPlotPoints points;
     double low = std::numeric_limits<double>::infinity(), high = -low;
     // The value on the scale, NaN where it has none; the s.u. carried to first order.
     const auto scaled = [scale](double v) {
@@ -1525,9 +1516,9 @@ QVariantMap ExperimentViewModel::measCalcPoints(int scale) const {
             const double rawM = (*source.meas)[i], m = scaled(rawM), c = scaled((*source.calc)[i]);
             if (!std::isfinite(m) || !std::isfinite(c)) continue;
             const double s = source.su && i < source.su->size() ? scaledSu((*source.su)[i], rawM) : qQNaN();
-            calc.append(c);
-            meas.append(m);
-            su.append(s);
+            points.calc.append(c);
+            points.meas.append(m);
+            points.su.append(s);
             low = std::min({low, m, c});
             high = std::max({high, m, c});
         }
@@ -1537,11 +1528,9 @@ QVariantMap ExperimentViewModel::measCalcPoints(int scale) const {
         high = 1.0;
     }
     const double pad = 0.03 * (high - low);
-    return {{QStringLiteral("calc"), QVariant::fromValue(calc)},
-            {QStringLiteral("meas"), QVariant::fromValue(meas)},
-            {QStringLiteral("su"), QVariant::fromValue(su)},
-            {QStringLiteral("low"), low - pad},
-            {QStringLiteral("high"), high + pad}};
+    points.low = low - pad;
+    points.high = high + pad;
+    return points;
 }
 
 const edi::PatternSource& ExperimentViewModel::singleCrystalPattern(edi::PatternAxis axis, bool squared) const {

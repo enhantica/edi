@@ -110,7 +110,7 @@ Column {
     Repeater {
         model: group.powder && group.experiment ? group.experiment.microstructureLines.filter(line => line.phase === microstructure.currentPhase) : []
         delegate: ParameterGrid {
-            required property var modelData
+            required property microstructureLine modelData
 
             visible: fieldCount > 0
             topPadding: modelData.kind === "strain" ? EaStyle.Sizes.fontPixelSize * 0.5 : 0

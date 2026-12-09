@@ -3,7 +3,7 @@
 #define EDI_APP_EXPERIMENT_VIEW_MODEL_HPP
 
 #include <QObject>
-#include <QVariantMap>
+#include <QList>
 #include <QSet>
 #include <QtNumeric>
 #include <QString>
@@ -58,6 +58,37 @@ struct ReflectionAdmissionSummary {
                same(rInt, other.rInt) && same(rSigma, other.rSigma) &&
                same(absentMeanIOverSigma, other.absentMeanIOverSigma);
     }
+};
+
+struct MeasCalcPlotPoints {
+    Q_GADGET
+    QML_VALUE_TYPE(measCalcPlotPoints)
+    Q_PROPERTY(QList<double> calc MEMBER calc CONSTANT)
+    Q_PROPERTY(QList<double> meas MEMBER meas CONSTANT)
+    Q_PROPERTY(QList<double> su MEMBER su CONSTANT)
+    Q_PROPERTY(double low MEMBER low CONSTANT)
+    Q_PROPERTY(double high MEMBER high CONSTANT)
+
+   public:
+    QList<double> calc;
+    QList<double> meas;
+    QList<double> su;
+    double low = 0.0;
+    double high = 1.0;
+};
+
+struct MicrostructureLine {
+    Q_GADGET
+    QML_VALUE_TYPE(microstructureLine)
+    Q_PROPERTY(QString phase MEMBER phase CONSTANT)
+    Q_PROPERTY(QString kind MEMBER kind CONSTANT)
+    Q_PROPERTY(edi_app::ParameterListModel* fields MEMBER fields CONSTANT)
+
+   public:
+    QString phase;
+    QString kind;
+    ParameterListModel* fields = nullptr;
+    bool operator==(const MicrostructureLine&) const = default;
 };
 
 // One experiment of the project. The four type axes are read-only; the selectors offer the
@@ -126,7 +157,7 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(edi_app::MicrostructureTableModel* microstructureTable READ microstructureTable CONSTANT)
     // Below it, per phase in table order, its Size and Strain lines: `phase`, `kind` and `fields` (a
     // ParameterListModel), no line for a model set to None; the page shows the selected phase's.
-    Q_PROPERTY(QVariantList microstructureLines READ microstructureLines NOTIFY microstructureLinesChanged)
+    Q_PROPERTY(QList<edi_app::MicrostructureLine> microstructureLines READ microstructureLines NOTIFY microstructureLinesChanged)
     Q_PROPERTY(QString absorptionType READ absorptionType WRITE setAbsorptionType NOTIFY absorptionTypeChanged)
     Q_PROPERTY(edi_app::OptionListModel* absorptionTypeOptions READ absorptionTypeOptions CONSTANT)
     Q_PROPERTY(QString extinctionType READ extinctionType WRITE setExtinctionType NOTIFY extinctionTypeChanged)
@@ -249,7 +280,7 @@ class ExperimentViewModel : public QObject {
     // chart, the owner, 2026-11-16): `calc`, `meas` and `su` lists of one length, and `low` and `high`, the range both
     // axes share; empty lists before a calculation. `scale` as the pattern chart's y scale: 0 linear, 1 square root,
     // 2 log; a point the scale cannot draw (a negative value, or zero on log) is left out.
-    Q_INVOKABLE QVariantMap measCalcPoints(int scale = 0) const;
+    Q_INVOKABLE MeasCalcPlotPoints measCalcPoints(int scale = 0) const;
     void setName(const QString& name);
     SampleForm sampleForm() const;
     BeamMode beamMode() const;
@@ -302,7 +333,7 @@ class ExperimentViewModel : public QObject {
     ParameterListModel* sizeCoefficients() const { return size_coefficients_; }
     ParameterListModel* strainCoefficients() const { return strain_coefficients_; }
     MicrostructureTableModel* microstructureTable() const { return microstructure_table_; }
-    QVariantList microstructureLines() const { return microstructure_lines_; }
+    QList<MicrostructureLine> microstructureLines() const { return microstructure_lines_; }
     // A table row's selector: `item` (size_model, strain_model, shape, shape_axis) of `phase` set to `token`; the
     // refusal, empty when it was taken.
     Q_INVOKABLE QString selectMicrostructure(const QString& phase, const QString& item, const QString& token);
@@ -555,7 +586,12 @@ class ExperimentViewModel : public QObject {
     void patternShownChanged();
 
    private:
-    QVariantMap property_notifications_;
+    struct DescriptionNotifications {
+        QString facility_token;
+        QString instrument_token;
+        bool editable = false;
+    };
+    DescriptionNotifications description_notifications_;
     quint64 notification_publication_ = 0;
     edi::Category category(const char* id) const;
     void setLastError(const QString& error);
@@ -660,7 +696,7 @@ class ExperimentViewModel : public QObject {
     ParameterListModel* size_coefficients_ = nullptr;
     ParameterListModel* strain_coefficients_ = nullptr;
     MicrostructureTableModel* microstructure_table_ = nullptr;
-    QVariantList microstructure_lines_;
+    QList<MicrostructureLine> microstructure_lines_;
     // One field list per phase and kind ("size", "strain"), kept while the line shows so its fields keep their items.
     std::map<std::pair<std::string, std::string>, ParameterListModel*> line_fields_;
     const edi::SampleBroadening* phase_broadening(const std::string& phase) const;

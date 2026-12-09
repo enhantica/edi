@@ -40,13 +40,8 @@ Item {
     property bool shown: true
     // Save image's background (SaveImageButton): none while a transparent image is taken.
     property bool transparentImage: false
-    property var values: ({
-            "calc": [],
-            "meas": [],
-            "su": [],
-            "low": 0,
-            "high": 1
-        })
+    property measCalcPlotPoints emptyValues
+    property measCalcPlotPoints values: emptyValues
     readonly property bool hasData: values.calc.length > 0
     readonly property real em: EaStyle.Sizes.fontPixelSize
     // The single-crystal chart's layout: the controls row a gap below the selector row, centred over the plot, and the
@@ -93,26 +88,14 @@ Item {
         // Not drawn: nothing of a previous experiment stays behind to show under the next one's name.
         if (!chart.shown) {
             if (chart.hasData) {
-                chart.values = {
-                    "calc": [],
-                    "meas": [],
-                    "su": [],
-                    "low": 0,
-                    "high": 1
-                };
+                chart.values = chart.emptyValues;
                 layer.setPoints([], [], []);
                 diagonal.clear();
                 legendRows.setRows([], [], -1, []);
             }
             return;
         }
-        chart.values = chart.experiment ? chart.experiment.measCalcPoints(chart.axesScale) : {
-            "calc": [],
-            "meas": [],
-            "su": [],
-            "low": 0,
-            "high": 1
-        };
+        chart.values = chart.experiment ? chart.experiment.measCalcPoints(chart.axesScale) : chart.emptyValues;
         layer.setPoints(chart.values.calc, chart.values.meas, chart.values.su);
         diagonal.clear();
         diagonal.append(chart.values.low, chart.values.low);
