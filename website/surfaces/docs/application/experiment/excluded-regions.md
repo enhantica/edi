@@ -17,7 +17,15 @@ An excluded region removes a measurement interval from the fit, which is a diffe
 
 Use **Excluded regions** on the Experiment page to declare intervals that should not be fitted. The group appears once the experiment has measured data. Check the boundaries against the pattern. An excluded region remains a deliberate omission from the analysis; it does not repair the model of that interval.
 
-**Estimate**, beside **Append new region**, adds the regions edi finds in the measured powder pattern: the low-angle direct-beam region of constant-wavelength data, and the noisy ends of time-of-flight data. They are added to the regions already there, as one edit, which **Undo** reverses. When nothing is found, a note under the buttons says why. Estimate is off for single-crystal data and for an experiment without measured data, and its tooltip says so. The loading popup's **Automatic excluded regions** uses the same detection, but replaces the experiment's regions with what it finds when new data is loaded; Python's `excluded_regions.auto_detect()` replaces them too.
+**Estimate**, beside **Append new region**, adds the regions edi finds in the measured powder pattern: the low-angle direct-beam region of constant-wavelength data, and the noisy ends of time-of-flight data. Only regions not already excluded are added, next to the regions already there, as one edit, which **Undo** reverses. When nothing new is found, a note under the buttons says why and the regions stay as they are. Estimate is off for single-crystal data and for an experiment without measured data, and its tooltip says so.
+
+The same detection runs in two other places, with different rules:
+
+| Action | Something found | Nothing found |
+| --- | --- | --- |
+| **Estimate** | Adds the new regions, keeps the existing ones | Keeps the existing regions; a note says why |
+| Loading popup, **Automatic excluded regions** checked | Replaces the regions with those found | Removes the earlier regions |
+| Python `excluded_regions.auto_detect()` | Replaces the regions with those found | Keeps the existing regions; returns an empty tuple |
 
 Save the project to keep its background settings and excluded regions.
 
