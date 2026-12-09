@@ -99,7 +99,8 @@ Column {
         choiceOptions: group.experiment ? {
             "size_model": group.experiment.sizeModelOptions,
             "strain_model": group.experiment.strainModelOptions,
-            "shape": group.experiment.crystalliteShapeOptions,  // the Form cell's options, by the item it sets
+            "shape": group.experiment.crystalliteShapeOptions  // the Form cell's options, by the item it sets
+            ,
             "shape_axis": group.experiment.shapeAxisOptions,
             "size_axial_form": group.experiment.axialFormOptions
         } : ({})
