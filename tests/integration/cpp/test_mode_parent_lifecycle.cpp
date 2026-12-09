@@ -315,15 +315,33 @@ TEST_CASE("Clearing and restoring strain keeps sibling fit history in the parent
                       edi::Dependence::Constrained, "An unchanged sibling relation remains bound");
     const auto output = scratch.root / "recreated-strain";
     edi::save_project(project, output.string());
+    CHECK_MESSAGE(read(output / "structures/parent-record-control.edi").find("0.031(14)") !=
+                      std::string::npos, "ADR-0092 iucr_99 writes the strain value and its two-digit s.u.");
     auto reopened = edi::load_project(output.string());
+    auto& reopened_strain = amplitude(reopened.structure(), "strain.1");
+    CHECK_MESSAGE((reopened_strain.value.get() == 0.031 &&
+                   reopened_strain.uncertainty.get() == 0.014),
+                  "The reopened strain reads back the value and s.u. from 0.031(14)");
     CHECK_MESSAGE(starts(amplitude(reopened.structure(), "occupancy.1")) == old_sibling,
                   "The sibling fit history survives reopening the selected families");
     CHECK_MESSAGE(!edi::undo_fit(reopened).was_no_op, "Fit Undo restores the unaffected occupancy start");
     CHECK_MESSAGE(std::abs(amplitude(reopened.structure(), "occupancy.1").value.get() -
                            *old_sibling.first) < print_half_step,
                   "Fit Undo restores the sibling's original value");
-    CHECK_MESSAGE(std::abs(amplitude(reopened.structure(), "strain.1").value.get() - held) <
-                      print_half_step, "Fit Undo cannot apply an old-basis strain start");
+    CHECK_MESSAGE(reopened_strain.value.get() == 0.031,
+                  "Fit Undo keeps the persisted strain value in the new basis");
+    moved.uncertainty = std::nullopt;
+    for (const bool free : {false, true}) {
+        CAPTURE(free);
+        moved.free = free;
+        const auto exact_output = scratch.root / (free ? "free-strain" : "fixed-strain");
+        edi::save_project(project, exact_output.string());
+        auto exact = edi::load_project(exact_output.string());
+        const auto& exact_strain = amplitude(exact.structure(), "strain.1");
+        CHECK_MESSAGE((exact_strain.value.get() == held && !exact_strain.uncertainty.get() &&
+                       exact_strain.free.get() == free),
+                      "Strain without s.u. reopens exactly and retains its Free state");
+    }
     edi::Edit::restore_structures(project, history)();
     CHECK_MESSAGE((state(project.structure()) == fitted_state && project.constraints.size() == 2),
                   "Edit Undo restores the original fitting state and relations together");
@@ -445,7 +463,20 @@ auto moment_components(const edi::Structure& structure) {
 TEST_CASE("WISH reactivates all distortion families from its authored reference after reopen") {
     const Scratch scratch;
     const auto input = fixtures / "symmetry_mode_fitting/wish";
-    auto project = edi::import_project((input / "source/Ho2BaCuO5_1p5K_modes.pcr").string());
+    for (const auto& source : std::filesystem::directory_iterator(input / "source")) {
+        if (source.path().extension() != ".pcr") {
+            std::filesystem::copy_file(source.path(), scratch.root / source.path().filename());
+        }
+    }
+    auto control = read(input / "fixed/input.pcr");
+    constexpr std::string_view count = "0 !Number of varied parameters";
+    const auto count_at = control.find(count);
+    REQUIRE_MESSAGE(count_at != std::string::npos, "The fixed WISH control declares zero varied parameters");
+    // Match the source PCR's parameter-count comment, as in wish_reference.py.
+    control.replace(count_at, count.size(), "0 !Number of refined parameters");
+    const auto staged = scratch.root / "wish.pcr";
+    std::ofstream(staged) << control;
+    auto project = edi::import_project(staged.string());
     auto& child = named_structure(project, "Ho2BaCuO5");
     // Retain both indexed magnetic peak windows in the first FullProf bank's
     // fixed-per-bank PLT (about 79,000 and 89,000 microseconds). The separate
