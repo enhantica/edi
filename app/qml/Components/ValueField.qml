@@ -83,7 +83,8 @@ EaElements.ParamTextField {
         target: field
         property: "color"
         value: field.derived ? EaStyle.Colors.themeForegroundMinor : EaStyle.Colors.themeForeground
-        when: (field.infoValue || field.derived) && !field.warned
+        // A disabled field keeps the base disabled ink, wherever its Info or derived state.
+        when: (field.infoValue || field.derived) && !field.warned && field.enabled
     }
 
     onFieldValueChanged: refusal = ""
