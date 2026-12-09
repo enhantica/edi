@@ -4,8 +4,6 @@ pragma Singleton
 import QtQuick
 import edi.app
 
-import EasyApplication.Gui.Elements as EaElements
-
 // Every field's title the same way (edi ADR-0017 §5): the base's ParamTextField and ParamComboBox each draw
 // their `shortPrettyName` as a label with no width, the text field's right-aligned, the combo box's inset from
 // the left by its content label's padding. `align` sets them all the same way: left, starting at the box's left
@@ -16,10 +14,12 @@ import EasyApplication.Gui.Elements as EaElements
 QtObject {
     id: titles
 
+    readonly property real inset: 0
+
     function align(field) {
         ApplicationInfo.alignFieldTitle(field, child => {
             child.anchors.leftMargin = 0;
-            child.leftPadding = 0;
+            child.leftPadding = titles.inset;
         }, child => {
             child.width = Qt.binding(() => field.width);
         });
