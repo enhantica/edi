@@ -79,9 +79,12 @@ print(sample.instrument_file, sample.instrument_locked)
 # ## Fit the sample's scale, zero, cell and background
 #
 # Everything the instrument file set stays fixed. The file holds no zero, as each mounting has its
-# own, so the zero is the sample's to fit.
+# own, so the zero is the sample's to fit. The size terms start at a guess, Size L 0.1° and Size G
+# 0.03°², fixed until the next stage: the standard's widths alone are narrower than these lines.
 
 # %%
+sample.peak.broad_lorentz_size = 0.1
+sample.peak.broad_gauss_size = 0.03
 for parameter in project.free_parameters:
     parameter.free = False
 for parameter in [
@@ -104,8 +107,6 @@ project.display.fit.results()
 # these data, a strain term goes negative.
 
 # %%
-sample.peak.broad_lorentz_size = 0.1
-sample.peak.broad_gauss_size = 0.03
 sample.peak.broad_lorentz_size.free = True
 sample.peak.broad_gauss_size.free = True
 
