@@ -90,6 +90,7 @@ Item {
     }
 
     Rectangle {
+        objectName: "downloadFill"
         width: bar.width * bar.bufferFraction
         height: bar.height
         visible: width > 0
@@ -100,6 +101,7 @@ Item {
     // The fill: a plain pill for a scan, stripes for a single fit, clipped to the pill on a canvas.
     Canvas {
         id: fill
+        objectName: "fitFill"
 
         property real offset: 0
 
@@ -209,6 +211,7 @@ Item {
         color: EaStyle.Colors.themeForeground
     }
     BufferCaption {
+        objectName: "downloadCaption"
         ink: EaStyle.Colors.themeForeground
     }
     Item {
