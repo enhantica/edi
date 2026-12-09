@@ -8,7 +8,6 @@
 #include <array>
 #include <cctype>
 #include <charconv>
-#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -205,20 +204,10 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
         out.value = *fullprof;
         return out;
     }
-    // Its order of magnitude: beyond a double's range it is infinite (refused) or reads as zero.
-    const long long magnitude = exponent + static_cast<long long>(mantissa.size()) - 1;
-    if (magnitude > 400) return std::nullopt;
-    if (magnitude < -400) {
-        out.value = out.negative ? -0. : 0.;
-        return out;
-    }
     const std::string spelled = (out.negative ? "-" : "") + mantissa + "e" + std::to_string(exponent);
-    const auto [stop, error] = std::from_chars(spelled.data(), spelled.data() + spelled.size(), out.value);
-    if (error == std::errc::result_out_of_range && magnitude < 0) {
-        out.value = out.negative ? -0. : 0.;
-        return out;
-    }
-    if (error != std::errc{} || stop != spelled.data() + spelled.size() || !std::isfinite(out.value)) return std::nullopt;
+    const auto value = detail::fullprof_number(spelled);
+    if (!value) return std::nullopt;
+    out.value = *value;
     return out;
 }
 

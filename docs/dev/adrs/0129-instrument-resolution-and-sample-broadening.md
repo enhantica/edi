@@ -122,8 +122,10 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    can omit the letter. Python's `float` and `int` for GSAS-II's INSTPRM and GSAS
    PRM (any script's decimal digits and Unicode white space at the ends, an underscore between digits, no quotes,
    uncertainty or empty value). An exponent may have any number of digits: a zero significand is zero, a value
-   below a double's range is zero, and one above it is refused. Integer fields take the sign and digits alone. An
-   INSTPRM section is typed before its bank is built: every item its Type reads, every numeric item a number whether
+   below a double's range is zero, and one above it is refused. After grammar validation, the readers use Crysta's
+   locale-independent decimal conversion, which preserves subnormals on the supported macOS versions. Integer
+   fields take the sign and digits alone. An INSTPRM section is typed before its bank is built: every item its
+   Type reads, every numeric item a number whether
    or not the profile uses it (`Gonio.radius`, `fltPath`, `Azimuth`), `Source`, `Diff-type` and `InstrName` free
    text. A FullProf bank gives each labelled record once, and its END stands alone;
    `D2TOF` and `ZD2TOF` are one calibration. A width row may carry CrysFML's keyword on any line, the first
