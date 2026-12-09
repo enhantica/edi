@@ -30,8 +30,9 @@ class BlockText : public QObject {
    public:
     using Source = std::function<std::string()>;  // throws the writer's refusal
     using File = std::function<std::string()>;
-    // The block's input categories the user may not edit now (edi::fixed_categories), shown as its outputs are.
-    using Fixed = std::function<std::vector<std::string>()>;
+    // A block's input categories the user may not edit now (edi::fixed_categories), shown as its outputs are: for the
+    // block named, each block of a file of several by its own (ADR-0129); an empty name is a one-block file's.
+    using Fixed = std::function<std::vector<std::string>(const std::string& block)>;
     // `discovery` is the file as a save writes it without calculating (discoveryText).
     BlockText(Source source, QObject* parent, File file = {}, Fixed fixed = {}, Source discovery = {});
 
@@ -70,6 +71,8 @@ class BlockText : public QObject {
     Source source_;
     File file_;
     Fixed fixed_;
+    std::vector<std::string> fixedOf(const std::string& block) const;
+    std::string inputCategories(const std::string& text) const;
     Source discovery_;
     File block_;
     mutable std::optional<QString> observed_file_;

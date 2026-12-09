@@ -181,7 +181,15 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       // own block's.
       text_(new BlockText([saved, &project, &experiment] { return saved(edi::experiment_file(project, experiment.name)); }, this,
                           [&project, &experiment] { return edi::experiment_file(project, experiment.name); },
-                          [&experiment] { return edi::fixed_categories(experiment); },
+                          [&project, &experiment](const std::string& block) {
+                              // A sibling bank keeps its own fixed categories: a measured bank's type stays fixed
+                              // whichever bank is selected.
+                              const std::string key = edi::KeyTraits<edi::BraggPdExperiment>::canonical(block);
+                              for (const auto& held : project.experiments)
+                                  if (!block.empty() && edi::KeyTraits<edi::BraggPdExperiment>::canonical(held->name.value()) == key)
+                                      return edi::fixed_categories(*held);
+                              return edi::fixed_categories(experiment);
+                          },
                           [saved, &project, &experiment] { return edi::block_section(saved.discovered(edi::experiment_file(project, experiment.name)), experiment.name); })) {
     // A dataset saved with others in one file finds and edits its generated categories in its own block.
     text_->setBlock([&experiment] { return std::string(experiment.name.value()); });

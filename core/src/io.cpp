@@ -3925,9 +3925,9 @@ static void report_notes(const std::vector<std::string>& notes, const WarningSin
     }
 }
 
-// ADR-0129: an experiment file's text cut at each data_ header outside a text field, one text per block; a text of
-// one block (or none, which the reader then refuses) comes back whole.
-static std::vector<std::string> data_block_texts(const std::string& text) {
+// ADR-0129: where each data_ header of a file's text starts, outside a text field: the one partition the reader, the
+// Text editor and the block helpers share.
+static std::vector<std::size_t> data_block_starts(const std::string& text) {
     std::vector<std::size_t> starts;
     bool in_text_field = false;
     std::size_t at = 0;
@@ -3946,6 +3946,22 @@ static std::vector<std::string> data_block_texts(const std::string& text) {
         }
         at = end + 1;
     }
+    return starts;
+}
+
+// The block name a data_ header at `start` gives, as written.
+static std::string data_header_name(const std::string& text, std::size_t start) {
+    std::size_t end = text.find('\n', start);
+    if (end == std::string::npos) end = text.size();
+    const std::size_t first = text.find_first_not_of(" \t", start);
+    const std::size_t last = text.find_last_not_of(" \t\r", end - 1);
+    return first + 5 <= last ? text.substr(first + 5, last + 1 - first - 5) : std::string();
+}
+
+// ADR-0129: an experiment file's text cut at each data_ header outside a text field, one text per block; a text of
+// one block (or none, which the reader then refuses) comes back whole.
+static std::vector<std::string> data_block_texts(const std::string& text) {
+    const std::vector<std::size_t> starts = data_block_starts(text);
     if (starts.size() <= 1) return {text};
     std::vector<std::string> blocks;
     for (std::size_t i = 0; i < starts.size(); ++i) {
@@ -4502,42 +4518,35 @@ std::string experiment_file(const Project& project, const std::string& block) {
     return fs::path(entity_path("", "experiment", block)).generic_string();
 }
 
-// Where the block `block` starts and ends in `text` (from its data_ line to the next); npos when it holds none.
+// Where the block `block` starts and ends in `text` (from its data_ line to the next, data_ lines inside a text field
+// not counted); npos when it holds none.
 static std::pair<std::size_t, std::size_t> block_span(const std::string& text, const std::string& block) {
-    const auto lower = [](std::string value) {
-        std::ranges::transform(value, value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return value;
-    };
-    const std::string wanted = "data_" + lower(block);
-    std::size_t start = std::string::npos;
-    std::size_t end = text.size();
-    for (std::size_t at = 0; at < text.size();) {
-        std::size_t next = text.find('\n', at);
-        if (next == std::string::npos) next = text.size();
-        const std::string line = lower(text.substr(at, next - at));
-        const std::size_t first = line.find_first_not_of(" \t");
-        if (first != std::string::npos && line.compare(first, 5, "data_") == 0) {
-            const std::size_t last = line.find_last_not_of(" \t\r");
-            if (start == std::string::npos && line.substr(first, last + 1 - first) == wanted) {
-                start = at;
-            } else if (start != std::string::npos) {
-                end = at;
-                break;
-            }
+    const std::vector<std::size_t> starts = data_block_starts(text);
+    const std::string wanted = KeyTraits<BraggPdExperiment>::canonical(block);
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+        if (KeyTraits<BraggPdExperiment>::canonical(data_header_name(text, starts[i])) == wanted) {
+            return {starts[i], i + 1 < starts.size() ? starts[i + 1] : text.size()};
         }
-        at = next + 1;
     }
-    return {start, end};
+    return {std::string::npos, text.size()};
 }
 
 std::string block_section(const std::string& text, const std::string& block) {
     const auto [start, end] = block_span(text, block);
-    return start == std::string::npos ? text : text.substr(start, end - start);
+    if (start != std::string::npos) return text.substr(start, end - start);
+    // A one-block text is that block whatever its header says; a file of several blocks has nothing for a missing one.
+    return data_block_starts(text).size() < 2 ? text : std::string();
 }
 
 std::string with_block_section(const std::string& text, const std::string& block, const std::string& section) {
     const auto [start, end] = block_span(text, block);
-    if (start == std::string::npos) return section;
+    if (start == std::string::npos) {
+        if (data_block_starts(text).size() < 2) return section;
+        // A missing block is added after the others, which stay as they are.
+        std::string joined = text;
+        if (!joined.empty() && joined.back() != '\n') joined += '\n';
+        return joined + section;
+    }
     std::string joined = text.substr(0, start) + section;
     // The next block's data_ line stays on a line of its own.
     if (end < text.size() && !joined.empty() && joined.back() != '\n') joined += '\n';
@@ -4546,20 +4555,11 @@ std::string with_block_section(const std::string& text, const std::string& block
 
 std::vector<std::string> data_block_names(const std::string& text) {
     std::vector<std::string> names;
-    for (std::size_t at = 0; at < text.size();) {
-        std::size_t next = text.find('\n', at);
-        if (next == std::string::npos) next = text.size();
-        const std::size_t first = text.find_first_not_of(" \t", at);
-        if (first < next && next - first > 5 &&
-            std::equal(text.begin() + static_cast<std::ptrdiff_t>(first), text.begin() + static_cast<std::ptrdiff_t>(first) + 5,
-                       "data_", [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == b; })) {
-            const std::size_t last = text.find_last_not_of(" \t\r", next - 1);
-            names.push_back(text.substr(first + 5, last + 1 - first - 5));
-        }
-        at = next + 1;
-    }
+    for (const std::size_t start : data_block_starts(text)) names.push_back(data_header_name(text, start));
     return names;
 }
+
+std::vector<std::string> data_block_sections(const std::string& text) { return data_block_texts(text); }
 
 void settle_experiment_datasets(Project& project) {
     std::set<std::string> blocks;
@@ -7139,8 +7139,15 @@ UnappliedItems unapplied_items(const Project& read, const std::string& relative,
     // An experiment file of several datasets holds one block per dataset (ADR-0129): an item is repeated only within
     // its own block, and each bank may state the same tags.
     std::vector<std::string> sections = block ? data_block_texts(text) : std::vector<std::string>{};
-    if (sections.size() < 2) sections = {text};
+    const bool banks = sections.size() >= 2;
+    if (!banks) sections = {text};
     for (const std::string& section : sections) {
+        // A bank's items are checked against that bank as written and as held, never against a sibling that states
+        // the same tag.
+        const std::vector<std::size_t> header = banks ? data_block_starts(section) : std::vector<std::size_t>{};
+        const std::string bank = header.empty() ? std::string() : data_header_name(section, header.front());
+        const std::vector<std::string> bank_kept = banks ? given_item_names(block_section(written, bank), block) : kept;
+        const std::vector<std::string> bank_held = banks ? given_item_names(block_section(current, bank), block) : held;
         std::set<std::string> seen;
         for (const std::string& name : given_item_names(section, block)) {
             // The header's version is the one item a text may repeat, as the reader allows.
@@ -7153,7 +7160,7 @@ UnappliedItems unapplied_items(const Project& read, const std::string& relative,
             // An output the file holds now is kept as it is, though a read nobody calculated writes none; any other
             // item must be one the read writes back.
             const bool output = category_is_output(name.substr(1, name.find('.') - 1));
-            if (!among(kept, name) && !(output && among(held, name)) && !among(refused.unknown, name)) {
+            if (!among(bank_kept, name) && !(output && among(bank_held, name)) && !among(refused.unknown, name)) {
                 refused.unknown.push_back(name);
             }
         }

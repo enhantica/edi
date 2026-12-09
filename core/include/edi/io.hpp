@@ -163,13 +163,18 @@ std::vector<ExperimentGroup> experiment_groups(const Project& project);
 // ADR-0129: the file a dataset block is saved in, relative to the project directory: experiments/<experiment>.edi for a
 // dataset of an experiment of several, else experiments/<block>.edi.
 std::string experiment_file(const Project& project, const std::string& block);
-// The part of an experiment file's `text` that is the block `block`: from its data_ line to the next one. The whole text
-// when it holds no such block.
+// The part of an experiment file's `text` that is the block `block`: from its data_ line to the next one, data_ lines
+// inside a text field not counted, as the reader cuts it. A text of one block is that block; a text of several gives
+// nothing for a block it lacks.
 std::string block_section(const std::string& text, const std::string& block);
-// The text with the block `block`'s section replaced by `section`: `section` alone when the text holds no such block.
+// The text with the block `block`'s section replaced by `section`. A text of one block is replaced whole; a text of
+// several lacking the block gets `section` after its own blocks.
 std::string with_block_section(const std::string& text, const std::string& block, const std::string& section);
 // The names of a file's data blocks, in order (none for a text without a data_ line).
 std::vector<std::string> data_block_names(const std::string& text);
+// A file's text cut into its data blocks as the reader cuts it, anything before the first header kept with the first;
+// a text of one block or none comes back whole.
+std::vector<std::string> data_block_sections(const std::string& text);
 // ADR-0129: the membership rows made true again after blocks were removed or replaced: a row naming no block goes, and
 // an experiment left with one dataset loses its row, so that dataset is an experiment of its own, named and saved as
 // its block, as a reopen reads it.

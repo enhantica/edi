@@ -30,24 +30,41 @@ QString BlockText::inputText() const {
     const QPointer<const BlockText> receiver(this);
     const auto publication = notification_publication_;
     compute();
-    const QString value = error_.isEmpty() ? QString::fromStdString(edi::input_categories_text(text_.toStdString(), fixed_ ? fixed_() : std::vector<std::string>{})) : QString();
+    const QString value = error_.isEmpty() ? QString::fromStdString(inputCategories(text_.toStdString())) : QString();
     if (receiver && notification_publication_ == publication && !observed_input_) observed_input_ = value;
     return value;
 }
 
+std::vector<std::string> BlockText::fixedOf(const std::string& block) const {
+    return fixed_ ? fixed_(block) : std::vector<std::string>{};
+}
+
+std::string BlockText::inputCategories(const std::string& text) const {
+    // Each block of a file of several by itself, with its own fixed categories, cut where the reader cuts it.
+    const std::vector<std::string> sections = edi::data_block_sections(text);
+    if (sections.size() < 2) return edi::input_categories_text(text, fixedOf({}));
+    std::string joined;
+    for (const std::string& section : sections) {
+        const std::vector<std::string> names = edi::data_block_names(section);
+        joined += edi::input_categories_text(section, fixedOf(names.empty() ? std::string() : names.front()));
+    }
+    return joined;
+}
+
 QString BlockText::withOutputs(const QString& edited) const {
     compute();
-    const std::vector<std::string> fixed = fixed_ ? fixed_() : std::vector<std::string>{};
     const std::string text = edited.toStdString();
     const std::string held = text_.toStdString();
-    const std::vector<std::string> blocks = edi::data_block_names(text);
-    if (blocks.size() < 2) return QString::fromStdString(edi::with_output_categories(text, held, fixed));
-    // Each block's outputs go back into that block, never into a sibling that states the same categories.
-    std::string joined = text;
-    for (const std::string& block : blocks) {
-        const std::string section = edi::block_section(joined, block);
-        joined = edi::with_block_section(joined, block,
-                                         edi::with_output_categories(section, edi::block_section(held, block), fixed));
+    // The held file decides: a file of several blocks gets each block's outputs back in that block, whatever the edit
+    // left of the others.
+    if (edi::data_block_sections(held).size() < 2)
+        return QString::fromStdString(edi::with_output_categories(text, held, fixedOf({})));
+    std::string joined;
+    for (const std::string& section : edi::data_block_sections(text)) {
+        const std::vector<std::string> names = edi::data_block_names(section);
+        const std::string block = names.empty() ? std::string() : names.front();
+        joined += edi::with_output_categories(section, block.empty() ? std::string() : edi::block_section(held, block),
+                                              fixedOf(block));
     }
     return QString::fromStdString(joined);
 }
