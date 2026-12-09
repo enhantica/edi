@@ -64,6 +64,24 @@ FORMATS = {
     '.zip': 'zip',
 }
 ELEMENT = re.compile(r'^[A-Z][a-z]?')
+# The onboarding tutorials' measured pattern, and lesson 3.15's instrument file: the first part's
+# export, for a learner starting the second.
+TUTORIAL_PATTERN = {
+    'radiation': 'neutron',
+    'technique': 'powder constant wavelength',
+    'instrument': 'HRPT',
+    'facility': 'PSI',
+}
+TUTORIAL_DATA = {
+    '.irf': {
+        'elements': ['Ce', 'O'],
+        'formula': 'Ce O',
+        'name': 'Le Mans instrument file',
+        'description': 'Size-strain round robin · the instrument fitted on the CeO₂ standard',
+        'radiation': 'xray',
+        'technique': 'powder constant wavelength',
+    },
+}
 
 
 def sha256_of(path: Path) -> str:
@@ -435,8 +453,8 @@ def populate(output: Path) -> int:
             count += 1
             count += export_measured_data(experiment, output, example, common)
         count += export_scan(project, output, example, common)
-    # The tutorials' inputs: a structure CIF and a measured pattern, both of the CIF's sample, and the
-    # instrument file lesson 3.15's second part starts from.
+    # The tutorials' inputs: a structure CIF and a measured pattern, both of the CIF's sample, and
+    # the instrument file lesson 3.15's second part starts from.
     tutorial_sample = sample_facts([
         f.read_text(errors='replace') for f in sorted(TUTORIAL_FILES.glob('*.cif'))
     ])
@@ -451,24 +469,8 @@ def populate(output: Path) -> int:
             'description': "The onboarding tutorials' input",
             'source': 'EasyDiffraction',
         }
-        if file.suffix == '.irf':
-            # Lesson 3.15's instrument file, the first part's export, for a learner starting the second.
-            meta = {
-                'id': f'tutorial-{file.stem}',
-                'elements': ['Ce', 'O'],
-                'name': 'Le Mans instrument file',
-                'description': 'Size-strain round robin · instrument resolution fitted on the CeO₂ standard',
-                'radiation': 'xray',
-                'technique': 'powder constant wavelength',
-                'source': 'EasyDiffraction',
-            }
-        elif kind == 'data':
-            meta.update({
-                'radiation': 'neutron',
-                'technique': 'powder constant wavelength',
-                'instrument': 'HRPT',
-                'facility': 'PSI',
-            })
+        if kind == 'data':
+            meta.update(TUTORIAL_DATA.get(file.suffix, TUTORIAL_PATTERN))
         write_sidecar(target, meta)
         count += 1
     # Structures published on their own, each with its sidecar (a citation where it has one):
