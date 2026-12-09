@@ -458,6 +458,11 @@
    "reason": "the parameter table column of parameter s.u., not the measured-data s.u. item"
   },
   {
+   "file": "app/qml/Pages/Experiment/ExperimentsGroup.qml",
+   "literal": "Instrument file",
+   "reason": "the Experiments table column for loading or opening a source file, beside Data file"
+  },
+  {
    "file": "app/qml/Pages/Experiment/InstrumentGroup.qml",
    "literal": "Instrument",
    "reason": "the instrument that measured the experiment, a selector label, not the instrument category's title"

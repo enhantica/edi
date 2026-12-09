@@ -144,7 +144,7 @@ SideBarGroup {
             readonly property real instrumentColumnWidth: {
                 if (group.scan)
                     return 0;
-                let widest = modelRevision >= 0 ? advance(Session.categoryTitle("instrument_file")) : 0;
+                let widest = modelRevision >= 0 ? advance(qsTr("Instrument file")) : 0;
                 for (let row = 0; row < Math.min(count, measuredAtOnce); ++row) {
                     const experiment = group.project ? group.project.experiments.item(row, "experiment") as ExperimentViewModel : null;
                     if (experiment === null || !experiment.holdsInstrument)
@@ -235,7 +235,7 @@ SideBarGroup {
                     visible: !group.scan
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    text: Session.categoryTitle("instrument_file")
+                    text: qsTr("Instrument file")
                 }
                 EaComponents.ListViewLabel {
                     readonly property real reservedWidth: table.fileColumnWidth
