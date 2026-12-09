@@ -14,7 +14,7 @@ import pytest
 from edi import verification
 
 from tests.fixtures.example_catalogue.fullprof_profile import read_profile
-from tests.fixtures.metadata_transition import microstructure_inputs, task_inputs
+from tests.fixtures.metadata_transition import schema_six_inputs, task_inputs
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.integration.py.test_example_catalogue import REFERENCE_SELECTED as SELECTED
 
@@ -354,11 +354,11 @@ def _assert_cosio_hold_y(case):
     assert row['source_commit'] == 'b9bdbf9a2', (
         'The one-driver free-count change belongs only to the declared Hold-Y scan edit'
     )
-    assert b'_instrument_profile.broad_lorentz_y 0.01()\n' in before and (
-        b'_instrument_profile.broad_lorentz_y 0.0114\n' in after
+    assert b'_peak.broad_lorentz_y 0.01()\n' in before and (
+        b'_peak.broad_lorentz_y 0.0114\n' in after
     ), 'The independent source transition removes exactly the one free Y driver'
     raw = (ROOT / name).read_bytes()
-    task_inputs.previous_bytes(name, microstructure_inputs.previous_bytes(name, raw))
+    task_inputs.previous_bytes(name, schema_six_inputs.previous_profile_bytes(name, raw))
     project = edi.Project.load((ROOT / name).parent.parent)
     experiment = project.experiment
     phase = experiment.linked_structures[0].structure_id

@@ -33,7 +33,9 @@ def snapshot(root, *, historical_fractions=False, order_reference=None):
         result[name] = (
             hashlib.sha256(content).hexdigest()
             if order_reference is None
-            else prior_digest(content, order_reference.get(name), name=name)
+            else prior_digest(
+                content, order_reference.get(name), name=name, historical_profile=True
+            )
         )
     return result
 

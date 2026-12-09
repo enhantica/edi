@@ -63,7 +63,7 @@ def test_npr_family_refuses_tch_lorentz_widths(tmp_path, token):
     assert 'broad_lorentz_y' in str(failure.value), (
         'A foreign-width refusal must name the parameter'
     )
-    assert token in str(failure.value), (
+    assert profiles.selector(token) in str(failure.value), (
         'A foreign TCH width must be refused by name and declared profile type'
     )
 

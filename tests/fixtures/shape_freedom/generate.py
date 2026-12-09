@@ -241,11 +241,11 @@ WRITE_CASES = {
         ],
         'microstructure_size_coefficient': [
             # K00 is the degree-zero constant in the cubic harmonic basis.
-            {'structure_id': 'harmonic', 'label': 'K00', 'value': '31'},
+            {'structure_id': 'harmonic', 'basis_label': 'K00', 'value': '31'},
         ],
         'microstructure_strain_coefficient': [
-            {'structure_id': 'stephens', 'label': 'S400', 'value': '12'},
-            {'structure_id': 'stephens', 'label': 'S220', 'value': '3'},
+            {'structure_id': 'stephens', 'basis_label': 'S400', 'value': '12'},
+            {'structure_id': 'stephens', 'basis_label': 'S220', 'value': '3'},
         ],
     },
 }

@@ -61,7 +61,9 @@ def _cell(token):
 
 def _active_rows(rows):
     return {
-        (row['structure_id'], row.get('label')): {key: _cell(token) for key, token in row.items()}
+        (row['structure_id'], row.get('basis_label')): {
+            key: _cell(token) for key, token in row.items()
+        }
         for row in rows
     }
 

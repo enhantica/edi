@@ -45,7 +45,7 @@ def load(api, root):
             'limit',
             False,
             'experiments/bank.edi',
-            '_instrument_profile.asym_bb_limit',
+            '_peak.asym_beba_limit',
             '150(2)',
             150,
             2,
@@ -70,6 +70,8 @@ def test_load_clears_one_blocked_mark_but_keeps_value_and_uncertainty(api, tmp_p
     mark_free(root, relative, tag, number)
     project, notes = load(api, root)
     category, field = tag.removeprefix('_').split('.')
+    if case == 'limit':
+        category, field = 'instrument_profile', 'asym_bb_limit'
     parameter = getattr(
         getattr(project.structure if case == 'cell' else project.experiments['bank'], category),
         field,

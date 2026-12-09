@@ -282,7 +282,7 @@ def require_existing_tof_writer_goldens(tmp_path: Path) -> None:
         expected = {name: saved_record(data) for name, data in _tree_bytes(golden).items()}
         expected['structures/ncaf.edi'] = tied_decimal_pin(expected['structures/ncaf.edi'])
         assert {
-            name: prior_bytes(data, expected.get(name, b''), name=name)
+            name: prior_bytes(data, expected.get(name, b''), name=name, historical_profile=True)
             for name, data in actual.items()
         } == expected, (
             'adding project identity must leave every pre-existing canonical TOF golden path '

@@ -111,6 +111,8 @@ def test_cli_projects_execute_and_pin_independent_parameters_with_sum_bounds(cas
             # Pm-3m contains the cyclic axis permutation (x,y,z)->(z,x,y).
             # FullProf B=(1/2,1/2,z) and crysta 6f B=(x,1/2,1/2) are the same orbit.
             identity_name = 'B.fract_x' if case == 'lab6' and name == 'B.fract_z' else name
+            if case == 'lab6' and name == 'broad_lorentz_y':
+                identity_name = 'microstructure.size_lorentz'
             matches = [
                 spec
                 for key, spec in quantities.items()

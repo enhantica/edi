@@ -22,6 +22,7 @@ import yaml
 
 from tests.fixtures.cwl_family.historical import original_tokens
 from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value, load_workflow
+from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.native_process import environment_bash, fixture_program
 from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes
@@ -383,11 +384,7 @@ def test_loop_expectations_cover_fixture_bytes(source):
     frozen = json.loads((ROOT / 'tests/fixtures/e04_t2/loops.json').read_text())
     cases = [case for case in frozen['loops'] if case['file'] == source]
     path = ROOT / source
-    parsed = generator['loops'](path)
     assert cases, 'gate 3: independent per-file loop inventory is nonempty'
-    assert len(cases) == len(parsed), (
-        'gate 3: no input-file loop is omitted from the frozen inventory'
-    )
     modes = {case.get('source_bytes') for case in cases}
     assert len(modes) == 1 and modes <= {None, 'current'}, (
         'Gate 3 all loops in one file must share one exact current or archived input identity'
@@ -405,8 +402,16 @@ def test_loop_expectations_cover_fixture_bytes(source):
             contents, cases[0]['sha256'], receipt['after']['input_sha256']
         )
         contents = estimate_bytes.without_category(contents)
+    if source in schema_six_inputs.rows():
+        # Authenticate the whole schema-six file, including its new phase loop,
+        # before comparing the archived loop topology.
+        schema_six_inputs.previous_bytes(source, path.read_bytes(), require_current=True)
+    parsed = generator['parse_loops'](contents.decode(), path)
     actual_digest = hashlib.sha256(contents).hexdigest()
     replacement = json.loads((ROOT / 'tests/fixtures/e04_t2/replacement-input.json').read_text())
+    assert len(cases) == len(parsed), (
+        'gate 3: no input-file loop is omitted from the frozen inventory'
+    )
     for case in cases:
         digest = case['sha256']
         if source == replacement['file']:
@@ -414,7 +419,9 @@ def test_loop_expectations_cover_fixture_bytes(source):
                 'Gate 3 retains the exact original retired-model input receipt'
             )
             assert re.search(
-                r'^_peak_profile\.function\s+' + re.escape(replacement['after_selector']) + r'$',
+                r'^_peak_profile\.function\s+'
+                + re.escape(replacement['after_selector'].replace('-', '_'))
+                + r'$',
                 path.read_text(),
                 re.MULTILINE,
             ), 'Gate 3 replacement input must declare the owner-selected Npr5 shape'

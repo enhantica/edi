@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.metadata_transition import joined_pin_sources, pin_sources
+from tests.fixtures.metadata_transition import joined_pin_sources, pin_sources, schema_six_inputs
 from tests.fixtures.metadata_transition import release_pin_bytes as source
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -32,9 +32,11 @@ def test_complete_release_source_pairs_retain_their_archived_byte_identities():
             assert hashlib.sha256(after).hexdigest() == row['after_sha256'], (
                 'Complete release source pairs retain their archived byte identities.'
             )
+            current = schema_six_inputs.previous_profile_bytes(name, (ROOT / name).read_bytes())
             assert (
                 pin_sources.previous_bytes(
-                    name, joined_pin_sources.previous_bytes(name, (ROOT / name).read_bytes())
+                    name,
+                    joined_pin_sources.previous_bytes(name, current),
                 )
                 == after
             ), 'Complete release source pairs retain their archived byte identities.'

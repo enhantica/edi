@@ -51,7 +51,7 @@ def test_gsas_sample_broadening_matches_source_pattern(tmp_path, mode, size, str
         f'GSAS-II {size} imports as the declared model {SIZE_MODELS[size]}.'
     )
     if size == 'uniaxial':
-        assert sample.axial_form == 'spheroid', (
+        assert sample.size_axial_form == 'spheroid', (
             'A GSAS-II uniaxial ellipsoid imports as the selectable Spheroid form.'
         )
 
@@ -81,8 +81,8 @@ def test_manually_selected_spheroid_matches_gsas_import(tmp_path, mode, mixing):
         'Select Spheroid from a project without imported directional size coefficients.'
     )
     sample.size_model = 'uniaxial'
-    sample.axial_form = 'spheroid'
-    assert (sample.size_model, sample.axial_form) == ('uniaxial', 'spheroid'), (
+    sample.size_axial_form = 'spheroid'
+    assert (sample.size_model, sample.size_axial_form) == ('uniaxial', 'spheroid'), (
         'The ordinary size and form setters select Spheroid.'
     )
 
@@ -91,7 +91,7 @@ def test_manually_selected_spheroid_matches_gsas_import(tmp_path, mode, mixing):
     sample.axis = (0, 1, 0)
     sample.size_mixing.value = float(mixing)
     coefficients = {
-        row.label: row.value
+        row.basis_label: row.value
         for row in experiment.microstructure_size_coefficients
         if row.structure_id == phase
     }
@@ -301,7 +301,7 @@ def test_fullprof_tof_models_match_source_pattern(
         'TOF import retains the size and strain models selected in the source PCR.'
     )
     if axial_form is not None:
-        assert sample.axial_form == axial_form and tuple(sample.axis) == (0, 0, 1), (
+        assert sample.size_axial_form == axial_form and tuple(sample.axis) == (0, 0, 1), (
             'The FullProf vector selects the intended axial form and c axis.'
         )
     project.calculate()

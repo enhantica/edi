@@ -195,7 +195,9 @@ def test_c09_t14_empty_and_fixed_save_load_fixed_points_are_distinct(
     empty_destination = tmp_path / 'empty-saved'
     empty.save_as(empty_destination)
     empty_text = _experiment_path(empty_destination).read_text(encoding='utf-8')
-    assert '_peak.broad_gauss_sigma_0 3.5()' in empty_text
+    assert '_instrument_profile.broad_gauss_sigma_0 3.5()' in empty_text, (
+        'The canonical instrument coefficient preserves the empty uncertainty marker.'
+    )
     empty_reloaded = edi.Project.load(
         empty_destination
     ).experiment.instrument_profile.broad_gauss_sigma_0
@@ -206,7 +208,9 @@ def test_c09_t14_empty_and_fixed_save_load_fixed_points_are_distinct(
     fixed_destination = tmp_path / 'fixed-saved'
     fixed.save_as(fixed_destination)
     fixed_text = _experiment_path(fixed_destination).read_text(encoding='utf-8')
-    assert '_peak.broad_gauss_sigma_0 3.5\n' in fixed_text
+    assert '_instrument_profile.broad_gauss_sigma_0 3.5\n' in fixed_text, (
+        'The canonical instrument coefficient preserves the fixed token without parentheses.'
+    )
     fixed_reloaded = edi.Project.load(
         fixed_destination
     ).experiment.instrument_profile.broad_gauss_sigma_0
@@ -269,8 +273,10 @@ def test_c09_t14_small_nonzero_su_never_serializes_as_zero(
     destination = tmp_path / 'small-nonzero-destination'
     source.save_as(destination)
     saved_text = _experiment_path(destination).read_text(encoding='utf-8')
-    saved_match = re.search(r'^_peak\.broad_gauss_sigma_0\s+(\S+)$', saved_text, re.MULTILINE)
-    assert saved_match is not None
+    saved_match = re.search(
+        r'^_instrument_profile\.broad_gauss_sigma_0\s+(\S+)$', saved_text, re.MULTILINE
+    )
+    assert saved_match is not None, 'The save writes the canonical instrument sigma-zero token.'
     bracket_match = re.fullmatch(
         r'[+-]?(?:\d+\.?\d*|\.\d+)\(([^()]*)\)',
         saved_match.group(1),
@@ -298,8 +304,10 @@ def test_c09_t14_extreme_su_round_trips_through_decimal_fallback(
     destination = tmp_path / 'extreme-su-destination'
     source.save_as(destination)
     saved_text = _experiment_path(destination).read_text(encoding='utf-8')
-    saved_match = re.search(r'^_peak\.broad_gauss_sigma_0\s+(\S+)$', saved_text, re.MULTILINE)
-    assert saved_match is not None
+    saved_match = re.search(
+        r'^_instrument_profile\.broad_gauss_sigma_0\s+(\S+)$', saved_text, re.MULTILINE
+    )
+    assert saved_match is not None, 'The save writes the canonical instrument sigma-zero token.'
     bracket_match = re.fullmatch(
         r'[+-]?(?:\d+\.?\d*|\.\d+)\((\d+)\)',
         saved_match.group(1),
@@ -364,8 +372,10 @@ def test_c09_t14_writer_tokens_always_reparse_bit_exactly(
     destination = tmp_path / 'writer-matrix-destination'
     source.save_as(destination)
     saved_text = _experiment_path(destination).read_text(encoding='utf-8')
-    saved_match = re.search(r'^_peak\.broad_gauss_sigma_0\s+(\S+)$', saved_text, re.MULTILINE)
-    assert saved_match is not None
+    saved_match = re.search(
+        r'^_instrument_profile\.broad_gauss_sigma_0\s+(\S+)$', saved_text, re.MULTILINE
+    )
+    assert saved_match is not None, 'The save writes the canonical instrument sigma-zero token.'
     saved_token = saved_match.group(1)
     expected_token = (
         rounded_record(f'_peak.broad_gauss_sigma_0 {source_token}'.encode(), 'iucr_99')

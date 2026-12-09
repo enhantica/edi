@@ -215,7 +215,10 @@ def prior_digest(data, expected, *, template=None, name=None, historical_profile
     return digest  # Preserve the caller's original failure and diagnostics.
 
 
-def prior_bytes(data, expected, *, name):
+def prior_bytes(data, expected, *, name, historical_profile=False):
     """Recover exact reference bytes only across declared category layout changes."""
     digest = hashlib.sha256(expected).hexdigest()
-    return expected if prior_digest(data, digest, template=expected, name=name) == digest else data
+    projected = prior_digest(
+        data, digest, template=expected, name=name, historical_profile=historical_profile
+    )
+    return expected if projected == digest else data

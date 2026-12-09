@@ -36,6 +36,8 @@ COLUMNS = {
 
 def parameter(experiment, uid):
     category, member = uid.split('.')
+    if category == 'peak':
+        category = 'instrument_profile'
     return getattr(getattr(experiment, category), member)
 
 

@@ -182,13 +182,15 @@ def test_every_numeric_category_reaches_repr_report_and_html(tmp_path, uid, valu
     structure = project.structures['phase']
     experiment = project.experiments['bank']
     category, member = uid.split('.')
+    if category == 'peak':
+        category = 'instrument_profile'
     owners = {
         'cell': structure.cell,
         'atom_site': structure.atom_sites['A'],
         'instrument': experiment.instrument,
         'linked_structure': experiment.linked_structures['phase'],
         'background': experiment.background[0],
-        'peak': experiment.instrument_profile,
+        'instrument_profile': experiment.instrument_profile,
         'absorption': experiment.absorption,
         'preferred_orientation': experiment.preferred_orientation['phase'],
     }

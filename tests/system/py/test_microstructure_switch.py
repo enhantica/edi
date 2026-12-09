@@ -283,8 +283,8 @@ def test_platelet_to_spheroid_preserves_both_wavelength_components(tmp_path):
     _change_selector(project, 'size', 'uniaxial')
     ratio.value = old_ratio
     row = project.experiments[0].microstructure['phase']
-    assert row.axial_form == 'platelet', 'The Uniaxial phase begins with its Platelet form.'
-    _assert_component_preserving_edit(project, 'axial_form', 'spheroid')
+    assert row.size_axial_form == 'platelet', 'The Uniaxial phase begins with its Platelet form.'
+    _assert_component_preserving_edit(project, 'size_axial_form', 'spheroid')
 
 
 def _assert_component_preserving_edit(project, selector, model):

@@ -35,7 +35,7 @@ def test_fullprof_parameters_keep_metadata_before_and_after_native_save(tmp_path
             if 'cwl' in case
             else ('calib_d_to_tof_linear', 'calib_d_to_tof_quadratic', 'calib_d_to_tof_offset')
         ),
-        'peak': (
+        'instrument_profile': (
             (
                 'broad_gauss_u',
                 'broad_gauss_v',
@@ -65,7 +65,7 @@ def test_gsas_parameters_keep_metadata_before_and_after_native_save(tmp_path):
     reopened = edi.Project.load(tmp_path / 'native')
     for category, fields in {
         'instrument': ('setup_wavelength', 'calib_twotheta_offset'),
-        'peak': (
+        'instrument_profile': (
             'broad_gauss_u',
             'broad_gauss_v',
             'broad_gauss_w',

@@ -69,13 +69,18 @@ def test_gsas_text_import_round_trips_settings_and_observations(tmp_path):
         'GSAS-II import and native reopen preserve converted profile parameters and '
         'measured observations.'
     )
-    assert experiment.instrument_profile.broad_lorentz_x.value == pytest.approx(0.05729578), (
+    assert experiment.instrument_profile.broad_lorentz_x.value == 0, (
+        'A zero GSAS-II instrument X stays separate from the phase strain.'
+    )
+    assert experiment.instrument_profile.broad_lorentz_y.value == 0, (
+        'A zero GSAS-II instrument Y stays separate from the phase size.'
+    )
+    sample = experiment.microstructure['phase']
+    assert sample.strain_lorentz.value == pytest.approx(0.05729578), (
         'GSAS-II import and native reopen preserve converted profile parameters and '
         'measured observations.'
     )
-    assert experiment.instrument_profile.broad_lorentz_y.value == pytest.approx(
-        0.0109377643, abs=5e-8
-    ), (
+    assert sample.size_lorentz.value == pytest.approx(0.0109377643, abs=5e-8), (
         'GSAS-II import and native reopen preserve converted profile parameters and '
         'measured observations.'
     )
