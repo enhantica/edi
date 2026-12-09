@@ -296,7 +296,7 @@ class ParameterItem : public QObject {
     bool placeholder_ = false;
     QString domain_warning_;
     QString last_error_;
-    QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, mode_label_, name_, display_name_, display_units_,
+    QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, mode_label_, name_, coefficient_label_, display_name_, display_units_,
         short_name_, category_icon_, element_symbol_, variant_, file_value_, file_su_, file_edit_value_,
         start_text_, change_text_, su_reason_;
     std::string su_rule_;

@@ -49,7 +49,8 @@ ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& ed
       block_name_(QString::fromStdString(entry.block_name)),
       category_(QString::fromStdString(entry.category)),
       row_label_(QString::fromStdString(entry.row_label)),
-      name_(QString::fromStdString(entry.name)) {
+      name_(QString::fromStdString(entry.name)),
+      coefficient_label_(QString::fromStdString(entry.coefficient_label)) {
     const edi::ParameterSpec* spec = entry.parameter->spec;
     uid_ = spec != nullptr ? QStringLiteral("%1.%2").arg(QString::fromUtf8(spec->category), QString::fromUtf8(spec->name))
                            : category_ + QLatin1Char('.') + name_;
@@ -59,10 +60,8 @@ ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& ed
     // The short name is the field's title, so it follows the label rule; the display name stays as the dictionary writes it.
     short_name_ = spec != nullptr ? label_case(QString::fromStdString(edi::label(uid_.toStdString()))) : name_;
     short_name_ = field_title(uid_, short_name_);
-    // A size or strain coefficient is told apart by its basis label (S040), the last part of its path, not by
-    // "Value", which every one of them has.
-    if (category_.startsWith(QLatin1String("microstructure_")) && category_.endsWith(QLatin1String("_coefficient"))) {
-        short_name_ = path_.section(QLatin1Char('.'), -1);
+    if (!coefficient_label_.isEmpty()) {
+        short_name_ = coefficient_label_;
     }
     minimum_ = spec != nullptr ? spec->range.min : -std::numeric_limits<double>::infinity();
     maximum_ = spec != nullptr ? spec->range.max : std::numeric_limits<double>::infinity();
@@ -205,10 +204,10 @@ void ParameterItem::refreshFileText() {
         if (suUndefined()) su = QString::fromUtf8(edi::kUndefinedSu.data(), static_cast<qsizetype>(edi::kUndefinedSu.size()));
         // A crystallite shape or spheroid chosen with no size broadening starts so large that it adds none (1e12 nm,
         // 1e9 µm, edi's select_sample_broadening); its sizes read ∞ rather than that number (owner records 2026-12-06).
-        const QString label = path_.section(QLatin1Char('.'), -1);  // a coefficient's path ends in its label
         if ((uid_.startsWith(QLatin1String("microstructure_shape.length_")) && number >= 1.e11) ||
             (category_ == QLatin1String("microstructure_size_coefficient") &&
-             (label == QLatin1String("D_perp") || label == QLatin1String("D_par")) && number >= 1.e8)) {
+             (coefficient_label_ == QLatin1String("D_perp") || coefficient_label_ == QLatin1String("D_par")) &&
+             number >= 1.e8)) {
             value = QStringLiteral("∞");
         }
     }

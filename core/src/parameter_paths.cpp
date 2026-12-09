@@ -787,7 +787,8 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                         for (const auto& row : rows) {
                             if (&row->value == field.parameter) {
                                 structure = row->structure_id.value();
-                                leaf = row->label.value();
+                                entry.coefficient_label = row->label.value();
+                                leaf = entry.coefficient_label;
                             }
                         }
                     };
