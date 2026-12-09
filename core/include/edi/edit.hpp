@@ -1225,7 +1225,7 @@ class Edit {
             constraint.id = id;
         });
     }
-    static Edit append_alias(Project& project, ParameterAlias alias) {
+    static Edit append_alias(Project& project, const ParameterAlias& alias) {
         return Edit([&project, alias = std::make_shared<ParameterAlias>(alias)] {
             check_relation_change(project, [&](Project& candidate) { candidate.aliases.push_back(*alias); });
             project.aliases.push_back(*alias);

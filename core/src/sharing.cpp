@@ -761,6 +761,7 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
         throw std::invalid_argument(refusal);
     detail::check_related_value_writes(project, writes);
     std::vector<std::pair<Parameter*, double>> before;
+    before.reserve(writes.size());
     for (const auto& [parameter, value] : writes) before.emplace_back(parameter, parameter->value.get());
     for (const auto& [parameter, value] : writes) assign_value(*parameter, value);
     // A symmetry-mode amplitude moves what it describes at once; one crysta refuses puts every write back.

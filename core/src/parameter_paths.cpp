@@ -113,7 +113,9 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
                               : term == "calib_d_to_tof_offset" ? &row->calib_d_to_tof_offset
                                                                 : nullptr;
             if (slot == nullptr) return std::nullopt;
-            return ResolvedParameter{slot, path_prefix + "special_reflections[" + row->id.value() + "]." + term};
+            std::string path = path_prefix;
+            path.append("special_reflections[").append(row->id.value()).append("].").append(term);
+            return ResolvedParameter{slot, std::move(path)};
         }
         return std::nullopt;
     }
@@ -745,16 +747,22 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
         for (const auto& link : experiment->linked_structures) {
             if (!link->has_extinction()) continue;
             const std::string row = link->structure_id.value();
-            entries.push_back({&link->extinction, prefix + "linked_structures[" + row + "].extinction", "experiment",
+            std::string path = prefix;
+            path.append("linked_structures[").append(row).append("].extinction");
+            entries.push_back({&link->extinction, std::move(path), "experiment",
                                experiment->name, "linked_structure", row, "extinction", true});
         }
         for (const auto& special : experiment->special_reflections) {
             const std::string row = special->id.value();
+            std::string row_path = prefix;
+            row_path.append("special_reflections[").append(row).append("].");
             for (const auto& [name, parameter] :
                  {std::pair<const char*, Parameter*>{"broad_gauss_sigma_0", &special->broad_gauss_sigma_0},
                   std::pair<const char*, Parameter*>{"broad_lorentz_gamma_0", &special->broad_lorentz_gamma_0},
                   std::pair<const char*, Parameter*>{"calib_d_to_tof_offset", &special->calib_d_to_tof_offset}}) {
-                entries.push_back({parameter, prefix + "special_reflections[" + row + "]." + name, "experiment",
+                std::string path = row_path;
+                path.append(name);
+                entries.push_back({parameter, std::move(path), "experiment",
                                    experiment->name, "special_reflection", row, name, true});
             }
         }
