@@ -2,8 +2,9 @@
  "attempts": [
   {
    "attempt": 1,
+   "compared": 0,
    "created_day": "2026-12-09",
-   "final": false,
+   "final": true,
    "host": "runnervmdxvd2",
    "run": "48314132564",
    "sent": 52,
