@@ -1,0 +1,5 @@
+{
+  "program": "FullProf",
+  "model_compatible": false,
+  "reason": "The FullProf exporter refuses the sample's X-ray scattering tables. The catalogue's FullProf input generator also omits the fixed sample-size terms."
+}

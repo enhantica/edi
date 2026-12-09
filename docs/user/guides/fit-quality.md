@@ -1,8 +1,8 @@
 # Fit quality against FullProf and diffraction-lib
 
-Each example with measured data was fitted three times from the same start: by edi, by FullProf and by
-diffraction-lib. All three fits use the same structure model, data, excluded regions, background points, peak
-profile and free parameters. The tables below compare where each program ended.
+The tables compare fits by edi, FullProf and diffraction-lib from the same starting project. The programs use the
+same structure model, data, excluded regions, background points, peak profile and free parameters wherever they
+can express them. A missing comparison has a reason below the table.
 
 ## How the numbers are computed
 
@@ -108,6 +108,9 @@ counts are below 1, its factors carry that rounding.
 | [`pd-xray-cwl_pbso4-lab`](../cli/pd-xray-cwl_pbso4-lab/index.md) | edi | 5799 | 33 | 6.39 | 8.40 | 4.87 | 2.976 |
 |  | FullProf | 5799 | 33 | 6.41 | 8.42 | 4.87 | 2.986 |
 |  | diffraction-lib | – | – | – | – | – | not compared¹ |
+| [`pd-xray-cwl_ceo2-round-robin`](../cli/pd-xray-cwl_ceo2-round-robin/index.md) | edi | 26002 | 14 | 13.82 | 17.43 | 4.25 | 16.79 |
+|  | FullProf | – | – | – | – | – | not compared¹ |
+|  | diffraction-lib | – | – | – | – | – | not compared¹ |
 | [`pd-xray-cwl_lam7o3-p021`](../cli/pd-xray-cwl_lam7o3-p021/index.md) | edi | 1236 | 39 | 1.21 | 1.64 | 3.80 | 0.1867 |
 |  | FullProf | 1236 | 39 | 1.24 | 1.70 | 3.80 | 0.1999 |
 |  | diffraction-lib | 1236 | 39 | 1.18 | 1.61 | 3.80 | 0.1803 |
@@ -134,6 +137,8 @@ counts are below 1, its factors carry that rounding.
 - [`pd-neut-tof_ho2bacuo5-wish`](../cli/pd-neut-tof_ho2bacuo5-wish/index.md), FullProf: FullProf 8.50 evaluates the cylinder absorption of every pattern at the last pattern's angle, where edi uses each bank's own angle, so its calculated curves are not the same model on three of the four banks; the fit is compared on FullProf's magnetic mode amplitudes instead (the case's PROVENANCE.md).
 - [`pd-neut-tof_ho2bacuo5-wish`](../cli/pd-neut-tof_ho2bacuo5-wish/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures and no symmetry-mode amplitudes.
 - [`pd-xray-cwl_pbso4-lab`](../cli/pd-xray-cwl_pbso4-lab/index.md), diffraction-lib: Bérar-Baldinozzi asymmetry: diffraction-lib's profile carries the TCH widths X and Y beside it, edi's a pseudo-Voigt mixing eta, so the two programs fit different models and their minima are not compared.
+- [`pd-xray-cwl_ceo2-round-robin`](../cli/pd-xray-cwl_ceo2-round-robin/index.md), FullProf: The FullProf exporter refuses the sample's X-ray scattering tables. The catalogue's FullProf input generator also omits the fixed sample-size terms.
+- [`pd-xray-cwl_ceo2-round-robin`](../cli/pd-xray-cwl_ceo2-round-robin/index.md), diffraction-lib: The CW profile has no separate Gaussian or Lorentzian sample-size term, both of which the broadened pattern uses.
 - [`pd-neut-xray-cwl_pbso4-d1a-lab`](../cli/pd-neut-xray-cwl_pbso4-d1a-lab/index.md), diffraction-lib: Bérar-Baldinozzi asymmetry: diffraction-lib's profile carries the TCH widths X and Y beside it, edi's a pseudo-Voigt mixing eta, so the two programs fit different models and their minima are not compared.
 - [`pd-neut-cwl_cosio-d20_scan-213f`](../cli/pd-neut-cwl_cosio-d20_scan-213f/index.md), FullProf: No FullProf run of the scan: FullProf fits the 2.3 K pattern in pd-neut-cwl_cosio-d20_2k.
 - [`pd-neut-cwl_cosio-d20_scan-213f`](../cli/pd-neut-cwl_cosio-d20_scan-213f/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
@@ -171,6 +176,8 @@ Examples whose programs free different numbers of parameters:
 | `pd-neut-tof_ferrite-austenite-beer` | austenite | 3.64680 | 3.64680 | 3.64680 |
 | `pd-neut-tof_ferrite-austenite-beer` | ferrite | 2.88600 | 2.88600 | 2.88600 |
 | `pd-xray-cwl_pbso4-lab` | pbso4 | 8.480763(89), 5.398867(58), 6.960385(75) | 8.48066, 5.39888, 6.96026 | – |
+| `pd-xray-cwl_ceo2-round-robin` | annealed | 5.4125275(84) | – | – |
+| `pd-xray-cwl_ceo2-round-robin` | broadened | 5.41293 | – | – |
 | `pd-xray-cwl_lam7o3-p021` | lam7o3 | 5.46218(11), 7.73302(16), 5.49022(11) | 5.46218, 7.73294, 5.49018 | 5.46225(10), 7.73308(16), 5.49026(11) |
 | `pd-neut-xray-cwl_pbso4-d1a-lab` | pbso4 | 8.479965(85), 5.398120(56), 6.959593(73) | 8.48004, 5.39848, 6.95972 | – |
 | `pd-neut-cwl_cosio-d20_scan-213f` | cosio | 10.31488(27), 6.00600(17), 4.79073(13) | – | – |
