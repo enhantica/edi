@@ -96,6 +96,7 @@ rows:
   Chebyshev background: [pd]
   Automatic estimation · arPLS, SNIP and FABC: [pd]
   Powder excluded regions: [pd]
+  Automatic excluded regions: [pd]
   Single-crystal reflection exclusions: [sc]
   # Analysis and fitting
   Forward calculation without observations: all
@@ -111,10 +112,16 @@ rows:
   Series of joint fits: [pd]
   Independent free-parameter selection: all
   Descent strategy from saved analysis settings: all
+  Cores for fitting: all
+  Restraints: all
+  Rigid bodies and Z-matrix: all
+  'Fit strategies: simultaneous, staged and autonomous': all
   Weighted least squares · Levenberg–Marquardt: all
   Maximum likelihood: all
   Bayesian analysis · MCMC sampling: all
   Global minimization: all
+  Powder indexing: [pd]
+  Charge flipping and difference maps: all
   Covariance, uncertainties and correlations: all
   Profile and background-subtracted R factors: [pd]
   Phase Bragg and F factors: [pd]
