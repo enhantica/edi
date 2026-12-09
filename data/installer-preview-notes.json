@@ -1,19 +1,271 @@
 {
   "Added": [
     {
-      "title": "Refine projects with a standalone edi command for macOS, Windows and Linux.",
-      "interfaces": ["cli-standalone"]
+      "title": "The magnetic symmetry dialog shows each magnetic group's irrep and its isotropy subgroups, can filter the groups by isotropy, and says why a level has no isotropy subgroup",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "Commensurate magnetic structures with several propagation vectors can be chosen in the magnetic symmetry dialog",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "Magnetic symmetry analysis, propagation vector search and magnetic group selection from Python and from python -m edi",
+      "interfaces": [
+        "python",
+        "cli-python"
+      ]
+    },
+    {
+      "title": "The Ikeda-Carpenter time-of-flight peak profile, in the form of FullProf's profile 13. Its parameters are checked against their supported range and the data's time-of-flight range when a project opens, and a project outside it is refused with the reason. A silicon example from SEPD uses it",
+      "interfaces": [
+        "desktop",
+        "web",
+        "python",
+        "cli-python",
+        "cli-standalone"
+      ]
+    },
+    {
+      "title": "Measured data from the online collection or a supported web address can be linked instead of copied: in the app, untick Copy data into the project when loading it. The project keeps the data's address and checksum, and the app, Python and python -m edi download the data again when a fit of a linked project needs it; offline, only data already in the cache can be fitted",
+      "interfaces": [
+        "desktop",
+        "web",
+        "python",
+        "cli-python"
+      ]
+    },
+    {
+      "title": "A single local measured-data file can be linked the same way, so the experiment reads the file where it is and the project keeps its location",
+      "interfaces": [
+        "desktop",
+        "python"
+      ]
+    },
+    {
+      "title": "From web has a Web address row: a direct file address, a GitHub file or folder (pinned to its commit), or a folder with an edi index or a plain file listing. Structures, experiments and projects loaded this way are always copied",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "A whole collection entry of several files can be linked as one scan",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "Read powder patterns from NeXus files, including Q axes, the wavelength and bank calibration, and MAX IV DanMAX azimuthal integration files. A time-of-flight file of several banks loads as one experiment per bank in the app, or with ExperimentFactory.banks_from_data_path in Python; python -m edi runs a project prepared that way",
+      "interfaces": [
+        "desktop",
+        "web",
+        "python",
+        "cli-python"
+      ]
+    },
+    {
+      "title": "Fit a NeXus series point by point. A local file is read in place, only the rows shown or fitted. A series linked from the collection or a web address is checked against its saved checksum: where the host answers range requests and the file has a checked block table, only the blocks a fit needs are downloaded; otherwise the desktop app and Python download the file whole once, and the web app refuses a file over 50 MB",
+      "interfaces": [
+        "desktop",
+        "web",
+        "python",
+        "cli-python"
+      ]
+    },
+    {
+      "title": "Save and open a project as one NeXus (HDF5) file, in the desktop and web apps and from Python, with HRPT examples kept that way",
+      "interfaces": [
+        "desktop",
+        "web",
+        "python",
+        "cli-python"
+      ]
+    },
+    {
+      "title": "Loading measured data asks in one popup only what edi cannot read from the file, such as a wavelength or the X-ray tube lines, and offers Automatic excluded regions, Automatic background and Automatic scale as checkboxes",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "The same essential values and detected regions are offered from Python",
+      "interfaces": [
+        "python"
+      ]
+    },
+    {
+      "title": "An Estimate button in the Excluded regions group finds the direct-beam region of constant-wavelength powder data and the noisy ends of time-of-flight data, added as one undoable edit",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "Include test builds: a checkbox under the choices in the Maintenance Tool, and the same switch in Preferences, Updates, offers the newest test build as an ordinary update. It is off by default",
+      "interfaces": [
+        "desktop"
+      ]
+    },
+    {
+      "title": "Tutorials are now a learning path of short lessons in seven sections, from getting started to the AI assistant. Each lesson runs in the app from Home, Tutorials, and most also have Python notebook and python -m edi versions in the documentation with matching steps; the two assistant lessons are for the desktop app only",
+      "interfaces": [
+        "desktop",
+        "web",
+        "python",
+        "cli-python"
+      ]
+    },
+    {
+      "title": "The Interface tour is split into three shorter tours that follow the app's layout",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "An Info tab in the sidebar collects the read-only results, such as bonds and values written by the program, and its table values can be copied",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "A new icon set shared by the app, the documentation website and exported reports, with an Icon style choice of Solid, Light or Technical in Preferences; tabs show an icon beside their name, or the icon alone when narrow",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "A simulated NiO pattern as a type IV magnetic example",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
     }
   ],
   "Fixed": [
     {
-      "title": "Show a sharp, transparent wordmark in the installer header and align the folder field with Browse.",
-      "interfaces": ["desktop"]
+      "title": "Edits during a scan no longer refresh every dataset at once, and the pattern axes stay put when the shown dataset changes",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
     },
     {
-      "title": "Use the same macOS Dock icon before and after opening EasyDiffraction.",
-      "interfaces": ["desktop"]
+      "title": "Appending a constraint keeps free parameters free",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "Undo restores a batch edit together with the mode and selection it changed",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "Opening a structure fills in missing Wyckoff letters",
+      "interfaces": [
+        "desktop",
+        "web",
+        "python",
+        "cli-python",
+        "cli-standalone"
+      ]
+    },
+    {
+      "title": "Saved windows reopen on screen when they were left between displays",
+      "interfaces": [
+        "desktop"
+      ]
+    },
+    {
+      "title": "Updates keep newer installed components, and the Maintenance Tool starts only once",
+      "interfaces": [
+        "desktop"
+      ]
+    },
+    {
+      "title": "The assistant ends Connecting when the provider refuses to start, and refuses to save during a fit trial",
+      "interfaces": [
+        "desktop"
+      ]
+    },
+    {
+      "title": "New feedback drafts are kept when a submission completes",
+      "interfaces": [
+        "desktop"
+      ]
+    },
+    {
+      "title": "Wide tables show a sideways scroll bar, and the single-crystal reflections scroll sideways in the sidebar",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
     }
   ],
-  "Changed": []
+  "Changed": [
+    {
+      "title": "Standard assistant fits follow the same steps whichever provider and model you use, ChatGPT, Claude or GitHub Copilot",
+      "interfaces": [
+        "desktop"
+      ]
+    },
+    {
+      "title": "Imported FullProf projects keep each powder phase's own peak widths, and a phase with fixed reflection intensities stays fixed, with its scale fitted instead",
+      "interfaces": [
+        "desktop",
+        "web",
+        "python"
+      ]
+    },
+    {
+      "title": "Share phase ratios, which makes the experiments of a set use the template experiment's phase ratios, moved to the Experiment page's Extra tab",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "The parameter popup is laid out like the sidebar's groups, and every tab orders crystal groups before magnetic ones",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "Only the peak types of the experiment's beam mode are listed",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "Tooltips, help and refusals use one tooltip style throughout the app",
+      "interfaces": [
+        "desktop",
+        "web"
+      ]
+    },
+    {
+      "title": "Fit reports show magnetic intensities and the magnetic tick row",
+      "interfaces": [
+        "desktop",
+        "web",
+        "python"
+      ]
+    }
+  ]
 }
