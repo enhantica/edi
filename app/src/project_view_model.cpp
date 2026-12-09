@@ -69,6 +69,8 @@
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
 #include "edi/linked_data.hpp"
+#include "edi/scan_demand.hpp"
+#include "scan_downloader.hpp"
 #include "edi/online_link.hpp"
 #include "edi/safe_names.hpp"
 #include "edi/io.hpp"
@@ -518,6 +520,23 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     hooks.calculated = [this](std::uint64_t /*generation*/) { emit calculationFinished(); };
     preview_ = std::make_unique<edi::LivePreview>(*project_, *worker_, std::move(hooks));
     fit_ = new FitViewModel(*project_, *worker_, *this, this);
+    scan_downloader_ = new ScanDownloader(this);
+#ifndef __EMSCRIPTEN__
+    // Linked scans open on demand, and a read on this (the GUI) thread never waits for a download; the browser build
+    // prepares on this thread and keeps the whole-folder preparation.
+    edi::set_linked_scans_on_demand(true);
+    edi::set_scan_reads_wait(false);
+#endif
+    connect(scan_downloader_, &ScanDownloader::countsChanged, this, &ProjectViewModel::downloadChanged);
+    connect(scan_downloader_, &ScanDownloader::arrived, this, &ProjectViewModel::scanFilesArrived);
+    // The read-ahead follows the shown dataset, and the fit's while one runs.
+    connect(this, &ProjectViewModel::currentExperimentIndexChanged, this,
+            [this] { scan_downloader_->setShown(std::max(0, current_dataset_)); });
+    connect(fit_, &FitViewModel::scanProcessedChanged, this,
+            [this] { scan_downloader_->setFitAt(fit_->running() ? fit_->scanProcessed() : -1); });
+    connect(fit_, &FitViewModel::runningChanged, this, [this] {
+        if (!fit_->running()) scan_downloader_->setFitAt(-1);
+    });
     // A fit's patterns and its end are not a parameter being adjusted: the charts fit their y range again.
     connect(fit_, &FitViewModel::runningChanged, this, [this] {
         if (fit_->running()) {
@@ -2706,9 +2725,14 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
     return true;
 }
 
+int ProjectViewModel::downloadLocal() const { return scan_downloader_ != nullptr ? scan_downloader_->localCount() : 0; }
+
+int ProjectViewModel::downloadTotal() const { return scan_downloader_ != nullptr ? scan_downloader_->total() : 0; }
+
 QString ProjectViewModel::pendingCollectionData() const {
-    // A linked scan's files, until they are in the data cache (ADR-0130).
-    if (linkedScanPending()) {
+    // A linked scan's files, until they are in the data cache (ADR-0130); read on demand they come as they are needed,
+    // shown in the status bar, never as a pending download here.
+    if (linkedScanPending() && !edi::linked_scans_on_demand()) {
         const edi::BraggPdExperiment& scan =
             *edi::linked_scan_experiment(scan_template_ ? *scan_template_ : *project_);
         return QString::fromStdString(scan.collection_id.empty() ? scan.data_url : scan.collection_id);
@@ -3005,34 +3029,65 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
         out.reply.bytes.assign(answer->bytes.constData(), static_cast<std::size_t>(answer->bytes.size()));
         return out;
     };
-    // The scan's files arrive together: listed once, then each member taken from that answer.
+    // The scan's files arrive together: listed once, then each member taken from that answer. Read on demand, the
+    // listing carries no files and each member is fetched when it is needed, on whichever thread needs it.
+#ifdef Q_OS_WASM
+    const bool on_demand = false;
+#else
+    const bool on_demand = edi::linked_scans_on_demand();
+#endif
     auto scan = std::make_shared<std::shared_ptr<const FetchedScan>>();
-    const auto scan_of = [self, await, scan](const std::string& id) -> const FetchedScan& {
+    auto scan_lock = std::make_shared<std::mutex>();
+    const auto scan_of = [self, await, scan, scan_lock, on_demand](const std::string& id) -> std::shared_ptr<const FetchedScan> {
+        const std::lock_guard held(*scan_lock);
         if (*scan == nullptr) {
             *scan = std::static_pointer_cast<const FetchedScan>(await(
-                "scan\x1f" + id, [self, id](const RangeFetcher::Answered& answered) {
-                    if (!self || !self->scan_files_fetcher_) {
+                (on_demand ? "list\x1f" : "scan\x1f") + id, [self, id, on_demand](const RangeFetcher::Answered& answered) {
+                    const ScanFilesFetcher* fetcher =
+                        !self ? nullptr : on_demand && self->scan_list_fetcher_ ? &self->scan_list_fetcher_ : &self->scan_files_fetcher_;
+                    if (fetcher == nullptr || !*fetcher) {
                         answered(std::make_shared<const FetchedScan>(FetchedScan{nullptr, tr("The data collections are not available")}));
                         return;
                     }
-                    self->scan_files_fetcher_(QString::fromStdString(id),
-                                              [answered](std::shared_ptr<const ScanFiles> files, const QString& error) {
-                                                  answered(std::make_shared<const FetchedScan>(FetchedScan{std::move(files), error}));
-                                              });
+                    (*fetcher)(QString::fromStdString(id), [answered](std::shared_ptr<const ScanFiles> files, const QString& error) {
+                        answered(std::make_shared<const FetchedScan>(FetchedScan{std::move(files), error}));
+                    });
                 }, kWholeWait));
             if (*scan == nullptr) *scan = std::make_shared<const FetchedScan>(FetchedScan{nullptr, tr("no answer in time")});
         }
-        return **scan;
+        return *scan;
     };
     reader.members = [scan_of](const std::string& id) {
-        const FetchedScan& fetched = scan_of(id);
+        const FetchedScan& fetched = *scan_of(id);
         if (fetched.files == nullptr || !fetched.error.isEmpty())
             throw edi::online::Unreachable(id + ": " + (fetched.error.isEmpty() ? std::string("not available") : fetched.error.toStdString()));
         return fetched.files->members;
     };
-    reader.member = [scan_of](const std::string& id, const edi::online::ListedFile& member) {
+    reader.member = [self, await, scan_of, on_demand](const std::string& id, const edi::online::ListedFile& member) {
         edi::online::MemberReply reply;
-        const FetchedScan& fetched = scan_of(id);
+        const std::shared_ptr<const FetchedScan> held = scan_of(id);
+        const FetchedScan& fetched = *held;
+        if (on_demand && fetched.files != nullptr && !fetched.files->bytes.contains(member.name)) {
+            const auto answer = std::static_pointer_cast<const FetchedBytes>(await(
+                "member\x1f" + id + "\x1f" + member.name, [self, id, name = member.name](const RangeFetcher::Answered& answered) {
+                    if (!self || !self->scan_member_fetcher_) {
+                        answered(std::make_shared<const FetchedBytes>(FetchedBytes{{}, tr("The data collections are not available")}));
+                        return;
+                    }
+                    self->scan_member_fetcher_(QString::fromStdString(id), QString::fromStdString(name),
+                                               [answered](const QByteArray& bytes, const QString& error, bool /*offline*/) {
+                                                   answered(std::make_shared<const FetchedBytes>(FetchedBytes{bytes, error}));
+                                               });
+                }, kWholeWait));
+            if (answer == nullptr || !answer->error.isEmpty()) {
+                reply.error = answer ? answer->error.toStdString() : "no answer in time";
+                reply.outage = true;
+                return reply;
+            }
+            reply.ok = true;
+            reply.bytes.assign(answer->bytes.constData(), static_cast<std::size_t>(answer->bytes.size()));
+            return reply;
+        }
         if (fetched.files == nullptr) {
             reply.error = fetched.error.toStdString();
             reply.outage = true;
@@ -3142,7 +3197,9 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
         held->linked_series_serving = prepared.series_serving;
         held->linked_scan_folder = prepared.scan_folder;
         held->linked_scan_folder_hold = prepared.scan_folder_hold;
+        held->linked_scan_demand = prepared.scan_demand;
     }
+    watchScanDemand(prepared.scan_demand);
     // The scan was prepared on a copy: the template experiment here reads its dataset from the prepared folder, as
     // a copied scan's does.
     if (const edi::BraggPdExperiment* scan = edi::linked_scan_experiment(target);
@@ -7721,6 +7778,34 @@ std::pair<std::string, std::uint64_t> ProjectViewModel::seriesServing() const {
     return {project_->linked_series_file, project_->linked_series_serving};
 }
 
+void ProjectViewModel::watchScanDemand(const std::shared_ptr<edi::ScanDemand>& demand) {
+    std::vector<std::vector<std::string>> datasets;
+    if (demand) {
+        try {
+            const edi::ScanDatasets listed = edi::scan_datasets(*project_);
+            if (listed.joint()) {
+                datasets = listed.point_files;
+            } else {
+                datasets.reserve(listed.files.size());
+                for (const std::string& file : listed.files) datasets.push_back({file});
+            }
+        } catch (const std::exception& refusal) {
+            setLastError(QString::fromUtf8(refusal.what()));
+        }
+    }
+    view_waits_download_ = -1;
+    scan_downloader_->setScan(datasets.empty() ? nullptr : demand, std::move(datasets));
+    scan_downloader_->setShown(std::max(0, current_dataset_));
+}
+
+void ProjectViewModel::scanFilesArrived() {
+    // The shown dataset's view refused for want of its files: shown again once they are here.
+    if (view_waits_download_ >= 0 && view_waits_download_ == current_dataset_ && scan_session_ != nullptr) {
+        view_waits_download_ = -1;
+        viewDatasetNow(current_dataset_, true);
+    }
+}
+
 void ProjectViewModel::readDataset(DatasetView& view, const edi::ScanDatasets& datasets, int index,
                                    const std::vector<edi::BeamModeEnum>& modes, const edi::InstrumentPreset& known,
                                    const std::pair<std::string, std::uint64_t>& serving) {
@@ -7950,6 +8035,11 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
         } else {
             view.data = *held;
         }
+    } catch (const edi::ScanFileNotLocal& waiting) {
+        // Asked of the downloader first; shown when it has come (scanFilesArrived).
+        view_waits_download_ = index;
+        refuseDatasetView(request, index, QString::fromUtf8(waiting.what()));
+        return;
     } catch (const std::exception& refusal) {
         refuseDatasetView(request, index, QString::fromUtf8(refusal.what()));
         return;

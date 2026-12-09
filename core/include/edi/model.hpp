@@ -48,6 +48,7 @@ namespace edi {
 
 struct ExperimentBase;
 struct BraggPdExperiment;
+class ScanDemand;
 struct Structure;
 struct Cell;
 struct AtomSite;
@@ -5853,6 +5854,9 @@ class Project : public detail::ProjectAnchor {
     // configuration reads its data there (scan_runtime_config) while `_sequential_fit.data_dir` keeps the saved
     // folder. Empty until the scan's data has been prepared. Never persisted.
     std::string linked_scan_folder;
+    // A linked scan prepared on demand (scan_demand.hpp): its checked file list and the files made local so far in
+    // linked_scan_folder, shared by every copy of the project. Null when the whole folder was prepared. Never persisted.
+    std::shared_ptr<ScanDemand> linked_scan_demand;
     // ADR-0130: the verified file in the data cache that an HDF5 series linked from the collection or a web address
     // reads, set once its file is fetched and checked against the link's digest. Empty for a local series and until
     // the file is here. Never persisted.

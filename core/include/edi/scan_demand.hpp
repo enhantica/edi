@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#ifndef EDI_SCAN_DEMAND_HPP
+#define EDI_SCAN_DEMAND_HPP
+
+#include <condition_variable>
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "edi/online_link.hpp"
+
+namespace edi {
+
+/// A linked scan whose files are fetched one at a time, when a view or the fit needs one, never all at once (the
+/// owner, 2026-12-09). It knows the checked file list from the start; `folder` holds the files made local so far.
+class ScanDemand {
+   public:
+    /// `members` must already be the link's checked list (online::check_member_list); `folder` is its demand view.
+    ScanDemand(online::DataLink link, std::vector<online::ListedFile> members, online::MemberFetch fetch,
+               std::string folder);
+    ScanDemand(const ScanDemand&) = delete;
+    ScanDemand& operator=(const ScanDemand&) = delete;
+    ScanDemand(ScanDemand&&) = delete;
+    ScanDemand& operator=(ScanDemand&&) = delete;
+    ~ScanDemand() = default;
+
+    const std::string& folder() const { return folder_; }
+    /// Every file of the scan, in the list's order.
+    std::vector<std::string> names() const;
+    std::size_t size() const { return members_.size(); }
+    std::size_t local_count() const;
+    bool local(const std::string& name) const;
+    /// Make `name` local, on this thread, or wait while another thread fetches it. Throws std::invalid_argument for a
+    /// name not in the list or a file that does not match its digest, online::Unreachable when it cannot be reached.
+    void ensure(const std::string& name);
+    /// Told, on the thread that fetched it, each time a file has become local, with its name.
+    void set_observer(std::function<void(const std::string& name)> observer);
+    /// Told when a reader that may not wait (the GUI thread) asked for a file that is not local, so it can be fetched
+    /// in the background first.
+    void set_wanted(std::function<void(const std::string& name)> wanted);
+    void want(const std::string& name) const;
+
+   private:
+    enum class State : unsigned char { absent, fetching, local };
+    std::size_t index(const std::string& name) const;
+
+    online::DataLink link_;
+    std::vector<online::ListedFile> members_;
+    online::MemberFetch fetch_;
+    std::string folder_;
+    mutable std::mutex lock_;
+    std::condition_variable changed_;
+    std::vector<State> state_;
+    std::size_t local_ = 0;
+    std::function<void(const std::string&)> observer_;
+    std::function<void(const std::string&)> wanted_;
+};
+
+/// A scan file a reader that may not wait asked for before it was local: it is being fetched.
+struct ScanFileNotLocal : std::invalid_argument {
+    explicit ScanFileNotLocal(const std::string& name) : std::invalid_argument(name + " is still downloading") {}
+};
+
+/// The scans read on demand, by their folder: prepare_scan registers each; a reader of a file in that folder makes
+/// it local first (read_scan_dataset).
+void register_scan_demand(const std::shared_ptr<ScanDemand>& demand);
+std::shared_ptr<ScanDemand> scan_demand_for(const std::string& folder);
+/// Make `file` of `directory` local if it is a file of a scan read on demand: waiting for it on a thread that may
+/// wait, else asking for it and throwing ScanFileNotLocal. Nothing for any other folder.
+void ensure_scan_file(const std::string& directory, const std::string& file);
+/// Whether reads on this thread may wait for a download; the app turns it off on its GUI thread.
+void set_scan_reads_wait(bool wait);
+
+/// Whether prepare_scan prepares a linked scan on demand: the desktop app turns it on, every other interface prepares
+/// the whole folder first.
+void set_linked_scans_on_demand(bool on);
+bool linked_scans_on_demand();
+
+}  // namespace edi
+
+#endif  // EDI_SCAN_DEMAND_HPP

@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include "edi/scan_demand.hpp"
+
+#include <algorithm>
+#include <atomic>
+#include <filesystem>
+#include <stdexcept>
+#include <utility>
+
+namespace edi {
+
+namespace {
+std::atomic<bool>& on_demand() {
+    static std::atomic<bool> on{false};
+    return on;
+}
+thread_local bool reads_wait = true;
+std::mutex& registry_lock() {
+    static std::mutex lock;
+    return lock;
+}
+std::vector<std::weak_ptr<ScanDemand>>& registry() {
+    static std::vector<std::weak_ptr<ScanDemand>> demands;
+    return demands;
+}
+}  // namespace
+
+void set_scan_reads_wait(bool wait) { reads_wait = wait; }
+
+void register_scan_demand(const std::shared_ptr<ScanDemand>& demand) {
+    const std::lock_guard held(registry_lock());
+    auto& demands = registry();
+    std::erase_if(demands, [](const std::weak_ptr<ScanDemand>& each) { return each.expired(); });
+    demands.push_back(demand);
+}
+
+std::shared_ptr<ScanDemand> scan_demand_for(const std::string& folder) {
+    const std::lock_guard held(registry_lock());
+    for (const std::weak_ptr<ScanDemand>& each : registry())
+        if (std::shared_ptr<ScanDemand> demand = each.lock(); demand && demand->folder() == folder) return demand;
+    return nullptr;
+}
+
+void ensure_scan_file(const std::string& directory, const std::string& file) {
+    const std::shared_ptr<ScanDemand> demand = scan_demand_for(directory);
+    if (!demand || demand->local(file)) return;
+    if (reads_wait) {
+        demand->ensure(file);
+        return;
+    }
+    demand->want(file);
+    throw ScanFileNotLocal(file);
+}
+
+void set_linked_scans_on_demand(bool on) { on_demand().store(on); }
+bool linked_scans_on_demand() { return on_demand().load(); }
+
+ScanDemand::ScanDemand(online::DataLink link, std::vector<online::ListedFile> members, online::MemberFetch fetch,
+                       std::string folder)
+    : link_(std::move(link)),
+      members_(std::move(members)),
+      fetch_(std::move(fetch)),
+      folder_(std::move(folder)),
+      state_(members_.size(), State::absent) {
+    // A file this process already made local, in an earlier opening of the same scan, is local now.
+    std::error_code ec;
+    for (std::size_t i = 0; i < members_.size(); ++i) {
+        if (std::filesystem::is_regular_file(std::filesystem::path(folder_) / members_[i].name, ec)) {
+            state_[i] = State::local;
+            ++local_;
+        }
+    }
+}
+
+std::size_t ScanDemand::index(const std::string& name) const {
+    // The list is sorted bytewise (online::sort_file_list).
+    const auto at = std::lower_bound(members_.begin(), members_.end(), name,
+                                     [](const online::ListedFile& member, const std::string& n) { return member.name < n; });
+    if (at == members_.end() || at->name != name)
+        throw std::invalid_argument("'" + name + "' is not one of the linked scan's files");
+    return static_cast<std::size_t>(at - members_.begin());
+}
+
+std::vector<std::string> ScanDemand::names() const {
+    std::vector<std::string> out;
+    out.reserve(members_.size());
+    for (const online::ListedFile& member : members_) out.push_back(member.name);
+    return out;
+}
+
+std::size_t ScanDemand::local_count() const {
+    const std::lock_guard held(lock_);
+    return local_;
+}
+
+bool ScanDemand::local(const std::string& name) const {
+    const std::size_t i = index(name);
+    const std::lock_guard held(lock_);
+    return state_[i] == State::local;
+}
+
+void ScanDemand::set_observer(std::function<void(const std::string& name)> observer) {
+    const std::lock_guard held(lock_);
+    observer_ = std::move(observer);
+}
+
+void ScanDemand::set_wanted(std::function<void(const std::string& name)> wanted) {
+    const std::lock_guard held(lock_);
+    wanted_ = std::move(wanted);
+}
+
+void ScanDemand::want(const std::string& name) const {
+    std::function<void(const std::string&)> wanted;
+    {
+        const std::lock_guard held(lock_);
+        wanted = wanted_;
+    }
+    if (wanted) wanted(name);
+}
+
+void ScanDemand::ensure(const std::string& name) {
+    const std::size_t i = index(name);
+    {
+        std::unique_lock held(lock_);
+        changed_.wait(held, [&] { return state_[i] != State::fetching; });
+        if (state_[i] == State::local) return;
+        state_[i] = State::fetching;
+    }
+    try {
+        online::demand_member(link_, members_[i], fetch_);
+    } catch (...) {
+        {
+            const std::lock_guard held(lock_);
+            state_[i] = State::absent;
+        }
+        changed_.notify_all();
+        throw;
+    }
+    std::function<void(const std::string&)> observer;
+    {
+        const std::lock_guard held(lock_);
+        state_[i] = State::local;
+        ++local_;
+        observer = observer_;
+    }
+    changed_.notify_all();
+    if (observer) observer(name);
+}
+
+}  // namespace edi

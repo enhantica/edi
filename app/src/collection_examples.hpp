@@ -12,6 +12,7 @@
 #include <QUrl>
 
 #include <functional>
+#include <map>
 #include <memory>
 
 #include "edi/online_index.hpp"
@@ -69,6 +70,13 @@ public:
     /// Download every file of an entry of several files, each checked against the index; `done` gets them in the
     /// entry's order or an error. A location that cannot be reached, or that leaves a file out, hands over to the next.
     void fetchFiles(const QString& id, const FilesDone& done);
+    /// The files an entry of several files lists, from the first index that holds it, with nothing downloaded: `done`
+    /// gets them (ScanFiles::bytes empty) or an error. fetchMember then reads each from that same location.
+    void listFiles(const QString& id, const FilesDone& done);
+    /// One file of an entry listFiles has listed, by its name, checked against the index: a linked scan read on demand
+    /// (the owner, 2026-12-09). `done` gets its bytes or an error, `offline` when the location could not be reached.
+    using MemberDone = std::function<void(const QByteArray& bytes, const QString& error, bool offline)>;
+    void fetchMember(const QString& id, const QString& name, const MemberDone& done);
     // The files of a folder linked by its web address (a GitHub folder at its commit or a listed HTTP folder): listed
     // again from the address, then each read; prepare_scan checks them against the saved file list (ADR-0130).
     void fetchWebFiles(const QString& address, const FilesDone& done);
@@ -101,6 +109,13 @@ private:
     QPointer<OnlineSourcesModel> sources_;
     QNetworkAccessManager* network_ = nullptr;
     QHash<QString, Known> known_;
+    // What listFiles found per entry: the location that answered and each file by its name.
+    struct Listed {
+        QString base;
+        std::map<std::string, edi::online::File> files;
+    };
+    QHash<QString, Listed> listed_;
+    void listFilesAt(const QString& id, const QStringList& bases, int at, const FilesDone& done);
     struct Updated {
         QByteArray bytes;
         QString name;

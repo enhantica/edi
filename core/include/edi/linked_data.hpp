@@ -13,6 +13,7 @@
 namespace edi {
 class Project;
 struct BraggPdExperiment;
+class ScanDemand;
 }
 
 /// Reading a project's linked measured data before a fit, once for every interface (ADR-0130): the app, the command
@@ -68,6 +69,8 @@ struct PreparedData {
     // What keeps the checked views scan_folder and series_file (a series read whole) name; copy them to every project
     // that reads those paths.
     std::shared_ptr<const void> scan_folder_hold;
+    // A scan prepared on demand: its file list and what is local so far (Project::linked_scan_demand).
+    std::shared_ptr<edi::ScanDemand> scan_demand;
     std::shared_ptr<const void> series_file_hold;
     // What the user should hear though nothing failed: a damaged cache copy deleted while the experiment kept the
     // data it already held.

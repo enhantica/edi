@@ -1115,4 +1115,45 @@ std::string prepare_files(const DataLink& link, std::vector<ListedFile> members,
     return fs::absolute(folder).string();
 }
 
+void check_member_list(const DataLink& link, std::vector<ListedFile>& members) {
+    if (const std::string problem = link_problem(link); !problem.empty()) throw std::invalid_argument(problem);
+    if (!link.several()) throw std::invalid_argument("the link names one file, not a source of several files");
+    sort_file_list(members);
+    if (static_cast<long long>(members.size()) != link.file_count)
+        throw std::invalid_argument("the source now lists " + std::to_string(members.size()) + " files, not the " +
+                                    std::to_string(link.file_count) + " the link records");
+    for (const ListedFile& member : members)
+        if (!is_digest(member.sha256))
+            throw std::invalid_argument(shown_name(member.name) + " has no SHA-256 of its own in the source's list");
+    if (file_list_digest(members) != lower(link.digest))
+        throw std::invalid_argument("the source's files no longer match the file-list checksum the project saved");
+}
+
+namespace {
+// The demand view's folder name: the list's digest, marked apart from the whole verified view of the same digest.
+std::string demand_key(const DataLink& link) { return lower(link.digest) + ".demand"; }
+}  // namespace
+
+VerifiedView demand_view(const DataLink& link) {
+    if (!is_digest(link.digest)) throw std::invalid_argument("not a SHA-256 digest: " + shown_name(link.digest));
+    return make_view(demand_key(link), {}, [](const fs::path&, const fs::path& part) { make_cache_folder(part); });
+}
+
+void demand_member(const DataLink& link, const ListedFile& member, const MemberFetch& fetch) {
+    if (!admitted_name(member.name)) throw std::invalid_argument("'" + member.name + "' is not a file name the cache keeps");
+    std::optional<std::string> path = cached_file(link.digest, member.name, member.sha256);
+    if (!path) {
+        const MemberReply reply = fetch(member);
+        if (!reply.ok) {
+            if (reply.outage) throw Unreachable("cannot reach " + shown_name(member.name));
+            throw std::invalid_argument(shown_name(member.name) + ": " + reply.error);
+        }
+        path = publish_file(link.digest, member.name, member.sha256, reply.bytes);
+    }
+    make_view(demand_key(link), member.name, [&](const fs::path&, const fs::path& part) {
+        if (!checked_copy(*path, part, member.sha256))
+            throw std::invalid_argument(shown_name(member.name) + " does not match the digest its source records");
+    });
+}
+
 }  // namespace edi::online

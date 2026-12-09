@@ -253,4 +253,18 @@ std::vector<std::string> damaged_members(const DataLink& link);
 /// read when every location was unreachable, std::invalid_argument for anything else.
 std::string prepare_files(const DataLink& link, std::vector<ListedFile> members, const MemberFetch& fetch);
 
+// ---- A source of several files read on demand -------------------------------------------------------------------
+// Its members are fetched one at a time, as a view or a fit asks for them, never all at once (the owner, 2026-12-09).
+
+/// Sort `members` and refuse them unless they are the link's files: their number, a digest of each one's own, and the
+/// list's digest. Nothing is fetched.
+void check_member_list(const DataLink& link, std::vector<ListedFile>& members);
+/// This process's demand view of `link`: a folder holding the members made local so far, each a read-only copy
+/// checked against its own digest, growing as demand_member adds them. Made empty the first time; the lease keeps it.
+VerifiedView demand_view(const DataLink& link);
+/// Make one member of `link` local in its demand view: from the cache entry when that holds it unchanged, else read
+/// through `fetch`, checked against its digest and kept in the entry. The network read holds no lock. Throws
+/// Unreachable when every location was unreachable, std::invalid_argument otherwise.
+void demand_member(const DataLink& link, const ListedFile& member, const MemberFetch& fetch);
+
 }  // namespace edi::online

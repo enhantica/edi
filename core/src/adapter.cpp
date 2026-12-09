@@ -46,6 +46,7 @@
 #include "edi/display.hpp"
 #include "edi/presentation.hpp"
 #include "edi/scan.hpp"
+#include "edi/scan_demand.hpp"
 #include "adapter_test_access.hpp"  // edi::detail conversion seam (core/src only; test-only, not installed)
 #include "moment_edit.hpp"
 #include "number_token.hpp"
@@ -4318,14 +4319,19 @@ ScanDatasets listed_datasets(const Project& project) {
     }
     crysta::SequentialFitConfig config;
     fill_crysta_sequential(scan_runtime_config(project), config);
+    // A scan read on demand is listed from its file list, as if its folder held every file.
+    const ScanDemand* demand = project.linked_scan_demand.get();
     if (config.joint()) {
         // A series of joint fits: its datasets are its points, each a file per experiment.
         std::vector<std::string> experiments;
         for (const auto& experiment : project.experiments) {
             experiments.push_back(experiment->name);
         }
-        crysta::SequentialScanPoints points = crysta::sequential_scan_points(
-            config, experiments, project.path.empty() ? project.scan_data_root : project.path, project.scan_data_root);
+        crysta::SequentialScanPoints points =
+            demand ? crysta::sequential_scan_named_points(config, experiments, demand->folder(), demand->names())
+                   : crysta::sequential_scan_points(config, experiments,
+                                                    project.path.empty() ? project.scan_data_root : project.path,
+                                                    project.scan_data_root);
         ScanDatasets datasets{std::move(points.directory), {}, std::move(points.experiments), {}, {}, {}};
         for (crysta::SequentialScanPoint& point : points.points) {
             datasets.files.push_back(point.key);
@@ -4338,11 +4344,39 @@ ScanDatasets listed_datasets(const Project& project) {
     }
     // A project opened from a .zip has no directory of its own yet, only the folder it was unpacked into; its scan is
     // listed from there, as its save carries it (crysta refuses a scan of a project without a directory).
-    crysta::SequentialScanFiles files = crysta::sequential_scan_files(
-        config, project.path.empty() ? project.scan_data_root : project.path, project.scan_data_root);
+    crysta::SequentialScanFiles files =
+        demand ? crysta::sequential_scan_names(config, demand->folder(), demand->names())
+               : crysta::sequential_scan_files(config, project.path.empty() ? project.scan_data_root : project.path,
+                                               project.scan_data_root);
     return {std::move(files.directory), std::move(files.names), {}, {}, {}, {}};
 }
 }  // namespace
+
+std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& project) {
+    const std::shared_ptr<ScanDemand> demand = project.linked_scan_demand;
+    if (!demand) return nullptr;
+    ScanDatasets datasets = listed_datasets(project);
+    auto points = std::make_shared<crysta::ScanPoints>();
+    if (datasets.joint()) {
+        auto series = std::make_shared<crysta::SequentialScanPoints>();
+        series->directory = datasets.directory;
+        series->experiments = datasets.experiments;
+        auto files_of = std::make_shared<std::map<std::string, std::vector<std::string>>>();
+        for (std::size_t i = 0; i < datasets.files.size(); ++i) {
+            series->points.push_back({datasets.files[i], datasets.point_files[i]});
+            files_of->emplace(datasets.files[i], datasets.point_files[i]);
+        }
+        points->series = std::move(series);
+        points->ready = [demand, files_of](const std::string& key) {
+            for (const std::string& file : files_of->at(key)) demand->ensure(file);
+        };
+    } else {
+        points->files = std::make_shared<crysta::SequentialScanFiles>(
+            crysta::SequentialScanFiles{datasets.directory, datasets.files});
+        points->ready = [demand](const std::string& file) { demand->ensure(file); };
+    }
+    return points;
+}
 
 ScanDatasets scan_datasets(const Project& project) {
     ScanDatasets datasets = listed_datasets(project);
@@ -4372,6 +4406,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
     // A downloaded member is read only as its folder's checked list records it, whichever view asks; a copy changed
     // since, or while it is read, is refused rather than shown or fitted.
     using Stamp = std::pair<std::uintmax_t, std::filesystem::file_time_type>;
+    ensure_scan_file(directory, file);  // a scan read on demand fetches it first
     const std::string member = (std::filesystem::path(directory) / file).string();
     const auto stamp = [&member] {
         std::error_code error;
@@ -6564,12 +6599,29 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     check_linked_scan_declaration(project);
     const online::DataLink link = online::data_link(*linked);
     std::optional<std::string> folder = online::cached_files(link);
+    // Not all here yet, in the app: the checked file list now, each file when a view or the fit needs it (the owner,
+    // 2026-12-09).
+    std::shared_ptr<ScanDemand> demand;
+    std::shared_ptr<const void> demand_lease;
+    if (!folder && linked_scans_on_demand()) {
+        std::vector<online::ListedFile> listed = members();
+        online::check_member_list(link, listed);
+        online::VerifiedView view = online::demand_view(link);
+        demand = std::make_shared<ScanDemand>(link, std::move(listed), fetch, view.path);
+        demand_lease = std::move(view.lease);
+        folder = demand->folder();
+    }
     if (!folder) folder = online::prepare_files(link, members(), fetch);
     // Every member is fitted by exactly one pattern: the driver then lists exactly the linked files (I13).
     std::vector<std::string> names;
     std::error_code ec;
-    for (std::filesystem::directory_iterator it(*folder, ec), end; !ec && it != end; it.increment(ec))
-        names.push_back(it->path().filename().string());
+    if (demand) {
+        register_scan_demand(demand);
+        names = demand->names();
+    } else {
+        for (std::filesystem::directory_iterator it(*folder, ec), end; !ec && it != end; it.increment(ec))
+            names.push_back(it->path().filename().string());
+    }
     if (ec) throw std::invalid_argument("the scan's files at " + *folder + " could not be listed: " + ec.message());
     std::sort(names.begin(), names.end());
     const std::vector<std::string> patterns = scan_patterns(project.sequential_fit);
@@ -6585,18 +6637,23 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     // folder counts as ready only once that read succeeded, so a failed read is tried again next time.
     // Every reader of the scan's files (the listing, a view, the fit and crysta's own folder readers) reads a private
     // view of exactly the verified members, never the shared cache entry.
-    const online::VerifiedView view = online::verified_view(link, *folder);
+    const online::VerifiedView view = demand ? online::VerifiedView{*folder, demand_lease} : online::verified_view(link, *folder);
     const std::string before = project.linked_scan_folder;
     const std::shared_ptr<const void> held_before = project.linked_scan_folder_hold;
+    const std::shared_ptr<ScanDemand> demand_before = project.linked_scan_demand;
     project.linked_scan_folder = view.path;
     project.linked_scan_folder_hold = view.lease;
+    project.linked_scan_demand = demand;
     const std::string chosen = project.sequential_fit.template_file;
     try {
-        if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked))
+        if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked)) {
+            if (demand) demand->ensure(chosen);  // the template's own file comes first
             set_scan_template_file(project, chosen);
+        }
     } catch (...) {
         project.linked_scan_folder = before;
         project.linked_scan_folder_hold = held_before;
+        project.linked_scan_demand = demand_before;
         throw;
     }
     return view.path;
@@ -11919,6 +11976,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         cproject.path = working_root;
         // An HDF5 series is read point by point through the HDF5 reader, in place of the folder listing.
         if (hdf5_series_experiment(*this) != nullptr) cproject.scan_points = hdf5_series_points(*this);
+        // A linked scan read on demand fetches each file as the fit reaches it.
+        if (linked_scan_demand) cproject.scan_points = demand_scan_points(*this);
 
         // The scan's own preamble and per-file completion events. The walk mirrors
         // crysta's (the helpers above) and the resume rows come from results.csv, read ONCE, for
@@ -11946,8 +12005,11 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         bool preamble_delivered = false;
         std::optional<ScanPreamble> held_preamble;  // sent at the scan's own decision (crysta::ScanPassScope)
         if (on_scan_start) {
+            const crysta::ScanPoints* source = cproject.scan_points.get().get();
             const std::optional<int> total_files =
-                joint ? count_series_points(*this, cproject.sequential_fit, working_root)
+                source != nullptr && source->series ? std::optional<int>(static_cast<int>(source->series->points.size()))
+                : source != nullptr && source->files ? std::optional<int>(static_cast<int>(source->files->names.size()))
+                : joint ? count_series_points(*this, cproject.sequential_fit, working_root)
                 : cproject.scan_points.get() != nullptr
                     ? std::optional<int>(static_cast<int>(cproject.scan_points.get()->keys.size()))
                     : count_scan_files(data_root / runtime.data_dir, runtime.file_pattern);

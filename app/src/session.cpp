@@ -3028,6 +3028,26 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
                 examples->fetchFiles(id, done);
             });
         });
+        // Read on demand: the list first, each file when it is needed (the owner, 2026-12-09).
+        project_->setScanListFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                         const QString& id,
+                                         const std::function<void(std::shared_ptr<const ScanFiles>, const QString&)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"));
+            // A folder at a web address lists only by reading it: its files come with the list.
+            if (id.startsWith(QStringLiteral("https://")) || id.startsWith(QStringLiteral("http://")))
+                return examples->fetchWebFiles(id, done);
+            examples->whenRead(id, [examples, id, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                examples->listFiles(id, done);
+            });
+        });
+        project_->setScanMemberFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                           const QString& id, const QString& name,
+                                           const std::function<void(const QByteArray&, const QString&, bool)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"), false);
+            examples->fetchMember(id, name, done);
+        });
         connect(project_, &ProjectViewModel::projectEdited, this, [this] {
             auto* source=qobject_cast<ProjectViewModel*>(sender());
             if(source!=project_ || assistantSaveNotified(source))return;

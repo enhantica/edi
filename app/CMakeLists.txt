@@ -172,6 +172,7 @@ qt_add_qml_module(edi_app_module
         src/measured_layer.hpp src/measured_layer.cpp
         src/evolution_view_model.hpp src/evolution_view_model.cpp
         src/scan_view_model.hpp src/scan_view_model.cpp
+        src/scan_downloader.hpp src/scan_downloader.cpp
         src/scan_draw_rows.hpp
         src/scan_layer.hpp src/scan_layer.cpp
         src/range_animation.hpp src/range_animation.cpp

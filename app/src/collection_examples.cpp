@@ -344,6 +344,73 @@ void CollectionExamples::fetchFiles(const QString& id, const FilesDone& done) {
     fetchFilesAt(id, it->sources, 0, done);
 }
 
+void CollectionExamples::listFiles(const QString& id, const FilesDone& done) {
+    const auto it = known_.constFind(id);
+    if (it == known_.constEnd()) {
+        done({}, tr("No online source that answered holds '%1'").arg(id));
+        return;
+    }
+    listFilesAt(id, it->sources, 0, done);
+}
+
+void CollectionExamples::listFilesAt(const QString& id, const QStringList& bases, int at, const FilesDone& done) {
+    if (at >= bases.size()) {
+        done({}, tr("No online source that answered holds '%1'").arg(id));
+        return;
+    }
+    const QString& base = bases.at(at);
+    const QPointer<CollectionExamples> receiver(this);
+    fetch_url(this, network_, located(base, QStringLiteral("index.json")), edi::online::kMetadataBytes,
+              [receiver, id, bases, at, base, done](const QByteArray& bytes, const QString& error, bool unreachable) {
+        if (!receiver) return;
+        if (!error.isEmpty()) {
+            if (unreachable) receiver->listFilesAt(id, bases, at + 1, done);
+            else done({}, error);
+            return;
+        }
+        auto files = std::make_shared<ScanFiles>();
+        Listed listed{base, {}};
+        try {
+            const edi::online::Index index = edi::online::parse_index(bytes.toStdString());
+            const edi::online::Entry* entry = edi::online::find(index, id.toStdString());
+            if (entry == nullptr) {
+                receiver->listFilesAt(id, bases, at + 1, done);
+                return;
+            }
+            files->members = edi::online::entry_members(*entry);
+            for (const edi::online::File& file : entry->files) listed.files.emplace(edi::online::file_name(file), file);
+        } catch (const std::exception& problem) {
+            done({}, QString::fromUtf8(problem.what()));
+            return;
+        }
+        receiver->listed_.insert(id, std::move(listed));
+        done(files, {});
+    });
+}
+
+void CollectionExamples::fetchMember(const QString& id, const QString& name, const MemberDone& done) {
+    const auto it = listed_.constFind(id);
+    const auto file = it == listed_.constEnd() ? decltype(it->files)::const_iterator{} : it->files.find(name.toStdString());
+    if (it == listed_.constEnd() || file == it->files.end()) {
+        done({}, tr("'%1' does not list its file '%2'").arg(id, name), false);
+        return;
+    }
+    const edi::online::File listed = file->second;
+    fetch_url(this, network_, located(it->base, QString::fromStdString(listed.path)), edi::online::body_bound(listed.bytes),
+              [done, listed, name](const QByteArray& data, const QString& failure, bool offline) {
+        if (!failure.isEmpty()) {
+            done({}, failure, offline);
+            return;
+        }
+        if (const QString problem = content_problem(data, listed.bytes, QString::fromStdString(listed.sha256), name);
+            !problem.isEmpty()) {
+            done({}, problem, false);
+            return;
+        }
+        done(data, {}, false);
+    });
+}
+
 // The index and the files come from one location, read in this operation, as for one file (fetchPaired).
 void CollectionExamples::fetchFilesAt(const QString& id, const QStringList& bases, int at, const FilesDone& done) {
     if (at >= bases.size()) {

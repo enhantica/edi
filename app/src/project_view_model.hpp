@@ -95,6 +95,7 @@ struct SaveDataPlan {
 };
 class OptionListModel;
 class RangeFetcher;
+class ScanDownloader;
 
 struct ImmutableAssistantResult;
 
@@ -326,6 +327,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(edi_app::DataLoadQuestion dataLoadQuestion READ dataLoadQuestion NOTIFY dataLoadQuestionChanged)
     Q_PROPERTY(bool askDataLoadOptions READ askDataLoadOptions WRITE setAskDataLoadOptions NOTIFY askDataLoadOptionsChanged)
     Q_PROPERTY(QString pendingCollectionData READ pendingCollectionData NOTIFY pendingCollectionDataChanged)
+    // A linked scan read on demand (the owner, 2026-12-09): how many of its datasets are local, of how many; 0 and 0
+    // without one. Told as files land, in batches.
+    Q_PROPERTY(int downloadLocal READ downloadLocal NOTIFY downloadChanged)
+    Q_PROPERTY(int downloadTotal READ downloadTotal NOTIFY downloadChanged)
     Q_PROPERTY(QStringList scanColumns READ scanColumns NOTIFY scanColumnsChanged)
     // The template dataset's place among the datasets (`_sequential_fit.template_file`), or -1.
     Q_PROPERTY(int templateIndex READ templateIndex NOTIFY templateIndexChanged)
@@ -903,6 +908,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The selected experiment's collection entry when its data is not here yet, else empty: the Experiment page says
     /// it is downloaded when a fit starts and offers Download.
     QString pendingCollectionData() const;
+    int downloadLocal() const;
+    int downloadTotal() const;
     /// Whether an experiment's data comes from a data collection and is not here yet (edi ADR-0069).
     bool needsCollectionData() const;
     // Whether any experiment links its data to a collection entry or a web address: a fit then prepares it first,
@@ -928,6 +935,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     using ScanFilesFetcher = std::function<void(
         const QString& id, std::function<void(std::shared_ptr<const ScanFiles>, const QString&)> done)>;
     void setScanFilesFetcher(ScanFilesFetcher fetcher) { scan_files_fetcher_ = std::move(fetcher); }
+    /// A linked scan read on demand (the owner, 2026-12-09): its entry's file list with nothing downloaded (a folder
+    /// at a web address may come with its files), then each file by its name when it is needed.
+    void setScanListFetcher(ScanFilesFetcher fetcher) { scan_list_fetcher_ = std::move(fetcher); }
+    using ScanMemberFetcher = std::function<void(const QString& id, const QString& name,
+                                                 std::function<void(const QByteArray&, const QString&, bool)> done)>;
+    void setScanMemberFetcher(ScanMemberFetcher fetcher) { scan_member_fetcher_ = std::move(fetcher); }
     /// Measured data into a new experiment, made only once the file has been read: the type is the pending one
     /// above unless a token is given; an impossible type or an unreadable file leaves the project untouched. One
     /// Undo entry.
@@ -1163,6 +1176,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void dataLoadQuestionChanged();
     void askDataLoadOptionsChanged();
     void pendingCollectionDataChanged();
+    void downloadChanged();
     void colourSchemeChanged();
     void experimentColourPositionsChanged();
     void structureColourPositionsChanged();
@@ -2043,9 +2057,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     CollectionFetcher collection_fetcher_;
     CollectionAddresser collection_addresser_;
     ScanFilesFetcher scan_files_fetcher_;
+    ScanFilesFetcher scan_list_fetcher_;
+    ScanMemberFetcher scan_member_fetcher_;
     // A web-linked series read in blocks (ADR-0130 §5): the range reader, the request for its block table, and the
     // sparse copy being served, which stops being served when this project goes.
     RangeFetcher* range_fetcher_ = nullptr;
+    // A linked scan read on demand: its files fetched as views and the fit need them, a few ahead (the owner,
+    // 2026-12-09). The dataset whose view waits for its files, or -1.
+    ScanDownloader* scan_downloader_ = nullptr;
+    int view_waits_download_ = -1;
+    void watchScanDemand(const std::shared_ptr<edi::ScanDemand>& demand);
+    void scanFilesArrived();
     QNetworkAccessManager* table_network_ = nullptr;
     std::string served_series_;
     std::shared_ptr<const void> serving_;  // keeps served_series_ served (nexus::serve_blocks)

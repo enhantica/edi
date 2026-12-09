@@ -675,15 +675,17 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
     if (const BraggPdExperiment* scan = linked_scan_experiment(project)) {
         project.linked_scan_folder.clear();
         project.linked_scan_folder_hold.reset();
+        project.linked_scan_demand.reset();
         if (scan->collection_id.empty()) {
             prepare_web_scan(project, *scan, transport);
         } else {
             const std::string id = scan->collection_id;
             const bool held_before = cache_has_entry(scan->data_digest);
             try {
+                // The fetch is kept for a scan read on demand, so it holds its own copy of the reader.
                 prepare_scan(
                     project, [&] { return files.members(id); },
-                    [&](const ListedFile& member) { return files.member(id, member); });
+                    [files, id](const ListedFile& member) { return files.member(id, member); });
             } catch (const std::invalid_argument& error) {
                 const std::string text = error.what();
                 if (!text.starts_with("which ")) throw;
@@ -703,6 +705,7 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
         }
         prepared.scan_folder = project.linked_scan_folder;
         prepared.scan_folder_hold = project.linked_scan_folder_hold;
+        prepared.scan_demand = project.linked_scan_demand;
     }
     // An HDF5 series' template point, from the file the project links.
     prepare_hdf5_series(project);
