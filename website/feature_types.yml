@@ -129,9 +129,17 @@ rows:
   # Projects and results
   Open and save a complete project: all
   Import/export a project archive: all
+  Save a project as one NeXus file: all
   Import TOPAS projects: [pd]
   Import FullProf projects: [pd, sc]
   Import GSAS-II projects: [pd]
+  Import cryspy projects: [pd]
+  Import MAUD, GSAS .EXP and Jana2020 projects: [pd]
+  Export cryspy projects: [pd]
+  Export FullProf projects: [pd, sc]
+  Export GSAS-II, MAUD, Jana2020 and TOPAS projects: [pd]
+  Undo of edits and of the last fit: all
+  Undo and redo of every edit: all
   Atoms and symmetry copies: all
   Atom labels: all
   Bonds: all
@@ -150,13 +158,16 @@ rows:
   Parameter evolution across a scan: [pd]
   Interactive and offline HTML reports: all
   PDF reports: all
+  Typeset PDF reports: all
   CIF reports: all
+  CIF 1.1 or CIF 2.0 reports: all
   Saved-report freshness checks: all
   # Installation
   Code signing on macOS: all
   Code signing on Windows: all
   Updates download only the components that changed: all
   'Optional components: assistants and voice input': all
+  Test builds as optional updates: all
   # AI assistant
   Built-in assistant with ChatGPT: all
   Built-in assistant with Claude: all
