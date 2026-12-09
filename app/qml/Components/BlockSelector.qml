@@ -64,7 +64,7 @@ Row {
         function onDataChanged(topLeft, bottomRight) {
             if (row.listOpen || (row.blockIndex >= topLeft.row && row.blockIndex <= bottomRight.row))
                 row.rowsRevision++;
-            // A dataset's name width follows only a changed name, never a fitted mark (review 3 F5).
+            // A dataset's name width follows only a changed name, never a fitted mark.
             if (row.datasetList && row.listOpen) {
                 for (let index = topLeft.row; index <= bottomRight.row; ++index) {
                     if (row.blocks.text(index, "name") !== row.measuredNames[index]) {
