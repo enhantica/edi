@@ -312,7 +312,6 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/data/labels.tsv",
     "app/examples/metadata.json",
     "app/qml/Base/Gui/Components/ListViewParameter.qml",
     "app/qml/Base/Gui/Components/ProjectDescriptionDialog.qml",
@@ -861,7 +860,8 @@
    "code": "U+03B5",
    "font": "Edi Sans",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
