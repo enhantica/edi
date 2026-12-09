@@ -4649,14 +4649,15 @@ class SourcedWarningsScope {
 static Structure load_structure_as_named(const std::string& path, const WarningSink& on_warning);
 static void link_savable_names(BraggPdExperiment& experiment);
 static void rename_for_saving(Project& project, const WarningSink& on_warning);
-struct PreparedStructureFile {
+struct PreparedTextEdit {
+    const Project& live;
     const std::string& relative;
-    const Structure& structure;
+    const Structure* edited;
 };
 
 static Project load_project_folder(const std::string& directory, const WarningSink& on_warning,
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
-                                   const std::string& data_root = {}, const PreparedStructureFile* prepared = nullptr) {
+                                   const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
     const bool whole=policy==ProjectLoadPolicy::Complete;
     // A parametric fit's publication a crash interrupted is settled before the results are read; a folder that
     // cannot be written is read as it is.
@@ -4713,8 +4714,25 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     for (const std::string& path : structure_files) {
         const fs::path file(path);
         source = relative_to_root(path);
-        Structure structure = prepared && prepared->relative == source
-            ? prepared->structure : load_structure_as_named(file.string(), file_warning);
+        const Structure* edited = prepared && prepared->relative == source ? prepared->edited : nullptr;
+        const Structure* untouched = nullptr;
+        if (prepared && !edited) {
+            const auto& live = prepared->live.structures;
+            const auto match = std::ranges::find_if(live, [&source](const auto& item) {
+                return !item->mode_amplitudes.empty() &&
+                       fs::path(entity_path("", "structure", item->name.value())).generic_string() == source;
+            });
+            if (match != live.end()) untouched = match->get();
+        }
+        const Structure* input = edited ? edited : untouched;
+        Structure structure = input ? *input : load_structure_as_named(file.string(), file_warning);
+        if (untouched) {
+            // Text edits keep the live basis and coefficients. The analysis file supplies the starts below.
+            for (auto* parameter : structure.parameters()) {
+                if (parameter->start_value.get()) parameter->start_value = std::nullopt;
+                if (parameter->start_uncertainty.get()) parameter->start_uncertainty = std::nullopt;
+            }
+        }
         structure_source[datablock_key(structure.name, "structure")] = source;
         if (std::any_of(project.structures.begin(), project.structures.end(),
                         [&](const std::shared_ptr<Structure>& held) {
@@ -6883,9 +6901,9 @@ class ScratchSave {
 
     // The saved project with the file at `relative` holding `text`, read back as an open reads it. The
     // report's settings file may be one the save did not write, as the project stated none yet.
-    Project load_with(const std::string& relative, const std::string& text, const WarningSink& on_warning,
-                      const PreparedStructureFile* prepared) const {
-        const fs::path path = root_ / "project" / relative;
+    Project load_with(const PreparedTextEdit& prepared, const std::string& text,
+                      const WarningSink& on_warning) const {
+        const fs::path path = root_ / "project" / prepared.relative;
         fs::create_directories(path.parent_path());
         detail::replace_file((root_ / "project").string(), path.string(), text);
         // A refusal or a warning names the project's own file, never the scratch folder.
@@ -6911,7 +6929,7 @@ class ScratchSave {
                         on_warning(local(warning));
                     }
                 },
-                whole_ ? ProjectLoadPolicy::Complete : ProjectLoadPolicy::Construction, false, data_root_, prepared);
+                whole_ ? ProjectLoadPolicy::Complete : ProjectLoadPolicy::Construction, false, data_root_, &prepared);
         } catch (const std::exception& refusal) {
             throw IoError(local(refusal.what()));
         }
@@ -6978,6 +6996,7 @@ void keep_unedited_mode_values(Structure& edited, const Structure& live, const S
         if (parameter.uncertainty.get() == (*printed)->value.uncertainty.get() &&
             parameter.uncertainty.get() != (*old)->value.uncertainty.get()) {
             parameter.uncertainty = (*old)->value.uncertainty.get();
+            changed = true;
         }
     }
     if (changed) (void)follow_mode_amplitudes(edited);
@@ -7078,11 +7097,10 @@ Project project_with_file_text(const Project& project, const std::string& relati
             }
         }
     }
-    const auto prepared = edited ? std::optional<PreparedStructureFile>{{relative, *edited}} : std::nullopt;
-    const auto* file = prepared ? &*prepared : nullptr;
+    const PreparedTextEdit prepared{project, relative, edited ? &*edited : nullptr};
     Project read = without_obsolete_state
-        ? ScratchSave(*without_obsolete_state).load_with(relative, text, on_warning, file)
-        : save.load_with(relative, text, on_warning, file);
+        ? ScratchSave(*without_obsolete_state).load_with(prepared, text, on_warning)
+        : save.load_with(prepared, text, on_warning);
     // The scratch loader orders saved files by name. Text keeps the visible order of the open project.
     const auto keep_order = [](const auto& live, auto& loaded) {
         using Collection = std::remove_reference_t<decltype(loaded)>;
