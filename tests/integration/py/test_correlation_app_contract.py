@@ -12,6 +12,7 @@ from tests.fixtures.native_ui_script.runner import run_javascript
 from tests.integration.py.test_scan_app_contract import (
     block,
     experiment_column_bindings,
+    function_body,
     item,
     object_id,
     property_value,
@@ -204,17 +205,32 @@ def test_experiment_data_header_and_link_are_declared():
     )
     experiments = text('Pages/Experiment/ExperimentsGroup.qml')
     menu_action = item(experiments, 'experiments.load.dataFile')
-    # Confirmation owns the scan-replacement decision before the existing picker dispatch.
-    action = property_value(menu_action, 'onTriggered')
-    menu_check = (
-        'let observed=[];for(const accepted of [false,true]){let calls=[];'
-        'const target={id:"original"};const dataMenu={target};'
-        'const group={confirmScanReplacement:proceed=>{calls.push("confirm");'
-        'dataMenu.target={id:"replacement"};'
-        'if(accepted)proceed()},chooseData:chosen=>calls.push(chosen.id)};'
-        + action
-        + ';observed.push(calls)};return observed;'
-    )
+    menu_check = """
+const observed={file:[],web:[],series:[]};
+for (const [accepted,adding] of [[false,true],[true,false],[true,true]]) {
+    for (const route of Object.keys(observed)) {
+        const calls=[];
+        const dataMenu={target:{id:'original'},adding};
+        const group={project:{setDataJoin:target=>calls.push(['join',target?.id ?? null])},
+            confirmScanReplacement:proceed=>{
+                calls.push(['confirm']);
+                dataMenu.target={id:'replacement'};
+                if (accepted) proceed();
+            },
+            chooseData:chosen=>calls.push(['choose',chosen.id]),
+            set seriesWanted(value){calls.push(['series',value])}};
+        const onlineLoad={openFor:(kind,target,joins)=>calls.push([kind,target.id,joins])};
+        dataMenu.join=function(target) { const {adding}=dataMenu; JOIN }
+        const handlers={file:()=>FILE,web:()=>WEB,series:()=>SERIES};
+        handlers[route]();
+        observed[route].push(calls);
+    }
+}
+return observed;
+""".replace('JOIN', function_body(object_id(experiments, 'dataMenu'), 'join'))
+    for route in ('file', 'web', 'series'):
+        control = item(experiments, 'experiments.load.data' + route.capitalize())
+        menu_check = menu_check.replace(route.upper(), property_value(control, 'onTriggered'))
     assert 'several' in property_value(menu_action, 'toolTip').lower(), (
         'The file action explains that several files invoke the grouping choice'
     )
@@ -224,7 +240,8 @@ def test_experiment_data_header_and_link_are_declared():
         'for(const [scan,experiment] of [[false,{calculationOnly:false,id:"row"}],'
         '[false,{calculationOnly:true,id:"row"}],[true,{calculationOnly:false,id:"row"}]]){'
         'const calls=[];const group={scan,project:{currentExperiment:{id:"scan"}},'
-        'dataMenuRequested:(target,item,replacing)=>calls.push([target.id,item===anchor,replacing])};'
+        'dataMenuRequested:(target,item,replacing,adding)=>'
+        'calls.push([target.id,item===anchor,replacing,adding])};'
         'const row={experiment,index:2,fileLabel:scan?".dat":"other.edi",'
         'file:"full file name",name:"shown name"};'
         'String.prototype.arg=function(value){return this.replace("%1",value)};'
@@ -282,19 +299,36 @@ def test_experiment_data_header_and_link_are_declared():
         'The real dataset menu and Datasets column declarations evaluate: ' + result.stderr
     )
     observations = json.loads(result.stdout)
-    assert observations[0] == [['confirm'], ['confirm', 'original']], (
-        'The selected-experiment picker opens only after scan replacement is confirmed'
+    assert observations[0] == {
+        'file': [
+            [['confirm']],
+            [['confirm'], ['join', None], ['choose', 'original']],
+            [['confirm'], ['join', 'original'], ['choose', 'original']],
+        ],
+        'web': [
+            [['confirm']],
+            [['confirm'], ['data', 'original', False]],
+            [['confirm'], ['data', 'original', True]],
+        ],
+        'series': [
+            [['confirm']],
+            [['confirm'], ['series', True], ['choose', 'original']],
+            [['confirm'], ['series', True], ['choose', 'original']],
+        ],
+    }, (
+        'Each measured-data action waits for confirmation, retains the initiating row and '
+        'publishes only its own file, web or series intent'
     )
     assert observations[1] == [
-        [False, 'other.edi', 'full file name', 'datasets.file.2', [['row', True, True]]],
+        [False, 'other.edi', 'full file name', 'datasets.file.2', [['row', True, True, False]]],
         [
             True,
             'Load data…',
             'Load measured data into shown name from a file, a folder of a series or the web',
             '',
-            [['row', True, False]],
+            [['row', True, False, False]],
         ],
-        [False, '.dat', 'full file name', 'datasets.file.2', [['scan', True, False]]],
+        [False, '.dat', 'full file name', 'datasets.file.2', [['scan', True, False, False]]],
     ], (
         'A populated file or extension retains the full filename in its tooltip and opens the '
         'row replacement menu or the scan load menu. Empty simulation rows offer Load data.'

@@ -276,25 +276,32 @@ TestCase {
 
     function check_actions_and_formats(data) {
         resetProject();
-        const load = openPage(data);
-        const create = pageControl(data.group + ".create");
-        const duplicate = pageControl(data.group + ".duplicate");
+        openPage(data);
         const entity = data.group === "experiments" ? "experiment" : "structure";
-        const items = [create, load, duplicate];
+        let items;
         tryVerify(() => {
+            settle();
+            items = ["create", "load", "duplicate"].map(action =>
+                Ui.find(pageItem(), data.group + "." + action, true));
+            if (!items.every(item => item && typeof item.mapToItem === "function"))
+                return false;
             const [first, second, third] = items.map(item => item.mapToItem(app.contentItem, 0, item.height / 2));
             return first.x < second.x && second.x < third.x &&
                    Math.abs(second.y - first.y) < 1 && Math.abs(third.y - first.y) < 1;
         }, 3000, "Create, Load and Duplicate share one rendered row in that order");
+        const [create, load, duplicate] = items;
         verify(["Create", "Create " + entity].includes(create.text), "The first action creates this entity");
         compare(load.text.replace(/\s*[▾▼]$/, ""), create.text.replace("Create", "Load"),
                 "The Load and Create buttons use the same short or full entity label");
         compare(duplicate.text, create.text.replace("Create", "Duplicate"),
                 "The third action duplicates this entity using the same label width");
         const carets = ["fa-solid:caret-down", "ed:caret-down"].map(icon => Style.Fonts.icon(icon));
-        verify(/[▾▼]$/.test(load.text) || Render.texts(load).some(item => Ui.rendered(item) &&
-                   carets.some(caret => item.font.family === caret.family && item.text === caret.text)),
-               "The rendered Load button includes its downward menu caret");
+        Ui.scrollIntoView(load);
+        tryVerify(() => {
+            settle();
+            return /[▾▼]$/.test(load.text) || Render.texts(load).some(item => Ui.rendered(item) &&
+                carets.some(caret => item.font.family === caret.family && item.text === caret.text));
+        }, 3000, "The rendered Load button includes its downward menu caret");
         click(load);
         const menu = findChild(pageItem(), data.group + ".load.menu");
         verify(menu !== null, "The current page owns a Load menu");
@@ -327,7 +334,10 @@ TestCase {
         }
         if (data.group === "experiments") {
             menu.close();
-            tryCompare(menu, "visible", false, 3000, "The full experiment menu releases the measured-data cell");
+            tryVerify(() => {
+                settle();
+                return !menu.visible;
+            }, 3000, "The full experiment menu releases the measured-data cell");
             const dataCell = pageControl("experiments.loadData.0");
             verify(dataCell.enabled && /^Load(?:…|\.\.\.)$/.test(dataCell.text),
                    "The empty experiment exposes its in-cell measured-data action");
@@ -347,7 +357,10 @@ TestCase {
                        "The dataset menu shows the format or source for " + name);
             }
             dataMenu.close();
-            tryCompare(dataMenu, "visible", false, 3000, "The dataset menu releases the experiment page");
+            tryVerify(() => {
+                settle();
+                return !dataMenu.visible;
+            }, 3000, "The dataset menu releases the experiment page");
         }
     }
 

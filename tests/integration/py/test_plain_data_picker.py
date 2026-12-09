@@ -9,6 +9,7 @@ import pytest
 
 from tests.integration.py.test_scan_app_contract import (
     block,
+    function_body,
     item,
     javascript,
     property_value,
@@ -33,8 +34,6 @@ def by_id(text, name):
 def require_picker(text, browser, scenario='accepted', *, sample_form='powder', grouped=False):
     selected = block(text, 'function chooseDataForSelected(')
     dialog = by_id(text, 'dataDialog')
-    open_menu = block(text, 'function openDataMenu(')
-    join = block(by_id(text, 'dataMenu'), 'function join(')
     entry = (
         item(text, 'experiments.datasets.${row.index}')
         if grouped
@@ -78,7 +77,7 @@ group.dataFilter=DATA_FILTER;
 group.chooseData=CHOOSE;
 group.chooseDataForSelected=function() { with(group) SELECTED }
 group.openDataMenu=function(experiment,anchor,replacing,adding=false) OPEN_MENU
-dataMenu.join=function(target) { with(dataMenu) JOIN }
+dataMenu.join=function(target) { const {adding}=dataMenu; JOIN }
 function click() {
     const row={experiment:original.currentExperiment,datasetCount:DATASET_COUNT};
     if (ENABLED) {
@@ -127,8 +126,8 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
         'DATA_FILTER': property_value(text, 'dataFilter'),
         'CHOOSE': block(text, 'function chooseData('),
         'SELECTED': selected[selected.index('{') :],
-        'OPEN_MENU': open_menu[open_menu.index('{') :],
-        'JOIN': join[join.index('{') :],
+        'OPEN_MENU': function_body(text, 'openDataMenu'),
+        'JOIN': function_body(by_id(text, 'dataMenu'), 'join'),
         'BEFORE': 'original.currentExperiment=null;' if no_target else '',
         'DATASET_COUNT': '2' if grouped else '1',
         'ENABLED': property_value(entry, 'editable' if grouped else 'enabled'),

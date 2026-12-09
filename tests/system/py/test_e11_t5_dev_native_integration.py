@@ -2724,7 +2724,7 @@ def test_ordinary_measurement_picker_keeps_its_original_experiment_intent(
         actor.command('click', name='assistant.toggle')
     actor.until(lambda _: not _original_toolbar_pane_state(actor)['visible'])
     qml(actor, 'Session.project.currentExperimentIndex = 0')
-    actor.command('click', name='experiments.load')
+    actor.command('click', name='experiments.datasets.0')
     action = 'experiments.load.dataFile'
     actor.until(lambda row: _unique_input_control(row, action) is not None)
     actor.command('click', name=action)
@@ -2735,7 +2735,12 @@ def test_ordinary_measurement_picker_keeps_its_original_experiment_intent(
     previous_load = (
         qml(actor, 'Session.project.startedDataLoad()') if boundary == 'current_changes' else None
     )
-    answer = actor.command('file_answer', path=str(data), reject=boundary == 'rejected')['reply']
+    answer = actor.command(
+        'file_answer',
+        path=str(data),
+        physical=boundary == 'current_changes',
+        reject=boundary == 'rejected',
+    )['reply']
     if boundary != 'removed':
         assert answer['answered'], (
             'The actual ordinary FileDialog consumes its real selection or rejection'

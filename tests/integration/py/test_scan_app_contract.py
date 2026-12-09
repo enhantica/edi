@@ -111,6 +111,11 @@ def block(text, marker):
     pytest.fail('Scan wiring: the observed block must close before inspection')
 
 
+def function_body(text, name):
+    function = block(text, f'function {name}(')
+    return function[function.index('{') :]
+
+
 def item(text, object_name):
     match = re.search(r'objectName:\s*["\'`]' + re.escape(object_name) + r'["\'`]', text)
     assert match, 'Scan wiring: the claimed control must exist in the shipped component'
@@ -1056,18 +1061,52 @@ console.log(JSON.stringify([openState(),acceptState(),[
 def test_type_selectors_live_in_explorer_and_follow_selected_row():
     explorer = source('qml/Pages/Experiment/ExperimentsGroup.qml')
     cell = item(explorer, 'experiments.type.${row.index}')
-    require(
-        cell,
-        r'onClicked:\s*group\.openType\(row\.index,\s*row\.experiment\)',
-        'The Type cell opens the popup for the clicked experiment',
-    )
-    route = block(explorer, 'function openType(')
-    require(
-        route,
-        r'selectExperimentGroup\(row\);\s*typeDialog\.openType\(experiment,\s*project\.currentExperimentIndex\)',
-        'The Type popup edits the clicked experiment after its group becomes current',
-    )
     dialog = source('qml/Pages/Experiment/ExperimentTypeDialog.qml')
+    program = (
+        """
+function exercise(remembered) {
+    const calls=[];
+    const row={index:2,experiment:{id:'clicked row'}};
+    const project={currentExperiment:{id:'previous group'},currentExperimentIndex:0,
+        selectExperimentGroup(index) {
+            calls.push(['select group',index]);
+            this.currentExperiment=remembered ? {id:'remembered bank'} : null;
+            this.currentExperimentIndex=7;
+        }};
+    let creating=true,experimentIndex=-1;
+    const dialog={project,get experimentIndex(){return experimentIndex}};
+    const Qt={binding:expression=>expression};
+    const open=()=>calls.push(['open',creating,experimentIndex,dialog.experiment().id]);
+    const typeDialog={openType:function(experiment,index) DIALOG_OPEN};
+    const group={openType:function(row,experiment) EXPLORER_OPEN};
+    CLICK;
+    project.currentExperiment={id:'replacement bank'};
+    const replacement=dialog.experiment().id;
+    project.currentExperimentIndex=8;
+    project.currentExperiment={id:'other bank'};
+    return [calls,replacement,dialog.experiment().id];
+}
+console.log(JSON.stringify([exercise(true),exercise(false)]));
+"""
+        .replace('DIALOG_OPEN', function_body(dialog, 'openType'))
+        .replace('EXPLORER_OPEN', function_body(explorer, 'openType'))
+        .replace('CLICK', property_value(cell, 'onClicked'))
+    )
+    assert javascript(program) == [
+        [
+            [['select group', 2], ['open', False, 7, 'remembered bank']],
+            'replacement bank',
+            'remembered bank',
+        ],
+        [
+            [['select group', 2], ['open', False, 7, 'clicked row']],
+            'replacement bank',
+            'clicked row',
+        ],
+    ], (
+        'The clicked Type cell selects its group before opening on its remembered bank or row '
+        'fallback. The popup follows a replacement in that slot without following another bank.'
+    )
     component = block(dialog, 'ExperimentTypeGroup {')
     assert 'experiments.typeDialog.type' in property_value(component, 'objectName'), (
         'The shared selectors are addressable inside the Type popup'
@@ -1177,9 +1216,43 @@ def test_disabled_placeholders_and_load_data_are_present():
     assert property_value(load, 'text') == 'qsTr("Load data")', (
         'The Datasets group exposes the Load data action'
     )
-    assert property_value(load, 'onClicked') == (
-        'group.dataMenuRequested(group.project.currentExperiment, loadData, false)'
-    ), 'The Datasets Load data action opens the menu for the selected experiment'
+    explorer = source('qml/Pages/Experiment/ExperimentsGroup.qml')
+    chip = item(explorer, 'experiments.datasets.${row.index}')
+    page = source('qml/Pages/Experiment/ExperimentPage.qml')
+    dataset_group = block(page, 'DatasetsGroup {')
+    program = (
+        """
+const calls=[];
+const loadData={id:'footer'},datasetsCell={id:'chip'};
+const experimentsGroup={openDataMenu:(target,anchor,replacing,adding)=>
+    calls.push([target.id,anchor.id,replacing,adding])};
+const selected={id:'selected bank'};
+for (const scan of [false,true]) {
+    const group={scan,project:{currentExperiment:selected},dataMenuRequested:FORWARD,
+        openDataMenu:experimentsGroup.openDataMenu};
+    FOOTER;
+    for (const datasetCount of [1,3]) {
+        const row={datasetCount,experiment:{id:'clicked row'}};
+        CHIP;
+    }
+}
+console.log(JSON.stringify(calls));
+"""
+        .replace('FORWARD', property_value(dataset_group, 'onDataMenuRequested'))
+        .replace('FOOTER', property_value(load, 'onClicked'))
+        .replace('CHIP', property_value(chip, 'onClicked'))
+    )
+    assert javascript(program) == [
+        ['selected bank', 'footer', False, True],
+        ['clicked row', 'chip', True, False],
+        ['clicked row', 'chip', False, True],
+        ['selected bank', 'footer', False, False],
+        ['clicked row', 'chip', False, False],
+        ['clicked row', 'chip', False, False],
+    ], (
+        'The Datasets footer forwards the selected bank and only adds outside a scan. The chip '
+        'targets its own row and chooses replacement for one dataset or addition for a group.'
+    )
 
 
 @pytest.mark.parametrize('field', ['minimum', 'maximum', 'step'])
