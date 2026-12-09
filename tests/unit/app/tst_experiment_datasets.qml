@@ -687,7 +687,7 @@ TestCase {
             verify(line.fullWidth <= line.maximumWidth + 1, "The bank name fits in the open list: " + labels[0]);
             if (index === box.currentIndex)
                 compare(closed.segments.filter(segment => segment.text !== undefined).map(segment => segment.text),
-                    labels, "The closed third selector shows the selected short bank name alone");
+                    ["Bank " + (index + 1)], "The closed third selector shows only the short Bank N caption");
         }
     }
 
