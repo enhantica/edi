@@ -378,6 +378,16 @@
  ],
  "names": [
   {
+   "file": "core/src/instrument_file.cpp",
+   "literal": "CIF",
+   "reason": "the name of the instrument file format in the import and export registry"
+  },
+  {
+   "file": "core/src/maud_instrument.cpp",
+   "literal": "Instrument",
+   "reason": "the MAUD object kind in a parser diagnostic"
+  },
+  {
    "file": "app/qml/Base/Gui/Elements/ParamTextField.qml",
    "literal": "s.u.",
    "reason": "the base library title of any parameter s.u., not the measured-data s.u. item"
