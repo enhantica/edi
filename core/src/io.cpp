@@ -4602,14 +4602,18 @@ void rename_experiment(Project& project, ExperimentBase& experiment, const std::
                           "' is already in the project");
         }
     }
-    // Nor an experiment of several datasets' name, which a lone dataset would share a file with (ADR-0129).
+    // Nor an experiment of several datasets' name, which a lone dataset would share a file with (ADR-0129); one of
+    // its own datasets may take it, as the file stays that experiment's.
+    bool grouped = false;
+    bool member_of = false;
     for (const auto& member : project.experiment_datasets) {
-        if (KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()) == wanted &&
-            KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()) !=
-                KeyTraits<BraggPdExperiment>::canonical(experiment.name)) {
-            throw IoError("an experiment named '" + detail::printable_id(name) +
-                          "' is already in the project");
-        }
+        if (KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()) != wanted) continue;
+        grouped = true;
+        member_of = member_of || KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()) ==
+                                     KeyTraits<BraggPdExperiment>::canonical(experiment.name);
+    }
+    if (grouped && !member_of) {
+        throw IoError("an experiment named '" + detail::printable_id(name) + "' is already in the project");
     }
     // The rows that name the experiment follow it: its series pattern and its set membership.
     const std::string before = KeyTraits<BraggPdExperiment>::canonical(experiment.name);
