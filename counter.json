@@ -6,7 +6,7 @@
    "final": false,
    "host": "runnervmdxvd2",
    "run": "48314132564",
-   "sent": 48,
+   "sent": 49,
    "started": "2026-12-09T13:43:24Z"
   }
  ],
@@ -348,7 +348,14 @@
    "run": "48314132564",
    "step": "child",
    "utc": "2026-12-09T13:49:19Z"
+  },
+  {
+   "attempt": 1,
+   "n": 49,
+   "run": "48314132564",
+   "step": "upload parent",
+   "utc": "2026-12-09T13:49:28Z"
   }
  ],
- "used": 48
+ "used": 49
 }
