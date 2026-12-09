@@ -134,8 +134,8 @@ TEST_CASE("E04-T9 gate 1 every CLI presentation equals crysta's independently lo
     REQUIRE_MESSAGE((!paths.empty()), " gate 1 committed CLI corpus is nonempty");
     for (const auto& path : paths) {
         INFO(path);
-        auto reference = crysta::load_project(path);
-        auto project = edi::load_project(path);
+        auto reference = crysta::load_project(e04_t9::reference_project(path));
+        auto project = e04_t9::load_calculation_input(path);
         project.calculate();
         REQUIRE_MESSAGE((project.experiments.size() == reference.experiments.size()),
                         " gate 1 every independently loaded bank is covered");
@@ -250,9 +250,10 @@ TEST_CASE("E04-T9 gate 2 independent pixel extrema over corpus and stress measur
     paths.push_back("D3");
     for (const auto& path : paths) {
         INFO(path);
-        auto project = path == "D3" ? e04_t9_fixture::stress() : edi::load_project(path);
+        auto project = path == "D3" ? e04_t9_fixture::stress() : e04_t9::load_calculation_input(path);
         project.calculate();
-        const auto reference = crysta::load_project(path == "D3" ? e04_t9_fixture::echidna : path);
+        const auto reference_path = path == "D3" ? e04_t9_fixture::echidna : path;
+        const auto reference = crysta::load_project(e04_t9::reference_project(reference_path));
         REQUIRE_MESSAGE((project.experiments.size() == reference.experiments.size()),
                         " gate 2 independently loaded experiment modes cover every bank");
         for (std::size_t b = 0; b < project.experiments.size(); ++b) {

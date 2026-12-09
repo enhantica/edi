@@ -42,6 +42,9 @@ ROOT = Path(__file__).resolve().parents[2]
 TREE = ROOT / 'build' / 'ci'
 MARK = TREE / '.edi-native.json'
 TAR, MANIFEST = 'edi-native.tar', 'edi-native.json'
+# The third-party sources CMake fetched and built beside edi (HDF5, zlib, HighFive): already
+# linked into edi's own outputs, and not stored, as no consumer builds anything.
+FETCHED = TREE / '_deps'
 # What the native build reads: the root CMakeLists.txt, its subdirectories core, cli and lib, and
 # the probe and test sources core/CMakeLists.txt names. A CMake source added elsewhere joins it.
 SOURCES = (
@@ -202,13 +205,15 @@ def runnable() -> None:
 
 
 def digest_tree() -> dict:
-    """Every file of build/ci but the marker -> its sha256 and mode, a link -> its target.
+    """Every file of build/ci but the marker and FETCHED -> its sha256 and mode, a link -> target.
 
     F04: a dropped execute bit is a different state. The mode is masked to 0o755, what tar's 'data'
     filter keeps.
     """
     found = {}
     for path in sorted(TREE.rglob('*')):
+        if path.is_relative_to(FETCHED):
+            continue
         if path != MARK and (path.is_symlink() or path.is_file()):
             found[path.relative_to(ROOT).as_posix()] = (
                 f'link:{path.readlink()}'
@@ -272,7 +277,12 @@ def pack(out: Path) -> None:
         refuse(f'build/ci linked crysta {linked}, not the committed SDK pin')
     out.mkdir(parents=True, exist_ok=True)
     with tarfile.open(out / TAR, 'w', format=tarfile.PAX_FORMAT) as tar:
-        tar.add(TREE, arcname='build/ci')  # repo-relative members, restored at the checkout root
+        fetched = FETCHED.relative_to(ROOT).as_posix()
+        tar.add(  # repo-relative members, restored at the checkout root
+            TREE,
+            arcname='build/ci',
+            filter=lambda m: None if m.name == fetched or m.name.startswith(fetched + '/') else m,
+        )
     record = mine | {
         'run_attempt': os.environ.get('GITHUB_RUN_ATTEMPT'),
         'job': os.environ.get('GITHUB_JOB'),

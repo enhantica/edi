@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/hdf5_blocks.hpp"
 #include "edi/report_model.hpp"
 #include "utc_time.hpp"
 
@@ -328,8 +329,10 @@ ScanTemplate scan_template_of(const Project& scan) {
         }
     }
     ExperimentBase& experiment = out.project.experiment();
+    const nexus::ServingScope pin(out.project.linked_series_file, out.project.linked_series_serving);
     Edit::scan_view(out.project, experiment, std::move(values),
-                    read_scan_dataset(datasets.directory, file, experiment.effective_beam_mode()),
+                    read_scan_dataset(datasets.directory, file, experiment.effective_beam_mode(),
+                                      experiment_calibration(out.project.experiment())),
                     std::move(intensities))();
     return out;
 }

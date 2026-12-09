@@ -32,6 +32,7 @@ TestCase {
         // The approved lesson 5.5 case follows the CoSiO4 2.3 K case in the public roster.
         const ids = Oracle.frozen.app_ids.slice();
         ids.splice(ids.indexOf("pd-neut-cwl_cosio-d20_2k") + 1, 0, typeIvExample);
+        ids.splice(ids.indexOf("pd-neut-cwl_cosio-d20_scan-213f") + 1, 0, "pd-neut-cwl_cosio-d20_scan-linked");
         return ids;
     }
     function init() {

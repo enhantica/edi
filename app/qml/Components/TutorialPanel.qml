@@ -301,6 +301,10 @@ Popup {
             panel.show();
         }
     }
+    // A project kept as one file: a .zip, or a NeXus .h5 (ADR-0130). Anything else names a folder.
+    function isArchiveName(name) {
+        return /\.(zip|h5)$/i.test(name ?? "");
+    }
     function ownsProjectChooser(zip) {
         if (!panel.opened || !panel.temporary || !panel.current)
             return false;
@@ -313,7 +317,7 @@ Popup {
                 return false;
             const name = clause.slice("opened:".length);
             const browserName = WebFiles.available ? panel.savedProjects[name]?.name : null;
-            return (browserName ?? name).endsWith(".zip") === zip;
+            return panel.isArchiveName(browserName ?? name) === zip;
         });
     }
 
@@ -342,7 +346,7 @@ Popup {
                 return false;
             if (reopened !== undefined)
                 return name === saved?.name && fingerprint === saved?.fingerprint;
-            return local !== undefined && (name === local || (!local.endsWith(".zip") && name === local + ".zip"));
+            return local !== undefined && (name === local || (!panel.isArchiveName(local) && name === local + ".zip"));
         };
     }
 
@@ -352,13 +356,13 @@ Popup {
         const run = panel.run;
         const step = panel.step;
         const visit = panel.projectChooserVisit;
-        const paired = /^menu-closed:project\.saveAs\.(folder|zip)$/.test(panel.current.check ?? "") && panel.checkClauses(panel.steps[step + 1]?.check).some(clause => clause.startsWith("saved-as:"));
+        const paired = /^menu-closed:project\.saveAs\.(folder|zip|h5)$/.test(panel.current.check ?? "") && panel.checkClauses(panel.steps[step + 1]?.check).some(clause => clause.startsWith("saved-as:"));
         const checks = panel.checkClauses(paired ? panel.steps[step + 1]?.check : panel.current.check);
         const name = checks.find(clause => clause.startsWith("saved-as:"))?.slice("saved-as:".length);
         if (!name)
             return null;
         return {
-            downloadName: name.endsWith(".zip") ? name : name + ".zip",
+            downloadName: /\.(zip|h5)$/.test(name) ? name : name + ".zip",
             ownsSave: () => panel.opened && panel.run === run && (panel.projectChooserVisit === visit || (paired && panel.projectSaveContinuation === visit + 1 && panel.projectChooserVisit === visit + 1 && panel.step === step + 1))
         };
     }
@@ -550,9 +554,9 @@ Popup {
             return;
         case "saved-as":
             {
-                // "lbco_copy" or "lbco.zip": saved as a user saves it in the file dialog, into the tutorial's own
-                // folder, which a later "opened" step reads back (the dialog itself Next cannot fill in).
-                const zip = argument.endsWith(".zip");
+                // "lbco_copy", "lbco.zip" or "lbco.h5": saved as a user saves it in the file dialog, into the
+                // tutorial's own folder, which a later "opened" step reads back (the dialog itself Next cannot fill in).
+                const zip = panel.isArchiveName(argument);
                 Session.saveProjectAs(panel.projectSaveFolder + "/" + argument, zip, false);
                 return;
             }
@@ -1206,7 +1210,7 @@ Popup {
                 if (!WebFiles.available)
                     return Session.openedProjectLocation().endsWith("/" + argument);
                 const name = Session.openedWebProjectName();
-                return !!Session.openedWebProjectFingerprint() && (name === argument || (!argument.endsWith(".zip") && name === argument + ".zip"));
+                return !!Session.openedWebProjectFingerprint() && (name === argument || (!panel.isArchiveName(argument) && name === argument + ".zip"));
             }
         case "page":
             return EaGlobals.Vars.appBarCurrentIndex === panel.pages[argument];
@@ -1699,7 +1703,7 @@ Popup {
         const previous = panel.steps[panel.step - 1];
         const fromChooser = panel.arrivedForward && /^menu-closed:project\.load\.(folder|zip)$/.test(previous?.check ?? "") && panel.checkClauses(panel.current?.check).some(clause => clause.startsWith("opened:"));
         panel.projectChooserContinuation = fromChooser ? panel.projectChooserVisit : -1;
-        const fromSave = panel.arrivedForward && /^menu-closed:project\.saveAs\.(folder|zip)$/.test(previous?.check ?? "") && panel.checkClauses(panel.current?.check).some(clause => clause.startsWith("saved-as:"));
+        const fromSave = panel.arrivedForward && /^menu-closed:project\.saveAs\.(folder|zip|h5)$/.test(previous?.check ?? "") && panel.checkClauses(panel.current?.check).some(clause => clause.startsWith("saved-as:"));
         panel.projectSaveContinuation = fromSave ? panel.projectChooserVisit : -1;
         if (!fromChooser)
             panel.projectAtStep = Session.projectGeneration();
