@@ -477,6 +477,7 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
     const auto staged = scratch.root / "wish.pcr";
     std::ofstream(staged) << control;
     auto project = edi::import_project(staged.string());
+    project.su_rule = "iucr_99";
     auto& child = named_structure(project, "Ho2BaCuO5");
     // Retain both indexed magnetic peak windows in the first FullProf bank's
     // fixed-per-bank PLT (about 79,000 and 89,000 microseconds). The separate
@@ -503,9 +504,9 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
     amplitude(child, "displacive.1").free = true;
     project.fit_joint();
     const auto fitted = magnetic_amplitudes(child);
-    const auto moments = moment_components(child);
+    const auto fitted_moments = moment_components(child);
     const auto magnetic_start = starts(amplitude(child, "magnetic.2"));
-    REQUIRE_MESSAGE((fitted.size() == 18 && !moments.empty() && magnetic_start.first &&
+    REQUIRE_MESSAGE((fitted.size() == 18 && !fitted_moments.empty() && magnetic_start.first &&
                      magnetic_start.second), "The bank fit retains a magnetic value and s.u. start");
     for (const auto* id : {"magnetic.2", "displacive.1"}) {
         const auto persisted = edi::named_parameter(project, &amplitude(child, id), 256);
@@ -515,6 +516,24 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
         alias.parameter_unique_name = *persisted;
         project.aliases.push_back(std::move(alias));
     }
+    const auto& magnetic = amplitude(child, "magnetic.2");
+    const auto su = magnetic.uncertainty.get();
+    REQUIRE_MESSAGE((su && std::isfinite(*su) && *su > 0),
+                    "The free magnetic amplitude has a positive fitted s.u. for save rounding");
+    // ADR-0092 iucr_99 rounds the s.u. up to two digits and the value to that decimal place.
+    double place = std::pow(10.0, std::floor(std::log10(*su)) - 1.0);
+    if (std::ceil(*su / place) >= 100.0) {
+        place *= 10.0;
+    }
+    const double rounded = std::round(magnetic.value.get() / place) * place;
+    REQUIRE_MESSAGE((rounded != 0.0 && rounded != magnetic.value.get()),
+                    "WISH exercises nonzero rounding of the fitted magnetic amplitude");
+    // Change only the fitted coefficient in a copy, independent of the save/load path.
+    auto rounded_reference = project;
+    auto& reference_child = named_structure(rounded_reference, "Ho2BaCuO5");
+    amplitude(reference_child, "magnetic.2").value = rounded;
+    rounded_reference.calculate();
+    const auto expected_moments = moment_components(reference_child);
     const auto wish_with_fit = edi::capture_structure_edit(project);
     const auto fitted_geometry = geometry(child);
     set_families(child, {"mag"});
@@ -531,11 +550,25 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
     auto& saved = named_structure(reopened, "Ho2BaCuO5");
     REQUIRE_MESSAGE(starts(amplitude(saved, "magnetic.2")) == magnetic_start,
                     "The real magnetic fit history survives the cleared structure's save and reopen");
-    // Use the reopened magnetic amplitudes, which include ADR-0092 save rounding.
+    CHECK_MESSAGE(std::abs(amplitude(saved, "magnetic.2").value.get() - rounded) < 1e-12,
+                  "The reopened WISH amplitude matches the expected ADR-0092 rounding");
     reopened.calculate();
     const auto reopened_moments = moment_components(saved);
-    REQUIRE_MESSAGE(reopened_moments.size() == moments.size(),
+    REQUIRE_MESSAGE(reopened_moments.size() == fitted_moments.size(),
                     "Reopening preserves the independently identified WISH moment sites");
+    REQUIRE_MESSAGE(expected_moments.size() == fitted_moments.size(),
+                    "Rounding the fitted amplitude preserves the original magnetic site count");
+    for (const auto& [id, components] : reopened_moments) {
+        CAPTURE(id);
+        REQUIRE_MESSAGE(fitted_moments.contains(id), "Reopening retains the original magnetic site");
+        REQUIRE_MESSAGE(expected_moments.contains(id), "The rounded reference retains that site");
+        for (std::size_t axis = 0; axis < components.size(); ++axis) {
+            CAPTURE(axis);
+            CHECK_MESSAGE(std::abs(components[axis] - expected_moments.at(id)[axis]) <
+                              2 * print_half_step,
+                          "Save and reopen preserve the fitted moment with ADR-0092 rounding");
+        }
+    }
     const auto reopened_magnetic = magnetic_amplitudes(saved);
     const auto reopened_geometry = geometry(saved);
     // The full orthogonal Cartesian, occupancy and monoclinic-cell dimensions
@@ -553,11 +586,10 @@ TEST_CASE("WISH reactivates all distortion families from its authored reference 
     }
     reopened.calculate();
     const auto restored_moments = moment_components(saved);
-    REQUIRE_MESSAGE(restored_moments.size() == moments.size(),
+    REQUIRE_MESSAGE(restored_moments.size() == reopened_moments.size(),
                     "Reactivation preserves the independently identified WISH moment sites");
     for (const auto& [id, components] : reopened_moments) {
         CAPTURE(id);
-        REQUIRE_MESSAGE(moments.contains(id), "Reopening retains the original magnetic site");
         REQUIRE_MESSAGE(restored_moments.contains(id), "The reopened magnetic site survives reactivation");
         for (std::size_t axis = 0; axis < components.size(); ++axis) {
             CAPTURE(axis);
