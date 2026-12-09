@@ -3132,6 +3132,12 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
             if (!line.isEmpty()) addresses.push_back(line.toStdString());
         return addresses;
     };
+    // The download count shows from the checked list on, while the template's own file is still on its way.
+    reader.listed = [self](const std::shared_ptr<edi::ScanDemand>& demand) {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, demand] {
+            if (self && !self->retired_) self->watchScanDemand(demand);
+        }, Qt::QueuedConnection);
+    };
     // A web address through the same reader: the session's fetcher reads http(s) addresses itself, within `limit`.
     const edi::online::Transport transport = [reader](const std::string& url, std::uint64_t limit) {
         return reader.file(url, std::string(), limit).reply;
@@ -7803,10 +7809,11 @@ std::pair<std::string, std::uint64_t> ProjectViewModel::seriesServing() const {
 }
 
 void ProjectViewModel::watchScanDemand(const std::shared_ptr<edi::ScanDemand>& demand) {
+    if (demand && scan_downloader_->demand() == demand) return;  // already watched from its list
     std::vector<std::vector<std::string>> datasets;
     if (demand) {
         try {
-            const edi::ScanDatasets listed = edi::scan_datasets(*project_);
+            const edi::ScanDatasets listed = edi::demand_datasets(*project_, *demand);
             if (listed.joint()) {
                 datasets = listed.point_files;
             } else {

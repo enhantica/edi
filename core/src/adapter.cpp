@@ -4308,7 +4308,7 @@ void prepare_hdf5_series(Project& project) {
 }
 
 namespace {
-ScanDatasets listed_datasets(const Project& project) {
+ScanDatasets listed_datasets(const Project& project, const ScanDemand* demand) {
     if (hdf5_series_experiment(project) != nullptr) {
         // An HDF5 series: its points are the rows of one dataset, keyed by index; the file stands for the folder.
         SeriesFile source = series_file(project);
@@ -4318,9 +4318,14 @@ ScanDatasets listed_datasets(const Project& project) {
         return datasets;
     }
     crysta::SequentialFitConfig config;
-    fill_crysta_sequential(scan_runtime_config(project), config);
     // A scan read on demand is listed from its file list, as if its folder held every file.
-    const ScanDemand* demand = project.linked_scan_demand.get();
+    if (demand != nullptr) {
+        SequentialFitConfig runtime = project.sequential_fit;
+        runtime.data_dir = demand->folder();
+        fill_crysta_sequential(runtime, config);
+    } else {
+        fill_crysta_sequential(scan_runtime_config(project), config);
+    }
     if (config.joint()) {
         // A series of joint fits: its datasets are its points, each a file per experiment.
         std::vector<std::string> experiments;
@@ -4352,10 +4357,11 @@ ScanDatasets listed_datasets(const Project& project) {
 }
 }  // namespace
 
-std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& project) {
+std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& project,
+                                                             const std::function<bool()>& cancelled) {
     const std::shared_ptr<ScanDemand> demand = project.linked_scan_demand;
     if (!demand) return nullptr;
-    ScanDatasets datasets = listed_datasets(project);
+    ScanDatasets datasets = listed_datasets(project, demand.get());
     auto points = std::make_shared<crysta::ScanPoints>();
     if (datasets.joint()) {
         auto series = std::make_shared<crysta::SequentialScanPoints>();
@@ -6601,7 +6607,8 @@ SequentialFitConfig scan_runtime_config(const Project& project) {
 }
 
 std::string prepare_scan(Project& project, const std::function<std::vector<online::ListedFile>()>& members,
-                         const online::MemberFetch& fetch) {
+                         const online::MemberFetch& fetch,
+                         const std::function<void(const std::shared_ptr<ScanDemand>&)>& listed) {
     const BraggPdExperiment* linked = linked_scan_experiment(project);
     if (linked == nullptr) throw std::invalid_argument("the project's scan does not link a source of several files");
     check_linked_scan_declaration(project);
@@ -6628,6 +6635,7 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
         demand_lease = std::make_shared<std::pair<std::shared_ptr<const void>, std::shared_ptr<const void>>>(
             std::move(demand_lease), register_scan_demand(demand));
         names = demand->names();
+        if (listed) listed(demand);
     } else {
         for (std::filesystem::directory_iterator it(*folder, ec), end; !ec && it != end; it.increment(ec))
             names.push_back(it->path().filename().string());

@@ -52,6 +52,8 @@ struct CollectionReader {
     /// table, so any of them serves). Empty when there are none. Throws std::invalid_argument when no index that
     /// answered lists it, Unreachable when none could be read.
     std::function<std::vector<std::string>(const std::string& id, const std::string& name)> address;
+    /// Told of a scan read on demand once its file list is checked, before any of its files is read.
+    std::function<void(const std::shared_ptr<edi::ScanDemand>&)> listed;
 };
 /// The reader of the collections at `sources` (an index, then each entry's files), through `transport`.
 CollectionReader collection_reader(const std::vector<std::string>& sources, const Transport& transport);

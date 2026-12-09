@@ -465,8 +465,10 @@ EaElements.StatusBar {
         FitProgressBar {
             id: progress
             objectName: "statusBar.fit.progress"
-            fitting: fitArea.running
-            fittedCount: !progress.fitting ? 0 : bar.fit.parametric ? bar.fit.roundDone : fitArea.scanning ? bar.fit.scanProcessed : 0
+            // A Fit that waits for the scan's list counts as fitting; fitted counts only the files that were fitted, never
+            // ones skipped.
+            fitting: fitArea.running || (bar.fit !== null && bar.fit.waitingForData)
+            fittedCount: !fitArea.running || bar.fit.parametric ? 0 : fitArea.scanning ? bar.fit.scanFitted : 0
             downloadLocal: bar.project ? bar.project.downloadLocal : 0
             downloadTotal: bar.project ? bar.project.downloadTotal : 0
             width: EaStyle.Sizes.fontPixelSize * 20

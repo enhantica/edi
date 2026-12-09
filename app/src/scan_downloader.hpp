@@ -40,6 +40,8 @@ class ScanDownloader : public QObject {
     void setFitAt(int dataset);
     int localCount() const;
     int total() const;
+    // The scan being downloaded, or none.
+    std::shared_ptr<edi::ScanDemand> demand() const;
 
     // One scan's downloads, shared with its thread: a fetch may wait for the GUI thread, so the thread is never
     // joined there, and it ends on its own once its fetch returns.

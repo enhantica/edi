@@ -52,6 +52,8 @@ struct ScanDatasets {
 /// The datasets of `project`'s declared scan (crysta::sequential_scan_files). Throws with the driver's message on
 /// an undeclared scan, a project with no directory, a missing directory or no matching file.
 ScanDatasets scan_datasets(const Project& project);
+/// The datasets of `project`'s scan as `demand`'s file list names them, before the project reads from it.
+ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand);
 
 /// Finishes or undoes a parametric fit's publication of `directory`'s results that a crash interrupted;
 /// nothing when none was. Throws when the folder cannot be changed.
@@ -401,8 +403,10 @@ SequentialFitConfig scan_runtime_config(const Project& project);
 /// through `online::prepare_files` with the members `members` lists and `fetch` reads. Then every file must be
 /// selected by exactly one of the saved patterns. Sets `Project::linked_scan_folder` and answers it. Throws
 /// online::Unreachable when the files cannot be reached, std::invalid_argument naming the file or field otherwise.
+/// A scan read on demand is given to `listed` once its file list is checked, before any of its files is read.
 std::string prepare_scan(Project& project, const std::function<std::vector<online::ListedFile>()>& members,
-                         const online::MemberFetch& fetch);
+                         const online::MemberFetch& fetch,
+                         const std::function<void(const std::shared_ptr<ScanDemand>&)>& listed = {});
 
 /// Makes `file` the template dataset: the template experiment's data becomes that file's, read as the driver reads
 /// it, and `_sequential_fit.template_file` names it. No parameter changes; a refusal changes nothing.

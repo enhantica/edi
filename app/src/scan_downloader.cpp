@@ -181,4 +181,6 @@ int ScanDownloader::localCount() const {
 
 int ScanDownloader::total() const { return state_ ? static_cast<int>(state_->datasets.size()) : 0; }
 
+std::shared_ptr<edi::ScanDemand> ScanDownloader::demand() const { return state_ ? state_->demand : nullptr; }
+
 }  // namespace edi_app
