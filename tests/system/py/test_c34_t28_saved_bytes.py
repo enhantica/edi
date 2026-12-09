@@ -25,6 +25,7 @@ from tests.fixtures.excluded_display.historical_bytes import (
 )
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
 from tests.fixtures.loop_parameter_ids.historical_fit_ids import historical_fit_ids
+from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis
 from tests.fixtures.project_save.carried_results import CASES as CARRIED_CASES
 from tests.fixtures.project_save.carried_results import carried_hashes
@@ -399,6 +400,22 @@ def assert_pbso4_replacement(source, tmp_path):
     ), 'The replacement Npr5 selector retains the authored free mixing value on its profile'
 
 
+def reviewed_input_hashes(source, case):
+    relative = case.removeprefix('repo:') + '/'
+    hashes = {}
+    for path in source.rglob('*'):
+        if not path.is_file():
+            continue
+        name = path.relative_to(source).as_posix()
+        data = metadata_bytes.pre_catalogue_bytes(path)
+        if name == 'README.md':
+            data = schema_six_inputs.previous_bytes(relative + name, data)
+        if case in estimate_bytes.CASES and name == estimate_bytes.EXPERIMENT:
+            data = estimate_bytes.without_category(data)
+        hashes[name] = hashlib.sha256(data).hexdigest()
+    return hashes
+
+
 @pytest.mark.parametrize('case', sorted(BASELINE['cases']))
 def test_save_matches_the_labelled_pre_move_regression_pin(tmp_path, case, record_property):
     source = restored_source(REFERENCE.inputs()[case], tmp_path)
@@ -483,16 +500,7 @@ def test_save_matches_the_labelled_pre_move_regression_pin(tmp_path, case, recor
                     'Reviewed input bytes and the full inventory must retain the committed pin'
                 )
         live_source = REFERENCE.inputs()[case]
-        live_raw = {
-            path.relative_to(live_source).as_posix(): hashlib.sha256(
-                estimate_bytes.without_category(metadata_bytes.pre_catalogue_bytes(path))
-                if case in estimate_bytes.CASES
-                and path.relative_to(live_source).as_posix() == estimate_bytes.EXPERIMENT
-                else metadata_bytes.pre_catalogue_bytes(path)
-            ).hexdigest()
-            for path in live_source.rglob('*')
-            if path.is_file()
-        }
+        live_raw = reviewed_input_hashes(live_source, case)
         assert live_raw == expected_live, (
             'changed live example bytes must equal the complete reviewed pre-catalogue input, '
             'independently of the position of main'
