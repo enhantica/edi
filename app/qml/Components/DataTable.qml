@@ -438,8 +438,8 @@ EaComponents.ListView {
     // The column margin is separate from the cell's own measured insets (ADR-0029).
     // A kind-model table's columns are at their content's width with no margin (the cell's inset is its padding).
     autoColumnPadding: kindModel ? 0 : EaStyle.Sizes.tableColumnSpacing * 3
-    // Keep trailing controls at the right edge. Without them the unused width
-    // stays outside the columns, including while a scrolled row is being created.
+    // A final name can use the rest of the row. With trailing controls, the
+    // last data column holds the spare space before them.
     readonly property int fillerIndex: {
         if (equalColumns || spreadColumns.length > 0 || !kindFloors)
             return -1;
@@ -450,7 +450,7 @@ EaComponents.ListView {
                 if (kind === "control")
                     trailingControl = true;
                 else if (typeof kind === "number" ? kind > 0.5 : kind !== "index" && !kindIsControl(kind))
-                    return trailingControl ? index : -1;
+                    return trailingControl || kind === "name" ? index : -1;
             }
             return -1;
         }
