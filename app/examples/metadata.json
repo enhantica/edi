@@ -1450,12 +1450,7 @@
       "sources": [
         "docs/user/cli/sc-neut-tof_taurine-senju/project/project.edi",
         "docs/user/cli/sc-neut-tof_taurine-senju/project/analysis/analysis.edi",
-        "docs/user/cli/sc-neut-tof_taurine-senju/project/experiments/senju_1.edi",
-        "docs/user/cli/sc-neut-tof_taurine-senju/project/experiments/senju_2.edi",
-        "docs/user/cli/sc-neut-tof_taurine-senju/project/experiments/senju_3.edi",
-        "docs/user/cli/sc-neut-tof_taurine-senju/project/experiments/senju_4.edi",
-        "docs/user/cli/sc-neut-tof_taurine-senju/project/experiments/senju_5.edi",
-        "docs/user/cli/sc-neut-tof_taurine-senju/project/experiments/senju_6.edi",
+        "docs/user/cli/sc-neut-tof_taurine-senju/project/experiments/senju.edi",
         "docs/user/cli/sc-neut-tof_taurine-senju/project/structures/taurine.edi"
       ]
     },

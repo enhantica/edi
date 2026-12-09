@@ -33,7 +33,7 @@
         },
         {
           "title": "Show the parameters of senju_1",
-          "text": "Choose **senju_1** in the experiment filter, the first box above the **Parameters** table.",
+          "text": "Choose **senju_1** in the block filter, the first box above the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.datablock",
           "check": "pick:parameters.datablock=senju_1",
@@ -121,7 +121,7 @@
         },
         {
           "title": "Show the parameters of senju_2",
-          "text": "Choose **senju_2** in the experiment filter, the first box above the **Parameters** table.",
+          "text": "Choose **senju_2** in the block filter, the first box above the **Parameters** table.",
           "page": "analysis",
           "tab": "basic",
           "target": "parameters.datablock",

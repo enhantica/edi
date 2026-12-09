@@ -30,3 +30,9 @@ machine` linked against crysta `609586d9`, `OMP_NUM_THREADS=1`: iterations 8 →
 start and continues with the one at the lower χ². Measured with `python -m edi fit --report machine --verbosity full`
 linked against crysta `edab5435`, `OMP_NUM_THREADS=4`: iterations 7 → 5; reduced_chi_square 30.27112019 → 30.27111635.
 No `reference` value moved.
+
+## Experiment and banks
+
+The SENJU experiment is stored in `project/experiments/senju.edi`. Its bank blocks are
+`senju_1`, `senju_2`, `senju_3`, `senju_4`, `senju_5`, `senju_6`. Their block IDs still identify the bank-specific settings
+and parameters in the analysis and fit results.

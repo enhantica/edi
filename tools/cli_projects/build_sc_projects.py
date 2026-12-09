@@ -985,7 +985,7 @@ def write_project(root: Path, pid: str, spec: dict) -> None:  # noqa: PLR0914 â€
         '_metadata.polarisation "none"\n',
         encoding='utf-8',
     )
-    # One experiment, or one per dataset of a FullProf file, each with its own scale.
+    # Each dataset of a FullProf file has its own block and scale.
     if 'datasets' in spec:
         by_dataset = read_datasets(root / pid / 'data' / spec['data'])
         runs = [
@@ -1061,14 +1061,19 @@ def write_project(root: Path, pid: str, spec: dict) -> None:  # noqa: PLR0914 â€
         ]
     (project / 'structures' / f'{name}.edi').write_text('\n'.join(text) + '\n', encoding='utf-8')
     beam_mode = 'time-of-flight' if spec.get('tof') else 'constant wavelength'
-    for run, scale, run_rows in runs:
-        write_experiment(project, spec, (run, name, scale), run_rows, (beam_mode, wavelength))
+    banks = [
+        experiment_block(spec, (run, name, scale), run_rows, (beam_mode, wavelength))
+        for run, scale, run_rows in runs
+    ]
+    (project / 'experiments' / f'{experiment}.edi').write_text(
+        '\n\n'.join(banks) + '\n', encoding='utf-8'
+    )
 
 
-def write_experiment(
-    project: Path, spec: dict, names: tuple[str, str, str], rows: list, beam: tuple[str, float]
-) -> None:
-    """Write one single-crystal experiment file: its (experiment, structure, scale) names."""
+def experiment_block(
+    spec: dict, names: tuple[str, str, str], rows: list, beam: tuple[str, float]
+) -> str:
+    """Write one single-crystal bank block with its linked structure and scale."""
     experiment, name, scale = names
     beam_mode, wavelength = beam
     text = [
@@ -1110,9 +1115,7 @@ def write_experiment(
             f'{index} {h} {k} {ell} {number(f2)} {number(su)}'
             + (f' {number(lam)}' if spec.get('tof') else '')
         )
-    (project / 'experiments' / f'{experiment}.edi').write_text(
-        '\n'.join(text) + '\n', encoding='utf-8'
-    )
+    return '\n'.join(text)
 
 
 def write_references(root: Path, pid: str) -> None:
