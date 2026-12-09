@@ -13,6 +13,7 @@ The same complete project is used by the application, Python and Command line. C
     edi fit path/to/project/project.edi
     edi fit project.zip --output fitted-project
     edi fit project.h5 --output fitted-project
+    edi fit input.pcr --output fitted-project
     ```
 
 === "Python package"
@@ -22,9 +23,10 @@ The same complete project is used by the application, Python and Command line. C
     python -m edi fit path/to/project/project.edi
     python -m edi fit project.zip --output fitted-project
     python -m edi fit project.h5 --output fitted-project
+    python -m edi fit input.pcr --output fitted-project
     ```
 
-A folder holds `project.edi`, `structures/`, `experiments/`, `analysis/` and `reports/`. Its entry file opens that complete folder. A zip packages the project files together, and a `.h5` file holds the whole project as one NeXus (HDF5) file, as the apps and Python save it. Give a `.h5` project `--output` or `--dry`, as for a zip.
+A folder holds `project.edi`, `structures/`, `experiments/`, `analysis/` and `reports/`. Its entry file opens that complete folder. A zip packages the project files together, and a `.h5` file holds the whole project as one NeXus (HDF5) file, as the apps and Python save it. Give a `.h5` project `--output` or `--dry`, as for a zip. A cryspy `.rcif`, FullProf `.pcr` or GSAS-II `.gpx` file is imported first, as the desktop app's import does, into a project that is not saved anywhere yet; give it `--output DIR` to keep the result, or `--dry` for a trial. See [projects from other programs](../user-guide/data-formats.md#other-programs).
 
 `structures/` and `experiments/` can hold CIF files as well as `.edi` ones. When both `lbco.edi` and `lbco.cif` are there, the `.edi` file is read and the `.cif` one is named in a warning on stderr. Items a CIF gives that EasyDiffraction does not read are reported the same way. Writing results back saves every member as `.edi`. See [CIF files](../user-guide/data-formats.md#cif-files).
 

@@ -120,13 +120,16 @@ JSON suits structured data in programming, but for crystallographic data it is m
 
 ## Projects from other programs {#other-programs}
 
-On the Project page, **Get started > Load project** lists **Import cryspy...**, **Import FullProf...**
-and **Import GSAS-II...** under *Import from another program*. The import creates a new, unsaved
+In the desktop app, on the Project page, **Get started > Load project** lists **Import cryspy...**, **Import FullProf...**
+and **Import GSAS-II...** under *Import from another program*. The web app cannot import these files: import and save
+the project in the desktop app or in Python, then open the saved EasyDiffraction project in the web app. The import creates a new, unsaved
 project named after the file. Its description says where it came from. Save it with **Save project
 as**. The original files are not changed. If the open project has unsaved changes, you are asked
 to save them first. When the source uses something EasyDiffraction does not have, the import stops
 and names it. Where EasyDiffraction calculates an item differently from the source program, the
 import says so in a warning. Each program's design record lists what is not supported.
+Python's `edi.Project.load` and both command lines read the same `.rcif`, `.pcr` and `.gpx` files through the same
+importers; there too the imported project is saved only when you save it, as the FullProf example below shows.
 
 ### cryspy
 
@@ -138,23 +141,45 @@ calculated output in the file is not read.
 
 ### FullProf
 
-Select the `.pcr` file. Keep the measured powder data, single-crystal `.int` and any instrument
-resolution file beside it, with the file names FullProf expects. The import reads single- and
-multi-pattern files for supported X-ray and neutron powder models and neutron single-crystal
-experiments, in the XYDATA, stepped, ILL, GSAS ALT and ISIS RALF/FXYE data formats. An INT file can
-hold several reflection datasets with their own wavelength or scale. Compatible commensurate
-magnetic phases become EasyDiffraction magnetic structures. A profile-matching phase (`Jbt=2`)
-becomes a Le Bail structure, with its atoms when it has any; a magnetic one written by EasyDiffraction
-imports back with its magnetic group and reflection file (`Irf=1`). A profile-matching phase with
-fixed intensities from an intensity file (`Jbt=3`, `Irf=2`) of a constant-wavelength neutron pattern
-becomes a Pawley structure with every intensity held, so its scale is fitted instead. An `Irf=2`
-intensity file of any other phase is not read, so its intensities start again. A phase described by
-symmetry-mode amplitudes (`V_MODES`, `A_MODES`, `M_MODES`, `MA_MODES`) becomes a structure with
-displacive or magnetic mode families, its atoms at their reference positions. Each powder phase
-keeps its own fixed peak widths when they differ from the other phases of its pattern; a width
-refined separately in several phases still needs converting by hand. FullProf codewords become free
-parameters and constraints. `python -m edi fit` and the standalone `edi fit` open a `.pcr` the same
-way and fit it with these rules.
+Select the `.pcr` file. Keep the files it names beside it, with the file names FullProf expects: the measured powder
+data, a single-crystal `.int`, any instrument resolution file, and the `.hkl` reflection or intensity file of each phase
+that uses one (`<pcr name><phase>.hkl`, or `<pcr name><phase>_<pattern>.hkl` in a file of several patterns). The import
+reads single- and multi-pattern files for supported X-ray and neutron powder models and neutron single-crystal
+experiments, in the XYDATA, stepped, ILL, GSAS ALT and ISIS RALF/FXYE data formats. An INT file can hold several
+reflection datasets with their own wavelength or scale. Compatible commensurate magnetic phases become EasyDiffraction
+magnetic structures. FullProf codewords become free parameters and constraints.
+
+- **Profile matching (`Jbt=2`)** becomes a Le Bail structure, with its atoms when it has any; a magnetic one written by
+  EasyDiffraction imports back with its magnetic group and reflection file (`Irf=1`). An intensity file of a `Jbt=2`
+  phase (`Irf=2`) is not read, so its intensities start again.
+- **Profile matching with constant relative intensities (`Jbt=3`)** is read for a constant-wavelength neutron powder
+  pattern with `Ilo=0`, and needs its intensity file (`Irf=2`). It becomes a Pawley structure whose intensities are all
+  held at the file's values. Its phase scale can be fitted and keeps its FullProf codeword. Any other `Jbt=3` pattern
+  is refused with the reason.
+- **Symmetry-mode phases** become structures with mode families, the atoms at their reference positions: `Jbt=-6`
+  with `Isy=2` reads nuclear and magnetic modes (`V_MODES`, `A_MODES`, `M_MODES`, `MA_MODES`), its group and parent
+  from FullProf's database, and in a single-pattern file `Jbt=6` with `Isy=0` reads the displacive modes of a nuclear
+  phase in its own space group. See [Mode types](../application/structure/mode-types.md).
+- **Peak widths per phase.** Each powder phase keeps its own fixed peak coefficients when they differ from the other
+  phases of its pattern. Phases of one pattern with different peak profile families, or one coefficient refined
+  separately in several phases, are refused, and need converting by hand.
+
+For FullProf, in Python and on the command line:
+
+```python
+import easydiffraction as edi
+
+project = edi.Project.load('input.pcr')
+project.analysis.fit()
+project.save_as('converted-project')
+```
+
+```sh
+python -m edi fit input.pcr --output fitted-project   # fit and save the result in a new folder
+python -m edi fit input.pcr --dry                     # a trial fit that writes nothing
+edi fit input.pcr --output fitted-project
+edi fit input.pcr --dry
+```
 
 ### GSAS-II
 
