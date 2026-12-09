@@ -38,7 +38,15 @@ Column {
         // beside it), scale and weight fraction numbers; the rest of the row is left empty, so the remove button always
         // shows (the owner, 2026-11-21).
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
-        columnKinds: ["index", "mark", "name", "value", "number", 1, "control", "control"]
+        columnKinds: ["index", "mark", "name", "value", fractionWidth, 1, "control", "control"]
+        // The fraction as wide as its values ("1", "0.734(5)") or its short title, whichever is wider (the owner,
+        // 2026-12-09), not a general number's width.
+        readonly property real fractionWidth: Math.ceil(Math.max(fractionMetrics.advanceWidth("0.000(00)"), fractionMetrics.advanceWidth(Session.labelForms("linked_structure.weight_fraction").shortText ?? ""))) + 2 * AppSizes.tableCellMargin
+        FontMetrics {
+            id: fractionMetrics
+            font.family: EaStyle.Fonts.fontFamily
+            font.pixelSize: EaStyle.Sizes.fontPixelSize
+        }
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -60,6 +68,7 @@ Column {
             HeaderLabel {
                 horizontalAlignment: Text.AlignRight
                 uid: "linked_structure.weight_fraction"
+                toolTipText: qsTr("Weight fraction of this phase")
             }
             // The spare width, so the weight fraction's column stays as wide as its header and values.
             EaComponents.ListViewLabel {}

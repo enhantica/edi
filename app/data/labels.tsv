@@ -620,7 +620,7 @@ linked_structure.enabled	Enabled
 linked_structure.extinction	Extinction		
 linked_structure.scale	Scale		weight
 linked_structure.structure_id	Structure		
-linked_structure.weight_fraction	Weight fraction		
+linked_structure.weight_fraction	Weight fraction	Fraction	
 magnetic.cancel	Cancel		times
 magnetic.clear	Clear		eraser
 magnetic.parentHeader	Parent grey group		
