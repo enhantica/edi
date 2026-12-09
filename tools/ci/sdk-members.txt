@@ -37,6 +37,7 @@ header include/crysta/constants.hpp
 header include/crysta/constraints.hpp
 header include/crysta/derived_values.hpp
 header include/crysta/descent.hpp
+header include/crysta/detail/decimal_text.hpp
 header include/crysta/dictionary_items.hpp
 header include/crysta/enumeration.hpp
 header include/crysta/experiment_builder.hpp
