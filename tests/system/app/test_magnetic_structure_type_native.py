@@ -9,8 +9,9 @@ import pytest
 from tests.fixtures.magnetic_pnma import reference
 from tests.fixtures.magnetic_type.inputs import generate
 from tests.fixtures.symmetry_mode_fitting import mode_parents, rotational
-from tests.integration.app.native_actor import NativeActor
+from tests.integration.app.native_actor import ROOT, NativeActor
 
+WISH_CASE = 'n_magnetic_conversion_preserves_displacive_modes'
 CASES = [
     'a_create_defaults_to_crystal',
     'b_magnetic_cif_selects_magnetic',
@@ -25,6 +26,7 @@ CASES = [
     'k_rotational_import_holds_signed_file_rows',
     'l_mixed_file_import_sets_families_and_analysis_controls',
     'm_magnetic_family_uses_analysis_and_one_undo',
+    WISH_CASE,
     'n_mixed_modes_reopen_held_rotations',
     'o_parent_record_converts_all_families',
     'p_each_family_set_and_clear_has_one_undo',
@@ -70,6 +72,9 @@ def actor(request, tmp_path_factory):
         inputs / 'text-parent-record',
         ignore=shutil.ignore_patterns('d20.edi'),
     )
+    if f'test_magnetic_structure_controls[{WISH_CASE}]' in selected:
+        wish = ROOT / 'docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project'
+        shutil.copytree(wish, inputs / 'wish')
     with mock.patch.dict(os.environ, {'EDI_ACCEPTANCE_REFERENCE': str(inputs)}):
         native = NativeActor(
             tmp_path_factory.mktemp('magnetic-type-owner'),

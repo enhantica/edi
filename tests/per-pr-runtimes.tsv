@@ -10,9 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-09T16:17:55Z
+# measured_utc = 2026-12-09T19:17:46Z
 #
-# Banked development and task-branch rows, with the superseded tutorial inventory identity removed.
+# Combined the task and development banks by node and fixture key without remeasurement.
+# Task measurements take precedence on overlap. Retained the tutorial inventory rename.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -27,12 +28,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 288466
+# inventory_python = 288467
 # inventory_cpp = 51
 # inventory_measured = 199045
-# inventory_unmeasured = 89472
+# inventory_unmeasured = 89473
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 97916
+# inventory_pr_python = 97917
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -203978,6 +203979,7 @@ UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnet
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[l_mixed_modes_use_per_family_controls]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[m_magnetic_family_uses_analysis_and_one_undo]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[m_magnetic_modes_use_species_and_conversion_controls]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[n_magnetic_conversion_preserves_displacive_modes]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[n_mixed_modes_reopen_held_rotations]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[o_parent_record_converts_all_families]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[p_each_family_set_and_clear_has_one_undo]
@@ -288802,6 +288804,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.020	tests/system/py/test_web_archive_permissions.py
 # module-cost: 0.549	tests/system/py/test_web_parallel_build.py
 # module-cost: 2.709	tests/system/py/test_writer_owned_neighbors.py
+# module-cost: 0.141	tests/test_fullprof_tof_extinction_special.py
 # module-cost: 2.483	tests/unit/py/test_browser_iteration_domains.py
 # module-cost: 3.595	tests/unit/py/test_browser_solver_vehicles.py
 # module-cost: 2.483	tests/unit/py/test_e04_t9_latency_ratchet.py
