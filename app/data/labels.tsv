@@ -502,6 +502,7 @@ header.group	Group
 header.h_k_l	h k l		
 header.id	ID		
 header.indexed	Indexed		
+header.instrument_file	Instrument file		
 header.irrep	Irrep		
 header.last_modified	Last modified		
 header.level	Level		
