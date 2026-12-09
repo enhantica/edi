@@ -66,6 +66,15 @@ bool kind_takes(const std::string& kind, const std::string& format) {
     return format != "cif" && format != "edi" && format != "irf";
 }
 
+// Whether a found entry belongs on a measured-data page: a collection lists its tutorial instrument file with the data
+// it is published beside, and an observation loader cannot read it. Structures and experiments keep their entries,
+// as a collection's structures are .edi files the plain-file rule above would not take.
+bool entry_loads_on(const std::string& kind, const edi::online::Entry& entry) {
+    if (kind != "data") return true;
+    return std::all_of(entry.files.begin(), entry.files.end(),
+                       [&kind](const edi::online::File& file) { return kind_takes(kind, file.format); });
+}
+
 Q_LOGGING_CATEGORY(lcSearch, "edi.online.search")
 
 constexpr int kChunk = 100;  // COD entries loaded at once (the owner, 2026-11-04)
@@ -825,6 +834,10 @@ void OnlineSearch::reset() {
 }
 
 void OnlineSearch::finish(std::vector<edi::online::Entry> entries) {
+    const std::string kind = kind_.toStdString();
+    entries.erase(std::remove_if(entries.begin(), entries.end(),
+                                 [&kind](const edi::online::Entry& entry) { return !entry_loads_on(kind, entry); }),
+                  entries.end());
     if (pending_ids_.empty()) total_ = static_cast<int>(entries.size());
     // This kind and source's last search, for the session: recall brings it back when the popup opens again.
     memory_.insert(memoryKey(), Remembered{field_values_, entries, -1, pending_ids_, total_, chunk_base_, chunk_rest_});
