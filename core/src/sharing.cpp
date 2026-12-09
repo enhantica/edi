@@ -779,6 +779,7 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
         bool placeholder;
     };
     std::vector<PreviousValue> before;
+    before.reserve(writes.size());
     for (const auto& [parameter, value] : writes) {
         before.push_back({parameter, parameter->value.get(), parameter->placeholder});
     }

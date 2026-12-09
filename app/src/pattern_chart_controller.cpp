@@ -356,6 +356,12 @@ bool holds(const QPointer<QXYSeries>& target, const QList<QPointF>& list) {
 
 PatternChartController::PatternChartController(QObject* parent)
     : QObject(parent), legend_(new ChartLegendModel(this)), excluded_bands_(new ChartBandModel(this)) {
+#if EDI_UI_INSTRUMENTATION
+    if (ui_trace_series_work()) {
+        static qint64 next_view = 0;
+        trace_view_id_ = QStringLiteral("pattern-view-%1").arg(++next_view);
+    }
+#endif
     // A series the QML just handed over is filled at once.
     for (const auto changed :
          {&PatternChartController::measuredSeriesChanged, &PatternChartController::measuredLayerChanged,
@@ -1537,11 +1543,49 @@ void PatternChartController::refresh() {
             for (const auto* series : {&curve.upper, &curve.lower, &curve.outline}) trace_series_.append(*series);
         }
         trace_upload_identity_ = traceBufferIdentity();
+        if (ui_trace_tab_payloads()) {
+            trace_tab_experiment_ = experiment_;
+            trace_tab_upload_ = source && source->current && source->calc && !source->calc->empty()
+                                    ? traceTabBuffer() : QJsonObject{};
+        }
     }
 #endif
 }
 
 #if EDI_UI_INSTRUMENTATION
+QJsonObject PatternChartController::traceConsumedWork() const {
+    if (!active_ || report_ || !experiment_ || !current_ ||
+        trace_source_generation_ != static_cast<qint64>(experiment_->patternGeneration())) return {};
+    const QJsonObject& work = experiment_->tracePatternWork(axis_);
+    if (work.isEmpty() || work.value("view").toString() != trace_view_id_ ||
+        trace_upload_identity_.isEmpty() || trace_upload_identity_ != traceBufferIdentity()) return {};
+    return work;
+}
+
+QJsonObject PatternChartController::traceTabBuffer() const {
+    QCryptographicHash digest(QCryptographicHash::Sha256);
+    qsizetype count = 0;
+    const auto add = [&](const auto& points) {
+        const qint64 size = points.size();
+        digest.addData(QByteArrayView(reinterpret_cast<const char*>(&size), sizeof(size)));
+        digest.addData(QByteArrayView(reinterpret_cast<const char*>(points.constData()),
+                                     points.size() * static_cast<qsizetype>(sizeof(*points.constData()))));
+    };
+    if (measured_layer_) {
+        count += measured_layer_->count();
+        add(measured_layer_->points());
+        add(measured_layer_->lowEnds());
+        add(measured_layer_->highEnds());
+    }
+    for (const auto& series : trace_series_) {
+        const QList<QPointF> points = series && series->isVisible() ? series->points() : QList<QPointF>{};
+        count += points.size();
+        add(points);
+    }
+    if (!count) return {};
+    return {{"count", count}, {"digest", QString::fromLatin1(digest.result().toHex())}};
+}
+
 QString PatternChartController::traceBufferIdentity() const {
     // Every point of every filled series and of the measured markers, read from the scene objects: what the scene
     // draws for this chart. Empty while no measured point is drawn: the measured data are the required fill.

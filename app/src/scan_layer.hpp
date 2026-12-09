@@ -3,6 +3,9 @@
 #define EDI_APP_SCAN_LAYER_HPP
 
 #include <QColor>
+#if EDI_UI_INSTRUMENTATION
+#include <QJsonObject>
+#endif
 #include <QPointer>
 #include <QQuickPaintedItem>
 #include <QString>
@@ -194,6 +197,12 @@ class ScanLayer : public QQuickPaintedItem {
     int coloursRevision() const { return colours_revision_; }
     int traceBuildCount() const { return trace_builds_; }
     int redrawCount() const { return redraws_.load(); }
+#if EDI_UI_INSTRUMENTATION
+    QJsonObject traceSource() const { return model_ ? model_->traceSource() : QJsonObject(); }
+    const QJsonObject& traceAcceptedPayload() const { return trace_accepted_payload_; }
+    // Read only during synchronization, when the backend has prepared the painted image or GPU geometry.
+    const QJsonObject& traceConsumedPayload() const { return trace_consumed_payload_; }
+#endif
     // The colour map's colour at `t` in [0, 1].
     Q_INVOKABLE QColor mapColour(double t) const;
 
@@ -365,6 +374,11 @@ class ScanLayer : public QQuickPaintedItem {
     std::vector<std::size_t> drawingRows() const;
     ReductionKey reduced_for_;
     QString reduced_mode_;
+#if EDI_UI_INSTRUMENTATION
+    QJsonObject traceReductionPayload() const;
+    QJsonObject trace_accepted_payload_;
+    QJsonObject trace_consumed_payload_;
+#endif
     int trace_builds_ = 0;
     std::atomic<int> redraws_{0};
     // The stacked colours by dataset, and what they were chosen for.
