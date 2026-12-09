@@ -77,7 +77,7 @@ steps:
     structure = project.structures['cosio']
     experiment = project.experiments['d20']
   cli: |
-    python -m edi magnetic groups --help >/dev/null || { echo 'Use a source build with the magnetic symmetry graph (see the setup above).' >&2; exit 1; }
+    python -m edi magnetic groups --help >/dev/null || { echo 'This lesson needs EasyDiffraction 26.19 or later (see the setup above).' >&2; exit 1; }
 
     # In a new empty folder, as in lesson 1.1.
     # The Co2SiO4 crystal structure with no magnetic model, and the D20 pattern measured at 2.3 K
@@ -188,9 +188,7 @@ steps:
     page: experiment
     target: onlineLoad.row.0
     check: web-row:experiment:pd-neut-cwl_cosio-d20_2k-d20=d20
-  explain: 'Use a source build for Python and the command line. In a checkout of the [EasyDiffraction source](https://github.com/enhantica/edi)
-    that includes the magnetic symmetry graph, run `pixi run core-build`. Start JupyterLab with `pixi run jupyter lab` from
-    that checkout and use its Python kernel. For the CLI, enter `pixi shell` there and run the commands in a new working directory.
+  explain: 'For Python and the command line, use EasyDiffraction 26.19 or later, installed as in lesson 1.1.
     It is the project of lesson 5.2: the Co₂SiO₄ structure with no magnetic model and the D20 pattern measured at 2.3 K.'
 - id: step-02
   action: Open magnetic symmetry analysis.

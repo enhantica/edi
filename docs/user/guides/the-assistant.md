@@ -16,7 +16,7 @@ The chevrons inside the composer browse previous or next user messages. Send/Sto
 
 Conversation activity is saved separately from the project on this computer. **Clear** retires the assistant conversation and selected inputs, removes its archive and starts fresh; it does not clear the scientific project or sign you out. Sign out asks the official runtime to sign out of its managed account. The displayed archive is not automatically sent in a new app session.
 
-This is an implementation candidate, not a verified live-subscription release. The generic runtime uses an owned project/file working copy with workspace writes and network disabled; it declines broader approval requests. Its inherited runtime configuration remains effective: this is not a private read jail or proof that external extensions share that boundary. Nothing is automatically published back into the open project. Successful live chat, streamed inspection and an approved mutation still need verification. Decoder failure details preserve the available bounded reason and original category; diagnostics alone do not fix the failed request. Native Claude, the computer-browser connector, folder/browser file intake, complete sequential optimization and FullProf/GSAS-II import remain unfinished. A screenshot labelled SAMPLE shows original local preview text, not a live provider exchange or a completed refinement.
+The assistant works on its own copy of the project's files, with no network access for its tools, and it declines requests that need wider permissions. Nothing is written back into the open project automatically.
 
 
 ## ChatGPT, Claude or GitHub Copilot
