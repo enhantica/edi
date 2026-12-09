@@ -14,3 +14,13 @@ template: gui.html
 On **Structure → Tools**, expand **Magnetic symmetry analysis** and press **Magnetic symmetry analysis…**. The dialog lists the magnetic space groups the current Crystal structure allows for a propagation vector k, as a graph of groups by level or as a table, with each magnetic site's allowed moment components. Choose k from the special points of the space group or type one, tick the magnetic sites, select the groups you want and press **Add**: each becomes a [Magnetic structure](magnetic-space-group.md) of the project, with its [propagation vector](propagation-vectors.md) and [magnetic moments](magnetic-moments.md) ready to refine.
 
 A Magnetic structure is analysed from the Crystal structure it came from: select that structure first.
+
+## Several propagation vectors
+
+The **k** box sets one propagation vector. For a structure described by more than one arm of the star of k, press **+ k** beside it and choose another arm, or set **arms** to the number of arms searched together (**all** is the whole star). Each extra arm shows as its own chip, which you can drop again. The groups listed are then those of all the chosen arms at once.
+
+## Irreps and isotropy subgroups
+
+Each group card has a third line with the irrep of the little group on the arm ±k and the order-parameter direction, for example mΓ1⁺ (a), when the group is the isotropy subgroup of that irrep. When it is not, the greyed line says why: the irreps its moments need together, the one irrep it sits inside, or another arm of k. The card's tooltip gives the full text. A label with `~` uses crysta's own numbering, not yet matched to ISODISTORT. The list view shows the same irrep in its **Irrep** column.
+
+The **isotropy** box filters the groups: **Any** keeps every group, and **Only** keeps the isotropy subgroups of one irrep. A one-dimensional irrep gives only maximal groups, so a lower level with no isotropy subgroup says so; lower levels need an irrep of two or more dimensions. If the irreps could not be computed for the chosen k, the irrep lines are greyed, the filter is off, and their tooltips give the reason.
