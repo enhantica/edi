@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 from tests.fixtures.example_catalogue.current_selection import (
+    D20_LINKED_SCAN,
     HEXAFERRITE,
     NEW_PROJECTS,
     NIO_TYPE_IV,
@@ -255,6 +256,7 @@ def test_magnetic_structure_membership_and_filter_counts_have_independent_expect
         NIO_TYPE_IV,
         'pd-neut-cwl_cosio-d20_2k',
         'pd-neut-cwl_cosio-d20_scan-213f',
+        D20_LINKED_SCAN,
         'sc-neut-cwl_cosio-heidi',
         WISH_MODE_FIT,
         *NEW_PROJECTS,

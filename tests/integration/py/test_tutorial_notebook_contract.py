@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 from defusedxml import ElementTree
 
 from tests.fixtures.example_catalogue.current_selection import (
+    D20_LINKED_SCAN,
     HEXAFERRITE,
     NEW_PROJECTS,
     NIO_TYPE_IV,
@@ -57,11 +58,10 @@ def test_notebook_source_inventory_covers_its_declared_python_cases():
     folder = ROOT / 'docs/user/tutorials'
     for suffix in ['.py', '.ipynb']:
         actual = {path.stem for path in folder.glob('*' + suffix)}
-        assert (
-            {*CASES, NIO_TYPE_IV, WISH_MODE_FIT, *NEW_PROJECTS, HEXAFERRITE}
-            <= actual
-            <= {*ALL_CASES, NIO_TYPE_IV, WISH_MODE_FIT, *NEW_PROJECTS, HEXAFERRITE}
-        ), 'Gate 3: every case declaring Python has its source and notebook'
+        additions = {NIO_TYPE_IV, D20_LINKED_SCAN, WISH_MODE_FIT, *NEW_PROJECTS, HEXAFERRITE}
+        assert {*CASES, *additions} <= actual <= {*ALL_CASES, *additions}, (
+            'Gate 3: every case declaring Python has its source and notebook'
+        )
 
 
 @pytest.mark.parametrize('case', CASES)
