@@ -4,6 +4,8 @@ import re
 import shutil
 from pathlib import Path
 
+from tests.fixtures.metadata_transition.schema_six_inputs import replace_once
+
 ROOT = Path(__file__).resolve().parents[3]
 PHASES = ('obsidian', 'saffron', 'indigo', 'azure')
 ALIASES = {
@@ -12,11 +14,6 @@ ALIASES = {
     'indigo': 'ab_indigo',
     'azure': 'ac_azure',
 }
-
-
-def _replace_once(text, old, new):
-    assert text.count(old) == 1, f'The measured source has one exact {old!r} to replace'
-    return text.replace(old, new)
 
 
 def materialize(root, *, active='obsidian', additions=False, broken=False, sequential=False):
@@ -41,13 +38,13 @@ def materialize(root, *, active='obsidian', additions=False, broken=False, seque
         ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
     ).read_text()
     links = '\n'.join(f'{phase} 1.817226() {str(phase == active).lower()}' for phase in PHASES)
-    experiment = _replace_once(
+    experiment = replace_once(
         experiment,
         '_linked_structure.scale\ncosio 1.817226()',
         '_linked_structure.scale\n_linked_structure.enabled\n' + links,
     )
     sizes = '\n'.join(f'{phase} isotropic none 0 0.017548()' for phase in PHASES)
-    experiment = _replace_once(
+    experiment = replace_once(
         experiment, '\ncosio isotropic none 0 0.017548()\n', '\n' + sizes + '\n'
     )
     texture = '\n'.join(f'{phase} .92 .13 1 0 0' for phase in PHASES)
