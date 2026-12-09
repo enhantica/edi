@@ -11853,7 +11853,9 @@ SeriesBankRule::SeriesBankRule(const Project& project) {
         return crysta::Project(to_crysta_structure(self.structure()), experiment_list(built));
     }();
     fill_crysta_relations(self, cproject);
-    fill_crysta_sequential(self.sequential_fit, cproject.sequential_fit);
+    // The rows record the files as the fit read them: a linked series from its cache folder, as fit_scan runs it.
+    const bool unlisted = linked_scan_experiment(self) != nullptr && self.linked_scan_folder.empty();
+    fill_crysta_sequential(unlisted ? self.sequential_fit : scan_runtime_config(self), cproject.sequential_fit);
     rule_ = std::make_shared<const Rule>(Rule{crysta::SeriesRowRule(cproject)});
 }
 
