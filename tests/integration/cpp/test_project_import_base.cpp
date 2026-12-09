@@ -37,7 +37,7 @@ edi::Project stub_project() {
     return result;
 }
 const std::string tof_bank_text = R"(data_bank
-_edi.schema_version 3
+_edi.schema_version 6
 _experiment_type.sample_form powder
 _experiment_type.radiation_probe neutron
 _experiment_type.scattering_type bragg
@@ -47,22 +47,27 @@ _instrument.calib_d_to_tof_offset 0
 _instrument.calib_d_to_tof_linear 1000
 _instrument.calib_d_to_tof_quadratic 0
 _instrument.calib_d_to_tof_reciprocal 0
-_peak.type tof-ikeda-carpenter
-_peak.cutoff_fwhm 8
-_peak.rise_alpha_0 1
-_peak.rise_alpha_1 0
-_peak.decay_beta_0 10
-_peak.storage_kappa 3
-_peak.broad_gauss_sigma_0 1
-_peak.broad_gauss_sigma_1 0
-_peak.broad_gauss_sigma_2 0
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.broad_lorentz_gamma_0 1
-_peak.broad_lorentz_gamma_1 0
-_peak.broad_lorentz_gamma_2 0
-_peak.broad_lorentz_size 0
-_peak.broad_lorentz_strain 0
+_peak_profile.function tof_ikeda_carpenter
+_peak_profile.cutoff_widths 8
+_instrument_profile.rise_alpha_0 1
+_instrument_profile.rise_alpha_1 0
+_instrument_profile.decay_beta_0 10
+_instrument_profile.storage_kappa 3
+_instrument_profile.broad_gauss_sigma_0 1
+_instrument_profile.broad_gauss_sigma_1 0
+_instrument_profile.broad_gauss_sigma_2 0
+_instrument_profile.broad_lorentz_gamma_0 1
+_instrument_profile.broad_lorentz_gamma_1 0
+_instrument_profile.broad_lorentz_gamma_2 0
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+phase none none 0 0 0 0
 loop_
 _linked_structure.structure_id
 _linked_structure.scale

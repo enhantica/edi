@@ -10,11 +10,12 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-09T10:51:36Z
+# measured_utc = 2026-12-09T13:30:18Z
 #
 # Banked measurements retained from the task branch and dev.
 # Recorded from: build/seq45-lamn-tests.log
 # Recorded from: focused Linux deferred NeXus and retained collection replay (final-edi-native.log, final-existing-collection.log)
+# Recorded from: focused seq49 fixed Edi Python replay (E04-T76-seq49-green.log)
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +30,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 296322
+# inventory_python = 296324
 # inventory_cpp = 26
-# inventory_measured = 206261
+# inventory_measured = 206263
 # inventory_unmeasured = 90087
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 105534
+# inventory_pr_python = 105536
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -282222,6 +282223,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_file_fetch_owner_boundaries.p
 0.040	tests/system/py/test_fit_participants.py::test_fit_identifiability_is_not_a_load_calculate_or_save_precondition[foreign-wavelength]
 0.030	tests/system/py/test_fit_participants.py::test_fit_identifiability_is_not_a_load_calculate_or_save_precondition[inactive-fixed-bank]
 0.050	tests/system/py/test_fit_participants.py::test_mixed_beam_families_remain_refused_for_joint_fit
+0.410	tests/system/py/test_fit_participants.py::test_phase_fit_seeds_zero_stephens_and_warns_about_missing_high_angles[joint]
+0.760	tests/system/py/test_fit_participants.py::test_phase_fit_seeds_zero_stephens_and_warns_about_missing_high_angles[single]
 0.030	tests/system/py/test_fit_participants.py::test_singleton_unnamed_link_compatibility_still_validates_its_atoms
 0.240	tests/system/py/test_fit_participants.py::test_warm_disabled_bridge_removes_its_anchor_and_reenabling_restores_it
 0.030	tests/system/py/test_fit_participants_native.py::test_native_canonical_phase_identity_cannot_skip_atom_preflight[empty-link-id-explicit-joint]

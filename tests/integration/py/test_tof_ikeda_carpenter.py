@@ -11,8 +11,8 @@ from tools.checks.cli_projects import CLI_DIR, ci_projects, loaded_settings, reg
 
 ROOT = Path(__file__).resolve().parents[3]
 CASE = 'pd-neut-tof_si-sepd_ikeda-carpenter'
-IKEDA_CARPENTER = 'tof-ikeda-carpenter'
-JVD = 'tof-jorgensen-von-dreele'
+IKEDA_CARPENTER = 'tof_ikeda_carpenter'
+JVD = 'tof_jorgensen_von_dreele'
 KAPPA = 75.321373
 ZERO_SHIFT = -5.18082
 
@@ -53,27 +53,23 @@ def project_at_sepd_settings(axis, background, *, kappa=KAPPA):
         for index, (x, y) in enumerate(zip(axis, background, strict=True), start=1)
     )
     project.experiment = edi.ExperimentFactory.from_cif_str(f"""data_sepd
-_edi.schema_version 2
+_edi.schema_version 6
 _experiment_type.sample_form powder
 _experiment_type.beam_mode time-of-flight
 _experiment_type.radiation_probe neutron
 _experiment_type.scattering_type bragg
-_peak.type {IKEDA_CARPENTER}
-_peak.rise_alpha_0 0
-_peak.rise_alpha_1 .879
-_peak.decay_beta_0 21.668488
-_peak.storage_kappa {kappa}
-_peak.broad_gauss_sigma_0 8.4088
-_peak.broad_gauss_sigma_1 33.0362
-_peak.broad_gauss_sigma_2 0
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.broad_lorentz_gamma_0 0
-_peak.broad_lorentz_gamma_1 2.6035
-_peak.broad_lorentz_gamma_2 0
-_peak.broad_lorentz_size 0
-_peak.broad_lorentz_strain 0
-_peak.cutoff_fwhm 8.2
+_peak_profile.function {IKEDA_CARPENTER}
+_instrument_profile.rise_alpha_0 0
+_instrument_profile.rise_alpha_1 .879
+_instrument_profile.decay_beta_0 21.668488
+_instrument_profile.storage_kappa {kappa}
+_instrument_profile.broad_gauss_sigma_0 8.4088
+_instrument_profile.broad_gauss_sigma_1 33.0362
+_instrument_profile.broad_gauss_sigma_2 0
+_instrument_profile.broad_lorentz_gamma_0 0
+_instrument_profile.broad_lorentz_gamma_1 2.6035
+_instrument_profile.broad_lorentz_gamma_2 0
+_peak_profile.cutoff_widths 8.2
 _instrument.setup_twotheta_bank 144.845
 _instrument.calib_d_to_tof_offset {ZERO_SHIFT}
 _instrument.calib_d_to_tof_linear 7476.91016
@@ -81,6 +77,15 @@ _instrument.calib_d_to_tof_quadratic -1.54
 _instrument.calib_d_to_tof_reciprocal 0
 _absorption.type cylinder
 _absorption.abscor1 .00336
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+si none none 0 0 0 0
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
@@ -138,7 +143,7 @@ def test_declared_ikeda_carpenter_round_trips_and_selects_its_calculation(fullpr
         'The declared Ikeda-Carpenter profile must survive saving and reopening a project'
     )
     reopened = edi.Project.load(folder)
-    assert reopened.experiment.peak.storage_kappa.value == pytest.approx(KAPPA), (
+    assert reopened.experiment.instrument_profile.storage_kappa.value == pytest.approx(KAPPA), (
         'The FullProf storage coefficient must survive saving and reopening a project'
     )
     ic_pattern = calculate(reopened)
@@ -148,7 +153,7 @@ def test_declared_ikeda_carpenter_round_trips_and_selects_its_calculation(fullpr
     declaration = experiment.read_text(encoding='utf-8')
     experiment.write_text(
         declaration.replace(IKEDA_CARPENTER, JVD).replace(
-            '_peak.storage_kappa', '_peak.decay_beta_1'
+            '_instrument_profile.storage_kappa', '_instrument_profile.decay_beta_1'
         ),
         encoding='utf-8',
     )
@@ -160,8 +165,8 @@ def test_declared_ikeda_carpenter_round_trips_and_selects_its_calculation(fullpr
     )
     comparison = edi.Project.load(folder)
     assert (
-        comparison.experiment.peak.decay_beta_1.value
-        == reopened.experiment.peak.storage_kappa.value
+        comparison.experiment.instrument_profile.decay_beta_1.value
+        == reopened.experiment.instrument_profile.storage_kappa.value
     ), 'The profile-specific fourth slots must carry the same numeric input for the comparison'
     alternate = verification.pattern_closeness(ic_pattern, calculate(comparison))
     assert alternate.profile_difference_percent > 3.0, (
