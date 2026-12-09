@@ -80,13 +80,14 @@ TestCase {
 
         tryCompare(table, "drawn", true);
         const selectSecond = () => {
-            const row = ItemLocator.findUnder(table, "kSearch.x.1");
-            verify(row);
-            mouseClick(row);
+            tryVerify(() => ItemLocator.shown(table.itemAtIndex(1)));
+            const row = table.itemAtIndex(1);
+            mousePress(row);
+            tryCompare(table, "currentIndex", 1);
+            mouseRelease(row);
             tryVerify(() => markVisible(secondName));
         };
         selectSecond();
-        tryCompare(table, "currentIndex", 1);
         verify(!markVisible(firstName));
 
         const main = findChild(window, "workflow.experiment.mainContent");
