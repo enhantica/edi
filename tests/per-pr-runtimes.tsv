@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-08T22:01:03Z
+# measured_utc = 2026-12-09T00:32:15Z
 #
-# Recorded from: isolated magnetic fit and persistence verification
-# Collected tests: 276565; with a reported duration: 95128
+# Recorded from: merged branch and development runtime inventories
+# Collected tests: 276569; with a reported duration: 95129
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276538
+# inventory_python = 276542
 # inventory_cpp = 27
-# inventory_measured = 197351
-# inventory_unmeasured = 79214
+# inventory_measured = 197354
+# inventory_unmeasured = 79215
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94630
+# inventory_pr_python = 94632
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1444,7 +1444,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::An invalid disabled second candidate row refuses the whole transaction
 UNMEASURED:over-tier-bound-in-isolated-baseline-replay	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic Gamma and X Add saves the restricted disjoint primary choice
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic same-star Add offers a singleton and its disjoint primary choice
-UNMEASURED:over-tier-bound-in-native-replay	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
+0.034	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
 0.484	tests/integration/cpp/test_magnetic_k_consumers.cpp::An equal metric and chemistry cannot substitute another iron orbit
 0.744	tests/integration/cpp/test_magnetic_k_consumers.cpp::Deposited magnetic children match their complete Crystal parents
 UNMEASURED:expected-product-red	tests/integration/cpp/test_magnetic_k_consumers.cpp::Edi relation compilation distinguishes held and free magnetic IDs
@@ -183784,6 +183784,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_measured_brackets_are_point_uncertainties_and_must_agree[35-project]
 0.030	tests/integration/py/test_cif_import_contract.py::test_missing_wyckoff_is_inferred_and_supplied_charge_is_retained[.]
 0.030	tests/integration/py/test_cif_import_contract.py::test_missing_wyckoff_is_inferred_and_supplied_charge_is_retained[?]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_missing_wyckoff_is_inferred_but_a_supplied_charge_suffix_is_reported[.]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_missing_wyckoff_is_inferred_but_a_supplied_charge_suffix_is_reported[?]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_named_accounting_controls_observe_the_finished_model[empty-letter-collection-edi-path]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_named_accounting_controls_observe_the_finished_model[empty-letter-collection-path]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_named_accounting_controls_observe_the_finished_model[empty-letter-collection-str]
