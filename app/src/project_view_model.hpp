@@ -30,6 +30,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <unordered_map>
 #include <set>
 #include <string>
 #include <utility>
@@ -2065,6 +2066,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A linked scan read on demand: its files fetched as views and the fit need them, a few ahead (the owner,
     // 2026-12-09). The dataset whose view waits for its files, or -1.
     ScanDownloader* scan_downloader_ = nullptr;
+    // Every parameter's share refusal while the registry publishes (publishRegistry), else none.
+    std::optional<std::unordered_map<const edi::Parameter*, std::string>> share_refusals_;
     int view_waits_download_ = -1;
     void watchScanDemand(const std::shared_ptr<edi::ScanDemand>& demand);
     void scanFilesArrived();

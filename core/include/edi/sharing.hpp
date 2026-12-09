@@ -3,6 +3,7 @@
 #define EDI_SHARING_HPP
 
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "edi/model.hpp"
@@ -45,6 +46,9 @@ bool parametric_shared(const Project& project, const Parameter& parameter);
 /// experiments. Sharing never changes a user constraint: a parameter any of whose copies a constraint sets cannot be
 /// shared, and the reason names that constraint.
 std::string share_refusal(const Project& project, const Parameter& parameter);
+/// share_refusal for every parameter and dependent the project names, from one walk of the project: a table of many
+/// parameters asks once instead of once per parameter. A parameter it does not list is not named.
+std::unordered_map<const Parameter*, std::string> share_refusals(const Project& project);
 
 /// ADR-0116: shares or unshares `parameter` in the parametric fit: one value for every point, fixed or free. The free
 /// flag is left as it is. Refuses (std::invalid_argument) a dependent and a parameter the project does not name.

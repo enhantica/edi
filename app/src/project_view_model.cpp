@@ -70,6 +70,7 @@
 #include "edi/fittability.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/scan_demand.hpp"
+#include "edi/sharing.hpp"
 #include "scan_downloader.hpp"
 #include "edi/online_link.hpp"
 #include "edi/safe_names.hpp"
@@ -9518,6 +9519,11 @@ int ProjectViewModel::parameter_share_count(const edi::Parameter& parameter) con
 }
 
 QString ProjectViewModel::parameter_share_refusal(const edi::Parameter& parameter) const {
+    if (share_refusals_) {
+        const auto found = share_refusals_->find(&parameter);
+        return found != share_refusals_->end() ? QString::fromStdString(found->second)
+                                               : tr("only a parameter a fit can vary can be shared");
+    }
     return QString::fromStdString(edi::share_refusal(*project_, parameter));
 }
 
@@ -11433,6 +11439,9 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
 void ProjectViewModel::publishRegistry() {
     // A release publishes the edit and the calculation together: the fields are formatted once.
     if (releasing_ && std::exchange(released_registry_, true)) return;
+    // Every field asks why its parameter cannot be shared: answered from one walk of the project, not one per field.
+    share_refusals_ = edi::share_refusals(*project_);
+    const auto forget = qScopeGuard([this] { share_refusals_.reset(); });
     registry_->publish(*project_);
 }
 
