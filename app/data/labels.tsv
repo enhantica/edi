@@ -509,7 +509,6 @@ header.description	Description
 header.experiment	Experiment		
 header.fit	Fit		
 header.formula	Formula		
-header.free	Free		
 header.group	Group		
 header.h_k_l	h k l		
 header.id	ID		
@@ -521,17 +520,13 @@ header.licence	Licence
 header.magnetic_cell	Magnetic cell		
 header.max	Max		
 header.min	Min		
-header.mode	Mode		
 header.name	Name		
 header.name_description	Name / description		
 header.net_moment	Net moment		
-header.parent	Parent		
 header.residual	Residual		
 header.role	Role		
 header.s_u	s.u.		
 header.session	Session		
-header.site	Site		
-header.sites	Sites		
 header.source	Source		
 header.special_point	Special point		
 header.start	Start		

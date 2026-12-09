@@ -56,11 +56,6 @@
    "reason": "a fingerprint of the fit settings that tells two fits apart; never shown"
   },
   {
-   "file": "core/src/fullprof_import.cpp",
-   "match": "out << std::setprecision(17) << value;",
-   "reason": "a round-trip decimal in the mode CIF passed to crysta"
-  },
-  {
    "file": "core/src/presentation.cpp",
    "match": "stream << std::setprecision(6) << value;",
    "reason": "the chart axis tick labels, and a value no dictionary item names; point labels and read-outs take their items' formats"

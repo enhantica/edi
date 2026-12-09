@@ -65,15 +65,15 @@ Column {
             }
             AdaptiveLabel {
                 horizontalAlignment: Text.AlignLeft
-                key: "header.mode"
-            }
-            EaComponents.ListViewLabel {
-                horizontalAlignment: Text.AlignLeft
-                text: qsTr("k")
+                key: "iso_magneticmode.label"
             }
             AdaptiveLabel {
                 horizontalAlignment: Text.AlignLeft
-                key: "header.site"
+                key: "parent_propagation_vector.kxkykz"
+            }
+            AdaptiveLabel {
+                horizontalAlignment: Text.AlignLeft
+                key: "expanded_atom_site.atom_site_id"
                 visible: group.showsSites
             }
             HeaderLabel {
