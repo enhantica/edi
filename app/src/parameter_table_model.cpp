@@ -35,10 +35,10 @@ bool matches_group(const QString& group, const QString& kind, const QString& cat
     if (group == QLatin1String("@coordinates")) return category == QLatin1String("atom_site") && name.startsWith(QLatin1String("fract_"));
     if (group == QLatin1String("@occupancies")) return category == QLatin1String("atom_site") && name == QLatin1String("occupancy");
     if (group == QLatin1String("@displacement")) return category == QLatin1String("atom_site_aniso") || (category == QLatin1String("atom_site") && name.startsWith(QLatin1String("adp_")));
-    if (group == QLatin1String("@peakBroadening")) return category == QLatin1String("peak") && name.startsWith(QLatin1String("broad_"));
-    if (group == QLatin1String("@peakMixing")) return category == QLatin1String("peak") && name.startsWith(QLatin1String("mixing_"));
-    if (group == QLatin1String("@peakAsymmetry")) return category == QLatin1String("peak") &&
-        (name.startsWith(QLatin1String("asym_")) || name.startsWith(QLatin1String("rise_alpha_")) || name.startsWith(QLatin1String("decay_beta_")));
+    if (group == QLatin1String("@peakBroadening")) return category == QLatin1String("instrument_profile") && name.startsWith(QLatin1String("broad_"));
+    if (group == QLatin1String("@peakMixing")) return category == QLatin1String("peak_profile") && name.startsWith(QLatin1String("mixing_"));
+    if (group == QLatin1String("@peakAsymmetry")) return category == QLatin1String("instrument_profile") &&
+        (name.startsWith(QLatin1String("asym_")) || name.startsWith(QLatin1String("rise_")) || name.startsWith(QLatin1String("decay_")));
     return category == group;
 }
 }  // namespace
@@ -302,10 +302,11 @@ void ParameterFilterModel::refresh() {
             QString title = presentation.title;
             if (title.isEmpty()) { title = row.category; title.replace(QLatin1Char('_'), QLatin1Char(' ')); }
             add(row.category, title, presentation.icon);
-            if (row.category == QLatin1String("peak")) {
+            if (row.category == QLatin1String("instrument_profile")) {
                 addSubset(row.category, QStringLiteral("@peakBroadening"), tr("Peak broadening"), QStringLiteral("arrows-alt-h"));
-                addSubset(row.category, QStringLiteral("@peakMixing"), tr("Peak mixing"), QStringLiteral("shapes"));
                 addSubset(row.category, QStringLiteral("@peakAsymmetry"), tr("Peak asymmetry"), QStringLiteral("balance-scale-left"));
+            } else if (row.category == QLatin1String("peak_profile")) {
+                addSubset(row.category, QStringLiteral("@peakMixing"), tr("Peak mixing"), QStringLiteral("shapes"));
             }
         }
     }
