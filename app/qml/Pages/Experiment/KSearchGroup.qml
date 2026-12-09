@@ -19,6 +19,9 @@ SideBarGroup {
     // The Experiment page's pattern chart (AppState.kChart), which draws the marks the project's k search holds.
     readonly property var chart: AppState.kChart
     readonly property bool marking: chart !== null && chart.peakMode
+    readonly property bool tableShown: visible && onScreen && !collapsed
+    onTableShownChanged: if (!tableShown && marksTable)
+        marksTable.clearSelection()
     // The marked peaks in the pattern's order, each with its index in the chart's candidates.
     readonly property var rows: {
         if (chart === null)
@@ -40,6 +43,14 @@ SideBarGroup {
     title: group.rows.length > 0 ? qsTr("k-vector search (%1)").arg(group.rows.length) : qsTr("k-vector search")
     icon: "ed:k-vector-search"
 
+    Binding {
+        target: group.chart
+        property: "selectedMark"
+        when: group.chart !== null && group.tableShown
+        value: group.rows[marksTable.currentIndex]?.index ?? -1
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+
     Column {
         width: parent ? parent.width : 0
         spacing: AppSizes.groupContentSpacing
@@ -54,8 +65,17 @@ SideBarGroup {
         }
 
         DataTable {
+            id: marksTable
+
             objectName: "kSearch.list"
             clickMarksRow: true
+            currentIndex: -1
+            // The header clears the current row through the same action as Escape.
+            function clearSelection() {
+                currentIndex = -1;
+            }
+            onSourceModelChanged: clearSelection()
+            Keys.onEscapePressed: clearSelection()
             // Empty and disabled until a peak is marked.
             enabled: group.rows.length > 0
             defaultInfoText: qsTr("No peaks marked yet")

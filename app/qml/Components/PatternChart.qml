@@ -40,15 +40,15 @@ Item {
         markClick.stop();
         pointer.lastClickAt = 0;
     }
-    // The marks stay drawn and listed when marking stops, for the experiment they were made on (owner, 2026-11-27):
-    // marking is a mode over them, and only Clear empties them.
-    readonly property bool marksShown: chart.findKPage && chart.axisProject !== null && kState.experiment === chart.axisProject.currentExperimentIndex
-    readonly property var peakCandidates: marksShown ? kState.candidates : []
-    readonly property var peakMarks: marksShown ? kState.marks : []
+    // The table keeps the current experiment's marks when marking stops.
+    readonly property bool marksForExperiment: chart.findKPage && chart.axisProject !== null && kState.experiment === chart.axisProject.currentExperimentIndex
+    readonly property var peakCandidates: marksForExperiment ? kState.candidates : []
+    readonly property var peakMarks: marksForExperiment ? kState.marks : []
     readonly property string peakNote: peakMode ? kState.note : ""
     // Each marked peak's role under the best-ranked k of the last search on these marks, by candidate index.
     // A role per mark (peakMarks' order) once the k dialog selects a row; empty before a search.
-    readonly property var peakRoles: marksShown ? kState.roles : []
+    readonly property var peakRoles: marksForExperiment ? kState.roles : []
+    property int selectedMark: -1
     // The marked peak under the pointer or under its table row in the k search group, by candidate index, else -1: its
     // line and pin turn grey, and its row is highlighted (owner, 2026-11-27).
     property int hoveredMark: -1
@@ -61,7 +61,7 @@ Item {
     onViewStartChanged: chart.hoveredMark = -1
     // The mark under the pointer, decided where a click's removal is (kMarkAt), so hover and click agree.
     function markAt(x) {
-        return chart.marksShown && chart.axisProject ? chart.axisProject.kMarkAt(x, chart.markReach) : -1;
+        return chart.marksForExperiment ? chart.axisProject.kMarkAt(x, chart.markReach) : -1;
     }
     // The Experiment page's chart is the one the sidebar's k search group edits.
     Binding {
@@ -1336,12 +1336,11 @@ Item {
         onExited: hoverLabel.show("", 0, 0)
     }
 
-    // Find k's marks over the main plot area, on the native axis; the pointer handlers mark and drop them.
+    // Only the table's selected mark can show outside marking mode.
     Item {
         id: peakLayer
         objectName: "chart.peaks"
-        // The marks stay drawn after marking stops; the unmarked candidates only while marking.
-        visible: chart.marksShown
+        visible: chart.shown && chart.marksForExperiment && (chart.peakMode || chart.selectedMark >= 0)
         x: mainView.x + mainView.plotArea.x
         y: mainView.y + mainView.plotArea.y
         width: mainView.plotArea.width
@@ -1352,7 +1351,7 @@ Item {
         }
 
         Repeater {
-            model: peakLayer.native_ ? chart.peakCandidates : []
+            model: chart.peakCandidates
             delegate: Item {
                 id: mark
                 required property var modelData
@@ -1360,10 +1359,9 @@ Item {
                 readonly property bool marked: chart.peakMarks.indexOf(index) >= 0
                 readonly property bool hovered: marked && chart.hoveredMark === index
                 objectName: `chart.peak.${index}`
-                x: Math.round(peakLayer.px(modelData.x))  // whole pixels, as the grid lines, so a line stays one pixel
-                // Every observed peak can be marked by a click; only the marked, the forbidden-line and the suggested
-                // ones are drawn.
-                visible: x >= 0 && x <= peakLayer.width && (marked || (chart.peakMode && (!modelData.onAllowed || modelData.suggested)))
+                readonly property real position: controller.xAxis === "native" ? modelData.x : controller.dOnAxis(modelData.d)
+                x: Math.round(peakLayer.px(position))
+                visible: x >= 0 && x <= peakLayer.width && (chart.peakMode ? marked || !modelData.onAllowed || modelData.suggested : marked && chart.selectedMark === index)
                 // A marked peak: a short tick at the top of the plot and a faint line through it; a candidate not
                 // marked: the tick alone, grey.
                 Rectangle {

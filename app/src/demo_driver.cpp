@@ -44,6 +44,7 @@
 #include <QtQuick/private/qquickrectangle_p_p.h>
 #include <QtQuick/private/qquicktext_p_p.h>
 #include <QScopeGuard>
+#include <QSet>
 #include <QThread>
 #include <QTimer>
 #include <QTextStream>
@@ -5267,6 +5268,25 @@ void DemoDriver::next_action() {
             QTimer::singleShot(800 + static_cast<int>(groups->size()) * slot + 300, this, [this] { next_action(); });
             return;
         }
+        if (scripted_demo_ && action.startsWith(QLatin1String("open-example:"))) {
+            const QString id = action.mid(13);
+            auto* engine = qmlEngine(window_.contentItem());
+            auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+            if (session == nullptr) {
+                fail(QStringLiteral("cannot open '%1': no session").arg(id));
+                return;
+            }
+            const auto connected = connect(session, &Session::exampleOpenFinished, this,
+                [this, session, id](const QString&, bool opened) {
+                    if (opened) settle_then([this] { next_action(); });
+                    else fail(QStringLiteral("cannot open '%1': %2").arg(id, session->lastError()));
+                }, Qt::SingleShotConnection);
+            if (!session->openExample(id)) {
+                disconnect(connected);
+                fail(QStringLiteral("cannot open '%1': %2").arg(id, session->lastError()));
+            }
+            return;
+        }
         // The frame settles before the next action: a capture-now after it then shows an animation that starts there.
         if (action == QLatin1String("wait-settled")) {
             settle_then([this] { next_action(); });
@@ -5462,6 +5482,7 @@ void DemoDriver::next_action() {
         return;
     }
     const auto save = [this] {
+        if (scripted_demo_) print_status_messages();
         // The fast replay saves no image: the step's receipt, then the next step.
         if (replay_) {
             replay_end_step();
@@ -7290,8 +7311,14 @@ bool DemoDriver::perform(const QString& action) {
     if (action.startsWith(QLatin1String("unfold:")) || action.startsWith(QLatin1String("fold:"))) {
         const bool open = action.startsWith(QLatin1String("unfold:"));
         // The shown one: a hidden tab may hold a group of the same name (a category's Extras part).
-        if (QQuickItem* group = find(action.section(QLatin1Char(':'), 1), true); group != nullptr && drawn_on_tab(group))
+        const auto name = action.section(QLatin1Char(':'), 1);
+        auto* group = find(name, true);
+        if (group && drawn_on_tab(group) && (!scripted_demo_ || group->isEnabled())) {
             group->setProperty("collapsed", !open);
+        } else if (scripted_demo_) {
+            fail(QStringLiteral("step %1: group '%2' is unavailable").arg(steps_[current_].image, name));
+            return false;
+        }
         return true;
     }
     if (action.startsWith(QLatin1String("expand:"))) {
@@ -7569,7 +7596,9 @@ bool DemoDriver::click(const QString& object_name) {
     QQuickItem* item = navigation ? navigation_item(object_name, false) : find(object_name, true);
     const QRectF navigation_bounds = navigation ? visibleSceneRect(item) : QRectF();
     // A partly clipped navigation button can take a press inside the exposed part of its bounds.
-    if (item == nullptr || !item->isVisible() || !item->isEnabled() ||
+    const bool disabled = item && (!item->isEnabled() ||
+        (scripted_demo_ && item->property("clickable") == QVariant(false)));
+    if (item == nullptr || !item->isVisible() || disabled ||
         (navigation ? navigation_bounds.isEmpty() : !on_screen(item))) {
         if (navigation && item && item->isVisible() && item->isEnabled()) {
             log_navigation_geometry(window_, object_name, item);
@@ -7580,7 +7609,7 @@ bool DemoDriver::click(const QString& object_name) {
                  .arg(steps_[current_].image, object_name,
                       item == nullptr         ? QStringLiteral("missing")
                       : !item->isVisible()    ? QStringLiteral("hidden")
-                      : !item->isEnabled()    ? QStringLiteral("disabled")
+                      : disabled             ? QStringLiteral("disabled")
                                               : QStringLiteral("off screen")));
         return false;
     }
@@ -7714,7 +7743,7 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
             next();
             return;
         }
-        const int max_attempts = documentation_ && documentation_workflow_ != "creation"
+        const int max_attempts = scripted_demo_ || (documentation_ && documentation_workflow_ != "creation")
                                      ? kSettleMaxAttempts * 10 : kSettleMaxAttempts;
         // A large scan's pages take longer to prepare than any animation runs: the bound starts when they are ready.
         if (preparing && ++preparing_attempts_ <= kSettleMaxAttempts * 20) {
@@ -9600,7 +9629,41 @@ bool DemoDriver::timed_slider(int count) {
     return true;
 }
 
+void DemoDriver::print_status_messages() {
+    auto* engine = qmlEngine(window_.contentItem());
+    auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+    if (!session || current_ >= steps_.size()) return;
+    auto* messages = session->loadWarnings();
+    const auto roles = messages->roleNames();
+    for (int row = 0; row < messages->rowCount(); ++row) {
+        const auto index = messages->index(row, 0);
+        const auto severity = messages->data(index, roles.key("severity")).toString();
+        const auto text = messages->data(index, roles.key("message")).toString();
+        std::fprintf(stderr, "status-bar [%s] %s: %s\n",
+                     qPrintable(severity), qPrintable(steps_[current_].image), qPrintable(text));
+    }
+}
+
 void DemoDriver::fail(const QString& message) {
+    if (scripted_demo_) {
+        print_status_messages();
+        if (current_ < steps_.size()) {
+            const QString path = output_dir_.filePath(steps_[current_].image + QStringLiteral("-failed.png"));
+            if (!grab().save(path)) qWarning() << "demo could not save" << path;
+        }
+        QSet<QString> controls;
+        const auto collect = [this, &controls](const auto& visit, QQuickItem* item) -> void {
+            if (!item->objectName().isEmpty() && item->isEnabled() && item->property("clickable") != QVariant(false) &&
+                drawn_on_tab(item) && on_screen(item)) {
+                controls.insert(item->objectName());
+            }
+            for (auto* child : item->childItems()) visit(visit, child);
+        };
+        collect(collect, window_.contentItem());
+        auto names = controls.values();
+        names.sort();
+        std::fprintf(stderr, "Valid controls on this screen: %s\n", qPrintable(names.join(QStringLiteral(", "))));
+    }
     if (documentation_) {
         grab().save(output_dir_.filePath("failure.png"));
         saveDocumentationManifest("failed", message);

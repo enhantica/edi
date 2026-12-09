@@ -178,6 +178,9 @@ class FitViewModel : public QObject {
     // is its key (recorded_outcome), empty while a fit runs.
     Q_PROPERTY(QString iterations READ iterations NOTIFY iterationsChanged)
     Q_PROPERTY(QString elapsed READ elapsed NOTIFY elapsedChanged)
+    Q_PROPERTY(QString workStage READ workStage NOTIFY workProgressChanged)
+    Q_PROPERTY(int workDone READ workDone NOTIFY workProgressChanged)
+    Q_PROPERTY(int workTotal READ workTotal NOTIFY workProgressChanged)
     Q_PROPERTY(QString goodnessOfFit READ goodnessOfFit NOTIFY goodnessOfFitChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString outcome READ outcome NOTIFY outcomeChanged)
@@ -269,6 +272,9 @@ class FitViewModel : public QObject {
     bool canUndo() const { return can_undo_; }
     QString iterations() const { return iterations_; }
     QString elapsed() const { return elapsed_; }
+    QString workStage() const;
+    int workDone() const { return work_progress_ ? static_cast<int>(work_progress_->done) : 0; }
+    int workTotal() const { return work_progress_ ? static_cast<int>(work_progress_->total) : 0; }
     QString goodnessOfFit() const { return goodness_of_fit_; }
     QString status() const { return status_; }
     QString outcome() const { return outcome_; }
@@ -370,6 +376,7 @@ class FitViewModel : public QObject {
     void canUndoChanged();
     void iterationsChanged();
     void elapsedChanged();
+    void workProgressChanged();
     void goodnessOfFitChanged();
     void statusChanged();
     void outcomeChanged();
@@ -488,6 +495,7 @@ class FitViewModel : public QObject {
     void setProgress(const QString& iterations, const QString& goodness, const QString& status,
                      const QString& outcome = QString());
     void setElapsed(const QString& elapsed);
+    void setWorkProgress(std::optional<edi::FitWorkProgress> progress);
     // The status bar's fit items and the results table from the result the project records (a project
     // opened with one).
     void showRecord();
@@ -541,6 +549,7 @@ class FitViewModel : public QObject {
     // The running fit's clock, shown once a second.
     QElapsedTimer clock_;
     QTimer clock_timer_;
+    std::optional<edi::FitWorkProgress> work_progress_;
     bool running_ = false, available_ = false, can_undo_ = false, following_ = true, measured_ = false;
     bool can_reset_ = false;
     bool scan_mode_ = false;

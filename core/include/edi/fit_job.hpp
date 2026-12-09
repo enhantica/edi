@@ -2,10 +2,12 @@
 #ifndef EDI_FIT_JOB_HPP
 #define EDI_FIT_JOB_HPP
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <utility>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -27,6 +29,53 @@
 // Qt-free; every member runs on the owner thread.
 
 namespace edi {
+
+/// The solver's current work stage, separate from accepted iterations.
+enum class FitWorkStage : std::uint8_t {
+    Background,
+    AutoProbes,
+    Jacobian,
+    Step,
+    Polish,
+    Statistics
+};
+
+struct FitWorkProgress {
+    FitWorkStage stage;
+    std::size_t done = 0;
+    std::size_t total = 0;  ///< Zero means the stage has no count.
+};
+using FitWorkCallback = std::function<void(const FitWorkProgress&)>;
+
+/// A thread-safe sample of the joint solver clock (ADR-0045), in milliseconds.
+class FitSolverClock {
+   public:
+    using TimePoint = std::chrono::steady_clock::time_point;
+    void reset();
+    void start(TimePoint at);
+    void finish(TimePoint at);
+    std::optional<double> elapsed_ms() const;
+
+   private:
+    mutable std::mutex mutex_;
+    std::optional<TimePoint> start_;
+    std::optional<TimePoint> end_;
+};
+
+/// While alive, forwards joint fit work on the calling thread. The clock must outlive the scope.
+class FitWorkScope {
+   public:
+    FitWorkScope(FitWorkCallback callback, FitSolverClock& clock);
+    ~FitWorkScope();
+    FitWorkScope(const FitWorkScope&) = delete;
+    FitWorkScope& operator=(const FitWorkScope&) = delete;
+    FitWorkScope(FitWorkScope&&) = delete;
+    FitWorkScope& operator=(FitWorkScope&&) = delete;
+
+   private:
+    struct Held;
+    std::unique_ptr<Held> held_;
+};
 
 /// A specific typed native refusal; None includes unknown failures.
 enum class FitFailureReason : std::uint8_t { None, UnanchoredCwDilation };
@@ -85,6 +134,8 @@ class FitJob {
         // A parametric fit: the latest accepted iteration's every point, at most every 250 ms and always the last
         // (ADR-0116). Empty: no iterate is built.
         std::function<void(const ParametricIterate&)> parametric_iterate;
+        /// Work progress from a joint fit, paced before delivery on the owner thread.
+        std::function<void(const FitWorkProgress&)> work_progress;
     };
     // Test instrumentation: production constructs a FitJob without it.
     struct Seams {
@@ -126,6 +177,8 @@ class FitJob {
     bool running() const noexcept;
     // The running fit's job on the worker, or 0.
     work::Ticket ticket() const noexcept;
+    /// The joint solver's elapsed time, absent until the solver starts.
+    std::optional<double> solver_elapsed_ms() const;
 
    private:
     struct State;

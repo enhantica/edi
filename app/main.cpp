@@ -130,16 +130,19 @@ int main(int argc, char* argv[]) {
     // runs just the steps whose image name starts with the prefix.
     const qsizetype demo_flag = arguments.indexOf(QStringLiteral("--demo"));
     const qsizetype docs_flag = arguments.indexOf(QStringLiteral("--docs-capture"));
-    const qsizetype script_flag = arguments.indexOf(QStringLiteral("--docs-script"));
+    const qsizetype docs_script_flag = arguments.indexOf(QStringLiteral("--docs-script"));
+    const qsizetype demo_script_flag = arguments.indexOf(QStringLiteral("--demo-script"));
+    const qsizetype script_flag = docs_script_flag >= 0 ? docs_script_flag : demo_script_flag;
     // `--docs-replay`: the walkthrough's fast replay, a receipt per step and no images (edi ADR-0060).
     const bool replay = arguments.contains(QStringLiteral("--docs-replay"));
     const bool documentation = docs_flag >= 0;
     const bool demo = demo_flag >= 0 || documentation;
     const qsizetype capture_flag = documentation ? docs_flag : demo_flag;
-    if ((demo_flag >= 0 && documentation) || (script_flag >= 0 && !documentation) || (replay && !documentation) ||
+    if ((demo_flag >= 0 && documentation) || (docs_script_flag >= 0 && !documentation) ||
+        (demo_script_flag >= 0 && demo_flag < 0) || (replay && !documentation) ||
         (demo && (capture_flag + 1 >= arguments.size() || arguments.at(capture_flag + 1).startsWith("--"))) ||
         (script_flag >= 0 && (script_flag + 1 >= arguments.size() || arguments.at(script_flag + 1).startsWith("--")))) {
-        std::fprintf(stderr, "usage: edi_app --demo <output-directory>\n"
+        std::fprintf(stderr, "usage: edi_app --demo <output-directory> [--demo-script <workflow.js>]\n"
                              "       edi_app --docs-capture <output-directory> [--docs-script <walkthrough.js>] [--docs-replay]\n");
         return 2;
     }
@@ -244,12 +247,12 @@ int main(int argc, char* argv[]) {
         const qsizetype only_flag = arguments.indexOf(QStringLiteral("--demo-only"));
         driver = std::make_unique<edi_app::DemoDriver>(*window, arguments.at(capture_flag + 1),
                                                        only_flag >= 0 ? arguments.value(only_flag + 1) : QString());
-        if (documentation) {
+        if (documentation || demo_script_flag >= 0) {
             QString error;
             const auto script = script_flag >= 0 ? arguments.at(script_flag + 1)
                                                  : QStringLiteral(":/edi/docs/y2o3-spodi.js");
-            if (!driver->loadDocumentationScript(script, &error)) {
-                std::fprintf(stderr, "edi_app --docs-capture: %s\n", qPrintable(error));
+            if (!driver->loadScript(script, documentation, &error)) {
+                std::fprintf(stderr, "edi_app %s: %s\n", documentation ? "--docs-capture" : "--demo", qPrintable(error));
                 return 2;
             }
             driver->setReplay(replay);
