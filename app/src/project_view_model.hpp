@@ -1767,6 +1767,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         QJsonObject trace_capture_work;
 #endif
         QString error;
+        bool waits_download = false;  // its file is not here yet: shown once it has come
     };
     // Applies a projection read for request `request`, unless a newer one was asked for since.
     void applyDatasetView(std::uint64_t request, int index, DatasetView view);

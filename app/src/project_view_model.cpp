@@ -386,6 +386,12 @@ QString collection_cache_file(const edi::ExperimentBase& experiment) {
 // The source a linked experiment downloads its one file from: its collection entry, else its web address (ADR-0130),
 // an HDF5 series' whole file included. Empty for an experiment that downloads nothing that way: no such link, or a
 // linked scan's template.
+// A linked scan read on demand whose template's file has not come yet: the file is one of the scan's, which a save
+// copies or keeps linked with the others, so the experiment holding no data yet is no missing data.
+bool template_read_on_demand(const edi::Project& project, const edi::ExperimentBase& experiment) {
+    return project.linked_scan_demand != nullptr && edi::linked_scan_experiment(project) == &experiment;
+}
+
 std::string download_source(const edi::ExperimentBase& experiment) {
     if (experiment.data_file_count && *experiment.data_file_count > 1) return {};
     return experiment.collection_id.empty() ? experiment.data_url : experiment.collection_id;
@@ -2239,7 +2245,7 @@ QString ProjectViewModel::linkedDataUnavailable() const {
                   "it");
     for (const auto& experiment : project.experiments) {
         const bool declared = !experiment->collection_id.empty() || !experiment->data_path.empty();
-        if (declared && !edi::holds_measured_data(*experiment))
+        if (declared && !edi::holds_measured_data(*experiment) && !template_read_on_demand(project, *experiment))
             return tr("%1's data is not here (not downloaded, or not found): download or locate it before a save "
                       "includes it").arg(QString::fromStdString(experiment->name.value()));
     }
@@ -2426,7 +2432,7 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
         edi::BraggPdExperiment& experiment = *written.experiments[i];
         const bool online = !experiment.collection_id.empty() || !experiment.data_url.empty();
         const bool declared = online || !experiment.data_path.empty();
-        if (declared && !edi::holds_measured_data(experiment)) {
+        if (declared && !edi::holds_measured_data(experiment) && !template_read_on_demand(written, experiment)) {
             restore();  // nothing included so far stays half done
             return tr("%1's data is not here (not downloaded, or not found): download or locate it before a save "
                       "includes it").arg(QString::fromStdString(experiment.name.value()));
@@ -2483,7 +2489,7 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
             series_copies.push_back(target);
             continue;
         }
-        if (!edi::holds_measured_data(experiment)) continue;
+        if (!edi::holds_measured_data(experiment) && !template_read_on_demand(written, experiment)) continue;
         if (!online && (experiment.data_path.empty() ||
                             !outside_project(where, QString::fromStdString(
                                                         edi::linked_data_file(where, experiment.data_path)))))
@@ -8397,6 +8403,9 @@ void ProjectViewModel::startViewRead() {
         view.values = std::move(values);
         std::optional<edi::Project> shown;
         if (shown_from) shown = *shown_from;
+        // A file not here yet is asked of the downloader, never waited for: a slow one would hold up every later view.
+        edi::set_scan_reads_wait(false);
+        const auto rewait = qScopeGuard([] { edi::set_scan_reads_wait(true); });
         try {
             if (source) {
                 // A running fit's iterate already holds the point's values: the published rows would put older ones back.
@@ -8483,6 +8492,9 @@ void ProjectViewModel::startViewRead() {
                 }
                 view.frame = std::move(frame);
             }
+        } catch (const edi::ScanFileNotLocal& waiting) {
+            view.error = QString::fromUtf8(waiting.what());
+            view.waits_download = true;
         } catch (const std::exception& refusal) {
             view.error = QString::fromUtf8(refusal.what());
         }
@@ -8526,6 +8538,8 @@ void ProjectViewModel::startViewRead() {
                     }
                     return;
                 }
+                // Asked of the downloader; shown when it has come (scanFilesArrived).
+                if (view.waits_download) self->view_waits_download_ = index;
                 self->applyDatasetView(request, index, std::move(view));
             },
             Qt::QueuedConnection);

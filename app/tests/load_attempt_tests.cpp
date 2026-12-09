@@ -543,6 +543,110 @@ private slots:
         QCOMPARE(requested.size(), networkReads);
     }
 
+    void templateHoldsUpNoOtherFile_data() {
+        QTest::addColumn<bool>("unreadable");
+        QTest::newRow("held") << false;
+        QTest::newRow("unreadable") << true;
+    }
+
+    // A linked scan opens on its checked list: a template file that does not come, or comes and cannot be read as a
+    // pattern, keeps neither the scan nor its other files from the user.
+    void templateHoldsUpNoOtherFile() {
+        QFETCH(bool, unreadable);
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+
+        const QString examples = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/");
+        const QDir linkedExample(examples + QStringLiteral("pd-neut-cwl_cosio-d20_scan-linked/project"));
+        const QByteArray pattern = bytes(
+            examples + QStringLiteral("pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20_scan/all594687.dat"));
+        QVERIFY(!pattern.isEmpty());
+        const QByteArray junk("this is not a diffraction pattern\n");
+        const auto sha256 = [](const QByteArray& data) {
+            return QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();
+        };
+        const QString templateName = QStringLiteral("01_213_002p3440.dat");
+        const int count = 4;
+        QStringList names{templateName};
+        for (int i = 1; i < count; ++i) names << QStringLiteral("scan-%1.dat").arg(i, 2, 10, QLatin1Char('0'));
+        const auto content = [&](const QString& name) { return name == templateName && unreadable ? junk : pattern; };
+        const auto listing = std::make_shared<ScanFiles>();
+        QByteArray encodedList;
+        qsizetype total = 0;
+        for (const QString& name : names) {
+            const QByteArray digest = sha256(content(name));
+            listing->members.push_back({name.toStdString(), digest.toStdString(), content(name).size()});
+            encodedList += name.toUtf8() + '\t' + digest + '\n';
+            total += content(name).size();
+        }
+
+        const QDir source(root.filePath(QStringLiteral("source")));
+        const auto write = [&source](const QString& relative, const QByteArray& data) {
+            const QString path = source.filePath(relative);
+            QFile out(path);
+            return !data.isEmpty() && QDir().mkpath(QFileInfo(path).absolutePath()) &&
+                   out.open(QIODevice::WriteOnly) && out.write(data) == data.size();
+        };
+        for (const QString& relative : {QStringLiteral("project.edi"), QStringLiteral("structures/cosio.edi")})
+            QVERIFY(write(relative, bytes(linkedExample.filePath(relative))));
+        // Forward, so the scan opens on its template's dataset.
+        const QString analysis = QStringLiteral("analysis/analysis.edi");
+        QByteArray scan = bytes(linkedExample.filePath(analysis));
+        QVERIFY(scan.contains("_sequential_fit.reverse true"));
+        QVERIFY(write(analysis, scan.replace("_sequential_fit.reverse true", "_sequential_fit.reverse false")));
+        const QString experiment = QStringLiteral("experiments/d20.edi");
+        QByteArray model = bytes(linkedExample.filePath(experiment));
+        const auto replaceField = [&model](const QByteArray& field, const QByteArray& value) {
+            const qsizetype start = model.indexOf('\n' + field + ' ') + field.size() + 2;
+            model.replace(start, model.indexOf('\n', start) - start, value);
+        };
+        replaceField("_data_source.collection_id", "held-template-fixture");
+        replaceField("_data_source.digest", sha256(encodedList));
+        replaceField("_data_source.bytes", QByteArray::number(total));
+        replaceField("_data_source.file_count", QByteArray::number(count));
+        QVERIFY(write(experiment, model));
+
+        QStringList requested;
+        QStringList messages;
+        Session session(nullptr);
+        connect(&session, &Session::projectChanged, &session, [&] {
+            auto* project = session.project();
+            if (!project || project->path() != source.path()) return;
+            connect(project, &ProjectViewModel::message, &session, [&](const QString& text) { messages << text; });
+            project->setScanListFetcher([listing](const QString&, const auto& done) { done(listing, {}); });
+            project->setScanMemberFetcher(
+                [&](const QString&, const QString& name, const QString&, const auto& done) {
+                    requested << name;
+                    // Held: the template's reply never comes while the test runs.
+                    if (name == templateName && !unreadable) return;
+                    done(content(name), {}, false);
+                });
+        });
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(source.path())), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QVERIFY(project != nullptr);
+        // The scan's datasets are there from its checked list, the template's file or no.
+        QTRY_COMPARE_WITH_TIMEOUT(project->datasets()->rowCount(), count, 15000);
+        QVERIFY(!project->needsCollectionData());
+        QTRY_VERIFY_WITH_TIMEOUT(requested.contains(templateName), 15000);
+        if (!unreadable) {
+            // A view of another dataset is fetched in its own slot while the template's request is still out.
+            project->setCurrentExperimentIndex(2);
+            QTRY_VERIFY_WITH_TIMEOUT(requested.contains(names.at(2)), 15000);
+            QTRY_VERIFY_WITH_TIMEOUT(project->downloadLocal() >= 1, 15000);
+        } else {
+            // The download goes on past it, and the user is told why the template shows nothing.
+            QTRY_VERIFY_WITH_TIMEOUT(project->downloadLocal() >= 1, 15000);
+            QTRY_VERIFY_WITH_TIMEOUT(!messages.isEmpty(), 15000);
+            QCOMPARE(project->path(), source.path());
+            QCOMPARE(project->datasets()->rowCount(), count);
+        }
+        session.closeProject();
+    }
+
     // A series linked from a web address, saved with its data copied in: the file goes to scans/<experiment>/, the
     // saved series reads it there with its dataset kept and no address, and the copy reopens with the cache empty.
     void linkedSeriesIsCopiedIntoTheSavedProject() {
