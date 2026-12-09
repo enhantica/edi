@@ -39,13 +39,13 @@ A folder holds `project.edi`, `structures/`, `experiments/`, `analysis/` and `re
 | `--output DIR` | Works from an output folder and keeps its results there. |
 | `--dry` | Runs the computation without writing project changes. |
 | Zip, no `--output` | Keeps the archive unchanged; warns that results are not written back. |
-| `.h5`, no `--output` or `--dry` | Standalone `edi fit`: runs dry and warns. `python -m edi fit`: saves a successful fit back into the `.h5`. `python -m edi calc`: give `--output DIR` or `--dry`. |
+| `.h5`, no `--output` or `--dry` | Standalone `edi fit`: runs dry and warns. `python -m edi fit`: saves a successful fit back into the `.h5`. `python -m edi calc`: a powder project needs `--output DIR` or `--dry`; a single-crystal-only project is calculated and saved back into the `.h5`. |
 | Zip or `.h5` with `--output DIR` | Keeps the input file unchanged and retains results in the folder. |
 | `.rcif`, `.pcr` or `.gpx`, no `--output` or `--dry` | Standalone `edi fit`: runs dry and warns. `python -m edi`: has nowhere to save the imported project, so give `--output DIR`; its `--dry` also needs a saved project. |
 
-`--dry` takes precedence over writing an output folder. For scans it also prevents retaining progress files.
+The standalone `edi fit` refuses `--dry` together with `--output`; `python -m edi` accepts both and runs dry, writing nothing. For scans `--dry` also prevents retaining progress files.
 
-The zip rule differs from Python: `Project.save()` can rewrite an archive opened in Python, whereas the commands do not overwrite an input `.zip`. A `.h5` input is overwritten only by a successful `python -m edi fit` without `--output` or `--dry`.
+The zip rule differs from Python: `Project.save()` can rewrite an archive opened in Python, whereas the commands do not overwrite an input `.zip`. A `.h5` input is overwritten by a successful `python -m edi fit`, and by `python -m edi calc` of a single-crystal-only project, when neither `--output` nor `--dry` is given; give one of them to keep the file as it was.
 
 ## Export a project archive
 
