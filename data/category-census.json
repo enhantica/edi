@@ -3046,13 +3046,6 @@
           "items": [
             "note"
           ]
-        },
-        {
-          "member": "ExperimentBase::instrument_file_locked",
-          "type": "std::string",
-          "items": [
-            "locked"
-          ]
         }
       ],
       "owner": "ExperimentBase"
@@ -7659,11 +7652,6 @@
       "category": "_instrument_file"
     },
     {
-      "member": "ExperimentBase::instrument_file_locked",
-      "type": "std::string",
-      "category": "_instrument_file"
-    },
-    {
       "member": "ExperimentBase::instrument_file_items",
       "type": "ItemVec<InstrumentFileItem>",
       "holds": [
@@ -7974,6 +7962,11 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "ScanFileRecord::completed_at",
+      "type": "std::chrono::steady_clock::time_point",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "Factors::experiment",
       "type": "std::string",
       "not_storage": "a fit report"
@@ -8006,6 +7999,11 @@
     {
       "member": "ScanPreamble::new_pass",
       "type": "bool",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "ScanPreamble::started_at",
+      "type": "std::chrono::steady_clock::time_point",
       "not_storage": "a fit report"
     },
     {

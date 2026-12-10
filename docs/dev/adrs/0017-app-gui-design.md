@@ -405,7 +405,7 @@ and `stepMaximum`.
   did not show added back, and the folder opened with every check an open runs (`edi::project_with_file_text`).
   Text edits keep existing observation columns and data links, including a scan's folder, selected file and
   per-bank filename patterns. They keep the recorded instrument source and its bank, format and conversion note,
-  calibrated profile, terms and refinement state. Use the instrument controls to Lock or Unlock and the scan
+  calibrated profile, terms and refinement state. Use the scan
   controls to select a dataset or locate a missing folder.
   A refused edit changes nothing, stays in the view, and the reason shows under the controls. An applied edit
   replaces the project in one Undo step. Under Everything ✓ is disabled and its tooltip says to switch Show to

@@ -19,7 +19,7 @@ The builder fits a
 copy of [the standard's case](../pd-xray-cwl_ceo2-round-robin/PROVENANCE.md) and saves its instrument as `lemans.irf`
 (this case's `data/lemans.irf`, published as `pd-xray-cwl_ceo2-round-robin_sample-lemans`), then loads that file
 into this new experiment
-before its data, locked: U, V, W, X, Y, the asymmetry S/L and D/L, the wavelengths, their ratio and the monochromator
+before its data, fixed: U, V, W, X, Y, the asymmetry S/L and D/L, the wavelengths, their ratio and the monochromator
 are the file's (the `_instrument_file` record lists them). The zero shift and the displacement are not in the file;
 this experiment declares no displacement, as the App offers none for a new experiment, and fits its own zero. The
 structure starts at a = 5.41 Å, its displacements and the radiation as the standard's.

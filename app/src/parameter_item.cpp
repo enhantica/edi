@@ -351,14 +351,6 @@ void ParameterItem::setEstimated(bool estimated) {
     }
 }
 
-void ParameterItem::setInstrumentLocked(bool locked) {
-    if (instrument_locked_ != locked) {
-        instrument_locked_ = locked;
-        emit instrumentLockedChanged();
-        if (free_) emit freeChanged();
-    }
-}
-
 void ParameterItem::setPlaceholder(bool placeholder) {
     if (placeholder_ != placeholder) {
         placeholder_ = placeholder;
@@ -391,10 +383,6 @@ void ParameterItem::setValue(double value) {
 }
 
 void ParameterItem::setFree(bool free) {
-    if (instrument_locked_) {
-        setLastError(tr("Unlock the instrument to change this refinement selection."));
-        return;
-    }
     // A flag is set only where a fit can vary it; one set before a change that blocked it can still be cleared.
     if (free && !fittable_) {
         setLastError(tr("Cannot be fitted: %1").arg(fit_reason_));

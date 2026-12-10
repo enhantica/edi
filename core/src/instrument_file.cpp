@@ -1330,7 +1330,7 @@ InstrumentProfile profile_of(const InstrumentBank& bank) {
                 }
                 parameter->free = false;
                 parameter->uncertainty = std::nullopt;
-                profile.locked.emplace_back(tag, parameter->value.get());
+                profile.stated.emplace_back(tag, parameter->value.get());
                 break;
             case FieldRole::Resolution: {
                 // Terms the file's resolution does not use are 0, whatever a reader filled in for them.
@@ -1348,7 +1348,7 @@ InstrumentProfile profile_of(const InstrumentBank& bank) {
                     parameter->value = 0.;
                     parameter->placeholder = false;
                 } else if (stated(*parameter)) {
-                    profile.locked.emplace_back(tag, parameter->value.get());
+                    profile.stated.emplace_back(tag, parameter->value.get());
                 }
                 break;
             }
@@ -1439,7 +1439,7 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
     }
     swap_in(experiment, chosen->profile);
     std::vector<std::shared_ptr<InstrumentFileItem>> items;
-    for (const auto& [tag, value] : chosen->profile.locked) {
+    for (const auto& [tag, value] : chosen->profile.stated) {
         auto row = std::make_shared<InstrumentFileItem>();
         row->tag = tag;
         row->value = number(value);
@@ -1450,7 +1450,6 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
     // The bank the file declares, a lone one included: its provenance does not depend on its siblings.
     experiment.instrument_file_bank = chosen->name;
     experiment.instrument_file_note = chosen->note;
-    experiment.instrument_file_locked = "yes";
     experiment.instrument_file_items.assign(std::move(items));
 }
 
@@ -1469,49 +1468,6 @@ std::vector<std::string> relation_and_sharing_problems(const Project& project) {
     return problems;
 }
 
-// The names of the parameters no instrument file or lock holds, in both spellings an alias may use.
-std::set<std::string> unlocked_names(Project& project) {
-    std::set<std::string> names;
-    for (const NamedSlot& slot : named_slots(project)) {
-        if (slot.experiment != nullptr && instrument_parameter_locked(*slot.experiment, *slot.parameter)) continue;
-        names.insert(slot.unique_name);
-        names.insert(slot.id);
-    }
-    return names;
-}
-
-// The enabled constraints of `project` that name an alias of a term the load locks or removes in `candidate`.
-std::vector<std::string> constraints_on_changed_terms(Project& project, Project& candidate) {
-    const std::set<std::string> before = unlocked_names(project), after = unlocked_names(candidate);
-    std::map<std::string, std::string> changed;  // alias id -> the term's name
-    for (const auto& alias : project.aliases) {
-        const std::string& name = alias->parameter_unique_name.value();
-        if (before.contains(name) && !after.contains(name)) changed.emplace(alias->id.value(), name);
-    }
-    std::vector<std::string> named;
-    for (const auto& constraint : project.constraints) {
-        if (!constraint->enabled.get()) continue;
-        const std::string& text = constraint->expression.value();
-        // The aliases it sets and reads, by crysta's own grammar; a text that is no constraint names none.
-        std::vector<std::string> names;
-        try {
-            names = detail::constraint_names(text);
-        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) the relation check reports it
-        }
-        std::vector<std::string> terms;
-        for (const std::string& name : names) {
-            const auto found = changed.find(name);
-            if (found != changed.end() && std::find(terms.begin(), terms.end(), found->second) == terms.end()) {
-                terms.push_back(found->second);
-            }
-        }
-        for (const std::string& term : terms) {
-            named.push_back("constraint '" + constraint->id.value() + "' (" + text + ") uses " + term);
-        }
-    }
-    return named;
-}
-
 }  // namespace
 
 void load_instrument_banks(const std::vector<InstrumentBankLoad>& loads, const InstrumentFile& file) {
@@ -1521,7 +1477,7 @@ void load_instrument_banks(const std::vector<InstrumentBankLoad>& loads, const I
                                         "' has no instrument resolution to load a file into");
         }
     }
-    // In a project the file is first loaded into a copy: a term it locks or removes that a constraint or a Shared
+    // In a project the file is first loaded into a copy: a term it removes that a constraint or a Shared
     // group still uses would leave the project unable to calculate or fit, so the load is refused and nothing changes.
     const auto host_of = [](const ExperimentBase& experiment) -> Project* {
         const auto* membership = experiment.peak.row.record();
@@ -1544,10 +1500,8 @@ void load_instrument_banks(const std::vector<InstrumentBankLoad>& loads, const I
         }
         const std::vector<std::string> added =
             added_problems(relation_and_sharing_problems(*project), relation_and_sharing_problems(candidate));
-        const std::vector<std::string> constraints = constraints_on_changed_terms(*project, candidate);
-        if (!constraints.empty() || !added.empty()) {
-            std::string message = "loading " + file.name + " would lock or remove a term the project's relations use";
-            for (const std::string& constraint : constraints) message += "; " + constraint;
+        if (!added.empty()) {
+            std::string message = "loading " + file.name + " would remove a term the project's relations use";
             for (const std::string& problem : added) message += "; " + problem;
             throw std::invalid_argument(message + "; nothing was loaded");
         }
@@ -1653,74 +1607,10 @@ std::vector<OptionalParameter*> instrument_corrections(ExperimentBase& experimen
             &experiment.instrument.correction_calib_d_to_tof_linear, &experiment.instrument.correction_calib_d_to_tof_quadratic, &experiment.instrument.correction_calib_d_to_tof_thermal_offset, &experiment.instrument.correction_calib_d_to_tof_thermal_linear, &experiment.instrument.correction_calib_d_to_tof_thermal_reciprocal, &experiment.instrument.correction_calib_crossover_position, &experiment.instrument.correction_calib_crossover_width};
 }
 
-bool instrument_parameter_locked(const ExperimentBase& experiment, const Parameter& parameter) {
-    if (!is_instrument_locked(experiment) || parameter.spec == nullptr || parameter.spec->edi_names.empty()) {
-        return false;
-    }
-    const std::string_view tag = parameter.spec->edi_names[0];
-    if (is_zero_offset_tag(tag)) return false;
-    if (experiment.instrument_file_locked == "all") {
-        return tag != "_instrument_correction.calib_d_to_tof_thermal_offset" &&
-               (tag.starts_with("_peak_profile.") || tag.starts_with("_instrument_profile.") || tag.starts_with("_instrument.") ||
-                tag.starts_with("_peak_correction.") || tag.starts_with("_instrument_correction.")) &&
-               is_instrument_item(*parameter.spec);
-    }
-    return std::any_of(experiment.instrument_file_items.begin(), experiment.instrument_file_items.end(),
-                       [&](const auto& row) { return row->tag.value() == tag; });
-}
-
-std::string lock_refusal(const ExperimentBase& experiment, const Parameter& parameter) {
-    if (!instrument_parameter_locked(experiment, parameter)) return {};
-    const std::string tag = tag_of(parameter);
-    if (experiment.instrument_file_name.empty() || experiment.instrument_file_locked == "all") {
-        return tag + " is locked with the instrument; unlock the instrument to change it";
-    }
-    return tag + " is locked by the instrument file " + experiment.instrument_file_name +
-           "; unlock the file to change it";
-}
-
-void lock_instrument(ExperimentBase& experiment) {
-    if (experiment.instrument_file_locked == "all") return;
-    if (const auto* membership = experiment.peak.row.record(); membership && membership->owner) {
-        if (Project* project = membership->owner->host(); project && !project->constraints.empty()) {
-            complete_relations(*project);
-        }
-    }
-    // Keep the fit selection and the original source inventory for Unlock and export.
-    if (experiment.instrument_file_name.empty()) {
-        std::vector<std::shared_ptr<InstrumentFileItem>> items;
-        for (const Parameter* parameter : instrument_parameters(experiment)) {
-            const std::string tag = tag_of(*parameter);
-            if (zero_offset(tag)) continue;
-            auto row = std::make_shared<InstrumentFileItem>();
-            row->tag = tag;
-            row->value = number(parameter->value.get());
-            items.push_back(std::move(row));
-        }
-        experiment.instrument_file_items.assign(std::move(items));
-    }
-    experiment.instrument_file_locked = "all";
-}
-
-void unlock_instrument_file(ExperimentBase& experiment) {
-    const bool held = is_instrument_locked(experiment);
-    if (experiment.instrument_file_name.empty()) {
-        experiment.instrument_file_items.assign({});
-        experiment.instrument_file_locked.clear();
-    } else {
-        experiment.instrument_file_locked = "no";
-    }
-    const auto* membership = experiment.peak.row.record();
-    Project* project = membership && membership->owner ? membership->owner->host() : nullptr;
-    if (held && project && project->fitting_mode == "joint" && !project->sequential_fit.shared.empty()) {
-        (void)settle_parametric_shared(*project);
-    }
-}
-
 std::vector<InstrumentTerm> instrument_terms(ExperimentBase& experiment) {
     std::vector<InstrumentTerm> out;
     for (Parameter* parameter : instrument_parameters(experiment)) {
-        out.push_back({tag_of(*parameter), parameter->value.get(), !lock_refusal(experiment, *parameter).empty()});
+        out.push_back({tag_of(*parameter), parameter->value.get()});
     }
     return out;
 }

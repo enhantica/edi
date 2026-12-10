@@ -90,8 +90,6 @@ def test_paired_neutron_wavelength_refinement_stays_pcr_owned(tmp_path, res, fro
     wave = 'WAVE 1.24\n' if from_wave else ''
     source = _source(tmp_path / 'bank.irf', res, wave)
     project.experiment.load_instrument_file(str(source))
-    if from_wave:
-        project.experiment.instrument_locked = False
     project.experiment.instrument.setup_wavelength.free = True
     start = tmp_path / 'start'
     output = tmp_path / 'output'
@@ -113,13 +111,13 @@ def test_paired_fixed_spectrum_keeps_its_values(tmp_path, res, ratio):
     project.experiment.load_instrument_file(str(source))
     start = tmp_path / 'start'
     project.save_as(str(start))
-    for locked in [True, False]:
-        project.experiment.instrument_locked = locked
+    for fixed in [True, False]:
+        project.experiment.instrument.setup_wavelength.free = not fixed
         project.save_as(str(start))
-        output = tmp_path / str(locked)
+        output = tmp_path / str(fixed)
         result = _export(start, output)
         assert result.returncode == 0, result.stderr
-        assert bool(_wave_records(output)) == (locked and res < 4)
+        assert bool(_wave_records(output)) == (fixed and res < 4)
         reread = edi.Project.load(str(output / 'project.pcr'))
         instrument = reread.experiment.instrument
         assert instrument.setup_wavelength.value == pytest.approx(1.04)
@@ -389,39 +387,6 @@ def test_native_cw_fullprof_export_preserves_active_width_law(
     )
 
 
-@pytest.mark.parametrize('res', [1, 2, 3, 4])
-@pytest.mark.parametrize('supplies_wavelength', [False, True])
-def test_explicit_lock_keeps_calibration_selection_for_unlock(tmp_path, res, supplies_wavelength):
-    project = _cw_project('neutron')
-    wave = 'WAVE 1.24\n' if supplies_wavelength else ''
-    project.experiment.load_instrument_file(str(_source(tmp_path / 'bank.irf', res, wave)))
-    project.experiment.instrument_locked = False
-    project.experiment.instrument.setup_wavelength.free = True
-    project.experiment.instrument.calib_twotheta_offset.free = True
-    project.save_as(str(tmp_path / 'standard'))
-
-    sample = edi.Project.load(str(tmp_path / 'standard'))
-    experiment = sample.experiment
-    value = experiment.instrument.setup_wavelength.value
-    free_before = len(sample.free_parameters)
-    experiment.instrument_locked = True
-    assert len(sample.free_parameters) == free_before - 1
-    assert not experiment.instrument.setup_wavelength.free
-    assert experiment.instrument.calib_twotheta_offset.free
-    with pytest.raises(native.ERRORS, match='locked'):
-        experiment.instrument.setup_wavelength.value = value + 0.1
-    sample.save_as(str(tmp_path / 'sample'))
-
-    stored = edi.Project.load(str(tmp_path / 'sample'))
-    assert stored.experiment.instrument_locked
-    assert not stored.experiment.instrument.setup_wavelength.free
-    assert stored.experiment.instrument.setup_wavelength.value == pytest.approx(value)
-    stored.experiment.instrument_locked = False
-    assert stored.experiment.instrument.setup_wavelength.free
-    assert stored.experiment.instrument.calib_twotheta_offset.free
-    assert len(stored.free_parameters) == free_before
-
-
 @pytest.mark.parametrize(
     ('token', 'valid'),
     [
@@ -515,7 +480,6 @@ def test_tof_fullprof_carries_calibration_and_profile_codes(tmp_path, paired):
         source = tmp_path / 'bank.irf'
         bank.save_instrument_file(str(source))
         bank.load_instrument_file(str(source))
-        bank.instrument_locked = False
     bank.instrument.calib_d_to_tof_linear.free = True
     bank.peak.broad_gauss_sigma_1.free = True
     bank.peak.broad_gauss_size.free = False
@@ -533,29 +497,6 @@ def test_tof_fullprof_carries_calibration_and_profile_codes(tmp_path, paired):
     assert reread.experiment.peak.broad_gauss_sigma_1.value == pytest.approx(
         bank.peak.broad_gauss_sigma_1.value
     )
-
-
-def test_manual_lock_suspends_fitted_corrections_without_changing_provenance(tmp_path):
-    project = _cw_project('neutron')
-    project.experiment.load_instrument_file(str(_source(tmp_path / 'bank.irf', 1)))
-    start = tmp_path / 'start'
-    project.save_as(str(start))
-    experiment_file = start / 'experiments/bank.edi'
-    text = experiment_file.read_text()
-    experiment_file.write_text(text + '\n_peak_correction.broad_gauss_v 0.003()\n')
-
-    project = edi.Project.load(str(start))
-    assert [parameter.value for parameter in project.free_parameters] == pytest.approx([0.003])
-    project.experiment.instrument_locked = True
-    assert not project.free_parameters
-    locked = tmp_path / 'locked'
-    project.save_as(str(locked))
-
-    project = edi.Project.load(str(locked))
-    assert project.experiment.instrument_file == 'bank.irf'
-    assert not project.free_parameters
-    project.experiment.instrument_locked = False
-    assert [parameter.value for parameter in project.free_parameters] == pytest.approx([0.003])
 
 
 def _native_calibration(project, directory):
@@ -629,120 +570,6 @@ def _linked_pcr_calibration(tmp_path):
     return edi.Project.load(str(pcr))
 
 
-def _sample_scale_measurement(project, factor):
-    project.calculate()
-    bank = project.experiment
-    original = bank.data
-    measured = np.asarray(original.intensity_calc) * factor
-    bank.data = edi.PdCwlData(
-        two_theta=original.two_theta,
-        intensity_meas=measured,
-        intensity_meas_su=np.sqrt(np.maximum(np.abs(measured), 1.0)),
-    )
-    return bank.linked_structures[0].scale
-
-
-def test_pcr_linked_v_and_w_can_be_locked_saved_and_used_for_a_sample_fit(tmp_path):
-    project = _linked_pcr_calibration(tmp_path)
-    bank = project.experiment
-    bank.instrument_locked = False
-    assert len(project._constraints) == 1
-    assert len(project.free_parameters) == 1
-    declared = next(iter(project._constraints)).expression
-    sample = tmp_path / 'sample'
-    scale = _sample_scale_measurement(project, 1.12)
-    target_scale = scale.value * 1.12
-    scale.free = True
-    project.save_as(str(sample))
-
-    result = subprocess.run(
-        [_cli(), 'instrument', 'lock', sample, bank.name],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=20,
-    )
-    assert result.returncode == 0, result.stderr
-    locked = edi.Project.load(str(sample))
-    locked.calculate()
-    assert next(iter(locked._constraints)).enabled
-    assert next(iter(locked._constraints)).expression == declared
-    assert len(locked.free_parameters) == 1
-    locked.fit()
-    assert locked.experiment.linked_structures[0].scale.value == pytest.approx(
-        target_scale, rel=0.005
-    )
-
-    values = _native_calibration(locked, tmp_path / 'fitted')
-    assert float(values['_peak_correction.broad_gauss_v'].split('(')[0]) == pytest.approx(0.003)
-    assert float(values['_peak_correction.broad_gauss_w'].split('(')[0]) == pytest.approx(0.007)
-    reread = edi.Project.load(str(tmp_path / 'fitted'))
-    assert next(iter(reread._constraints)).enabled
-    reread.experiment.instrument_locked = False
-    assert len(reread.free_parameters) == 2
-    reread.calculate()
-
-
-def _joint_width_project():
-    project = _cw_project('neutron')
-    leader = project.experiment
-    fields = {
-        key: value
-        for key, value in native.CW_LAW.items()
-        if key not in _DOUBLETS and not key.startswith('_scattering_source.xray_')
-    } | {'_experiment_type.radiation_probe': 'neutron'}
-    follower = edi.ExperimentFactory.from_cif_str(native.cif_text(fields, {}))
-    follower.name = 'follower'
-    follower.linked_structures.create(structure_id='phase', scale=1)
-    follower.data = edi.PdCwlData(
-        two_theta=leader.data.two_theta,
-        intensity_meas=leader.data.intensity_meas,
-        intensity_meas_su=leader.data.intensity_meas_su,
-    )
-    project.experiments.add(follower)
-    project.fitting_mode = 'joint'
-    return project
-
-
-def test_joint_fit_keeps_the_locked_shared_follower_and_its_group(tmp_path):
-    project = _joint_width_project()
-    leader, follower = list(project.experiments)
-    leader.peak.broad_gauss_w.shared = True
-    leader.peak.broad_gauss_w.free = True
-    held = follower.peak.broad_gauss_w.value
-    follower.instrument_locked = True
-    leader.peak.broad_gauss_w.value = held + 0.02
-    assert follower.peak.broad_gauss_w.value == pytest.approx(held)
-    start = tmp_path / 'shared'
-    project.save_as(str(start))
-
-    project = edi.Project.load(str(start))
-    leader, follower = list(project.experiments)
-    assert leader.peak.broad_gauss_w.value == pytest.approx(held + 0.02)
-    assert follower.peak.broad_gauss_w.value == pytest.approx(held)
-    assert leader.peak.broad_gauss_w.shared
-    assert follower.peak.broad_gauss_w.shared
-    project.calculate()
-    for bank, factor in ((leader, 1.0), (follower, 1.1)):
-        data = bank.data
-        measured = np.asarray(data.intensity_calc) * factor
-        bank.data = edi.PdCwlData(
-            two_theta=data.two_theta,
-            intensity_meas=measured,
-            intensity_meas_su=np.sqrt(np.maximum(np.abs(measured), 1.0)),
-        )
-    scale = follower.linked_structures[0].scale
-    target_scale = scale.value * 1.1
-    scale.free = True
-    project.fit_joint()
-    assert scale.value == pytest.approx(target_scale, rel=0.005)
-    assert follower.peak.broad_gauss_w.value == pytest.approx(held)
-    follower.instrument_locked = False
-    assert follower.peak.broad_gauss_w.free
-    leader.peak.broad_gauss_w.value = held + 0.01
-    assert follower.peak.broad_gauss_w.value == pytest.approx(held + 0.01)
-
-
 def _cw_source(tmp_path, kind):
     fixtures = Path(__file__).parent / 'fixtures'
     instrument = fixtures / 'instrument_resolution'
@@ -777,7 +604,7 @@ def _cw_source(tmp_path, kind):
 
 
 @pytest.mark.parametrize('kind', ['irf', 'prm', 'instprm', 'maud', 'cif'])
-def test_sources_keep_angular_widths_and_hold_incoming_relations(tmp_path, kind):
+def test_sources_keep_angular_widths_and_take_relations(tmp_path, kind):
     source, probe, laws = _cw_source(tmp_path, kind)
     project = _cw_project(probe)
     bank = project.experiment
@@ -785,9 +612,8 @@ def test_sources_keep_angular_widths_and_hold_incoming_relations(tmp_path, kind)
     before = _native_calibration(project, tmp_path / 'imported')
     angular_laws = tuple(before.get(f'_peak.{item}_law', 'tan') for item in ('gauss', 'lorentz'))
     assert angular_laws == laws
-    bank.instrument_locked = False
 
-    # A sample parameter drives a calibration width, and an unlocked measurement zero reads it.
+    # A sample parameter drives a calibration width, and a measurement zero reads it.
     width = bank.peak.broad_gauss_w
     width.uncertainty = 0.0001
     held = width.value
@@ -798,22 +624,16 @@ def test_sources_keep_angular_widths_and_hold_incoming_relations(tmp_path, kind)
     project._constraints.create(expression=f'width = {held:.17g} + 0.001 * (scale - 1)')
     project._constraints.create(expression=f'offset = 0.5 * (width - {held:.17g})')
 
-    bank.instrument_locked = True
     scale.value = 1.2
     project.calculate()
-    assert width.value == pytest.approx(held)
-    assert offset.value == pytest.approx(0.0)
-    saved = _native_calibration(project, tmp_path / 'locked')
+    assert width.value == pytest.approx(held + 0.0002)
+    assert offset.value == pytest.approx(0.0001)
+    saved = _native_calibration(project, tmp_path / 'related')
     assert tuple(saved.get(f'_peak.{item}_law', 'tan') for item in ('gauss', 'lorentz')) == laws
-    reopened = edi.Project.load(str(tmp_path / 'locked'))
+    reopened = edi.Project.load(str(tmp_path / 'related'))
     bank = reopened.experiment
     assert bank.instrument_file == source.name
     assert len(reopened._constraints) == 2
-    assert bank.peak.broad_gauss_w.uncertainty == pytest.approx(0.0001)
-    assert not bank.peak.broad_gauss_w.free
-    # The native writer spells this uncertainty with two digits, so the final value digit is 1e-5.
-    assert bank.peak.broad_gauss_w.value == pytest.approx(held, abs=5.1e-6)
-    bank.instrument_locked = False
     reopened.calculate()
     assert bank.peak.broad_gauss_w.value == pytest.approx(held + 0.0002)
     assert bank.instrument.calib_twotheta_offset.value == pytest.approx(0.0001)
@@ -875,28 +695,6 @@ def test_standalone_export_includes_paired_calibration_corrections(tmp_path, suf
     receiver.experiment.load_instrument_file(str(output))
     assert receiver.experiment.peak.broad_gauss_v.value == pytest.approx(0.004)
     assert receiver.experiment.peak.broad_gauss_w.value == pytest.approx(0.035)
-
-
-@pytest.mark.parametrize('which_locked', [0, 1])
-def test_calculated_shared_group_save_holds_both_calibrations(tmp_path, which_locked):
-    project = _joint_width_project()
-    banks = list(project.experiments)
-    banks[0].peak.broad_gauss_w.shared = True
-    banks[0].peak.broad_gauss_w.free = True
-    banks[which_locked].instrument_locked = True
-    banks[1 - which_locked].peak.broad_gauss_w.value = 0.048
-    expected = [bank.peak.broad_gauss_w.value for bank in banks]
-    project.calculate()
-    folder = tmp_path / 'calculated'
-    project.save_as(str(folder))
-    project = edi.Project.load(str(folder))
-    banks = list(project.experiments)
-    assert [bank.peak.broad_gauss_w.value for bank in banks] == pytest.approx(expected)
-
-    # Unlock restores the group's listed leader immediately, including when it was the locked copy.
-    banks[which_locked].instrument_locked = False
-    assert [bank.peak.broad_gauss_w.value for bank in banks] == pytest.approx([expected[0]] * 2)
-    assert all(bank.peak.broad_gauss_w.free for bank in banks)
 
 
 def _tof_calibration_with_corrections(tmp_path, *, table, width):
@@ -1024,25 +822,7 @@ def test_assigning_measured_data_replaces_a_calculation_range(tmp_path, irregula
     np.testing.assert_allclose(reread.experiment.data.two_theta, axis)
     np.testing.assert_allclose(reread.experiment.data.intensity_meas, counts)
     np.testing.assert_allclose(reread.experiment.data.intensity_meas_su, errors)
-    _cli_run('instrument', 'lock', folder, reread.experiment.name)
     _cli_run('fit', folder, '--cores', '1')
-
-
-def test_instrument_file_setup_is_available_once_on_a_new_experiment(tmp_path):
-    project = _cw_project('neutron')
-    folder = tmp_path / 'new'
-    _native_file(project, folder)
-    source = _source(tmp_path / 'bank.irf', 1)
-    bank = project.experiment.name
-    _cli_run('instrument', 'load', folder, bank, source)
-    _cli_run('instrument', 'unlock', folder, bank)
-
-    project = edi.Project.load(str(folder))
-    assert not project.experiment.instrument_locked
-    with pytest.raises(ValueError, match='new experiment'):
-        project.experiment.load_instrument_file(str(source))
-    _cli_run('instrument', 'lock', folder, bank)
-    assert edi.Project.load(str(folder)).experiment.instrument_locked
 
 
 def test_standalone_fullprof_refuses_the_thermal_offset_that_cif_keeps(tmp_path):

@@ -6,6 +6,7 @@ import inspect
 import operator
 import re
 import shutil
+import subprocess
 from importlib import import_module
 from pathlib import Path
 
@@ -41,7 +42,7 @@ SURFACE = {
         """
         data+ data_range essential_values excluded_reflections+ excluded_region_ids
         excluded_regions+ extinction instrument_file instrument_file_note
-        instrument_locked+ load_instrument_file peak refln reflns_absences+ reflns_merge+
+        load_instrument_file peak refln reflns_absences+ reflns_merge+
         save_instrument_file
         """,
     ),
@@ -253,14 +254,16 @@ def test_experiment_edit_surface(name):
     assert members == expected_members(name)
 
 
-def test_locked_standard_cannot_be_overwritten(tmp_path):
+def test_calibrated_standard_cannot_be_overwritten(tmp_path):
     original = shutil.copytree(CERIA, tmp_path / 'ceria')
     project = edi.Project.load(original)
     project.analysis.fit()
     held = project.experiments['standard']
-    fitted_width = held.peak.broad_gauss_w.value
+    fitted_width = held.instrument_profile.broad_gauss_w.value
     counts = list(held.data.intensity_meas)
-    held.instrument_locked = True
+    irf = tmp_path / 'standard.irf'
+    held.save_instrument_file(str(irf))
+    held.load_instrument_file(str(irf))
     incoming = edi.ExperimentFactory.from_cif_path(STANDARD)
     xy = tmp_path / 'incoming.xye'
     xy.write_text('20 100 10\n21 121 11\n22 144 12\n')
@@ -280,10 +283,11 @@ def test_locked_standard_cannot_be_overwritten(tmp_path):
         operator.setitem(project.experiments, 'standard', incoming)
     # The single-row shortcut addresses the first experiment, regardless of its name.
     first_name = project.experiments[0].name
-    project.experiments[0].instrument_locked = True
+    if first_name != held.name:
+        project.experiments[0].load_instrument_file(str(irf))
     with pytest.raises(ValueError, match=rf'{first_name}.*new experiment'):
         project.experiment = incoming
-    assert project.experiments['standard'].peak.broad_gauss_w.value == fitted_width
+    assert project.experiments['standard'].instrument_profile.broad_gauss_w.value == fitted_width
     assert list(project.experiments['standard'].data.intensity_meas) == counts
     fresh = edi.Project(name='fresh')
     fresh.experiment = incoming
@@ -380,72 +384,99 @@ def test_calibrated_type_and_parameter_slots(tmp_path):
     standard = edi.ExperimentFactory.from_cif_path(STANDARD)
     instrument_path = tmp_path / 'lemans.irf'
     standard.save_instrument_file(str(instrument_path))
-    for file_backed in (False, True):
-        sample = edi.ExperimentFactory.from_scratch(
-            name='sample', beam_mode='constant wavelength', radiation_probe='xray'
-        )
-        assert sample.experiment_type.radiation_probe == edi.RadiationProbeEnum.XRAY
-        if file_backed:
-            sample.load_instrument_file(str(instrument_path))
-        else:
-            sample.instrument_locked = True
-        held_type = sample.experiment_type
-        for field, value in (
-            ('radiation_probe', edi.RadiationProbeEnum.NEUTRON),
-            ('beam_mode', edi.BeamModeEnum.TIME_OF_FLIGHT),
-            ('sample_form', edi.SampleFormEnum.SINGLE_CRYSTAL),
-            ('scattering_type', edi.ScatteringTypeEnum.TOTAL),
-        ):
-            with pytest.raises(ValueError, match=r'sample.*calibrated instrument'):
-                setattr(held_type, field, value)
+    sample = edi.ExperimentFactory.from_scratch(
+        name='sample', beam_mode='constant wavelength', radiation_probe='xray'
+    )
+    sample.load_instrument_file(str(instrument_path))
+    held_type = sample.experiment_type
+    for field, value in (
+        ('radiation_probe', edi.RadiationProbeEnum.NEUTRON),
+        ('beam_mode', edi.BeamModeEnum.TIME_OF_FLIGHT),
+        ('sample_form', edi.SampleFormEnum.SINGLE_CRYSTAL),
+        ('scattering_type', edi.ScatteringTypeEnum.TOTAL),
+    ):
         with pytest.raises(ValueError, match=r'sample.*calibrated instrument'):
-            sample.experiment_type = edi.ExperimentType()
-        original = sample.instrument.setup_wavelength.value
-        for value in (1.7, edi.Parameter(1.7, 0.1, True), None):
-            with pytest.raises(ValueError, match=r'setup_wavelength.*locked'):
-                sample.instrument.setup_wavelength = value
-        with pytest.raises(ValueError, match=r'broad_gauss_w.*locked'):
-            sample.peak.broad_gauss_w = 0.2
-        for attribute in ('value', 'free', 'uncertainty', 'start_value', 'start_uncertainty'):
-            with pytest.raises(ValueError, match=r'setup_wavelength.*locked'):
-                setattr(
-                    sample.instrument.setup_wavelength,
-                    attribute,
-                    True if attribute == 'free' else 1.7,
-                )
-        profile_refusal = r'locked.*new experiment' if file_backed else r'locked.*Unlock'
-        with pytest.raises(ValueError, match=profile_refusal):
-            sample.peak.type = edi.PeakProfileTypeEnum.CWL_GAUSSIAN
-        assert sample.instrument.setup_wavelength.value == original
-        sample.instrument_locked = False
-        sample.instrument.setup_wavelength = 1.7
-        assert sample.instrument.setup_wavelength.value == 1.7
-        if file_backed:
-            with pytest.raises(ValueError, match=r'sample.*clear setup_wavelength'):
-                sample.instrument.setup_wavelength = None
-            with pytest.raises(ValueError, match=r'sample.*calibrated peak profile'):
-                sample.peak.type = edi.PeakProfileTypeEnum.CWL_GAUSSIAN
-            with pytest.raises(ValueError, match=r'sample.*calibrated instrument'):
-                held_type.radiation_probe = edi.RadiationProbeEnum.NEUTRON
-            project = edi.Project(name='calibration')
-            project.experiment = sample
-            with pytest.raises(ValueError, match=r'sample.*new experiment'):
-                project.experiment = edi.ExperimentFactory.from_scratch(name='other')
-        else:
-            sample.peak.type = edi.PeakProfileTypeEnum.CWL_GAUSSIAN
-            assert sample.peak.type == edi.PeakProfileTypeEnum.CWL_GAUSSIAN
+            setattr(held_type, field, value)
+    with pytest.raises(ValueError, match=r'sample.*calibrated instrument'):
+        sample.experiment_type = edi.ExperimentType()
+    # A loaded value is an ordinary parameter, fixed until it is freed.
+    assert not sample.instrument.setup_wavelength.free
+    sample.instrument.setup_wavelength = 1.7
+    sample.instrument.setup_wavelength.free = True
+    assert sample.instrument.setup_wavelength.value == 1.7
+    assert sample.instrument.setup_wavelength.free
+    with pytest.raises(ValueError, match=r'sample.*clear setup_wavelength'):
+        sample.instrument.setup_wavelength = None
+    with pytest.raises(ValueError, match=r'sample.*calibrated peak profile'):
+        sample.peak_profile.function = edi.PeakProfileTypeEnum.CWL_GAUSSIAN
+    project = edi.Project(name='calibration')
+    project.experiment = sample
+    with pytest.raises(ValueError, match=r'sample.*new experiment'):
+        project.experiment = edi.ExperimentFactory.from_scratch(name='other')
 
 
-def test_locked_tof_values_refuse_whole_parameter_assignment():
-    sample = edi.ExperimentFactory.from_scratch(name='tof', beam_mode='time-of-flight')
-    sample.instrument.calib_d_to_tof_linear = 10000
-    sample.instrument_locked = True
-    with pytest.raises(ValueError, match=r'calib_d_to_tof_linear.*locked'):
-        sample.instrument.calib_d_to_tof_linear = edi.Parameter(12000, 0.1, True)
-    with pytest.raises(ValueError, match=r'broad_gauss_sigma_1.*locked'):
-        sample.peak.broad_gauss_sigma_1 = edi.Parameter(100, 0.1, True)
-    sample.instrument.calib_d_to_tof_offset = 2
-    assert sample.instrument.calib_d_to_tof_offset.value == 2
+@pytest.mark.parametrize('lock', ['yes', 'all', 'no'])
+@pytest.mark.parametrize('named', [True, False])
+def test_an_older_project_with_a_locked_instrument_opens_editable(tmp_path, lock, named):
+    project = edi.Project.load(shutil.copytree(CERIA, tmp_path / 'ceria'))
+    held = project.experiments['standard']
+    irf = tmp_path / 'lemans.irf'
+    held.save_instrument_file(str(irf))
+    held.load_instrument_file(str(irf))
+    held.instrument_profile.broad_gauss_w.free = True
+    project.save()
+    stored = tmp_path / 'ceria' / 'experiments' / 'standard.edi'
+    lines = stored.read_text().splitlines()
+    record = [line for line in lines if line.startswith('_instrument_file.')]
+    at = lines.index(record[0])
+    lines = [line for line in lines if line not in record]
+    lines[at:at] = [*(record if named else []), f'_instrument_file.locked {lock}']
+    stored.write_text('\n'.join(lines) + '\n')
+
+    project = edi.Project.load(tmp_path / 'ceria')
+    held = project.experiments['standard']
+    assert held.instrument_file == ('lemans.irf' if named else None)
+    assert held.instrument_profile.broad_gauss_w.free
+    held.instrument_profile.broad_gauss_w.value = 0.05
+    held.instrument_profile.broad_gauss_v.free = True
+    project.save()
+    text = stored.read_text()
+    assert '_instrument_file.locked' not in text
+    assert ('_instrument_file_item' in text) is named
+
+
+def test_a_new_experiment_saves_with_a_loaded_instrument(tmp_path):
+    instrument_path = tmp_path / 'lemans.irf'
+    edi.ExperimentFactory.from_cif_path(STANDARD).save_instrument_file(str(instrument_path))
+    sample = edi.ExperimentFactory.from_scratch(
+        name='sample', beam_mode='constant wavelength', radiation_probe='xray'
+    )
+    sample.load_instrument_file(str(instrument_path))
+    axis = [20.0, 20.1, 20.2]
+    sample.data = edi.PdCwlData(two_theta=axis, intensity_meas=axis, intensity_meas_su=axis)
+    project = edi.Project.load(shutil.copytree(CERIA, tmp_path / 'ceria'))
+    sample.linked_structures.create(structure_id=project.structures.names[0], scale=1)
+    project.experiments.add(sample)
+    project.save_as(str(tmp_path / 'project'))
+    reread = edi.Project.load(tmp_path / 'project').experiments['sample']
+    assert reread.instrument_file == 'lemans.irf'
+    assert reread.instrument.setup_wavelength.value == sample.instrument.setup_wavelength.value
+
+
+@pytest.mark.parametrize('action', ['lock', 'unlock'])
+def test_the_native_instrument_command_knows_no_lock(tmp_path, action):
+    project = shutil.copytree(CERIA, tmp_path / 'ceria')
+    cli = Path(edi._edi.__file__).resolve().parents[2] / 'cli' / 'easydiffraction'
+    cli = cli if cli.is_file() else cli.with_suffix('.exe')
+    result = subprocess.run(
+        [cli, 'instrument', action, project, 'standard'],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert result.stderr.startswith('Usage: edi instrument load')
 
 
 def test_instrument_cli_lists_only_the_kept_operations():
@@ -473,7 +504,7 @@ def test_instrument_cli_lists_only_the_kept_operations():
     actions = next(
         action for action in instrument._actions if isinstance(action, argparse._SubParsersAction)
     )
-    assert set(actions.choices) == {'load', 'save', 'lock', 'unlock'}
+    assert set(actions.choices) == {'load', 'save'}
 
 
 APP_CONTROLS = {
@@ -506,7 +537,7 @@ APP_CONTROLS = {
         experiments.readingData.progress
     """,
     'Pages/Experiment/PeakGroup.qml': """
-        peak.instrumentFile peak.instrumentLock peak.resolutionTable peak.type
+        peak.instrumentFile peak.resolutionTable peak.type
     """,
     'Pages/Experiment/PeakExtrasGroup.qml': """
         peak.cutoff_fwhm peak.cutoff_fwhm.auto

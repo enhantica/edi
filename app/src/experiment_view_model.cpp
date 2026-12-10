@@ -318,8 +318,6 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     }
     peak_type_options_->setItemOptions("peak_profile.function", edi::supported_peak_profiles(mode), edi::default_peak_profile(mode));
     absorption_type_options_->setItemOptions("absorption.type", edi::supported_absorption_families(mode));
-    instrument_lock_options_ = new OptionListModel(this);
-    instrument_lock_options_->setOptions({"unlocked", "locked"}, "unlocked", {tr("Unlocked").toStdString(), tr("Locked").toStdString()});
     extinction_type_options_->setOptions(edi::extinction_type_tokens(), "none", edi::extinction_type_choice_labels());
     mosaic_distribution_options_->setOptions(edi::mosaic_distribution_tokens(), "gaussian",
                                              edi::mosaic_distribution_labels());
@@ -1311,8 +1309,6 @@ void ExperimentViewModel::sync() {
     update(absorption_type_, QString::fromStdString(experiment_.absorption.type.value_or("none")),
            &ExperimentViewModel::absorptionTypeChanged);
     update(instrument_file_, QString::fromStdString(experiment_.instrument_file_name), &ExperimentViewModel::instrumentFileChanged);
-    update(instrument_lock_, QString(edi::is_instrument_locked(experiment_) ? "locked" : "unlocked"),
-           &ExperimentViewModel::instrumentLockChanged);
     update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::resolutionTableChanged);
     update(can_load_instrument_, edi::can_load_instrument_file(experiment_), &ExperimentViewModel::canLoadInstrumentChanged);
     // One predicate for the cell and the load it offers: an experiment holding an instrument resolution takes a file.
@@ -1628,13 +1624,6 @@ void ExperimentViewModel::markPatternStale() {
         pattern_source_.current = false;
         emit patternWentStale();  // the series are the same: the chart changes its `current` and nothing else
     }
-}
-
-void ExperimentViewModel::setInstrumentLock(const QString& token) {
-    if (token == instrument_lock_) return;
-    const QPointer<ExperimentViewModel> self(this);
-    const QString refusal = editor_.apply(edi::Edit::instrument_lock(experiment_, token == "locked"), true);
-    if (self) setLastError(refusal);
 }
 
 namespace {

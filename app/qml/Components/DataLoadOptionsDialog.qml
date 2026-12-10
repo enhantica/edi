@@ -130,7 +130,7 @@ AppDialog {
             return;
         const chosen = [];
         for (const value of essentials)
-            if (value.source === "" && String(essentialTexts[value.item] ?? "").trim() !== "")
+            if (String(essentialTexts[value.item] ?? "").trim() !== "")
                 chosen.push(project.dataLoadAnswer(value.item, Number(essentialTexts[value.item])));
         project.applyDataLoad(chosen, dialog.powder && regionsBox.checked, dialog.powder && backgroundBox.checked, scaleBox.checked, !dialog.question.linkable || copyBox.checked);
     }
@@ -181,9 +181,6 @@ AppDialog {
                             "units": Session.units(essentialField.item)
                         })
                     placeholderText: essentialField.modelData.optional === true ? qsTr("optional") : ""
-                    // A value an instrument file supplied is shown for an OK, not typed into (edi ADR-0129).
-                    readOnly: essentialField.modelData.source !== ""
-                    ToolTip.text: readOnly ? qsTr("From the instrument file %1").arg(essentialField.modelData.source) : ""
                     warned: (dialog.essentialRefusals[item] ?? "") !== ""
                     onTextChanged: if (text !== (dialog.essentialTexts[item] ?? ""))
                         dialog.checkEssential(item, text)

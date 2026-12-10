@@ -679,8 +679,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// with the same content counts as loaded. Returned: why each refused one was not,
     /// beginning with its name, for the window that asked to show.
     Q_INVOKABLE QStringList loadStructures(const QList<QUrl>& files);
-    // The named experiment's instrument terms, by tag: {value, locked} (edi::instrument_terms). Empty when the project
-    // holds no such experiment.
     Q_INVOKABLE bool loadExperiments(const QList<QUrl>& files);
     /// A full experiment from the web with the structures it links (ADR-0068): each structure file whose name the
     /// project does not hold yet is added, then the experiment, as one undoable change; `label` names the entry in a

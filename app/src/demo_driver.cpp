@@ -881,7 +881,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     // The instrument resolution views beside their siblings, in every icon style, light and dark (edi ADR-0129; the
     // owner, 2026-12-05): the experiments table's Instrument file column before and after a FullProf file loads, its
-    // menu, the Peak profile · Instrument group locked and unlocked beside the Instrument and Background groups, and the
+    // menu, the Peak profile · Instrument group beside the Instrument and Background groups, and the
     // TOF group. EDI_DEMO_INSTRUMENT_DIR names the .irf files. Run only when asked (`--demo-only instrument-`).
     if (only.startsWith(QLatin1String("instrument-"))) {
         const QString irf = qEnvironmentVariable("EDI_DEMO_INSTRUMENT_DIR");
@@ -898,16 +898,14 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 steps_.push_back({name + "2-menu", {"experiments.instrument.0"}});
                 steps_.push_back({name + "3-instrument", {"key:Escape", "expand:group.instrument"}});
                 steps_.push_back({name + "4-background", {"expand:group.background"}});
-                steps_.push_back({name + "5-peak-locked", {"expand:group.peak_profile"}});
-                steps_.push_back({name + "6-peak-unlocked", {"peak.instrumentLock", "choose:Unlocked"}});
+                steps_.push_back({name + "5-peak", {"expand:group.peak_profile"}});
                 // Folded again, so the next style's table is on screen.
                 steps_.push_back({name + "x-restore",
-                                  {"peak.instrumentLock", "choose:Locked", "fold:group.peak_profile", "fold:group.background",
-                                   "fold:group.instrument", "wait-settled"},
+                                  {"fold:group.peak_profile", "fold:group.background", "fold:group.instrument", "wait-settled"},
                                   {}, {}, {}, {}, false});
             }
         }
-        // Time of flight: σ, γ and α β rows under a locked FullProf Res=5 file.
+        // Time of flight: σ, γ and α β rows under a FullProf Res=5 file.
         steps_.push_back({"instrument-y-tof", QStringList{"theme:light", "preference:iconStyle=ed-solid"} +
                                                   open_cli_project("pd-neut-tof_si-sepd") +
                                                   QStringList{experiment, basic, "load-instrument:" + irf + "/respol.irf",

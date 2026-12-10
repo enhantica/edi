@@ -12,7 +12,7 @@
 
 **Amended 2026-12-05:** two step kinds for instrument files (ADR-0129). `instrument-exported:<file>` exports the
 shown experiment's instrument into the tutorial's folder, as Save instrument file as… does; it holds once that file is
-written. `instrument-file:<file>` loads the file a step exported, locked; it holds when the shown experiment's
+written. `instrument-file:<file>` loads the file a step exported; it holds when the shown experiment's
 instrument comes from that file. Both are file chooser cards with no App target.
 
 **Amended 2026-12-06:** a lesson save records its destination folder on desktop or the download's name and
