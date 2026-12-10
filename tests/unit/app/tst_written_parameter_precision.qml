@@ -78,6 +78,17 @@ Item {
             }
             return rows;
         }
+        function chosen(ref) {
+            if (ref.su > 0) {
+                const [mantissa, power] = ref.scientific.split("e");
+                const decimals = (mantissa.split(".")[1] || "").length;
+                const plain = ref.written.toFixed(Math.max(0, decimals - Number(power)));
+                return Ui.shorterRoundedNumber(plain, ref.scientific);
+            }
+            const magnitude = Math.abs(ref.value);
+            return magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1000)
+                ? Ui.shorterThreeDigitNumber(ref.value) : String(ref.written);
+        }
         function open(ref) {
             const directory = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/table_display"));
             const file = "experiments/experiment.edi";
@@ -96,7 +107,8 @@ Item {
             compare(parameter.hasUncertainty, ref.hasSu, "Optional uncertainty presence is distinct from numerical zero");
             compare(parameter.free, ref.free, "The normal parser retains the supplied free flag");
             verify(parameter.fileValue !== "", "The tested item has a genuine canonical written spelling");
-            compare(Ui.numericText(parameter.fileValue), ref.written, "The published file spelling has the independent Decimal/save meaning");
+            compare(Ui.numericText(parameter.fileEditValue), ref.written, "The published editing spelling has the independent Decimal/save meaning");
+            compare(parameter.fileValue, chosen(ref), "The published display token follows the independent rounding and length rule");
             if (ref.su > 0) {
                 verify(parameter.fileSu !== "", "A positive supplied SU retains its canonical written uncertainty");
                 compare(Ui.numericText(parameter.fileSu), ref.su, "The written uncertainty retains the independently supplied rounded meaning");
@@ -120,13 +132,16 @@ Item {
                               createTemporaryObject(fieldFactory, surface, {item})];
             for (const control of controls) {
                 verify(control !== null && control.item === item, "Both supported consumers hold the same original typed parameter");
+                verify(waitForPolish(control), "The actual consumer reaches its wide layout");
+                const token = chosen(ref);
+                const wideSize = control.font.pixelSize;
                 for (const width of [360, 1, 360, 1, 360]) {
                     const narrow = width === 1;
                     control.width = narrow ? control.leftPadding + control.rightPadding + 1 : width;
                     verify(waitForPolish(control), "Each real width transition completes the existing layout gate");
                     const room = control.width - control.leftPadding - control.rightPadding;
-                    ink.font = control.font;
-                    ink.text = item.fileValue;
+                    ink.font = control.fullMetrics.font;
+                    ink.text = token;
                     const fullInk = ink.advanceWidth;
                     console.log("WRITTEN_PRECISION " + JSON.stringify({tag: ref.tag,
                         consumer: control === controls[0] ? "cell" : "field",
@@ -141,15 +156,11 @@ Item {
                     } else {
                         verify(room >= fullInk, "The original wide viewport genuinely fits the complete canonical token");
                     }
-                    if (narrow) {
-                        const shown = Ui.numericText(control.text);
-                        // This allocation stress has less room than even the ordinary two-digit fallback.
-                        const rounded = [1, 2, 3, 4, 5, 6, 7, 8].map(digits => Number(ref.written.toPrecision(digits)));
-                        verify(rounded.includes(shown), "A constrained value is a readable rounding of the full independently authored number");
-                    } else {
-                        tryVerify(() => Ui.numericText(control.text) === ref.written, 2000,
-                                  "A roomy input retains every significant digit of the independent written value");
-                    }
+                    tryCompare(control, "text", token, 2000, "Wide and narrow controls display the same independently chosen token");
+                    if (narrow)
+                        verify(control.font.pixelSize < wideSize, "The narrow allocation scales the text instead of changing it");
+                    else
+                        compare(control.font.pixelSize, wideSize, "The wide allocation restores the ordinary font");
                     verify(!String(control.text).includes("…"), "Numeric display never substitutes an ellipsis");
                     compare(control.editText, item.fileEditValue, "The full canonical editing token survives every display-only resize");
                     compare(state(item), before, "Narrow display never mutates the real scientific value, SU, free flag or file pair");
@@ -186,9 +197,8 @@ Item {
                 if (requestedRoom <= 0) {
                     tryCompare(control, "text", item.fileValue, 2000, "Nonpositive allocation preserves the canonical text");
                 } else {
-                    const rounded = [2e7, 2.3e7, 22900000];
-                    tryVerify(() => rounded.includes(Ui.numericText(control.text)), 2000,
-                              "Positive room recovers a whole number with the supplied value's sign and scale");
+                    tryCompare(control, "text", chosen(ref), 2000, "Positive room preserves the entire selected token");
+                    verify(control.font.pixelSize < control.fullMetrics.font.pixelSize, "Positive narrow room scales the displayed token");
                 }
                 compare(control.editText, item.fileEditValue, "Allocation guards preserve the complete canonical editing token");
                 compare(state(item), before, "Allocation transitions cannot mutate the original value, SU presence or free flag");
@@ -206,12 +216,12 @@ Item {
             compare(SettingsProof.text(loaded.directory, loaded.file), loaded.source, "Allocation guards cannot rewrite the original source file");
             compare(Session.project.modified, false, "Allocation guards cannot make the original project dirty");
         }
-        function test_fit_digits_preserves_full_token() {
+        function test_font_fitting_preserves_full_token() {
             const ref = cases().find(row => row.tag === "iucr_99-120000(2.0)");
-            verify(ref !== undefined, "The fitDigits witness uses an independently specified seven-digit written integer");
+            verify(ref !== undefined, "The font-fitting witness uses an independently specified seven-digit written integer");
             const loaded = open(ref), item = loaded.item, before = state(item);
-            const cell = createTemporaryObject(cellFactory, surface, {item, fitDigits: true});
-            verify(cell !== null && waitForPolish(cell), "The real fitDigits consumer completes wide layout");
+            const cell = createTemporaryObject(cellFactory, surface, {item});
+            verify(cell !== null && waitForPolish(cell), "The real parameter cell completes wide layout");
             ink.font = cell.font;
             ink.text = item.fileValue;
             const narrowWidth = Math.ceil(ink.advanceWidth / 2) + cell.leftPadding + cell.rightPadding;
@@ -219,8 +229,8 @@ Item {
             const wideSize = cell.font.pixelSize;
             cell.width = narrowWidth;
             verify(waitForPolish(cell), "The existing font-fitting layout completes at the narrower size");
-            compare(cell.text, item.fileValue, "fitDigits keeps the entire canonical token rather than retargeting its precision");
-            verify(cell.font.pixelSize < wideSize, "fitDigits actually reduces the live font when the supplied full token needs it");
+            compare(cell.text, chosen(ref), "The real parameter cell keeps the entire chosen token at the narrower size");
+            verify(cell.font.pixelSize < wideSize, "The cell reduces its live font when the complete token needs it");
             verify(cell.contentWidth <= cell.width - cell.leftPadding - cell.rightPadding + 1, "The complete live text fits the independently chosen available room");
             cell.width = 360;
             verify(waitForPolish(cell), "Returning to the wide cell completes the ordinary layout gate");

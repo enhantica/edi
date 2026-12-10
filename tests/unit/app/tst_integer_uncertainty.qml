@@ -35,7 +35,6 @@ TestCase {
             width: 300
             height: 30
             number: NumberText.error(parameterItem.uncertainty, 0, parameterItem.value)
-            narrow: NumberText.ownUncertainty(parameterItem.uncertainty, parameterItem.value)
         }
     }
     function init() {
@@ -50,7 +49,7 @@ TestCase {
         Probe.releaseScratchProjects();
     }
     SignalSpy {
-        id: plainChanges
+        id: valueChanges
         signalName: "valueTextChanged"
     }
     SignalSpy {
@@ -74,18 +73,22 @@ TestCase {
         return items;
     }
     function watchStableCell(cell) {
-        for (const spy of [plainChanges, widthChanges, fontChanges]) {
+        for (const spy of [valueChanges, widthChanges, fontChanges]) {
             spy.target = cell;
             verify(spy.valid, "Transition observers attach to real production cell notification signals");
             spy.clear();
         }
     }
-    function compareStableCell(cell, width, plain) {
+    function chosen(ref, column) {
+        return Ui.shorterRoundedNumber(ref[column + "_text"], ref[column + "_scientific"]);
+    }
+    function compareStableCell(cell, width, expected) {
         compare(cell.width, width, "A precision transition retains the same cell width without resizing");
-        compare(cell.valueText, plain, "A precision transition retains the same ordinary integer spelling");
-        compare(plainChanges.count, 0, "No ordinary text notification can accidentally refresh the scientific form");
-        compare(widthChanges.count, 0, "No width notification can accidentally refresh the scientific form");
-        compare(fontChanges.count, 0, "No font notification can accidentally refresh the scientific form");
+        tryCompare(cell, "text", expected, 2000, "The same cell displays the independently chosen rounded token after the transition");
+        compare(cell.valueText, expected, "The retained integer display binding carries the newly chosen token");
+        verify(valueChanges.count > 0, "The chosen token refreshes when the rule or uncertainty changes");
+        compare(widthChanges.count, 0, "The chosen text refresh needs no width notification");
+        compare(fontChanges.count, 0, "The chosen text refresh needs no font notification at the minimum font size");
     }
     function test_rule_transition_data() {
         return [
@@ -105,20 +108,21 @@ TestCase {
         const references = JSON.parse(Probe.readFile("tests/fixtures/uncertainty_display/expected.json")).integers;
         const before = references[data.from][0], after = references[data.to][0];
         compare(before.value_text, after.value_text, "The independent rule witnesses deliberately share the ordinary spelling");
-        verify(before.value_scientific !== after.value_scientific, "The independent rule witnesses require different scientific precision");
+        verify(chosen(before, "value") !== chosen(after, "value"), "The independent rule witnesses select different full integer tokens");
         const items = openIntegers(before, before);
         Session.project.suRule = data.from;
         Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
         const analysis = Ui.page(appWindow);
         const cell = valueCell.createObject(analysis, {
-            item: items[0],
-            width: 1
+            item: items[0]
         });
         verify(cell !== null, "The transition retains an actual ParameterCell on the loaded Analysis page");
-        tryCompare(cell, "text", before.value_scientific, 2000, "The retained cell first reaches the independently rounded scientific form");
+        cell.width = cell.leftPadding + cell.rightPadding + 1;
+        tryCompare(cell, "text", chosen(before, "value"), 2000, "The retained cell starts with the independently selected rounded form");
+        tryVerify(() => cell.font.pixelSize === 1, 2000, "The narrow allocation reaches the font size floor");
         const width = cell.width;
-        watchStableCell(cell);
         for (const rule of [data.to, data.from]) {
+            watchStableCell(cell);
             Ui.click(test, Probe, appWindow, "appBar.tab.project");
             Ui.click(test, Probe, appWindow, "sideBar.tab.extras");
             Ui.expandGroup(test, Probe, appWindow, "group.su_format");
@@ -135,8 +139,7 @@ TestCase {
             Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
             compare(Ui.page(appWindow), analysis, "Returning to Analysis retains the same already loaded page");
             compare(cell.item, items[0], "Changing the project rule retains the same parameter item and cell");
-            compareStableCell(cell, width, before.value_text);
-            tryCompare(cell, "text", references[rule][0].value_scientific, 2000, "Returning to Analysis shows the new independent scientific precision without resizing");
+            compareStableCell(cell, width, chosen(references[rule][0], "value"));
         }
     }
     function test_metadata_transition_data() {
@@ -155,15 +158,16 @@ TestCase {
     function test_metadata_transition(data) {
         compare(data.before.value, data.after.value, "The independent transition witnesses retain the identical stored value");
         compare(data.before.value_text, data.after.value_text, "The independent transition witnesses retain the identical plain spelling");
-        verify(data.before.value_scientific !== data.after.value_scientific, "Different uncertainties require independent scientific precision despite equal plain text");
+        verify(chosen(data.before, "value") !== chosen(data.after, "value"), "Different uncertainties select independent tokens despite equal plain text");
         const items = openIntegers(data.before, data.after);
         Session.project.suRule = "iucr_19";
         const cell = valueCell.createObject(appWindow.contentItem, {
-            item: items[0],
-            width: 1
+            item: items[0]
         });
         verify(cell !== null, "Metadata transitions use the actual production parameter cell");
-        tryCompare(cell, "text", data.before.value_scientific, 2000, "The original metadata first reaches the independent scientific precision");
+        cell.width = cell.leftPadding + cell.rightPadding + 1;
+        tryCompare(cell, "text", chosen(data.before, "value"), 2000, "The original metadata selects the independent rounded token");
+        tryVerify(() => cell.font.pixelSize === 1, 2000, "The narrow allocation reaches the font size floor");
         const width = cell.width;
         watchStableCell(cell);
         if (data.route === "uncertainty") {
@@ -174,10 +178,9 @@ TestCase {
             cell.item = items[1];
             compare(cell.item, items[1], "The retained cell now holds the other ParameterItem identity");
         }
-        compareStableCell(cell, width, data.before.value_text);
+        compareStableCell(cell, width, chosen(data.after, "value"));
         compare(cell.item.value, data.after.value, "The metadata transition preserves the independently specified stored integer");
         compare(cell.item.uncertainty, data.after.su, "The metadata transition reaches the independently specified uncertainty");
-        tryCompare(cell, "text", data.after.value_scientific, 2000, "The same cell refreshes scientific precision after metadata changes with equal plain text");
     }
     function test_precision_data() {
         const references = JSON.parse(Probe.readFile("tests/fixtures/uncertainty_display/expected.json")).integers;
@@ -211,12 +214,19 @@ TestCase {
             parameterItem: item
         });
         verify(cell !== null, "The integer witness uses the production value or uncertainty component");
-        tryCompare(cell, "text", data.ref[data.column + "_text"], 2000, "A wide cell preserves the independently rounded plain integer spelling");
-        // Force the conversion seam; this checks precision without claiming this width is usable.
-        cell.width = 1;
-        verify(waitForPolish(cell), "A live width change reaches the scientific notation conversion");
-        tryCompare(cell, "text", data.ref[data.column + "_scientific"], 2000, "Scientific notation retains the independent IUCr rounding place and significant integer zeros");
-        compare(item.value, data.ref.value, "Scientific display preserves every stored integer value");
-        compare(item.uncertainty, data.ref.su, "Scientific display preserves every stored integer uncertainty");
+        const token = chosen(data.ref, data.column);
+        tryCompare(cell, "text", token, 2000, "A wide cell displays the independently selected rounded integer token");
+        const wideSize = cell.font.pixelSize;
+        verify(cell.contentWidth > 2, "The chosen token has enough width for a real font fitting transition");
+        cell.width = cell.leftPadding + cell.rightPadding + Math.ceil(cell.contentWidth * 0.6);
+        verify(waitForPolish(cell), "The unchanged cell completes its narrower layout");
+        tryVerify(() => cell.font.pixelSize < wideSize, 2000, "The narrow integer cell scales its font");
+        compare(cell.text, token, "Narrowing retains every digit and the chosen notation for the integer");
+        verify(cell.contentWidth <= cell.width - cell.leftPadding - cell.rightPadding + 1, "The entire scaled integer token fits");
+        cell.width = 300;
+        tryVerify(() => cell.font.pixelSize === wideSize, 2000, "Widening restores the integer cell's ordinary font");
+        compare(cell.text, token, "The same chosen token survives widening");
+        compare(item.value, data.ref.value, "Numeric display preserves every stored integer value");
+        compare(item.uncertainty, data.ref.su, "Numeric display preserves every stored integer uncertainty");
     }
 }

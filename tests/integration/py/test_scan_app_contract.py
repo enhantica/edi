@@ -555,8 +555,8 @@ def fitted_number_label():
     assert property_value(label, 'elide') == 'Text.ElideNone', (
         'The fitted numeric label must leave ellipsis disabled'
     )
-    assert property_value(label, 'text') == 'shown', (
-        'Numeric labels display their fitted text rather than a disconnected value'
+    assert property_value(label, 'text') == 'number', (
+        'Numeric labels display the entire chosen token at every column width'
     )
     assert property_value(label, 'onNumberChanged') == 'refit()', (
         'Numeric labels refresh their displayed text whenever their input changes'
@@ -566,28 +566,31 @@ def fitted_number_label():
 
 def number_label_text(cell):
     label = fitted_number_label()
-    functions = source('qml/Globals/NumberText.qml')
-    context = '\n'.join(
-        block(functions, 'function ' + name + '(')
-        for name in ('compact', 'renderedWidth', 'fitted', 'fittedPixelSize')
-    )
     return (
-        '(function(){'
-        + context
-        + ';const NumberText={compact,renderedWidth,fitted,fittedPixelSize};'
-        'const number=(' + property_value(cell, 'number') + ');'
-        'let shown=(' + property_value(label, 'shown') + ');'
-        'let sized=(' + property_value(label, 'sized') + ');'
-        'let displayedPixelSize=EaStyle.Sizes.fontPixelSize;'
-        'const fitDigits=(' + property_value(label, 'fitDigits') + ');'
-        'const narrow=(' + property_value(label, 'narrow') + ');'
-        # Exercise the extract header's text wiring at a supplied width.
-        'const width=512,implicitWidth=200,leftPadding=5,rightPadding=5;'
-        'const metrics={advanceWidth:text=>8*text.length};'
+        '(number=>(' + property_value(label, 'text') + '))(' + property_value(cell, 'number') + ')'
+    )
+
+
+def number_label_display(number, full='number'):
+    label = fitted_number_label()
+    functions = source('qml/Globals/NumberText.qml')
+    return (
+        '(()=>{const EaStyle={Sizes:{fontPixelSize:14}};'
+        'const number=(' + number + '),full=(' + full + '),truncated=false;'
+        'const metrics={font:{pixelSize:14},advanceWidth:value=>8*value.length,'
+        'tightBoundingRect:value=>({width:8*value.length})};'
+        'const leftPadding=5,rightPadding=5,implicitWidth=10+8*number.length;'
+        + block(functions, 'function renderedWidth(')
+        + block(functions, 'function fittedPixelSize(')
+        + 'const NumberText={fittedPixelSize};'
+        'const observe=width=>{let sized=false,displayedPixelSize=14;'
         + block(label, 'function refit(')
-        + ';refit();return ('
-        + property_value(label, 'text')
-        + ');})()'
+        + ';refit();return ['
+        + ','.join(
+            property_value(label, name)
+            for name in ('text', 'font.pixelSize', 'fullText', 'shortened')
+        )
+        + '];};return [observe(200),observe(42)];})()'
     )
 
 
@@ -609,14 +612,13 @@ def outcome_result_expressions(dialog):
     assert control_type(dialog, value_name) == 'NumberLabel', (
         'Outcomes: results render through the shared fitted value label'
     )
-    fitted_number_label()
     value_cell = item(dialog, value_name)
     return (
         '['
         + ','.join([
             property_value(icon_cell, 'icon'),
             property_value(icon_cell, 'iconColor'),
-            property_value(value_cell, 'number'),
+            number_label_text(value_cell),
             property_value(value_cell, 'color'),
         ])
         + ']'

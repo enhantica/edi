@@ -302,7 +302,14 @@ function shorterThreeDigitNumber(number) {
     const [mantissa, exponent] = number.toExponential(2).split("e");
     const power = Number(exponent);
     const decimal = Number(mantissa + "e" + exponent).toFixed(Math.max(0, 2 - power));
-    const superscript = Array.from(String(power), digit => digit === "-" ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)]).join("");
+    return shorterRoundedNumber(decimal, mantissa + "e" + power);
+}
+
+function shorterRoundedNumber(decimal, exponentForm) {
+    const [mantissa, exponent] = exponentForm.split("e");
+    if (exponent === undefined)
+        return decimal;
+    const superscript = Array.from(String(Number(exponent)), digit => digit === "-" ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)]).join("");
     const scientific = mantissa + "×10" + superscript;
     return scientific.length < decimal.length ? scientific : decimal;
 }

@@ -25,7 +25,7 @@ from tests.integration.py.test_scan_app_contract import (
     experiment_column_bindings,
     item,
     javascript,
-    number_label_text,
+    number_label_display,
     property_value,
     require,
     source,
@@ -250,8 +250,7 @@ def test_scan_explorer_header_has_declared_columns_in_order():
     qml = source('qml/Pages/Experiment/ExperimentsGroup.qml')
     header = block(qml, 'header:')
     assert_scan_start_header(qml, header)
-    number_column = block(header, 'EaComponents.ListViewLabel {')
-    assert 'text:' not in number_column, (
+    assert 'text:' not in block(header, 'EaComponents.ListViewLabel {'), (
         'Dataset list labels: the first number column stays present with an empty header'
     )
     repeater = block(header, 'Repeater {')
@@ -280,6 +279,7 @@ def test_scan_explorer_header_has_declared_columns_in_order():
     model = property_value(repeater, 'model')
     refresh = 'group.scanColumns=(' + property_value(qml, 'scanColumns') + ');'
     label = block(repeater, 'NumberLabel {')
+    label_display = number_label_display(property_value(label, 'number'))
     program = (
         context
         + 'Object.assign(group,{scan:true,series:false,startColumnWidth:31,fitColumnWidth:24});'
@@ -296,7 +296,7 @@ def test_scan_explorer_header_has_declared_columns_in_order():
         + table_id
         + '.model===rowsMirror && rowsMirror.source===project.experiments),'
         'width:(' + property_value(table, 'columns') + ')[0],'
-        'columns:(' + model + '),label:(' + number_label_text(label) + ')};'
+        'columns:(' + model + '),label:(' + label_display + ')};'
         'project.experiments.columns=["pressure (bar)"];'
         'project.experiments.extractColumns=["pressure (bar)"];'
         + refresh
@@ -317,8 +317,12 @@ def test_scan_explorer_header_has_declared_columns_in_order():
         'Dataset list wiring: the displayed header uses every extract rule '
         'label and unit in model order'
     )
-    assert observed['label'] == 'field (T)', (
+    wide, narrow = observed['label']
+    assert wide == ['field (T)', 14, 'field (T)', False], (
         'Dataset list wiring: each repeated extract header displays its own label and unit'
+    )
+    assert narrow[0] == wide[0] and 0 < narrow[1] < wide[1] and narrow[2:] == [wide[2], True], (
+        'A narrow extract header retains its label and unit while drawing them in a smaller font'
     )
     assert observed['changed'] == ['pressure (bar)'], (
         'Dataset list wiring: changing the selected table model changes its '
