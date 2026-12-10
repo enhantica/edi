@@ -4451,6 +4451,19 @@ inline bool reads_isotropic_size(const SampleBroadening& row) {
     return row.size_model.value() == "uniaxial" && row.axial_form.value() != "spheroid";
 }
 
+// Whether a saved file has a row for this phase.
+inline bool row_written(const SampleBroadening& row) {
+    const bool terms_set =
+        std::ranges::any_of(kIsotropicTerms, [&row](const auto term) { return in_use(row.*term); });
+    return crysta::microstructure::row_written(row.size_model.value(), row.strain_model.value(), terms_set);
+}
+
+// A kind's isotropic terms set beside the model none read as its Isotropic model (ADR-0129).
+inline bool reads_as_isotropic(const std::string& model, const Parameter& gauss, const Parameter& lorentz) {
+    return crysta::isotropic_reading(in_use(gauss) || in_use(lorentz), model, false) ==
+           crysta::IsotropicReading::Isotropic;
+}
+
 // ADR-0129: the crystallite shape of the structure `structure_id` names, a row of
 // `_microstructure_shape`, for a phase whose size model is `shape`. The lengths (nm), angles
 // (degrees) and tau are parameters; the structure's Laue class ties the lengths and fixes the

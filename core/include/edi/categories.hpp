@@ -334,17 +334,16 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
         Category broadening{std::string(names::kCategory), true, experiment.sample_broadening.size()};
         for (const auto& row : experiment.sample_broadening) {
             // A kind's isotropic terms are its Isotropic model; with none they read as it (an older file's terms).
-            const auto isotropic = [](const std::string& model, bool held) {
-                return model == "isotropic" || (model == "none" && held);
+            const auto isotropic = [](const std::string& model, const Parameter& gauss, const Parameter& lorentz) {
+                return model == "isotropic" || reads_as_isotropic(model, gauss, lorentz);
             };
             const std::string& size_model = row->size_model.value();
             const std::string& strain_model = row->strain_model.value();
             // FullProf's platelet/needle model reads the isotropic size beside its own term (Y + LorSiz f).
             const bool size_iso =
-                isotropic(size_model, in_use(row->broad_gauss_size) || in_use(row->broad_lorentz_size)) ||
-                                  reads_isotropic_size(*row);
+                isotropic(size_model, row->broad_gauss_size, row->broad_lorentz_size) || reads_isotropic_size(*row);
             const bool strain_iso =
-                isotropic(strain_model, in_use(row->broad_gauss_strain) || in_use(row->broad_lorentz_strain));
+                isotropic(strain_model, row->broad_gauss_strain, row->broad_lorentz_strain);
             const bool size = crysta::microstructure::has_own_model(size_model) && size_model != "shape";
             const bool strain = crysta::microstructure::has_own_model(strain_model);
             const std::pair<const char*, Parameter*> fields[6] = {
