@@ -430,9 +430,10 @@ void type_magnetic_family(const MagneticDescription& magnetic, crysta::Structure
 
 enum class StructureModes { All, Nuclear, None };
 
-crysta::Structure to_crysta_structure(const Structure& s,
-                                      StructureModes modes = StructureModes::All,
-                                      bool infer_families = false) {
+std::atomic<std::uint64_t> converted_structures{0};
+
+crysta::Structure converted_structure(const Structure& s, StructureModes modes, bool infer_families) {
+    converted_structures.fetch_add(1, std::memory_order_relaxed);
     crysta::SpaceGroup space_group = resolve_group(s);
     const crysta::CellFreedom freedom = structure_freedom(s, space_group);
     // Built in place: a crysta structure never moves.
@@ -498,6 +499,34 @@ crysta::Structure to_crysta_structure(const Structure& s,
                                      type_magnetic_amplitudes(s, built);
                                  }
                              });
+}
+
+// A structure's conversion, kept while the structure stays as it is: one edit asks for it from many pages and checks.
+// The whole of what it is made from is compared, so an edited structure is converted again and nothing has to be
+// forgotten. A refusal is not kept.
+crysta::Structure to_crysta_structure(const Structure& s, StructureModes modes = StructureModes::All,
+                                      bool infer_families = false) {
+    struct Kept {
+        MagneticDescription magnetic;
+        std::map<std::string, std::string> view;
+        std::unique_ptr<const crysta::Structure> converted;
+    };
+    static std::mutex guard;
+    static std::map<std::string, Kept> kept;
+    std::string text = std::to_string(static_cast<int>(modes)) + (infer_families ? "i" : "-") + detail::conversion_text(s);
+    {
+        const std::scoped_lock lock(guard);
+        const auto found = kept.find(text);
+        if (found != kept.end() && found->second.magnetic == s.magnetic.get() && found->second.view == s.view.get()) {
+            return crysta::Structure(*found->second.converted);
+        }
+    }
+    // NOLINTNEXTLINE(modernize-make-unique) — make_unique would move the built prvalue
+    std::unique_ptr<const crysta::Structure> converted(new crysta::Structure(converted_structure(s, modes, infer_families)));
+    const std::scoped_lock lock(guard);
+    if (kept.size() >= 64) kept.clear();
+    const auto at = kept.insert_or_assign(std::move(text), Kept{s.magnetic.get(), s.view.get(), std::move(converted)}).first;
+    return crysta::Structure(*at->second.converted);
 }
 
 }  // namespace
@@ -729,10 +758,10 @@ bool same_relation_declarations(const Project& before, const Project& trial) {
     });
 }
 
-std::string structure_mode_refusal(const Project& project, const Structure& structure) {
+std::string structure_mode_refusal(BlockTexts& texts, const Structure& structure) {
     try {
         // The writer derives amplitudes again from the moments as written (ADR-0078).
-        const auto saved = block_edi_text(project, BlockKind::STRUCTURE, structure.name.value());
+        const auto saved = texts.text(BlockKind::STRUCTURE, structure.name.value());
         if (!has_kept_modes(structure_from_edi_text(saved))) {
             return "The magnetic mode family would not reopen with the moment rounded for saving";
         }
@@ -750,6 +779,8 @@ std::string mode_amplitude_refusal(const Project* project, const Project& trial)
         baseline.emplace(*project);
         if (apply_relations(*baseline)) before = &*baseline;
     }
+    BlockTexts trial_texts(trial);
+    std::optional<BlockTexts> before_texts;
     for (const auto& structure : trial.structures) {
         const Structure* previous = nullptr;
         if (before != nullptr) {
@@ -768,10 +799,12 @@ std::string mode_amplitude_refusal(const Project* project, const Project& trial)
         const bool same_inputs = previous != nullptr && has_kept_modes(*previous) &&
                                  same_mode_inputs(*previous, *structure);
         if (same_inputs && before->su_rule == trial.su_rule && same_relation_declarations(*before, trial)) continue;
-        const std::string refusal = structure_mode_refusal(trial, *structure);
+        const std::string refusal = structure_mode_refusal(trial_texts, *structure);
         if (!refusal.empty()) {
             // A new tie can change the file's precision at the same live value (ADR-0078).
-            if (!same_inputs || structure_mode_refusal(*before, *previous).empty()) return refusal;
+            if (!same_inputs) return refusal;
+            if (!before_texts) before_texts.emplace(*before);
+            if (structure_mode_refusal(*before_texts, *previous).empty()) return refusal;
         }
     }
     return {};
@@ -4237,10 +4270,199 @@ namespace {
 // Each is built in place (a crysta structure never moves) and the list copied once, at its size.
 // `accept`: a calculation's structures pass crysta's acceptance rule; the relation refresh an edit
 // runs reads them as they are.
-std::vector<crysta::Structure> to_crysta_structures(const Project& model, bool accept = true) {
+// A structure by its name alone: a P 1 cell without atoms, for what reads which structures there are and nothing in them.
+std::unique_ptr<crysta::Structure> structure_name(const Structure& structure) {
+    static const crysta::SpaceGroup triclinic = crysta::resolve_space_group_by_code(1, "");
+    // NOLINTNEXTLINE(modernize-make-unique) — make_unique would move the built prvalue
+    return std::unique_ptr<crysta::Structure>(
+        new crysta::Structure(to_completed_crysta_cell(Cell{}, crysta::cell_freedom(triclinic)), triclinic,
+                              std::vector<crysta::AtomSite>{},
+                              [&structure](crysta::Structure& named) { named.name = structure.name; }));
+}
+
+std::vector<crysta::Structure> structure_values(const std::vector<std::unique_ptr<crysta::Structure>>& built) {
+    const auto values = std::views::transform(
+        built, [](const std::unique_ptr<crysta::Structure>& structure) -> const crysta::Structure& { return *structure; });
+    return {values.begin(), values.end()};
+}
+
+// The project's structures by name alone, in its order: what crysta's offer of methods reads of them.
+std::vector<crysta::Structure> structure_names(const Project& project) {
+    std::vector<std::unique_ptr<crysta::Structure>> built;
+    built.reserve(project.structures.size());
+    for (const auto& structure : project.structures) built.push_back(structure_name(*structure));
+    return structure_values(built);
+}
+
+// What a calculation leaves out: the structures no enabled link names, with the aliases and constraints that are
+// theirs alone. Each went through a whole calculation as it is now, so its symmetry is proved, its dependents hold
+// their values and crysta accepted it; an edited one is another structure and goes through again. crysta keeps its
+// name, which the disabled links still give.
+struct SetAside {
+    std::vector<bool> structures;  // by place in the project; empty when nothing is left out
+    std::set<std::string> aliases;
+    std::set<std::string> constraints;
+
+    bool holds(std::size_t structure) const { return structure < structures.size() && structures[structure]; }
+    bool empty() const { return structures.empty(); }
+};
+
+// The structures that went through a whole calculation, each as it was, with the declared relations.
+class CalculatedStructures {
+   public:
+    bool holds(const std::string& text, const MagneticDescription& magnetic) const {
+        const std::scoped_lock lock(guard_);
+        const auto found = kept_.find(text);
+        return found != kept_.end() && found->second == magnetic;
+    }
+    void add(std::string text, const MagneticDescription& magnetic) {
+        const std::scoped_lock lock(guard_);
+        if (kept_.size() >= 512) kept_.clear();
+        kept_.insert_or_assign(std::move(text), magnetic);
+    }
+
+   private:
+    mutable std::mutex guard_;
+    std::map<std::string, MagneticDescription> kept_;
+};
+CalculatedStructures& calculated_structures() {
+    static CalculatedStructures kept;
+    return kept;
+}
+
+std::string declared_relations_text(const Project& project) {
+    std::string text;
+    const auto put = [&text](const std::string& part) { text += std::to_string(part.size()) + ':' + part; };
+    for (const auto& alias : project.aliases) {
+        put(alias->id.value());
+        put(alias->parameter_unique_name.value());
+    }
+    text += '|';
+    for (const auto& constraint : project.constraints) {
+        put(constraint->id.value());
+        put(constraint->expression.value());
+        text += constraint->enabled.get() ? '1' : '0';
+    }
+    return text + '|';
+}
+
+// Every structure a link, a texture row or an extracted intensity makes a calculation read is kept.
+std::vector<bool> structures_not_read(const Project& project) {
+    std::vector<bool> idle(project.structures.size(), project.structures.size() > 1);
+    const auto keep = [&](const std::string& name) {
+        for (std::size_t at = 0; at < idle.size(); ++at) {
+            if (datablock_key(project.structures[at]->name, "structure") == datablock_key(name, "structure")) idle[at] = false;
+        }
+    };
+    for (std::size_t at = 0; at < idle.size(); ++at) {
+        if (!project.structures[at]->calc_method.empty()) idle[at] = false;
+    }
+    for (const auto& bank : project.experiments) {
+        bool enabled = false;
+        for (const auto& link : bank->linked_structures) {
+            if (!link->enabled.get()) continue;
+            enabled = true;
+            keep(link->structure_id.value());
+        }
+        if (!enabled) return {};  // nothing enabled to calculate: crysta decides on the whole project
+        for (const auto& row : bank->preferred_orientation) keep(row->structure_id.value());
+        for (const auto& row : bank->extracted_intensities) keep(row->structure_id.value());
+        if (!bank->preferred_orientation.empty()) keep(bank->linked_structures.front()->structure_id.value());
+    }
+    return idle;
+}
+
+// Which of `idle` the declared relations tie to anything else is kept; the aliases and constraints of the others alone
+// are left out with them.
+void set_relations_aside(const Project& project, SetAside& aside) {
+    const std::size_t none = project.structures.size();
+    std::map<std::string, std::size_t> owner;  // alias id -> the structure left out whose parameter it names
+    for (const auto& alias : project.aliases) {
+        const std::string& name = alias->parameter_unique_name.value();
+        std::size_t held = none;
+        for (std::size_t at = 0; at < none; ++at) {
+            const std::string block = datablock_key(project.structures[at]->name, "structure") + '.';
+            if (aside.holds(at) && name.starts_with(block)) held = at;
+        }
+        // The same id or an experiment of the same name: let crysta read the whole.
+        if (!owner.emplace(alias->id.value(), held).second) {
+            aside = {};
+            return;
+        }
+        for (const auto& bank : project.experiments) {
+            if (held != none && name.starts_with(bank->name.value() + '.')) aside.structures[held] = false;
+        }
+    }
+    const auto names = [](const std::string& expression) {
+        std::set<std::string> found;
+        for (std::size_t at = 0; at < expression.size();) {
+            const auto word = [&](std::size_t i) {
+                const auto c = static_cast<unsigned char>(expression[i]);
+                return std::isalnum(c) != 0 || c == '_';
+            };
+            if (!word(at)) {
+                ++at;
+                continue;
+            }
+            const std::size_t start = at;
+            while (at < expression.size() && word(at)) ++at;
+            found.insert(expression.substr(start, at - start));
+        }
+        return found;
+    };
+    std::vector<std::pair<std::string, std::set<std::size_t>>> reads;
+    for (const auto& constraint : project.constraints) {
+        std::set<std::size_t> owners;
+        for (const std::string& name : names(constraint->expression.value())) {
+            if (const auto found = owner.find(name); found != owner.end()) owners.insert(found->second);
+        }
+        if (owners.size() > 1) {
+            for (const std::size_t at : owners) {
+                if (at != none) aside.structures[at] = false;
+            }
+        }
+        reads.emplace_back(constraint->id.value(), std::move(owners));
+    }
+    for (const auto& [id, at] : owner) {
+        if (at != none && aside.holds(at)) aside.aliases.insert(id);
+    }
+    for (const auto& [id, owners] : reads) {
+        if (owners.size() == 1 && *owners.begin() != none && aside.holds(*owners.begin())) aside.constraints.insert(id);
+    }
+}
+
+SetAside set_aside(const Project& project) {
+    SetAside aside{structures_not_read(project), {}, {}};
+    if (std::ranges::find(aside.structures, true) == aside.structures.end()) return {};
+    const std::string relations = declared_relations_text(project);
+    for (std::size_t at = 0; at < aside.structures.size(); ++at) {
+        const Structure& structure = *project.structures[at];
+        if (aside.structures[at]) {
+            aside.structures[at] =
+                calculated_structures().holds(relations + detail::conversion_text(structure), structure.magnetic);
+        }
+    }
+    set_relations_aside(project, aside);
+    return std::ranges::find(aside.structures, true) == aside.structures.end() ? SetAside{} : aside;
+}
+
+// After a whole calculation, its converted structures as they are now.
+void remember_calculated(const Project& project, const SetAside& aside) {
+    const std::string relations = declared_relations_text(project);
+    for (std::size_t at = 0; at < project.structures.size(); ++at) {
+        const Structure& structure = *project.structures[at];
+        if (!aside.holds(at)) calculated_structures().add(relations + detail::conversion_text(structure), structure.magnetic);
+    }
+}
+
+std::vector<crysta::Structure> to_crysta_structures(const Project& model, bool accept = true, const SetAside& aside = {}) {
     std::vector<std::unique_ptr<crysta::Structure>> built;
     built.reserve(model.structures.size());
     for (const auto& structure : model.structures) {
+        if (aside.holds(built.size())) {
+            built.push_back(structure_name(*structure));
+            continue;
+        }
         // NOLINTNEXTLINE(modernize-make-unique) — make_unique would move the built prvalue
         built.emplace_back(new crysta::Structure(to_crysta_structure(*structure)));
         // A calculation takes a magnetic structure only as crysta's rule admits it, whatever
@@ -4249,11 +4471,7 @@ std::vector<crysta::Structure> to_crysta_structures(const Project& model, bool a
             crysta::check_magnetic_acceptance(*built.back());
         }
     }
-    const auto values = std::views::transform(
-        built, [](const std::unique_ptr<crysta::Structure>& structure) -> const crysta::Structure& {
-            return *structure;
-        });
-    return std::vector<crysta::Structure>(values.begin(), values.end());
+    return structure_values(built);
 }
 
 crysta::Project build_crysta_project(const Structure& structure, const ExperimentBase& experiment) {
@@ -7615,7 +7833,8 @@ namespace {
 // The declared aliases and constraints cross as declared, row for row: crysta reads, checks, saves and
 // applies them; edi keeps the text. The experiment sets cross with them.
 // `ties` adds the generated phase ties below; a save leaves them out, as they are never written.
-void fill_crysta_relations(const Project& model, crysta::Project& converted, bool ties = true) {
+void fill_crysta_relations(const Project& model, crysta::Project& converted, const SetAside& aside = {},
+                           bool ties = true) {
     converted.aliases.clear();
     converted.aliases.reserve(model.aliases.size());
     // ADR-0129: in a fit or calculation, a relation reading a phase's copy of a shared term whose link takes
@@ -7623,6 +7842,7 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted, boo
     const std::map<std::string, std::string> redirects =
         ties ? phase_redirects(model) : std::map<std::string, std::string>{};
     for (const auto& alias : model.aliases) {
+        if (aside.aliases.contains(alias->id.value())) continue;
         const auto to = redirects.find(alias->parameter_unique_name.value());
         converted.aliases.push_back(
             {alias->id.value(), to == redirects.end() ? alias->parameter_unique_name.value() : to->second});
@@ -7630,6 +7850,7 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted, boo
     converted.constraints.clear();
     converted.constraints.reserve(model.constraints.size());
     for (const auto& constraint : model.constraints) {
+        if (aside.constraints.contains(constraint->id.value())) continue;
         converted.constraints.push_back(
             {constraint->id.value(), constraint->expression.value(), constraint->enabled.get()});
     }
@@ -7980,7 +8201,7 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
     // mode does — a save that dropped it would turn a sequential project into a single one on
     // the next load.
     fill_crysta_sequential(model.sequential_fit, cproject.sequential_fit);
-    fill_crysta_relations(model, cproject, false);
+    fill_crysta_relations(model, cproject, {}, false);
     // Review-1 F5/F1: the engine project must know WHERE this model came from. crysta's save
     // carries a scan's data directory and results.csv from the project's own directory and proves
     // the declared data_dir stays inside it; with an empty path it can do neither, so an edi save
@@ -9804,16 +10025,25 @@ Project* relations_applied(const Structure& structure) {
 // ADR-0024. The owner must be the same project, or none both times, so a structure that moved, left
 // or outlived its project is stale. The collections must be the same records, so a first row in a
 // collection that had none, or a replaced collection, is a change; then their rows must encode equal.
+// `now`: the live project's relations, for a caller that asks about several structures.
 bool relations_unchanged(const Project* live, const std::shared_ptr<const detail::ProjectLink>& owner,
                          const std::shared_ptr<const detail::Membership>& aliases,
                          const std::shared_ptr<const detail::Membership>& constraints,
-                         const std::string& relations) {
+                         const std::string& relations, const std::string* now = nullptr) {
     if (live == nullptr) {
         return owner == nullptr;
     }
     return owner.get() == live->link().get() && aliases == live->aliases.record() &&
            constraints == live->constraints.record() &&
-           detail::relation_inputs(live->aliases, live->constraints) == relations;
+           (now != nullptr ? *now : detail::relation_inputs(live->aliases, live->constraints)) == relations;
+}
+
+// Structure::geometry_current for a structure of `project`, whose relations are `relations`.
+bool geometry_current_in(const Project& project, const Structure& structure, const std::string& relations) {
+    const std::shared_ptr<const detail::GeometrySource>& source = structure.geometry_source;
+    return source != nullptr && detail::geometry_inputs(structure) == source->inputs &&
+           relations_unchanged(&project, source->owner, source->aliases, source->constraints, source->relations,
+                               &relations);
 }
 
 template <typename Source>
@@ -9993,6 +10223,11 @@ bool ExperimentBase::computed_current() const {
                                source->constraints, source->relations);
 }
 
+namespace {
+// refresh_relations, then apply_relations, on one converted copy of the project.
+void settle_relations(Project& project, const SetAside& aside = {});
+}  // namespace
+
 void Project::calculate(DueEstimates due) {
     // A single crystal's reflection table is admitted before anything is touched: a refused one leaves every
     // computed column and the geometry as they were.
@@ -10025,12 +10260,12 @@ void Project::calculate(DueEstimates due) {
             bank_item->computed_source.reset();
         }
     };
+    const SetAside aside = set_aside(*this);
     try {
         // Every dependent at its relation's value before anything reads it, the geometry included, by
         // crysta's applier; relations that cannot hold refuse the calculation with crysta's code and
         // leave no computed category, as crysta's own calculation does.
-        refresh_relations(*this);
-        apply_relations(*this);
+        settle_relations(*this, aside);
     } catch (...) {
         clear_banks();
         for (const auto& structure_item : structures) {
@@ -10043,7 +10278,11 @@ void Project::calculate(DueEstimates due) {
     // value out of range, a site the one-digit symmetry code cannot reach — leaves that structure
     // without geometry and does not stop the pattern, as in crysta: a geometry read raises it by
     // name.
-    for (const auto& structure_item : structures) {
+    const std::string relations = aside.empty() ? std::string() : detail::relation_inputs(aliases, constraints);
+    for (std::size_t at = 0; at < structures.size(); ++at) {
+        const auto& structure_item = structures[at];
+        // A structure left out keeps the geometry computed from it as it is.
+        if (aside.holds(at) && geometry_current_in(*this, *structure_item, relations)) continue;
         try {
             store_geometry(*structure_item, this);
         } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — see above
@@ -10055,6 +10294,7 @@ void Project::calculate(DueEstimates due) {
         clear_banks();
         throw;
     }
+    remember_calculated(*this, aside);
 }
 
 namespace {
@@ -10103,10 +10343,10 @@ struct RelationProject {
     std::unique_ptr<crysta::Project> project;
 };
 
-RelationProject relation_project(const Project& model) {
+RelationProject relation_project(const Project& model, const SetAside& aside = {}) {
     RelationProject converted;
     // Every structure of the project (its phases), so each one's relations are compiled.
-    std::vector<crysta::Structure> structures = to_crysta_structures(model, false);
+    std::vector<crysta::Structure> structures = to_crysta_structures(model, false, aside);
     converted.banks.reserve(model.experiments.size());
     for (const auto& bank_item : model.experiments) {
         crysta::BraggPdExperiment& built = build_on_heap(converted.banks, *bank_item, true);
@@ -10120,7 +10360,7 @@ RelationProject relation_project(const Project& model) {
     }
     converted.project =
         std::make_unique<crysta::Project>(std::move(structures), experiment_list(converted.banks));
-    fill_crysta_relations(model, *converted.project);
+    fill_crysta_relations(model, *converted.project, aside);
     // Each dependent marked and at its relation's value, so a derived value composes it through the
     // relation instead of reading it as an input of its own. Relations that cannot hold leave it as
     // written; a calculation refuses them.
@@ -10358,7 +10598,8 @@ enum class Completion : std::uint8_t { Values, ValuesAndUncertainties, Uncertain
 // the model by unique name: its value, and after a fit its e.s.d., keeping the one it held before
 // the fit for undo (a dependent has no fit-start row, so nothing is written for it).
 std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& model,
-                                           Completion completion, bool from_file = false) {
+                                           Completion completion, bool from_file = false,
+                                           const SetAside& aside = {}) {
     const crysta::RelationGraph relations = crysta::apply_relations(converted, false);
     std::map<std::string, Parameter*> by_name;
     for (const NamedSlot& slot : named_slots(model)) {
@@ -10412,7 +10653,7 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
     // A Mode-based structure's values just written are the ones its amplitudes give: the family text written with
     // them names those amplitudes, so the two still agree (follow_mode_amplitudes).
     for (std::size_t i = 0; i < model.structures.size() && i < converted.structures.size(); ++i) {
-        if (!model.structures[i]->mode_amplitudes.empty()) adopt_family_text(*model.structures[i], converted.structures.at(i));
+        if (!aside.holds(i) && !model.structures[i]->mode_amplitudes.empty()) adopt_family_text(*model.structures[i], converted.structures.at(i));
     }
     return dependents;
 }
@@ -10442,9 +10683,15 @@ std::string dependent_source(const crysta::Relation& relation) {
 // when there is a sink to give it to. From a file, a constrained dependent's bracket with a nonzero s.u.
 // is that s.u., not a free flag, so it goes without the warning.
 void mark_dependents(Project& model, crysta::Project& converted, const crysta::RelationGraph& relations,
-                     const WarningSink& warn, bool from_file = false) {
+                     const WarningSink& warn, bool from_file = false, const SetAside& aside = {}) {
+    std::set<const Parameter*> left;  // a structure left out keeps its marks
+    for (std::size_t at = 0; at < model.structures.size(); ++at) {
+        if (!aside.holds(at)) continue;
+        for (const Parameter* parameter : model.structures[at]->parameters()) left.insert(parameter);
+    }
     std::map<std::string, Parameter*> by_name;
     for (const NamedSlot& slot : named_slots(model)) {
+        if (left.contains(slot.parameter)) continue;
         slot.parameter->dependence = Dependence::Independent;
         by_name.emplace(slot.unique_name, slot.parameter);
     }
@@ -10492,7 +10739,7 @@ void mark_dependents(Project& model, crysta::Project& converted, const crysta::R
 std::string relation_problem(const Project& project) {
     if (project.structures.empty()) return {};
     try {
-        const RelationProject converted = relation_project(project);
+        const RelationProject converted = relation_project(project, set_aside(project));
         const std::vector<crysta::RelationProblem> problems = crysta::relation_problems(*converted.project);
         if (!problems.empty()) throw coded_refusal(problems);
     } catch (const std::exception& refusal) {
@@ -10527,22 +10774,32 @@ std::vector<std::string> relation_problems(const Project& project) {
     return out;
 }
 
-void refresh_relations(Project& project, const WarningSink& warn, bool from_file) {
+namespace {
+// The project converted, its relations checked and its dependents marked; none when it cannot be converted, which a
+// calculation refuses.
+std::optional<RelationProject> checked_relations(Project& project, const WarningSink& warn, bool from_file,
+                                                 const SetAside& aside = {}) {
     if (project.structures.empty()) {
-        return;
+        return std::nullopt;
     }
     std::optional<RelationProject> converted;
     try {
-        converted = relation_project(project);
+        converted = relation_project(project, aside);
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a calculation refuses it
-        return;
+        return std::nullopt;
     }
-    const std::vector<crysta::RelationProblem> problems =
-        crysta::relation_problems(*converted->project);
+    const std::vector<crysta::RelationProblem> problems = crysta::relation_problems(*converted->project);
     if (!problems.empty()) {
         throw coded_refusal(problems);
     }
-    mark_dependents(project, *converted->project, crysta::compile_relations(*converted->project, false), warn, from_file);
+    mark_dependents(project, *converted->project, crysta::compile_relations(*converted->project, false), warn, from_file,
+                    aside);
+    return converted;
+}
+}  // namespace
+
+void refresh_relations(Project& project, const WarningSink& warn, bool from_file) {
+    (void)checked_relations(project, warn, from_file);
 }
 
 namespace {
@@ -10754,6 +11011,21 @@ void restore_dependent_uncertainties(Project& project) {
     copy_dependents(*converted.project, project, Completion::Uncertainties, true);
 }
 
+namespace {
+// `converted` is `project` as relation_project gives it.
+void complete_relations(Project& project, RelationProject& converted, const SetAside& aside = {}) {
+    copy_dependents(*converted.project, project, Completion::Values, false, aside);
+    mark_dependents(project, *converted.project, crysta::compile_relations(*converted.project, false), {}, false, aside);
+    // A type IV structure's coordinate, cell and ADP edits end in crysta's one completion too (ADR-0137 B8): its
+    // moment ties follow the edited values, and each site keeps the symmetry its letter states (a value is never
+    // read as a new symmetry). Types I-III keep today's path.
+    for (std::size_t at = 0; at < project.structures.size(); ++at) {
+        Structure& structure = *project.structures[at];
+        if (!aside.holds(at) && letter_source(structure) == LetterSource::Magnetic) complete_atom_site_moments(structure, true);
+    }
+}
+}  // namespace
+
 void complete_relations(Project& project) {
     if (project.structures.empty()) {
         return;
@@ -10762,14 +11034,7 @@ void complete_relations(Project& project) {
     // (a non-finite value, a value outside a physical domain) keeps them.
     try {
         RelationProject converted = relation_project(project);
-        copy_dependents(*converted.project, project, Completion::Values);
-        mark_dependents(project, *converted.project, crysta::compile_relations(*converted.project, false), {});
-        // A type IV structure's coordinate, cell and ADP edits end in crysta's one completion too (ADR-0137 B8): its
-        // moment ties follow the edited values, and each site keeps the symmetry its letter states (a value is never
-        // read as a new symmetry). Types I-III keep today's path.
-        for (auto& structure : project.structures) {
-            if (letter_source(*structure) == LetterSource::Magnetic) complete_atom_site_moments(*structure, true);
-        }
+        complete_relations(project, converted);
     } catch (const std::exception& error) {
         raise_coded(error);
         throw;
@@ -10879,12 +11144,27 @@ bool apply_relations(Project& project) {
         return false;
     }
     try {
-        complete_relations(project);
+        const SetAside aside = set_aside(project);
+        RelationProject converted = relation_project(project, aside);
+        complete_relations(project, converted, aside);
         return true;
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a calculation says why
         return false;
     }
 }
+
+namespace {
+void settle_relations(Project& project, const SetAside& aside) {
+    std::optional<RelationProject> converted = checked_relations(project, {}, false, aside);
+    if (!converted) {
+        return;
+    }
+    try {
+        complete_relations(project, *converted, aside);
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a calculation says why
+    }
+}
+}  // namespace
 
 void detail::complete_edit_relations(Project& candidate) {
     try {
@@ -10924,6 +11204,9 @@ int background_max_order(const std::string& type) {
 std::vector<AdpDefinitenessWarning> adp_definiteness_warnings(const Project& project) {
     std::vector<AdpDefinitenessWarning> out;
     for (const auto& structure : project.structures) {
+        if (structure->atom_site_aniso.empty()) {
+            continue;  // no tensor to warn about
+        }
         try {
             const crysta::Project engine(to_crysta_structure(*structure), std::vector<crysta::BraggPdExperiment>{});
             for (const crysta::AdpDefinitenessWarning& warning : crysta::adp_definiteness_warnings(engine)) {
@@ -11253,7 +11536,7 @@ CalcMethodChoice calc_method_choice(const Project& project, const Structure& str
         for (const auto& bank : project.experiments) {
             build_on_heap(banks, *bank, true);
         }
-        const crysta::Project engine(to_crysta_structures(project, false), experiment_list(banks));
+        const crysta::Project engine(structure_names(project), experiment_list(banks));
         const crysta::CalcMethodOptions options = crysta::calc_method_options(engine, engine.structures.at(*at));
         for (const crysta::CalcMethod method : options.offered) {
             choice.tokens.emplace_back(crysta::calc_method_token(method));
@@ -11306,7 +11589,7 @@ std::string calc_method_link_refusal(const Project& project, const ExperimentBas
                 built.linked_structures.assign(links);
             }
         }
-        const crysta::Project engine(to_crysta_structures(project, false), experiment_list(banks));
+        const crysta::Project engine(structure_names(project), experiment_list(banks));
         const crysta::CalcMethodOptions options = crysta::calc_method_options(engine, engine.structures.at(*at));
         const crysta::CalcMethod held = crysta::calc_method_of(structure.calc_method.value());
         if (std::find(options.offered.begin(), options.offered.end(), held) == options.offered.end()) {
@@ -12256,6 +12539,10 @@ std::uint64_t engine_structure_factor_evaluations() noexcept {
     return crysta::structure_factor_evaluations();
 }
 
+std::uint64_t engine_symmetry_answers() noexcept { return crysta::symmetry_answers_worked_out(); }
+
+std::uint64_t structure_conversions() noexcept { return converted_structures.load(std::memory_order_relaxed); }
+
 void Project::publish_calculation(DueEstimates due) {
     require_shared_names(*this);
     const BuiltExperiments banks = calculation_banks(experiments);
@@ -12268,8 +12555,9 @@ void Project::publish_calculation(DueEstimates due) {
             structures.record(), edits_.record(), edits_.record()->epoch.value(), link(), aliases.record(),
             constraints.record(), detail::relation_inputs(aliases, constraints)}));
     }
-    crysta::Project engine(to_crysta_structures(*this), experiment_list(banks));
-    fill_crysta_relations(*this, engine);
+    const SetAside aside = set_aside(*this);
+    crysta::Project engine(to_crysta_structures(*this, true, aside), experiment_list(banks));
+    fill_crysta_relations(*this, engine, aside);
 
     std::vector<PdDataBase> data;
     std::vector<PowderReflnDataBase> reflections;
@@ -12437,8 +12725,18 @@ WorkSnapshot snapshot_for_work(const Project& live) {
     for (const auto& bank_item : snapshot.project.experiments) {
         bank_item->computed_source.reset();
     }
-    for (const auto& structure_item : snapshot.project.structures) {
-        structure_item->geometry_source.reset();
+    detail::GeometrySource copied;
+    record_relations(copied, &snapshot.project);
+    for (std::size_t at = 0; at < snapshot.project.structures.size(); ++at) {
+        Structure& structure = *snapshot.project.structures[at];
+        const bool current = geometry_current_in(live, *live.structures[at], snapshot.stamps.relations);
+        structure.geometry_source.reset();
+        // A geometry the live structure holds now describes the copy too, recorded against the copy alone.
+        if (current) {
+            detail::GeometrySource source = copied;
+            source.inputs = detail::geometry_inputs(structure);
+            structure.geometry_source = std::make_shared<const detail::GeometrySource>(std::move(source));
+        }
     }
     return snapshot;
 }
@@ -12551,8 +12849,7 @@ std::string wavelength_refusal(const Project& live, const Parameter& parameter, 
         InstrumentBase& instrument = project.experiments[holder]->instrument;
         assign_value(second ? *instrument.setup_wavelength_2 : *instrument.setup_wavelength, value);
         // The engine project as Project::calculate prepares and builds it, every dependent at its value.
-        refresh_relations(project);
-        apply_relations(project);
+        settle_relations(project);
         const BuiltExperiments banks = calculation_banks(project.experiments);
         crysta::Project engine(to_crysta_structures(project), experiment_list(banks));
         fill_crysta_relations(project, engine);
@@ -12578,8 +12875,9 @@ CalculationResult stage_computed(const Project& calculated, WorkStamps stamps, s
     }
     // The geometry is staged whatever the pattern did, as Project::calculate() stores it first.
     result.geometry.reserve(calculated.structures.size());
+    const std::string relations = detail::relation_inputs(calculated.aliases, calculated.constraints);
     for (const auto& structure_item : calculated.structures) {
-        if (structure_item->geometry_current()) {
+        if (geometry_current_in(calculated, *structure_item, relations)) {
             result.geometry.emplace_back(structure_item->geometry);
         } else {
             result.geometry.emplace_back(std::nullopt);
