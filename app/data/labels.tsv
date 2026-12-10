@@ -210,6 +210,7 @@ background_estimate.use_model=auto	Auto
 background_estimate.use_model=ignore	Ignore		
 background_estimate.use_model=subtract	Subtract		
 background_estimate.width	Peak width		
+banks.header.instrument	Instrument file		
 calculator	Calculator		calculator
 calculator.type	Calculator		
 calculator.type=crysta	crysta		
@@ -376,7 +377,6 @@ experiment_type.sample_form=single crystal	Single crystal
 experiment_type.scattering_type	Scattering type		
 experiment_type.scattering_type=bragg	Bragg		
 experiment_type.scattering_type=total	Total		
-experiments.cancelReading	Cancel		
 experiments.create	Create experiment	Create	plus-circle
 experiments.createDialog.loadData	Load data		ed:upload
 experiments.createDialog.loadResolution	Load instrument file		ed:upload
@@ -528,8 +528,10 @@ group.reportContents	Contents		list
 group.reportExport	Export		download
 group.save_data	Data on save		database
 group.shownParameters	Parameters shown		filter
+header.2θ	2θ		
+header.bank	Bank		
+header.bank_in_the_file	Bank in the file		
 header.bns	BNS		
-header.calculation	Calculation		
 header.change	Change		
 header.component	Component		
 header.data_file	Data file		
@@ -599,6 +601,7 @@ instrument.setup_wavelength	Wavelength		radiation
 instrument.setup_wavelength@doublet	Wavelength 1		radiation
 instrument.setup_wavelength_2	Wavelength 2		radiation
 instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
+instrumentBanks	Load instrument file		
 instrument_correction	Instrument correction		sliders-h
 instrument_correction.calib_crossover_position	ΔCrossover position		
 instrument_correction.calib_crossover_width	ΔCrossover width		
