@@ -544,6 +544,7 @@ std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Loca
         entry.kind = kind;
         entry.name = file.name;
         entry.source = host;
+        if (location.folder) entry.folder_url = location.link_url;
         entry.files = {taken.back()};
         entries.push_back(std::move(entry));
     }
@@ -678,6 +679,8 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
     }
     const QString kind = QString::fromStdString(entry->kind);
     const int generation = generation_;
+    // The only data file of a folder, which its name alone chose.
+    const bool listed = entry->kind == "data" && !entry->folder_url.empty() && entry->index_base.empty();
     // The files to download, the experiment's linked structures first (their entries are in the same index), then
     // the entry's own; each checked against the index's size and digest before it reaches a loader.
     struct Wanted {
@@ -690,21 +693,38 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
         const QString path = QString::fromStdString(base.empty() ? f.path : edi::online::location_url(base, f.path));
         wanted->append({path, QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), structure, f.bytes});
     };
-    const auto start = [this, generation, fields, kind, bases, requestProject, requestTarget, newTarget, wanted] {
+    const auto start = [this, generation, fields, kind, bases, requestProject, requestTarget, newTarget, wanted, listed] {
         setBusy(true);
         auto files = std::make_shared<QList<QUrl>>();
         auto step = std::make_shared<std::function<void()>>();
         const auto folder = requestFolder();
-        *step = [this, generation, fields, kind, bases, requestProject, requestTarget, newTarget, wanted, files, step, folder] {
+        *step = [this, generation, fields, kind, bases, requestProject, requestTarget, newTarget, wanted, files, step, folder, listed] {
             if (generation != generation_) return;
             if (wanted->isEmpty()) {
-                setBusy(false);
-                if (generation != generation_) return;  // a busyChanged listener cancelled or replaced the request
-                OnlineEntry delivered = fields;
-                delivered.structureFiles = *files;
-                delivered.structureFiles.removeLast();
-                const QUrl own = files->last();
-                emit fileReady(kind, own, delivered, requestProject.data(), requestTarget.data(), newTarget);
+                const auto ready = [this, generation, fields, kind, files, requestProject, requestTarget, newTarget] {
+                    setBusy(false);
+                    if (generation != generation_) return;  // a busyChanged listener cancelled or replaced the request
+                    OnlineEntry delivered = fields;
+                    delivered.structureFiles = *files;
+                    delivered.structureFiles.removeLast();
+                    const QUrl own = files->last();
+                    emit fileReady(kind, own, delivered, requestProject.data(), requestTarget.data(), newTarget);
+                };
+                if (!listed) {
+                    ready();
+                    return;
+                }
+                run_in_background([self = QPointer<OnlineSearch>(this), generation, files, folder, ready] {
+                    QList<CollectionOrigin> none;
+                    keep_folder_measurements(*files, none);
+                    QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, folder, ready] {
+                        if (!self || generation != self->generation_) return;
+                        if (files->isEmpty())
+                            self->fail(tr("The folder has no data file to load: its .raw file is not a GSAS data file"), false);
+                        else
+                            ready();
+                    }, Qt::QueuedConnection);
+                });
                 return;
             }
             const Wanted next = wanted->takeFirst();

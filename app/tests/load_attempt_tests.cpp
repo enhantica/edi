@@ -1309,6 +1309,28 @@ private slots:
         }
     }
 
+    // A folder at a web address whose only data file is a .raw one: a GSAS file is loaded, a diffractometer's binary file is
+    // not. Named by its own address, the file is taken whatever it holds.
+    void aWebFolderWithOneRawFileIsStillAFolder() {
+        const QByteArray gsas = "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        FolderServer host;
+        host.files = {{QStringLiteral("/gsas/run.raw"), gsas}, {QStringLiteral("/gsas/notes.md"), "notes"},
+                      {QStringLiteral("/binary/run.raw"), QByteArray("RAW1.01\0\1\2", 10)}, {QStringLiteral("/binary/notes.md"), "notes"}};
+        for (const auto& [address, taken] : {std::pair{"/gsas/", true}, std::pair{"/binary/", false}, std::pair{"/binary/run.raw", true}}) {
+            Session session(nullptr);
+            ProjectViewModel* project = freshProject(session);
+            QVERIFY(project);
+            QVERIFY(project->createExperiment());
+            OnlineSearch* search = session.onlineSearch();
+            QSignalSpy ready(search, &OnlineSearch::fileReady);
+            search->setKind(QStringLiteral("data"));
+            search->loadAddress(host.url(QString::fromLatin1(address)), project, project->experimentModels().constFirst());
+            QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
+            QCOMPARE(ready.size(), taken ? 1 : 0);
+            QCOMPARE(search->message().contains(QStringLiteral("not a GSAS data file")), !taken);
+        }
+    }
+
     // However many time-of-flight GSAS files a load has, it says once that they were divided by their bin widths.
     void aGsasLoadSaysOnceHowItTookTheIntensities() {
         QTemporaryDir root;
