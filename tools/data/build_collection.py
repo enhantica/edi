@@ -63,6 +63,10 @@ FORMATS = {
     '.csv': 'csv',
     '.int': 'int',
     '.hkl': 'hkl',
+    '.nxs': 'nxs',
+    '.nx5': 'nx5',
+    '.h5': 'h5',
+    '.hdf5': 'hdf5',
     '.zip': 'zip',
 }
 ELEMENT = re.compile(r'^[A-Z][a-z]?')

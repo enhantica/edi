@@ -20,6 +20,8 @@
 #include <stdexcept>
 
 #include "background.hpp"
+#include "data_file_types.hpp"
+#include "edi/nexus.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/online_link.hpp"
 #include "edi/online_location.hpp"
@@ -46,19 +48,21 @@ QString web_source() { return QStringLiteral("web"); }
 
 // A file's format by its extension, as the collection names formats; empty for one edi does not load.
 std::string format_of(const std::string& name) {
-    static const char* known[] = {"cif", "edi", "xye", "xy", "dat", "txt", "csv", "int", "hkl"};
     const auto dot = name.rfind('.');
     if (dot == std::string::npos) return {};
     std::string extension = name.substr(dot + 1);
     std::transform(extension.begin(), extension.end(), extension.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    for (const char* format : known)
-        if (extension == format) return extension;
-    return {};
+    const QString type = u'.' + QString::fromStdString(extension);
+    const bool known = extension == "cif" || extension == "edi" || text_data_types().contains(type) ||
+                       (edi::nexus::available() && hdf5_data_types().contains(type));
+    return known ? extension : std::string();
 }
 
+bool hdf5_format(const std::string& format) { return hdf5_data_types().contains(u'.' + QString::fromStdString(format)); }
+
 // Whether a page of `kind` loads a file of `format`: structures from CIF, experiments from .edi or CIF, measured data
-// from the plain-data formats.
+// from the types From file… takes.
 bool kind_takes(const std::string& kind, const std::string& format) {
     if (format.empty()) return false;
     if (kind == "structure") return format == "cif";
@@ -511,6 +515,9 @@ std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Loca
         entry.files = {taken.back()};
         entries.push_back(std::move(entry));
     }
+    // A NeXus file can hold a whole series, which loads on its own: beside text files it stays out of the folder's row.
+    if (std::ranges::any_of(taken, [](const edi::online::File& file) { return !hdf5_format(file.format); }))
+        std::erase_if(taken, [](const edi::online::File& file) { return hdf5_format(file.format); });
     if (location.folder && kind == "data" && taken.size() > 1) {
         // A folder of measured data is also one row of all its files, loaded as a scan or as datasets.
         edi::online::Entry folder;

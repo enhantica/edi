@@ -647,12 +647,12 @@ SideBarGroup {
 
     // Load data… for `experiment`: the file dialog, or in the browser the page's file chooser. The answer goes to
     // that experiment wherever its row is by then, and is refused if it has gone.
-    // The file types From file… takes, the one list its hint and its choosers read. The browser's chooser is one for
+    // The file types From file… takes, for its hint and its choosers; From web… takes the same lists. The browser's chooser is one for
     // every experiment and lists the text formats only; the desktop's adds NeXus and HDF5 for a powder pattern.
-    readonly property string dataFilter: ".xye,.xy,.dat,.txt,.csv,.int,.hkl"
+    readonly property string dataFilter: ApplicationInfo.textDataTypes.join(",")
     readonly property var webTypes: group.dataFilter.split(",")
     readonly property var reflectionTypes: [".int", ".hkl", ".dat", ".txt"]
-    readonly property var patternTypes: group.webTypes.filter(type => type !== ".int" && type !== ".hkl").concat([".nxs", ".nx5", ".h5", ".hdf5"])
+    readonly property var patternTypes: group.webTypes.filter(type => type !== ".int" && type !== ".hkl").concat(ApplicationInfo.hdf5DataTypes)
     function dataTypes(experiment): var {
         if (WebFiles.available)
             return group.webTypes;
