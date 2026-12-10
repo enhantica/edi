@@ -88,18 +88,15 @@ struct PreparedScanView {
 inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& experiment,
                                          const std::vector<ScanViewValue>& values, PdDataBase data) {
     PreparedScanView prepared{&experiment, std::move(data), {}};
-    std::map<std::string, Parameter*> by_name;
-    for (const NamedSlot& slot : named_slots(project)) by_name.emplace(slot.unique_name, slot.parameter);
+    std::map<std::string, NamedSlot> by_name;
+    for (NamedSlot& slot : named_slots(project)) by_name.emplace(slot.unique_name, slot);
     prepared.targets.reserve(values.size());
     for (const auto& value : values) {
         const auto found = by_name.find(value.unique_name);
         if (found == by_name.end()) continue;
-        const bool held = std::any_of(project.experiments.begin(), project.experiments.end(),
-                                     [&](const auto& bank) {
-            return value.unique_name.starts_with(bank->name.value() + ".") &&
-                   instrument_parameter_locked(*bank, *found->second);
-        });
-        if (!held) prepared.targets.push_back({found->second, value.value, value.uncertainty, value.start});
+        const NamedSlot& slot = found->second;
+        const bool held = slot.experiment != nullptr && instrument_parameter_locked(*slot.experiment, *slot.parameter);
+        if (!held) prepared.targets.push_back({slot.parameter, value.value, value.uncertainty, value.start});
     }
     // The values the dataset is shown with, over its grid, are held to the profile's domain as any
     // grid's arrival is, on a copy: the live parameters keep their values and write identities.

@@ -4083,6 +4083,7 @@ struct ParameterSlot {
     std::string id;
     std::string unique_name;
     ParameterPtr parameter;
+    const ExperimentBase* experiment = nullptr;  // the one that owns it; null for a structure's
 };
 
 // A structure or an experiment the walk spells by a new name, as it will be once the rename is written: the
@@ -4104,7 +4105,8 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
         return value;  // NOLINT(bugprone-return-const-ref-from-parameter): called only on the project's own names
     };
     if(selected)slots.reserve(1);
-    const auto add = [&slots,selected,scratch_bytes,scratch_limit](ParameterPtr parameter,const auto& names) {
+    const ExperimentBase* owner = nullptr;  // the experiment being walked
+    const auto add = [&slots,&owner,selected,scratch_bytes,scratch_limit](ParameterPtr parameter,const auto& names) {
         if(selected && parameter!=selected)return; // No unrelated member formatting/allocation.
         if(selected && !slots.empty())throw std::invalid_argument("Parameter spelling member is ambiguous");
         if(scratch_bytes && scratch_limit-*scratch_bytes<8*sizeof(std::string)+std::size_t{8}*64)throw std::length_error("Relation spelling scratch exceeds capacity");
@@ -4116,7 +4118,7 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             for(unsigned copy=0;copy<4;++copy){add_bytes(pair.first.size()+1);add_bytes(pair.second.size()+1);}
             return;
         }
-        slots.push_back({std::move(pair.first),std::move(pair.second),parameter});
+        slots.push_back({std::move(pair.first),std::move(pair.second),parameter,owner});
     };
     const auto structure_name = [rename,&source](const std::string& name) -> const std::string& {
         const bool renamed =
@@ -4197,6 +4199,7 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
     }
     for (auto& experiment_item : project.experiments) {
         auto& experiment = *experiment_item;
+        owner = &experiment;
         // ADR-0016: the canonical datablock key, as crysta's writer composes it.
         const auto prefix = [&] {return datablock_key(source(experiment_name(experiment)), "experiment") + ".";};
         // A link with no structure id names its scale by the project's structure, as crysta's walk
@@ -6882,7 +6885,7 @@ std::vector<NamedParameter> named_parameters(const Project& project) {
     std::vector<NamedParameter> named;
     for (const auto& slot : parameter_slots(project)) {
         if (slot.parameter->dependence == Dependence::Independent) {
-            named.push_back({slot.unique_name, slot.parameter});
+            named.push_back({slot.unique_name, slot.parameter, slot.experiment});
         }
     }
     return named;
@@ -6899,7 +6902,7 @@ std::size_t named_parameter_preparation_bytes(std::size_t maximum_name_bytes) {
     // Two completed slot strings, their live concatenation/return intermediates
     // and the single retained slot fit eight such logical string owners.
     constexpr std::size_t owners=8,fixed=64;
-    constexpr auto headers=owners*sizeof(std::string)+2*sizeof(std::string)+sizeof(const Parameter*);
+    constexpr auto headers=owners*sizeof(std::string)+sizeof(ParameterSlot<const Parameter*>);
     const auto ceiling=std::numeric_limits<std::size_t>::max();
     if(maximum_name_bytes>(ceiling-headers-owners*fixed)/(2*owners))throw std::length_error("Parameter spelling scratch exceeds capacity");
     return headers+owners*(2*maximum_name_bytes+fixed);
@@ -6917,7 +6920,7 @@ std::vector<NamedParameter> named_dependents(const Project& project) {
     std::vector<NamedParameter> named;
     for (const auto& slot : parameter_slots(project)) {
         if (slot.parameter->dependence != Dependence::Independent) {
-            named.push_back({slot.unique_name, slot.parameter});
+            named.push_back({slot.unique_name, slot.parameter, slot.experiment});
         }
     }
     return named;
@@ -6926,7 +6929,7 @@ std::vector<NamedParameter> named_dependents(const Project& project) {
 std::vector<NamedSlot> named_slots(Project& project) {
     std::vector<NamedSlot> named;
     for (const auto& slot : parameter_slots(project)) {
-        named.push_back({slot.unique_name, slot.parameter});
+        named.push_back({slot.unique_name, slot.parameter, slot.experiment, slot.id});
     }
     return named;
 }

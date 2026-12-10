@@ -480,6 +480,7 @@ std::vector<FitStartRow> fit_start_rows(const Project& project);
 struct NamedParameter {
     std::string unique_name;
     const Parameter* parameter = nullptr;
+    const ExperimentBase* experiment = nullptr;  // the one that owns it; null for a structure's
 };
 std::vector<NamedParameter> named_parameters(const Project& project);
 // ActiveView: the project as every user-facing view sees it under the disabled-link ruling (owner, 2026-11-27;
@@ -531,10 +532,13 @@ std::optional<std::string> named_parameter(const Project& project,const Paramete
 // The dependents (each parameter a relation sets), by unique name, in the slot walk's order.
 std::vector<NamedParameter> named_dependents(const Project& project);
 
-// The same walk over a project being written: each refinable parameter by its unique name.
+// The same walk over a project being written: each refinable parameter by its unique name, and by its slot id, the
+// other spelling crysta accepts in an alias.
 struct NamedSlot {
     std::string unique_name;
     Parameter* parameter = nullptr;
+    const ExperimentBase* experiment = nullptr;  // the one that owns it; null for a structure's
+    std::string id{};
 };
 std::vector<NamedSlot> named_slots(Project& project);
 

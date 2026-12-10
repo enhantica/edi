@@ -1441,31 +1441,24 @@ std::vector<std::string> relation_and_sharing_problems(const Project& project) {
     return problems;
 }
 
-// The parameters a project names, its dependents included, by unique name.
-std::map<std::string, const Parameter*> held_parameters(const Project& project) {
-    std::map<std::string, const Parameter*> held;
-    for (const NamedParameter& each : named_parameters(project)) held.emplace(each.unique_name, each.parameter);
-    for (const NamedParameter& each : named_dependents(project)) held.emplace(each.unique_name, each.parameter);
-    return held;
-}
-
-// Whether `name` is in the project and not locked by an instrument file or lock.
-bool usable(const Project& project, const std::map<std::string, const Parameter*>& held, const std::string& name) {
-    const auto found = held.find(name);
-    if (found == held.end()) return false;
-    // An experiment's parameter is named "<experiment>.<category>.<item>".
-    const auto owner = std::find_if(project.experiments.begin(), project.experiments.end(),
-                                    [&](const auto& row) { return name.starts_with(row->name.value() + "."); });
-    return owner == project.experiments.end() || !instrument_parameter_locked(**owner, *found->second);
+// The names of the parameters no instrument file or lock holds, in both spellings an alias may use.
+std::set<std::string> unlocked_names(Project& project) {
+    std::set<std::string> names;
+    for (const NamedSlot& slot : named_slots(project)) {
+        if (slot.experiment != nullptr && instrument_parameter_locked(*slot.experiment, *slot.parameter)) continue;
+        names.insert(slot.unique_name);
+        names.insert(slot.id);
+    }
+    return names;
 }
 
 // The enabled constraints of `project` that name an alias of a term the load locks or removes in `candidate`.
-std::vector<std::string> constraints_on_changed_terms(const Project& project, const Project& candidate) {
-    const auto before = held_parameters(project), after = held_parameters(candidate);
-    std::map<std::string, std::string> changed;  // alias id -> the term's unique name
+std::vector<std::string> constraints_on_changed_terms(Project& project, Project& candidate) {
+    const std::set<std::string> before = unlocked_names(project), after = unlocked_names(candidate);
+    std::map<std::string, std::string> changed;  // alias id -> the term's name
     for (const auto& alias : project.aliases) {
         const std::string& name = alias->parameter_unique_name.value();
-        if (usable(project, before, name) && !usable(candidate, after, name)) changed.emplace(alias->id.value(), name);
+        if (before.contains(name) && !after.contains(name)) changed.emplace(alias->id.value(), name);
     }
     std::vector<std::string> named;
     for (const auto& constraint : project.constraints) {
@@ -1501,7 +1494,7 @@ void load_initial_instrument(ExperimentBase& experiment, const InstrumentFile& f
     // In a project the file is first loaded into a copy: a term it locks or removes that a constraint or a Shared
     // group still uses would leave the project unable to calculate or fit, so the load is refused and nothing changes.
     const auto* membership = experiment.peak.row.record();
-    const Project* project = membership && membership->owner ? membership->owner->host() : nullptr;
+    Project* project = membership && membership->owner ? membership->owner->host() : nullptr;
     if (project != nullptr) {
         Project candidate = *project;
         const auto found = std::find_if(candidate.experiments.begin(), candidate.experiments.end(),
