@@ -295,9 +295,10 @@ data_source.url	Data address
 datasets.copy	Copy data into the project		
 datasets.fileSeries.copy	Copy data into the project		
 datasets.fileSeries.first	First pattern only		
+datasets.header.fitted	Fitted		
+datasets.load	Load data		ed:upload
 datasets.replaceScan	Replace the scan		
 datasets.scan	Sequential fit: one experiment for all datasets		
-datasets.separate	Joint fit: one experiment per file, fitted together		
 datasets.series	Series of joint fits: one experiment per file name pattern, each point fitted jointly		
 diagnostics	Diagnostics		
 edi	File header		file-code
@@ -371,9 +372,16 @@ experiment_type.scattering_type=bragg	Bragg
 experiment_type.scattering_type=total	Total		
 experiments.cancelReading	Cancel		
 experiments.create	Create experiment	Create	plus-circle
+experiments.createDialog.loadData	Load data		ed:upload
+experiments.createDialog.loadResolution	Load resolution		ed:upload
 experiments.downloadData	Download		
 experiments.duplicate	Duplicate experiment	Duplicate	clone
-experiments.load	Load		upload
+experiments.header.datasets	Datasets		
+experiments.header.fitted	Fitted		
+experiments.header.name	Name		
+experiments.header.resolution	Resolution		
+experiments.header.type	Type		
+experiments.load	Load experiment	Load	upload
 experiments.load.dataFile	From file…		file
 experiments.load.dataFolder	Folder as a series…		folder-open
 experiments.load.dataSeries	Several files as a series…		clone
@@ -382,6 +390,7 @@ experiments.load.experimentFile	From file…		file
 experiments.load.experimentWeb	From web…		globe
 experiments.locateFile	Locate file…		
 experiments.locateFolder	Locate folder…		
+experiments.resolution.file	From file… (resolution files come in a later version)		
 extinction	Extinction		gem
 extinction.coefficient	Extinction coefficient		
 extinction.coefficient_11	x11		
@@ -510,14 +519,11 @@ group.reportExport	Export		download
 group.save_data	Data on save		database
 group.shownParameters	Parameters shown		filter
 header.bns	BNS		
+header.calculation	Calculation		
 header.change	Change		
 header.component	Component		
 header.data_file	Data file		
-header.datablock	Datablock		
 header.dataset	Dataset		
-header.description	Description		
-header.experiment	Experiment		
-header.fit	Fit		
 header.formula	Formula		
 header.group	Group		
 header.h_k_l	h k l		
@@ -530,6 +536,7 @@ header.licence	Licence
 header.magnetic_cell	Magnetic cell		
 header.max	Max		
 header.min	Min		
+header.modes	Modes		
 header.name	Name		
 header.name_description	Name / description		
 header.net_moment	Net moment		
@@ -1003,8 +1010,9 @@ structure_view.polyhedra_max_distance	Max distance
 structure_view.polyhedra_opacity	Opacity		
 structure_view.show_moments	Moments		
 structures.create	Create structure	Create	plus-circle
+structures.createDialog	Create structure		
 structures.duplicate	Duplicate structure	Duplicate	clone
-structures.load	Load		upload
+structures.load	Load structure	Load	upload
 structures.load.file	From file…		file
 structures.load.web	From web…		globe
 structures.magneticPopup	Magnetic symmetry analysis		
