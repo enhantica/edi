@@ -11014,13 +11014,13 @@ std::optional<std::pair<double, double>> isotropic_size_widths(const ExperimentB
     return std::pair{fwhm[0], std::sqrt(std::max(0., fwhm[1]))};
 }
 
-// The volume-weighted size (nm) an Isotropic size model's terms give: 1/β of the Voigt of its widths. NaN when the
-// beam's scale is unknown.
-double isotropic_size_lvol(const ExperimentBase& experiment, const SampleBroadening& row) {
+// The integral breadths {βL, βV} (1/Å) of the Voigt an Isotropic size model's terms give; empty when the beam's scale
+// is unknown.
+std::optional<std::array<double, 2>> isotropic_size_breadths(const ExperimentBase& experiment,
+                                                            const SampleBroadening& row) {
     const auto widths = isotropic_size_widths(experiment, row);
-    if (!widths) return std::numeric_limits<double>::quiet_NaN();
-    const double beta_v = crysta::voigt_breadths(widths->first, widths->second * widths->second)[1];
-    return 0.1 / beta_v;
+    if (!widths) return std::nullopt;
+    return crysta::voigt_breadths(widths->first, widths->second * widths->second);
 }
 // A Uniaxial's axis as the app writes it, "[001]" or "[1 -1 0]": its three indices, or nothing.
 std::optional<std::array<int, 3>> parse_axis(const std::string& text) {
@@ -11202,16 +11202,16 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
             const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
             if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
-            const double lvol = isotropic_size_lvol(experiment, next);
-            const auto widths = isotropic_size_widths(experiment, next);
-            if (!(lvol > 0.) || !std::isfinite(lvol) || !widths) {
+            // The volume-weighted size (nm), 1/βV, admits the start; the same breadths seed it.
+            const auto breadths = isotropic_size_breadths(experiment, next);  // 1/Å
+            const double lvol = breadths ? 0.1 / (*breadths)[1] : std::numeric_limits<double>::quiet_NaN();
+            if (!(lvol > 0.) || !std::isfinite(lvol)) {
                 throw std::invalid_argument("structure '" + structure.name +
                                             "' has an isotropic size with no positive apparent size to start a "
                                             "crystallite shape from; set its terms to 0 and fixed first");
             }
-            const auto breadths = crysta::voigt_breadths(widths->first, widths->second * widths->second);  // 1/Å
-            const double beta_l = breadths[0];
-            const double beta_v = breadths[1];
+            const double beta_l = (*breadths)[0];
+            const double beta_v = (*breadths)[1];
             const double tau = beta_l > 0. ? 16. * beta_l / (9. * beta_v) : 0.;
             if (tau >= 1.) {
                 start = 0.1 * 3. / (4. * beta_l);
