@@ -29,6 +29,9 @@ Column {
     // In auto estimation mode the estimate owns the points or terms: the table stays scrollable but reads only,
     // and the buttons below it are disabled until the mode is manual (the owner, 2026-10-20).
     readonly property bool automatic: experiment !== null && experiment.backgroundEstimateMode === "auto"
+    // Why those buttons are disabled, in place of what they do.
+    readonly property string autoPointsTip: qsTr("Auto estimates the points before each calculation. Choose Manual to edit or estimate them yourself.")
+    readonly property string autoTermsTip: qsTr("Auto estimates the terms before each calculation. Choose Manual to edit or estimate them yourself.")
     // Estimate works on the measured pattern: without one it is disabled, its tooltip saying why (the owner, 2026-10-27).
     readonly property bool measured: experiment !== null && !experiment.calculationOnly
     readonly property string needsDataTip: qsTr("Estimate needs measured data: load data into this experiment first")
@@ -248,7 +251,7 @@ Column {
                         objectName: `background.remove.${row.index}`
                         fontIcon: "ed:fit-skipped-or-superseded"
                         background: Item {}
-                        ToolTip.text: qsTr("Remove this background point")
+                        ToolTip.text: group.automatic ? group.autoPointsTip : qsTr("Remove this background point")
                         onClicked: group.points.remove(row.index)
                     }
                 }
@@ -268,7 +271,7 @@ Column {
                     width: pointButtons.buttonWidth
                     fontIcon: "ed:add-an-item"
                     text: qsTr("Add point")
-                    ToolTip.text: qsTr("Append new point")
+                    ToolTip.text: group.automatic ? group.autoPointsTip : qsTr("Append new point")
                     enabled: !group.automatic
                     onClicked: group.points.append()
                 }
@@ -278,13 +281,13 @@ Column {
                     enabled: !group.automatic && Session.project !== null && group.points !== null && group.points.count > 0
                     fontIcon: "ed:aliases"
                     text: qsTr("Id from position")
-                    ToolTip.text: qsTr("Name points by position: each point takes its position, rounded, as its name")
+                    ToolTip.text: group.automatic ? group.autoPointsTip : qsTr("Name points by position: each point takes its position, rounded, as its name")
                     onClicked: Session.project.namePointsByPosition()
                 }
                 EstimateButton {
                     width: pointButtons.buttonWidth
                     active: group.measured && !group.automatic
-                    toolTip: group.measured ? qsTr("Estimate the points from the measured pattern, with the settings in Extras") : group.needsDataTip
+                    toolTip: group.automatic ? group.autoPointsTip : group.measured ? qsTr("Estimate the points from the measured pattern, with the settings in Extras") : group.needsDataTip
                 }
             }
         }
@@ -380,7 +383,7 @@ Column {
                         objectName: `background.removeTerm.${termRow.index}`
                         fontIcon: "ed:fit-skipped-or-superseded"
                         background: Item {}
-                        ToolTip.text: qsTr("Remove this background term")
+                        ToolTip.text: group.automatic ? group.autoTermsTip : qsTr("Remove this background term")
                         onClicked: group.terms.remove(termRow.index)
                     }
                 }
@@ -401,7 +404,7 @@ Column {
                     width: termButtons.buttonWidth
                     fontIcon: "ed:add-an-item"
                     text: qsTr("Add term")
-                    ToolTip.text: qsTr("Append new term")
+                    ToolTip.text: group.automatic ? group.autoTermsTip : qsTr("Append new term")
                     enabled: !group.automatic
                     onClicked: group.terms.append()
                 }
@@ -411,13 +414,13 @@ Column {
                     enabled: !group.automatic && Session.project !== null && group.terms !== null && group.terms.count > 0
                     fontIcon: "ed:aliases"
                     text: qsTr("Id from order")
-                    ToolTip.text: qsTr("Name terms by order: each term takes its order as its name")
+                    ToolTip.text: group.automatic ? group.autoTermsTip : qsTr("Name terms by order: each term takes its order as its name")
                     onClicked: Session.project.nameTermsByOrder()
                 }
                 EstimateButton {
                     width: termButtons.buttonWidth
                     active: group.measured && !group.automatic
-                    toolTip: group.measured ? qsTr("Estimate the terms from the measured pattern, with the settings in Extras") : group.needsDataTip
+                    toolTip: group.automatic ? group.autoTermsTip : group.measured ? qsTr("Estimate the terms from the measured pattern, with the settings in Extras") : group.needsDataTip
                 }
             }
         }
