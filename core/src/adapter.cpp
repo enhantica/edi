@@ -1103,6 +1103,22 @@ std::optional<std::string> check_mode_family(Structure& structure) {
 // The fields crysta's completion owns (coordinates, letters, moments and their forms, tensors), copied from a completed
 // crysta structure: the one route by which a completion reaches the host after an edit.
 void adopt_completed_structure(Structure& structure, const crysta::Structure& engine);
+namespace {
+// A fit publishes the same fitted values twice, on a trial copy and then on the host. The crysta project the trial
+// calculated is kept, and the host's publication takes its result when every bank's inputs and relations are the
+// same, instead of calculating the same model again.
+struct CalculatedEngine {
+    std::vector<std::string> inputs;  // per bank: its calculation inputs, then its relations
+    std::unique_ptr<crysta::Project> engine;
+};
+thread_local CalculatedEngine* kept_engine = nullptr;
+}  // namespace
+
+std::atomic<long long>& engine_calculations() {
+    static std::atomic<long long> count{0};
+    return count;
+}
+
 // One fit's publication as a transaction: `publish` (the values, the dependents, the refreshed pattern) and `measure`
 // (the fit's quality and correlations, which can refuse) run first on a copy of the host, with `restage` resolving the
 // fit's values in that copy; only when all of it succeeds does `publish` run on the host itself. A refusal leaves the
@@ -1115,6 +1131,13 @@ auto publish_fit_transaction(Project& host, std::vector<detail::RefinedValue>& r
     // proves the host's publication; the quality is then measured on a copy of that fitted engine with every pattern
     // the fit read attached, supplied or embedded, and refuses as a calculation does. Both precede the live write, so
     // a fit on supplied patterns is proven strictly on its solved state (reviews 24 and 25).
+    CalculatedEngine kept;
+    struct Keep {
+        explicit Keep(CalculatedEngine* engine) noexcept { kept_engine = engine; }
+        ~Keep() { kept_engine = nullptr; }
+        Keep(const Keep&) = delete;
+        Keep& operator=(const Keep&) = delete;
+    } keep(&kept);
     {
         Project trial(host);
         std::vector<detail::RefinedValue> staged = restage(trial);
@@ -12799,8 +12822,20 @@ void Project::publish_calculation(DueEstimates due) {
             constraints.record(), detail::relation_inputs(aliases, constraints)}));
     }
     const SetAside aside = set_aside(*this);
-    crysta::Project engine(to_crysta_structures(*this, true, aside), experiment_list(banks));
-    fill_crysta_relations(*this, engine, aside);
+    std::vector<std::string> inputs;
+    inputs.reserve(sources.size() * 2);
+    for (const auto& source : sources) {
+        inputs.push_back(source->inputs);
+        inputs.push_back(source->relations);
+    }
+    std::unique_ptr<crysta::Project> built;
+    const bool reuse = kept_engine != nullptr && kept_engine->engine && kept_engine->inputs == inputs;
+    if (!reuse) {
+        built = std::make_unique<crysta::Project>(to_crysta_structures(*this, true, aside), experiment_list(banks));
+        fill_crysta_relations(*this, *built, aside);
+        ++engine_calculations();
+    }
+    crysta::Project& engine = reuse ? *kept_engine->engine : *built;
 
     std::vector<PdDataBase> data;
     std::vector<PowderReflnDataBase> reflections;
@@ -12895,6 +12930,10 @@ void Project::publish_calculation(DueEstimates due) {
     }
     for (auto& bank : experiments) {
         bank->carried_calculation = false;
+    }
+    if (kept_engine != nullptr && !kept_engine->engine && built) {
+        kept_engine->inputs = std::move(inputs);
+        kept_engine->engine = std::move(built);
     }
 }
 // --- (edi ADR-0020 §1): the publication transaction -------------------------------

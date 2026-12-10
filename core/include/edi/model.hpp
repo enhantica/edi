@@ -4930,6 +4930,10 @@ struct ComputedSource {
 };
 }  // namespace detail
 
+// The crysta calculations edi has run, counted for checks (a fit calculates its fitted model once after its last
+// iteration).
+std::atomic<long long>& engine_calculations();
+
 struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // Datablock id, e.g. "wish_1_10";: owned by Project::experiments, which compares its canonical
     // key (an empty name is `experiment`).

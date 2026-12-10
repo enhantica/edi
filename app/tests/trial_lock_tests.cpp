@@ -404,6 +404,20 @@ private slots:
         project.undo();
         QCOMPARE(messages.keys(WarningListModel::fileKey(QStringLiteral("text-apply:"), relative, {})).size(), 1);
     }
+    // After its last iteration a fit calculates its fitted model once, on the trial copy it proves; the project's own
+    // publication takes that result instead of calculating the same model again.
+    void fitCalculatesItsFittedModelOnce() {
+        edi::Project project = edi::load_project(
+            (QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/project.edi").toStdString());
+        project.minimizer_max_iterations = 1;
+        long long at_last_iteration = -1;
+        const edi::FitResultBase result = project.fit(
+            [&at_last_iteration](const edi::IterationRecord&) { at_last_iteration = edi::engine_calculations().load(); });
+        QCOMPARE(result.iterations, 1);
+        QVERIFY(at_last_iteration >= 0);
+        QCOMPARE(edi::engine_calculations().load() - at_last_iteration, 1LL);
+        QVERIFY(project.experiment().computed_current());
+    }
     // A change that stops the calculation goes back, its reason in the message window and no step left in Undo; a
     // project that opens unable to calculate keeps the text over its chart (the owner, 2026-12-10).
     void changeThatStopsTheCalculationIsUndone() {
