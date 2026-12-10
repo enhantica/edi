@@ -53,8 +53,13 @@ class FitWorkUnit {
    public:
     using TimePoint = std::chrono::steady_clock::time_point;
     void note(const FitWorkProgress& progress, TimePoint now) {
-        const bool same = progress_ && progress.stage == progress_->stage && progress.done != 0 &&
-                          progress.total == progress_->total && progress.done >= progress_->done;
+        // An uncounted linear solve does not tell its end, so it is not named.
+        if (progress.total == 0 && (progress.stage == FitWorkStage::Background || progress.stage == FitWorkStage::Polish)) {
+            progress_.reset();
+            return;
+        }
+        const bool same = progress_ && progress.stage == progress_->stage && progress.total == progress_->total &&
+                          progress.done > progress_->done;
         if (!same) since_ = now;
         progress_ = progress;
         if (progress.total != 0 && progress.done >= progress.total) progress_.reset();  // a counted unit's end
@@ -88,8 +93,9 @@ class FitSolverClock {
 /// While alive, forwards fit work on the calling thread. The clock, which a joint fit runs, must outlive the scope.
 class FitWorkScope {
    public:
-    explicit FitWorkScope(FitWorkCallback callback);
-    FitWorkScope(FitWorkCallback callback, FitSolverClock& clock);
+    /// `ended` is called when a fit's solver is done.
+    explicit FitWorkScope(FitWorkCallback callback, std::function<void()> ended = {});
+    FitWorkScope(FitWorkCallback callback, std::function<void()> ended, FitSolverClock& clock);
     ~FitWorkScope();
     FitWorkScope(const FitWorkScope&) = delete;
     FitWorkScope& operator=(const FitWorkScope&) = delete;
@@ -210,7 +216,7 @@ class FitJob {
     work::Ticket ticket() const noexcept;
     /// The joint solver's elapsed time, absent until the solver starts.
     std::optional<double> solver_elapsed_ms() const;
-    // The solver's current unit of work, once it has itself run for `at_least`: none for a scan.
+    // The solver's current unit of work, once it has itself run for `at_least`.
     std::optional<FitWorkProgress> long_work(std::chrono::milliseconds at_least) const;
 
    private:

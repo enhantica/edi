@@ -574,6 +574,8 @@ class FitViewModel : public QObject {
     bool viewReady() const;
     // The running fit's clock, shown once a second.
     QElapsedTimer clock_;
+    int fit_iteration_ = 0;     // the running fit's last iteration, of a run of several fits
+    int past_iterations_ = 0;   // and all those of the run's fits before it
     std::chrono::steady_clock::time_point scan_began_;  // the files' end times are told on this clock
     double sinceScanBegan(std::chrono::steady_clock::time_point at) const;
     QTimer clock_timer_;
@@ -581,6 +583,8 @@ class FitViewModel : public QObject {
     // The fit's step as the status bar names it, and the stage inside it that has run for two seconds.
     enum class FitStep { Preparing, Fitting, Finishing };
     void startFitStep(FitStep step);
+    void syncScanText();
+    QString longStageText() const;
     void syncStepText();
     FitStep fit_step_ = FitStep::Preparing;
     QTimer stage_timer_;
@@ -598,6 +602,7 @@ class FitViewModel : public QObject {
     bool any_undefined_su_ = false;
     bool scan_index_refused_ = false;  // this run's index refused and the refusal was shown
     bool scan_refused_ = false;        // the results shown are the last accepted, the read after them refused
+    QString scan_counts_text_;  // the files done and the last one, in scan_text_
     QString scan_text_, eta_;
     double chi_before_ = 0.0;
     QString unavailable_reason_, iterations_, elapsed_, goodness_of_fit_, status_, outcome_;
