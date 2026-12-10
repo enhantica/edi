@@ -42,10 +42,10 @@ EaElements.StatusBar {
     signal updateRequested
     readonly property real updateRoom: updateGroup.visible ? updateGroup.width + EaStyle.Sizes.fontPixelSize * 1.2 : 0
 
-    // On Home only when it has something to show (owner, 2026-12-02): the running tutorial's controls and the
-    // Update button, nothing else.
+    // On Home only when it has something to show (owner, 2026-12-02): the running tutorial's controls, the Update
+    // button and a data load's progress, nothing else.
     readonly property bool onHome: EaGlobals.Vars.appBarCurrentIndex === 0
-    readonly property bool homeContentsShown: tutorialShown || DesktopUpdates.available
+    readonly property bool homeContentsShown: tutorialShown || DesktopUpdates.available || fitArea.loading
     visible: !onHome || homeContentsShown
     // Appearing on Home, it comes in as the likes bar does (owner, 2026-12-02); moving to Home with it shown does not.
     onVisibleChanged: {
@@ -318,11 +318,12 @@ EaElements.StatusBar {
         spacing: Math.round(EaStyle.Sizes.fontPixelSize * 1.2)
         // Shown whenever the Analysis page is, for its Fit button, and while a fit runs or after one; hidden while a
         // project opens. The download buffer can show before Analysis is available.
-        visible: !bar.onHome && !bar.opening && (progress.buffering || loading || (bar.fit !== null && (AppState.analysisPageEnabled || running || bar.fit.outcome !== "")))
+        visible: !bar.opening && (loading || !bar.onHome && (progress.buffering || (bar.fit !== null && (AppState.analysisPageEnabled || running || bar.fit.outcome !== ""))))
 
         readonly property bool running: bar.fit !== null && bar.fit.running
-        // A data load that takes over a second stands where a fit's progress does, with the fit's Stop.
-        readonly property bool loading: !running && bar.project !== null && bar.project.readingData !== ""
+        // A data load that takes over a second stands where a fit's progress does, with the fit's Stop. It comes first:
+        // the bar names it and the button stops it, also while a fit runs or waits.
+        readonly property bool loading: bar.project !== null && bar.project.readingData !== ""
         // A Joint fit of a scan runs as one fit of every pattern, so it shows iterations and χ² as a joint fit does.
         readonly property bool scanning: bar.fit !== null && bar.fit.scanning && !bar.fit.parametric
         readonly property bool summary: bar.fit !== null && !running
@@ -358,7 +359,7 @@ EaElements.StatusBar {
             objectName: "statusBar.fit.outcome"
             readonly property string outcome: bar.fit ? bar.fit.outcome : ""
             readonly property bool outdated: bar.fit !== null && bar.fit.outOfDate
-            shown: fitArea.summary && outcome !== ""
+            shown: !bar.onHome && fitArea.summary && outcome !== ""
             // The state alone with its icon, never a "Status" key (the owner, 2026-11-16).
             showKey: false
             keyIcon: outdated ? "ed:outdated-fit-result" : FitOutcomes.icon(outcome)
@@ -375,7 +376,7 @@ EaElements.StatusBar {
         Row {
             objectName: "statusBar.fit.values"
             // Below 600 px the fit area keeps its outcome and Fit (ADR-0103 decision 2).
-            visible: !AppSizes.compact
+            visible: !AppSizes.compact && !bar.onHome
             anchors.verticalCenter: parent.verticalCenter
             spacing: fitArea.spacing
             // The values shown, for what reads them.
@@ -457,7 +458,7 @@ EaElements.StatusBar {
             width: Math.ceil(implicitWidth)
             objectName: "statusBar.fit.showing"
             anchors.verticalCenter: parent.verticalCenter
-            visible: bar.fit !== null && bar.fit.scanBehind
+            visible: !bar.onHome && bar.fit !== null && bar.fit.scanBehind
             font.family: EaStyle.Fonts.fontFamily
             font.pixelSize: EaStyle.Sizes.fontPixelSize
             color: EaStyle.Colors.themeForeground
@@ -471,21 +472,24 @@ EaElements.StatusBar {
             // ones skipped.
             fitting: fitArea.running || fitArea.loading || (bar.fit !== null && bar.fit.waitingForData)
             fittedCount: !fitArea.running || bar.fit.parametric ? 0 : fitArea.scanning ? bar.fit.scanFitted : 0
-            downloadLocal: bar.project ? bar.project.downloadLocal : 0
-            downloadTotal: bar.project ? bar.project.downloadTotal : 0
+            // A download's count, for a fit that waits for it or a scan that fits its files meanwhile, or on its own.
+            readonly property bool downloadShown: bar.project !== null && !fitArea.loading && (!bar.fit.running || fitArea.scanning)
+            downloadLocal: downloadShown ? bar.project.downloadLocal : 0
+            downloadTotal: downloadShown ? bar.project.downloadTotal : 0
             width: EaStyle.Sizes.fontPixelSize * 20
             // As tall as the status item's hover frame (the owner, 2026-10-13).
             height: statusItem.frameHeight
             anchors.verticalCenter: parent.verticalCenter
             // Filled only by a scan's files or the count of one long stage; else it works steadily.
-            readonly property bool counted: fitArea.running && bar.fit.longStage && bar.fit.workTotal > 0
-            indeterminate: !fitArea.scanning && !counted
-            fraction: fitArea.scanning ? (bar.fit.scanTotal > 0 ? bar.fit.scanProcessed / bar.fit.scanTotal : 0) : counted ? bar.fit.workDone / bar.fit.workTotal : 0
+            readonly property bool counted: !fitArea.loading && fitArea.running && bar.fit.longStage && bar.fit.workTotal > 0
+            readonly property bool scanned: !fitArea.loading && fitArea.scanning
+            indeterminate: !scanned && !counted
+            fraction: scanned ? (bar.fit.scanTotal > 0 ? bar.fit.scanProcessed / bar.fit.scanTotal : 0) : counted ? bar.fit.workDone / bar.fit.workTotal : 0
             fontFamily: EaStyle.Fonts.ptMono.name
             text: fitArea.loading ? bar.project.readingData : ApplicationInfo.statusProgressText()
 
             // A Joint fit's first round in full; the bar says it short.
-            readonly property bool firstRound: fitArea.running && bar.fit.parametric && bar.fit.iterations === ""
+            readonly property bool firstRound: !fitArea.loading && fitArea.running && bar.fit.parametric && bar.fit.iterations === ""
             toolTipHelp: firstRound ? qsTr("Fitting each pattern's own parameters, shared values held") : ""
         }
         // Last, at the bar's right end whatever the area's width (the owner, 2026-10-26): Reset and Follow in a scan
@@ -509,7 +513,7 @@ EaElements.StatusBar {
             StatusBarButton {
                 id: resetButton
                 objectName: "statusBar.fit.reset"
-                shown: fitButtons.scanMode
+                shown: !bar.onHome && fitButtons.scanMode
                 dropsWord: true
                 showWord: bar.keysFit
                 clickable: bar.fit !== null && bar.fit.canReset
@@ -521,7 +525,7 @@ EaElements.StatusBar {
             StatusBarButton {
                 id: followButton
                 objectName: "statusBar.fit.follow"
-                shown: fitButtons.scanMode
+                shown: !bar.onHome && fitButtons.scanMode
                 dropsWord: true
                 showWord: bar.keysFit
                 // Enabled while a scan runs; on, the pattern tab shows the dataset being fitted.

@@ -25,6 +25,8 @@ Control {
     // The key is shown only while every item of the bar fits with its key (StatusBar.keysFit).
     property bool showKey: true
     property bool clickable: false
+    // What a click does now, when that can change: a tap acts only when it is still what was pressed.
+    property string operation: ""
     // A framed item shows its frame all the time, as a button: `frameColor`, and `frameHoverColor` while a clickable one
     // is hovered. With `tintsOnHover` its icon and word turn the accent on hover instead. An `outlined` frame has a 1 px
     // `frameBorderColor` border outside its body, so every button's body is `frameHeight` tall (the owner, 2026-10-26).
@@ -217,7 +219,15 @@ Control {
     TapHandler {
         id: tap
         enabled: control.clickable
-        onTapped: control.clicked()
+        property string pressedOperation: ""
+        onPressedChanged: {
+            if (pressed)
+                pressedOperation = control.operation;
+        }
+        onTapped: {
+            if (pressedOperation === control.operation)
+                control.clicked();
+        }
     }
 
     EaElements.ToolTip {

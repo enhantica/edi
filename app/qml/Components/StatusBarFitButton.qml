@@ -17,20 +17,21 @@ StatusBarButton {
     id: control
 
     property FitViewModel fit: null
-    // A data load in the fit's place: the button stops it.
+    // A data load the bar shows: the button stops it, before a fit that runs as well.
     property bool loading: false
     signal stopLoad
 
     // Waiting for collection data to download counts as running: Stop ends the wait (edi ADR-0069).
     readonly property bool running: fit !== null && (fit.running || fit.waitingForData)
 
+    operation: loading ? "stopLoad" : running ? "stopFit" : "fit"
     clickable: loading || (fit !== null && (running || fit.available))
-    keyIcon: running || loading ? "ed:stop-assistant-work" : "ed:fit"
+    keyIcon: operation !== "fit" ? "ed:stop-assistant-work" : "ed:fit"
     // Every state's icon smaller than the word and further from the frame's left end (the owner, 2026-11-16).
     smallIcon: true
     iconLeftPadding: Math.round(font.pixelSize * 0.8)
     // Refit while a scan's results are outdated: every file again from the template (the owner, 2026-10-26).
-    valueText: fit !== null && fit.waitingForData ? qsTr("Downloading… Stop") : running || loading ? qsTr("Stop") : fit !== null && fit.outOfDate ? qsTr("Refit") : fit !== null && fit.continuable ? qsTr("Continue") : qsTr("Fit")
+    valueText: loading ? qsTr("Stop") : fit !== null && fit.waitingForData ? qsTr("Downloading… Stop") : running ? qsTr("Stop") : fit !== null && fit.outOfDate ? qsTr("Refit") : fit !== null && fit.continuable ? qsTr("Continue") : qsTr("Fit")
     iconColor: clickable ? AppColors.fitButtonForeground : EaStyle.Colors.themeForegroundDisabled
     frameColor: clickable ? AppColors.fitButtonBackground : AppColors.statusButtonBackground
     frameHoverColor: clickable ? EaStyle.Colors.themeAccent : frameColor
@@ -39,6 +40,6 @@ StatusBarButton {
     tintsOnHover: !clickable
     // Shown only while tool tips are on, as every tool tip is.
     // Why it cannot fit, when it cannot (no free parameter, no measured data).
-    ToolTip.text: fit !== null && !clickable && fit.unavailableReason !== "" ? fit.unavailableReason : loading ? qsTr("Stop loading the data") : qsTr("Fit the free parameters")
+    ToolTip.text: fit !== null && !clickable && fit.unavailableReason !== "" ? fit.unavailableReason : loading ? qsTr("Stop loading the data") : running ? qsTr("Stop the fit") : qsTr("Fit the free parameters")
     onClicked: loading ? stopLoad() : running ? fit.cancel() : fit.start()
 }
