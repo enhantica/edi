@@ -49,7 +49,9 @@ Column {
         if (text)
             return text.value;
         const decimals = Math.max(0, ...(crystal ?? []).slice(0, 3).map(group.decimalsOf));
-        return value.toFixed(decimals);
+        const rounded = value.toFixed(decimals);
+        // Whole components (2, 2, 2) do not round their modulus to a whole number: three digits then.
+        return Math.abs(Number(rounded) - value) > 0.005 * Math.abs(value) ? String(Number(value.toPrecision(3))) : rounded;
     }
     // An angle with its unit, a dash as it is.
     function degrees(text) {
