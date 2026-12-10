@@ -39,7 +39,8 @@ The decisions it rests on, unchanged here:
 - **Sidebar groups are `.edi` categories** (ADR-0015 §3): a group exists exactly when the core returns its
   category; Basic or Extras is a per-category choice in `app/src/category_list_model.cpp`.
 - **A loop in `.edi` is a table in the GUI**: every loop category's content is a
-  `TableView`, with its row count in the group title.
+  `TableView`, with the number of rows it shows in the group title, and no number when it shows none. A disabled
+  structure's rows are not shown, so they are not counted (2026-12-10).
 - **Theme:** the base's themes (Light, Dark, System); System follows the platform's colour scheme live
   (`app/qml/Globals/AppState.qml`). Every colour is a token of the base's `EaStyle.Colors`.
 - **Fonts:** as ADR-0015 §10 records them — PT Sans for text, PT Mono for `.edi` text, Baloo 2 for the

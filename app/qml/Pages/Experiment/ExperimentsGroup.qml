@@ -47,7 +47,7 @@ SideBarGroup {
     readonly property real fitColumnWidth: Math.ceil(Math.max(fitTitle.advanceWidth, mostDatasets > 1 ? fitCount.advanceWidth + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.5 : 0)) + AppSizes.tableCellMargin * 2
 
     objectName: "group.experiments"
-    title: qsTr("Experiments (%1)").arg(project ? project.experimentGroups.count : 0)
+    title: project && project.experimentGroups.count > 0 ? qsTr("Experiments (%1)").arg(project.experimentGroups.count) : qsTr("Experiments")
     icon: "ed:experiment"
     last: SideBarGroups.isLast(group)
     // Open at the start, unlike the category groups (owner, 2026-10-05; edi ADR-0017 §3).

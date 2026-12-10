@@ -20,7 +20,7 @@ SideBarGroup {
     property ProjectViewModel project: null
 
     objectName: "group.structures"
-    title: qsTr("Structures (%1)").arg(project ? project.structures.count : 0)
+    title: project && project.structures.count > 0 ? qsTr("Structures (%1)").arg(project.structures.count) : qsTr("Structures")
     icon: "ed:structure"
     last: SideBarGroups.isLast(group)
     // Open at the start, unlike the category groups (owner, 2026-10-05; edi ADR-0017 §3).
