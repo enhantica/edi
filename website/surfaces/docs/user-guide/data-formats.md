@@ -37,6 +37,7 @@ You can still bring in data from other formats for convenience — a crystal str
 | Structure from CIF or `.edi` | Import one crystal structure into the project, for convenience |
 | Experiment from CIF or `.edi` | Import one experiment with its settings and any stored data, for convenience |
 | Measured-pattern text file | Supply observations to an experiment, for convenience |
+| [GSAS data file](#gsas) | Supply one pattern, or one per detector bank, to an experiment |
 | NeXus or HDF5 pattern (`.nxs`, `.nx5`, `.h5`, `.hdf5`) | Supply one pattern, one per bank, or a series of patterns to an experiment |
 | HTML, PDF or CIF report | Export a readable account of the analysis to share |
 
@@ -252,9 +253,25 @@ Powder observations can be supplied as plain text columns for `x`, intensity, an
 - For time-of-flight data, `x` is time of flight in microseconds.
 - A supplied uncertainty is used as the observation's standard uncertainty. Check it as carefully as the intensity.
 
-GSAS data files, which have a `BANK` record, are not read as measured data yet. Export each bank to its own text file with the columns `x`, intensity and standard uncertainty; for time of flight, the intensity per microsecond. One such file among the files of a scan or a series refuses the whole load, and the message names it.
-
 After loading, the measured data are stored in the experiment's `.edi` file. The project keeps the source filename as context but does not depend on that original text file to reopen the stored measurement. In the desktop app you can instead link the file, so the project reads it where it is (see the documentation's guide *Copy or link online data*).
+
+## GSAS data files {#gsas}
+
+A GSAS data file has a title line and a `BANK` record before the points of each detector bank. EasyDiffraction recognises it by that record, whatever the file's extension (`.gss`, `.gsa`, `.gda`, `.gsas`, `.fxye`, `.raw` and `.xra` are common).
+
+| Steps in the `BANK` record | Records read | Experiment |
+| --- | --- | --- |
+| `CONST` or `CONS` | `STD` (or none named), `ESD`, `ALT`, `FXY`, `FXYE` | Constant wavelength or time of flight |
+| `RALF`, `SLOG` | `ALT`, `FXY`, `FXYE` | Time of flight |
+
+- Choose the experiment's beam mode before you load the file. At constant wavelength, `x` becomes 2θ in degrees. For time of flight it becomes the centre of each bin in microseconds, and the intensity and its uncertainty are per microsecond.
+- A file written by Mantid says whether its intensities were multiplied by the bin width, and they are divided only then. In any other time-of-flight file they are counts per bin and are divided by the bin width.
+- A file of several banks gives one dataset per bank. Bank 0, the incident beam monitor, is left out.
+- Points with an intensity of zero or below, or without an uncertainty, are left out.
+- The detector angle and DIFC are taken from the file when it gives them. For a file of one bank they do not replace a calibration the experiment already has.
+- The data are always copied into the project, never linked. Files loaded as a scan are stored as text files of `x`, intensity and standard uncertainty. They keep the source's comments and add the lines `# ambient_temperature=` and `# detector_twotheta=` where the file gives those values, so an extraction rule can read them.
+
+Any other layout is refused, and so is a truncated bank or a file that does not show how wide its bins are. The message names the file and the reason. Export each bank of such a file to a text file instead, with the intensity per microsecond for time of flight.
 
 ## NeXus pattern files {#nexus}
 
