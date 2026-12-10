@@ -20,6 +20,7 @@
 #include "edi/categories.hpp"
 #include "edi/fit_job.hpp"
 #include "edi/io.hpp"
+#include "edi/online_link.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/version.hpp"
 #include "edi/selectors.hpp"
@@ -103,9 +104,13 @@ struct MeasurementFacts {
     std::size_t count = 0, intensities = 0, uncertainties = 0;
     std::optional<double> minimum, maximum;
 };
-MeasurementFacts measurement_facts(const ExperimentBase& experiment) {
+MeasurementFacts measurement_facts(const BraggPdExperiment& experiment) {
     MeasurementFacts out;
     out.powder = experiment.experiment_type.effective_sample_form() == SampleFormEnum::POWDER;
+    if (!holds_measured_data(experiment) && !online::data_link(experiment).empty()) {
+        out.status = "linked_pending";
+        return out;
+    }
     if (!out.powder) {
         if (!experiment.reflections) return out;
         const auto& data = *experiment.reflections;

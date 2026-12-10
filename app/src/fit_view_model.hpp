@@ -211,7 +211,7 @@ class FitViewModel : public QObject {
     // Internal native adapter: actual worker admission is independent of UI publication.
     bool nativeRunning() const noexcept { return job_ && job_->running(); }
     bool nativeActive() const noexcept {
-        return nativeRunning() || (scan_ending_ && scan_ending_->completion);
+        return nativeRunning() || (waiting_for_data_ && native_completion_) || (scan_ending_ && scan_ending_->completion);
     }
     void startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt = 0);
     // The assistant's standard fitting sequence (edi ADR-0124): the same native start, adopted once as one fit.
@@ -410,12 +410,15 @@ class FitViewModel : public QObject {
     void showFrame();
     void ended(const edi::FitReport& report);
     void presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt);
-    void startImpl(std::uint64_t attempt);
+    void startNativeFit(std::optional<edi::FitSequenceOptions> sequence,
+                        std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt);
+    void startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence = std::nullopt);
+    void startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
+    void startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
+    void finishDataWait(edi::FitStatus status, const QString& reason);
     friend class ProjectViewModel;
     // Fixed correlation only: never a history of attempts or a scientific snapshot.
     std::uint64_t beginAttempt() noexcept;
-    // Set by startNativeSequence for the start it makes, and taken by that start.
-    std::optional<edi::FitSequenceOptions> sequence_options_;
     // The project as an adopted sequence found it, until the project's Undo history takes it.
     std::shared_ptr<const edi::Project> sequence_before_;
     void invalidateFitUndo() noexcept { undo_attempt_ = history_attempt_ = 0; }
@@ -501,7 +504,6 @@ class FitViewModel : public QObject {
     edi::Project& project_;
     std::uint64_t collection_wait_ = 0;  // the newest fit waiting for collection data
     bool waiting_for_data_ = false;
-    bool data_prepared_ = false;  // the start that follows a preparation it asked for
     void setWaitingForData(bool waiting);
     ProjectViewModel& owner_;
     std::unique_ptr<edi::FitJob> job_;

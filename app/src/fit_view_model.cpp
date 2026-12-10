@@ -616,7 +616,7 @@ std::uint64_t FitViewModel::beginAttempt() noexcept {
 }
 std::uint64_t FitViewModel::prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
     if (!attempt || attempt != latest_attempt_) throw std::runtime_error("The original fit attempt is no longer current");
-    if (nativeRunning() || scan_ending_ || native_completion_ || native_completion_serial_ == UINT64_MAX)
+    if (nativeRunning() || waiting_for_data_ || scan_ending_ || native_completion_ || native_completion_serial_ == UINT64_MAX)
         throw std::runtime_error("A native fit is already owned or its completion identity is exhausted");
     native_attempt_ = attempt;
     native_completion_ = std::move(completion); // Callback ownership precedes either real start entrance.
@@ -626,84 +626,111 @@ void FitViewModel::discardNativePreparation(std::uint64_t token) noexcept {
     if (native_completion_serial_ == token && !nativeActive()) native_completion_ = {};
 }
 void FitViewModel::startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
-    // This entrance starts at once and cannot wait for a download: a project whose linked data is not here refuses.
-    // It fits single and joint fits only, whose data was checked when it was read into the project.
-    if (owner_.needsCollectionData()) {
-        emit refused(tr("Download the project's linked data before this fit"));
-        return;
-    }
-    if (!attempt) attempt = beginAttempt();
-    const auto token = prepareNativeCompletion(std::move(completion), attempt);
-    const QPointer<FitViewModel> self(this);
-    try { startImpl(attempt); }
-    catch (...) { if (self) self->discardNativePreparation(token); throw; }
-    if (self) self->discardNativePreparation(token); // A submitted worker keeps its actual completion.
+    startNativeFit(std::nullopt, std::move(completion), attempt);
 }
 
 void FitViewModel::startNativeSequence(edi::FitSequenceOptions options,
                                        std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
-    sequence_options_ = std::move(options);
-    const auto clear = qScopeGuard([this] { sequence_options_.reset(); });
-    startNative(std::move(completion), attempt);
+    startNativeFit(std::move(options), std::move(completion), attempt);
+}
+
+void FitViewModel::startNativeFit(std::optional<edi::FitSequenceOptions> sequence,
+                                  std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
+    if (!attempt) attempt = beginAttempt();
+    const auto token = prepareNativeCompletion(std::move(completion), attempt);
+    const QPointer<FitViewModel> self(this);
+    try { startWithData(attempt, std::move(sequence)); }
+    catch (...) {
+        if (self) self->discardNativePreparation(token);
+        throw;
+    }
+    if (self) self->discardNativePreparation(token);
 }
 
 void FitViewModel::start() {
-    const QPointer<FitViewModel> self(this);
-    // Set only by the preparation this start asked for, and taken here, so every other start prepares again.
-    const bool prepared = std::exchange(data_prepared_, false);
     // With nothing free there is nothing to fit: refused before it starts, so it never reports Failed.
     if (!native_completion_ && !running_ && !project_.anything_to_fit()) {
         emit refused(tr("Select at least one free parameter"));
         return;
     }
-    // Linked data is prepared first, every time (edi ADR-0069, ADR-0130): downloaded when it is not here, and checked
-    // again when it is, so a file changed in the cache since never reaches the fit. The fit starts once that is
-    // done, unless something else started or the project changed meanwhile (the fetch's own operation).
-    if (!native_completion_ && !prepared && owner_.hasOnlineLinks()) {
-        if (waiting_for_data_) return;  // one wait at a time
-        const auto waiting = ++collection_wait_;
-        const quint64 revision = owner_.revision();
-        qCInfo(lcApp, "fit waits for collection data to download");
-        setWaitingForData(true);
-        // A listener of the waiting state may close or replace the project: this fit then asks for nothing.
-        if (!self || owner_.retired_) return;
-        owner_.fetchCollectionData([self, waiting, revision](const QString& error) {
-            if (!self || self->collection_wait_ != waiting) return;  // stopped, or another fit asked meanwhile
-            self->setWaitingForData(false);
-            if (!self || self->owner_.retired_) return;
-            if (!error.isEmpty()) {
-                emit self->refused(error);
-                return;
-            }
-            // The fit was asked for the project as it was then: edited since, it is not started on another setup.
-            if (self->owner_.revision() != revision) {
-                emit self->refused(tr("The project changed while its data was downloaded: start the fit again"));
-                return;
-            }
-            if (self->owner_.needsCollectionData()) return;
-            self->data_prepared_ = true;
-            self->start();
-        });
-        return;
-    }
-    if (!native_completion_) {
-        if (const QString why = owner_.scanFitNeedsDownload(); !why.isEmpty()) {
-            emit refused(why);
-            return;
-        }
-    }
-    const auto attempt = native_completion_ ? native_attempt_ : beginAttempt();
-    try { startImpl(attempt); }
+    const QPointer<FitViewModel> self(this);
+    try { startWithData(native_completion_ ? native_attempt_ : 0); }
     catch (...) {
         if (!self) return;
-        // Cancellation can throw from Worker tracing after setting its actual
-        // flag. Neither that nor a diagnostic observer may escape this QML door.
         try { if (nativeRunning()) cancel(); } catch (...) {}
         if (self) try { emit refused(tr("Fitting could not be started or presented; any admitted worker is being stopped")); } catch (...) {}
-        // An admitted worker still owns its original real FitReport callback.
     }
 }
-void FitViewModel::startImpl(std::uint64_t attempt) {
+
+void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
+    if (waiting_for_data_ || nativeRunning()) return;
+    if (!owner_.hasOnlineLinks()) {
+        startPrepared(attempt, std::move(sequence));
+        return;
+    }
+    // Recheck the cache even when a linked file has already been read (ADR-0130).
+    const QPointer<FitViewModel> self(this);
+    const auto waiting = ++collection_wait_;
+    const quint64 revision = owner_.revision();
+    qCInfo(lcApp, "fit waits for collection data to download");
+    auto ready = [self, waiting, revision, attempt, sequence = std::move(sequence)](const QString& error) mutable {
+        if (!self || self->collection_wait_ != waiting) return;
+        if (self->owner_.retired_) return;
+        QString refusal = error;
+        if (refusal.isEmpty() && (self->owner_.revision() != revision || (attempt && attempt != self->latest_attempt_)))
+            refusal = tr("The project changed while its data was downloaded: start the fit again");
+        if (refusal.isEmpty() && self->owner_.needsCollectionData())
+            refusal = tr("The project's linked data could not be prepared");
+        const auto token = self->native_completion_serial_;
+        self->setWaitingForData(false);
+        if (!self || self->owner_.retired_ || self->collection_wait_ != waiting) return;
+        if (refusal.isEmpty()) {
+            try {
+                self->startPrepared(attempt, std::move(sequence));
+                if (!self || self->owner_.retired_ || self->nativeRunning()) return;
+                refusal = tr("The native fit did not start");
+            } catch (...) {
+                if (!self) return;
+                if (self->nativeRunning()) {
+                    try { self->cancel(); } catch (...) {}
+                    return;  // The worker still owns its report.
+                }
+                refusal = tr("Fitting could not be started");
+                emit self->refused(refusal);
+            }
+        } else {
+            emit self->refused(refusal);
+        }
+        if (self && self->native_completion_serial_ == token)
+            self->finishDataWait(edi::FitStatus::ERROR, refusal);
+    };
+    try {
+        setWaitingForData(true);
+        if (self && !owner_.retired_ && collection_wait_ == waiting) owner_.fetchCollectionData(std::move(ready));
+    } catch (...) {
+        if (self && collection_wait_ == waiting) setWaitingForData(false);
+        throw;
+    }
+}
+
+void FitViewModel::finishDataWait(edi::FitStatus status, const QString& reason) {
+    if (auto completion = std::exchange(native_completion_, {})) {
+        edi::FitReport report;
+        report.status = status;
+        report.refusal = reason.toStdString();
+        try { completion(report, false); } catch (...) {}
+    }
+}
+
+void FitViewModel::startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
+    if (const QString why = owner_.scanFitNeedsDownload(); !why.isEmpty()) {
+        emit refused(why);
+        return;
+    }
+    startImpl(attempt ? attempt : beginAttempt(), std::move(sequence));
+}
+
+void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     const ProjectViewModel::PublicationScope publication(owner_);
     const QPointer<FitViewModel> writing(this);
     if (native_completion_) ++fit_writing_;
@@ -763,13 +790,12 @@ void FitViewModel::startImpl(std::uint64_t attempt) {
     if (!scan) starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
                             accepted_history_depth_};
     bool admitted = false;
-    if (sequence_options_) {
+    if (sequence) {
         if (scan) {
             emit refused(tr("The standard fitting sequence does not fit a scan"));
             return;
         }
-        admitted = job_->start_sequence(std::move(*sequence_options_));
-        sequence_options_.reset();
+        admitted = job_->start_sequence(std::move(*sequence));
     } else {
         admitted = job_->start(scan ? owner_.scanTemplate() : nullptr);
     }
@@ -813,7 +839,11 @@ void FitViewModel::startImpl(std::uint64_t attempt) {
 void FitViewModel::cancel() {
     if (waiting_for_data_) {
         ++collection_wait_;  // the download may go on, but this fit no longer starts after it
+        const QPointer<FitViewModel> self(this);
+        const auto token = native_completion_serial_;
         setWaitingForData(false);
+        if (self && native_completion_serial_ == token)
+            finishDataWait(edi::FitStatus::CANCELLED, tr("The fit was stopped while waiting for linked data"));
         return;
     }
     if (job_ && job_->running()) {

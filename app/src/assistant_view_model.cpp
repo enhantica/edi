@@ -11085,7 +11085,7 @@ struct AssistantViewModel::State {
     void native_start_fit_normal(std::optional<edi::FitSequenceOptions> sequence = std::nullopt) {
         const auto& fit_project = *project->assistantProject();
         const bool scan = edi::fits_a_scan(fit_project);
-        if (!project->fit()->available() ||
+        if ((!project->fit()->available() && !project->needsCollectionData()) ||
             (scan && edi::fit_kind(fit_project) != "sequential")) {
             native_finish(false, {{"status", "unavailable"}, {"message", "This action requires an available single, joint or sequential fit."}}); return;
         }
@@ -11100,7 +11100,7 @@ struct AssistantViewModel::State {
         QPointer<FitViewModel> captured = handle;
         native_fit = handle;
         if (!native_call) return;
-        native_call->fit_data_projection = scan;
+        native_call->fit_data_projection = scan || project->hasOnlineLinks();
         const auto original_call = *native_call;
         const auto receipt = original_call.receipt;
         const auto original_scope = native_settlement_scope(original_call);
@@ -11336,6 +11336,7 @@ struct AssistantViewModel::State {
         }
         if ((name == "run_fit" || name == "run_fit_sequence") && native_call) {
             native_call->fit_attempt = fit_attempt;
+            native_call->fit_data_projection = project->hasOnlineLinks();
         }
         if (name == "run_fit_sequence") { native_start_fit_normal(assistant_fit_sequence_options(args)); return; }
         if (name == "run_fit" && edi::fits_a_scan(*project->assistantProject())) { native_start_fit_normal(); return; }
