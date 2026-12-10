@@ -439,6 +439,8 @@ report always takes the light colours:
 | experiment | `microscope` | first `#618EC8` / `#6E92CB`, then `#8B9762` / `#94935C`, the two Earth keeps for experiments; a third experiment the next free position |
 | structure | `layer-group` | from the third position on: `#C58A03` / `#C58901`, then `#C877B7` / `#C375C2`, `#A27957` / `#C59B77`, … |
 
+A magnetic structure's icon and the colours of its two patterns follow ADR-0084 §7.
+
 An element's colour is the Jmol colour of the core's element table (`data/elements/element-styles.tsv`, ADR-0022
 §4, the same values as easydiffractionbeta's `Logic/Tables.py`), of the type symbol's element: its first capital
 letter and the lower-case letter after it (`Co2+` is Co, `162Dy` is Dy; `2H` and `D` are deuterium, coloured as

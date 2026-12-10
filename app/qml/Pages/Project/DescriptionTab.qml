@@ -291,7 +291,7 @@ Rectangle {
                             height: Math.ceil(EaStyle.Sizes.fontPixelSize * 1.75)
                             segments: [
                                 {
-                                    "icon": ParameterNames.blockIcon("structure"),
+                                    "icon": ParameterNames.blockIcon("structure", structureLine.index),
                                     "color": AppColors.block("structure", structureLine.index)
                                 },
                                 {

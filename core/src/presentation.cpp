@@ -9,10 +9,13 @@
 #include <iomanip>
 #include <locale>
 #include <sstream>
+#include <stdexcept>
 #include <utility>
 
 #include "edi/display.hpp"
+#include "edi/magnetic_cell.hpp"
 #include "edi/model.hpp"
+#include "edi/symmetry.hpp"
 #include "json.hpp"
 
 namespace edi {
@@ -319,17 +322,44 @@ std::vector<std::size_t> decimate_min_max(std::span<const double> x, std::span<c
     return decimate(x, low, high, x_min, x_max, columns).rows;
 }
 
+std::vector<StructureMark> structure_marks(const Project& project) {
+    std::vector<StructureMark> marks(project.structures.size());
+    for (std::size_t child = 0; child < marks.size(); ++child) {
+        const Structure& structure = *project.structures[child];
+        marks[child].magnetic = structure_magnetic(structure);
+        if (!marks[child].magnetic) continue;
+        const auto first = [&](const auto& matches) -> std::optional<std::size_t> {
+            for (std::size_t parent = 0; parent < marks.size(); ++parent) {
+                if (parent != child && matches(*project.structures[parent])) return parent;
+            }
+            return std::nullopt;
+        };
+        marks[child].parent = first([&](const Structure& parent) {
+            try {
+                return magnetic_parent_match(structure, parent) == MagneticParentMatch::Exact;
+            } catch (const std::invalid_argument&) {
+                return false;  // a structure crysta refuses is no match
+            }
+        });
+        // A parent fitted or edited since: the child's record still names it, also after a reopen.
+        if (!marks[child].parent) {
+            marks[child].parent = first([&](const Structure& parent) { return magnetic_parent_recorded(structure, parent); });
+        }
+    }
+    return marks;
+}
+
+std::string_view structure_icon(bool magnetic) { return magnetic ? "ed:magnetic-form-factors" : "ed:structure"; }
+
 std::vector<SeriesStyle> pattern_style_table(ColourScheme scheme, std::size_t experiments, std::size_t structures,
                                              std::span<const std::size_t> positions, bool pattern_set,
                                              std::optional<std::size_t> measured_place,
-                                             std::span<const std::size_t> spare_taken) {
+                                             std::span<const StructureMark> marks) {
     // edi ADR-0017 §15: easydiffractionbeta's chart widths (its QtCharts1dTab.qml; the residual's 1 px line and the
     // Bragg ticks' 1 px lines as it draws them, the owner, 2026-10-02). Every colour is the palette's (ADR-0038): an
     // experiment's and a structure's at its position, the calculated, background and residual colours its role colours.
     const std::size_t measured_rows = std::max(experiments, kMeasuredRows);
-    // Room for every structure's row and, past them, a magnetic part's row for each structure (edi ADR-0078): a magnetic
-    // row is placed after all the structures, so a project of more structures than the minimum still has its series
-    // and colour (owner report 2026-11-28: five candidates left every magnetic row empty and black).
+    // A row for every structure and, past them, one for each structure's magnetic part (edi ADR-0078).
     const std::size_t structure_rows = std::max(2 * structures, kStructureRows);
     // The items at their positions, as given (they never collide) or as a project with none held takes them; the rows
     // past them at the next free positions.
@@ -339,11 +369,22 @@ std::vector<SeriesStyle> pattern_style_table(ColourScheme scheme, std::size_t ex
     const std::span<const std::size_t> held = given ? positions : std::span<const std::size_t>(allocated);
     const std::vector<std::size_t> spare_measured =
         free_positions(scheme, FigureKind::Experiment, measured_rows - experiments, held);
-    // The structure rows past the project's own (a magnetic structure's magnetic part, edi ADR-0078) take the
-    // positions further structures would: the next ones after those held, in palette order, as a second phase's
-    // contribution would (the owner, 2026-11-03).
-    const std::vector<std::size_t> spare_structure =
-        free_positions(scheme, FigureKind::Structure, structure_rows - structures, spare_taken.empty() ? held : spare_taken);
+    const std::span<const std::size_t> own = held.subspan(experiments);
+    // The next free positions, for a crystal part without a parent and for the rows past the project's. A scan's
+    // datasets can hold more positions than the palette has: only the structures' then count as taken.
+    std::vector<std::size_t> spare_structure = free_positions(scheme, FigureKind::Structure, structure_rows, held);
+    if (pattern_set && spare_structure.front() >= kPaletteColourCount) {
+        spare_structure = free_positions(scheme, FigureKind::Structure, structure_rows, own);
+    }
+    // Each structure's crystal part (edi ADR-0084 §7).
+    std::vector<std::size_t> crystal(own.begin(), own.end());
+    std::size_t next_spare = 0;
+    for (std::size_t place = 0; place < std::min(structures, marks.size()); ++place) {
+        if (marks[place].magnetic) {
+            const std::optional<std::size_t>& parent = marks[place].parent;
+            crystal[place] = parent && *parent < structures ? own[*parent] : spare_structure[next_spare++];
+        }
+    }
     // Shades past the palette spread over the positions the project itself uses.
     const std::size_t count = held.empty() ? 0 : *std::max_element(held.begin(), held.end()) + 1;
     const auto colour = [&](std::size_t position, bool dark) { return figure_colour(scheme, position, count, dark); };
@@ -351,10 +392,12 @@ std::vector<SeriesStyle> pattern_style_table(ColourScheme scheme, std::size_t ex
         return place < experiments ? held[place] : spare_measured[place - experiments];
     };
     const auto structure_at = [&](std::size_t place) {
-        return place < structures ? held[experiments + place] : spare_structure[place - structures];
+        if (place < structures) {
+            return crystal[place];
+        }
+        return place < 2 * structures ? own[place - structures] : spare_structure[place - structures];
     };
-    const std::vector<std::size_t> structure_positions(held.begin() + static_cast<std::ptrdiff_t>(experiments),
-                                                       held.end());
+    const std::vector<std::size_t> structure_positions(own.begin(), own.end());
     const auto measured = [&](std::size_t place, bool dark) {
         return pattern_set && place < experiments
                    ? pattern_set_colour(scheme, place, experiments, structure_positions, dark)
@@ -375,7 +418,7 @@ std::vector<SeriesStyle> pattern_style_table(ColourScheme scheme, std::size_t ex
                      1.0, 0.0});
     table.push_back({"resid", role(ChartRole::Difference, false), role(ChartRole::Difference, true), "line", 1.0, 1.0,
                      0.0});
-    // A structure's ticks and its curve (an outline over a soft fill of the same colour) take its colour.
+    // A structure's ticks and its curve (an outline over a soft fill) take the same colour.
     for (std::size_t place = 0; place < structure_rows; ++place) {
         table.push_back({"bragg." + std::to_string(place), colour(structure_at(place), false),
                          colour(structure_at(place), true), "ticks", 1.0, 1.0, 0.0});
@@ -625,7 +668,7 @@ PatternSource single_crystal_pattern(const Project& project, std::size_t experim
     };
     // The linked structure's ticks, in its colour and named by it, as a powder pattern's phase. With a magnetic part,
     // two rows and two components, as a powder pattern's magnetic structure has (edi ADR-0078): the nuclear reflections
-    // and part, and the magnetic ones in the colour of the next structure, its part stacked on the nuclear. A disabled
+    // and part, and the magnetic ones, their part stacked on the nuclear. A disabled
     // link gives no ticks.
     if (!experiment.linked_structures.empty() && experiment.linked_structures[0]->enabled.get()) {
         PatternSource::Phase phase;
@@ -645,7 +688,7 @@ PatternSource single_crystal_pattern(const Project& project, std::size_t experim
         } else {
             PatternSource::Phase magnetic = phase;
             magnetic.magnetic = true;
-            magnetic.place = std::max<std::size_t>(project.structures.size(), 1);
+            magnetic.place = std::max<std::size_t>(project.structures.size(), 1) + phase.place;
             std::vector<double> nuclear_x, magnetic_x, nuclear_part(count), magnetic_part(count);
             std::vector<std::array<std::int32_t, 3>> nuclear_hkl, magnetic_hkl;
             for (std::size_t k = 0; k < count; ++k) {
@@ -757,6 +800,7 @@ PatternSource capture_pattern(const Project& project, std::size_t experiment_ind
     source.components = structure_components(data.component_order.values(), data.component_intensities_net.values(),
                                               data.axis().size(), names, data.component_intensities_magnetic.values(),
                                               data.component_intensities_nuclear.values());
+    mark_undivided_magnetic(source, project);
     // Computed rows cached before a link was disabled still name its structure: a disabled link shows no ticks or
     // component.
     const auto disabled = [&experiment](const std::string& key) {
@@ -777,6 +821,19 @@ PatternSource capture_pattern(const Project& project, std::size_t experiment_ind
         return pattern_on_axis(std::move(source), axis);
     }
     return source;
+}
+
+void mark_undivided_magnetic(PatternSource& source, const Project& project) {
+    const auto mark = [&project](auto& part) {
+        const std::size_t count = project.structures.size();
+        if (part.place < count && !part.magnetic && structure_magnetic(*project.structures[part.place]) &&
+            !project.structures[part.place]->calc_method.empty()) {
+            part.magnetic = true;
+            part.place += count;
+        }
+    };
+    std::for_each(source.phases.begin(), source.phases.end(), mark);
+    std::for_each(source.components.begin(), source.components.end(), mark);
 }
 
 std::vector<PatternSource::Component> structure_components(std::span<const std::string> order,
@@ -813,7 +870,7 @@ std::vector<PatternSource::Component> structure_components(std::span<const std::
         if (has_magnetic) {
             PatternSource::Component part = component;
             part.magnetic = true;
-            part.place = std::max(structure_names.size(), order.size()) + magnetic_parts.size();
+            part.place = std::max(structure_names.size(), component.place + 1) + component.place;
             part.net = std::make_shared<const std::vector<double>>(std::move(magnetic_values));
             magnetic_parts.push_back(std::move(part));
             component.net = std::make_shared<const std::vector<double>>(column(nuclear, k));
@@ -851,7 +908,6 @@ std::vector<PatternSource::Phase> group_reflections(std::span<const std::string>
     const std::size_t rows = std::min({structure_id.size(), position.size(), index_h.size(),
                                        index_k.size(), index_l.size()});
     const bool magnetic = m_perp_squared.size() >= rows && f_squared.size() >= rows && rows > 0;
-    std::size_t magnetic_places = 0;
     const auto phase_of = [&](const std::string& key, const std::string& id, bool magnetic_phase) {
         auto found = std::find_if(building.begin(), building.end(),
                                   [&](const Building& b) { return b.phase.structure_id == key; });
@@ -867,7 +923,7 @@ std::vector<PatternSource::Phase> group_reflections(std::span<const std::string>
                 }
             }
             if (magnetic_phase) {
-                next.phase.place = std::max(structure_names.size(), building.size()) + magnetic_places++;
+                next.phase.place += std::max(structure_names.size(), next.phase.place + 1);
             }
             building.push_back(std::move(next));
             found = building.end() - 1;

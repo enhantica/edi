@@ -14286,6 +14286,7 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
     source.components = structure_components(computed.component_order.values(), computed.component_intensities_net.values(),
                                              view.data.axis.size(), names, computed.component_intensities_magnetic.values(),
                                              computed.component_intensities_nuclear.values());
+    mark_undivided_magnetic(source, model);
     return source;
 }
 
@@ -16324,6 +16325,30 @@ std::vector<bool> magnetic_parent_asymmetric_sites(const Structure& structure) {
 
 MagneticParentMatch magnetic_parent_match(const Structure& child, const Structure& parent) {
     return match_parent(child, parent);
+}
+
+bool magnetic_parent_recorded(const Structure& child, const Structure& parent) {
+    const auto& declared = child.magnetic->parent;
+    const std::size_t transform_end = declared.reference_structure.find('\n');
+    if (transform_end == std::string::npos || !structure_magnetic(child) || structure_magnetic(parent)) {
+        return false;
+    }
+    try {
+        const auto parent_model = to_crysta_structure(parent, StructureModes::None);
+        const auto& offered = crysta::symmetry_group(parent_model);
+        const auto recorded = crysta::magnetic_parent_reference_group(declared);
+        if (recorded.it_number != offered.it_number || recorded.coord_system_code != offered.coord_system_code) {
+            return false;
+        }
+        const auto sites = [](const Structure& structure) {
+            std::map<std::string, std::string> species;
+            for (const auto& site : structure.atom_sites) species[site->id.value()] = site->type_symbol.value();
+            return species;
+        };
+        return sites(structure_from_edi_text(declared.reference_structure.substr(transform_end + 1))) == sites(parent);
+    } catch (const std::exception&) {
+        return false;  // a record or a structure that cannot be read names no parent
+    }
 }
 
 bool magnetic_child_matches_parent(const Structure& child, const Structure& parent) {

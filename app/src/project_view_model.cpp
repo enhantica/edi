@@ -7560,6 +7560,7 @@ void ProjectViewModel::loadScan() {
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, focus);
     connect(this, &ProjectViewModel::seriesChanged, this, focus);
     connect(this, &ProjectViewModel::edited, this, &ProjectViewModel::syncPatternBraggRows);
+    connect(this, &ProjectViewModel::edited, this, &ProjectViewModel::syncStructureMarks);
     connect(evolution_, &EvolutionViewModel::refused, this, [this](const QString& message) {
         setLastError(message);
         announceRefused(message);
@@ -8194,6 +8195,44 @@ void ProjectViewModel::syncPatternBraggRows() {
     if (most == pattern_bragg_rows_) return;
     pattern_bragg_rows_ = most;
     emit patternBraggRowsChanged();
+}
+
+QStringList ProjectViewModel::structureIcons() const {
+    QStringList icons;
+    for (const edi::StructureMark& mark : structure_marks_) {
+        const std::string_view icon = edi::structure_icon(mark.magnetic);
+        icons.append(QString::fromLatin1(icon.data(), static_cast<qsizetype>(icon.size())));
+    }
+    return icons;
+}
+
+void ProjectViewModel::syncStructureMarks() {
+    const auto& structures = project_->structures;
+    if (structures.size() != static_cast<std::size_t>(structure_models_.size())) return;
+    // Matching parents reads whole structures: only another list, or a structure turned magnetic or crystal, asks again.
+    bool same = marked_structures_ == structure_models_ && structure_marks_.size() == structures.size();
+    for (std::size_t i = 0; same && i < structures.size(); ++i) {
+        same = structure_marks_[i].magnetic == edi::structure_magnetic(*structures[i]);
+    }
+    if (!same) {
+        std::vector<edi::StructureMark> marks = edi::structure_marks(*project_);
+        // A parent found stays the parent while both exist, so fitting its cell does not change the child's colour.
+        for (qsizetype i = 0; i < marked_structures_.size(); ++i) {
+            const std::optional<std::size_t> held = structure_marks_[static_cast<std::size_t>(i)].parent;
+            const qsizetype child = structure_models_.indexOf(marked_structures_[i]);
+            if (!held || child < 0 || !marks[static_cast<std::size_t>(child)].magnetic) continue;
+            const qsizetype parent = structure_models_.indexOf(marked_structures_[static_cast<qsizetype>(*held)]);
+            if (parent >= 0 && !marks[static_cast<std::size_t>(parent)].magnetic) {
+                marks[static_cast<std::size_t>(child)].parent = static_cast<std::size_t>(parent);
+            }
+        }
+        marked_structures_ = structure_models_;
+        if (marks != structure_marks_) {
+            structure_marks_ = std::move(marks);
+            emit structureMarksChanged();
+        }
+    }
+    for (ExperimentViewModel* experiment : experiment_models_) experiment->setStructureMarks(structure_marks_);
 }
 
 void ProjectViewModel::syncColourPositions() {
@@ -12152,6 +12191,7 @@ void ProjectViewModel::syncBlocks() {
     }
     emit experimentModelsChanged();  // a sample form may have changed too
     syncColourPositions();
+    syncStructureMarks();
     syncPatternBraggRows();
     syncLoadState();
     if (retired_) return;

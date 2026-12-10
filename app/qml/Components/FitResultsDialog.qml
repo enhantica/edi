@@ -402,7 +402,7 @@ AppDialog {
 
                                 IconCell {
                                     width: dialog.structureIconWidth
-                                    icon: "ed:structure"
+                                    icon: ParameterNames.blockIcon("structure", factorHeader.modelData.place)
                                     iconColor: factorHeader.modelData.place >= 0 ? AppColors.structure(factorHeader.modelData.place) : ""
                                 }
                                 EaComponents.ListViewLabel {

@@ -49,7 +49,7 @@ Column {
                 }
             ] : [
                 {
-                    "icon": ParameterNames.blockIcon(names.blockKind),
+                    "icon": ParameterNames.blockIcon(names.blockKind, entry.modelData),
                     "color": AppColors.block(names.blockKind, entry.modelData)
                 },
                 {

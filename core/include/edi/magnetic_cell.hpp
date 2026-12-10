@@ -100,6 +100,9 @@ std::vector<std::string> magnetic_star_arms(const Structure& parent, const std::
 /// Topology is the historical comparison result, retained for source compatibility.
 enum class MagneticParentMatch { None, Topology, Exact };
 MagneticParentMatch magnetic_parent_match(const Structure& child, const Structure& parent);
+/// Whether `parent` is the Crystal structure the child's parent record was made from, its values possibly changed since:
+/// the recorded space group and setting, and the recorded sites by id and species. False without a record.
+bool magnetic_parent_recorded(const Structure& child, const Structure& parent);
 
 /// The strict match used for automatic discovery.
 bool magnetic_child_matches_parent(const Structure& child, const Structure& parent);

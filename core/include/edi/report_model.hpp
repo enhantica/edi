@@ -49,6 +49,8 @@ struct ReportOptions {
     /// The experiments' positions in the palette, then the structures' (the app's, edi::colour_positions); empty, a
     /// project's with none held.
     std::vector<std::size_t> colour_positions;
+    /// The structures' marks the app shows (structure_marks); empty, the project's.
+    std::vector<StructureMark> structure_marks;
     ColorScheme element_colours = ColorScheme::Jmol;  ///< the structure figures' element colours, the app's view's
     /// The HTML writer's choice, not the model's: whether a saved file carries the chart libraries.
     bool embed_libraries = false;

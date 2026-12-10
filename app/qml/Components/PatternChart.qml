@@ -1108,8 +1108,8 @@ Item {
             elide: Text.ElideMiddle
             segments: [
                 {
-                    // A magnetic structure's magnetic row: the magnet, as its group's icon (the owner, 2026-11-03).
-                    "icon": modelData.magnetic ? "ed:magnetic-form-factors" : "ed:structure",
+                    // The magnet on a magnetic structure's magnetic row, the gem on the others (edi ADR-0084 §7).
+                    "icon": modelData.icon,
                     "color": ink
                 },
                 {

@@ -129,7 +129,7 @@ std::vector<double> single_crystal_nuclear_share(const Project& project, std::si
 // is no such name). capture_pattern groups this way, and so does a scan's fitted file. With the
 // rows' |M⊥|² (edi ADR-0078) a magnetic structure gets two phases, as two structures would: its
 // nuclear reflections (F² above zero) and its magnetic ones (|M⊥|² above zero), the magnetic phase
-// marked `magnetic` and placed after every structure so its row and colour are its own. A row whose F² and |M⊥|² are
+// marked `magnetic` and placed after every structure, at its structure's place among them. A row whose F² and |M⊥|² are
 // both not a number (a Le Bail or Pawley structure, which calculates neither part) is one tick of its structure.
 std::vector<PatternSource::Phase> group_reflections(std::span<const std::string> structure_id,
                                                     std::span<const double> position,
@@ -151,6 +151,9 @@ std::vector<PatternSource::Component> structure_components(std::span<const std::
                                                            std::span<const std::string> structure_names,
                                                            std::span<const double> magnetic = {},
                                                            std::span<const double> nuclear = {});
+// A magnetic Le Bail or Pawley structure has one undivided row and curve: they are its magnetic ones, with the magnet and
+// its own colour (edi ADR-0084 §7).
+void mark_undivided_magnetic(PatternSource& source, const Project& project);
 // A tick row's series id: `bragg/<structure id>`, and `bragg/<structure id>/magnetic` for a structure's magnetic
 // reflections, so each row is shown and hidden on its own, as a phase is.
 std::string bragg_series_id(const PatternSource::Phase& phase);
@@ -243,6 +246,18 @@ PatternPresentation present_pattern(const PatternSource& source, const PatternVi
 // One that declares none has nothing to subtract (PatternView::subtract_background).
 bool has_background(const ExperimentBase& experiment);
 
+// How a structure is marked wherever it is shown (edi ADR-0084 §7): its icon, and the structure whose colour draws its
+// crystal part. `parent` is set for a magnetic structure whose crystal parent (magnetic_parent_match) is in the project.
+struct StructureMark {
+    bool magnetic = false;
+    std::optional<std::size_t> parent;
+    bool operator==(const StructureMark&) const = default;
+};
+// One mark per structure, in the project's order; of several matching parents, the first.
+std::vector<StructureMark> structure_marks(const Project& project);
+// The icon of a structure or of one part of its pattern: the magnet for a magnetic one, else the gem.
+std::string_view structure_icon(bool magnetic);
+
 // One row of the style table: every colour, width and mark a pattern renderer uses, light and dark.
 struct SeriesStyle {
     std::string key, light, dark, mark;
@@ -259,14 +274,14 @@ struct SeriesStyle {
 // With `pattern_set`, the `experiments` are one view's patterns (a scan's datasets) and take pattern_set_colour beside
 // the structures' positions, as the Stacked view colours them. With measured_place, only that measured row is
 // built; the role and structure rows are unchanged, so a scan's Pattern view need not build every dataset's style.
-// `spare_taken`, when given, are the positions the structure rows past the project's avoid instead of every held one:
-// a chart of one experiment and one structure (a single crystal's) passes those two, so a magnetic part takes the
-// colour it has in a project of that structure alone, as on the powder chart.
+// The rows of place k are structure k's, its crystal part's when it is magnetic; those of place `structures` + k are its
+// magnetic part's. `marks` (structure_marks) says which are magnetic: a magnetic part takes its structure's own colour,
+// and the crystal part its parent's, or the next free colour when the project has no parent.
 std::vector<SeriesStyle> pattern_style_table(ColourScheme scheme = kDefaultColourScheme, std::size_t experiments = 3,
                                              std::size_t structures = 0, std::span<const std::size_t> positions = {},
                                              bool pattern_set = false,
                                              std::optional<std::size_t> measured_place = std::nullopt,
-                                             std::span<const std::size_t> spare_taken = {});
+                                             std::span<const StructureMark> marks = {});
 
 // The display scales. Linear: the value. Sqrt: sign(y) × sqrt(|y|). Log10: log10(y) for y > 0,
 // NaN otherwise.
