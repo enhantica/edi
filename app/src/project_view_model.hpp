@@ -1958,6 +1958,16 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<edi::EssentialValue> missing;
         bool copy_only = false;  // a GSAS file's pattern, which a project never links
     };
+    // What a load of GSAS files says once, however many it has, after all of them are in (edi ADR-0135).
+    struct GsasNotes {
+        bool bin_counts = false;        // some file was converted as PlainDataLoad::bin_counts
+        QString experiment;             // whose detector the files below did not use
+        QStringList calibration;        // PlainDataLoad::calibration_left_out
+        void add(const edi::PlainDataLoad& load, const QString& file) {
+            bin_counts = bin_counts || load.bin_counts;
+            if (load.calibration_left_out) calibration.append(file);
+        }
+    };
     // What a route's first phase makes of its reads (edi ADR-0126): the project as the load leaves it, before the
     // options, on a copy; `produced` the experiments the load made or reloaded, `files` parallel to it. The options
     // are applied to `next` off the GUI thread, then `publish` takes the prepared experiments into the live project
@@ -1968,7 +1978,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<std::string> files;
         quint64 revision = 0;
         std::string path;  // the project's save location the plan was built against
-        bool bin_counts = false;  // some of the data is PlainDataLoad::bin_counts
+        GsasNotes gsas;
         std::function<bool(const LoadPlan&, const LoadNotes&)> publish;
     };
     struct PreparedScan {  // a copied scan's folder, made by the first phase and filled by the job
@@ -1976,6 +1986,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         QString fresh_root;  // a working folder made for a project not yet saved
         QString folder;      // relative to `directory`
         QStringList names{};  // the copies' names in the order the files were chosen, once the job has made them
+        bool bin_counts = false;  // some copy was converted from a time-of-flight GSAS file, not only the first
     };
     struct ReadOutcome {
         std::optional<edi::DataFileRead> read;
@@ -2087,8 +2098,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // switch is off.
     DataLoadQuestion dataLoadQuestionFor(const PendingLoad& pending) const;
     std::optional<LoadPlan> staged_plan_;
-    // `bin_counts` (LoadPlan) is said once for all the files of a load.
-    void noteLoaded(const LoadNotes& notes, bool bin_counts);
+    void noteLoaded(const LoadNotes& notes, const GsasNotes& gsas);
     void noteLoaded(const QString& name, const edi::DataLoadOutcome& outcome);
     DataLoadQuestion data_load_question_;
     bool ask_data_load_options_ = true;
@@ -2113,8 +2123,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // holds one pattern or cannot be read.
     std::optional<edi::nexus::Layout> seriesLayout(const std::string& path) const;
     void noteFirstPattern(const QString& file, std::size_t patterns, const QString& experiment);
-    // The files none of whose banks could keep the calibration of `experiment` (PlainDataLoad::calibration_left_out).
-    void noteCalibrationLeftOut(const QStringList& files, const QString& experiment);
     std::optional<PendingLoad> pending_load_;
     // The origin of the single file the load starting in this call reads (loadDataInto, loadDataIntoNewExperiment).
     CollectionOrigin load_origin_;

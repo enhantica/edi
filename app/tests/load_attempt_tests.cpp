@@ -35,7 +35,6 @@
 #include "online_search.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
-#include "online_search.hpp"
 #include "scan_downloader.hpp"
 #include "session.hpp"
 #include "structure_view_model.hpp"
@@ -1185,7 +1184,10 @@ private slots:
         const auto said = [](const QSignalSpy& information) {
             return std::ranges::count_if(information, [](const QList<QVariant>& one) { return one.front().toString().contains(QStringLiteral("divided by the bin widths")); });
         };
-        for (const char* route : {"one", "separate", "scan", "constant wavelength"}) {
+        // Plain text first and a GSAS file later, chosen one by one: the scan converts the later one.
+        const QList<QUrl> mixed{QUrl::fromLocalFile(root.filePath(QStringLiteral("run_0.xye"))), files.constFirst()};
+        QVERIFY(write(mixed.constFirst().toLocalFile(), "1001 5 1\n1003 10 1\n1005 15 1\n"));
+        for (const char* route : {"one", "separate", "scan", "mixed scan", "constant wavelength"}) {
             Session session(nullptr);
             ProjectViewModel* project = freshProject(session);
             QVERIFY(project);
@@ -1194,8 +1196,10 @@ private slots:
             QVERIFY(project->createExperiment());
             ExperimentViewModel* experiment = project->experimentModels().constFirst();
             QSignalSpy information(project, &ProjectViewModel::information);
-            const bool several = qstrcmp(route, "separate") == 0 || qstrcmp(route, "scan") == 0;
-            QVERIFY2(wait_for_load_answered(*project, several ? project->loadDatasets(experiment, files, qstrcmp(route, "scan") == 0, true)
+            const bool later = qstrcmp(route, "mixed scan") == 0;
+            const bool scan = later || qstrcmp(route, "scan") == 0;
+            const bool several = scan || qstrcmp(route, "separate") == 0;
+            QVERIFY2(wait_for_load_answered(*project, several ? project->loadDatasets(experiment, later ? mixed : files, scan, true)
                                                               : project->loadDataInto(experiment, files.constFirst())),
                      qPrintable(project->lastError()));
             QCOMPARE(said(information), cw ? 0 : 1);

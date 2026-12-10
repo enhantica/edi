@@ -1332,6 +1332,14 @@ static void warn_python(const std::string& message) {
     warn_text(message);
 }
 
+// A data file read into an experiment just made for it.
+static edi::PlainDataLoad load_made_for_file(const edi::BraggPdExperiment& experiment, const std::string& path) {
+    const std::string file = core_path_text(path);
+    edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, file, false);
+    if (load.bin_counts) warn_python(edi::kGsasBinCountsNote);
+    return load;
+}
+
 // The project a relation row belongs to, once that project handed its collection out; else null.
 static edi::Project* host_of(const edi::ItemKey& key) {
     const edi::detail::KeyedBase* owner = key.owner();
@@ -2986,7 +2994,7 @@ NB_MODULE(_edi, m) {
     m.def(
         "_experiment_with_data_file",
         [](const edi::BraggPdExperiment& experiment, const std::string& path) {
-            edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, core_path_text(path), false);
+            edi::PlainDataLoad load = load_made_for_file(experiment, path);
             if (!load.more.empty())
                 throw edi::IoError(path + " holds " + std::to_string(load.more.size() + 1) +
                                    (experiment.effective_beam_mode() == edi::BeamModeEnum::TIME_OF_FLIGHT ? " TOF" : "") +
@@ -3002,7 +3010,7 @@ NB_MODULE(_edi, m) {
     m.def(
         "_experiments_with_data_file",
         [](const edi::BraggPdExperiment& experiment, const std::string& path) {
-            edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, core_path_text(path), false);
+            edi::PlainDataLoad load = load_made_for_file(experiment, path);
             std::vector<edi::BraggPdExperiment> all{load.experiment};
             for (const edi::BraggPdExperiment& more : load.more) all.push_back(more);
 #if defined(_WIN32)

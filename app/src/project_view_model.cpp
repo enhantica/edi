@@ -146,6 +146,11 @@ edi::ExperimentDataset loaded_member(const std::string& block, const std::string
     return member;
 }
 
+// Whether copying the file at `path` into a project divides its counts by the bin widths (edi ADR-0135).
+bool divides_bin_counts(const std::string& path, edi::BeamModeEnum beam_mode) {
+    return beam_mode == edi::BeamModeEnum::TIME_OF_FLIGHT && edi::is_gsas_data_file(path);
+}
+
 // Replacing a banked dataset takes out all its blocks, even when the file has only one pattern (ADR-0134).
 std::vector<std::size_t> replace_banked_dataset(edi::Project& next, std::size_t target, edi::PlainDataLoad& load) {
     using ExperimentKey = edi::KeyTraits<edi::BraggPdExperiment>;
@@ -1403,12 +1408,19 @@ std::shared_ptr<ProjectViewModel::WidgetCreationInput> ProjectViewModel::prepare
 void ProjectViewModel::finishWidgetCreation(const std::shared_ptr<WidgetCreationInput>& input) noexcept {
     if (widget_creation_input_ == input) widget_creation_input_.reset();
 }
-void ProjectViewModel::noteLoaded(const LoadNotes& notes, bool bin_counts) {
+void ProjectViewModel::noteLoaded(const LoadNotes& notes, const GsasNotes& gsas) {
     const QPointer<ProjectViewModel> self(this);
     for (const auto& [name, outcome] : notes) noteLoaded(QString::fromStdString(name), outcome);
-    if (bin_counts && self && !retired_)
-        emit information(tr("GSAS time-of-flight data: the intensities were taken as counts per bin and divided by the bin widths. "
-                            "If the file already held them per microsecond, export it again as counts."));
+    const auto say = [this, self](const QString& text) {
+        if (self && !retired_) emit information(text);
+    };
+    const auto named = [](const QStringList& files) {
+        return files.size() == 1 ? files.front() : tr("%1 and %2 more").arg(files.front()).arg(files.size() - 1);
+    };
+    if (gsas.bin_counts) say(QString::fromUtf8(edi::kGsasBinCountsNote));
+    if (!gsas.calibration.isEmpty())
+        say(tr("The calibration of '%1' was not used for %2: it needs one detector bank, and only one, with a DIFC within "
+               "5 % of it. Each bank has the values its file gives.").arg(gsas.experiment, named(gsas.calibration)));
 }
 // What a load's options did to an experiment, in Messages (edi ADR-0126): each essential value set, each region added,
 // the background estimate, and the common scale factor's own notes.
@@ -3716,13 +3728,6 @@ void ProjectViewModel::noteFirstPattern(const QString& file, std::size_t pattern
     emit information(tr("Only the first pattern of %1 was loaded into '%2'; the file holds %3 patterns").arg(file, experiment).arg(patterns));
 }
 
-void ProjectViewModel::noteCalibrationLeftOut(const QStringList& files, const QString& experiment) {
-    if (files.isEmpty()) return;
-    const QString named = files.size() == 1 ? files.front() : tr("%1 and %2 more").arg(files.front()).arg(files.size() - 1);
-    emit information(tr("The calibration of '%1' was not used for %2: it needs one detector bank, and only one, with a DIFC within "
-                        "5 % of it. Each bank has the values its file gives.").arg(experiment, named));
-}
-
 int ProjectViewModel::previewSeriesGroups(const QList<QUrl>& files) {
     static int requests = 0;
     const int request = ++requests;
@@ -3835,7 +3840,8 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
             if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
             else if (!target.isEmpty()) QDir(target).removeRecursively();
         };
-        bool bin_counts = false;
+        GsasNotes gsas;
+        gsas.experiment = QString::fromStdString(base->experiments.front()->name.value());
         [&] {
             std::vector<edi::SeriesGroup> groups = edi::group_series_files(names);
             std::map<std::string, std::string> chosen;  // the user's file behind each copy
@@ -3927,7 +3933,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     const auto own = chosen.find(groups[g].files.front());
                     edi::PlainDataLoad read = edi::experiment_with_plain_data(
                         *next->experiments[g], own == chosen.end() ? path : own->second, path, false);
-                    bin_counts = bin_counts || read.bin_counts;
+                    gsas.add(read, QString::fromStdString(std::filesystem::path(own == chosen.end() ? path : own->second).filename().string()));
                     held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment)));
                 }
                 next->experiments.assign(std::move(held));
@@ -3951,7 +3957,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
         if (!error.isEmpty()) discard();
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, base, revision, next, error, freshRoot, target, id, produced, firsts, previews, copy, bin_counts]() mutable {
+            [self, base, revision, next, error, freshRoot, target, id, produced, firsts, previews, copy, gsas]() mutable {
                 const auto discardCopy = [&] {
                     if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
                     else if (!target.isEmpty()) QDir(target).removeRecursively();
@@ -4005,7 +4011,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     plan.next = next;
                     plan.produced = produced;
                     plan.files = firsts;
-                    plan.bin_counts = bin_counts;
+                    plan.gsas = gsas;
                     plan.publish = [self, base](const LoadPlan& done, const LoadNotes& notes) {
                         if (!self || self->retired_) return false;
                         const PublicationScope publication(*self);
@@ -4021,7 +4027,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                         self->syncUndo();
                         if (!self || self->retired_) return true;
                         self->syncLoadState();
-                        if (self && !self->retired_) self->noteLoaded(notes, done.bin_counts);
+                        if (self && !self->retired_) self->noteLoaded(notes, done.gsas);
                         return true;
                     };
                     series.plan = std::move(plan);
@@ -4099,8 +4105,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                            });
     // The replacement as a plan (edi ADR-0126): the options on `next` off the GUI thread, then one undoable change.
     // `after` runs once it is published; `on_refused` when it is not (a copied scan's folder goes).
-    bool bin_counts = false;  // of the files read so far
-    const auto stage = [this, self, refuse, &bin_counts](edi::Project next, std::vector<std::size_t> produced,
+    GsasNotes gsas;  // of the files read so far
+    gsas.experiment = QString::fromStdString(source.name.value());
+    const auto stage = [this, self, refuse, &gsas](edi::Project next, std::vector<std::size_t> produced,
                                             std::vector<std::string> sources, std::function<void()> after,
                                             std::function<void()> on_refused) {
         LoadPlan plan;
@@ -4108,7 +4115,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         plan.next = std::make_shared<edi::Project>(std::move(next));
         plan.produced = std::move(produced);
         plan.files = std::move(sources);
-        plan.bin_counts = bin_counts;
+        plan.gsas = gsas;
         plan.publish = [this, self, refuse, after = std::move(after), on_refused = std::move(on_refused)](
                            const LoadPlan& done, const LoadNotes& notes) {
             edi::Project& live = *project_;
@@ -4123,7 +4130,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             syncUndo();
             if (!self || retired_) return true;
             syncLoadState();
-            noteLoaded(notes, done.bin_counts);
+            noteLoaded(notes, done.gsas);
             if (self && !retired_ && after) after();
             return true;
         };
@@ -4308,14 +4315,12 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         // One file in place of a scan: the template takes its data, as Load data does elsewhere.
         edi::Project next(base);
         std::vector<std::size_t> produced;
-        QStringList left_out;
         try {
             attempt.reading(files.front().toLocalFile());
             const std::string path = files.front().toLocalFile().toStdString();
             auto read = readDataFile(source, path, path, false);
             attempt.read();
-            bin_counts = read.bin_counts;
-            if (read.calibration_left_out) left_out.append(fileName(files.front()));
+            gsas.add(read, fileName(files.front()));
             if (const QString refusal = linkSource(read, files.front()); !refusal.isEmpty())
                 return refuse(refusal);
             produced = replace_banked_dataset(next, static_cast<std::size_t>(index), read);
@@ -4341,11 +4346,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             return refuse(tr("%1 could not be loaded: the data was not placed").arg(fileName(files.front())));
         const QString loaded = QString::fromStdString(next.experiments[produced.front()]->name.value());
         return stage(std::move(next), produced, {files.front().toLocalFile().toStdString()},
-                     [this, self, patterns, loaded, name = fileName(files.front()), left_out,
-                      calibrated = QString::fromStdString(source.name.value())] {
+                     [this, self, patterns, loaded, name = fileName(files.front())] {
                          qCInfo(lcApp, "a scan replaced by one dataset");
-                         if (patterns > 1) noteFirstPattern(name, patterns, loaded);
-                         if (self && !retired_) noteCalibrationLeftOut(left_out, calibrated);
+                         if (self && patterns > 1) noteFirstPattern(name, patterns, loaded);
                      }, nullptr);
     }
     if (!asScan) {
@@ -4364,8 +4367,6 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         std::vector<std::string> sources;  // each batch entry's file, for the load's options (edi ADR-0126)
         const edi::DatasetBanks banks = edi::dataset_banks(base, source, true);
-        QStringList left_out;
-        const QString calibrated = QString::fromStdString(source.name.value());
         for (const QUrl& file : files) {
             edi::PlainDataLoad read;
             try {
@@ -4378,8 +4379,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             }
             if (const QString refusal = linkSource(read, file); !refusal.isEmpty())
                 return refuse(refusal);
-            bin_counts = bin_counts || read.bin_counts;
-            if (read.calibration_left_out) left_out.append(fileName(file));
+            gsas.add(read, fileName(file));
             const std::string dataset = read.banked_dataset ? reserve_experiment_name(taken, *read.banked_dataset) : std::string{};
             const auto add = [&](edi::BraggPdExperiment& block) {
                 uniqueName(block);
@@ -4406,8 +4406,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             std::vector<std::size_t> produced;
             for (std::size_t i = base.experiments.size(); i < next.experiments.size(); ++i) produced.push_back(i);
             return stage(std::move(next), produced, sources,
-                         [this, self, count, left_out, calibrated] {
-                             noteCalibrationLeftOut(left_out, calibrated);
+                         [this, self, count] {
                              if (!self || retired_) return;
                              setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
                              if (self && !retired_) qCInfo(lcApp, "a scan replaced by %d datasets as experiments", count);
@@ -4433,8 +4432,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             return refuse(QString::fromUtf8(problem.what()));
         }
         plan.files = std::move(sources);
-        plan.bin_counts = bin_counts;
-        plan.publish = [this, self, refuse, count, members = std::move(members), left_out, calibrated](const LoadPlan& done, const LoadNotes& notes) {
+        plan.gsas = gsas;
+        plan.publish = [this, self, refuse, count, members = std::move(members)](const LoadPlan& done, const LoadNotes& notes) {
             edi::Project& live = *project_;
             std::vector<edi::BraggPdExperiment> prepared;
             for (const std::size_t at : done.produced)
@@ -4453,9 +4452,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             // record is the one that carries the mode back.
             const bool joins = analysis_ != nullptr && live.experiments.size() > 1;
             noteAddedExperiments(before, joins);
-            noteLoaded(notes, done.bin_counts);
-            if (!self || retired_) return true;
-            noteCalibrationLeftOut(left_out, calibrated);
+            noteLoaded(notes, done.gsas);
             if (!self || retired_) return true;
             setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
             if (joins) analysis_->setFittingMode(QStringLiteral("joint"));
@@ -4643,11 +4640,14 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         return refuse(tr("The folder %1 could not be made in the project").arg(folder));
     }
     QStringList names = prepared ? prepared->names : QStringList();
+    bool converted = prepared && prepared->bin_counts;
     if (!prepared) {
         try {
-            for (const QUrl& file : files)
-                names.append(QString::fromStdString(
-                    edi::copy_scan_file(file.toLocalFile().toStdString(), target.toStdString(), source.effective_beam_mode())));
+            for (const QUrl& file : files) {
+                const std::string path = file.toLocalFile().toStdString();
+                names.append(QString::fromStdString(edi::copy_scan_file(path, target.toStdString(), source.effective_beam_mode())));
+                converted = converted || divides_bin_counts(path, source.effective_beam_mode());
+            }
         } catch (const std::exception& problem) {
             return refuse(QString::fromUtf8(problem.what()));
         }
@@ -4663,7 +4663,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         auto read = second_phase_ ? readDataFile(source, first, first, false)
                                   : edi::experiment_with_plain_data(source, own_file, first, false);
         attempt.read();
-        bin_counts = read.bin_counts;
+        gsas.add(read, fileName(files.front()));
+        gsas.bin_counts = gsas.bin_counts || converted;
         std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> loaded{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
         next.experiments.assign(std::move(loaded));
         next.adopt_experiments();
@@ -4848,7 +4849,7 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
         return refuse(QString::fromUtf8(refusal.what()));
     }
     plan.files.assign(plan.produced.size(), file.toLocalFile().toStdString());
-    plan.bin_counts = read->bin_counts;
+    plan.gsas.add(*read, QFileInfo(file.toLocalFile()).fileName());
     const std::size_t patterns = series && batch.size() == 1 ? series->points() : 1;
     const QString loaded = QString::fromStdString(plan.next->experiments[plan.produced.front()]->name.value());
     plan.publish = [this, self, refuse, members = std::move(members), patterns, loaded,
@@ -4867,7 +4868,7 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
         if (!self || retired_) return false;
         if (!error.isEmpty()) return refuse(error);
         noteAddedExperiments(before);
-        noteLoaded(notes, done.bin_counts);
+        noteLoaded(notes, done.gsas);
         if (!self || retired_) return true;
         if (patterns > 1) noteFirstPattern(name, patterns, loaded);
         if (!self || retired_) return true;
@@ -5330,11 +5331,11 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     }
     plan.files.assign(plan.produced.size(), file.toLocalFile().toStdString());
     const QString summary = load_summary(load, reflection_rows, datasets).arg(file_name, loaded_name);
-    plan.bin_counts = load.bin_counts;
+    plan.gsas.experiment = QString::fromStdString(name);
+    plan.gsas.add(load, file_name);
     const std::size_t patterns = series && !replace_project ? series->points() : 1;
-    const QStringList left_out = load.calibration_left_out ? QStringList{file_name} : QStringList();
     plan.publish = [this, self, refuse, input, index, name, replace_project, summary, patterns, file_name,
-                    loaded_name, left_out](const LoadPlan& done, const LoadNotes& notes) {
+                    loaded_name](const LoadPlan& done, const LoadNotes& notes) {
         edi::Project& live = *project_;
         if (static_cast<std::size_t>(index) >= live.experiments.size())
             return refuse(tr("The experiment the file was chosen for is no longer in the project"));
@@ -5377,12 +5378,11 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
             syncUndo();
             if (!self || retired_) return true;
         }
-        noteLoaded(notes, done.bin_counts);
+        noteLoaded(notes, done.gsas);
         if (!self || retired_) return true;
         emit message(summary);
         if (!self || retired_) return true;
         if (patterns > 1) noteFirstPattern(file_name, patterns, loaded_name);
-        if (self && !retired_) noteCalibrationLeftOut(left_out, QString::fromStdString(name));
         if (!self || retired_) return true;
         setCurrentExperimentIndex(static_cast<int>(showing));
         qCInfo(lcApp, "measured data loaded");
@@ -5751,8 +5751,10 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
         for (const QString& file : copies) {
             if (cancelled->load()) break;
             try {
-                scan->names.append(QString::fromStdString(
-                    edi::copy_scan_file(file.toStdString(), into.toStdString(), reads.front().kind.beam_mode)));
+                const std::string path = file.toStdString();
+                const edi::BeamModeEnum beam_mode = reads.front().kind.beam_mode;
+                scan->names.append(QString::fromStdString(edi::copy_scan_file(path, into.toStdString(), beam_mode)));
+                scan->bin_counts = scan->bin_counts || divides_bin_counts(path, beam_mode);
             } catch (const std::exception& problem) {
                 copy_error = QString::fromUtf8(problem.what());
                 break;

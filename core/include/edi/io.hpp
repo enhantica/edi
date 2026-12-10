@@ -698,6 +698,10 @@ struct PlainDataRows {
 };
 PlainDataRows read_plain_data(const std::string& path);
 
+/// What the app and Python say after a load that converted a file as PlainDataLoad::bin_counts.
+inline constexpr const char* kGsasBinCountsNote =
+    "GSAS time-of-flight data: the intensities were taken as counts per bin, and they and their uncertainties were divided by "
+    "the bin widths. Some exports hold other units: see Data formats in the user guide.";
 /// A plain-data file read into an experiment (Load data): the experiment as it was, with the file's rows as
 /// its measured data, so its type, instrument, peak, background and excluded regions stay.
 struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's move may throw, by the model's rule.
