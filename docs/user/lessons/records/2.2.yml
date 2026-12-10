@@ -119,7 +119,7 @@ steps:
     files: true
     check: files-saved
   - title: Open the Load menu
-    text: In **Structures**, click **Load**. The button opens a menu.
+    text: In **Structures**, click **Load structure**. The button opens a menu.
     page: structure
     target: structures.load
     tab: basic
@@ -176,13 +176,13 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Open the Load menu
-    text: In **Experiments**, click **Load**. The button opens a menu.
+    text: In **Experiments**, click **Load experiment**. The button opens a menu.
     page: experiment
     target: experiments.load
     tab: basic
     check: menu:experiments.load.experimentWeb
-  - title: Choose From web
-    text: Choose **From web…**.
+  - title: Choose the online database
+    text: Choose **From online database…**
     page: experiment
     target: experiments.load.experimentWeb
     tab: basic

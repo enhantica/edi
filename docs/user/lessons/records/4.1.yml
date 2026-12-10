@@ -171,8 +171,8 @@ steps:
     target: experiments.loadData.0
     check: menu:experiments.load.dataWeb
     tab: basic
-  - title: Load from the web
-    text: Choose **From the web…**.
+  - title: Choose the online database
+    text: Choose **From online database…**.
     page: experiment
     target: experiments.load.dataWeb
     check: web-dialog:data
