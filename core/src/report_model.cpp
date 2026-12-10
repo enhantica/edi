@@ -22,6 +22,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 
 #include "edi/categories.hpp"
@@ -717,16 +718,17 @@ ReportTable data_table(const BraggPdExperiment& experiment) {
 
 // An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
 // they describe the model; a loop without rows is left out.
-// The experiment's own file in the project, as a save names it; its name alone when a save would refuse it.
-std::string own_file(const BraggPdExperiment& experiment) {
+// The project's file that holds the experiment, as a save names it: the banks of a dataset share one. Its name alone
+// when a save would refuse it.
+std::string own_file(const Project& project, const BraggPdExperiment& experiment) {
     try {
-        return std::filesystem::path(entity_path("", "experiment", experiment.name.value())).generic_string();
+        return experiment_file(project, experiment.name.value());
     } catch (const std::exception&) {
         return experiment.name.value();
     }
 }
 
-ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::string& rule) {
+ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
     auto& walked = const_cast<BraggPdExperiment&>(experiment);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
     ReportExperiment out;
     out.id = experiment.name.value();
@@ -750,7 +752,8 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
             const auto [name, units] = axis_of(data);
             // Where the observations are: their data file, or the experiment's own file that holds them.
             if (listed.id == "data") {
-                next.rows.push_back({"File", experiment.data_file.empty() ? own_file(experiment) : experiment.data_file, ""});
+                next.rows.push_back(
+                    {"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""});
             }
             next.rows.push_back({"Points", std::to_string(axis.size()), ""});
             if (!axis.empty()) {
@@ -782,8 +785,10 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                                      ""});
             }
             add_fields(next.rows, listed.fields, rule);
-        } else if (listed.id == "peak") {
-            next.rows.push_back({label("peak.type"), option_label("peak.type", effective_peak_type(experiment)), ""});
+        } else if (listed.id == "peak_profile") {
+            next.rows.push_back({label("peak_profile.function"), option_label("peak_profile.function", effective_peak_type(experiment)), ""});
+            add_fields(next.rows, listed.fields, rule);
+        } else if (listed.id == "instrument_profile") {
             add_fields(next.rows, listed.fields, rule);
             add_fields(next.rows, listed.asymmetry, rule);
         } else if (listed.id == "background") {
@@ -833,6 +838,50 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                 next.table.rows.push_back({row->structure_id.value(), value_of(row->march_r, rule).text,
                                            value_of(row->march_random_fract, rule).text});
             }
+        } else if (listed.id == edi::microstructure::kCategory || listed.id == edi::microstructure::kShapeCategory) {
+            // ADR-0129: one row per field a structure's models read, or a free one, as the page shows them.
+            namespace names = edi::microstructure;
+            const std::string category_id(listed.id);
+            const bool shape = listed.id == names::kShapeCategory;
+            next.table.columns = {header(category_id + ".structure_id"), "Parameter", "Value"};
+            const auto token = [&](const std::string& structure, const char* item, const std::string& value) {
+                const std::string uid = names::label(item);
+                next.table.rows.push_back({structure, label(uid), option_label(uid, value)});
+            };
+            const auto fields = [&](const auto& rows) {
+                for (const auto& row : rows) {
+                    if constexpr (std::is_same_v<std::decay_t<decltype(*row)>, MicrostructureShape>) {
+                        token(row->structure_id.value(), "shape", row->shape.value());
+                    } else {
+                        token(row->structure_id.value(), "size_model", row->size_model.value());
+                        token(row->structure_id.value(), "strain_model", row->strain_model.value());
+                    }
+                }
+                for (const CategoryField& field : listed.fields) {
+                    if (field.parameter == nullptr || (!field.used_by_profile && !field.parameter->free.get())) continue;
+                    for (const auto& row : rows) {
+                        const std::vector<Parameter*> owned = row->parameters();
+                        if (std::find(owned.begin(), owned.end(), field.parameter) == owned.end()) continue;
+                        next.table.rows.push_back({row->structure_id.value(), header(names::label(field.name)),
+                                                   value_of(*field.parameter, rule).text});
+                    }
+                }
+            };
+            if (shape) fields(experiment.microstructure_shape);
+            else fields(experiment.sample_broadening);
+        } else if (listed.id == edi::microstructure::kSizeCoefficientCategory ||
+                   listed.id == edi::microstructure::kStrainCoefficientCategory) {
+            const std::string category_id(listed.id);
+            next.table.columns = {header(category_id + ".structure_id"), header(category_id + ".basis_label"),
+                                  header(category_id + ".value")};
+            const auto rows = [&](const auto& loop) {
+                for (const auto& row : loop) {
+                    next.table.rows.push_back(
+                        {row->structure_id.value(), row->label.value(), value_of(row->value, rule).text});
+                }
+            };
+            if (listed.id == edi::microstructure::kSizeCoefficientCategory) rows(experiment.size_coefficients);
+            else rows(experiment.strain_coefficients);
         } else if (listed.id == "scattering_source") {
             const std::pair<const char*, const std::optional<std::string>*> sources[] = {
                 {"scattering_source.xray_form_factor", &experiment.xray_form_factor},
@@ -854,7 +903,7 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
     if (experiment.reflections.has_value()) {
         const ReflnDataBase& reflections = *experiment.reflections;
         ReportCategory measured{"measured_reflections", "Measured reflections", {}, {}};
-        measured.rows = {{"File", experiment.data_file.empty() ? own_file(experiment) : experiment.data_file, ""},
+        measured.rows = {{"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""},
                          {category_label("refln"), std::to_string(reflections.size()), ""}};
         out.categories.insert(out.categories.empty() ? out.categories.end() : out.categories.begin() + 1,
                               std::move(measured));
@@ -896,6 +945,14 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
             next.table.columns.push_back(header("refln.f_squared_total_calc"));
         }
         next.table.columns.push_back(header(position_uid));
+        // ADR-0129: a phase's apparent sizes and strain after the position, when some phase models them.
+        const bool sized = refln.size_lvol.size() == refln.size() && refln.size_larea.size() == refln.size() &&
+                           refln.strain.size() == refln.size();
+        if (sized) {
+            next.table.columns.push_back(header("refln.size_lvol"));
+            next.table.columns.push_back(header("refln.size_larea"));
+            next.table.columns.push_back(header("refln.strain"));
+        }
         for (std::size_t row = 0; row < refln.size(); ++row) {
             std::vector<std::string> cells{refln.structure_id[row],
                                            formatted("refln.d_spacing", refln.d_spacing[row]),
@@ -910,6 +967,11 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                 cells.push_back(formatted("refln.f_squared_total_calc", refln.f_squared_total_calc[row]));
             }
             cells.push_back(formatted(position_uid, refln.position[row]));
+            if (sized) {
+                cells.push_back(formatted("refln.size_lvol", refln.size_lvol[row]));
+                cells.push_back(formatted("refln.size_larea", refln.size_larea[row]));
+                cells.push_back(formatted("refln.strain", refln.strain[row]));
+            }
             next.table.rows.push_back(std::move(cells));
         }
         out.categories.push_back(std::move(next));
@@ -1409,7 +1471,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         model.structures.push_back(std::move(built));
     }
     for (std::size_t index = 0; index < project.experiments.size(); ++index) {
-        ReportExperiment built = experiment_of(*project.experiments[index], rule);
+        ReportExperiment built = experiment_of(project, *project.experiments[index], rule);
         std::erase_if(built.categories, [reflections, data](const ReportCategory& part) {
             return (part.id == "refln" && !reflections) || (part.id == "data" && !data);
         });

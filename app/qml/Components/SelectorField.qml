@@ -27,9 +27,13 @@ EaElements.ParamComboBox {
     property string refusal: ""
     // What `auto` resolves to, shown after it in grey ("auto · arpls"); empty shows the choice alone.
     property string resolved: ""
+    // A hint shown the same way after any choice ("Cylinder · platelet"); empty shows the choice alone.
+    property string note: ""
     // A help text of the caller's own, shown instead of the dictionary's; set it here, not as `ToolTip.text`, which this
     // component derives so that a refusal and a disabled reason come first.
     property string helpText: ""
+    // Choosing the stored token again is passed on as a choice (the peak profile: a TCH profile read without Z gains it).
+    property bool reselect: false
     signal selected(string token)
     property var editorLife: ({
             alive: true
@@ -54,7 +58,8 @@ EaElements.ParamComboBox {
     // the dictionary is never asked for an option's short form or tooltip, which it does not have.
     property bool dictionaryOptions: true
     readonly property string registryShortForm: dictionaryOptions && options && options.revision >= 0 && token !== "" ? options.shortForm(token) : ""
-    readonly property bool showsResolved: resolved !== "" && token === "auto"
+    readonly property string greyText: resolved !== "" && token === "auto" ? resolved : note
+    readonly property bool showsResolved: greyText !== ""
     readonly property real textRoom: width - leftPadding - rightPadding - contentItemLabel.leftPadding - contentItemLabel.rightPadding
     TextMetrics {
         id: choiceMetrics
@@ -64,7 +69,7 @@ EaElements.ParamComboBox {
     // Without a short form of its own, a name with abbreviations in brackets ("... (TCH) + ... (FCJ)") shortens to them.
     readonly property string bracketForm: (currentText.match(/\(([^()]+)\)/g) ?? []).map(part => part.slice(1, -1)).join(" + ")
     readonly property string shortForm: (shortForms[token] ?? "") !== "" ? shortForms[token] : registryShortForm !== "" ? registryShortForm : bracketForm
-    displayText: showsResolved ? `${currentText} <font color="${EaStyle.Colors.themeForegroundDisabled}">· ${resolved}</font>` : choiceMetrics.advanceWidth > textRoom && shortForm !== "" ? shortForm : currentText
+    displayText: showsResolved ? `${currentText} <font color="${EaStyle.Colors.themeForegroundDisabled}">· ${greyText}</font>` : choiceMetrics.advanceWidth > textRoom && shortForm !== "" ? shortForm : currentText
     // Plain text elides at the box's end; rich text (the resolved choice in grey) cannot, and ran into the next box.
     textFormat: showsResolved ? Text.RichText : Text.PlainText
     elide: Text.ElideRight
@@ -166,6 +171,10 @@ EaElements.ParamComboBox {
         // A ruled-out option reached by key or wheel is not taken.
         if (options && !options.isEnabled(options.tokenAt(index))) {
             currentIndex = Qt.binding(() => options && options.revision >= 0 ? options.indexOf(selector.token) : -1);
+            return;
+        }
+        if (options && options.tokenAt(index) === selector.token && selector.reselect) {
+            selector.selected(selector.token);
             return;
         }
         ApplicationInfo.activateSelector(index, () => {

@@ -1,0 +1,29 @@
+data_cpd1h
+_diffrn_measurement_device cpd1h
+_diffrn_radiation_type 'X-ray tube'
+_diffrn_radiation_wavelength 1.5405981
+_diffrn_radiation_wavelength_wt 1
+_diffrn_inst_broadening 'Caglioti PV'
+_pd_proc_2theta_range_min 22
+_pd_proc_2theta_range_max 151
+_riet_caglioti_d_dep true
+_riet_asymmetry_tan_dep true
+_riet_par_asymmetry_reciprocal false
+_riet_par_asymmetry_truncation 0.4
+
+loop_
+_riet_par_asymmetry_value
+158.81314
+-3.6898067
+0.03135264
+
+loop_
+_riet_par_caglioti_value
+0.0032639795
+-6.959328E-4
+2.6953057E-4
+
+loop_
+_riet_par_gaussian_value
+-0.11062577
+0.0063514803

@@ -12,9 +12,11 @@ from tests.fixtures import wish_banks
 from tests.fixtures.c06_t8 import seed_updates
 from tests.fixtures.metadata_transition import (
     d20_background,
+    microstructure_inputs,
     pin_sources,
     release_pin_bytes,
     retired_source_fields,
+    schema_six_inputs,
     shared_taurine,
     task_inputs,
 )
@@ -63,6 +65,7 @@ def previous_example_description(data):
 
 def previous_bytes(name, data):
     data = previous_example_description(data)
+    data = schema_six_inputs.previous_profile_bytes(name, data)
     data = d20_background.previous_bytes(name, data)
     data = shared_taurine.previous_bytes(name, data)
     data = uncertainties(repository_key(name), data)
@@ -103,6 +106,8 @@ def archived_content_pairs():
 
 def previous_content(data):
     data = previous_example_description(data)
+    data = schema_six_inputs.previous_content(data)
+    data = microstructure_inputs.previous_content(data)
     data = d20_background.previous_content(data)
     data = source_uncertainties.previous_content(data)
     data = example_inputs.previous_content(data)

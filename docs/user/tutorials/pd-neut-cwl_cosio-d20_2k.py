@@ -60,15 +60,14 @@ project.experiments.add_from_data_path(
     scattering_type='bragg',
 )
 experiment = project.experiments['d20']
-experiment.peak.type = 'cwl-tch-pseudo-voigt-fcj'
+experiment.peak_profile.function = 'cwl_tch_pseudo_voigt_fcj'
 experiment.absorption.type = 'cylinder-hewat'
 experiment.instrument.name = 'D20'
 experiment.instrument.facility = 'ILL'
-experiment.peak.broad_gauss_u = 0.273527
-experiment.peak.broad_gauss_v = -0.589718
-experiment.peak.broad_gauss_w = 0.413007
-experiment.peak.broad_lorentz_y = 0.017548
-experiment.peak.cutoff_fwhm = 8
+experiment.instrument_profile.broad_gauss_u = 0.273527
+experiment.instrument_profile.broad_gauss_v = -0.589718
+experiment.instrument_profile.broad_gauss_w = 0.413007
+experiment.peak_profile.cutoff_widths = 8
 experiment.absorption.mu_r = 0.230
 experiment.instrument.setup_wavelength = 1.87
 experiment.instrument.calib_twotheta_offset = 0.29433
@@ -76,6 +75,9 @@ experiment.excluded_regions.create(start=0, end=6)
 experiment.excluded_regions.create(start=64.65, end=64.74)
 experiment.excluded_regions.create(start=150, end=180)
 experiment.linked_structures.create(structure_id='cosio', scale=1.817226)
+experiment.microstructure.create(
+    structure_id='cosio', size_model='isotropic', size_lorentz=0.017548
+)
 experiment.background.create(position=6, intensity=603.5)
 experiment.background.create(position=6.5, intensity=585.0)
 experiment.background.create(position=7, intensity=568.5)
@@ -99,8 +101,8 @@ experiment.background.create(position=150, intensity=230.6987)
 # %%
 project.analysis.aliases.create(id='biso_Co1', param=structure.atom_sites['Co1'].adp_iso)
 project.analysis.aliases.create(id='biso_Co2', param=structure.atom_sites['Co2'].adp_iso)
-project.analysis.aliases.create(id='sl', param=experiment.peak.asym_fcj_1)
-project.analysis.aliases.create(id='dl', param=experiment.peak.asym_fcj_2)
+project.analysis.aliases.create(id='sl', param=experiment.instrument_profile.asym_fcj_sl)
+project.analysis.aliases.create(id='dl', param=experiment.instrument_profile.asym_fcj_dl)
 project.analysis.constraints.create(id='biso_Co2', expression='biso_Co2 = biso_Co1')
 project.analysis.constraints.create(id='dl', expression='dl = sl')
 
@@ -192,16 +194,14 @@ project.display.pattern('d20')
 # %% [markdown]
 # ### Peak widths
 #
-# The fourth stage frees the peak profile: the Gaussian widths U, V and W and the Lorentzian Y.
+# In the fourth stage, fit the Gaussian widths U, V and W with the phase's Lorentzian size so
+# that the fit can use both the peak cores and their tails.
 
 # %%
-for parameter in (
-    experiment.peak.broad_gauss_u,
-    experiment.peak.broad_gauss_v,
-    experiment.peak.broad_gauss_w,
-    experiment.peak.broad_lorentz_y,
-):
-    parameter.free = True
+experiment.instrument_profile.broad_gauss_u.free = True
+experiment.instrument_profile.broad_gauss_v.free = True
+experiment.instrument_profile.broad_gauss_w.free = True
+experiment.microstructure['cosio'].size_lorentz.free = True
 
 # %%
 project.analysis.fit()
@@ -217,7 +217,7 @@ project.display.pattern('d20')
 # freed; the other follows it by the project's constraint.
 
 # %%
-experiment.peak.asym_fcj_1.free = True
+experiment.instrument_profile.asym_fcj_sl.free = True
 
 # %%
 project.analysis.fit()

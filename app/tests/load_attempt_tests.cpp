@@ -20,6 +20,7 @@
 
 #include "edi/assistant.hpp"
 #include "edi/io.hpp"
+#include "edi/linked_data.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
 #include "edi/project_archive.hpp"
@@ -145,6 +146,11 @@ class LoadAttemptTests : public QObject {
     static ProjectViewModel* freshProject(Session& session) {
         if (!session.createProject(QStringLiteral("attempts"), {})) return nullptr;
         return session.project();
+    }
+
+    static bool write(const QString& path, const QByteArray& text) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
     }
 
 private slots:
@@ -829,6 +835,118 @@ private slots:
         plain.write("# BANK 1 of 2\nBANK 1 backscattering\n1 10 1\n2 20 2\n3 30 3\n");
         plain.close();
         QCOMPARE(edi::read_plain_data(plain.fileName().toStdString()).x.size(), std::size_t{3});
+
+        // Neither a name that stands for HDF5 nor a single crystal's reader takes it: a bank's counts could be h k l.
+        const std::string packed = root.filePath(QStringLiteral("packed.h5")).toStdString();
+        QVERIFY(write(QString::fromStdString(packed), "title\nBANK 1 6 2 RALF 1 1 1 1 ALT\n 1 2 3 400 20\n 2 2 3 500 22\n"));
+        QVERIFY(!edi::gsas_data_refusal(packed).empty());
+        edi::DataKind crystal;
+        crystal.reflections = true;
+        QVERIFY_THROWS_EXCEPTION(edi::IoError, (void)edi::read_data_file(crystal, packed, packed));
+        const std::string reflections = root.filePath(QStringLiteral("plain.hkl")).toStdString();
+        QVERIFY(write(QString::fromStdString(reflections), "# BANK 1 of the detector\n1 0 0 400 20\n0 1 0 500 22\n0 0 1 300 17\n"));
+        QVERIFY(edi::read_data_file(crystal, reflections, reflections).reflection != nullptr);
+        QVERIFY(edi::gsas_data_refusal(std::string(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5")).empty());
+    }
+
+    // A good file first and a GSAS file later: the whole scan or series is refused by name, linked or copied, and the
+    // project stays as it was.
+    void aScanWithOneGsasFileIsRefused() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QByteArray good = "10 10 1\n20 20 2\n30 30 3\n40 20 2\n";
+        QList<QUrl> files;
+        for (const char* name : {"a_1.dat", "a_2.dat", "b_1.dat", "b_2.dat"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(path, qstrcmp(name, "b_2.dat") == 0 ? QByteArray("title\nBANK 1 4 4 RALF 1 1 1 1 FXYE\n") + good : good));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->createExperiment());
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        const auto refuses = [&](bool started) {
+            if (wait_for_load_answered(*project, started)) return false;
+            const edi::Project& held = project->project();
+            return project->lastError().contains(QStringLiteral("b_2.dat")) && !held.sequential_fit.declared() &&
+                   held.experiments.size() == 1 && held.experiments.front()->calculation_only &&
+                   held.scan_data_root.empty();
+        };
+        for (const bool copy : {false, true}) {
+            QVERIFY2(refuses(project->loadDatasets(experiment, files, true, copy)), qPrintable(project->lastError()));
+            QVERIFY2(refuses(project->loadSeriesOfJointFits(experiment, files, copy)), qPrintable(project->lastError()));
+        }
+    }
+
+    // Separate HDF5 files are no scan, linked or copied: refused before the project takes one, with what works instead.
+    void aScanOfHdf5FilesIsRefused() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* name : {"centres.h5", "edges.h5"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/") + QString::fromLatin1(name), path));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->createExperiment());
+        for (const bool copy : {false, true}) {
+            QVERIFY(!wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, true, copy)));
+            QVERIFY2(project->lastError().contains(QStringLiteral("separate experiments")), qPrintable(project->lastError()));
+            QVERIFY(!project->project().sequential_fit.declared());
+            QVERIFY(project->project().experiments.front()->calculation_only);
+        }
+    }
+
+    // Q or d needs a calibration from the file or the experiment; the zeros of a new experiment are none.
+    void aZeroCalibrationConvertsNothing() {
+        const std::string folder = EDI_SOURCE_DIR "/tests/fixtures/online_links/";
+        edi::BraggPdExperiment experiment;
+        experiment.experiment_type.beam_mode = edi::BeamModeEnum::TIME_OF_FLIGHT;
+        const std::string bare = folder + "tof_d_without_calibration.h5";
+        QVERIFY_THROWS_EXCEPTION(std::exception, (void)edi::read_data_file(edi::data_kind(experiment), bare, bare));
+        experiment.instrument.calib_d_to_tof_linear.value = 1000.0;
+        const edi::DataFileRead read = edi::read_data_file(edi::data_kind(experiment), bare, bare);
+        QCOMPARE(read.pattern.x, (std::vector<double>{2000.0, 2500.0, 3000.0}));
+    }
+
+    // Two web links, the first one's file refused: it stays a link without data and says why, and the second is read.
+    void aRefusedWebLinkLeavesTheOthers() {
+        QTemporaryDir cache;
+        QVERIFY(cache.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const std::map<std::string, QByteArray> served{
+            {"https://example.org/bank.dat", "title\nBANK 1 4 4 RALF 1 1 1 1 FXYE\n10 10 1\n20 20 2\n30 30 3\n"},
+            {"https://example.org/good.dat", "10 10 1\n20 20 2\n30 30 3\n"}};
+        edi::Project project;
+        for (const auto& [url, text] : served) {
+            edi::BraggPdExperiment experiment =
+                edi::simulation_experiment(url.find("bank") != std::string::npos ? "bank" : "good", {}, std::vector<std::string>{});
+            experiment.data.reset();
+            experiment.data_url = url;
+            experiment.data_file = url.substr(url.rfind('/') + 1);
+            experiment.data_bytes = static_cast<std::uint64_t>(text.size());
+            experiment.data_digest = QCryptographicHash::hash(text, QCryptographicHash::Sha256).toHex().toStdString();
+            project.experiments.push_back(experiment);
+        }
+        const edi::online::PreparedData prepared =
+            edi::online::fill_linked_data(project, {}, [&served](const std::string& url, std::uint64_t) {
+                edi::online::Reply reply;
+                reply.ok = true;
+                reply.bytes = served.at(url).toStdString();
+                return reply;
+            });
+        QCOMPARE(prepared.refused.size(), std::size_t{1});
+        QVERIFY(prepared.refused.front().find("bank.dat") != std::string::npos);
+        QCOMPARE(prepared.warnings, prepared.refused);
+        QVERIFY(prepared.files.at(0).empty() && !prepared.files.at(1).empty());
+        QVERIFY(!edi::holds_measured_data(*project.experiments[0]));
+        QCOMPARE(project.experiments[0]->data_url, std::string("https://example.org/bank.dat"));
+        QVERIFY(edi::holds_measured_data(*project.experiments[1]));
     }
 
     // The rows tests/fixtures/online_links/build_nexus.py gives series.h5; a file of one pattern counts one, and a

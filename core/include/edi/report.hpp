@@ -146,6 +146,10 @@ std::string metric_variant(const Project& project);
 // With `project`, each ADP is labelled and rounded by its site's type and values with an s.u. by the project's rule.
 std::string parameter_table(const FitResultBase& outcome, const Project* project = nullptr);
 
+// Per experiment and linked phase with a size or strain model (ADR-0129): the models, and a shape's LVol and
+// LArea along each axis with their s.u. by the project's rule. Empty when no phase has such a model.
+std::string sample_broadening_summary(const Project& project);
+
 // What the fitted-parameter table's start, value, s.u. and change columns mean, one line each, as the HTML report, the
 // notebook views and the CLI's full output list them under the table.
 const std::vector<std::pair<std::string, std::string>>& fitted_columns();

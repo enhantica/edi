@@ -1,6 +1,6 @@
 data_polaris
 
-_edi.schema_version 3
+_edi.schema_version 6
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode "time-of-flight"
@@ -15,22 +15,18 @@ _calculator.type crysta
 
 _scattering_source.neutron_scattering_length sears1992
 
-_peak.rise_alpha_0 0.0
-_peak.rise_alpha_1 0.2971
-_peak.decay_beta_0 0.043085
-_peak.decay_beta_1 0.002867
-_peak.broad_gauss_sigma_0 0.0
-_peak.broad_gauss_sigma_1 39.4615()
-_peak.broad_gauss_sigma_2 0.0
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.broad_lorentz_gamma_0 0.0
-_peak.broad_lorentz_gamma_1 4.7781()
-_peak.broad_lorentz_gamma_2 0.0
-_peak.broad_lorentz_size 0
-_peak.broad_lorentz_strain 0
-_peak.cutoff_fwhm 4.2
-_peak.type tof-jorgensen-von-dreele
+_instrument_profile.rise_alpha_0 0.0
+_instrument_profile.rise_alpha_1 0.2971
+_instrument_profile.decay_beta_0 0.043085
+_instrument_profile.decay_beta_1 0.002867
+_instrument_profile.broad_gauss_sigma_0 0.0
+_instrument_profile.broad_gauss_sigma_1 39.4615()
+_instrument_profile.broad_gauss_sigma_2 0.0
+_instrument_profile.broad_lorentz_gamma_0 0.0
+_instrument_profile.broad_lorentz_gamma_1 4.7781()
+_instrument_profile.broad_lorentz_gamma_2 0.0
+_peak_profile.cutoff_widths 4.2
+_peak_profile.function tof_jorgensen_von_dreele
 
 _instrument.setup_twotheta_bank 145.0
 _instrument.calib_d_to_tof_offset 3.93042()
@@ -85,6 +81,18 @@ _background.coef
 22 21 0.0
 23 22 0.0
 24 23 0.0
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"cecoal" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight

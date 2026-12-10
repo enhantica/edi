@@ -50,6 +50,8 @@ class ParameterItem : public QObject {
     // True for an auto-mode background's point intensity or term coefficient (ADR-0040): the estimate owns the value,
     // so a page shows it locked and a value write refuses; it can still be freed or fixed.
     Q_PROPERTY(bool estimated READ isEstimated NOTIFY estimatedChanged)
+    // An item of a locked instrument (ADR-0129): fixed, and shown locked until the instrument is unlocked.
+    Q_PROPERTY(bool instrumentLocked READ isInstrumentLocked NOTIFY instrumentLockedChanged)
     // A start value nobody set yet (Parameter::placeholder, edi ADR-0126): the editor writes the shown spelling too.
     Q_PROPERTY(bool placeholder READ isPlaceholder NOTIFY placeholderChanged)
     // Why the value is non-physical though in range (an anisotropic tensor with a negative eigenvalue); empty if not.
@@ -123,7 +125,7 @@ class ParameterItem : public QObject {
     void setValue(double value);
     double uncertainty() const { return uncertainty_.value_or(0.0); }
     bool hasUncertainty() const { return uncertainty_.has_value(); }
-    bool isFree() const { return free_; }
+    bool isFree() const { return free_ && !instrument_locked_; }
     void setFree(bool free);
     bool isShared() const { return shared_; }
     bool isSharedFollower() const { return shared_follower_; }
@@ -147,6 +149,8 @@ class ParameterItem : public QObject {
     bool isHidden() const { return hidden_; }
     void setHidden(bool hidden) { hidden_ = hidden; }
     bool isEstimated() const { return estimated_; }
+    bool isInstrumentLocked() const { return instrument_locked_; }
+    void setInstrumentLocked(bool locked);
     bool isPlaceholder() const { return placeholder_; }
     // Set by the registry at each publish, as the mode changes while the parameter stays shown.
     void setEstimated(bool estimated);
@@ -156,7 +160,7 @@ class ParameterItem : public QObject {
     QString lastError() const { return last_error_; }
     QString path() const { return path_; }
     // A parameter's full name, as the .edi files name it and an alias refers to it: the datablock's own name, the
-    // category, the row's id in a loop and the item (d20.peak.broad_gauss_v, lbco.atom_site.La.fract_x; the owner,
+    // category, the row's id in a loop and the item (d20.instrument_profile.broad_gauss_v, lbco.atom_site.La.fract_x; the owner,
     // 2026-11-24). The core's own name for a parameter (setFullName); a descriptor's is made of its parts. Never the
     // path (structure.atom_sites[La].fract_x), which the Python API reads.
     QString fullName() const { return full_name_; }
@@ -258,6 +262,7 @@ class ParameterItem : public QObject {
     void fitReasonChanged();
     void fitGroupChanged();
     void estimatedChanged();
+    void instrumentLockedChanged();
     void placeholderChanged();
     void domainWarningChanged();
     void lastErrorChanged();
@@ -302,10 +307,11 @@ class ParameterItem : public QObject {
     QString fit_reason_;
     int fit_group_ = NoGroup;
     bool estimated_ = false;
+    bool instrument_locked_ = false;
     bool placeholder_ = false;
     QString domain_warning_;
     QString last_error_;
-    QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, mode_label_, name_, display_name_, display_units_,
+    QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, mode_label_, name_, coefficient_label_, display_name_, display_units_,
         short_name_, category_icon_, element_symbol_, variant_, file_value_, file_su_, file_edit_value_,
         start_text_, change_text_, su_reason_;
     std::string su_rule_;

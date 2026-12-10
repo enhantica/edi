@@ -111,7 +111,7 @@ EaComponents.ListViewParameter {
     horizontalAlignment: overflows ? Text.AlignLeft : columnAlignment
     clip: true
 
-    // The value as edited: the same text, so a cell left as it was changes nothing.
+    // The value as edited, every digit stored; a cell left as it was changes nothing.
     readonly property string editText: written ? item.fileEditValue : item !== null ? NumberText.full(item.value) : value
 
     // Fitted again once an edit has settled: the column may have changed while the cell was edited.
@@ -251,9 +251,9 @@ EaComponents.ListViewParameter {
     }
     onFitToggled: checked => ApplicationInfo.parameterEditorFitToggled(checked)
 
-    // The parameter's menu (ADR-0103 decision 6): the base cell's own menu (ListViewParameter), opened by a click, a
-    // double click or Enter at the cell as well as by a right click, with the value in a full-width editor (the form
-    // field's, with its units, s.u. and checks) and the range beside it; Escape closes it, the hover tooltip stays.
+    // The parameter's menu (ADR-0103 decision 6): the base cell's own menu (ListViewParameter), opened by a single
+    // click or Enter at the cell as well as by a right click, with the value in a full-width editor (the form field's,
+    // with its units, s.u. and checks) and the range beside it; Escape closes it, the hover tooltip stays.
     clickOpensMenu: item !== null
     // The menu's link names the parameter in full (its path), every table alike.
     fullName: item ? item.fullName : ""

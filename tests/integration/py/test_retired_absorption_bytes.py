@@ -8,7 +8,11 @@ import pytest
 
 from tests.fixtures import wish_banks
 from tests.fixtures.fittability.saved_reference import fingerprints
-from tests.fixtures.metadata_transition import retired_source_fields, shared_taurine
+from tests.fixtures.metadata_transition import (
+    retired_source_fields,
+    schema_six_inputs,
+    shared_taurine,
+)
 from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as source_bytes
 
@@ -66,16 +70,22 @@ def test_retired_source_projection_accepts_path_and_string_without_skipping_iden
     row = retired_source_fields.rows()[name]
     with zipfile.ZipFile(retired_source_fields.HERE / 'retired-source-fields.zip') as archive:
         expected = archive.read(row['before_sha256'])
-    assert retired_source_fields.previous_bytes(name_type(name), actual) == expected, (
+    assert retired_source_fields.previous_live_bytes(name_type(name), actual) == expected, (
         'Retired source projection accepts path and string without skipping identity.'
     )
     with pytest.raises(AssertionError, match='entire independently archived source'):
         retired_source_fields.previous_bytes(name_type(name), actual + b'\n# extra byte\n')
+    with pytest.raises(
+        AssertionError,
+        match=r'(?:entire independently archived source|exact merged source bytes)',
+    ):
+        retired_source_fields.previous_live_bytes(name_type(name), actual + b'\n# extra byte\n')
 
 
 def test_retired_source_census_requires_complete_current_and_archived_bytes():
     for name, row in retired_source_fields.rows().items():
-        raw = source_bytes(name, wish_banks.read_source(retired_source_fields.ROOT / name))
+        live = wish_banks.read_source(retired_source_fields.ROOT / name)
+        raw = source_bytes(name, schema_six_inputs.previous_profile_bytes(name, live))
         before = retired_source_fields.previous_bytes(name, raw)
         assert (
             hashlib.sha256(

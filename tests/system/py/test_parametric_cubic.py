@@ -29,7 +29,7 @@ def test_five_cubic_patterns_recover_shared_profile_and_local_parameters(tmp_pat
             'phase.cell.length_a': truth['cell'][index],
             'phase.atom_site.A.adp_iso': truth['biso'][index],
             'zeta.linked_structure.phase.scale': truth['scale'][index],
-            **{'zeta.peak.' + key: value for key, value in truth['profile'].items()},
+            **{'zeta.instrument_profile.' + key: value for key, value in truth['profile'].items()},
         }
         for name, expected in values.items():
             assert float(row[name]) == pytest.approx(expected, rel=1e-6), (
@@ -65,21 +65,17 @@ def stage_scan_cubic(root, mode, pattern='p?.xy', *, shared_w=None):
     analysis = root / 'analysis/analysis.edi'
     text = analysis.read_text().split('loop_', 1)[0]
     analysis.write_text(
-        text.replace('_fitting_mode.type joint', '_fitting_mode.type ' + mode).replace(
-            'p?.xy', pattern
+        cases.replace_line(
+            cases.replace_line(text, '_fitting_mode.type joint', '_fitting_mode.type ' + mode),
+            '_sequential_fit.file_pattern p?.xy',
+            '_sequential_fit.file_pattern ' + pattern,
         )
     )
     experiment = root / 'experiments/0_zeta.edi'
     w = '0.15' if shared_w is None else f'{shared_w}()'
-    experiment.write_text(
-        experiment
-        .read_text()
-        .replace('_peak.broad_gauss_u 0.1()', '_peak.broad_gauss_u 0.12')
-        .replace('_peak.broad_gauss_v -0.02()', '_peak.broad_gauss_v -0.03')
-        .replace('_peak.broad_gauss_w 0.17()', f'_peak.broad_gauss_w {w}')
-    )
+    cases.set_cubic_widths(experiment, w)
     if shared_w is not None:
-        cases.append_shared(root, ['zeta.peak.broad_gauss_w'])
+        cases.append_shared(root, ['zeta.instrument_profile.broad_gauss_w'])
     poor_point = root / 'scan/p1.xy'
     lines = poor_point.read_text().splitlines()
     x, intensity, uncertainty = lines[8].split()
@@ -205,7 +201,7 @@ def test_parametric_refit_uses_the_common_value_and_each_points_row(tmp_path):
     project = stage_scan_cubic(root, 'joint', shared_w='0.15')
     project.analysis.fit()
     first = point_results(root)
-    shared_name = 'zeta.peak.broad_gauss_w'
+    shared_name = 'zeta.instrument_profile.broad_gauss_w'
     assert tuple(first) == POINT_FILES, 'The initial fit produces a row for each scanned point'
     common = first[POINT_FILES[0]][shared_name]
     assert {row[shared_name] for row in first.values()} == {common}, (

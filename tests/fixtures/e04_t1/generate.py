@@ -24,8 +24,11 @@ import gemmi
 import yaml
 
 from tests.fixtures.example_catalogue.current_selection import (
+    CERIA_ROUND_ROBIN,
+    CERIA_ROUND_ROBIN_SAMPLE,
     NIO_TYPE_IV,
     WISH_MODE_FIT,
+    current_cases,
     public_case_ids,
 )
 
@@ -667,8 +670,16 @@ def generate(  # noqa: PLR0912, PLR0914, PLR0915 - one input capture retains old
             (ROOT / 'tests/fixtures/example_catalogue/catalogue-selection.json').read_text()
         )['cases']
     ]
-    if current_catalogue or WISH_MODE_FIT in new_ids:
-        catalogue_ids = [case for case in public_case_ids() if case != NIO_TYPE_IV]
+    if current_catalogue:
+        # Owner 2026-11-03: add 2.3 K and replace only the user-facing scan.
+        catalogue_ids = [row['id'] for row in current_cases()]
+        data['catalogue_ids'] = catalogue_ids
+    if {WISH_MODE_FIT, CERIA_ROUND_ROBIN}.intersection(new_ids) or updated_project in {
+        CERIA_ROUND_ROBIN,
+        CERIA_ROUND_ROBIN_SAMPLE,
+    }:
+        frozen_ids = {row['id'] for row in data['projects']}
+        catalogue_ids = [identity for identity in public_case_ids() if identity in frozen_ids]
         data['catalogue_ids'] = catalogue_ids
     data['app_only_ids'] = app_only
     data['app_ids'] = [
@@ -701,13 +712,24 @@ def update_project_oracle(output, projects, corpus, project_id, data, *, catalog
     retained['projects'] = [
         projects[0] if row['id'] == project_id else row for row in retained['projects']
     ]
+    if project_id == CERIA_ROUND_ROBIN_SAMPLE:
+        retained['projects'].remove(projects[0])
+        ids = [row['id'] for row in retained['projects']]
+        retained['projects'].insert(ids.index(CERIA_ROUND_ROBIN) + 1, projects[0])
     target = projects[0]['path']
     fresh = {row['experiment']: row for row in corpus}
     previous = {row['experiment'] for row in retained['corpus'] if row['project'] == target}
-    if previous != set(fresh):
+    ceria_split = (
+        project_id == CERIA_ROUND_ROBIN
+        and previous == {'standard', 'sample'}
+        and fresh.keys() == {'standard'}
+    )
+    if previous != set(fresh) and not ceria_split:
         raise ValueError('Project update must preserve the declared experiment population')
     retained['corpus'] = [
-        fresh[row['experiment']] if row['project'] == target else row for row in retained['corpus']
+        fresh[row['experiment']] if row['project'] == target else row
+        for row in retained['corpus']
+        if row['project'] != target or row['experiment'] in fresh
     ]
     return retained
 

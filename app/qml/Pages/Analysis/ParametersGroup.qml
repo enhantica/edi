@@ -533,36 +533,9 @@ SideBarGroup {
             // The value cells' padding before any badge, as they report it (one value for every row).
             property real valuePadding: 0
             readonly property real unitPull: Math.max(0, valuePadding + EaStyle.Sizes.tableColumnSpacing - unitGap)
-            // The widest unit among the shown rows, measured as the rows change (a short, known set; never in a width
-            // binding).
-            property real widestUnit: 0
-            function measureUnits(): void {
-                let widest = 0;
-                for (let row = 0; row < parameterFilter.rowCount(); ++row) {
-                    const p = parameterFilter.parameterAt(row);
-                    if (p && p.displayUnits !== "")
-                        widest = Math.max(widest, unitMetrics.advanceWidth(p.displayUnits));
-                }
-                widestUnit = Math.ceil(widest);
-            }
             // The widest name among the shown rows, icons included: the name column's measured content (the owner,
             // 2026-11-23).
             readonly property real widestName: contentOf(1)
-            Connections {
-                target: parameterFilter
-                function onModelReset() {
-                    Qt.callLater(table.measureUnits);
-                }
-                function onRowsInserted() {
-                    Qt.callLater(table.measureUnits);
-                }
-                function onRowsRemoved() {
-                    Qt.callLater(table.measureUnits);
-                }
-                function onLayoutChanged() {
-                    Qt.callLater(table.measureUnits);
-                }
-            }
             FontMetrics {
                 id: unitMetrics
                 font.family: EaStyle.Fonts.fontFamily
@@ -677,7 +650,6 @@ SideBarGroup {
             onWantedColumnsChanged: Qt.callLater(applyColumns)
             Component.onCompleted: {
                 columns = wantedColumns;
-                Qt.callLater(measureUnits);
                 Qt.callLater(refit);
             }
 

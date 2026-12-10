@@ -34,7 +34,7 @@ from tests.fixtures.cwl_family.historical import original_tokens
 from tests.fixtures.e09_t75_workflow import active, ci_jobs, ci_route, expression_value
 from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
-from tests.fixtures.metadata_transition import retired_source_fields
+from tests.fixtures.metadata_transition import retired_source_fields, schema_six_inputs
 from tests.fixtures.online_links.hdf5 import committed_project_source
 from tests.fixtures.table_display.metadata_bytes import restore
 from tests.integration.py.ci_runner_contract import self_hosted_runners
@@ -58,8 +58,11 @@ def content_id(raw):
     ).hexdigest()
 
 
-def blob_id(path):
-    return content_id(original_tokens(path.read_bytes()))
+def blob_id(path, relative=None):
+    raw = path.read_bytes()
+    if relative is not None:
+        raw = schema_six_inputs.previous_bytes(relative, raw)
+    return content_id(original_tokens(raw))
 
 
 def retained_seed_bytes(name, raw, expected):
@@ -183,7 +186,7 @@ def _assert_live_stop_rules(live_directory):
 
 def _assert_historical_stop_rule(live_directory, name):
     _assert_live_stop_rules(live_directory)
-    declared = retired_source_fields.previous_bytes(
+    declared = retired_source_fields.previous_live_bytes(
         (live_directory / name).relative_to(ROOT).as_posix(),
         (live_directory / name).read_bytes(),
     )
@@ -228,9 +231,10 @@ def test_seed_regression_pin_tree_is_byte_identical_to_crysta_main(project_id, t
             assert adaptation['before_blob'] == expected[name], (
                 'the metadata adaptation must retain its independently inventoried upstream blob'
             )
-            assert blob_id(path) == adaptation['after_blob'], (
-                'the public copy must equal the complete pinned metadata-only adaptation'
-            )
+            assert (
+                blob_id(path, (live_directory / name).relative_to(ROOT))
+                == adaptation['after_blob']
+            ), 'the public copy must equal the complete pinned metadata-only adaptation'
             continue
         if name == 'project/analysis/analysis.edi':
             originals = json.loads(
@@ -696,7 +700,7 @@ def test_loaded_settings_reject_comment_and_ignored_metadata_tokens(project_copy
     assert 'broad_gauss_sigma_1' in settings, (
         ' real peak parameters must appear as consumed tokens'
     )
-    assert 'tof-jorgensen-von-dreele' in settings, ' loaded type values must be exercise tokens'
+    assert 'tof_jorgensen_von_dreele' in settings, ' loaded type values must be exercise tokens'
 
 
 @pytest.mark.parametrize('replacement', ['7.25(1)', '5.0'])
@@ -705,11 +709,14 @@ def test_loaded_settings_preserve_value_and_refined_state(project_copy, replacem
     before = module.loaded_settings(project_copy)
     file = project_copy / 'experiments/sepd.edi'
     text = file.read_text()
-    assert '_peak.broad_gauss_sigma_1 5.0()' in text, (
+    assert '_instrument_profile.broad_gauss_sigma_1 5.0()' in text, (
         ' independent Si seed must have the declared starting parameter'
     )
     file.write_text(
-        text.replace('_peak.broad_gauss_sigma_1 5.0()', f'_peak.broad_gauss_sigma_1 {replacement}')
+        text.replace(
+            '_instrument_profile.broad_gauss_sigma_1 5.0()',
+            f'_instrument_profile.broad_gauss_sigma_1 {replacement}',
+        )
     )
     after = module.loaded_settings(project_copy)
     assert before['broad_gauss_sigma_1'] != after['broad_gauss_sigma_1'], (
@@ -743,8 +750,8 @@ def test_loaded_settings_keep_multiple_occurrences_distinguishable(project_copy,
     selected = first.parent / changed_file
     selected.write_text(
         selected.read_text().replace(
-            '_peak.broad_gauss_sigma_1 5.0()',
-            '_peak.broad_gauss_sigma_1 7.25(1)',
+            '_instrument_profile.broad_gauss_sigma_1 5.0()',
+            '_instrument_profile.broad_gauss_sigma_1 7.25(1)',
         )
     )
     after = module.loaded_settings(project_copy)

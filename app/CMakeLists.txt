@@ -195,6 +195,7 @@ qt_add_qml_module(edi_app_module
         src/load_attempt.hpp src/load_attempt.cpp
         src/online_sources.hpp src/online_sources.cpp
         src/collection_origin.hpp
+        src/data_file_types.hpp
         src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
         src/online_values.hpp
@@ -218,7 +219,10 @@ qt_add_qml_module(edi_app_module
         qml/Components/AppPreferencesDialog.qml
         qml/Components/LoadMenuHeader.qml
         qml/Components/LoadMenuItem.qml
+        qml/Components/TableFileSelector.qml
         qml/Components/OnlineLoadDialog.qml
+        qml/Components/OnlineDelivery.qml
+        qml/Components/WebAddressDialog.qml
         ${EDI_APP_ASSISTANT_QML}
         qml/Components/BlockSelector.qml
         qml/Components/ChoiceNote.qml
@@ -372,7 +376,10 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Experiment/PeakExtrasGroup.qml
         qml/Pages/Experiment/BackgroundExtrasGroup.qml
         qml/Pages/Experiment/PeakGroup.qml
+        qml/Pages/Experiment/PeakSampleGroup.qml
+        qml/Pages/Experiment/MicrostructureTable.qml
         qml/Pages/Experiment/PreferredOrientationGroup.qml
+        qml/Pages/Experiment/ReflectionColumnsGroup.qml
         qml/Pages/Experiment/ReflectionsGroup.qml
         qml/Pages/Experiment/ScatteringSourceGroup.qml
         qml/Pages/Home/AboutDialog.qml
@@ -521,8 +528,8 @@ foreach(id IN LISTS EDI_APP_EXAMPLE_IDS)
     endif()
 endforeach()
 # Keep small lesson starts that require the current app's version of the project (ADR-0068).
-set(_lesson_starts pd-neut-cwl_nio-d20_synthetic sc-neut-tof_taurine-senju pd-neut-tof_ferrite-austenite-beer
-    pd-neut-cwl_cosio-d20_scan-linked)
+set(_lesson_starts pd-neut-cwl_nio-d20_synthetic pd-neut-cwl_lamn-3t2 sc-neut-tof_taurine-senju
+                   pd-neut-tof_ferrite-austenite-beer pd-neut-cwl_cosio-d20_scan-linked)
 set(_lesson_archives)
 foreach(id IN LISTS _lesson_starts)
     set(_lesson_project "${_cli}/${id}/project")
@@ -544,7 +551,7 @@ qt_add_resources(edi_app_module "edi_tutorials" PREFIX "/edi/tutorials"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/tutorials
                  FILES tutorials/manifest.json tutorials/tour.json tutorials/tour-sidebar.json tutorials/tour-preferences.json
                        tutorials/introduction.json ${EDI_LESSON_STEPS})
-# The tutorials' two input files (tutorials/files) are not bundled either: the session fetches them from the
+# The tutorials' input files (tutorials/files) are not bundled either: the session fetches them from the
 # collection, which `build_collection.py populate` writes them into.
 qt_add_resources(edi_app_module "edi_documentation_script" PREFIX "/edi/docs"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/docs FILES docs/y2o3-spodi.js)
@@ -838,19 +845,15 @@ if(EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
     set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS
                  "EDI_APP_BUNDLED_COLLECTION=\"${edi_collection_from_binary}\"")
 endif()
-# A local build reads a copy of the collection where it is (tools/ci/app-build.sh sets it; the owner, 2026-11-17). With
-# EDI_LOCAL_COLLECTION_ONLY, for the copy made from this checkout, no online copy replaces its files.
+# A local build reads a copy of the collection where it is, so it opens examples as the installed app does
+# (tools/ci/app-build.sh sets it; the owner, 2026-11-17).
 set(EDI_LOCAL_COLLECTION "" CACHE PATH "A copy of the edi-data collection the app in the build tree reads in place")
-option(EDI_LOCAL_COLLECTION_ONLY "Read the EasyDiffraction collection from EDI_LOCAL_COLLECTION alone" OFF)
 if(EDI_LOCAL_COLLECTION AND NOT EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
     if(NOT EXISTS "${EDI_LOCAL_COLLECTION}/index.json")
         message(FATAL_ERROR "EDI_LOCAL_COLLECTION ${EDI_LOCAL_COLLECTION} has no index.json")
     endif()
     set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS
                  "EDI_APP_BUNDLED_COLLECTION=\"${EDI_LOCAL_COLLECTION}\"")
-    if(EDI_LOCAL_COLLECTION_ONLY)
-        set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS EDI_APP_LOCAL_COLLECTION_ONLY)
-    endif()
 endif()
 
 if(TARGET edi_assistant_native AND EDI_APP_ASSISTANT)

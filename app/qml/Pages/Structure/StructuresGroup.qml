@@ -291,14 +291,16 @@ SideBarGroup {
                     y: loadButton.height
                     // Nothing below the last item (the owner, 2026-11-04).
                     bottomPadding: 0
-                    width: Math.ceil(Math.max(loadButton.width, fileEntry.implicitWidth, webEntry.implicitWidth)) + leftPadding + rightPadding
+                    width: Math.ceil(Math.max(loadButton.width, fileEntry.implicitWidth, webEntry.implicitWidth, addressEntry.implicitWidth)) + leftPadding + rightPadding
 
                     LoadMenuHeader {
                         first: true
                         text: qsTr("Structure")
                     }
+                    readonly property real labelWidth: Math.ceil(Math.max(fileEntry.labelImplicitWidth, webEntry.labelImplicitWidth, addressEntry.labelImplicitWidth))
                     LoadMenuItem {
                         id: fileEntry
+                        labelWidth: loadMenu.labelWidth
                         objectName: "structures.load.file"
                         fontIcon: "ed:settings-file"
                         text: qsTr("From file…")
@@ -309,12 +311,23 @@ SideBarGroup {
                     }
                     LoadMenuItem {
                         id: webEntry
+                        labelWidth: loadMenu.labelWidth
                         objectName: "structures.load.web"
                         fontIcon: "ed:online-sources"
-                        text: qsTr("From web…")
+                        text: qsTr("From online database…")
                         hint: "COD · EasyDiffraction"
                         toolTip: qsTr("Search the Crystallography Open Database or EasyDiffraction's collection for a structure")
                         onTriggered: onlineLoad.openFor("structure", null)
+                    }
+                    LoadMenuItem {
+                        id: addressEntry
+                        objectName: "structures.load.address"
+                        labelWidth: loadMenu.labelWidth
+                        fontIcon: "ed:online-sources"
+                        text: qsTr("From web address…")
+                        hint: qsTr("Link to a file or folder")
+                        toolTip: qsTr("Load a structure from the web address of its file")
+                        onTriggered: webAddress.openFor("structure", null)
                     }
                 }
             }
@@ -332,6 +345,10 @@ SideBarGroup {
 
     OnlineLoadDialog {
         id: onlineLoad
+        project: group.project
+    }
+    WebAddressDialog {
+        id: webAddress
         project: group.project
     }
 

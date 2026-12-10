@@ -27,8 +27,8 @@ experiment and time of flight in µs for a time-of-flight one. The file dialog s
 A GSAS file (one with a `BANK` record) is refused: export each bank as `x y σ`, the intensity per µs for
 time of flight.
 In the web app the browser's file chooser opens; it lists the text formats only, and reads a chosen file
-whole, up to 50 MB. To use a NeXus pattern in the web app, load it from the data collection or a web
-address (**Load → From web…**), or open a project that already holds it.
+whole, up to 50 MB. To use a NeXus pattern in the web app, load it from the data collection
+(**From online database…**) or a web address (**From web address…**), or open a project that already holds it.
 
 From a NeXus file edi reads the pattern its `NXentry` names: the entry's default `NXdata` (or its
 only one), that group's `signal` dataset, the x axis its `axes` attribute names, and the errors in
@@ -62,7 +62,7 @@ template. A MAX IV DanMAX file (an `NXazint1d` entry, or the older `data1d` and 
 names its points as plaid-xrd exports them, `<file name>_0`, `<file name>_1`, … in the order of the
 rows. Without stored errors, its uncertainties are √(I / norm), from the `norm` dataset beside the
 intensities, and the bins no detector pixel reached are left out. The scan reads only the rows it shows
-or fits, a whole chunk of the file at a time. A load from **From web…** into a scan reads the whole
+or fits, a whole chunk of the file at a time. A load from the collection or a web address into a scan reads the whole
 file first, which the web app allows up to 50 MB, and copies it the same way. A saved project can also
 link a series from the data collection or a web address, by its entry or address and the file's
 checksum instead of a path. Where the host answers range requests and the file has a checked block

@@ -56,18 +56,20 @@ project.experiments.add_from_data_path(
 experiment = project.experiments['p021']
 experiment.xray_form_factor = 'it1992'
 experiment.xray_dispersion = 'sasaki1989'
-experiment.peak.type = 'cwl-tch-pseudo-voigt'
+experiment.peak_profile.function = 'cwl_tch_pseudo_voigt'
 experiment.instrument.name = 'P02.1'
 experiment.instrument.facility = 'PETRA III'
-experiment.peak.broad_gauss_u = 0.04
-experiment.peak.broad_gauss_v = -0.01
-experiment.peak.broad_gauss_w = 0.001
-experiment.peak.broad_lorentz_x = 0.1
-experiment.peak.cutoff_fwhm = 30
+experiment.instrument_profile.broad_gauss_u = 0.04
+experiment.instrument_profile.broad_gauss_v = -0.01
+experiment.instrument_profile.broad_gauss_w = 0.001
+experiment.peak_profile.cutoff_widths = 30
 experiment.instrument.setup_wavelength = 0.207109
 experiment.excluded_regions.create(start=0, end=2)
 experiment.excluded_regions.create(start=15, end=20)
 experiment.linked_structures.create(structure_id='lam7o3', scale=0.000005)
+experiment.microstructure.create(
+    structure_id='lam7o3', strain_model='isotropic', strain_lorentz=0.1
+)
 experiment.background.create(id='2.0', position=2.0033379, intensity=300)
 experiment.background.create(id='2.3', position=2.297792, intensity=300)
 experiment.background.create(id='2.7', position=2.7079241, intensity=300)
@@ -160,16 +162,14 @@ project.display.pattern('p021')
 # %% [markdown]
 # ### Peak widths
 #
-# The Gaussian widths and the Lorentzian X.
+# Fit the Gaussian instrument widths and the phase's Lorentzian strain together so that the
+# fit can use the peak cores and how the tails grow with angle.
 
 # %%
-for parameter in (
-    experiment.peak.broad_gauss_u,
-    experiment.peak.broad_gauss_v,
-    experiment.peak.broad_gauss_w,
-    experiment.peak.broad_lorentz_x,
-):
-    parameter.free = True
+experiment.instrument_profile.broad_gauss_u.free = True
+experiment.instrument_profile.broad_gauss_v.free = True
+experiment.instrument_profile.broad_gauss_w.free = True
+experiment.microstructure['lam7o3'].strain_lorentz.free = True
 
 # %%
 project.analysis.fit()

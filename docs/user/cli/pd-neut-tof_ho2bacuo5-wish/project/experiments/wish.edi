@@ -80,22 +80,18 @@ _linked_structure.weight_fraction
 Ho2BaCuO5 15.201() 14.7666() 0.9897979782413193
 Ho2O3 0.104683() . 0.010202021758680707
 
-_peak.rise_alpha_0 -0.006635
-_peak.rise_alpha_1 0.095416()
-_peak.decay_beta_0 0.00418()
-_peak.decay_beta_1 0.04346()
-_peak.broad_gauss_sigma_0 0
-_peak.broad_gauss_sigma_1 0
-_peak.broad_gauss_sigma_2 37.3248()
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.broad_lorentz_gamma_0 0
-_peak.broad_lorentz_gamma_1 0
-_peak.broad_lorentz_gamma_2 0
-_peak.broad_lorentz_size 0
-_peak.broad_lorentz_strain 0
-_peak.cutoff_fwhm 18
-_peak.type tof-jorgensen-von-dreele
+_instrument_profile.rise_alpha_0 -0.006635
+_instrument_profile.rise_alpha_1 0.095416()
+_instrument_profile.decay_beta_0 0.00418()
+_instrument_profile.decay_beta_1 0.04346()
+_instrument_profile.broad_gauss_sigma_0 0
+_instrument_profile.broad_gauss_sigma_1 0
+_instrument_profile.broad_gauss_sigma_2 37.3248()
+_instrument_profile.broad_lorentz_gamma_0 0
+_instrument_profile.broad_lorentz_gamma_1 0
+_instrument_profile.broad_lorentz_gamma_2 0
+_peak_profile.cutoff_widths 18
+_peak_profile.function tof_jorgensen_von_dreele
 
 loop_
 _special_reflection.structure_id
@@ -117,10 +113,23 @@ _scattering_source.neutron_scattering_length sears1992
 
 _calculator.type crysta
 
-_edi.schema_version 3
+_edi.schema_version 6
 _edi.dataset_id wish
 
 _data_source.file_name 44565-2_9raw.gss
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"Ho2BaCuO5" none none 1 0 0 0 0 0
+"Ho2O3" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight
@@ -4386,22 +4395,18 @@ _linked_structure.weight_fraction
 Ho2BaCuO5 17.5147() 5.8079 0.9932660235044958
 Ho2O3 0.0793365() . 0.0067339764955042505
 
-_peak.rise_alpha_0 -0.005966
-_peak.rise_alpha_1 0.083398()
-_peak.decay_beta_0 0.00458()
-_peak.decay_beta_1 0.017203()
-_peak.broad_gauss_sigma_0 0
-_peak.broad_gauss_sigma_1 0
-_peak.broad_gauss_sigma_2 44.3423()
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.broad_lorentz_gamma_0 0
-_peak.broad_lorentz_gamma_1 0
-_peak.broad_lorentz_gamma_2 0
-_peak.broad_lorentz_size 0
-_peak.broad_lorentz_strain 0
-_peak.cutoff_fwhm 18
-_peak.type tof-jorgensen-von-dreele
+_instrument_profile.rise_alpha_0 -0.005966
+_instrument_profile.rise_alpha_1 0.083398()
+_instrument_profile.decay_beta_0 0.00458()
+_instrument_profile.decay_beta_1 0.017203()
+_instrument_profile.broad_gauss_sigma_0 0
+_instrument_profile.broad_gauss_sigma_1 0
+_instrument_profile.broad_gauss_sigma_2 44.3423()
+_instrument_profile.broad_lorentz_gamma_0 0
+_instrument_profile.broad_lorentz_gamma_1 0
+_instrument_profile.broad_lorentz_gamma_2 0
+_peak_profile.cutoff_widths 18
+_peak_profile.function tof_jorgensen_von_dreele
 
 loop_
 _special_reflection.structure_id
@@ -4421,10 +4426,23 @@ _scattering_source.neutron_scattering_length sears1992
 
 _calculator.type crysta
 
-_edi.schema_version 3
+_edi.schema_version 6
 _edi.dataset_id wish
 
 _data_source.file_name 44565-3_8raw.gss
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"Ho2BaCuO5" none none 1 0 0 0 0 0
+"Ho2O3" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight
@@ -8497,22 +8515,18 @@ _linked_structure.weight_fraction
 Ho2BaCuO5 17.1956() 5.8079() 0.9947131217347495
 Ho2O3 0.0610637() . 0.005286878265250468
 
-_peak.rise_alpha_0 0.000054
-_peak.rise_alpha_1 0.076781()
-_peak.decay_beta_0 0.004876()
-_peak.decay_beta_1 0.010426()
-_peak.broad_gauss_sigma_0 0
-_peak.broad_gauss_sigma_1 0
-_peak.broad_gauss_sigma_2 43.0611()
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.broad_lorentz_gamma_0 0
-_peak.broad_lorentz_gamma_1 0
-_peak.broad_lorentz_gamma_2 0
-_peak.broad_lorentz_size 0
-_peak.broad_lorentz_strain 0
-_peak.cutoff_fwhm 18
-_peak.type tof-jorgensen-von-dreele
+_instrument_profile.rise_alpha_0 0.000054
+_instrument_profile.rise_alpha_1 0.076781()
+_instrument_profile.decay_beta_0 0.004876()
+_instrument_profile.decay_beta_1 0.010426()
+_instrument_profile.broad_gauss_sigma_0 0
+_instrument_profile.broad_gauss_sigma_1 0
+_instrument_profile.broad_gauss_sigma_2 43.0611()
+_instrument_profile.broad_lorentz_gamma_0 0
+_instrument_profile.broad_lorentz_gamma_1 0
+_instrument_profile.broad_lorentz_gamma_2 0
+_peak_profile.cutoff_widths 18
+_peak_profile.function tof_jorgensen_von_dreele
 
 loop_
 _special_reflection.structure_id
@@ -8534,10 +8548,23 @@ _scattering_source.neutron_scattering_length sears1992
 
 _calculator.type crysta
 
-_edi.schema_version 3
+_edi.schema_version 6
 _edi.dataset_id wish
 
 _data_source.file_name 44565-4_7raw.gss
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"Ho2BaCuO5" none none 1 0 0 0 0 0
+"Ho2O3" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight
@@ -12691,22 +12718,18 @@ _linked_structure.weight_fraction
 Ho2BaCuO5 16.5126() 10.8932() 0.9945530417167603
 Ho2O3 0.0604235() . 0.0054469582832397745
 
-_peak.rise_alpha_0 -0.009349
-_peak.rise_alpha_1 0.088545()
-_peak.decay_beta_0 0.00499()
-_peak.decay_beta_1 0.008116()
-_peak.broad_gauss_sigma_0 0
-_peak.broad_gauss_sigma_1 28.2819()
-_peak.broad_gauss_sigma_2 23.2844()
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.broad_lorentz_gamma_0 0
-_peak.broad_lorentz_gamma_1 0
-_peak.broad_lorentz_gamma_2 0
-_peak.broad_lorentz_size 0
-_peak.broad_lorentz_strain 0
-_peak.cutoff_fwhm 18
-_peak.type tof-jorgensen-von-dreele
+_instrument_profile.rise_alpha_0 -0.009349
+_instrument_profile.rise_alpha_1 0.088545()
+_instrument_profile.decay_beta_0 0.00499()
+_instrument_profile.decay_beta_1 0.008116()
+_instrument_profile.broad_gauss_sigma_0 0
+_instrument_profile.broad_gauss_sigma_1 28.2819()
+_instrument_profile.broad_gauss_sigma_2 23.2844()
+_instrument_profile.broad_lorentz_gamma_0 0
+_instrument_profile.broad_lorentz_gamma_1 0
+_instrument_profile.broad_lorentz_gamma_2 0
+_peak_profile.cutoff_widths 18
+_peak_profile.function tof_jorgensen_von_dreele
 
 loop_
 _special_reflection.structure_id
@@ -12726,10 +12749,23 @@ _scattering_source.neutron_scattering_length sears1992
 
 _calculator.type crysta
 
-_edi.schema_version 3
+_edi.schema_version 6
 _edi.dataset_id wish
 
 _data_source.file_name 44565-5_6raw.gss
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"Ho2BaCuO5" none none 1 0 0 0 0 0
+"Ho2O3" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight

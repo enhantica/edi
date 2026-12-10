@@ -73,6 +73,20 @@ def loop(names: list[str], rows: list[list[str]]) -> list[str]:
     return ['loop_', *names, *(' '.join(str(v) for v in row) for row in rows)]
 
 
+def sample_lorentzian(phase: str, *, size: float | str = 0, strain: float | str = 0) -> list[str]:
+    """The TCH sample part, with the original Y and X values and free flags."""
+    items = ['structure_id', 'size_model', 'strain_model']
+    values = [phase]
+    for value in (size, strain):
+        token = str(value)
+        values.append('isotropic' if token.endswith('()') or float(token) != 0.0 else 'none')
+    for kind, value, model in zip(('size', 'strain'), (size, strain), values[1:], strict=True):
+        if model == 'isotropic':
+            items += [f'{kind}_gauss', f'{kind}_lorentz']
+            values += ['0', str(value)]
+    return loop([f'_microstructure.{item}' for item in items], [values])
+
+
 def write_project(pid: str, files: dict[str, str], *, overwrite: bool) -> Path:
     """Write docs/user/cli/<pid>/project/ from relative path -> text.
 

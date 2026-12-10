@@ -77,6 +77,8 @@ Popup {
     property int run: 0
     property double projectAtStep: 0
     property var savedProjects: ({})
+    // The instrument files a step exported, by name: where each was written, for the step that loads it back.
+    property var savedInstruments: ({})
     // The request number of the newest Save files, whose reply alone says the files were saved.
     property int savingRequest: 0
     // The fits and background estimates made before the step showed: a step asking for one waits for one more.
@@ -208,6 +210,7 @@ Popup {
         panel.stagedFolder = "";
         panel.projectSaveFolder = "";
         panel.savedProjects = ({});
+        panel.savedInstruments = ({});
         panel.clearWait();
         panel.savingRequest = 0;
         panel.temporary = temporary;
@@ -418,6 +421,7 @@ Popup {
             "structures.create": "structures.list",
             "experiments.create": "experiments.list",
             "experiments.createDialog.create": "experiments.list",
+            "background.appendTerm": "background.terms",
             "linkedStructure.append": "linkedStructure.list"
         })
     function rowCount(button) {
@@ -429,7 +433,7 @@ Popup {
             const relations = button === "aliases.append" ? analysis?.aliases : analysis?.constraints;
             return relations?.count ?? -1;
         }
-        const list = panel.locate(panel.buttonLists[button] ?? "");
+        const list = panel.locate(panel.buttonLists[button] ?? button);
         return list !== null && list.count !== undefined ? list.count : -1;
     }
     // The option of `box` whose text starts with `text`, else the first that holds it; -1 for none.
@@ -496,6 +500,26 @@ Popup {
     function closeResults() {
         AppState.fitResultsCloseRequested();
     }
+    // The tutorial files this tutorial's steps read: an instrument file a step loads, with the onboarding structure and
+    // pattern when a step reads those. Empty asks for the onboarding pair, as every tutorial without an instrument file
+    // did before.
+    function inputFiles() {
+        const instruments = [];
+        let structure = false, data = false;
+        for (const entry of panel.steps) {
+            for (const clause of panel.checkClauses(entry.check)) {
+                const colon = clause.indexOf(":");
+                const name = colon < 0 ? clause : clause.slice(0, colon);
+                if (name === "instrument-file" && !instruments.includes(clause.slice(colon + 1)))
+                    instruments.push(clause.slice(colon + 1));
+                structure = structure || name === "structure-file";
+                data = data || name === "data";
+            }
+        }
+        if (instruments.length === 0)
+            return [];
+        return (structure ? ["lbco.cif"] : []).concat(data ? ["hrpt.xye"] : [], instruments);
+    }
     // A tutorial file's URL in that folder, empty if it could not be written.
     function tutorialFile(name) {
         const folder = panel.tutorialFolder();
@@ -515,8 +539,11 @@ Popup {
         const colon = check.indexOf(":");
         const name = colon < 0 ? check : check.slice(0, colon);
         const argument = colon < 0 ? "" : check.slice(colon + 1);
-        const savingProject = name === "saved-as";
-        if ((savingProject && panel.projectSaveFolder === "") || (panel.needsFiles(name) && panel.stagedFolder === "")) {
+        // An exported instrument file goes where a saved project goes, the tutorial's own folder.
+        const savingProject = name === "saved-as" || name === "instrument-exported";
+        // An instrument file this run did not export is the tutorial files' copy (lesson 3.17).
+        const stagedInstrument = name === "instrument-file" && !panel.savedInstruments[argument];
+        if ((savingProject && panel.projectSaveFolder === "") || ((panel.needsFiles(name) || stagedInstrument) && panel.stagedFolder === "")) {
             if (panel.afterStaging !== null)
                 return;
             const waiting = {
@@ -526,7 +553,7 @@ Popup {
                 check: check,
                 savingProject: savingProject
             };
-            waiting.request = Session.stageTutorialFiles(!savingProject);
+            waiting.request = Session.stageTutorialFiles(!savingProject, panel.inputFiles());
             panel.afterStaging = waiting;
             return;
         }
@@ -565,6 +592,22 @@ Popup {
         case "opened-local":
             // The learner chooses an outside result. A staged file cannot satisfy this action.
             return;
+        // "lemans.irf": the shown experiment's instrument exported as the user exports it, into the tutorial's
+        // folder; "instrument-file:lemans.irf" loads that file back, locked (edi ADR-0129), or the tutorial files'
+        // copy when this run exported none.
+        case "instrument-exported":
+            if (experiment !== null)
+                experiment.exportInstrument(ApplicationInfo.localPath(panel.projectSaveFolder + "/" + argument));
+            return;
+        case "instrument-file":
+            {
+                const saved = panel.savedInstruments[argument];
+                const staged = panel.tutorialFile(argument);
+                const path = saved ? saved.path : staged !== "" ? ApplicationInfo.localPath(staged) : "";
+                if (experiment !== null && path !== "")
+                    experiment.loadInstrumentFile(path, "");
+                return;
+            }
         case "opened":
             {
                 const saved = panel.savedProjects[argument];
@@ -1202,6 +1245,12 @@ Popup {
             return panel.filesSaved;
         case "saved-as":
             return panel.savedProjects[argument]?.generation === Session.projectGeneration();
+        case "instrument-exported":
+            return !!panel.savedInstruments[argument];
+        case "instrument-file":
+            return experiment !== null && experiment.instrumentFile === argument;
+        case "data-file":
+            return experiment !== null && experiment.dataFile === argument;
         case "opened":
             {
                 if (Session.projectGeneration() <= panel.projectAtStep)
@@ -1606,7 +1655,7 @@ Popup {
     }
     // Saves the tutorial's files where the user chose, or downloads them in the browser.
     function saveFiles(folder) {
-        panel.savingRequest = Session.saveTutorialFiles(folder);
+        panel.savingRequest = Session.saveTutorialFiles(folder, panel.inputFiles());
     }
     // The callout's outline, `w` by `h` with rounded corners, with the pointer on the side facing the control, as an
     // SVG path. Drawn on half pixels, so its 1 px border is sharp.
@@ -2064,6 +2113,12 @@ Popup {
             return qsTr("Save the tutorial files first.");
         case "saved-as":
             return qsTr("Save the project as %1 in the file dialog first.").arg(argument);
+        case "instrument-exported":
+            return qsTr("Save the instrument file as %1 in the file dialog first.").arg(argument);
+        case "instrument-file":
+            return qsTr("Load %1 from Instrument file ▾ first.").arg(argument);
+        case "data-file":
+            return qsTr("Load %1 into the selected experiment first.").arg(argument);
         case "opened":
         case "opened-local":
             return qsTr("Open %1 in the file dialog first.").arg(argument);
@@ -2207,13 +2262,18 @@ Popup {
             data: "experiments.load.dataWeb"
         })
     // The button whose menu holds `entry`: the group's Load ▾ ("structures.load" of "structures.load.web"); measured
-    // data loads from the selected experiment's Data file cell, its Load data… ▾ while empty, else its three-dots button.
+    // Data loads from the selected calculation-only experiment's Load data button.
     function menuButton(entry) {
+        const row = Session.project ? Session.project.currentExperimentIndex : -1;
+        // The Instrument file menu opens from the row's None button, or its file's name once one is loaded.
+        if (entry.startsWith("experiments.instrument.")) {
+            const load = panel.locate(`experiments.loadInstrument.${row}`) as T.AbstractButton;
+            return load !== null && load.visible ? load : panel.locate(`experiments.instrument.${row}`) as T.AbstractButton;
+        }
         if (!entry.startsWith("experiments.load.data"))
             return panel.locate(entry.split(".").slice(0, 2).join(".")) as T.AbstractButton;
-        const row = Session.project ? Session.project.currentExperimentIndex : -1;
         const load = panel.locate(`experiments.loadData.${row}`) as T.AbstractButton;
-        return load !== null && load.visible ? load : panel.locate(`experiments.dataMore.${row}`) as T.AbstractButton;
+        return load !== null && load.visible ? load : null;
     }
     // The sidebar's tabs, in their order.
     // In the sidebar's order (WorkflowPage), as a SwipeView index reads them.
@@ -2294,6 +2354,12 @@ Popup {
         const window = Overlay.overlay ? Overlay.overlay.Window.window : null;
         if (!window || !name)
             return null;
+        // A browser that cannot write a folder shows that entry disabled and saves a ZIP instead.
+        if (name === "project.saveAs.folder") {
+            const folder = ItemLocator.find(window, name);
+            if (folder && !folder.enabled)
+                name = "project.saveAs.zip";
+        }
         const reflectionPrefix = "singleCrystal.reflections.fitUse:";
         if (name.startsWith(reflectionPrefix)) {
             const reflections = ItemLocator.find(window, "singleCrystal.reflections") as SingleCrystalTable;
@@ -3292,6 +3358,7 @@ Popup {
         panel.stagedFolder = "";
         panel.projectSaveFolder = "";
         panel.savedProjects = ({});
+        panel.savedInstruments = ({});
         panel.clearWait();
         panel.savingRequest = 0;
         panel.hideOutline();
@@ -3311,6 +3378,26 @@ Popup {
             panel.loadedEntries = panel.loadedEntries.concat([`${kind}:${id}`]);
         }
     }
+    // An instrument file the shown experiment wrote, for a step exporting it (or the one before) by its name.
+    Connections {
+        target: Session.project ? Session.project.currentExperiment : null
+        function onInstrumentExported(path) {
+            if (!panel.opened || !panel.current)
+                return;
+            const file = path.slice(path.lastIndexOf("/") + 1);
+            const suffix = file.slice(file.lastIndexOf("."));
+            const clauses = panel.checkClauses(panel.current.check).concat(panel.checkClauses(panel.steps[panel.step + 1]?.check));
+            // The browser names the download after the experiment, so there any export the step asks for in that
+            // format counts; elsewhere the user typed the name the step gives.
+            const wanted = clauses.filter(clause => clause.startsWith("instrument-exported:")).map(clause => clause.slice(clause.indexOf(":") + 1)).find(name => name === file || (WebFiles.available && name.endsWith(suffix)));
+            if (wanted !== undefined)
+                panel.savedInstruments = Object.assign({}, panel.savedInstruments, {
+                    [wanted]: {
+                        path: path
+                    }
+                });
+        }
+    }
     // The example a tutorial starts from has opened aside, or not; the files a step needs have arrived, or not.
     Connections {
         target: Session
@@ -3323,7 +3410,8 @@ Popup {
                 panel.savedProjects = Object.assign({}, panel.savedProjects, {
                     [name]: {
                         path: path,
-                        generation: Session.projectGeneration()
+                        generation: Session.projectGeneration(),
+                        instruments: Session.savedInstrumentTerms(path)
                     }
                 });
             }
@@ -3339,7 +3427,8 @@ Popup {
                     [chosen]: {
                         name: name,
                         fingerprint: fingerprint,
-                        generation: generation
+                        generation: generation,
+                        instruments: Session.webSavedInstrumentTerms()
                     }
                 });
             }

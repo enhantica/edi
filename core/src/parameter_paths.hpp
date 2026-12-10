@@ -35,7 +35,7 @@ struct ResolvedParameter {
 // Gaussian [0..8], Lorentzian [9..13]) — the same order to_crysta_experiment feeds the builder, so
 // build_index and the conversion cannot drift. V1 proves it rather than trusting this comment.
 using PeakSlotField = Parameter& (*)(ExperimentBase&);
-extern const std::array<std::pair<const char*, PeakSlotField>, 14> kPeakSlots;
+extern const std::array<std::pair<const char*, PeakSlotField>, 10> kPeakSlots;
 
 // The six cell identity paths in dictionary order — shared by V1's completion-aware expectations
 // and the cached surface's cell-write dispatch, so the two cannot disagree on the path grammar.

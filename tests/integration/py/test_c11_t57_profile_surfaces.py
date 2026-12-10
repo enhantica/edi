@@ -22,9 +22,9 @@ DESTINATIONS = {
     'tof': 'pd-neut-tof_fe_pseudo-voigt',
 }
 TOKENS = {
-    'fcj': 'cwl-tch-pseudo-voigt-fcj',
-    'beba': 'cwl-pseudo-voigt-berar-baldinozzi',
-    'tof': 'tof-pseudo-voigt',
+    'fcj': 'cwl_tch_pseudo_voigt_fcj',
+    'beba': 'cwl_pseudo_voigt_berar_baldinozzi',
+    'tof': 'tof_pseudo_voigt',
 }
 
 
@@ -34,7 +34,7 @@ def test_selected_profile_loads_calculates_and_survives_save(tmp_path, kind):
     kind = 'beba' if limit else kind
     text = (FIXTURES / kind / 'model.edi').read_text()
     if limit:
-        text += '\n_peak.asym_beba_limit 40\n'
+        text += '\n_instrument_profile.asym_bb_limit 40\n'
     structure, experiment = text.split('data_experiment', 1)
     # The native model fixture is schema-less; the edi project seam requires it.
     structure = structure.replace('data_structure\n', 'data_structure\n_edi.schema_version 3\n')
@@ -73,7 +73,7 @@ def test_selected_profile_loads_calculates_and_survives_save(tmp_path, kind):
     )
     emitted = '\n'.join(path.read_text() for path in (saved / 'experiments').glob('*.edi'))
     if limit:
-        assert re.search(r'(?m)^_peak\.asym_beba_limit\s+40(?:\.0*)?\s*$', emitted), (
+        assert re.search(r'(?m)^_instrument_profile\.asym_bb_limit\s+40(?:\.0*)?\s*$', emitted), (
             ' save must retain the declared BeBa asymmetry limit angle'
         )
     assert TOKENS[kind] in emitted, ' save must retain the selected profile type'

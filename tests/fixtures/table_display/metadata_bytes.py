@@ -19,7 +19,7 @@ from pathlib import Path
 import gemmi
 
 from tests.fixtures import experiment_blocks, wish_banks
-from tests.fixtures.metadata_transition import retired_source_fields
+from tests.fixtures.metadata_transition import retired_source_fields, schema_six_inputs
 from tests.fixtures.metadata_transition.source_bytes import (
     previous_bytes,
     previous_content,
@@ -266,9 +266,10 @@ _DESCRIPTION_INPUTS = {
 def pre_description_bytes(name, data):
     """Reverse only individually source-proven, complete metadata migrations."""
     data = previous_example_description(data)
-    data = uncertainties(name, data)
-    data = retired_source_fields.previous_bytes(name, data)
     row = _DESCRIPTION_INPUTS.get(name)
+    if row is None or hashlib.sha256(data).hexdigest() != row['after']:
+        data = schema_six_inputs.previous_profile_bytes(name, data)
+        data = retired_source_fields.previous_bytes(name, uncertainties(name, data))
     if row is None:
         return data
     assert hashlib.sha256(data).hexdigest() == row['after'], (
@@ -335,7 +336,13 @@ def restore(source, destination):
             banks.append(
                 bank[:end] + experiment_blocks.dataset_declaration(packed.stem) + bank[end:]
             )
-        elif name in pins or name in migration or name in updates or name in uncertainties:
+        elif (
+            name in pins
+            or name in migration
+            or name in updates
+            or name in uncertainties
+            or name in schema_six_inputs.rows()
+        ):
             (destination / path.relative_to(source)).write_bytes(pre_catalogue_bytes(path))
     if packed is not None:
         (destination / packed.relative_to(source)).write_bytes(b'\n'.join(banks))

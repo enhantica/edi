@@ -205,8 +205,7 @@ class ExperimentListModel : public RowTableModel {
 
 // edi ADR-0134: the project's experiments, each a group of datasets: roles `name`, `experiment` (the first dataset's
 // ExperimentViewModel), `fitOutcome`, `datasetCount`, `typeTags` (the experiment type's chips, each a map of label, icon,
-// light, dark and outlined), `colorIndex` (its first dataset's), `resolution` (the instrument resolution file, empty
-// until one is loaded), `fittingMode` (single, joint or sequential: how its datasets are fitted), `firstDataset`
+// light, dark and outlined), `colorIndex` (its first dataset's), `fittingMode` (single, joint or sequential: how its datasets are fitted), `firstDataset`
 // (the index of its first dataset among the project's experiment blocks, or a scan's datasets) and `datasetsTag`, the
 // Datasets cell's ×N chip.
 class ExperimentGroupListModel : public RowTableModel {
@@ -225,7 +224,6 @@ class ExperimentGroupListModel : public RowTableModel {
         int dataset_count = 0;
         QVariantList type_tags;
         int color_index = 0;
-        QString resolution;
         QString fitting_mode;
         int first_dataset = 0;
         // How many of its datasets the last fit fitted (see dataset_fitted).
@@ -464,9 +462,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool includedData = false;  // the staged save included linked data
         QString included;           // the linked scan folder whose files it copied in, if it did
     };
-    // A processed scan's results written into a staged save's `directory`, and what the project will read there read
+    // A processed scan's results written into the staged project's directory, and what the project will read there read
     // into `scan`, before the save is published. Why not, or empty.
-    QString stageScan(const QString& directory, const edi::Project& staged, StagedScan& scan);
+    QString stageScan(const edi::Project& staged, StagedScan& scan);
     // The project takes a published staged save: `staged` is the staged copy, which already wrote `directory`. It works
     // there and holds the staged values and results, and a scan the listing `scan` read. Reads and writes no file.
     void takeStaged(const QString& directory, const edi::Project& staged, StagedScan scan);
@@ -641,6 +639,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void watchExperimentRow(QObject* view, int row, bool on);
     // D12: add blocks from `.edi` files; on a refusal nothing changes and `refused` names the reason.
     Q_INVOKABLE bool loadStructure(const QUrl& file);
+    // The named experiment's instrument terms, by tag: {value, locked} (edi::instrument_terms). Empty when the project
+    // holds no such experiment.
     Q_INVOKABLE bool loadExperiments(const QList<QUrl>& files);
     /// A full experiment from the web with the structures it links (ADR-0068): each structure file whose name the
     /// project does not hold yet is added, then the experiment, as one undoable change; `label` names the entry in a
@@ -804,7 +804,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE bool duplicateExperiment();
     // Load data…: the plain-data file's rows (crysta's reader) become the measured data of experiment `index`, one
     // made with Create experiment; its type then locks and its range shows the data's. An experiment still named
-    // experiment1, experiment2, … takes the file's name. A second load replaces the data. One undoable step, and
+    // experiment1, experiment2, … takes the file's name. One undoable step, and
     // one message saying what the reader skipped or changed.
     //
     // Every Load data route reads its files off the GUI thread (edi ADR-0110): it returns false when it refused in the
@@ -870,6 +870,15 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project;
     /// `copy` false links the file. The load's popup does not ask copy or link again.
     Q_INVOKABLE bool loadFirstPattern(edi_app::ExperimentViewModel* experiment, const QUrl& file, bool copy);
+    /// loadDataInto with copy or link already chosen, as From web address does. A refusal after this returned comes as
+    /// storedLoadRefused, for the window that asked to show.
+    Q_INVOKABLE bool loadDataStored(edi_app::ExperimentViewModel* experiment, const QUrl& file,
+                                    const edi_app::CollectionOrigin& origin, bool copy);
+    /// Has the load just started refuse as storedLoadRefused too, and returns its number (startedDataLoad).
+    Q_INVOKABLE int refuseStartedLoadInWindow() { return stored_load_ = started_load_; }
+    /// Where a downloaded `file` came from, kept while the series question asks how to load it: loadDatasets and
+    /// loadFirstPattern of that file then link it to its address or entry instead of its temporary copy.
+    Q_INVOKABLE void noteDownloaded(const QUrl& file, const edi_app::CollectionOrigin& origin);
     /// The files' total size in bytes, for the Copy data into the project default (20 files, 50 MB).
     Q_INVOKABLE qint64 filesBytes(const QList<QUrl>& files) const;
     // Asked while `refused` is announced: the file the load making that refusal failed on, for the error popup to
@@ -955,7 +964,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The selected experiment's linked data file when it was not found, else empty: the Experiment
     /// page marks it "data not found" and offers Locate file….
     QString missingDataFile() const;
-    /// Reads the selected experiment's data from `file` instead and links it there (one undoable change).
+    /// Reads a missing linked measurement from `file` and updates its name and location (one undoable change).
     Q_INVOKABLE bool locateDataFile(edi_app::ExperimentViewModel* experiment, const QUrl& file);
     /// The selected experiment's collection entry when its data is not here yet, else empty: the Experiment page says
     /// it is downloaded when a fit starts and offers Download.
@@ -974,7 +983,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The Experiment page's Download for data not here yet.
     Q_INVOKABLE void downloadCollectionData();
     // A linked scan read on demand, once its fetchers are set: its file list and its template file, so the views
-    // and Fit work at once (the owner, 2026-12-09). Nothing for any other project, or in the browser.
+    // and Fit work at once (the owner, 2026-12-09). An HDF5 series whose file is in the cache is read from there.
+    // Nothing for any other project, or for a scan's files in the browser.
     void prepareLinkedScan();
     /// Reads collection entry `id`'s file `member` (or a web address, with `member` empty), never more than `limit`
     /// bytes.
@@ -1185,6 +1195,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Each edit, as it is made: what keeps unsaved work follows it (the web app, edi ADR-0052 §9).
     void edited();
     void refused(const QString& message);
+    // In place of `refused` for a load of loadDataStored or refuseStartedLoadInWindow, before its dataLoadSettled.
+    void storedLoadRefused(int load, const QString& message);
     void magneticGroupsFound(const edi_app::MagneticGraph& graph);
     void magneticCandidatesAdded(int request, int count);
     void magneticCandidatesRefused(int request, const QString& message);
@@ -1954,6 +1966,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // An HDF5 file's layout, read by the job just before its first point, so the second phase takes the series'
         // shape and member from the read it publishes instead of opening the file again on this thread.
         std::optional<edi::nexus::Layout> layout;
+        // A downloaded series to link (DataLoadOrder::link): the link's record and the file's place in the data cache,
+        // or why it was not linked.
+        std::shared_ptr<const edi::BraggPdExperiment> linked;
+        std::string linked_file;
+        QString link_error;
     };
     struct DataLoadOrder {
         QPointer<ExperimentViewModel> target;  // null for a new experiment
@@ -1963,6 +1980,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::function<bool()> second;
         // Load datasets asked copy or link already (an HDF5 series): the popup does not ask it again.
         bool storage_chosen = false;
+        // A downloaded series linked to where it came from: the job hashes the file and keeps it in the data cache.
+        std::optional<CollectionOrigin> link;
     };
     // The copied scan or series folder a load made (edi ADR-0126): owned by the pending load from the moment no job
     // writes it until a publication takes it, and removed with its owner on every other exit, a project closing in a
@@ -2062,6 +2081,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool loadDataNow(int index, const QUrl& file);
     // Keep where the one file of the load starting now came from, so its storage choice may link it (ADR-0130).
     void rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file);
+    QHash<QUrl, CollectionOrigin> downloaded_;  // noteDownloaded
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
     // `joining`: the files are added to `experiment` as datasets of it (ADR-0134), decided when the request arrived;
@@ -2078,7 +2098,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The origin of the single file the load starting in this call reads (loadDataInto, loadDataIntoNewExperiment).
     CollectionOrigin load_origin_;
     qint64 load_origin_bytes_ = -1;
-    std::optional<bool> stored_copy_;  // the same, for loadFirstPattern
+    std::optional<bool> stored_copy_;  // the same, for loadFirstPattern and loadDataStored
+    int stored_load_ = 0;              // the load whose refusal comes as storedLoadRefused
+    int second_load_ = 0;              // the load whose second phase runs, or ran last (second_phase_)
     // A load attempt while it is staged and published, by its load id (edi ADR-0126, the copy's states): its copied
     // folder, and whether an edit of its own publication applied. The edit that applies the publication hands the
     // folder to the project; only this attempt's own refusals remove it, before they are announced, so another load
@@ -2225,6 +2247,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void fetchCollectionFor(CollectionWaiter waiter);
     std::vector<CollectionWaiter> collection_waiters_;  // told once when the fetch ends
     std::vector<CollectionWaiter> collection_later_;    // need more than the fetch under way
+    QString refused_links_;  // the links the last preparation left without data (PreparedData::refused), or empty
     std::vector<CollectionTarget> collection_fetch_targets_;  // what the fetch under way fills
     // The cached copy of an experiment's collection file (its digest names it), and filling the experiment from a file
     // whose digest was checked; whether it filled.
@@ -2243,6 +2266,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     quint64 revision_ = 0;
     QString last_error_;
     void announceRefused(const QString& message);  // every `refused`, with the file it attaches
+    void announceLoadRefused(int id, const QString& message);
     void announceBrokenRelations();
     QString broken_relations_;  // the relation problem last announced (announceBrokenRelations)
     QString published_name_, published_title_, published_description_, published_last_modified_;

@@ -40,7 +40,7 @@ def saved_state(tmp_path, monkeypatch, shown):
         )
         actor.until(lambda row: not row['ui']['project']['calculating'])
         parameters = actor.last['ui']['project']['parameters']
-        coefficient = next(p['path'] for p in parameters if p['category'] == 'peak')
+        coefficient = next(p['path'] for p in parameters if p['category'] == 'instrument_profile')
         calls = [
             DRIVER.tool_call(
                 'set_free', 'fix-coefficient', flags=[{'path': coefficient, 'free': False}]
@@ -248,7 +248,9 @@ def working_state(tmp_path, monkeypatch, *, intermediate_fault=False, completion
         )
         actor.until(lambda row: not row['ui']['project']['calculating'])
         coefficient = next(
-            p['path'] for p in actor.last['ui']['project']['parameters'] if p['category'] == 'peak'
+            p['path']
+            for p in actor.last['ui']['project']['parameters']
+            if p['category'] == 'instrument_profile'
         )
         actor.configure_turns([
             [

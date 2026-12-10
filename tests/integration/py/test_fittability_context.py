@@ -99,10 +99,10 @@ def test_measured_fit_excludes_the_data_free_experiment(api, tmp_path):
             '_data_range.two_theta_step 0.2\n'
         )
     project = api.Project.load(root)
-    require_refusal(project.experiments['powder'].peak.broad_gauss_w, DATA)
-    project.experiments['bank'].peak.broad_gauss_w.free = True
+    require_refusal(project.experiments['powder'].instrument_profile.broad_gauss_w, DATA)
+    project.experiments['bank'].instrument_profile.broad_gauss_w.free = True
     project.structure.cell.length_a.free = True
-    assert project.experiments['bank'].peak.broad_gauss_w.free, (
+    assert project.experiments['bank'].instrument_profile.broad_gauss_w.free, (
         'A measured experiment supplies its own profile information'
     )
     assert project.structure.cell.length_a.free, (
@@ -141,7 +141,9 @@ def test_real_projects_expose_the_same_blocker_text(api, case):
     elif case == 'powder':
         root = ROOT / 'docs/user/cli/pd-neut-cwl_hs-hrpt/project'
         project = api.Project.load(root)
-        require_refusal(project.experiments[0].peak.asym_beba_limit, 'a descriptor, never fitted')
+        require_refusal(
+            project.experiments[0].instrument_profile.asym_bb_limit, 'a descriptor, never fitted'
+        )
     else:
         root = ROOT / 'docs/user/cli/sc-neut-tof_taurine-senju/project'
         project = api.Project.load(root)

@@ -52,6 +52,13 @@ struct ScanDatasets {
 /// The datasets of `project`'s declared scan (crysta::sequential_scan_files). Throws with the driver's message on
 /// an undeclared scan, a project with no directory, a missing directory or no matching file.
 ScanDatasets scan_datasets(const Project& project);
+/// Why a scan of separate files cannot read the one at `path`, or empty: a GSAS data file (gsas_data_refusal), or a NeXus
+/// or HDF5 file, which is read as one pattern of an experiment or as a series in one file (ADR-0130).
+std::string scan_file_refusal(const std::string& path);
+/// Throws scan_file_refusal's text for the first such file of `project`'s declared scan, every file checked: each way a
+/// project takes a scan asks this before it does, and a fit before it starts. Nothing for a project without a scan, with
+/// an HDF5 series, or whose files cannot be listed, which no reader reaches either. `stop` ends it early.
+void check_scan_files(const Project& project, const std::function<bool()>& stop = {});
 /// The datasets of `project`'s scan as `demand`'s file list names them, before the project reads from it.
 ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand);
 
@@ -258,16 +265,16 @@ std::vector<std::string> declare_series_of_joint_fits(Project& project, const st
                                                       const std::vector<SeriesGroup>& groups,
                                                       const std::string& set_id);
 
-/// The rule crysta's series driver holds each `analysis/results_experiments.csv` row of a recorded point to before it
-/// resumes (crysta::SeriesRowRule), made from the project as fit_scan hands it over: the full read, a live row and every
-/// read of a point's rows hold the file to this one rule, so the app accepts exactly what Continue accepts. Copies share
-/// it; a default one is no rule (not a series).
+/// Crysta's series layout for the current model and its historical result names. The current header and refusal rule
+/// describe a fit now. Recorded names describe the columns a saved fit actually wrote. Copies share the model layout.
 class SeriesBankRule {
    public:
     SeriesBankRule() = default;
     explicit SeriesBankRule(const Project& project);
     bool empty() const { return rule_ == nullptr; }
     const std::vector<std::string>& header() const;
+    std::vector<std::vector<std::string>> recorded_columns(const std::vector<std::string>& stored_header) const;
+    std::vector<std::string> recorded_point_columns(const std::vector<std::string>& stored_header) const;
     /// Why `row` is refused, empty when it is admitted; `point_files`: the point's file of each experiment, project
     /// order; `succeeded`: the point's results.csv row records success.
     std::string refusal(const std::vector<std::string>& row, const std::vector<std::string>& point_files,
@@ -277,9 +284,8 @@ class SeriesBankRule {
     struct Rule;
     std::shared_ptr<const Rule> rule_;
 };
-/// What a reader of a series point's rows knows from the results index: the rule, the point's files, whether
-/// results.csv records the point and whether its fit succeeded. A recorded point's rows must all be there and keep the
-/// rule; an unrecorded point's rows are a torn tail and are not read.
+/// The model's name resolver, the point's files and its result status. A recorded point must have one valid row for
+/// each bank. Rows of a point that results.csv does not record are a torn tail.
 struct SeriesPointCheck {
     SeriesBankRule rule;
     std::vector<std::string> files;

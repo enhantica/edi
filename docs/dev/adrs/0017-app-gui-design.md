@@ -222,8 +222,8 @@ The decisions it rests on, unchanged here:
   groups for yet (Structure and Project → Settings, Report → Extra and Settings) asks what it could hold, with a link
   that opens the feedback form as an idea. A group that only reports a Preferences value (Performance) shows the value
   with a light Preferences link at the right end of its row. A Tools or Settings tab whose groups do not apply to what
-  the page shows is disabled, and Main opens if it was the open tab (the owner, 2026-12-10): Experiment → Tools for a
-  single crystal without measured data, Analysis → Settings while no experiment has measured data.
+  the page shows is disabled, and Main opens if it was the open tab (the owner, 2026-12-10): Experiment → Tools for an
+  experiment without measured data, Analysis → Settings while no experiment has measured data.
 - **Measured data is on Extras** (the owner, 2026-09-29), not Basic: its summary fields and data table are
   the first group of Experiment → Extras, above Peak profile's Extras part (the core's order among the Extras
   groups puts it first). Sidebar only: the core's category order, the files and the Analysis table are
@@ -403,13 +403,17 @@ and `stepMaximum`.
   enabled only while the text differs from the block's; it applies the edit as opening a file holding it would: the
   project's files are saved to a scratch folder, the block's file replaced by the edit with the output categories it
   did not show added back, and the folder opened with every check an open runs (`edi::project_with_file_text`).
+  Text edits keep existing observation columns and data links, including a scan's folder, selected file and
+  per-bank filename patterns. They keep the recorded instrument source and its bank, format and conversion note,
+  calibrated profile, terms and refinement state. Use the instrument controls to Lock or Unlock and the scan
+  controls to select a dataset or locate a missing folder.
   A refused edit changes nothing, stays in the view, and the reason shows under the controls. An applied edit
   replaces the project in one Undo step. Under Everything ✓ is disabled and its tooltip says to switch Show to
   Editable. Leaving an unapplied edit (another block, page or Show choice) asks "Discard changes?": Apply applies it
   as ✓ does and leaves, a refused apply staying on the text; Don't apply drops it; Cancel keeps it and returns to it.
   ✓ is red with a white check while enabled, and Show and ✓ float over the text's top right. One category's items
   follow each other without blank lines, one blank line between categories. A scan project's text applies too: an
-  edit reaches its template as a page's edit does, and a changed scan declaration lists and reads the scan again.
+  edit reaches its template as a page's edit does, and changing scan order or extraction rules refreshes its listing.
 - **Continue is a pill** (the owner, 2026-09-29), on every page and tab that shows it: the base button's own
   background (`themeBackground`, hovered `themeBackgroundHovered1`) and 1-px border (`appBarComboBoxBorder`)
   shown, fully rounded ends (radius half its height, `sideBarButtonHeight`), as wide as its icon and text plus
@@ -620,11 +624,9 @@ Saving is active:
   2026-09-29): its left group stays Save, Undo, Redo, Reset, as easydiffractionbeta's. A project with no
   directory of its own — a bundled example, which lives in a temporary working copy — is saved as on its first
   Save (`Session.needsSaveAs`); once saved, it is no longer the example's copy.
-- **Fit ownership after replacing data.** Replacing measurements clears the project's saved fit result and all bank
-  shares. The data-replacement Undo record holds the prior fit state, including its absence, and restores it with
-  the prior measurements. A partial Undo of successive replacements cannot make an older fit current, a fit made
-  against the replacement does not survive restoring earlier measurements, and Save/reopen carries the same result
-  state. The history snapshot is taken only while a fit exists.
+- **Fit ownership after loading data.** A first measured load clears the project's saved fit result and bank
+  shares. Undo restores the previous experiment and fit state. Measurement swaps on measured experiments,
+  instrument replacement and cross-project calibration transfer are left to a later change.
 - **Work before Create** (the owner, 2026-11-19). Once the Project page is open the app holds an untitled project
   in memory (`Session.untitled`), so Structure can be used without creating a project first. This is a work buffer,
   not a created project: it has no default Title and writes nothing until the user confirms Create or names it on
@@ -782,11 +784,12 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   tick labels. The Bragg rows are their ticks over that grid, inside their border, and nothing else: no line across,
   no tick mark and no band behind them. Qt Graphs draws those marks with shader effects, which the offscreen
   platform's software renderer skips, so a look is checked on a capture from an OpenGL platform (the UI test's).
-- **Ranges and ticks.** Tick labels are round values. A fitted main y range is what is drawn and a tenth of
-  its span beyond each end (easydiffractionbeta's rule), with about five round ticks inside it; the x axis has about
-  five. The measured s.u. counts where the style draws it, as a band or as error bars, and not in the line style. On the
-  linear scale a powder pattern has the same padding above and below whatever its values are, also when all are positive
-  (the owner, 2026-12-10); a single crystal's non-negative intensities start at 0. A range the user chose keeps its bounds and takes round ticks inside them. **While a parameter's slider is
+- **Ranges and ticks.** Tick labels are round values. A fitted main y range is the values drawn and a tenth of
+  their span beyond each end (easydiffractionbeta's rule), with about five round ticks inside it; the x axis has about
+  five. A powder pattern's range comes from its measured, calculated and background values in every style, never from
+  the measured s.u., so on the linear scale the padding is the same above and below whatever the values are (the owner,
+  2026-12-10). A band or an error bar that reaches further is cut at the frame. A single crystal's range holds its error
+  bars too, and its non-negative intensities start at 0. A range the user chose keeps its bounds and takes round ticks inside them. **While a parameter's slider is
   held** (the owner, 2026-10-25), a fitted main range holds while the calculated curve stays inside it and grows
   only when the curve leaves it, so dragging a slider does not lay the axis, the grid and every series out again on
   each step. Letting the slider go fits the range once to the measured and calculated curves, shrinking as well as

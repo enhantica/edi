@@ -1,0 +1,13 @@
+! Instrument resolution written by EasyDiffraction
+! To be used with IRESO=1 in FullProf
+!     lambda1    lambda2    Ratio
+WAVE  1.54056  1.5444  0.5
+!    CTHM
+CTHM  0.7999308969208705
+!    NPROF    Shape1    Shape2   Shape3
+PROF    7  0.0  0.0  0.0
+!       S_L      D_L
+ASYM  0.019882440547277325  0.019882440547276073
+!   Uins     Vins      Wins      Xins      Yins      Zins
+  -8.035329335546356e-05  0.0003758378077240593  0.0010158604744209291  0.037578182061363576  0.01162109559131829  0.
+JOBT xray

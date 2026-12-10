@@ -13,6 +13,7 @@
 
 #include "category_list_model.hpp"
 #include "edi/display.hpp"
+#include "label_registry.hpp"
 #include "edi/fittability.hpp"
 #include "edi/parameter_spec.hpp"
 #include "edi/report.hpp"
@@ -21,6 +22,19 @@
 #include "project_editor.hpp"
 
 namespace edi_app {
+
+namespace {
+// A field's title: the dictionary's name, except that a phase's isotropic terms and Lorentzian fractions take the label
+// registry's short symbol, in the style of the instrument's U and σ₀² beside them (owner records, 2026-12-06).
+QString field_title(const QString& uid, const QString& title) {
+    if (uid.startsWith(QLatin1String("microstructure."))) {
+        if (const LabelForms* forms = find_label_forms(uid); forms != nullptr && !forms->short_text.isEmpty()) {
+            return forms->short_text;
+        }
+    }
+    return title;
+}
+}  // namespace
 
 ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& editor, QObject* parent)
     : QObject(parent),
@@ -35,7 +49,8 @@ ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& ed
       block_name_(QString::fromStdString(entry.block_name)),
       category_(QString::fromStdString(entry.category)),
       row_label_(QString::fromStdString(entry.row_label)),
-      name_(QString::fromStdString(entry.name)) {
+      name_(QString::fromStdString(entry.name)),
+      coefficient_label_(QString::fromStdString(entry.coefficient_label)) {
     const edi::ParameterSpec* spec = entry.parameter->spec;
     uid_ = spec != nullptr ? QStringLiteral("%1.%2").arg(QString::fromUtf8(spec->category), QString::fromUtf8(spec->name))
                            : category_ + QLatin1Char('.') + name_;
@@ -44,6 +59,10 @@ ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& ed
     display_units_ = spec != nullptr ? QString::fromStdString(edi::units_label(uid_.toStdString())) : QString();
     // The short name is the field's title, so it follows the label rule; the display name stays as the dictionary writes it.
     short_name_ = spec != nullptr ? label_case(QString::fromStdString(edi::label(uid_.toStdString()))) : name_;
+    short_name_ = field_title(uid_, short_name_);
+    if (!coefficient_label_.isEmpty()) {
+        short_name_ = coefficient_label_;
+    }
     minimum_ = spec != nullptr ? spec->range.min : -std::numeric_limits<double>::infinity();
     maximum_ = spec != nullptr ? spec->range.max : std::numeric_limits<double>::infinity();
     category_icon_ = category_presentation(category_).icon;
@@ -71,7 +90,7 @@ ParameterItem::ParameterItem(const edi::DescriptorEntry& entry, ProjectEditor& e
       name_(QString::fromStdString(entry.name)),
       display_name_(QString::fromStdString(edi::label(entry.uid))),
       display_units_(QString::fromStdString(edi::units_label(entry.uid))) {
-    short_name_ = label_case(display_name_);
+    short_name_ = field_title(uid_, label_case(display_name_));
     minimum_ = -std::numeric_limits<double>::infinity();
     maximum_ = std::numeric_limits<double>::infinity();
     category_icon_ = category_presentation(category_).icon;
@@ -118,7 +137,7 @@ void ParameterItem::setElementSymbol(const QString& symbol) {
 }
 
 void ParameterItem::setLabel(const QString& name, const QString& units) {
-    const QString short_name = label_case(name);
+    const QString short_name = field_title(uid_, label_case(name));
     if (short_name_ != short_name) {
         short_name_ = short_name;
         emit shortNameChanged();
@@ -162,15 +181,15 @@ void ParameterItem::refreshFileText() {
     if (own_ != nullptr) {
         const std::string text = edi::display_text(uid_.toStdString(), value_);
         value = QString::fromStdString(edi::table_number(value_, text, true));
-        edit = QString::fromStdString(text);
+        edit = QString::fromStdString(edi::edit_text(value_));
     } else if (parameter_->spec != nullptr && !su_rule_.empty()) {
         const edi::FileText text = edi::file_text(*parameter_, su_rule_, exact_);
         const double number = parameter_->value.get();
         const std::optional<double> uncertainty = parameter_->uncertainty.get();
         const bool mode_amplitude = category_.startsWith(QLatin1String("iso_")) &&
                                     category_.endsWith(QLatin1String("mode"));
-        // A mode editor starts at the stored coefficient, even when its file spelling rounds to fewer digits.
-        edit = QString::fromStdString(mode_amplitude ? edi::edit_text(number) : text.value);
+        // An editor starts from the stored number, also where the file spells it with fewer digits.
+        edit = QString::fromStdString(edi::edit_text(number));
         if (uncertainty.has_value() && *uncertainty != 0.0 && std::isfinite(*uncertainty)) {
             const auto [shown, shown_su] = edi::table_value_su(number, text.value, text.su, true, su_rule_);
             value = QString::fromStdString(shown);
@@ -186,6 +205,14 @@ void ParameterItem::refreshFileText() {
         }
         // An s.u. the fit could not compute reads "undefined", as the report writes it (owner record 2026-11-08).
         if (suUndefined()) su = QString::fromUtf8(edi::kUndefinedSu.data(), static_cast<qsizetype>(edi::kUndefinedSu.size()));
+        // A crystallite shape or spheroid chosen with no size broadening starts so large that it adds none (1e12 nm,
+        // 1e9 µm, edi's select_sample_broadening); its sizes read ∞ rather than that number (owner records 2026-12-06).
+        if ((uid_.startsWith(QLatin1String("microstructure_shape.length_")) && number >= 1.e11) ||
+            (category_ == QLatin1String("microstructure_size_coefficient") &&
+             (coefficient_label_ == QLatin1String("D_perp") || coefficient_label_ == QLatin1String("D_par")) &&
+             number >= 1.e8)) {
+            value = QStringLiteral("∞");
+        }
     }
     if (value != file_value_ || edit != file_edit_value_) {
         file_value_ = value;
@@ -242,7 +269,7 @@ void ParameterItem::refreshStart() {
     // The s.u.'s red and its reasons, after a fit of a free parameter.
     QStringList reasons;
     const std::optional<double> su = parameter_->uncertainty.get();
-    if (own_ == nullptr && parameter_->spec != nullptr && parameter_->free.get() && su.has_value() && std::isfinite(*su) &&
+    if (own_ == nullptr && parameter_->spec != nullptr && isFree() && su.has_value() && std::isfinite(*su) &&
         *su != 0.0) {
         const crysta::DictionaryItem* item = crysta::find_dictionary_item(uid_.toStdString());
         if (item != nullptr && !item->near_zero && std::fabs(*su) > std::fabs(parameter_->value.get())) {
@@ -324,6 +351,14 @@ void ParameterItem::setEstimated(bool estimated) {
     }
 }
 
+void ParameterItem::setInstrumentLocked(bool locked) {
+    if (instrument_locked_ != locked) {
+        instrument_locked_ = locked;
+        emit instrumentLockedChanged();
+        if (free_) emit freeChanged();
+    }
+}
+
 void ParameterItem::setPlaceholder(bool placeholder) {
     if (placeholder_ != placeholder) {
         placeholder_ = placeholder;
@@ -356,6 +391,10 @@ void ParameterItem::setValue(double value) {
 }
 
 void ParameterItem::setFree(bool free) {
+    if (instrument_locked_) {
+        setLastError(tr("Unlock the instrument to change this refinement selection."));
+        return;
+    }
     // A flag is set only where a fit can vary it; one set before a change that blocked it can still be cleared.
     if (free && !fittable_) {
         setLastError(tr("Cannot be fitted: %1").arg(fit_reason_));
@@ -479,15 +518,15 @@ constexpr double kLatticeConstantSliderHalfWidth = 0.05;
 // | displacement U                     | atom_site.adp_iso, atom_site_aniso.*    | Å²        | 0.005          | U = B/8π², usually 0.003-0.03 Å²           |
 // | displacement β                     | atom_site_aniso.*                       | —         | 0.001          | β is dimensionless and small               |
 // | magnetic moments                   | atom_site_moment.crystalaxis_*          | μB        | 0.5            | moments are 0-5 μB                         |
-// | peak width U, V, W                 | peak.broad_gauss_u, _v, _w              | deg²      | 0.05           | typical values are ±0.01-0.5               |
-// | peak width X, Y                    | peak.broad_lorentz_x, _y                | deg       | 0.05           | typical values are 0-0.3                   |
-// | size and strain                    | peak.broad_*_size, peak.broad_*_strain  | —         | 0.01           | small broadening terms                     |
-// | asymmetry (FCJ S/L, D/L)           | peak.asym_fcj_*                         | —         | 0.01           | typical values are 0.005-0.05              |
-// | asymmetry (Bérar-Baldinozzi)       | peak.asym_beba_a*, _b*                  | —         | 0.05           | typical values are ±0.01-0.2               |
-// | pseudo-Voigt mixing                | peak.mixing_eta_*                       | —, 1/deg  | 0.1            | η runs from 0 to 1                         |
-// | TOF Gaussian width                 | peak.broad_gauss_sigma_*                | µs², …    | 1              | values are 0-100 in their units            |
-// | TOF Lorentzian width               | peak.broad_lorentz_gamma_*              | µs, …     | 1              | values are 0-10 in their units             |
-// | TOF rise and decay                 | peak.rise_alpha_*, peak.decay_beta_*    | —         | 0.01           | values are 0.01-1                          |
+// | peak width U, V, W                 | instrument_profile.broad_gauss_u, _v, _w              | deg²      | 0.05           | typical values are ±0.01-0.5               |
+// | peak width X, Y                    | instrument_profile.broad_lorentz_x, _y                | deg       | 0.05           | typical values are 0-0.3                   |
+// | size and strain                    | microstructure size and strain widths  | —         | 0.01           | small broadening terms                     |
+// | asymmetry (FCJ S/L, D/L)           | instrument_profile.asym_fcj_*                         | —         | 0.01           | typical values are 0.005-0.05              |
+// | asymmetry (Bérar-Baldinozzi)       | instrument_profile.asym_bb_a*, _b*                  | —         | 0.05           | typical values are ±0.01-0.2               |
+// | pseudo-Voigt mixing                | peak_profile.mixing_eta_*                       | —, 1/deg  | 0.1            | η runs from 0 to 1                         |
+// | TOF Gaussian width                 | instrument_profile.broad_gauss_sigma_*                | µs², …    | 1              | values are 0-100 in their units            |
+// | TOF Lorentzian width               | instrument_profile.broad_lorentz_gamma_*              | µs, …     | 1              | values are 0-10 in their units             |
+// | TOF rise and decay                 | instrument_profile.rise_alpha_*, decay_beta_*    | —         | 0.01           | values are 0.01-1                          |
 // | background                         | background.intensity, background.coef   | counts    | 1              | at least one count; larger values use half |
 // | scale                              | linked_structure.scale                  | —         | 0.001          | scales span decades: half the value rules  |
 // | extinction coefficients            | extinction.coefficient*                 | —         | 0.01           | small corrections                          |
@@ -516,19 +555,19 @@ constexpr SliderFloor kSliderFloors[] = {
     {"atom_site", "fract_", 0.01},
     {"atom_site", "occupancy", 0.1},
     {"atom_site_moment", "crystalaxis_", 0.5},
-    {"peak", "broad_gauss_sigma_", 1.0},
-    {"peak", "broad_lorentz_gamma_", 1.0},
-    {"peak", "broad_gauss_size", 0.01},
-    {"peak", "broad_gauss_strain", 0.01},
-    {"peak", "broad_lorentz_size", 0.01},
-    {"peak", "broad_lorentz_strain", 0.01},
-    {"peak", "broad_gauss_", 0.05},
-    {"peak", "broad_lorentz_", 0.05},
-    {"peak", "asym_fcj_", 0.01},
-    {"peak", "asym_beba_", 0.05},
-    {"peak", "mixing_eta_", 0.1},
-    {"peak", "rise_alpha_", 0.01},
-    {"peak", "decay_beta_", 0.01},
+    {"instrument_profile", "broad_gauss_sigma_", 1.0},
+    {"instrument_profile", "broad_lorentz_gamma_", 1.0},
+    {"microstructure", "size_gauss", 0.01},
+    {"microstructure", "strain_gauss", 0.01},
+    {"microstructure", "size_lorentz", 0.01},
+    {"microstructure", "strain_lorentz", 0.01},
+    {"instrument_profile", "broad_gauss_", 0.05},
+    {"instrument_profile", "broad_lorentz_", 0.05},
+    {"instrument_profile", "asym_fcj_", 0.01},
+    {"instrument_profile", "asym_bb_", 0.05},
+    {"peak_profile", "mixing_eta_", 0.1},
+    {"instrument_profile", "rise_alpha_", 0.01},
+    {"instrument_profile", "decay_beta_", 0.01},
     {"background", "intensity", 1.0},
     {"background", "coef", 1.0},
     {"extinction", "coefficient", 0.01},
@@ -574,7 +613,7 @@ double ParameterItem::sliderUpper() const {
 
 // A free parameter whose s.u. the last fit could not compute: NaN, or named in the fit's record (crysta's su_undefined).
 bool ParameterItem::suUndefined() const {
-    if (own_ != nullptr || parameter_ == nullptr || !parameter_->free.get()) return false;
+    if (own_ != nullptr || parameter_ == nullptr || !isFree()) return false;
     const std::optional<double> su = parameter_->uncertainty.get();
     if (su.has_value() && std::isnan(*su)) return true;
     if (su.has_value()) return false;

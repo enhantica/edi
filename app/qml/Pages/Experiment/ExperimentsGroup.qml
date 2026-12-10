@@ -13,7 +13,8 @@ import edi.app
 
 // Experiments (N) (easydiffractionbeta Pages/Experiment/SideBarBasic/Experiments.qml; edi ADR-0134): the project's
 // experiments, one current, each a measurement setup with one or more datasets: how the last fit ended on it (Fit), its
-// type's chips, its datasets as ×N (Load… ▾ while it has no measured data) and its resolution file. The current one's
+// type's chips, its datasets as ×N (Load… ▾ while it has no measured data) and its Instrument file (its name ▾,
+// or None ▾: edi ADR-0129, its state table). The current one's
 // datasets are listed in the Datasets group below. Under the table: Create experiment (a new experiment without data, a
 // simulation), Load experiment (`.edi` block files, each with its type, data and parameters) and Duplicate experiment.
 // The data menus here serve the Datasets group too. Create, Load and Load data are each one undoable step.
@@ -68,7 +69,7 @@ SideBarGroup {
     Column {
         spacing: AppSizes.groupContentSpacing
 
-        // One row per experiment (edi ADR-0134): No. · colour · Fit · Name · Type · Datasets · Resolution · remove. The
+        // One row per experiment (edi ADR-0134): No. · colour · Fit · Name · Type · Datasets · Instrument file · remove. The
         // current experiment's datasets are listed in the Datasets group below it.
         DataTable {
             id: table
@@ -100,6 +101,14 @@ SideBarGroup {
                     width += Math.ceil(chipFont.advanceWidth(tag.label) + (tag.glyph ? EaStyle.Sizes.smallIconPixelSize + AppSizes.fieldSpacing / 2 : 0) + 2 * AppSizes.fieldSpacing) + AppSizes.fieldSpacing / 2;
                 return width;
             }
+            // The Instrument file cell's text at its narrowest: the file's name cut in its middle, or None; nothing for an
+            // experiment without an instrument resolution (a single crystal), nor in a scan.
+            function instrumentText(experiment: ExperimentViewModel): string {
+                if (group.scan || experiment === null || !experiment.holdsInstrument)
+                    return "";
+                const file = experiment.instrumentFile;
+                return file === "" ? qsTr("None") : file.length > 13 ? file.slice(0, 6) + "…" + file.slice(-6) : file;
+            }
             // A Load… button's or a loaded file's text with its ▾, as LoadCellButton draws them.
             function loadWidth(text: string): real {
                 return advance(text) + EaStyle.Sizes.fontPixelSize * 1.6;
@@ -109,18 +118,18 @@ SideBarGroup {
                 let widest = advance(title);
                 const rows = group.project ? group.project.experimentGroups : null;
                 for (let row = 0; rows && rowsRevision >= 0 && modelRevision >= 0 && row < rows.count; ++row) {
-                    const text = role === "name" || role === "resolution" ? rows.text(row, role) : "";
-                    widest = Math.max(widest, role === "name" ? (cut && text.length > 12 ? Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) : advance(text)) : role === "resolution" ? loadWidth(text !== "" ? text : qsTr("Load…")) : role === "datasetsTag" && table.loadsData(row) ? loadWidth(qsTr("Load…")) : chipsWidth(rows.tagsAt(row, role)) + extra);
+                    const text = role === "name" ? rows.text(row, role) : role === "instrument" ? instrumentText(rows.item(row, "experiment") as ExperimentViewModel) : "";
+                    widest = Math.max(widest, role === "name" ? (cut && text.length > 12 ? Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) : advance(text)) : role === "instrument" ? (text !== "" ? loadWidth(text) : 0) : role === "datasetsTag" && table.loadsData(row) ? loadWidth(qsTr("Load…")) : chipsWidth(rows.tagsAt(row, role)) + extra);
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
             }
             readonly property real typeWidth: widestRole("typeTags", qsTr("Type"), caretWidth)
             readonly property real datasetsWidth: widestRole("datasetsTag", qsTr("Datasets"), caretWidth)
-            readonly property real resolutionWidth: widestRole("resolution", qsTr("Resolution"), 0)
+            readonly property real instrumentWidth: widestRole("instrument", qsTr("Instrument file"), 0)
             // The Type column's width: its chips', or, when even the cut name leaves too little room, what is left; its
             // rows then show the chips that fit and "+N" (the owner, 2026-12-09).
             readonly property real typeColumnWidth: {
-                const others = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, widestRole("name", qsTr("Name"), 0, true), datasetsWidth, resolutionWidth, controlColumnWidth];
+                const others = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, widestRole("name", qsTr("Name"), 0, true), datasetsWidth, instrumentWidth, controlColumnWidth];
                 const room = width - 2 * rowPadding - others.reduce((sum, column) => sum + column, 0) - others.length * EaStyle.Sizes.tableColumnSpacing;
                 const least = chipsWidth([
                     {
@@ -146,10 +155,10 @@ SideBarGroup {
                 return 0;
             }
             // The columns fit the sidebar at any width (the owner, 2026-12-09): the name gives way first, down to its cut
-            // form, then the Type chips; every other column keeps its content's width, so the Datasets chip and
-            // Resolution are never cut.
+            // form, then the Type chips; every other column keeps its content's width, so the Datasets chip is
+            // never cut; an instrument file's name is cut in its middle.
             readonly property real nameWidth: {
-                const others = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, typeColumnWidth, datasetsWidth, resolutionWidth, controlColumnWidth];
+                const others = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, typeColumnWidth, datasetsWidth, instrumentWidth, controlColumnWidth];
                 const room = width - 2 * rowPadding - others.reduce((sum, column) => sum + column, 0) - others.length * EaStyle.Sizes.tableColumnSpacing;
                 return Math.max(widestRole("name", qsTr("Name"), 0, true), Math.min(widestRole("name", qsTr("Name"), 0), Math.floor(room)));
             }
@@ -203,10 +212,10 @@ SideBarGroup {
                     text: qsTr("Datasets")
                 }
                 EaComponents.ListViewLabel {
-                    objectName: "experiments.header.resolution"
+                    objectName: "experiments.header.instrument"
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    text: qsTr("Resolution")
+                    text: qsTr("Instrument file")
                 }
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignHCenter
@@ -223,7 +232,6 @@ SideBarGroup {
                 required property int bankCount
                 required property bool banked
                 required property var typeTags
-                required property string resolution
                 required property var datasetsTag
                 required property int firstDataset
                 required property int fittedCount
@@ -316,13 +324,39 @@ SideBarGroup {
                         onClicked: anchor => group.openDataMenu(row.experiment, anchor, false)
                     }
                 }
-                // The instrument resolution file, once one is loaded; Load… ▾ before. A later version adds what it holds.
-                // Drawn active, as approved; its menu says what is not there yet.
-                LoadCellButton {
-                    objectName: `experiments.resolution.${row.index}`
-                    text: row.resolution !== "" ? row.resolution : qsTr("Load…")
-                    toolTip: qsTr("Load the instrument resolution of %1").arg(row.name)
-                    onClicked: anchor => resolutionMenu.popup(anchor, 0, anchor.height)
+                // The instrument file (edi ADR-0129): its name as a selector once there is one, otherwise None, each opening
+                // the instrument menu; nothing for an experiment without an instrument resolution (a single crystal). A
+                // row of several datasets or banks shows and changes the one it has selected, as its type does.
+                Item {
+                    id: instrumentCell
+
+                    property int horizontalAlignment: Text.AlignLeft
+                    readonly property ExperimentViewModel shown: group.project && group.project.currentExperimentGroup === row.index && group.project.currentExperiment ? group.project.currentExperiment : row.experiment
+                    readonly property bool holds: !group.scan && shown !== null && shown.holdsInstrument
+                    height: parent ? parent.height : 0
+                    function openMenu(anchor: Item): void {
+                        group.project.selectExperimentGroup(row.index);
+                        group.openInstrumentMenu(instrumentCell.shown, anchor);
+                    }
+
+                    TableFileSelector {
+                        id: instrumentSelector
+                        objectName: `experiments.instrument.${row.index}`
+                        visible: instrumentCell.holds && instrumentCell.shown.instrumentFile !== ""
+                        x: AppSizes.tableCellMargin
+                        height: parent.height
+                        maxWidth: instrumentCell.width - 2 * AppSizes.tableCellMargin
+                        file: instrumentCell.shown ? instrumentCell.shown.instrumentFile : ""
+                        onClicked: instrumentCell.openMenu(instrumentSelector)
+                    }
+                    LoadCellButton {
+                        objectName: `experiments.loadInstrument.${row.index}`
+                        anchors.fill: parent
+                        visible: instrumentCell.holds && instrumentCell.shown.instrumentFile === ""
+                        text: qsTr("None")
+                        toolTip: qsTr("Instrument file options for %1").arg(instrumentCell.shown ? instrumentCell.shown.name : row.name)
+                        onClicked: anchor => instrumentCell.openMenu(anchor)
+                    }
                 }
                 RowButtonCell {
                     horizontalAlignment: Text.AlignHCenter
@@ -398,7 +432,8 @@ SideBarGroup {
                     y: loadButton.height
                     // Nothing below the last item (the owner, 2026-11-04).
                     bottomPadding: 0
-                    width: Math.max(loadButton.width, EaStyle.Sizes.fontPixelSize * 24)
+                    width: Math.ceil(Math.max(loadButton.width, EaStyle.Sizes.fontPixelSize * 24, experimentAddressEntry.implicitWidth + leftPadding + rightPadding))
+                    readonly property real labelWidth: Math.ceil(Math.max(experimentWebEntry.labelImplicitWidth, experimentAddressEntry.labelImplicitWidth))
 
                     LoadMenuHeader {
                         first: true
@@ -406,6 +441,7 @@ SideBarGroup {
                     }
                     LoadMenuItem {
                         objectName: "experiments.load.experimentFile"
+                        labelWidth: loadMenu.labelWidth
                         fontIcon: "ed:settings-file"
                         text: qsTr("From file…")
                         hint: ".edi .cif"
@@ -414,17 +450,28 @@ SideBarGroup {
                         onTriggered: ApplicationInfo.loadFormFiles(true)
                     }
                     LoadMenuItem {
+                        id: experimentWebEntry
                         objectName: "experiments.load.experimentWeb"
+                        labelWidth: loadMenu.labelWidth
                         fontIcon: "ed:online-sources"
-                        text: qsTr("From web…")
+                        text: qsTr("From online database…")
                         hint: "EasyDiffraction"
                         toolTip: qsTr("Search EasyDiffraction's collection for a full experiment and open it")
                         onTriggered: onlineLoad.openFor("experiment", null)
                     }
+                    LoadMenuItem {
+                        id: experimentAddressEntry
+                        objectName: "experiments.load.experimentAddress"
+                        labelWidth: loadMenu.labelWidth
+                        fontIcon: "ed:online-sources"
+                        text: qsTr("From web address…")
+                        hint: qsTr("Link to a file or folder")
+                        toolTip: qsTr("Load a full experiment from the web address of its file")
+                        onTriggered: webAddress.openFor("experiment", null)
+                    }
                 }
             }
-            // A copy of the selected experiment with its data, named <name>_copy; its Data file cell then loads
-            // another file in place of the copied one.
+            // A copy of the selected experiment with its data, named <name>_copy.
             EaElements.SideBarButton {
                 objectName: "experiments.duplicate"
                 width: buttons.buttonWidth
@@ -434,6 +481,161 @@ SideBarGroup {
                 ToolTip.text: group.scan ? qsTr("A scan project fits its one template experiment") : qsTr("Add a copy of the selected experiment, with its data")
                 onClicked: group.project.duplicateExperiment()
             }
+        }
+    }
+
+    // One instrument menu for every row (edi ADR-0129): load the resolution from a file, replacing the row's, or save
+    // it for another program.
+    function openInstrumentMenu(experiment, anchor) {
+        instrumentMenu.target = experiment;
+        instrumentMenu.popup(anchor, 0, anchor.height);
+    }
+    EaElements.Menu {
+        id: instrumentMenu
+        objectName: "experiments.instrumentMenu"
+        property ExperimentViewModel target: null
+        readonly property bool canLoad: target !== null && target.canLoadInstrument
+        bottomPadding: 0
+        width: dataMenu.width
+        // The same two items for every row (edi ADR-0129 state table).
+        LoadMenuHeader {
+            first: true
+            text: Session.categoryTitle("instrument_file")
+        }
+        LoadMenuItem {
+            objectName: "experiments.instrument.fromFile"
+            enabled: instrumentMenu.canLoad
+            labelWidth: dataMenu.labelWidth
+            fontIcon: "ed:settings-file"
+            text: qsTr("Load instrument file…")
+            hint: ".irf .prm .instprm .par .cif"
+            toolTip: qsTr("Replace the instrument resolution with one from FullProf, GSAS, GSAS-II, MAUD or a CIF with an instrument block, locked")
+            onTriggered: {
+                instrumentDialog.experiment = instrumentMenu.target;
+                // In a browser the page's own file chooser copies the file into memory (WebFiles).
+                if (WebFiles.available) {
+                    group.instrumentRequest = WebFiles.openFiles(".irf,.prm,.iparm,.instprm,.par,.mdb,.cif", false);
+                    group.instrumentRequestProject = group.project;
+                } else {
+                    instrumentDialog.open();
+                }
+            }
+        }
+        // Any instrument saves, a fitted one as well as a loaded one: a standard's calibration is saved this way.
+        LoadMenuItem {
+            objectName: "experiments.instrument.export"
+            enabled: instrumentMenu.target !== null && instrumentMenu.target.holdsInstrument
+            labelWidth: dataMenu.labelWidth
+            fontIcon: "ed:save"
+            text: qsTr("Save instrument file as…")
+            hint: ".irf .instprm"
+            toolTip: qsTr("Write the instrument resolution as a FullProf or GSAS-II file")
+            onTriggered: {
+                exportInstrumentDialog.experiment = instrumentMenu.target;
+                // In a browser there is no save dialog: the format is chosen from a menu and the file downloads as
+                // <experiment>.<suffix>.
+                if (WebFiles.available) {
+                    exportFormatMenu.target = instrumentMenu.target;
+                    exportFormatMenu.popup();
+                } else {
+                    exportInstrumentDialog.open();
+                }
+            }
+        }
+    }
+    // The browser's save: each format the instrument can be written as, the file named after the experiment.
+    EaElements.Menu {
+        id: exportFormatMenu
+        objectName: "experiments.instrumentExportMenu"
+        property ExperimentViewModel target: null
+        LoadMenuHeader {
+            first: true
+            text: qsTr("Save instrument file as")
+        }
+        Repeater {
+            model: exportFormatMenu.target ? exportFormatMenu.target.instrumentExportFilters : []
+            delegate: LoadMenuItem {
+                required property string modelData
+                required property int index
+                // "FullProf (*.irf)": the program, and the suffix the file takes.
+                readonly property string suffix: (modelData.match(/\*(\.[A-Za-z0-9]+)/) || ["", ""])[1]
+                objectName: `experiments.instrumentExport.${index}`
+                labelWidth: dataMenu.labelWidth
+                fontIcon: "ed:save"
+                text: modelData.replace(/\s*\(.*\)$/, "")
+                hint: suffix
+                onTriggered: {
+                    const target = exportFormatMenu.target;
+                    if (!target.exportInstrument(target.name + suffix))
+                        Session.reportRefusal(target.lastError);
+                }
+            }
+        }
+    }
+    // A file of several banks asks which (a multi-bank FullProf or GSAS-II file): one bank goes to one experiment.
+    EaElements.Menu {
+        id: bankMenu
+        objectName: "experiments.instrumentBankMenu"
+        property ExperimentViewModel target: null
+        property string path: ""
+        property var banks: []
+        LoadMenuHeader {
+            first: true
+            text: qsTr("Bank")
+        }
+        Repeater {
+            model: bankMenu.banks
+            delegate: LoadMenuItem {
+                required property string modelData
+                required property int index
+                objectName: `experiments.instrumentBank.${index}`
+                labelWidth: dataMenu.labelWidth
+                fontIcon: "ed:settings-file"
+                text: modelData
+                onTriggered: if (!bankMenu.target.loadInstrumentFile(bankMenu.path, modelData))
+                    Session.reportRefusal(bankMenu.target.lastError)
+            }
+        }
+    }
+    FileDialog {
+        id: instrumentDialog
+        property ExperimentViewModel experiment: null
+        title: qsTr("Load an instrument resolution file")
+        nameFilters: (experiment ? experiment.instrumentFileFilters : []).concat([qsTr("All files (*)")])
+        fileMode: FileDialog.OpenFile
+        currentFolder: DialogFolders.folder("loadInstrument", "")
+        onAccepted: {
+            DialogFolders.remember("loadInstrument", selectedFile);
+            instrumentDialog.load(ApplicationInfo.localPath(selectedFile));
+        }
+        // A chosen file, from the dialog or the browser's chooser: a file of several banks asks which first.
+        function load(path) {
+            const target = experiment;
+            if (target === null)
+                return;
+            const banks = target.instrumentFileBanks(path);
+            if (banks.length > 1) {
+                bankMenu.target = target;
+                bankMenu.path = path;
+                bankMenu.banks = banks;
+                bankMenu.popup();
+            } else if (banks.length === 0 || !target.loadInstrumentFile(path, "")) {
+                Session.reportRefusal(target.lastError);
+            }
+        }
+    }
+    FileDialog {
+        id: exportInstrumentDialog
+        property ExperimentViewModel experiment: null
+        title: qsTr("Save the instrument resolution")
+        nameFilters: experiment ? experiment.instrumentExportFilters : []
+        fileMode: FileDialog.SaveFile
+        acceptLabel: qsTr("Save")
+        currentFolder: DialogFolders.folder("loadInstrument", "")
+        onAccepted: {
+            DialogFolders.remember("loadInstrument", selectedFile);
+            if (experiment !== null && !experiment.exportInstrument(ApplicationInfo.localPath(selectedFile)))
+                Session.reportRefusal(experiment.lastError);
         }
     }
 
@@ -450,15 +652,7 @@ SideBarGroup {
         project: group.project
         // The menu opens under Create experiment, the dialog having closed.
         onLoadDataRequested: group.openDataMenu(group.project.currentExperiment, createButton, false)
-    }
-    EaElements.Menu {
-        id: resolutionMenu
-        objectName: "experiments.resolution.menu"
-        EaElements.MenuItem {
-            objectName: "experiments.resolution.file"
-            enabled: false
-            text: qsTr("From file… (resolution files come in a later version)")
-        }
+        onLoadInstrumentRequested: group.openInstrumentMenu(group.project.currentExperiment, createButton)
     }
     // Added datasets join the experiment; any other route replaces the dataset's data. The intent is the menu's, and
     // goes to the project only when an item starts a load of files or a download: a menu, picker or dialog closed
@@ -556,13 +750,26 @@ SideBarGroup {
             objectName: "experiments.load.dataWeb"
             labelWidth: dataMenu.labelWidth
             fontIcon: "ed:online-sources"
-            text: qsTr("From web…")
+            text: qsTr("From online database…")
             hint: "EasyDiffraction"
             toolTip: qsTr("Search EasyDiffraction's collection for measured data")
             onTriggered: {
                 const target = dataMenu.target;
                 const adding = dataMenu.adding;
                 group.confirmScanReplacement(() => onlineLoad.openFor("data", target, adding));
+            }
+        }
+        LoadMenuItem {
+            objectName: "experiments.load.dataAddress"
+            labelWidth: dataMenu.labelWidth
+            fontIcon: "ed:online-sources"
+            text: qsTr("From web address…")
+            hint: qsTr("Link to a file or folder")
+            toolTip: qsTr("Load measured data from the web address of a file, or of a folder with data files")
+            onTriggered: {
+                const target = dataMenu.target;
+                const adding = dataMenu.adding;
+                group.confirmScanReplacement(() => webAddress.openFor("data", target, adding));
             }
         }
     }
@@ -613,6 +820,19 @@ SideBarGroup {
             group.project.setDataJoin(joining ? experiment : null);
             group.askDatasets(experiment, files, origins);
         }
+        onSeriesReady: (file, experiment, patterns) => group.askFileSeries(experiment, file, patterns)
+    }
+    WebAddressDialog {
+        id: webAddress
+        project: group.project
+        onDatasetsReady: (files, experiment, origins, joining, copy) => {
+            if (experiment === null || group.project === null)
+                return;
+            group.seriesWanted = false;
+            group.project.setDataJoin(joining ? experiment : null);
+            group.askDatasets(experiment, files, origins, copy);
+        }
+        onSeriesReady: (file, experiment, patterns, copy) => group.askFileSeries(experiment, file, patterns, copy)
     }
 
     // Measured data goes into the selected experiment (the owner, 2026-11-04); the menu offers it only then.
@@ -647,12 +867,12 @@ SideBarGroup {
 
     // Load data… for `experiment`: the file dialog, or in the browser the page's file chooser. The answer goes to
     // that experiment wherever its row is by then, and is refused if it has gone.
-    // The file types From file… takes, the one list its hint and its choosers read. The browser's chooser is one for
+    // The file types From file… takes, for its hint and its choosers; From web… takes the same lists. The browser's chooser is one for
     // every experiment and lists the text formats only; the desktop's adds NeXus and HDF5 for a powder pattern.
-    readonly property string dataFilter: ".xye,.xy,.dat,.txt,.csv,.int,.hkl"
+    readonly property string dataFilter: ApplicationInfo.textDataTypes.join(",")
     readonly property var webTypes: group.dataFilter.split(",")
     readonly property var reflectionTypes: [".int", ".hkl", ".dat", ".txt"]
-    readonly property var patternTypes: group.webTypes.filter(type => type !== ".int" && type !== ".hkl").concat([".nxs", ".nx5", ".h5", ".hdf5"])
+    readonly property var patternTypes: group.webTypes.filter(type => type !== ".int" && type !== ".hkl").concat(ApplicationInfo.hdf5DataTypes)
     function dataTypes(experiment): var {
         if (WebFiles.available)
             return group.webTypes;
@@ -668,20 +888,33 @@ SideBarGroup {
     property int webRequest: 0
     property var webRequestProject: null
     property var webDataExperiment: null
+    // The browser's request for an instrument file and the project it was made for.
+    property int instrumentRequest: 0
+    property var instrumentRequestProject: null
     Connections {
         target: WebFiles
         function onFolderOpened(request, folder) {
             ApplicationInfo.formDatasetFolderOpened(request, folder);
         }
         function onFilesOpened(request, files) {
+            if (request !== 0 && request === group.instrumentRequest) {
+                group.instrumentRequest = 0;
+                if (group.instrumentRequestProject === group.project && files.length > 0)
+                    instrumentDialog.load(ApplicationInfo.localPath(files[0]));
+                return;
+            }
             ApplicationInfo.formFilesOpened(request, files, true);
         }
         function onFailed(request) {
+            if (request === group.instrumentRequest)
+                group.instrumentRequest = 0;
             ApplicationInfo.formFilesCancelled(request, true);
             group.project?.setDataJoin(null);
             group.seriesWanted = false;
         }
         function onCancelled(request) {
+            if (request === group.instrumentRequest)
+                group.instrumentRequest = 0;
             ApplicationInfo.formFilesCancelled(request, true);
             group.project?.setDataJoin(null);
             group.seriesWanted = false;
@@ -749,13 +982,15 @@ SideBarGroup {
             file: file
         };
     }
-    function askFileSeries(experiment, file, patterns) {
+    // `copy` is given when copy or link was asked already (From web address…): the dialog leaves its box out.
+    function askFileSeries(experiment, file, patterns, copy = null) {
         const dialog = fileSeriesComponent.createObject(Overlay.overlay, {
             project: group.project,
             experiment: experiment,
             file: file,
             patterns: patterns,
-            copy: group.project.filesBytes([file]) <= 50 * 1024 * 1024
+            copyAsked: copy !== null,
+            copy: copy ?? (group.project.filesBytes([file]) <= 50 * 1024 * 1024)
         }) as AppDialog;
         dialog.open();
     }
@@ -802,13 +1037,13 @@ SideBarGroup {
     // Every choice of several files comes here, from the desktop's or the browser's chooser or the web. NeXus files among
     // them are checked on a worker first: one holding a series is refused, as these choices take one pattern per file.
     property var checkedFiles: null
-    function askDatasets(experiment, files, origins = []) {
+    function askDatasets(experiment, files, origins = [], copy = null) {
         const series = group.seriesWanted;
         group.seriesWanted = false;
         group.checkedFiles = null;
         const request = group.project.checkFilesTogether(files);
         if (request === 0) {
-            group.openDatasets(experiment, files, origins, series);
+            group.openDatasets(experiment, files, origins, series, copy);
             return;
         }
         group.checkedFiles = {
@@ -817,7 +1052,8 @@ SideBarGroup {
             experiment: experiment,
             files: files,
             origins: origins,
-            series: series
+            series: series,
+            copy: copy
         };
     }
     Connections {
@@ -828,10 +1064,10 @@ SideBarGroup {
                 return;
             group.checkedFiles = null;
             if (accepted && checked.project === group.project)
-                group.openDatasets(checked.experiment, checked.files, checked.origins, checked.series);
+                group.openDatasets(checked.experiment, checked.files, checked.origins, checked.series, checked.copy);
         }
     }
-    function openDatasets(experiment, files, origins, series) {
+    function openDatasets(experiment, files, origins, series, copy) {
         // Copied by default for a small set, linked above 20 files or 50 MB (the owner, 2026-11-04). Files from a data
         // collection carry their entry and digest (`origins`): linked, they are downloaded again when a fit needs them.
         const dialog = datasetsComponent.createObject(Overlay.overlay, {
@@ -841,7 +1077,8 @@ SideBarGroup {
             joining: !series && group.project.joinsData(experiment),
             asScan: !series && !group.project.joinsData(experiment) && files.length > 5,
             asSeries: series,
-            copy: files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024
+            fromAddress: copy !== null,
+            copy: copy ?? (files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024)
         }) as AppDialog;
         dialog.open();
     }
@@ -879,6 +1116,7 @@ SideBarGroup {
             property url file
             property int patterns: 0
             property bool copy: true
+            property bool copyAsked: false
             // A scan fits one experiment, so a project of several takes the first pattern only.
             readonly property bool scanPossible: group.scan ? !group.series : group.project !== null && group.project.experiments.count === 1
             property bool firstOnly: false
@@ -917,19 +1155,27 @@ SideBarGroup {
                     text: fileSeries.scanPossible ? qsTr("First fit the first pattern in Single mode. When it is ready, choose Sequential in Analysis to fit them all. Evolution is available as soon as the scan is loaded.") : qsTr("A sequential fit takes one experiment. To load all patterns, keep only the template experiment in the project.")
                 }
                 ChoiceRadioButton {
+                    id: firstPattern
                     objectName: "datasets.fileSeries.first"
                     width: fileSeriesColumn.width
                     text: qsTr("First pattern only")
                     checked: !fileSeries.asScan
                     onClicked: fileSeries.firstOnly = true
                 }
+                ChoiceNote {
+                    objectName: "datasets.fileSeries.first.note"
+                    box: firstPattern
+                    text: qsTr("The experiment gets the first pattern in the file. The others are not loaded.")
+                }
                 Item {
+                    visible: !fileSeries.copyAsked
                     width: 1
                     height: EaStyle.Sizes.fontPixelSize * 0.5
                 }
                 // For either choice: Load measured data does not ask it again.
                 EaElements.CheckBox {
                     objectName: "datasets.fileSeries.copy"
+                    visible: !fileSeries.copyAsked
                     ToolTip.text: fileSeries.asScan ? (fileSeries.copy ? qsTr("The file is copied into the project's folder.") : qsTr("The scan reads the file where it is; the project keeps the file's location.")) : (fileSeries.copy ? qsTr("The experiment holds its data in the project.") : qsTr("The experiment reads its file where it is; the project keeps the file's location."))
                     height: allPatterns.height
                     text: qsTr("Copy data into the project")
@@ -959,11 +1205,11 @@ SideBarGroup {
             function previewGroups() {
                 datasetsChoice.previewText = "";
                 datasetsChoice.previewValid = false;
-                if (datasetsChoice.asSeries && group.project !== null)
+                if (!datasetsChoice.joining && group.project !== null)
                     datasetsChoice.previewRequest = group.project.previewSeriesGroups(datasetsChoice.files);
             }
-            onAsSeriesChanged: previewGroups()
-            // Made already a series (Several files as a series…): grouped at once, and OK waits for it.
+            // Grouped at once, whichever choice is taken: the dialog has room for the result and keeps its height. OK
+            // waits for it only for a series.
             Component.onCompleted: {
                 previewGroups();
                 const ok = datasetsChoice.standardButton(Dialog.Ok);
@@ -986,6 +1232,8 @@ SideBarGroup {
                     ok.enabled = datasetsChoice.acceptable;
             }
             property bool copy: true
+            // From web address… asked for these files: it shows why they were refused.
+            property bool fromAddress: false
             property var origins: []
             // A scan's files are read from its folder, so a collection's files are copied for one (edi ADR-0069).
             // Separate experiments may keep their files linked, a powder pattern and a single crystal's reflections
@@ -1006,6 +1254,8 @@ SideBarGroup {
                     return;
                 const origins = datasetsChoice.origins;
                 const started = datasetsChoice.asSeries ? group.project.loadSeriesOfJointFits(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.copy || datasetsChoice.mustCopy) : group.project.loadDatasets(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.asScan, datasetsChoice.copy || datasetsChoice.mustCopy, origins);
+                if (started && datasetsChoice.fromAddress)
+                    webAddress.follow(group.project.refuseStartedLoadInWindow(), datasetsChoice.copy);
                 group.settleOnlineEntries(started, origins);
             }
 
@@ -1025,6 +1275,11 @@ SideBarGroup {
                         datasetsChoice.asScan = false;
                         datasetsChoice.asSeries = false;
                     }
+                }
+                ChoiceNote {
+                    objectName: "datasets.separate.note"
+                    box: jointChoice
+                    text: datasetsChoice.joining ? qsTr("Each file is added to this experiment as a dataset of its own.") : qsTr("Each file becomes an experiment of its own, and Analysis is set to Joint.")
                 }
                 ChoiceRadioButton {
                     id: scanChoice
@@ -1062,10 +1317,11 @@ SideBarGroup {
                     box: seriesChoice
                     text: qsTr("Each experiment shows its first point. Choose Sequential in Analysis to fit the points one after another.")
                 }
-                // The groups found, or why the files make none.
+                // The groups found, or why the files make none; its room stays while another choice is taken.
                 ChoiceNote {
                     objectName: "datasets.series.groups"
-                    visible: datasetsChoice.asSeries
+                    visible: !datasetsChoice.joining
+                    opacity: datasetsChoice.asSeries ? 1 : 0
                     box: seriesChoice
                     color: datasetsChoice.previewValid || datasetsChoice.previewText === "" ? EaStyle.Colors.themeForeground : EaStyle.Colors.red
                     text: datasetsChoice.previewText === "" ? qsTr("Grouping the files by name") : datasetsChoice.previewText

@@ -74,21 +74,30 @@ SideBarGroup {
 
             // A rename or loaded data measures the names again; a scan's other changes, hundreds of them, do not.
             property var rowTexts: []
+            // How many rows the widths are read from: every row up to 1000, as DataTable reads a text column, and of a
+            // longer scan its first and last, since numbered files grow longer towards the end.
+            readonly property int rowsRead: count > 1000 ? measuredAtOnce : count
+            function readPlace(place: int): int {
+                return place < rowsRead / 2 ? place : count - rowsRead + place;
+            }
             function readRow(row: int): string {
                 const rows = group.project.datasets;
                 return rows.text(row, "name") + "\n" + rows.text(row, "file") + (table.empty(row) ? "\n" : "");
             }
             onCountChanged: rowTexts = group.project ? Array.from({
-                length: count
-            }, (_, row) => readRow(row)) : []
+                length: rowsRead
+            }, (_, place) => readRow(readPlace(place))) : []
             Connections {
                 target: group.project ? group.project.datasets : null
                 function onDataChanged(topLeft, bottomRight) {
                     let changed = false;
-                    for (let row = topLeft.row; row <= bottomRight.row; ++row) {
+                    for (let place = 0; place < table.rowTexts.length; ++place) {
+                        const row = table.readPlace(place);
+                        if (row < topLeft.row || row > bottomRight.row)
+                            continue;
                         const text = table.readRow(row);
-                        changed = changed || table.rowTexts[row] !== text;
-                        table.rowTexts[row] = text;
+                        changed = changed || table.rowTexts[place] !== text;
+                        table.rowTexts[place] = text;
                     }
                     if (changed)
                         table.remeasure();
@@ -105,12 +114,13 @@ SideBarGroup {
                 const experiment = group.project && !group.scan ? group.project.datasets.item(row, "experiment") as ExperimentViewModel : null;
                 return experiment !== null && experiment.calculationOnly;
             }
-            // The widest of the first rows' names or files, each cut in its middle to ten characters (T10), half a dozen at
+            // The widest of the read rows' names or files, each cut in its middle to ten characters (T10), half a dozen at
             // each end and the ellipsis, or whole.
             function widestText(role: string, title: string, cut: bool): real {
                 let widest = modelRevision >= 0 ? advance(title) : 0;
-                const rows = role === "file" && group.scan ? count : Math.min(count, measuredAtOnce);
-                for (let row = 0; row < rows; ++row) {
+                const places = role === "file" && group.scan ? rowsRead : Math.min(rowsRead, measuredAtOnce);
+                for (let place = 0; place < places; ++place) {
+                    const row = readPlace(place);
                     const text = role === "file" ? group.project.datasets.text(row, "fileLabel") : group.project ? group.project.datasets.text(row, role) : "";
                     const whole = advance(text);
                     const shown = cut && text.length > 12 && !(role === "file" && text.startsWith(".")) ? Math.min(whole, advance(text.slice(0, 6) + "…" + text.slice(-6))) : whole;

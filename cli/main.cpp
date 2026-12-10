@@ -25,6 +25,7 @@
 #endif
 
 #include "edi/fullprof.hpp"
+#include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/model.hpp"
@@ -48,7 +49,9 @@ constexpr std::string_view usage =
     "  --threads: threads per calculation (default: auto).\n"
     "  --parallel-fits: scan files fitted together (default: the project's parallel fits, else 1).\n"
     "    In a sequential scan, files in a group start from the preceding group's result.\n"
-    "       edi export-fullprof PROJECT DIRECTORY [--fixed]\n";
+    "       edi export-fullprof PROJECT DIRECTORY [--fixed]\n"
+    "       edi instrument load PROJECT EXPERIMENT FILE [--bank N]\n"
+    "       edi instrument save PROJECT EXPERIMENT FILE\n";
 
 int positive_count(std::string_view value, std::string_view option) {
     int count = 0;
@@ -256,7 +259,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
                       << '\n';
         }
     } else if (human) {
-        std::cout << edi::summary_line(result, variant);
+        std::cout << edi::summary_line(result, variant) << edi::sample_broadening_summary(project);
         if (verbosity == edi::VerbosityEnum::FULL) {
             std::cout << edi::parameter_table(result, &project);
         }
@@ -331,6 +334,71 @@ int main(int argc, char** argv) {
             }
         } catch (const std::exception& error) {
             std::cerr << "edi export-fullprof: " << error.what() << '\n';
+            return 1;
+        }
+        return 0;
+    }
+
+    if (argc >= 2 && std::string_view(argv[1]) == "instrument") {
+        constexpr std::string_view instrument_usage =
+            "Usage: edi instrument load PROJECT EXPERIMENT FILE [--bank N]\n"
+            "       edi instrument save PROJECT EXPERIMENT FILE\n"
+            "       edi instrument lock PROJECT EXPERIMENT\n"
+            "       edi instrument unlock PROJECT EXPERIMENT\n";
+        if (argc == 3 && std::string_view(argv[2]) == "--help") {
+            std::cout << instrument_usage;
+            return 0;
+        }
+        const std::string_view action = argc >= 3 ? std::string_view(argv[2]) : std::string_view();
+        const bool load = action == "load" && (argc == 6 || (argc == 8 && std::string_view(argv[6]) == "--bank"));
+        const bool save = action == "save" && argc == 6;
+        // The native route (ADR-0129): an experiment's own fitted instrument locked for a sample fit, and unlocked.
+        const bool lock = (action == "lock" || action == "unlock") && argc == 5;
+        if (!load && !save && !lock) {
+            std::cerr << instrument_usage;
+            return 2;
+        }
+        try {
+            // Loading or locking changes the project, which is saved in place, so it must be a project folder.
+            if ((load || lock) && edi::is_project_archive(argv[3])) {
+                throw std::invalid_argument("instrument " + std::string(action) + " needs a project folder, not an archive");
+            }
+            auto project = edi::load_project(argv[3]);
+            const std::string unpacked = project.scan_data_root;
+            const auto cleanup = [&] {
+                if (!unpacked.empty() && edi::is_project_archive(argv[3])) edi::remove_archive_directory(unpacked);
+            };
+            try {
+                edi::ExperimentBase* experiment = nullptr;
+                for (const auto& candidate : project.experiments) {
+                    if (candidate->name.value() == argv[4]) experiment = candidate.get();
+                }
+                if (experiment == nullptr) {
+                    throw std::invalid_argument(std::string("the project has no experiment '") + argv[4] + "'");
+                }
+                if (lock) {
+                    if (action == "lock") {
+                        edi::lock_instrument(*experiment);
+                    } else {
+                        edi::unlock_instrument_file(*experiment);
+                    }
+                    edi::save_project_as(project, project.path);
+                } else if (load) {
+                    edi::load_initial_instrument(*experiment, edi::read_instrument_file(argv[5]),
+                                                 argc == 8 ? std::string(argv[7]) : std::string());
+                    edi::save_project_as(project, project.path);
+                } else {
+                    const auto format = edi::instrument_format_for(argv[5]);
+                    if (!format) throw std::invalid_argument(std::string(argv[5]) + " is not an instrument file edi writes");
+                    edi::write_instrument_file(*experiment, argv[5], format->key);
+                }
+            } catch (...) {
+                cleanup();
+                throw;
+            }
+            cleanup();
+        } catch (const std::exception& error) {
+            std::cerr << "edi instrument " << action << ": " << error.what() << '\n';
             return 1;
         }
         return 0;

@@ -59,9 +59,10 @@ background and the scale belong to the loaded data, in the order regions, backgr
    online entry before the file is read, so they are never asked here. The same list serves the assistant's
    essential-fact question cards (ADR-0058).
 
-2. **One popup after the reads, before the apply.** Every route that loads measured data into an experiment (Load
-   data from a file, from the web, several files as separate experiments or a scan, Replace measured data, and a
-   data file for a new experiment) runs its reads in its background job as before (ADR-0110), then stops: the project
+2. **One popup after the reads, before the apply.** Measurement swaps in a measured experiment are left to a later change.
+   Every route that first loads measured data into an experiment
+   (a file, from the web, several files as separate experiments or a scan, and a data file for a new experiment)
+   runs its reads in its background job as before (ADR-0110), then stops: the project
    publishes `dataLoadQuestion` and waits with its reads (`ProjectViewModel::finishDataLoad`). The popup
    (`DataLoadOptionsDialog`, built from the app's dialog, check box and text field components as the datasets choice
    dialog is) shows first, with no heading, the essential values the experiments still lack in one row of the sidebar's
@@ -102,15 +103,16 @@ background and the scale belong to the loaded data, in the order regions, backgr
    essential values beforehand through its own question cards (ADR-0058), and its admitted file is one the user
    already confirmed.
 
-3. **One transaction, one order, off the GUI thread.** Every route (Load data from a file, from the web, Replace
-   measured data, several files as separate experiments or a scan, a data file for a new experiment, a series of
+3. **One transaction, one order, off the GUI thread.** Every route (Load data from a file, from the web,
+   several files as separate experiments or a scan, a data file for a new experiment, a series of
    joint fits) runs the same path: its first phase builds a `LoadPlan`, the project as the load leaves it on a
    detached copy with the loaded experiments installed (`produced`), and hands it to a second background job that
    applies `edi::apply_load_options` to each produced experiment in this order: the essential values, the excluded
    regions, the background, the scale, so each step uses the one before (the background is estimated without the
    excluded points, the scale after the background). Only then does the GUI thread publish, as one edit on the live
    project, the prepared experiments: `Edit::load_data` into the target, `add_experiments` for new ones,
-   `replace_project` for a scan or a series. Nothing is installed until the publication, so a refused option (an
+   `replace_project` for a scan or a series. A new series requires a template experiment without observations.
+   Nothing is installed until the publication, so a refused option (an
    essential value the Main tab would refuse, a region that ends before it starts, an estimate the engine refuses
    only says so) leaves the project and its history untouched; a project that moved between the plan and the
    publication (`revision`), or was saved to another folder meanwhile (`path`), refuses too, and the user loads

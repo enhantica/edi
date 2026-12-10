@@ -659,7 +659,8 @@ EaComponents.ListView {
             delegate: table.delegate
         }
     }
-    // A new layout of the flex columns measures the rows again; a fixed column's new width only works out the rule again.
+    // A column that comes, goes or turns flexible measures the rows again; a fixed column's new width only works out the
+    // rule again.
     property string flexLayout: ""
     onColumnsChanged: ApplicationInfo.tableColumnLayoutChanged()
     // The spare width follows the columns: the last data column's cells take it as padding after their content.

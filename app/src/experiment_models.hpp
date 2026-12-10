@@ -3,9 +3,12 @@
 #define EDI_APP_EXPERIMENT_MODELS_HPP
 
 #include <QStringList>
+#include <QVariantMap>
 #include <QtNumeric>
 #include <QtQml/qqmlregistration.h>
 #include <functional>
+#include <utility>
+#include <vector>
 
 #include "edi/categories.hpp"
 #include "edi/model.hpp"
@@ -46,6 +49,26 @@ class ParameterListModel : public RowTableModel {
     Fields fields_;
     ParameterRegistry& registry_;
     int used_count_ = 0;
+};
+
+// Resolution knots with one position role for the current beam mode. Columns names the items the sidebar shows.
+class PeakTableListModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to an experiment")
+    Q_PROPERTY(QStringList columns READ columns NOTIFY columnsChanged)
+
+   public:
+    PeakTableListModel(const edi::ExperimentBase& experiment, QObject* parent);
+    void sync();
+    QStringList columns() const { return columns_; }
+
+   signals:
+    void columnsChanged();
+
+   private:
+    const edi::ExperimentBase& experiment_;
+    QStringList columns_;
 };
 
 // The line-segment background points: `position` (text-editable) and `intensity` (ParameterItem).
@@ -140,6 +163,8 @@ class ReflectionListModel : public RowTableModel {
     Q_PROPERTY(bool extracted READ extracted NOTIFY extractedChanged)
     Q_PROPERTY(bool extractedSu READ extractedSu NOTIFY extractedSuChanged)
     Q_PROPERTY(bool calculated READ calculated NOTIFY calculatedChanged)
+    // Some row carries a phase's reported size or strain (ADR-0129: LVol, LArea, the apparent strain).
+    Q_PROPERTY(bool sized READ sized NOTIFY sizedChanged)
 
    public:
     ReflectionListModel(const edi::ExperimentBase& experiment, QObject* parent);
@@ -148,12 +173,14 @@ class ReflectionListModel : public RowTableModel {
     bool extracted() const { return extracted_; }
     bool extractedSu() const { return extracted_su_; }
     bool calculated() const { return calculated_; }
+    bool sized() const { return sized_; }
 
    signals:
     void magneticChanged();
     void extractedChanged();
     void extractedSuChanged();
     void calculatedChanged();
+    void sizedChanged();
 
    private:
     const edi::ExperimentBase& experiment_;
@@ -161,6 +188,7 @@ class ReflectionListModel : public RowTableModel {
     bool extracted_ = false;
     bool extracted_su_ = false;
     bool calculated_ = false;
+    bool sized_ = false;
 };
 
 // A single crystal's reflections: `h`, `k`, `l`, the measured F² and its su, the calculated F² and the
@@ -341,6 +369,9 @@ std::string link_refusal(const edi::Project& project, const edi::ExperimentBase&
 // is not refused. Empty when there is none, with crysta's reason for the first refused one in `refusal`.
 std::string next_link_target(const edi::Project& project, const edi::ExperimentBase& experiment, std::string& refusal);
 
+// The project's structures by canonical key, in project order: a structure's place is its colour.
+QStringList structure_keys(const edi::Project& project);
+
 // The experiment's linked structures (phases): roles `structureId`, `scale` (ParameterItem), `enabled`,
 // `colorIndex` (the structure's place in the project, its colour) and `weightFraction`, the read-only
 // Hill-Howard weight fraction as a map of `value` and `uncertainty` (exactly 1 for a single enabled structure, empty
@@ -464,6 +495,43 @@ class ScatteringSourceViewModel : public RowTableModel {
     edi::ExperimentBase& experiment_;
     ProjectEditor& editor_;
     QHash<QString, OptionListModel*> options_;
+};
+
+
+// A microstructure loop as a table (owner, 2026-12-06): one row per phase, `structureId`, `choices` (the row's
+// selector tokens by item name, and what each may be set to) and `cells`, one per column of `columns`, a
+// ParameterItem or nothing where the row has no such field. The columns are the fields any row uses, in the order
+// first met, so a column no row uses is not shown.
+class MicrostructureTableModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to an experiment")
+    Q_PROPERTY(QStringList columns READ columns NOTIFY columnsChanged)
+    // The selectors any row has, by item name (a `<item>_options` entry lists what `<item>` may be set to, not a column).
+    Q_PROPERTY(QStringList choiceColumns READ choiceColumns NOTIFY choiceColumnsChanged)
+
+   public:
+    struct Line {
+        const void* key = nullptr;
+        QString phase;
+        int color = -1;  // the structure's place in the project, its colour (AppColors.structure)
+        QVariantMap choices;
+        std::vector<std::pair<QString, const void*>> cells;
+    };
+    MicrostructureTableModel(std::function<std::vector<Line>()> source, ParameterRegistry& registry, QObject* parent);
+    void sync();
+    QStringList columns() const { return columns_; }
+    QStringList choiceColumns() const { return choice_columns_; }
+
+   signals:
+    void columnsChanged();
+    void choiceColumnsChanged();
+
+   private:
+    std::function<std::vector<Line>()> source_;
+    ParameterRegistry& registry_;
+    QStringList columns_;
+    QStringList choice_columns_;
 };
 
 }  // namespace edi_app

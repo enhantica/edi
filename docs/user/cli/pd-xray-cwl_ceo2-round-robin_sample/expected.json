@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "source": {
+    "pins": {
+      "commit": "290b190ffbdf41b2a2a5c96689478880230fb756",
+      "reason": "The broadened sample with the instrument file of the standard fitted with its cell fixed, measured with python -m edi fit --dry --report machine. See PROVENANCE.md.",
+      "kind": "measured"
+    },
+    "engine": "edi (regression pins); the round robin's lebailbr.xy (point count)",
+    "artifact": "machine record (python -m edi fit --report machine)",
+    "provenance": "PROVENANCE.md"
+  },
+  "quantities": {
+    "n_free": {
+      "value": 11.0,
+      "kind": "reference",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "n_points_fitted": {
+      "value": 13001.0,
+      "kind": "reference",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "iterations": {
+      "value": 3.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "reduced_chi_square": {
+      "value": 8.49184104,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    },
+    "rwp": {
+      "value": 0.1231689909,
+      "kind": "regression-pin",
+      "tol_abs": 1e-09,
+      "tol_rel": null
+    },
+    "param.broad_lorentz_size.value": {
+      "value": 0.1511221238,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    },
+    "param.broad_gauss_size.value": {
+      "value": 0.04147539741,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    }
+  }
+}
