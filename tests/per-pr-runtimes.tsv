@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T15:37:26Z
+# measured_utc = 2026-12-10T17:41:02Z
 #
 # Merged task and development runtime inventories by node and fixture key without remeasurement.
 # Task bank rendered 2026-12-10T04:46:15Z.
@@ -54,6 +54,7 @@
 # Collected cases without a measurement are explicitly declared unmeasured.
 # Final release train union by node and fixture key, keeping banked measurements and declared holes.
 # Three HDF5 lifecycle cases were collected and left unmeasured during the static-only train join.
+# Recorded from: four scoped magnetic Moments Python and CLI cases on Edi e9fdc0773.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -68,12 +69,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315635
+# inventory_python = 315639
 # inventory_cpp = 64
-# inventory_measured = 222214
+# inventory_measured = 222218
 # inventory_unmeasured = 93485
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119567
+# inventory_pr_python = 119571
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -204350,6 +204351,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::te
 0.080	tests/integration/py/test_magnetic_iso_lexemes.py::test_raw_iso_lexemes_survive_each_reader_and_two_saves[lf-native-factory]
 0.080	tests/integration/py/test_magnetic_iso_lexemes.py::test_raw_iso_lexemes_survive_each_reader_and_two_saves[lf-native-project]
 0.440	tests/integration/py/test_magnetic_kept_fit_record.py::test_fit_retention_preserves_raw_lexemes_and_second_save
+0.321	tests/integration/py/test_magnetic_moments_default.py::test_equal_moments_give_equal_patterns_and_survive_enabling_modes
+0.276	tests/integration/py/test_magnetic_moments_default.py::test_python_add_defaults_to_moments
 0.060	tests/integration/py/test_magnetic_native_consumers.py::test_each_decoded_member_reaches_its_native_integration_consumer[Magnetic decoded approximation reaches adapter-transfer]
 0.070	tests/integration/py/test_magnetic_native_consumers.py::test_each_decoded_member_reaches_its_native_integration_consumer[Magnetic decoded approximation reaches calculate]
 0.070	tests/integration/py/test_magnetic_native_consumers.py::test_each_decoded_member_reaches_its_native_integration_consumer[Magnetic decoded approximation reaches completion]
@@ -302383,6 +302386,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_log_startup_ownership.py::tes
 0.300	tests/system/py/test_macos_disk_image_spacing.py::test_disk_image_has_equal_margins_with_finder_tab_bar[standard]
 0.800	tests/system/py/test_magnetic_iso_count_persistence.py::test_non_regenerated_iso_counts_survive_a_fit_and_edit
 2.200	tests/system/py/test_magnetic_iso_count_persistence.py::test_published_iso_counts_survive_save_and_reopen
+1.184	tests/system/py/test_magnetic_moments_cli.py::test_cli_add_defaults_to_moments_after_reopening_the_saved_project
+0.927	tests/system/py/test_magnetic_moments_cli.py::test_cli_lists_the_same_groups_with_moment_components
 UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_field_and_consumer_has_qualified_route_witnesses
 UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary
 1.055	tests/system/py/test_maintenance_update_macos.py::test_app_opens_the_kept_tool_after_a_stopped_swap
