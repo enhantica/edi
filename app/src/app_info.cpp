@@ -7606,11 +7606,15 @@ void ApplicationInfo::tableColumnLayoutChanged() const {
     const auto columns = panelUsageContextRead(f, "columns");
     const int count = panelUsageRead(f, columns, "length").toInt();
     QString layout;
-    for (int index = 0; panelUsageReady(f) && index < count; ++index)
-        layout += textIndex(f, columns, QJSValue(index)).strictlyEquals(QJSValue(-1)) ? QLatin1Char('f') : QLatin1Char('x');
+    for (int index = 0; panelUsageReady(f) && index < count; ++index) {
+        const double width = textIndex(f, columns, QJSValue(index)).toNumber();
+        layout += width == -1.0 ? QLatin1Char('f') : width > 0.0 ? QLatin1Char('x') : QLatin1Char('0');
+    }
     if (!panelUsageReady(f)) return;
-    if (!panelUsageContextRead(f, "flexLayout").strictlyEquals(QJSValue(layout))) panelUsageContextWrite(f, "flexLayout", QJSValue(layout));
-    // Any change of the columns measures the rows again.
+    // The rows are measured again when a column comes, goes or turns flexible. A fixed column's new width changes no
+    // content: Parameters sets its columns from the measured widths, and measured every row twice for each change.
+    if (panelUsageContextRead(f, "flexLayout").strictlyEquals(QJSValue(layout))) return;
+    panelUsageContextWrite(f, "flexLayout", QJSValue(layout));
     if (editorLife(f, life)) panelUsageGlobalCall(f, "refit", {});
 }
 void ApplicationInfo::tableStyleCells() const {
