@@ -621,17 +621,22 @@ steps:
     target: excludedRegions.append
     check: rows:excludedRegions.append=2
     tab: basic
+  - title: Start it at 100° for now
+    text: The new region copies 12° to 12°. Enter `100` as its **Start**. The app undoes an edit that leaves no point to calculate,
+      so the region's ends move in steps that always leave some.
+    page: experiment
+    target: excludedRegion.start.1
+    check: field:excludedRegion.start.1=100
+    tab: basic
   - title: End it at 180°
-    text: The new region copies 12° to 12°. Enter `180` as its **End** first, so the region never runs backwards. Until its
-      start is set it covers 12° to 180°, almost the whole pattern, so the calculated curve and the residual disappear for
-      a moment.
+    text: Enter `180` as its **End**. The region now leaves out everything from 100° for a moment.
     page: experiment
     target: excludedRegion.end.1
     check: field:excludedRegion.end.1=180
     tab: basic
   - title: Start it at 165°
-    text: Enter `165` as its **Start**. The region now covers 165° to 180° and the calculated curve comes back. The data end
-      at 164.85°, so this region holds no measured points.
+    text: Enter `165` as its **Start**. The region now covers 165° to 180° and the rest of the calculated curve comes back.
+      The data end at 164.85°, so this region holds no measured points.
     page: experiment
     target: excludedRegion.start.1
     check: field:excludedRegion.start.1=165
