@@ -23,6 +23,7 @@
 #include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
 #include "edi/project_archive.hpp"
+#include "edi/scan.hpp"
 #include "collection_origin.hpp"
 #include "engine_setup.hpp"
 #include "example_list_model.hpp"
@@ -808,6 +809,26 @@ private slots:
         QVERIFY2(text.contains(QStringLiteral("_data_source.member")), qPrintable(text));
         QVERIFY2(text.contains(QStringLiteral("scans/")), qPrintable(text));
         QVERIFY2(!text.contains(QStringLiteral("online_links")), qPrintable(text));
+    }
+
+    // A GSAS file has a BANK record, whatever its name: refused on its own and as a scan's file. The word bank in a
+    // plain file's comments is no such record.
+    void gsasDataFilesAreRefused() {
+        const QString folder = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/fullprof");
+        const QString name = QStringLiteral("44565-2_9raw.gss");
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string renamed = root.filePath(QStringLiteral("pattern.xye")).toStdString();
+        QVERIFY(QFile::copy(folder + QLatin1Char('/') + name, QString::fromStdString(renamed)));
+        QVERIFY(QString::fromStdString(edi::gsas_data_refusal(renamed)).contains(QStringLiteral("pattern.xye")));
+        QVERIFY_THROWS_EXCEPTION(edi::IoError, (void)edi::read_plain_data(renamed));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument,
+                                 (void)edi::read_scan_dataset(folder.toStdString(), name.toStdString(), edi::BeamModeEnum::TIME_OF_FLIGHT));
+        QFile plain(root.filePath(QStringLiteral("plain.xye")));
+        QVERIFY(plain.open(QIODevice::WriteOnly));
+        plain.write("# BANK 1 of 2\nBANK 1 backscattering\n1 10 1\n2 20 2\n3 30 3\n");
+        plain.close();
+        QCOMPARE(edi::read_plain_data(plain.fileName().toStdString()).x.size(), std::size_t{3});
     }
 
     // The rows tests/fixtures/online_links/build_nexus.py gives series.h5; a file of one pattern counts one, and a

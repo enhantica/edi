@@ -24,6 +24,8 @@ simulation: choose its type, and the start, end and step of the range its patter
 `x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
 experiment and time of flight in µs for a time-of-flight one. The file dialog shows `.xye`, `.xy`,
 `.dat`, `.txt` and `.csv` files, NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), or all files.
+A GSAS file (one with a `BANK` record) is refused: export each bank as `x y σ`, the intensity per µs for
+time of flight.
 In the web app the browser's file chooser opens; it lists the text formats only, and reads a chosen file
 whole, up to 50 MB. To use a NeXus pattern in the web app, load it from the data collection or a web
 address (**Load → From web…**), or open a project that already holds it.
