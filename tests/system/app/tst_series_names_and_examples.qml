@@ -23,9 +23,9 @@ TestCase {
     }
 
     function test_local_examples() {
-        const locations = exampleLocations();
-        verify(locations.length === 1 && locations[0].startsWith("file:"),
-               "A checkout build serves its own Examples without an online replacement: " + locations);
+        const collection = JSON.parse(Probe.readReferenceFile("collection.json"));
+        compare(exampleLocations(), [collection],
+                "A checkout build serves its own Examples without an online replacement");
         verify(Session.openExample("pd-neut-tof_ncaf-wish"), "The default Examples path opens WISH");
         tryVerify(() => Session.project !== null && Session.project.experiments.count > 0,
                   15000, "The local WISH archive finishes opening: " + Session.lastError);

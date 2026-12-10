@@ -55,21 +55,34 @@ TestCase {
         compare(Probe.rows(table.sourceModel).map(row => row.id).sort(), expectedRows,
                 "The visible table contains the exact rows owned by active structures: " + spec.category);
         const title = group.title;
-        const name = title.replace(/\s*\(\d+\)$/, "");
+        const name = spec.title ?? title.replace(/\s*\([^)]*\)$/, "");
         const expected = expectedRows.length === 0 ? name : name + " (" + expectedRows.length + ")";
         return title === expected ? [] : [[spec.category, title, expected]];
     }
 
-    function test_titles_follow_rows_hidden_by_the_structure_link() {
+    function test_titles_follow_rows_hidden_by_the_structure_link_data() {
+        return [{tag: "no-remaining-rows", remaining: false}, {tag: "some-remaining-rows", remaining: true}];
+    }
+
+    function test_titles_follow_rows_hidden_by_the_structure_link(data) {
         const source = Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
         const location = SettingsProof.copyProject(source);
         const relative = "analysis/analysis.edi";
         const original = SettingsProof.text(location, relative);
         verify(original.includes("biso_La lbco.") && original.includes("biso_Ba lbco."),
                "The owner's measured example supplies both aliases of the LBCO structure");
-        verify(SettingsProof.write(location, relative, original +
-               "\nloop_\n_fit_parameter.id\n_fit_parameter.start_value\n_fit_parameter.start_uncertainty\n" +
-               "lbco.cell.length_a 3.89 0.001\n"), "The example also supplies one independent fit start on LBCO");
+        let analysis = original;
+        if (data.remaining) {
+            analysis = analysis.replace("biso_Ba lbco.atom_site.Ba.adp_iso\n",
+                "biso_Ba lbco.atom_site.Ba.adp_iso\nbackground_first hrpt.background.1.intensity\n" +
+                "background_second hrpt.background.2.intensity\n");
+            analysis += 'background_second "background_second = background_first"\n';
+        }
+        analysis += "\nloop_\n_fit_parameter.id\n_fit_parameter.start_value\n_fit_parameter.start_uncertainty\n" +
+                    "lbco.cell.length_a 3.89 0.001\n";
+        if (data.remaining)
+            analysis += "hrpt.background.1.intensity 160 1\n";
+        verify(SettingsProof.write(location, relative, analysis), "The project receives the authored fit-start state");
         verify(Session.openProject(location), "The owner's ordinary project opens with its authored rows");
         app = application.createObject(null);
         verify(app !== null, "The row count check uses the production window");
@@ -77,9 +90,12 @@ TestCase {
                   "The sidebar pages are ready for their table and header checks");
 
         const counts = [
-            {category: "alias", table: "aliases.list", tab: "extras", rows: ["biso_Ba", "biso_La"]},
-            {category: "constraint", table: "constraints.list", tab: "extras", rows: ["biso_Ba"]},
-            {category: "fit_parameter", table: "fitStart.list", tab: "info", rows: ["lbco.cell.length_a"]}
+            {category: "alias", table: "aliases.list", tab: "extras", title: "Aliases",
+             rows: ["biso_Ba", "biso_La"], remaining: ["background_first", "background_second"]},
+            {category: "constraint", table: "constraints.list", tab: "extras", title: "Constraints",
+             rows: ["biso_Ba"], remaining: ["background_second"]},
+            {category: "fit_parameter", table: "fitStart.list", tab: "info",
+             rows: ["lbco.cell.length_a"], remaining: ["hrpt.background.1.intensity"]}
         ];
         const failures = [];
         let first = true;
@@ -87,8 +103,11 @@ TestCase {
             if (!first)
                 changeLink(enabled);
             first = false;
-            for (const spec of counts)
-                failures.push(...checkGroup(spec, enabled ? spec.rows : []));
+            for (const spec of counts) {
+                const active = data.remaining ? spec.remaining : [];
+                const wanted = enabled ? active.concat(spec.rows).sort() : active;
+                failures.push(...checkGroup(spec, wanted));
+            }
         }
         compare(failures, [], "Group titles show the visible rows before, during and after disabling LBCO");
     }

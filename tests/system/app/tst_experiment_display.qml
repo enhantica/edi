@@ -121,22 +121,29 @@ TestCase {
                         problems.push(label + " is missing");
                         continue;
                     }
-                    const empty = tab.empty || (name === "experiment" && tab.key === "tools" &&
-                                  !(data.powder && data.measured));
-                    if (area === "sidebar" && button.enabled === empty)
-                        problems.push(label + (empty ? " is empty but enabled" : " has a use but is disabled"));
+                    const experimentTools = area === "sidebar" && name === "experiment" && tab.key === "tools";
+                    const empty = tab.empty || (experimentTools && !(data.powder && data.measured));
+                    if (empty && button.enabled)
+                        problems.push(label + " is empty but enabled");
+                    if (experimentTools && !empty && !button.enabled)
+                        problems.push(label + " has powder tools but is disabled");
                     if (area === "main" && tab.key === "meascalc" && !data.measured && button.enabled)
                         problems.push(label + " enables Meas vs calc without measured data");
                     if (!button.enabled || !button.visible || empty)
                         continue;
                     Ui.click(test, Probe, app, tab.object);
-                    if (area === "sidebar")
+                    if (area === "sidebar") {
                         tryVerify(() => shown.displayedSidebarItem &&
                                   shown.displayedSidebarItem.objectName === "sideBar.content." + tab.key,
                                   2500, label + " opens its own sidebar content");
-                    else
+                        const content = shown.displayedSidebarItem;
+                        if (["sideBar.note.invite", "sideBar.note.waiting"].some(note =>
+                            Render.descendants(content).some(item => item.objectName === note && item.visible)))
+                            problems.push(label + " offers only an empty-content notice");
+                    } else {
                         tryVerify(() => button.checked && shown.displayedMainItem !== null, 2500,
                                   label + " opens its own main content");
+                    }
                 }
             }
         }

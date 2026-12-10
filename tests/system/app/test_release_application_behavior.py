@@ -53,8 +53,12 @@ def test_release_application_behavior(tmp_path, file, suite, case):
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert runner.is_file(), 'The current production Qt acceptance runner must be available'
     if case == 'examples':
-        build = 'local' if os.environ.get('EDI_TEST_TREE_COLLECTION') == '1' else 'released'
-        case = f'test_{build}_examples'
+        default = '0' if os.environ.get('CI') else '1'
+        checkout_build = os.environ.get('EDI_TEST_TREE_COLLECTION', default) == '1'
+        case = 'test_local_examples' if checkout_build else 'test_released_examples'
+        if checkout_build:
+            collection = (ROOT / 'build/collection').as_uri()
+            (tmp_path / 'collection.json').write_text(json.dumps(collection), encoding='utf-8')
     if case == 'test_tabs_have_content':
         write_inventory(tmp_path)
     environment = {
