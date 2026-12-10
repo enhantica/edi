@@ -5685,6 +5685,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     std::vector<std::string> files = plan.files;
     pending.plan = std::move(plan);
     pending_load_ = std::move(pending);
+    // Reading already named stays until preparing has taken a second of its own.
     if (!load_timer_.isActive()) load_timer_.start();
     const QPointer<ProjectViewModel> self(this);
     run_in_background([self, id, cancelled, next, produced = std::move(produced), files = std::move(files),
@@ -5983,10 +5984,7 @@ void ProjectViewModel::cancelDataLoad() { dropDataLoad(); }
 
 void ProjectViewModel::showLoadWork() {
     if (!pending_load_ || pending_load_->asking) return;
-    const bool preparing = pending_load_->preparing && (!load_text_.isEmpty() || pending_load_->text.isEmpty());
-    // Still named as reading until preparing has taken its own second.
-    if (pending_load_->preparing && !preparing) load_timer_.start();
-    load_text_ = preparing ? pending_load_->preparing_text : pending_load_->text;
+    load_text_ = pending_load_->preparing ? pending_load_->preparing_text : pending_load_->text;
     emit readingDataChanged();
 }
 
