@@ -8211,7 +8211,7 @@ bool has_legacy_experiment_widths(std::string_view version) {
 ProjectItemSpelling project_item_spelling(const std::string& tag, int version, bool every_name) {
     const std::string_view moved = crysta::project_item_name(tag, version);
     if (moved != tag) return {std::string(moved), false};
-    const bool retired = version != 0 && crysta::project_item_is_legacy(tag);
+    const bool retired = version != 0 && crysta::project_item_is_retired(tag);
     return {retired ? tag : current_edi_name(tag, every_name), retired};
 }
 
