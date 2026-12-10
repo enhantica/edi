@@ -10,9 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T05:01:14Z
+# measured_utc = 2026-12-10T08:59:25Z
 #
-# Merged runtime banks from both parents by identity and merge base.
+# Recorded from: Scoped instrument replacement receipts, existing bank retained
+# Collected tests: 289475; with a reported duration: 104724
+# Module-scoped fixture costs recorded: 250
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -27,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 289423
+# inventory_python = 289429
 # inventory_cpp = 46
-# inventory_measured = 208253
-# inventory_unmeasured = 81216
+# inventory_measured = 208255
+# inventory_unmeasured = 81220
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 98875
+# inventory_pr_python = 98881
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -3429,10 +3431,16 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_c34_t27_structure_geomet
 0.060	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[cif-python]
 0.060	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[irf-cli]
 0.040	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[irf-python]
-0.170	tests/integration/py/test_calibration_transitions.py::test_initial_instrument_load_and_no_replacement[cli]
-0.000	tests/integration/py/test_calibration_transitions.py::test_initial_instrument_load_and_no_replacement[python]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[lock-constraint-source]
+0.060	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[lock-constraint-target]
+0.050	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[lock-shared]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[remove-constraint-source]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[remove-constraint-target]
+0.040	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[remove-shared]
 0.390	tests/integration/py/test_calibration_transitions.py::test_python_initial_and_replaced_observations_roundtrip
 0.030	tests/integration/py/test_calibration_transitions.py::test_python_native_experiment_import_does_not_transfer_project_calibration_links
+0.150	tests/integration/py/test_calibration_transitions.py::test_second_instrument_load_replaces_an_unlocked_file[cli]
+0.030	tests/integration/py/test_calibration_transitions.py::test_second_instrument_load_replaces_an_unlocked_file[python]
 0.140	tests/integration/py/test_case_pin_contract_controls.py::test_a_changed_start_fails_until_re_pinned_with_a_reason
 0.440	tests/integration/py/test_case_pin_contract_controls.py::test_changing_a_pin_cannot_reuse_old_source_provenance[tol_abs-committed]
 0.300	tests/integration/py/test_case_pin_contract_controls.py::test_changing_a_pin_cannot_reuse_old_source_provenance[tol_abs-later-metadata-edit]
@@ -197834,7 +197842,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_installer_identity.py::t
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[AdminTargetDir-@ApplicationsDirX64@/EasyDiffraction]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[StartMenuDir-EasyDiffraction]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[TargetDir-@ApplicationsDirUser@/EasyDiffraction]
-0.020	tests/integration/py/test_instrument_admission_regressions.py::test_initial_instrument_load_rejects_replacement_of_existing_correction
+0.030	tests/integration/py/test_instrument_admission_regressions.py::test_instrument_replacement_clears_the_previous_width_correction
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_locked_resolution_rejects_profile_replacement[None]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_locked_resolution_rejects_profile_replacement[PeakProfileTypeEnum.CWL_GAUSSIAN]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_locked_resolution_rejects_profile_replacement[cwl-gaussian]
@@ -199609,8 +199617,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_time_of_flight_excludes_only_unreliable_ends[noisy]
 0.020	tests/integration/py/test_measured_experiment_protection.py::test_cli_experiment_command_inventory[native]
 0.310	tests/integration/py/test_measured_experiment_protection.py::test_cli_experiment_command_inventory[python]
-0.080	tests/integration/py/test_measured_experiment_protection.py::test_cli_measured_experiment_refuses_instrument_load[native]
-0.210	tests/integration/py/test_measured_experiment_protection.py::test_cli_measured_experiment_refuses_instrument_load[python]
+0.060	tests/integration/py/test_measured_experiment_protection.py::test_cli_measured_experiment_accepts_instrument_replacement[native]
+0.250	tests/integration/py/test_measured_experiment_protection.py::test_cli_measured_experiment_accepts_instrument_replacement[python]
 0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[instrument-free-explicit-lock]
 0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[instrument-free-file-locked]
 0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[instrument-slot-explicit-lock]
@@ -204241,8 +204249,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input
 4.166	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_gamma_toggle_preserves_subgroups]
 1.780	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_p1_fifth_has_two_parameter_line]
 2.100	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_refusal_preserves_subgroup_choice]
-4.850	tests/system/app/test_calibration_transitions_app.py::test_app_distinguishes_first_instrument_load_from_observation_replacement
 4.740	tests/system/app/test_calibration_transitions_app.py::test_app_export_names_or_preserves_the_thermal_offset
+UNMEASURED:failed-in-this-run	tests/system/app/test_calibration_transitions_app.py::test_app_replaces_the_instrument_in_a_measured_row
 2.830	tests/system/app/test_claude_account_journey.py::test_claude_discloses_inherited_credential_before_input
 0.170	tests/system/app/test_claude_account_journey.py::test_claude_interactive_login_stays_owned_until_callback_or_cancel[cancel]
 0.210	tests/system/app/test_claude_account_journey.py::test_claude_interactive_login_stays_owned_until_callback_or_cancel[delayed-callback]

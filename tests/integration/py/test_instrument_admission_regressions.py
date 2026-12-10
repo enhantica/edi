@@ -10,6 +10,7 @@ from pathlib import Path
 import edi
 import pytest
 
+from tests.fixtures import calibration_transitions as proof
 from tests.fixtures import instrument_cif_source as witness
 
 FIXTURES = Path(__file__).resolve().parents[2] / 'fixtures'
@@ -116,23 +117,24 @@ def test_native_lock_admission_refuses_ineligible_provenance(body, tag, value):
         edi.ExperimentFactory.from_cif_str(HEADER + body + LOCKED + f"'{tag}' {value}\n")
 
 
-def test_initial_instrument_load_rejects_replacement_of_existing_correction(tmp_path):
-    receiver = edi.ExperimentFactory.from_cif_str(
+def test_instrument_replacement_clears_the_previous_width_correction(tmp_path):
+    project = witness.make_project(
         witness.cif_text(witness.CW_LAW, {})
-        + '_instrument_file.name previous.irf\n_peak_correction.broad_gauss_w 0.077\n'
+        + '_instrument_file.name previous.irf\n_peak_correction.broad_gauss_w 0.077\n',
+        tof=False,
     )
-    source = tmp_path / 'replacement.cif'
-    source.write_text(witness.cif_text(witness.CW_LAW, {}))
-    with pytest.raises(witness.ERRORS, match='new experiment'):
-        receiver.load_instrument_file(str(source))
-    project = edi.Project(name='replacement')
-    project.experiments.clear()
-    project.experiments.add(receiver)
+    receiver = project.experiment
+    receiver.data = edi.PdCwlData(**proof.CW_OBSERVATIONS)
+    source = proof.write_cw_irf(tmp_path / 'replacement.irf', replacement=True)
+    receiver.load_instrument_file(str(source))
     save = tmp_path / 'saved'
     project.save_as(save)
-    text = (save / 'experiments/bank.edi').read_text()
-    assert '_peak_correction.broad_gauss_w 0.077' in text, (
-        'A refused replacement must preserve the previous PCR correction.'
+    saved = edi.Project.load(save).experiment
+    proof.assert_replacement_instrument(saved, source)
+    proof.assert_cw_observations(saved)
+    block = proof.native_block(save, 'bank')
+    assert block.find_value('_peak_correction.broad_gauss_w') is None, (
+        'The former PCR correction must not alter the replacement instrument width'
     )
 
 

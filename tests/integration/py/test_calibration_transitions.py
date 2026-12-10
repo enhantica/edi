@@ -2,13 +2,13 @@
 """Initial calibration and independent instrument exchange."""
 
 import re
+from pathlib import Path
 
 import edi
 import pytest
 
 from tests.fixtures import calibration_transitions as proof
 from tests.fixtures import instrument_cif_source as native
-from tests.fixtures import instrument_source_banks as banks
 
 
 @pytest.mark.parametrize('surface', ['python', 'cli'])
@@ -49,45 +49,95 @@ def test_crossover_export_keeps_or_names_thermal_offset(tmp_path, surface, suffi
 
 
 @pytest.mark.parametrize('surface', ['python', 'cli'])
-def test_initial_instrument_load_and_no_replacement(tmp_path, surface):
-    sources = []
-    for index, spelling in enumerate(('irf-cw-preserves-receiver-shifts', 'cif-cw-displacement')):
-        case = next(case for case in banks.CASES if case.name == spelling)
-        directory = tmp_path / str(index)
-        directory.mkdir()
-        path = banks.source_path(directory, case)
-        path.write_text(case.text)
-        sources.append(path)
+def test_second_instrument_load_replaces_an_unlocked_file(tmp_path, surface):
+    first_source = proof.write_cw_irf(tmp_path / 'first.irf')
+    replacement = proof.write_cw_irf(tmp_path / 'replacement.irf', replacement=True)
     project = native.make_project(
         native.cif_text(native.CW_LAW, {}), tof=False, grid=native.default_grid(tof=False)
     )
     folder = tmp_path / surface
     if surface == 'cli':
         project.save_as(folder)
-        first = proof.cli('instrument', 'load', folder, 'bank', sources[0])
+        first = proof.cli('instrument', 'load', folder, 'bank', first_source)
         assert first.returncode == 0, f'CLI must load the first instrument: {first.stderr}'
         project = edi.Project.load(folder)
     else:
-        project.experiment.load_instrument_file(str(sources[0]))
+        project.experiment.load_instrument_file(str(first_source))
     bank = project.experiment
     assert bank.instrument_locked, f'{surface} must lock the loaded instrument.'
     bank.instrument_locked = False
-    held_file = bank.instrument_file
-    width = bank.peak.broad_gauss_w.value
+    bank.data = edi.PdCwlData(**proof.CW_OBSERVATIONS)
     if surface == 'cli':
         project.save_as(folder)
-        repeat = proof.cli('instrument', 'load', folder, 'bank', sources[1])
-        assert repeat.returncode != 0, 'CLI must refuse a second instrument after Unlock.'
-        assert 'new experiment' in repeat.stderr, f'CLI must explain the refusal: {repeat.stderr}'
+        repeat = proof.cli('instrument', 'load', folder, 'bank', replacement)
+        assert repeat.returncode == 0, f'CLI must replace the unlocked instrument: {repeat.stderr}'
         bank = edi.Project.load(folder).experiment
     else:
-        with pytest.raises(native.ERRORS, match='new experiment'):
-            bank.load_instrument_file(str(sources[1]))
-    assert bank.instrument_file == held_file, f'{surface} must keep the original instrument file.'
-    assert not bank.instrument_locked, f'{surface} must preserve the unlocked state.'
-    assert bank.peak.broad_gauss_w.value == pytest.approx(width), (
-        f'{surface} must preserve the original width.'
+        bank.load_instrument_file(str(replacement))
+    proof.assert_replacement_instrument(bank, replacement)
+    proof.assert_cw_observations(bank)
+
+
+@pytest.mark.parametrize('relation', ['constraint-target', 'constraint-source', 'shared'])
+@pytest.mark.parametrize('effect', ['lock', 'remove'])
+def test_instrument_replacement_refuses_a_live_relation_conflict(tmp_path, relation, effect):
+    text = native.cif_text(native.CW_LAW | native.sample_terms(False), {})
+    project = native.make_project(text, tof=False, grid=native.default_grid(tof=False))
+    bank = project.experiment
+    bank.data = edi.PdCwlData(**proof.CW_OBSERVATIONS)
+    term = 'broad_gauss_w' if effect == 'lock' else 'broad_lorentz_z'
+    if relation.startswith('constraint'):
+        project.analysis.aliases.create(id='file_width', param=getattr(bank.peak, term))
+        project.analysis.aliases.create(id='sample_width', param=bank.peak.broad_gauss_size)
+        target, input_alias = ('file_width', 'sample_width')
+        if relation == 'constraint-source':
+            target, input_alias = input_alias, target
+        project.analysis.constraints.create(
+            id='width_rule', expression=f'{target} = {input_alias} + 0.006'
+        )
+        diagnostic = r'(?is)constraint.*width_rule'
+    else:
+        peer = edi.ExperimentFactory.from_cif_str(text)
+        peer.name = 'peer'
+        project.experiments.add(peer)
+        peer.linked_structures.create(structure_id='phase', scale=1)
+        peer.data = edi.PdCwlData(**proof.CW_OBSERVATIONS)
+        project.analysis.fitting_mode = 'joint'
+        getattr(bank.peak, term).shared = True
+        assert getattr(peer.peak, term).shared, 'The fixture must share the term across both banks'
+        diagnostic = rf'(?is)shared.*{term}'
+
+    before = tmp_path / 'before'
+    project.save_as(before)
+    project = edi.Project.load(before)
+    bank = project.experiments['bank']
+    if effect == 'lock':
+        source = proof.write_cw_irf(tmp_path / 'replacement.irf', replacement=True)
+    else:
+        source = (
+            Path(__file__).resolve().parents[2]
+            / 'fixtures/instrument_resolution/fullprof/cw-4/lab6.irf'
+        )
+    with pytest.raises(native.ERRORS, match=diagnostic) as refusal:
+        bank.load_instrument_file(str(source))
+    assert term in str(refusal.value), 'The refusal must identify the instrument term in conflict'
+    assert not bank.instrument_file and not bank.instrument_locked, (
+        'The refused replacement must leave the live instrument provenance and lock untouched'
     )
+    proof.assert_cw_observations(bank)
+
+    after = tmp_path / 'after'
+    project.save_as(after)
+    for group in ('structures', 'experiments', 'analysis'):
+        expected = {
+            path.relative_to(before): path.read_bytes() for path in (before / group).glob('*.edi')
+        }
+        actual = {
+            path.relative_to(after): path.read_bytes() for path in (after / group).glob('*.edi')
+        }
+        assert actual == expected, (
+            f'The refusal must preserve the project {group}, including every saved relation'
+        )
 
 
 def test_python_initial_and_replaced_observations_roundtrip(tmp_path):

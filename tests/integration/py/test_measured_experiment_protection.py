@@ -18,12 +18,7 @@ REFUSAL = (
     r'(?i)already exists|already holds|already in the project|existing experiment'
     r'|new experiment|measured|observations|calibrat|locked'
 )
-OBSERVATIONS = {
-    'two_theta': [58.0, 61.0, 63.0],
-    'time_of_flight': [2010.0, 2115.0, 2230.0],
-    'intensity_meas': [70.0, 72.0, 69.0],
-    'intensity_meas_su': [1.0, 3.0, 2.0],
-}
+OBSERVATIONS = proof.CW_OBSERVATIONS | {'time_of_flight': [2010.0, 2115.0, 2230.0]}
 
 
 def initial(*, tof=False):
@@ -514,26 +509,23 @@ def test_cli_experiment_command_inventory(surface):
         'Every listed CLI command must be screened for experiment replacement'
     )
     assert subcommands == {'load', 'save', 'lock', 'unlock'}, (
-        'Instrument commands offer first load, export and explicit Lock/Unlock'
+        'Instrument commands offer load, export and explicit Lock/Unlock'
     )
 
 
 @pytest.mark.parametrize('surface', ['native', 'python'])
-def test_cli_measured_experiment_refuses_instrument_load(tmp_path, surface):
+def test_cli_measured_experiment_accepts_instrument_replacement(tmp_path, surface):
     project = measured()
     folder = tmp_path / 'measured'
     project.save_as(folder)
-    before = {
-        path.relative_to(folder): path.read_bytes() for path in folder.rglob('*') if path.is_file()
-    }
-    initial_file = instrument_file(tmp_path)
-    result = cli(surface, 'instrument', 'load', str(folder), 'bank', str(initial_file))
-    assert result.returncode != 0 and re.search(REFUSAL, result.stderr), (
-        f'{surface} must explain its post-measurement instrument load refusal: {result.stderr}'
+    before = columns(project.experiment)
+    replacement = proof.write_cw_irf(tmp_path / 'replacement.irf', replacement=True)
+    result = cli(surface, 'instrument', 'load', str(folder), 'bank', str(replacement))
+    assert result.returncode == 0, (
+        f'{surface} must accept a replacement on a measured experiment: {result.stderr}'
     )
-    after = {
-        path.relative_to(folder): path.read_bytes() for path in folder.rglob('*') if path.is_file()
-    }
-    assert after == before, (
-        f'{surface} must leave every project file unchanged after refusing the load'
+    saved = edi.Project.load(folder).experiment
+    proof.assert_replacement_instrument(saved, replacement)
+    assert columns(saved) == before, (
+        f'{surface} must preserve the measured axis, intensities and uncertainties on disk'
     )

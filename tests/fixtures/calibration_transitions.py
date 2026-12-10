@@ -12,6 +12,40 @@ from tests.fixtures import instrument_cif_source as native
 from tests.fixtures import instrument_source_banks as banks
 
 THERMAL = '_instrument.calib_d_to_tof_thermal_offset'
+CW_REPLACEMENT = {native.WAVELENGTH: 1.017, native.WIDTH: 0.046}
+CW_OBSERVATIONS = {
+    'two_theta': [58.0, 61.0, 63.0],
+    'intensity_meas': [70.0, 72.0, 69.0],
+    'intensity_meas_su': [1.0, 3.0, 2.0],
+}
+
+
+def write_cw_irf(path, *, replacement=False):
+    source = next(case for case in banks.CASES if case.name == 'irf-cw-preserves-receiver-shifts')
+    text = source.text
+    if replacement:
+        text = text.replace('WAVE 1.01 ', f'WAVE {CW_REPLACEMENT[native.WAVELENGTH]} ')
+        text = text.replace('0.001 0.028 ', f'0.001 {CW_REPLACEMENT[native.WIDTH]} ')
+    path.write_text(text, encoding='utf-8')
+    return path
+
+
+def assert_cw_observations(bank):
+    for column, expected in CW_OBSERVATIONS.items():
+        assert list(getattr(bank.data, column)) == expected, (
+            f'Instrument replacement must preserve measured {column}'
+        )
+
+
+def assert_replacement_instrument(bank, source):
+    assert bank.instrument_file == source.name, 'The replacement must record the new source file'
+    assert bank.instrument_locked, 'The new instrument values must arrive locked'
+    assert bank.instrument.setup_wavelength.value == pytest.approx(
+        CW_REPLACEMENT[native.WAVELENGTH]
+    ), 'The instrument wavelength must come from the incoming IRF'
+    assert bank.peak.broad_gauss_w.value == pytest.approx(CW_REPLACEMENT[native.WIDTH]), (
+        'The Gaussian width must come from the incoming IRF'
+    )
 
 
 def native_block(folder, name):

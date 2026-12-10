@@ -58,9 +58,11 @@ Item {
                 });
                 verify(group !== null, "Create the production experiment table");
                 const fresh = name === "fresh";
-                tryVerify(() => findChild(group, "experiments.loadInstrument.0") !== null,
-                          3000, "The instrument menu control is present");
-                const anchor = findChild(group, "experiments.loadInstrument.0");
+                const anchorName = fresh ? "experiments.loadInstrument.0"
+                                         : "experiments.instrument.0";
+                tryVerify(() => findChild(group, anchorName)?.visible === true,
+                          3000, "The instrument cell exposes the appropriate menu control");
+                const anchor = findChild(group, anchorName);
                 group.openInstrumentMenu(project.currentExperiment, anchor);
                 const menu = findChild(group, "experiments.instrumentMenu");
                 verify(menu !== null, "Inspect the production instrument menu");
@@ -69,12 +71,12 @@ Item {
                     "experiments.instrument.")).map(item => item.objectName).sort();
                 compare(named,
                         ["experiments.instrument.export", "experiments.instrument.fromFile"],
-                        "Every published instrument menu action is initial load or exchange");
+                        "Both rows offer the same instrument load and save actions");
                 const load = actions.find(
                     item => item && item.objectName === "experiments.instrument.fromFile");
                 verify(load !== undefined, "Find the instrument-file action");
-                compare(load.visible && load.enabled, fresh,
-                        "Instrument loading is offered only for initial setup");
+                verify(load.visible && load.enabled,
+                       "Instrument loading stays enabled on a measured row with a loaded file");
                 const data = findChild(group, "experiments.loadData.0");
                 compare(data !== null && data.visible && data.enabled, fresh,
                         "The initial observation button is offered only for an empty row");
@@ -82,6 +84,16 @@ Item {
                 compare(replacement !== null && replacement.visible && replacement.enabled, !fresh,
                         "A measured row offers ordinary observation replacement");
                 menu.close();
+                if (!fresh) {
+                    compare(project.currentExperiment.instrumentFile, "first.irf",
+                            "The measured row starts with a different instrument file");
+                    verify(project.currentExperiment.loadInstrumentFile(INSTRUMENT_PATH, ""),
+                           project.currentExperiment.lastError);
+                    tryCompare(project.currentExperiment, "instrumentFile", "replacement.irf");
+                    tryCompare(project.currentExperiment, "instrumentLock", "locked");
+                    tryCompare(project, "calculating", false, 5000, "The replacement settles");
+                    verify(Session.saveAs(Probe.referenceUrl("replaced")), Session.lastError);
+                }
                 group.destroy();
                 Session.closeProject();
             }
@@ -156,21 +168,26 @@ def test_app_export_names_or_preserves_the_thermal_offset(tmp_path):
         proof.assert_values(proof.native_block(after, 'bank'), fields)
 
 
-def test_app_distinguishes_first_instrument_load_from_observation_replacement(tmp_path):
+def test_app_replaces_the_instrument_in_a_measured_row(tmp_path):
+    first = proof.write_cw_irf(tmp_path / 'first.irf')
+    replacement = proof.write_cw_irf(tmp_path / 'replacement.irf', replacement=True)
     for name in ('fresh', 'measured'):
         text = native.cif_text(native.CW_LAW, {})
         project = native.make_project(text, tof=False, grid=native.default_grid(tof=False))
         project.experiment.name = 'sample'
         if name == 'measured':
-            project.experiment.data = edi.PdCwlData(
-                two_theta=[58.0, 59.0, 60.0],
-                intensity_meas=[70.0, 72.0, 69.0],
-                intensity_meas_su=[1.0, 1.0, 1.0],
-            )
+            project.experiment.load_instrument_file(str(first))
+            project.experiment.data = edi.PdCwlData(**proof.CW_OBSERVATIONS)
         project.save_as(tmp_path / name)
     proof.save_linked_standard(tmp_path / 'standard')
     source = (ROOT / 'app/qml/Pages/Experiment/ExperimentsGroup.qml').as_uri()
-    run_app(tmp_path, SETUP.replace('SOURCE', json.dumps(source)), 'initial_setup')
+    qml = SETUP.replace('SOURCE', json.dumps(source)).replace(
+        'INSTRUMENT_PATH', json.dumps(str(replacement))
+    )
+    run_app(tmp_path, qml, 'initial_setup')
+    saved = edi.Project.load(tmp_path / 'replaced').experiment
+    proof.assert_replacement_instrument(saved, replacement)
+    proof.assert_cw_observations(saved)
     imported = edi.Project.load(tmp_path / 'imported')
     assert len(imported._constraints) == 0 and len(imported._aliases) == 0, (
         'The App must not transfer calibration links during ordinary native experiment loading.'
