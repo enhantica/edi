@@ -512,7 +512,7 @@ SideBarGroup {
             labelWidth: dataMenu.labelWidth
             fontIcon: "ed:settings-file"
             text: qsTr("From file…")
-            hint: ".xye .xy .dat .txt .csv · .int .hkl"
+            hint: group.dataTypes(dataMenu.target).join(" ")
             toolTip: qsTr("One file, or several: several ask whether they are separate experiments, a scan or a series")
             onTriggered: {
                 const target = dataMenu.target;
@@ -647,7 +647,17 @@ SideBarGroup {
 
     // Load data… for `experiment`: the file dialog, or in the browser the page's file chooser. The answer goes to
     // that experiment wherever its row is by then, and is refused if it has gone.
+    // The file types From file… takes, the one list its hint and its choosers read. The browser's chooser is one for
+    // every experiment and lists the text formats only; the desktop's adds NeXus and HDF5 for a powder pattern.
     readonly property string dataFilter: ".xye,.xy,.dat,.txt,.csv,.int,.hkl"
+    readonly property var webTypes: group.dataFilter.split(",")
+    readonly property var reflectionTypes: [".int", ".hkl", ".dat", ".txt"]
+    readonly property var patternTypes: group.webTypes.filter(type => type !== ".int" && type !== ".hkl").concat([".nxs", ".nx5", ".h5", ".hdf5"])
+    function dataTypes(experiment): var {
+        if (WebFiles.available)
+            return group.webTypes;
+        return experiment && experiment.sampleForm === ExperimentViewModel.SingleCrystal ? group.reflectionTypes : group.patternTypes;
+    }
     function chooseData(experiment) {
         ApplicationInfo.chooseExperimentData(experiment);
     }
@@ -694,11 +704,12 @@ SideBarGroup {
     // is still the open one.
     FileDialog {
         id: dataDialog
+        readonly property string patterns: group.dataTypes(dataDialog.experiment).map(type => "*" + type).join(" ")
         property var intent: null
         property var experiment: null
         property var project: null
         title: dataDialog.experiment && dataDialog.experiment.sampleForm === ExperimentViewModel.SingleCrystal ? qsTr("Load measured reflections from FullProf's .int or a plain h k l F² su file (.hkl, .dat or any other)") : qsTr("Load measured data from a plain two- or three-column file")
-        nameFilters: dataDialog.experiment && dataDialog.experiment.sampleForm === ExperimentViewModel.SingleCrystal ? [qsTr("Reflection files (*.int *.hkl *.dat *.txt)"), qsTr("All files (*)")] : [qsTr("Data files (*.xye *.xy *.dat *.txt *.csv *.nxs *.nx5 *.h5 *.hdf5)"), qsTr("All files (*)")]
+        nameFilters: dataDialog.experiment && dataDialog.experiment.sampleForm === ExperimentViewModel.SingleCrystal ? [qsTr("Reflection files (%1)").arg(dataDialog.patterns), qsTr("All files (*)")] : [qsTr("Data files (%1)").arg(dataDialog.patterns), qsTr("All files (*)")]
         // Several files at once (the owner, 2026-11-04): more than one asks how to load them.
         fileMode: FileDialog.OpenFiles
         currentFolder: DialogFolders.folder("loadData", "")
@@ -718,6 +729,50 @@ SideBarGroup {
             ApplicationInfo.rejectExperimentDataFile();
             group.project?.setDataJoin(null);
             group.seriesWanted = false;
+        }
+    }
+
+    // One chosen file into `experiment`: a file holding a series asks first whether to load all its patterns. The
+    // count comes from a worker; a newer choice replaces the one waiting for it.
+    property var countedFile: null
+    function loadDataFile(experiment, file) {
+        group.countedFile = null;
+        const request = experiment && experiment.sampleForm !== ExperimentViewModel.SingleCrystal ? group.project.countFilePatterns(file) : 0;
+        if (request === 0) {
+            group.project.loadDataInto(experiment, file);
+            return;
+        }
+        group.countedFile = {
+            request: request,
+            project: group.project,
+            experiment: experiment,
+            file: file
+        };
+    }
+    function askFileSeries(experiment, file, patterns) {
+        const dialog = fileSeriesComponent.createObject(Overlay.overlay, {
+            project: group.project,
+            experiment: experiment,
+            file: file,
+            patterns: patterns,
+            copy: group.project.filesBytes([file]) <= 50 * 1024 * 1024
+        }) as AppDialog;
+        dialog.open();
+    }
+    Connections {
+        target: group.countedFile !== null ? group.countedFile.project : null
+        function onFilePatternsCounted(request: int, patterns: int) {
+            const counted = group.countedFile;
+            if (counted === null || request !== counted.request)
+                return;
+            group.countedFile = null;
+            if (counted.project !== group.project)
+                return;
+            if (patterns < 2) {
+                group.project.loadDataInto(counted.experiment, counted.file);
+                return;
+            }
+            group.askFileSeries(counted.experiment, counted.file, patterns);
         }
     }
 
@@ -744,9 +799,39 @@ SideBarGroup {
         group.seriesWanted = true;
         group.askDatasets(group.project.currentExperiment, files);
     }
+    // Every choice of several files comes here, from the desktop's or the browser's chooser or the web. NeXus files among
+    // them are checked on a worker first: one holding a series is refused, as these choices take one pattern per file.
+    property var checkedFiles: null
     function askDatasets(experiment, files, origins = []) {
         const series = group.seriesWanted;
         group.seriesWanted = false;
+        group.checkedFiles = null;
+        const request = group.project.checkFilesTogether(files);
+        if (request === 0) {
+            group.openDatasets(experiment, files, origins, series);
+            return;
+        }
+        group.checkedFiles = {
+            request: request,
+            project: group.project,
+            experiment: experiment,
+            files: files,
+            origins: origins,
+            series: series
+        };
+    }
+    Connections {
+        target: group.checkedFiles !== null ? group.checkedFiles.project : null
+        function onFilesChecked(request: int, accepted: bool) {
+            const checked = group.checkedFiles;
+            if (checked === null || request !== checked.request)
+                return;
+            group.checkedFiles = null;
+            if (accepted && checked.project === group.project)
+                group.openDatasets(checked.experiment, checked.files, checked.origins, checked.series);
+        }
+    }
+    function openDatasets(experiment, files, origins, series) {
         // Copied by default for a small set, linked above 20 files or 50 MB (the owner, 2026-11-04). Files from a data
         // collection carry their entry and digest (`origins`): linked, they are downloaded again when a fit needs them.
         const dialog = datasetsComponent.createObject(Overlay.overlay, {
@@ -780,6 +865,75 @@ SideBarGroup {
                 width: scanReplace.contentWidth
                 wrapMode: Text.Wrap
                 text: qsTr("This project is a scan. Loading measured data replaces its scan; Undo brings it back.")
+            }
+        }
+    }
+    // One file holding a series of patterns: all of them as a scan, by the route several files take, or the first.
+    Component {
+        id: fileSeriesComponent
+        AppDialog {
+            id: fileSeries
+            objectName: "datasets.fileSeries"
+            property ProjectViewModel project: null
+            property ExperimentViewModel experiment: null
+            property url file
+            property int patterns: 0
+            property bool copy: true
+            // A scan fits one experiment, so a project of several takes the first pattern only.
+            readonly property bool scanPossible: group.scan ? !group.series : group.project !== null && group.project.experiments.count === 1
+            property bool firstOnly: false
+            readonly property bool asScan: fileSeries.scanPossible && !fileSeries.firstOnly
+            title: qsTr("Load %1 patterns as").arg(fileSeries.patterns)
+            standardButtons: Dialog.Ok | Dialog.Cancel
+            contentWidth: AppSizes.messagesDialogContentWidth
+            contentHeight: fileSeriesColumn.implicitHeight
+            onClosed: destroy()
+            onAccepted: {
+                if (fileSeries.project === null || fileSeries.project !== group.project)
+                    return;
+                if (fileSeries.asScan)
+                    group.project.loadDatasets(fileSeries.experiment, [fileSeries.file], true, fileSeries.copy);
+                else
+                    group.project.loadFirstPattern(fileSeries.experiment, fileSeries.file);
+            }
+
+            Column {
+                id: fileSeriesColumn
+                width: fileSeries.contentWidth
+                spacing: EaStyle.Sizes.fontPixelSize * 0.5
+
+                ChoiceRadioButton {
+                    id: allPatterns
+                    objectName: "datasets.fileSeries.all"
+                    width: fileSeriesColumn.width
+                    enabled: fileSeries.scanPossible
+                    text: qsTr("Sequential fit: one experiment for all %1 patterns").arg(fileSeries.patterns)
+                    checked: fileSeries.asScan
+                    onClicked: fileSeries.firstOnly = false
+                }
+                ChoiceRadioButton {
+                    objectName: "datasets.fileSeries.first"
+                    width: fileSeriesColumn.width
+                    text: qsTr("First pattern only")
+                    checked: !fileSeries.asScan
+                    onClicked: fileSeries.firstOnly = true
+                }
+                EaElements.Label {
+                    width: fileSeriesColumn.width
+                    wrapMode: Text.Wrap
+                    visible: fileSeries.asScan || !fileSeries.scanPossible
+                    text: fileSeries.scanPossible ? qsTr("First fit the first pattern in Single mode. When it is ready, choose Sequential in Analysis to fit them all. Evolution is available as soon as the scan is loaded.") : qsTr("A sequential fit takes one experiment. To load all patterns, keep only the template experiment in the project.")
+                }
+                // The first pattern's own load asks this with its other options.
+                EaElements.CheckBox {
+                    objectName: "datasets.fileSeries.copy"
+                    visible: fileSeries.asScan
+                    ToolTip.text: fileSeries.copy ? qsTr("The file is copied into the project's folder.") : qsTr("The scan reads the file where it is; the project keeps the file's location.")
+                    height: allPatterns.height
+                    text: qsTr("Copy data into the project")
+                    checked: fileSeries.copy
+                    onToggled: fileSeries.copy = checked
+                }
             }
         }
     }
