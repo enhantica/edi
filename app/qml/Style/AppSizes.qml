@@ -218,10 +218,9 @@ QtObject {
     // 2026-11-23). It always leaves the main view its tab bar.
     readonly property real sideBarBreathing: EaStyle.Sizes.tableColumnSpacing
     function sideBarWidthFor(width: real): int {
-        // Every column at its content width, as the table measured it once it has (its first step; Shared counted once),
-        // else as the column kinds estimate it (sideBarFullWidth, Shared's room included).
-        const measured = sideBarSteps.steps !== undefined && sideBarSteps.steps.length > 0 ? sideBarSteps.steps[0] : 0;
-        return Math.round(Math.max(0, Math.min(Math.max(sideBarFullWidth, measured) + sideBarBreathing, sideBarMaximumFor(width))));
+        // Every column at its kind's width, never as the open project's table measured it: a long parameter name must
+        // not widen the sidebar, nor the measuring move it after the project opened (ADR-0103).
+        return Math.round(Math.max(0, Math.min(sideBarFullWidth + sideBarBreathing, sideBarMaximumFor(width))));
     }
 
     // Home page (easydiffractionbeta Pages/Home/Page.qml)
