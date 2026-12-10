@@ -503,11 +503,11 @@
       "tour": "lessons/3.16.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
       ]
     },
     {
