@@ -235,6 +235,26 @@ class ExperimentGroupListModel : public RowTableModel {
     void setGroups(const QList<Group>& groups);
 };
 
+// The banks of the shown dataset, or of a series: roles `name`, `experiment` (the bank's ExperimentViewModel), `block`
+// (its index among the project's experiment blocks), `angle`, its detector's 2θ as shown, and `file`, where its data
+// is. Empty with fewer than two banks.
+class BankListModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to a project")
+
+   public:
+    struct Bank {
+        QString name;
+        ExperimentViewModel* experiment = nullptr;
+        int block = 0;
+        QString angle;
+        QString file;
+    };
+    explicit BankListModel(QObject* parent);
+    void setBanks(const QList<Bank>& banks);
+};
+
 // The open project. It owns the core Project and is the editor every write goes through: the core
 // call, then the differences published (I3), the block lists re-derived after a structural
 // change, and one queued recalculation per event-loop turn (D8).
@@ -275,6 +295,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(edi_app::ExperimentListModel* experiments READ experiments CONSTANT)
     // edi ADR-0134: the experiments as the Experiments table lists them, and the current one's datasets (a scan's
     // files, else its experiment blocks; rows as `experiments`', `block` the index among those).
+    Q_PROPERTY(edi_app::BankListModel* banks READ banks CONSTANT)
     Q_PROPERTY(edi_app::ExperimentGroupListModel* experimentGroups READ experimentGroups CONSTANT)
     Q_PROPERTY(edi_app::ExperimentListModel* datasets READ datasets CONSTANT)
     Q_PROPERTY(int currentExperimentGroup READ currentExperimentGroup WRITE selectExperimentGroup NOTIFY currentExperimentGroupChanged)
@@ -483,6 +504,16 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     ExperimentListModel* experiments() const { return experiment_list_; }
     ExperimentGroupListModel* experimentGroups() const { return group_list_; }
     ExperimentListModel* datasets() const { return dataset_list_; }
+    BankListModel* banks() const { return bank_list_; }
+    // The experiment blocks "Load instrument file…" on an experiment's row fills: every bank of the experiment, or
+    // its one selected dataset's block when it has none.
+    Q_INVOKABLE QList<int> instrumentBlocks(int group) const;
+    // Reads an instrument file for `blocks` and proposes which of its banks each takes, by detector angle (edi
+    // ADR-0135). `error` when it cannot be read; else `direct` when there is nothing to choose, `sources` (its banks:
+    // `bank`, `label`), `banks` (one per block: `block`, `name`, `angle`, `source`, an index or -1, and `unclear`) and
+    // `notes`. Nothing changes until loadInstrumentBanks, which loads the named bank into each block as one undo step.
+    Q_INVOKABLE QVariantMap planInstrumentLoad(const QString& path, const QList<int>& blocks);
+    Q_INVOKABLE bool loadInstrumentBanks(const QString& path, const QList<int>& blocks, const QStringList& banks);
     int currentExperimentGroup() const { return current_group_; }
     int currentDatasetIndex() const;
     // Make the experiment at `group` current: its dataset shown last, else its first.
@@ -1048,6 +1079,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE int structureIndex(const QString& name) const;
 
     QString apply(const edi::Edit& change, bool structural) override;
+    QString apply_undoable(const edi::Edit& change) override;
     QString assign_parameter_value(edi::Parameter& parameter, double value) override;
     QString assign_parameter_free(edi::Parameter& parameter, bool free) override;
     bool parameter_shared(const edi::Parameter& parameter) const override;
@@ -1562,6 +1594,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // edi ADR-0134: the experiments and the current one's datasets (syncExperimentGroups).
     ExperimentGroupListModel* group_list_;
     ExperimentListModel* dataset_list_;
+    BankListModel* bank_list_;
+    // The file a plan read, so its load applies that read.
+    std::shared_ptr<const edi::InstrumentFile> planned_instrument_;
+    QString planned_instrument_path_;
+    void syncBanks();
     int current_group_ = -1;
     std::vector<edi::ExperimentGroup> groups_;
     QHash<QString, int> group_dataset_;  // the dataset last shown in each experiment, by its name

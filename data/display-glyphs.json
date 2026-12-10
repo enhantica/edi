@@ -61,6 +61,7 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/qml/Components/KVectorPopup.qml",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
+    "app/src/project_view_model.cpp",
     "app/src/session.cpp",
     "app/tutorials/lessons/1.2.json",
     "app/tutorials/lessons/2.1.json",
@@ -89,6 +90,7 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/src/project_view_model.cpp",
     "app/src/session.cpp",
     "core/src/adapter.cpp",
     "core/src/maud_instrument.cpp",
@@ -247,7 +249,6 @@
    "code": "U+00B3",
    "font": "Edi Sans",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_view_model.cpp",
@@ -263,7 +264,6 @@
    "code": "U+00B3",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_view_model.cpp",
@@ -947,6 +947,8 @@
     "app/data/labels.tsv",
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/ScanViewChart.qml",
+    "app/qml/Pages/Experiment/BanksGroup.qml",
+    "app/qml/Pages/Experiment/InstrumentBanksDialog.qml",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
     "app/src/demo_driver.cpp",
     "app/src/session.cpp",
@@ -1094,21 +1096,10 @@
    "code": "U+03BE",
    "font": "Edi Sans",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
-  },
-  {
-   "char": "ξ",
-   "code": "U+03BE",
-   "font": "Edi Sans ExtraLight",
-   "sites": [
-    "crysta:data/dictionary/parameters.yaml"
-   ],
-   "drawn_by": "Edi Sans ExtraLight",
-   "weight": 200
   },
   {
    "char": "π",
@@ -1160,21 +1151,10 @@
    "code": "U+03C4",
    "font": "Edi Sans",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
-  },
-  {
-   "char": "τ",
-   "code": "U+03C4",
-   "font": "Edi Sans ExtraLight",
-   "sites": [
-    "crysta:data/dictionary/parameters.yaml"
-   ],
-   "drawn_by": "Edi Sans ExtraLight",
-   "weight": 200
   },
   {
    "char": "φ",
@@ -1742,7 +1722,6 @@
    "code": "U+2076",
    "font": "Edi Sans",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
    ],
@@ -1754,7 +1733,6 @@
    "code": "U+2076",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "core/src/report.cpp"

@@ -47,6 +47,8 @@ class ProjectEditor {
     // warning); nonempty only for a refusal before the core operation writes.
     // Native callers use ProjectViewModel's explicit applied/published outcome.
     virtual QString apply(const edi::Edit& change, bool structural) = 0;
+    // The same for a load that replaces many values at once: the project takes one Undo step back.
+    virtual QString apply_undoable(const edi::Edit& change) { return apply(change, true); }
     virtual QString apply_mode_edit(const edi::Edit& change, const QStringList& = {}) {
         return apply(change, true);
     }

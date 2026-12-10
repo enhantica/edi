@@ -914,6 +914,29 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // A look-up table in place of the width laws: the table shows, the law rows do not.
         steps_.push_back({"instrument-z-table", {"load-instrument:" + irf + "/TOF_irf_LookUpTable.irf", "expand:group.peak_profile"}});
     }
+    // The Banks group and loading an instrument file into an experiment's banks (edi ADR-0135), in every icon style,
+    // light and dark. EDI_DEMO_INSTRUMENT_DIR names the folder of four_banks.irf, which lacks the 27° bank. Run only
+    // when asked (`--demo-only banks-`).
+    if (only.startsWith(QLatin1String("banks-"))) {
+        const QString file = qEnvironmentVariable("EDI_DEMO_INSTRUMENT_DIR") + "/four_banks.irf";
+        bool first = true;
+        for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
+                const QString name = QStringLiteral("banks-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
+                steps_.push_back({name + "1-group", (first ? QStringList{"resize:1480x1100"} + start : QStringList{}) +
+                                                        (first ? open_cli_project("pd-neut-tof_ncaf-wish") : QStringList{}) +
+                                                        QStringList{"theme:" + theme, "preference:iconStyle=" + style, experiment, basic,
+                                                                    "expand:group.experiments", "expand:group.banks", "wait-settled"}});
+                steps_.push_back({name + "2-preview", {"choose-instrument:" + file, "wait-settled"}});
+                steps_.push_back({name + "3-loaded", {"instrumentBanks.ok", "wait-settled", "banks.name.2", "wait-settled"}});
+                steps_.push_back({name + "4-menu", {"banks.loadInstrument.0"}});
+                steps_.push_back({name + "5-undone", {"key:Escape", "appBar.button.undo", "wait-settled"}});
+                first = false;
+            }
+        }
+        steps_.push_back({"banks-single-crystal", open_cli_project("sc-neut-cwl_tb2ti2o7-heidi_basic") +
+                                                      QStringList{experiment, basic, "wait-settled"}});
+    }
     // The one main view (the owner, 2026-11-10): its tabs kept from page to page, the sidebar changing beside it.
     // Run only when asked (`--demo-only mainview-`).
     // The Microstructure catalogue (owner, 2026-12-06): each project in the folder EDI_DEMO_CATALOGUE names, in name
@@ -7839,6 +7862,18 @@ bool DemoDriver::perform(const QString& action) {
             return false;
         }
         return true;
+    }
+    if (action.startsWith(QLatin1String("choose-instrument:"))) {
+        QQmlEngine* engine = qmlEngine(window_.contentItem());
+        auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+        ProjectViewModel* project = session != nullptr ? session->project() : nullptr;
+        QQuickItem* group = find(QStringLiteral("group.experiments"), true);
+        if (project == nullptr || group == nullptr) return false;
+        const QString file = action.mid(18);
+        return QMetaObject::invokeMethod(
+            group, "openInstrumentFile", Q_ARG(edi_app::ExperimentViewModel*, project->currentExperiment()),
+            Q_ARG(QVariant, QVariant::fromValue(project->instrumentBlocks(project->currentExperimentGroup()))),
+            Q_ARG(QString, QDir::isAbsolutePath(file) ? file : QString::fromUtf8(EDI_CLI_PROJECTS_DIR) + u'/' + file));
     }
     if (action.startsWith(QLatin1String("load-experiments:"))) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());

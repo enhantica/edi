@@ -440,10 +440,8 @@ class ExperimentViewModel : public QObject {
     bool resolutionTable() const { return resolution_table_; }
     PeakTableListModel* peakTableRows() const { return peak_table_rows_; }
     static QStringList instrumentExportFilters();
-    // The banks of an instrument file, in its order (empty names for a one-bank file); empty, with lastError, when
-    // the file cannot be read. Load takes one bank of it, locked, as one undoable step; Export writes the instrument
-    // part in the format of the path's suffix. Each answers whether it did, else lastError says why.
-    Q_INVOKABLE QStringList instrumentFileBanks(const QString& path);
+    // Load takes one bank of an instrument file (empty for a one-bank file), locked, as one undoable step; Export writes
+    // the instrument part in the format of the path's suffix. Each answers whether it did, else lastError says why.
     Q_INVOKABLE bool loadInstrumentFile(const QString& path, const QString& bank);
     Q_INVOKABLE bool exportInstrument(const QString& path);
     // Set by the project, which knows how the experiment was made.
@@ -671,9 +669,6 @@ class ExperimentViewModel : public QObject {
     ProjectEditor& editor_;
     bool can_load_data_ = false;
     QString instrument_file_;
-    // The file the bank menu last listed, so choosing a bank applies that read instead of reading (and converting) again.
-    QString listed_instrument_path_;
-    std::shared_ptr<const edi::InstrumentFile> listed_instrument_;
     QString instrument_lock_;
     bool holds_instrument_ = false;
     bool can_load_instrument_ = false;
