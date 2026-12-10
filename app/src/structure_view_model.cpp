@@ -556,6 +556,15 @@ QString plain_reason(const QString& raw) {
     }
     return QObject::tr("k = %1 was not taken: %2").arg(k, reason);
 }
+
+// The symmetry form as tables print it (Mx,Mx,0); a form crysta cannot read, as the file has it.
+QString printed_form(const std::string& form) {
+    try {
+        return form.empty() ? QString() : QString::fromStdString(crysta::printed_symmform(form));
+    } catch (const std::invalid_argument&) {
+        return QString::fromStdString(form);
+    }
+}
 }  // namespace
 
 AtomSiteMomentListModel::AtomSiteMomentListModel(edi::Structure& structure, ProjectEditor& editor,
@@ -593,7 +602,7 @@ void AtomSiteMomentListModel::sync() {
             for (const edi::Parameter* component : const_cast<edi::AtomSiteMoment*>(moment)->parameters()) {
                 values.append(parameter_role(registry_, component));
             }
-            values.append(QString::fromStdString(moment->symmform));
+            values.append(printed_form(moment->symmform));
         } else {
             values << QVariant() << QVariant() << QVariant() << QString();
         }
@@ -725,8 +734,8 @@ void MagneticFormFactorListModel::setApproximation(int row, const QString& appro
         return;
     }
     // A form-factor row may come or go: the parameter set changes.
-    editor_.apply(edi::Edit::magnetic_approximation(structure_, site->type_symbol.value(), approximation.toStdString()),
-                  true);
+    editor_.apply_undoable(
+        edi::Edit::magnetic_approximation(structure_, site->type_symbol.value(), approximation.toStdString()));
 }
 
 namespace {

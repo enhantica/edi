@@ -24,7 +24,32 @@ AppDialog {
     // The address last tried: its error goes once the text is changed.
     property string tried: ""
     readonly property string error: dialog.tried === "" || dialog.tried !== address.text || dialog.search.busy ? "" : dialog.search.message !== "" ? dialog.search.message : delivery.message
-    readonly property bool canLoad: address.text.trim() !== "" && !dialog.search.busy && dialog.project !== null
+    readonly property bool canLoad: address.text.trim() !== "" && !dialog.working && dialog.project !== null
+    // A downloaded HDF5 file has its patterns counted before it goes on.
+    readonly property bool reading: delivery.countedFile !== null
+    // Downloading or reading: the address and the copy choice stay as they were until it ends.
+    readonly property bool working: dialog.search.busy || dialog.reading
+    // The work is shown only once it has lasted a moment, so a short download does not flicker.
+    property bool showWork: false
+    // The download ends before its file is read: the bar stays over that step.
+    onWorkingChanged: {
+        if (!dialog.working)
+            Qt.callLater(() => {
+                if (!dialog.working)
+                    dialog.showWork = false;
+            });
+    }
+    Timer {
+        interval: 400
+        running: dialog.working && !dialog.showWork
+        onTriggered: dialog.showWork = true
+    }
+    // Cancel while it works stops the download or the reading; the window stays, ready for the next address.
+    function stop() {
+        delivery.forget();
+        dialog.search.cancelLoads();
+        dialog.tried = "";
+    }
 
     // A new address was asked for, which replaces the one before it.
     signal submitted
@@ -120,11 +145,23 @@ AppDialog {
             width: parent.width
             horizontalAlignment: Text.AlignLeft
             placeholderText: "https://"
+            readOnly: dialog.working
             onAccepted: dialog.load()
+        }
+        // Under the address, in place of the hint: the download with its file, megabytes and share, then the reading.
+        FitProgressBar {
+            objectName: "webAddress.progress"
+            visible: dialog.showWork
+            width: parent.width
+            fitting: true
+            indeterminate: dialog.reading || dialog.search.progressShare < 0
+            fraction: Math.max(0, dialog.search.progressShare)
+            text: dialog.reading ? qsTr("Reading the file") : dialog.search.progress !== "" ? dialog.search.progress : qsTr("Reading the address")
         }
         EaElements.Label {
             id: note
             objectName: "webAddress.note"
+            visible: !dialog.showWork
             width: parent.width
             wrapMode: Text.Wrap
             color: dialog.error !== "" ? EaStyle.Colors.red : EaStyle.Colors.themeForegroundDisabled
@@ -146,24 +183,33 @@ AppDialog {
             id: copyBox
             objectName: "webAddress.copy"
             visible: dialog.kind === "data"
+            checkable: !dialog.working
+            enabled: !dialog.showWork
             leftPadding: 0
             text: qsTr("Copy data into the project")
             ToolTip.text: checked ? qsTr("The data is stored in the project.") : qsTr("The project keeps the address and the checksum, and downloads the data again when a fit needs it.")
         }
     }
 
-    // OK keeps the window open until the download is there, so it is no accept button.
+    // OK keeps the window open until the download is there, and Cancel closes it only when nothing runs, so neither has
+    // an accept or reject role; one role keeps them in the order written.
     footer: EaElements.DialogButtonBox {
         EaElements.Button {
             objectName: "webAddress.cancel"
             text: qsTr("Cancel")
-            DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+            onClicked: {
+                if (dialog.working)
+                    dialog.stop();
+                else
+                    dialog.close();
+            }
         }
         EaElements.Button {
             objectName: "webAddress.ok"
             text: qsTr("OK")
             enabled: dialog.canLoad
-            DialogButtonBox.buttonRole: DialogButtonBox.ApplyRole
+            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: dialog.load()
         }
     }

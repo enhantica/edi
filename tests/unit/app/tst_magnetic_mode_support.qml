@@ -213,6 +213,9 @@ Item {
                 const positive = dialog.members.map(member => member.replace(/-/g, "")).sort();
                 compare(positive, ["0,1/2,0", "1/2,0,0"], "The two arms are quarter-turn peers modulo reciprocal translations");
             }
+            choice(findChild(dialog.contentItem, "magnetic.parameters"), "Symmetry modes");
+            tryVerify(() => dialog.symmetryModes && !dialog.busy && dialog.found?.irrepsFound,
+                      15000, "The selected Symmetry modes publish the chosen wave's irreps");
             const signature = dialog.members.join(" + ");
             const node = dialog.found.nodes.findIndex(row => row.bns === group);
             verify(node >= 0, "The signed graph contains the independently expected BNS domain");

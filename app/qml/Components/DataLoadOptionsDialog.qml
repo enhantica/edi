@@ -266,7 +266,7 @@ AppDialog {
             visible: dialog.powder
             box: backgroundBox
             objectName: "dataLoad.background.note"
-            text: qsTr("Estimates the background from the new data and keeps it estimated. You can remove, re-estimate or adjust it in the sidebar's Background group.")
+            text: qsTr("Estimates the background once from the new data. You can remove, re-estimate or adjust it in the sidebar's Background group.")
         }
 
         EaElements.CheckBox {

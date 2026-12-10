@@ -39,6 +39,7 @@
 #include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
 #include "online_search.hpp"
+#include "file_places.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
 #include "scan_downloader.hpp"
@@ -2873,6 +2874,105 @@ private slots:
         QVERIFY(holding(QStringLiteral("a_1.xye")) && holding(QStringLiteral("a_2.xye")));
         session.reset();
         QTRY_VERIFY_WITH_TIMEOUT(!holding(QStringLiteral("a_1.xye")) && !holding(QStringLiteral("a_2.xye")), 15000);
+    }
+
+    // A file given in the wrong place says what it holds and where it loads (the owner, 2026-12-10). What its name or
+    // contents do not prove keeps the loader's own refusal: a CIF may hold a structure, an experiment or both.
+    void aFileInTheWrongPlaceSaysWhereItLoads() {
+        const auto text = [](const QString& file, LoadPlace place, FileAt at = FileAt::Web) { return wrong_place(file, place, at).text; };
+        QCOMPARE(text(QStringLiteral("44k.h5"), LoadPlace::Experiments),
+                 QStringLiteral("44k.h5 holds measured data. Create an experiment, then load the file under Datasets."));
+        QCOMPARE(text(QStringLiteral("44k.h5"), LoadPlace::Structures),
+                 QStringLiteral("44k.h5 holds measured data. Create an experiment on the Experiment page, then load the file under "
+                                "Datasets."));
+        QCOMPARE(text(QStringLiteral("pattern.gss"), LoadPlace::Project),
+                 QStringLiteral("pattern.gss holds measured data. Create an experiment on the Experiment page, then load the file "
+                                "under Datasets."));
+        // Any text file can be called .txt or .dat.
+        QCOMPARE(text(QStringLiteral("notes.txt"), LoadPlace::Experiments),
+                 QStringLiteral("notes.txt may hold measured data. If it does, create an experiment, then load the file under "
+                                "Datasets."));
+        QCOMPARE(text(QStringLiteral("lbco.cif"), LoadPlace::Datasets),
+                 QStringLiteral("lbco.cif may hold a structure, an experiment or both. Use Load structure on the Structure page or "
+                                "Load experiment on the Experiment page."));
+        QCOMPARE(text(QStringLiteral("cobalt.mcif"), LoadPlace::Experiments),
+                 QString::fromUtf8("cobalt.mcif holds a structure. On the Structure page, choose From file… under Load structure."));
+        QCOMPARE(text(QStringLiteral("cobalt.mcif"), LoadPlace::Structures),
+                 QString::fromUtf8("cobalt.mcif holds a structure, but a web address loads only .cif structures. Download the file, "
+                                   "then choose From file… under Load structure."));
+        QCOMPARE(text(QStringLiteral("phase.edi"), LoadPlace::Datasets),
+                 QString::fromUtf8("phase.edi may hold a structure or an experiment. For a structure, choose From file… under Load "
+                                   "structure on the Structure page. For an experiment, use Load experiment on the Experiment page."));
+        // Where it may belong, or of a type edi does not know: nothing is claimed.
+        for (const auto& [file, place] : std::vector<std::pair<QString, LoadPlace>>{
+                 {QStringLiteral("lbco.cif"), LoadPlace::Experiments}, {QStringLiteral("lbco.cif"), LoadPlace::Structures},
+                 {QStringLiteral("pattern.xye"), LoadPlace::Datasets}, {QStringLiteral("44k.h5"), LoadPlace::Project},
+                 {QStringLiteral("readme.md"), LoadPlace::Experiments}, {QStringLiteral("project.edi"), LoadPlace::Datasets}})
+            QVERIFY2(text(file, place).isEmpty(), qPrintable(file + u' ' + text(file, place)));
+
+        // On this computer an .edi file is told by its contents.
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project");
+        const QString structure = project + QStringLiteral("/structures/y2o3.edi"), experiment = project + QStringLiteral("/experiments/spodi.edi");
+        QCOMPARE(text(structure, LoadPlace::Experiments, FileAt::Disk),
+                 QString::fromUtf8("y2o3.edi holds a structure. On the Structure page, choose From file… under Load structure."));
+        QCOMPARE(text(experiment, LoadPlace::Datasets, FileAt::Disk),
+                 QStringLiteral("spodi.edi holds an experiment. Load it with Load experiment under Experiments."));
+        QCOMPARE(text(experiment, LoadPlace::Structures, FileAt::Disk),
+                 QStringLiteral("spodi.edi holds an experiment. On the Experiment page, load it with Load experiment."));
+        QVERIFY(text(structure, LoadPlace::Structures, FileAt::Disk).isEmpty());
+        QVERIFY(text(experiment, LoadPlace::Experiments, FileAt::Disk).isEmpty());
+        // A refusal that says more stays.
+        QCOMPARE(refusal_in_place(QStringLiteral("bad row 3"), QStringLiteral("/data/pattern.xye"), LoadPlace::Datasets),
+                 QStringLiteral("bad row 3"));
+    }
+
+    // The same words on each route: a web address, From file… on either page, and a file dropped on the window.
+    void theLoadRoutesSayWhereAFileLoads() {
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const QString pattern = folder.filePath(QStringLiteral("pattern.xye"));
+        QVERIFY(write(pattern, "10 10 1\n11 12 1\n"));
+        const QString cli = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project");
+        const QString measured = QStringLiteral("pattern.xye holds measured data. Create an experiment on the Experiment page, then load "
+                                                "the file under Datasets.");
+
+        FolderServer host;
+        host.files.insert(QStringLiteral("/d/44k.h5"), "not read");
+        host.files.insert(QStringLiteral("/s/lbco.cif"), bytes(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_sources/easydiffraction/structures/lbco.cif")));
+        host.files.insert(QStringLiteral("/f/pattern.xye"), "10 10 1\n");
+        host.files.insert(QStringLiteral("/f/notes.txt"), "hello\n");
+        QVERIFY(web_answer(session, QStringLiteral("experiment"), host.url(QStringLiteral("/d/44k.h5")), nullptr).files.isEmpty());
+        QCOMPARE(session.onlineSearch()->message(),
+                 QStringLiteral("44k.h5 holds measured data. Create an experiment, then load the file under Datasets."));
+        QVERIFY(web_answer(session, QStringLiteral("data"), host.url(QStringLiteral("/s/lbco.cif")), nullptr).files.isEmpty());
+        QCOMPARE(session.onlineSearch()->message(),
+                 QStringLiteral("lbco.cif may hold a structure, an experiment or both. Use Load structure on the Structure page or "
+                                "Load experiment on the Experiment page."));
+        // A folder says what it holds; a .txt beside a pattern may be anything, so the pattern is named.
+        QVERIFY(web_answer(session, QStringLiteral("structure"), host.url(QStringLiteral("/f/")), nullptr).files.isEmpty());
+        QCOMPARE(session.onlineSearch()->message(), QStringLiteral("The folder holds no file this page loads. ") + measured);
+
+        QVERIFY(!project->loadStructure(QUrl::fromLocalFile(pattern)));
+        QCOMPARE(project->lastError(), measured);
+        QVERIFY(!project->loadStructure(QUrl::fromLocalFile(cli + QStringLiteral("/experiments/spodi.edi"))));
+        QCOMPARE(project->lastError(), QStringLiteral("spodi.edi holds an experiment. On the Experiment page, load it with Load experiment."));
+        QVERIFY(!project->loadExperiments({QUrl::fromLocalFile(pattern)}));
+        QCOMPARE(project->lastError(),
+                 QStringLiteral("pattern.xye holds measured data. Create an experiment, then load the file under Datasets."));
+        QVERIFY(!project->loadExperiments({QUrl::fromLocalFile(cli + QStringLiteral("/structures/y2o3.edi"))}));
+        QCOMPARE(project->lastError(),
+                 QString::fromUtf8("y2o3.edi holds a structure. On the Structure page, choose From file… under Load structure."));
+        // A CIF holding only a structure keeps the loader's own words, which say more.
+        QVERIFY(!project->loadExperiments({QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_sources/easydiffraction/structures/lbco.cif"))}));
+        QVERIFY2(project->lastError().contains(QStringLiteral("load it as a structure")), qPrintable(project->lastError()));
+
+        QSignalSpy failed(&session, &Session::loadFailed);
+        QVERIFY(!session.openProject(QUrl::fromLocalFile(pattern)));
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().at(0).toString(), measured);
     }
 
     // Structures are compared by their stored numbers: each kind of value counts, below the digits a save writes too.

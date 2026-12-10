@@ -94,8 +94,8 @@ One message in the status bar's Messages says how many points were loaded and wh
 changed. The data replaces the simulation's range, whose fields then show the data's start, end
 and step, and the experiment's type can no longer change. Its peak profile stays as it was. The
 loading popup can change the rest: a value you enter there sets the wavelength or d-to-TOF
-conversion, and its checked steps replace the excluded regions with those found in the data (none, if nothing is found), set the
-background to automatic estimation and bring the scale to the data's level. Uncheck a step to keep
+conversion, and its checked steps replace the excluded regions with those found in the data (none, if nothing is found), estimate the
+background once from the data and bring the scale to the data's level. Uncheck a step to keep
 what the experiment had. An experiment still called `experimentN` takes the file's name;
 a name you gave it stays.
 

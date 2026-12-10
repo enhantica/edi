@@ -557,6 +557,11 @@ std::string with_calculated_series(const std::string& text,
     return crysta::with_calculated_series(text, blocks);
 }
 
+std::optional<std::string> cif_experiment_file(const std::string& folder, const std::string& block) {
+    const auto file = crysta::cif_experiment_file(folder, block);
+    return file ? std::optional<std::string>(file->string()) : std::nullopt;
+}
+
 std::string calc_report(std::size_t n_points, double checksum, double elapsed_ms,
                         VerbosityEnum verbosity) {
     // The engine's own calc record: make_calc_report + the shared emitter, exactly the path

@@ -86,18 +86,18 @@ def test_fullprof_export_pairs_native_table_and_pcr(tmp_path, family):
         )
         if family == 'cw-fcj':
             fields |= {
-                '_peak.type': 'cwl-tch-pseudo-voigt-fcj',
-                '_peak.asym_fcj_1': 0.02,
-                '_peak.asym_fcj_2': 0.03,
+                '_peak_profile.function': 'cwl_tch_pseudo_voigt_fcj',
+                '_instrument_profile.asym_fcj_sl': 0.02,
+                '_instrument_profile.asym_fcj_dl': 0.03,
             }
         knots = native.CW_KNOTS | {'centre_shift': (0, 0)}
     fields |= native.sample_terms(tof)
     if family == 'tof-gaussian':
-        fields['_peak.type'] = 'tof-jorgensen'
+        fields['_peak_profile.function'] = 'tof_jorgensen'
         fields = {
             tag: value
             for tag, value in fields.items()
-            if not tag.startswith('_peak.broad_lorentz_')
+            if not tag.startswith('_instrument_profile.broad_lorentz_')
         }
     project = native.make_project(native.cif_text(fields, knots), tof=tof)
     native_path = tmp_path / 'native'
@@ -131,9 +131,9 @@ def test_fullprof_export_pairs_native_table_and_pcr(tmp_path, family):
     readback = edi.Project.load(str(saved))
     _assert_same_profile(project, readback, tof=tof)
     if family == 'cw-fcj':
-        peak = readback.experiment.peak
-        assert peak.asym_fcj_1.value == pytest.approx(0.02)
-        assert peak.asym_fcj_2.value == pytest.approx(0.03)
+        peak = readback.experiment.instrument_profile
+        assert peak.asym_fcj_sl.value == pytest.approx(0.02)
+        assert peak.asym_fcj_dl.value == pytest.approx(0.03)
 
 
 def _assert_resolution_rows(irf, knots, *, tof):

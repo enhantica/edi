@@ -30,7 +30,9 @@ no database server.
   (`edi::is_folder_measurement`: the text, NeXus and HDF5, and GSAS types, and for a single crystal `.int` and `.hkl`,
   which FullProf also writes beside powder patterns): as separate experiments every one is loaded, as a scan they must be
   one kind of text or GSAS file, and a file that cannot be used refuses the load by name. One that serves an `index.json` is a
-  collection, to be added as a source. Both windows hand their files on through `OnlineDelivery`.
+  collection, to be added as a source. A file given in the wrong place, here, From file… or dropped on the window, is refused with what it
+  holds and where it loads, worded once in `app/src/file_places.cpp`; a CIF given for a structure or an experiment, which it
+  may hold, and a type edi does not know keep the loader's own refusal. Both windows hand their files on through `OnlineDelivery`.
 - **One popup.** From online database… opens one dialog for all three kinds: a source selector at the top, the fields of the chosen
   source with ID first, Search, and a results table with a Kind column and a Load button per row. COD takes ID, formula
   (Hill notation), elements and space group; a collection takes ID, name, formula and space group for structures and

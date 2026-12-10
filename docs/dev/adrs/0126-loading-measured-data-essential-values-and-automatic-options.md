@@ -80,8 +80,10 @@ background and the scale belong to the loaded data, in the order regions, backgr
      regions, which the line says. The sidebar's Excluded regions group has the same detector behind an **Estimate**
      button beside Append new region (as Linked structures has one beside Add linked structure): it adds the region
      found, as one undo step, or says why none was added.
-   - **Automatic background**: `_background_estimate.mode auto` and one estimate (ADR-0040), from the data outside
-     the excluded regions.
+   - **Automatic background**: one estimate (ADR-0040) from the data outside the excluded regions, written as plain
+     points or terms. Like the regions it belongs to the loaded data, and it leaves the estimation mode as it was: a
+     new experiment stays manual, and a project saved with `_background_estimate.mode auto` keeps it (the owner,
+     2026-12-10).
    - **Automatic scale**: the common phase-scale factor (ADR-0094), without the starting background point the
      standalone factor adds.
    Every box is a plain check box, checked on every load (the owner, 2026-11-30): the three belong to the loaded data, so a checked step computes its result for the new data in

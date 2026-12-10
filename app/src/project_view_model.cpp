@@ -6,6 +6,7 @@
 
 #include "project_view_model.hpp"
 #include "load_attempt.hpp"
+#include "file_places.hpp"
 
 #include "edi/instrument_file.hpp"
 #include "edi/project_archive.hpp"
@@ -1786,7 +1787,8 @@ bool ProjectViewModel::loadStructure(const QUrl& file) {
             holdPublicationFailure(result.message);
             return true;
         }
-        result.message = input ? original_input_error(refusal.what()) : QString::fromUtf8(refusal.what());
+        result.message = input ? original_input_error(refusal.what())
+                               : refusal_in_place(QString::fromUtf8(refusal.what()), file.toLocalFile(), LoadPlace::Structures);
     }
     if (input) input->outcome = result;
     if (!self || retired_) return result.applied;
@@ -1819,6 +1821,14 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
         error = apply(edi::Edit::add_experiments(project, std::move(loaded), std::move(members)), true);
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
+        // Said for the file the refusal is about: of several, the one whose reading failed.
+        const QFileInfo failed(QString::fromStdString(edi::detail::failed_file()));
+        for (const QUrl& file : files) {
+            if (files.size() > 1 && QFileInfo(file.toLocalFile()) != failed) continue;
+            if (const QString text = wrong_place(file.toLocalFile(), LoadPlace::Experiments, FileAt::Disk).text; !text.isEmpty())
+                error = text;
+            break;
+        }
         setLastError(error);
     }
     if (!error.isEmpty()) {
@@ -1939,7 +1949,8 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
         // The structures added before the refusal go again: nothing of the entry stays.
         if (project.structures.size() > structuresBefore) applyEdit(edi::Edit::restore_structures(project, record.structures), true, true);
         if (!self || retired_) return false;
-        return refuse(tr("%1 could not be loaded: %2").arg(entry, plain(error, file.toLocalFile())));
+        const QString elsewhere = wrong_place(file.toLocalFile(), LoadPlace::Experiments, FileAt::Disk).text;
+        return refuse(elsewhere.isEmpty() ? tr("%1 could not be loaded: %2").arg(entry, plain(error, file.toLocalFile())) : elsewhere);
     }
     for (std::size_t i = experimentsBefore; i < project.experiments.size(); ++i) record.experiments.push_back(project.experiments[i].get());
     undo_history_.emplace_back(std::move(record));
@@ -5305,7 +5316,11 @@ QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacem
     // 2026-11-19).
     if (!restoring && !project.fit_result.result_kind.empty()) {
         edi::clear_fit_result(project);
-        if (fit_ != nullptr) fit_->sync();
+        if (fit_ != nullptr) {
+            fit_->sync();
+            if (!self || retired_) return error;
+            fit_->showRestoredRecord();
+        }
         if (!self || retired_) return error;
     }
     if (!self || retired_) return error;
@@ -6439,14 +6454,24 @@ void ProjectViewModel::endLoadWork() {
 edi::PlainDataLoad ProjectViewModel::readDataFile(const edi::BraggPdExperiment& experiment, const std::string& reader,
                                                   const std::string& source, bool take_file_name,
                                                   const edi::DatasetBanks& banks) {
-    if (!second_phase_) return edi::experiment_with_plain_data(experiment, reader, source, take_file_name, banks);
+    // A structure or experiment file has no rows to read: said as what it is.
+    const auto refused = [&source](const QString& refusal) {
+        return edi::IoError(refusal_in_place(refusal, QString::fromStdString(source), LoadPlace::Datasets).toStdString());
+    };
+    if (!second_phase_) {
+        try {
+            return edi::experiment_with_plain_data(experiment, reader, source, take_file_name, banks);
+        } catch (const edi::IoError& refusal) {
+            throw refused(QString::fromUtf8(refusal.what()));
+        }
+    }
     const auto found = preread_.find(reader);
     if (found == preread_.end())
         throw edi::IoError(tr("The project changed while the data was read, so nothing was loaded. Load it again.")
                                .toStdString());
     ReadOutcome outcome = std::move(found->second);
     preread_.erase(found);
-    if (!outcome.error.isEmpty()) throw edi::IoError(outcome.error.toStdString());
+    if (!outcome.error.isEmpty()) throw refused(outcome.error);
     if (!outcome.read || !edi::read_fits(*outcome.read, experiment))
         throw edi::IoError(tr("%1 was read for the experiment as it was; '%2' changed its sample form or beam mode "
                               "while the file was read, so nothing was loaded. Load it again.")
@@ -11801,7 +11826,11 @@ void ProjectViewModel::undo() {
                         }
                     }
                 }
-                if (fit_ != nullptr) fit_->sync();
+                if (fit_ != nullptr) {
+                    fit_->sync();
+                    if (!self || retired_) return;
+                    if (record.fit_state) fit_->showRestoredRecord();
+                }
                 if (!self || retired_) return;
                 syncDatasets();
             }

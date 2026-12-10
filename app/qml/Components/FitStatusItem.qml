@@ -44,6 +44,13 @@ Control {
     property bool showWord: true
     property bool dropsWord: false
     property bool shown: valueText !== ""
+    // The room a changing value keeps (the owner, 2026-12-10): as wide as `reservedText` and as the widest value shown
+    // since `holdKey` last changed, so a count, time or χ² that gains a digit moves nothing to its left.
+    property string reservedText: ""
+    property int holdKey: 0
+    property real heldWidth: 0
+    readonly property real valueSlot: Math.max(value.implicitWidth, reserve.implicitWidth, heldWidth)
+    onHoldKeyChanged: heldWidth = value.implicitWidth
     // The hover frame's height, which the fit's progress bar shares (the owner, 2026-10-13): two font sizes, so a
     // framed item that shows its icon alone is a circle (the owner, 2026-10-26).
     property real frameHeight: Math.round(font.pixelSize * 2)
@@ -60,7 +67,7 @@ Control {
     // The padding before a framed item's icon: the Fit button's is wider (the owner, 2026-11-16).
     property real iconLeftPadding: sidePadding
     readonly property real framedLeftPadding: keyIcon === "" ? afterWordPadding : iconLeftPadding
-    readonly property real valueWidth: framed ? word.implicitWidth : value.implicitWidth
+    readonly property real valueWidth: framed ? word.implicitWidth : valueSlot
     readonly property real labelledWidth: !framed && keyText === "" ? compactWidth : framed ? framedIconWidth + word.implicitWidth + framedLeftPadding + afterWordPadding : iconLabel.implicitWidth + keyLabel.implicitWidth + valueWidth + 2 * contentRow.spacing + leftPadding + rightPadding
     readonly property real compactWidth: !framed ? iconLabel.implicitWidth + valueWidth + contentRow.spacing + leftPadding + rightPadding : dropsWord ? frameHeight : framedIconWidth + valueWidth + framedLeftPadding + afterWordPadding
     signal clicked
@@ -156,15 +163,22 @@ Control {
             }
             text: control.keyText
         }
-        DigitText {
-            id: value
-            Accessible.ignored: control.accessibleAction
-            objectName: "statusBar.fit.value"
+        Item {
             visible: !control.framed
             anchors.verticalCenter: parent.verticalCenter
-            font: control.font
-            color: control.valueColor
-            text: control.valueText
+            width: control.valueSlot
+            height: value.height
+
+            DigitText {
+                id: value
+                Accessible.ignored: control.accessibleAction
+                objectName: "statusBar.fit.value"
+                anchors.right: parent.right
+                font: control.font
+                color: control.valueColor
+                text: control.valueText
+                onImplicitWidthChanged: control.heldWidth = Math.max(control.heldWidth, implicitWidth)
+            }
         }
         // A framed item's word, a plain label centred as its icon is: DigitText sets its digits on the font's
         // ascent, which leaves a word a pixel low in the frame.
@@ -180,6 +194,13 @@ Control {
             }
             text: control.valueText
         }
+    }
+
+    DigitText {
+        id: reserve
+        visible: false
+        font: control.font
+        text: control.reservedText
     }
 
     // A clickable item highlights on hover, as the bar's Messages item does; a framed one is a pill as tall as the

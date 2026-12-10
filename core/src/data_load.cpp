@@ -463,9 +463,10 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
             outcome.regions.emplace_back(start, end);
         }
     }
-    // 2. The background: the mode in the project, then the estimate every calculation runs first (ADR-0040 §5), for
-    // the data now held whatever the record says, on a copy where no other experiment is due, so nothing else is
-    // estimated or refused; only this experiment's background comes back.
+    // 2. The background: one estimate for the data now held, as every calculation in Auto runs first (ADR-0040 §5),
+    // on a copy where no other experiment is due, so nothing else is estimated or refused; only this experiment's
+    // points or terms come back, as plain values. The mode stays as it was: a manual experiment stays manual (the
+    // owner, 2026-12-10).
     if (options.background && pattern) {
         // The whole state as it was: an estimate that is refused, or that has nothing to estimate from, gives it back,
         // the mode and the record included, so the live project is not left with a stale record that the next edit's
@@ -480,7 +481,13 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
             std::vector<std::pair<std::string, std::string>> reasons;
             std::string reason;
             if (refresh_background_estimates(probe, &reasons)) {
-                restore_background(experiment, capture_background(*probe.experiments[index]));
+                BackgroundState estimated = capture_background(*probe.experiments[index]);
+                if (kept.mode != std::optional<std::string>("auto")) {
+                    estimated.mode = kept.mode;
+                    estimated.inputs = kept.inputs;
+                    estimated.written = kept.written;
+                }
+                restore_background(experiment, estimated);
                 outcome.background_estimated = true;
             } else {
                 // Nothing to estimate from (every point excluded): the background stays as it was, retained against

@@ -11192,7 +11192,8 @@ QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
     const auto parameter = panelUsageDeferredMemberCall(f, names, "parameterIcon", [&] {
         return QJSValueList{panelUsageRead(f, item, "name"), category};
     });
-    if (!parameter.strictlyEquals(QJSValue(QStringLiteral("")))) panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", parameter}, {"color", minor}})}); });
+    // A moment component's own icon is its category's, drawn once.
+    if (!parameter.strictlyEquals(QJSValue(QStringLiteral(""))) && !(moment && parameter.strictlyEquals(categoryIcon))) panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", parameter}, {"color", minor}})}); });
     panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"text", panelUsageRead(f, item, "shortName")}})}); }); return pieces;
 }
 QJSValue ApplicationInfo::blockNamesShown() const {
