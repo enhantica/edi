@@ -61,6 +61,7 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/qml/Components/KVectorPopup.qml",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
+    "app/src/project_view_model.cpp",
     "app/src/session.cpp",
     "app/tutorials/lessons/1.2.json",
     "app/tutorials/lessons/2.1.json",
@@ -89,6 +90,7 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/src/project_view_model.cpp",
     "app/src/session.cpp",
     "core/src/adapter.cpp",
     "core/src/maud_instrument.cpp",
