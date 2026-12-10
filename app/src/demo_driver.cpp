@@ -933,7 +933,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 steps_.push_back({name + "4-menu", {"banks.loadInstrument.0"}});
                 steps_.push_back({name + "5-undone", {"key:Escape", "appBar.button.undo", "wait-settled"}});
                 // An experiment without data: its empty Datasets and Instrument file cells.
-                steps_.push_back({name + "6-empty", {"experiments.create", "wait-settled"}});
+                steps_.push_back({name + "6-empty", {"expand:group.experiments", "wait-settled", "experiments.create", "choose:Create", "wait-settled"}});
                 steps_.push_back({name + "7-removed", {"appBar.button.undo", "wait-settled"}});
                 steps_.back().capture = false;
                 first = false;
