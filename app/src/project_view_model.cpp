@@ -2083,20 +2083,34 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree) const {
                                           {QStringLiteral("pattern"), QString::fromStdString(project.sequential_fit.file_pattern)},
                                           {QStringLiteral("files"), static_cast<double>(scan_session_->datasets().files.size())}});
     }
+    QSet<QString> scanFiles;
     for (const auto& experiment : project.experiments) {
         QString path;
         if (!experiment->collection_id.empty()) path = collection_cache_file(*experiment);
         else if (!experiment->data_path.empty()) path = QString::fromStdString(edi::linked_data_file(base, experiment->data_path));
-        if (!path.isEmpty()) linked.insert(QDir::cleanPath(path), describe(path));
+        if (path.isEmpty()) continue;
+        path = QDir::cleanPath(path);
+        // A scan whose datasets are all in one HDF5 file is the same: the file can be gigabytes, so it is named with its
+        // size and the time it last changed.
+        if (project.sequential_fit.declared() && !experiment->data_member.empty()) {
+            const QFileInfo info(path);
+            scanFiles.insert(path);
+            linked.insert(path, QJsonObject{{QStringLiteral("physical"), info.canonicalFilePath()},
+                                            {QStringLiteral("size"), static_cast<double>(info.size())},
+                                            {QStringLiteral("modified"), static_cast<double>(info.lastModified().toMSecsSinceEpoch())}});
+            continue;
+        }
+        linked.insert(path, describe(path));
     }
-    // A scan folder inside the project is carried as a plain copy: its files are named with their size, never hashed.
+    // A scan's folder or file inside the project is carried as a plain copy: named with its size, never hashed.
     const QString scanFolder = scan_session_ != nullptr && project.sequential_fit.declared()
                                    ? QDir::cleanPath(QString::fromStdString(scan_session_->datasets().directory))
                                    : QString();
     if (wholeTree && !base.empty()) {
         const QString root = QString::fromStdString(base);
         walk_carried(root, [&](const QString& file, const QString& relative) {
-            if (!scanFolder.isEmpty() && QDir::cleanPath(file).startsWith(scanFolder + QLatin1Char('/')) &&
+            const QString clean = QDir::cleanPath(file);
+            if ((scanFiles.contains(clean) || (!scanFolder.isEmpty() && clean.startsWith(scanFolder + QLatin1Char('/')))) &&
                 !QFileInfo(file).isSymLink()) {
                 tree.insert(relative, QJsonObject{{QStringLiteral("scan_file"), true},
                                                   {QStringLiteral("size"), static_cast<double>(QFileInfo(file).size())}});
