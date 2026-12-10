@@ -40,12 +40,14 @@
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QScreen>
+#include <QSemaphore>
 #include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTextLayout>
 #include <QTextStream>
+#include <QThreadPool>
 #include <QUrl>
 #include <QVariantMap>
 #include <algorithm>
@@ -70,6 +72,7 @@
 #include "project_view_model.hpp"
 #include "scan_session.hpp"
 #include "session.hpp"
+#include "time_left.hpp"
 
 namespace {
 // Only this normal app-test carrier installs this existing process-wide observer.
@@ -680,6 +683,34 @@ public:
         directories_.push_back(std::move(directory));
         return result;
     }
+    Q_INVOKABLE void withBackgroundWorkHeld(const QJSValue& action) const {
+        auto* pool = QThreadPool::globalInstance();
+        const int threads = pool->maxThreadCount();
+        auto gate = std::make_shared<QSemaphore>();
+        pool->setMaxThreadCount(1);
+        pool->start([gate] { gate->acquire(); });
+        const auto restore = qScopeGuard([&] {
+            gate->release();
+            pool->setMaxThreadCount(threads);
+        });
+        (void)action.call();
+    }
+
+    Q_INVOKABLE QVariantList timeLeftSamples(double phase, double delay, const QList<double>& completionTimes,
+                                             int ticks) const {
+        edi_app::TimeLeft estimate;
+        estimate.start(0.0);
+        QVariantList samples;
+        qsizetype next = 0;
+        for (int tick = 0; tick < ticks; ++tick) {
+            const double now = phase + tick;
+            while (next < completionTimes.size() && completionTimes[next] + delay <= now)
+                estimate.fitted(completionTimes[next++]);
+            samples.append(estimate.tick(now, static_cast<int>(completionTimes.size() - next)).value_or(-1));
+        }
+        return samples;
+    }
+
     Q_INVOKABLE bool beginAnimationClock() {
         if (animation_driver_) return false;
         animation_driver_ = std::make_unique<AcceptanceAnimationDriver>();
