@@ -1809,6 +1809,23 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
     return true;
 }
 
+const edi::Structure* ProjectViewModel::heldStructure(const std::string& name) const {
+    const std::string key = edi::KeyTraits<edi::Structure>::canonical(name);
+    for (const auto& held : project_->structures)
+        if (edi::KeyTraits<edi::Structure>::canonical(held->name.value()) == key) return held.get();
+    return nullptr;
+}
+
+bool ProjectViewModel::holdsStructureOf(const QUrl& file) const {
+    try {
+        const edi::Structure structure = edi::load_structure_file(file.toLocalFile().toStdString());
+        const edi::Structure* held = heldStructure(structure.name.value());
+        return held != nullptr && edi::same_structure_content(*held, structure);
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 QStringList ProjectViewModel::loadStructures(const QList<QUrl>& files) {
     const QPointer<ProjectViewModel> self(this);
     QStringList refused;
@@ -1819,6 +1836,12 @@ QStringList ProjectViewModel::loadStructures(const QList<QUrl>& files) {
         QString reason = releaseRefusals(loaded);
         if (!self || retired_) return refused;
         if (loaded) continue;
+        // One the project holds already with the same content, as when a folder is loaded again after a file was repaired.
+        if (holdsStructureOf(file)) {
+            setLastError({});
+            if (!self || retired_) return refused;
+            continue;
+        }
         // The file is a temporary download: its name says which one, its folder nothing.
         const QString name = QFileInfo(file.toLocalFile()).fileName();
         reason.replace(file.toLocalFile(), name);
@@ -1851,6 +1874,7 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
     const auto show = [this](const std::string& note) { emit message(QString::fromStdString(note)); };
     // The structures the project lacks, by name: one it holds already is reused, never added twice.
     std::vector<edi::Structure> missing;
+    QStringList different;  // held with other content than the entry's: the project's stay in use, and the user is told
     for (const QUrl& url : structures) {
         edi::Structure structure;
         try {
@@ -1861,9 +1885,9 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
                               .arg(entry, QFileInfo(url.toLocalFile()).completeBaseName(), plain(QString::fromUtf8(refusal.what()), url.toLocalFile())));
         }
         const std::string key = edi::KeyTraits<edi::Structure>::canonical(structure.name.value());
-        const bool held = std::any_of(project.structures.begin(), project.structures.end(), [&key](const auto& item) {
-                              return edi::KeyTraits<edi::Structure>::canonical(item->name.value()) == key;
-                          }) || std::any_of(missing.begin(), missing.end(), [&key](const edi::Structure& item) {
+        const edi::Structure* own = heldStructure(structure.name.value());
+        if (own != nullptr && !edi::same_structure_content(*own, structure)) different.append(QString::fromStdString(own->name.value()));
+        const bool held = own != nullptr || std::any_of(missing.begin(), missing.end(), [&key](const edi::Structure& item) {
                               return edi::KeyTraits<edi::Structure>::canonical(item.name.value()) == key;
                           });
         if (!held) missing.push_back(std::move(structure));
@@ -1902,6 +1926,14 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
     if (!self || retired_) return true;
     if (project.structures.size() > structuresBefore) setCurrentStructureIndex(static_cast<int>(structure_models_.size()) - 1);
     setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
+    if (experimentsBefore < project.experiments.size()) {
+        const QString experiment = QString::fromStdString(project.experiments[experimentsBefore]->name.value());
+        for (const QString& name : std::as_const(different)) {
+            emit message(tr("%1 uses the project's own structure %2. The structure %2 listed with the experiment is different "
+                            "and was not loaded.").arg(experiment, name));
+            if (!self || retired_) return true;
+        }
+    }
     qCInfo(lcApp, "experiment loaded from the web with %d structure(s)", static_cast<int>(project.structures.size() - structuresBefore));
     return true;
 }
@@ -2119,6 +2151,14 @@ QString carried_text_sha256(const std::string& text) {
     return QString::fromLatin1(QCryptographicHash::hash(kept, QCryptographicHash::Sha256).toHex());
 }
 
+// A series' HDF5 file as a save identifies it without reading it: where it is, its size and when it last changed.
+QJsonObject series_file_state(const QString& path) {
+    const QFileInfo info(path);
+    return {{QStringLiteral("physical"), info.canonicalFilePath()},
+            {QStringLiteral("size"), static_cast<double>(info.size())},
+            {QStringLiteral("modified"), static_cast<double>(info.lastModified().toMSecsSinceEpoch())}};
+}
+
 // The same for a record file; empty when it cannot be read.
 QString carried_record_sha256(const QString& path) {
     QFile file(path);
@@ -2129,11 +2169,27 @@ QString carried_record_sha256(const QString& path) {
 }
 }  // namespace
 
+QString ProjectViewModel::seriesFileChanged(const QString& receipt, bool copiedOnly) const {
+    const QJsonObject linked = QJsonDocument::fromJson(receipt.toUtf8()).object().value(QStringLiteral("linked")).toObject();
+    for (auto entry = linked.begin(); entry != linked.end(); ++entry) {
+        const QJsonObject planned = entry.value().toObject();
+        if (!planned.contains(QStringLiteral("modified"))) continue;
+        if (copiedOnly && !planned.value(QStringLiteral("carried")).toBool()) continue;
+        const QJsonObject now = series_file_state(entry.key());
+        for (auto field = now.begin(); field != now.end(); ++field) {
+            if (planned.value(field.key()) != field.value())
+                return tr("%1 changed while the project was being saved: save again").arg(QFileInfo(entry.key()).fileName());
+        }
+    }
+    return {};
+}
+
 QString ProjectViewModel::linkedInputsKey(bool wholeTree) const {
-    // The content of every input the save reads from disk, as a receipt (JSON, so any path is spelled exactly): a linked
-    // file by its absolute place with its physical place, size and SHA-256; with `wholeTree`, every carried file by its
-    // place in the project with its size and SHA-256, or, for a link, what it points at. A file that cannot be read
-    // has no hash, and a save that needs it refuses.
+    // Every input the save reads from disk, as a receipt (JSON, so any path is spelled exactly): a linked file by its
+    // absolute place with its physical place, size and SHA-256; with `wholeTree`, every carried file by its place in the
+    // project with its size and SHA-256, or, for a link, what it points at. A scan's files are not read: its folder is
+    // named with its number of files, and the one HDF5 file of a series with its size and the time it last changed. A
+    // file that cannot be read has no hash, and a save that needs it refuses.
     QJsonObject linked;
     QJsonObject tree;
     const auto describe = [](const QString& file) {
@@ -2163,11 +2219,10 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree) const {
         // A scan whose datasets are all in one HDF5 file is the same: the file can be gigabytes, so it is named with its
         // size and the time it last changed.
         if (project.sequential_fit.declared() && !experiment->data_member.empty()) {
-            const QFileInfo info(path);
             scanFiles.insert(path);
-            linked.insert(path, QJsonObject{{QStringLiteral("physical"), info.canonicalFilePath()},
-                                            {QStringLiteral("size"), static_cast<double>(info.size())},
-                                            {QStringLiteral("modified"), static_cast<double>(info.lastModified().toMSecsSinceEpoch())}});
+            QJsonObject entry = series_file_state(path);
+            entry.insert(QStringLiteral("carried"), !outside_project(base, path));
+            linked.insert(path, entry);
             continue;
         }
         linked.insert(path, describe(path));
@@ -2230,6 +2285,8 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
     const QJsonDocument parsed = QJsonDocument::fromJson(receipt.toUtf8(), &error);
     if (error.error != QJsonParseError::NoError || !parsed.isObject())
         return tr("The save's record of its inputs could not be read: nothing was written");
+    // A copy made while its HDF5 file changed can have the planned size, so the file itself must be as it was planned.
+    if (const QString changed = seriesFileChanged(receipt, true); !changed.isEmpty()) return changed;
     const QJsonObject tree = parsed.object().value(QStringLiteral("tree")).toObject();
     QSet<QString> generated;
     try {
@@ -2714,16 +2771,23 @@ void ProjectViewModel::pointAtIncluded(const edi::Project& written) {
             held->sequential_fit.data_dir = declared_folder(held->path, copies).toStdString();
             held->scan_data_root.clear();
         }
+        if (edi::linked_scan_experiment(*held) != nullptr && edi::linked_scan_experiment(written) == nullptr) {
+            // Its files are the project's now, no longer the data cache's.
+            held->linked_scan_folder.clear();
+            held->linked_scan_folder_hold.reset();
+            held->linked_scan_demand.reset();
+        }
         for (std::size_t i = 0; i < held->experiments.size() && i < written.experiments.size(); ++i) {
             const edi::BraggPdExperiment& saved = *written.experiments[i];
             // A series the save copied in reads its copy, the member kept.
-            const edi::BraggPdExperiment& was = *held->experiments[i];
-            if (!saved.data_member.empty() && saved.collection_id.empty() && saved.data_url.empty() &&
-                (!was.collection_id.empty() || !was.data_url.empty())) {
+            if (!saved.data_member.empty() && saved.collection_id.empty() && saved.data_url.empty()) {
+                const edi::BraggPdExperiment& was = *held->experiments[i];
+                if (was.collection_id.empty() && was.data_url.empty() && was.data_path == saved.data_path) continue;
                 const std::string member = saved.data_member;
                 edi::online::clear_data_link(*held->experiments[i]);
                 held->experiments[i]->data_path = saved.data_path;
                 held->experiments[i]->data_member = member;
+                held->experiments[i]->data_digest = saved.data_digest;
                 held->linked_series_file.clear();
                 held->linked_series_file_hold.reset();
                 held->linked_series_serving = 0;
@@ -2748,29 +2812,56 @@ void ProjectViewModel::adoptIncludedData(const edi::Project& linkedState, const 
     const std::string& old_base = linkedState.scan_data_root.empty() ? linkedState.path : linkedState.scan_data_root;
     bool changed = false;
     for (std::size_t i = 0; i < before->experiments.size() && i < linkedState.experiments.size(); ++i) {
-        const edi::BraggPdExperiment& linked = *linkedState.experiments[i];
-        if (!linked.collection_id.empty() && before->experiments[i]->collection_id.empty()) {
-            before->experiments[i]->collection_id = linked.collection_id;
-            before->experiments[i]->data_digest = linked.data_digest;
-            changed = true;
+        // The whole link as it was: a file outside the project by its place seen from the saved folder, one inside it
+        // where the save carried it.
+        edi::BraggPdExperiment linked(*linkedState.experiments[i]);
+        edi::BraggPdExperiment& now = *before->experiments[i];
+        if (!linked.data_path.empty()) {
+            const QString file = QString::fromStdString(edi::linked_data_file(old_base, linked.data_path));
+            if (outside_project(old_base, file)) linked.data_path = declared_folder(project_->path, file).toStdString();
+            // The same file, however its place is written.
+            if (!now.data_path.empty() && edi::linked_data_file(project_->path, linked.data_path) ==
+                                              edi::linked_data_file(project_->path, now.data_path))
+                linked.data_path = now.data_path;
         }
-        const std::string& was = linked.data_path;
-        if (was.empty() || !before->experiments[i]->data_path.empty()) continue;
-        const QString file = QString::fromStdString(edi::linked_data_file(old_base, was));
-        before->experiments[i]->data_path = declared_folder(project_->path, file).toStdString();
-        changed = true;
+        std::apply(
+            [&](const auto&... field) {
+                if (((now.*field == linked.*field) && ...)) return;
+                ((now.*field = linked.*field), ...);
+                changed = true;
+            },
+            edi::DataSourceCategory::columns);
     }
-    if (!linkedScan.isEmpty()) {
+    if (edi::linked_scan_experiment(linkedState) != nullptr && edi::linked_scan_experiment(*project_) == nullptr) {
+        // A scan linked online names a folder of the project that is not there (check_linked_scan_declaration), and the
+        // copies can now be in the one it named.
+        const std::string& named = linkedState.sequential_fit.data_dir;
+        std::string folder = named;
+        const QDir root(QString::fromStdString(project_->path));
+        for (int n = 2; root.exists(QString::fromStdString(folder)); ++n) folder = named + "_" + std::to_string(n);
+        before->sequential_fit.data_dir = folder;
+        changed = true;
+    } else if (!linkedScan.isEmpty()) {
         before->sequential_fit.data_dir = declared_folder(project_->path, linkedScan).toStdString();
         changed = true;
     }
-    if (!changed) return;
-    undo_history_.emplace_back(AppliedText{std::move(before), {}});
-    syncUndo();
-    if (retired_) return;
-    // The scan's files are the same, but a read in flight was of the linked folder: the listing and the shown
+    // The downloaded files the links read, which the open project let go of for its copies.
+    before->linked_scan_folder = linkedState.linked_scan_folder;
+    before->linked_scan_folder_hold = linkedState.linked_scan_folder_hold;
+    before->linked_scan_demand = linkedState.linked_scan_demand;
+    before->linked_series_file = linkedState.linked_series_file;
+    before->linked_series_file_hold = linkedState.linked_series_file_hold;
+    before->linked_series_serving = linkedState.linked_series_serving;
+    const bool seriesMoved = seriesFile(*project_) != seriesFile(linkedState);
+    if (!changed && !seriesMoved) return;
+    if (changed) {
+        undo_history_.emplace_back(AppliedText{std::move(before), {}});
+        syncUndo();
+        if (retired_) return;
+    }
+    // The scan's files are the same, but a read in flight was of the linked folder or file: the listing and the shown
     // dataset are read again from the copies.
-    if (!linkedScan.isEmpty()) followScanDeclaration();
+    if (!linkedScan.isEmpty() || seriesMoved) followScanDeclaration();
     if (retired_) return;
     emit missingDataFolderChanged();
     qCInfo(lcApp, "linked data included in the save");
@@ -4312,6 +4403,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         const auto count = static_cast<qlonglong>(series->points());
         const QString name = fileName(files.front());
+        // The same file loaded again may have grown: the load always lists its datasets anew.
+        scan_declaration_.clear();
+        scan_series_file_.clear();
         return stageCopied(std::move(next), {0}, {path},
                            [this, self, count, name] {
                                if (self && !retired_)
@@ -7823,6 +7917,7 @@ void ProjectViewModel::loadScan() {
     }
     const edi::Project& project = *project_;
     scan_declaration_ = scanDeclaration(project);
+    scan_series_file_ = seriesFile(project);
     // A dataset row a view shows gets its extract values read, if its results row has none: for every project, as a
     // scan declared later lists its datasets in the same rows.
     // A list's rows are read for their scan values while a shown list's delegates watch them (watchExperimentRow),
@@ -7849,13 +7944,27 @@ void ProjectViewModel::loadScan() {
     syncScanAdmission();
 }
 
+std::string ProjectViewModel::seriesFile(const edi::Project& project) {
+    const edi::BraggPdExperiment* series = edi::hdf5_series_experiment(project);
+    if (series == nullptr) return {};
+    // A file inside the project by its place there, which a Save as keeps; any other by its full path.
+    std::string file = series->data_path;
+    if (!file.empty()) {
+        const std::string& base = project.scan_data_root.empty() ? project.path : project.scan_data_root;
+        const QString full = QDir::cleanPath(QString::fromStdString(edi::linked_data_file(base, file)));
+        if (outside_project(base, full)) file = full.toStdString();
+    }
+    return file + '\x1f' + series->data_url + '\x1f' + series->collection_id + '\x1f' + series->data_digest + '\x1f' +
+           series->data_member;
+}
+
 std::string ProjectViewModel::scanDeclaration(const edi::Project& project) {
     const edi::SequentialFitConfig& scan = project.sequential_fit;
     // The prepared folder of a linked scan too, and whether a linked series' file is ready: the datasets are listed once
     // their files are in the cache (ADR-0130).
     std::string declared = scan.data_dir + '\x1f' + scan.file_pattern + '\x1f' + (scan.reverse ? "1" : "0") + '\x1f' +
                            scan.template_file + '\x1f' + project.linked_scan_folder + '\x1f' +
-                           (project.linked_series_file.empty() ? "" : "series");
+                           (project.linked_series_file.empty() ? "" : "series") + '\x1f' + seriesFile(project);
     for (const auto& bank : scan.experiments) {
         declared += '\x1e' + bank->experiment_id.value() + '\x1f' + bank->file_pattern.value();
     }
@@ -7901,6 +8010,9 @@ void ProjectViewModel::followScanDeclaration() {
         return;
     }
     scan_declaration_ = declared;
+    std::string file = seriesFile(*project_);
+    const bool otherFile = file != scan_series_file_;
+    scan_series_file_ = std::move(file);
     if (QStringList columns = scanColumns(*project_); columns != scan_columns_) {
         scan_columns_ = std::move(columns);
         emit scanColumnsChanged();
@@ -7934,7 +8046,9 @@ void ProjectViewModel::followScanDeclaration() {
     emit missingDataFolderChanged();
     // Other files at the same rows (another folder or pattern, the order reversed): the shown dataset is read from its
     // new file. Rules that only extract other values keep the files, and the shown dataset only takes its new row.
-    if (scan_session_->datasets().files != listed.files || scan_session_->datasets().directory != listed.directory) {
+    // Two HDF5 files of one name list the same rows, so the file itself is compared too.
+    if (otherFile || scan_session_->datasets().files != listed.files ||
+        scan_session_->datasets().directory != listed.directory) {
         forgetProjection();
     }
     syncScanAdmission();

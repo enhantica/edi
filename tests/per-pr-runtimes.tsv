@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T18:04:12Z
+# measured_utc = 2026-12-10T18:14:11Z
 #
-# Recorded from: Review 4 focused measured-data app collection
-# Collected tests: 315858; with a reported duration: 116889
+# Recorded from: merged GSAS and instrument runtime records by node identity
+# Collected tests: 315884; with a reported duration: 116889
 # Module-scoped fixture costs recorded: 252
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315790
+# inventory_python = 315816
 # inventory_cpp = 68
 # inventory_measured = 222218
-# inventory_unmeasured = 93640
+# inventory_unmeasured = 93666
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119722
+# inventory_pr_python = 119748
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -634,6 +634,11 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.640	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[single]
 0.031	tests/integration/app/test_nexus_project_archive.py::test_native_hdf5_save_has_lossless_project
 0.020	tests/integration/app/test_nexus_project_archive.py::test_native_hdf5_save_has_plottable_data
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_replace_linked_series_from_another_folder_with_the_same_leaf_and_undo
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_same_size_carried_series_change_refuses_publication[report-write-back]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_same_size_carried_series_change_refuses_publication[save-as]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[archive]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[folder]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_does_not_read_all_bytes_of_a_linked_hdf5_series
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_saved_web_hdf5_reopens_as_a_series_from_its_warm_cache
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_undo_first_twelve_pattern_load_restores_an_empty_experiment
@@ -1494,9 +1499,27 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_transformed_control_extent_is_independent_of_ink_and_clip[unclipped]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_visual_children_remain_discoverable_without_qobject_parentage
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_experiment_index_address_imports_its_listed_structure
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_import_experiment_keeps_and_discloses_the_existing_structure[different-address]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_import_experiment_keeps_and_discloses_the_existing_structure[different-database]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_import_experiment_keeps_and_discloses_the_existing_structure[same-address]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_import_experiment_keeps_and_discloses_the_existing_structure[same-database]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_legacy_mixed_folder_checks_the_saved_text_selection[changed-text]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_legacy_mixed_folder_checks_the_saved_text_selection[gsas-neighbour]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_legacy_mixed_folder_checks_the_saved_text_selection[no-match]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_legacy_mixed_folder_checks_the_saved_text_selection[original]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_legacy_mixed_folder_checks_the_saved_text_selection[unreadable-group]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_linked_web_scan_recovers_every_pattern_without_a_cache[indexed]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_linked_web_scan_recovers_every_pattern_without_a_cache[mixed]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_remembered_web_folder_keeps_its_own_saved_address
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_undo_save_as_copy_restores_the_complete_link[database]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_undo_save_as_copy_restores_the_complete_link[nexus]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_undo_save_as_copy_restores_the_complete_link[web]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_web_download_removes_its_staging_directory[cancelled-file]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_web_download_removes_its_staging_directory[cancelled-folder]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_web_download_removes_its_staging_directory[finished-file]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_web_download_removes_its_staging_directory[finished-folder]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_web_download_removes_its_staging_directory[refused-file]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_web_download_removes_its_staging_directory[refused-folder]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_web_folder_callback_finishes_live_on_success_and_refusal
 0.684	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant native iterations retain free membership and the weighted stage objective
 0.556	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant reduced retry retains the previously accepted scale on the engine boundary
@@ -211229,8 +211252,10 @@ UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_header_only_later_pattern_refuses_without_publication[local-copied]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_header_only_later_pattern_refuses_without_publication[local-linked]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_header_only_later_pattern_refuses_without_publication[web-linked]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_joint_fit_of_all_linked_mixed_case_points_retains_its_refusal
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_legacy_online_refusal_preserves_the_usable_link[gsas-01-bank.gss]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_legacy_online_refusal_preserves_the_usable_link[nexus-01-q.h5]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_linked_series_refuses_both_spellings_of_one_file
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_case_powder_scan_round_trips_with_reflection_lists[copied]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_case_powder_scan_round_trips_with_reflection_lists[linked]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[gsas-as-hdf5-scan-local]
@@ -211259,7 +211284,8 @@ UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[with-gsas-separate-web]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_new_web_address_supersedes_a_pending_file_check[gsas]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_new_web_address_supersedes_a_pending_file_check[plain]
-UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_partly_refused_web_structure_folder_keeps_address
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_partly_refused_web_structure_folder_keeps_address[different-cell]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_partly_refused_web_structure_folder_keeps_address[identical]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_raw_folder_counts_only_measurements_before_refusing[local]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_raw_folder_counts_only_measurements_before_refusing[web]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_series_among_files_explains_how_to_load_it[local]

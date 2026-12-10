@@ -639,7 +639,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void watchExperimentRow(QObject* view, int row, bool on);
     // D12: add blocks from `.edi` files; on a refusal nothing changes and `refused` names the reason.
     Q_INVOKABLE bool loadStructure(const QUrl& file);
-    /// loadStructure for each file of a web folder, the others loaded whichever is refused: why each refused one was not,
+    /// loadStructure for each file of a web folder, the others loaded whichever is refused; one the project holds already
+    /// with the same content counts as loaded. Returned: why each refused one was not,
     /// beginning with its name, for the window that asked to show.
     Q_INVOKABLE QStringList loadStructures(const QList<QUrl>& files);
     // The named experiment's instrument terms, by tag: {value, locked} (edi::instrument_terms). Empty when the project
@@ -924,14 +925,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// Why a save cannot include the linked data now (an experiment's data not downloaded or not found), else empty.
     QString linkedDataUnavailable() const;
     /// The inputs a save reads from disk as found now, to tell whether they changed: the linked files and, for a save
-    /// writing the whole project, every file it carries over; each by its physical place, size and its modification and
-    /// change times (the change time follows any rewrite, and no one can set it back).
+    /// writing the whole project, every file it carries over; each by its physical place, size and SHA-256. A scan's
+    /// files are not read: the one HDF5 file of a series counts by its place, size and modification time.
     QString linkedInputsKey(bool wholeTree = false) const;
     /// Why the bytes a save copied are not the ones its receipt (`linkedInputsKey`) planned, else empty: each carried
     /// file under `stagedFolder` (the regenerated ones excepted) against the hash recorded for it.
     // `copiedTree`: the stage is a plain copy of the project's folder (no writer ran), so nothing in it is exempt.
     QString carriedBytesDiffer(const QString& receipt, const QString& stagedFolder,
                                const QStringList& written = {}, bool copiedTree = false) const;
+    /// Why a series' HDF5 file is not the one the receipt planned (moved, resized or changed since), else empty; with
+    /// `copiedOnly`, only a file inside the project, which every save copies.
+    QString seriesFileChanged(const QString& receipt, bool copiedOnly) const;
     void setIncludeDataOnSave(const QString& mode);
     /// What a save of the project writes (edi ADR-0069): `linked` (a scan or an experiment reads files outside the
     /// project), their `linkedFiles` and `linkedBytes`, the save's `files` and `bytes` (its generated texts, every file
@@ -1404,6 +1408,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString wavelengthRefusal(const edi::Parameter& parameter, double value) const;
     void publishCalculating();
     void setLastError(const QString& error);
+    /// The project's structure of this name, or null.
+    const edi::Structure* heldStructure(const std::string& name) const;
+    /// Whether the project holds the structure `file` describes, under its name and with the same content.
+    bool holdsStructureOf(const QUrl& file) const;
     friend class Session;
     friend class FitViewModel;
     friend class ReportViewModel;
@@ -1771,6 +1779,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString map_direction_ = QStringLiteral("auto");
     QStringList scan_columns_;
     std::string scan_declaration_;  // what the session was listed from (scanDeclaration)
+    std::string scan_series_file_;  // and the HDF5 file its rows are in (seriesFile)
     ScanSession* scan_session_ = nullptr;
     int current_dataset_ = -1;
     std::optional<edi::Project> scan_template_;
@@ -1838,6 +1847,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void loadScan();
     // The scan declaration (_sequential_fit and its extraction rules) as one string, and the result columns it names.
     static std::string scanDeclaration(const edi::Project& project);
+    // The file an HDF5 series is read from, by its place or link; empty without one.
+    static std::string seriesFile(const edi::Project& project);
     static QStringList scanColumns(const edi::Project& project);
     void makeScanSession();
     // A changed declaration lists, reads and admits the scan again (publish).

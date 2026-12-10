@@ -131,7 +131,8 @@ class FolderServer : public QObject {
                     for (auto it = files.cbegin(); listing && it != files.cend(); ++it)
                         if (it.key().startsWith(path) && !it.key().mid(path.size()).contains(u'/'))
                             body += "<a href=\"" + it.key().mid(path.size()).toLatin1() + "\">x</a>\n";
-                    const bool found = files.contains(path) || !body.isEmpty();
+                    const bool found = !unreadable.contains(path) && (files.contains(path) || !body.isEmpty());
+                    if (!found) body.clear();
                     socket->write((found ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found") + QByteArray("\r\nContent-Length: ") +
                                   QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
                     socket->disconnectFromHost();
@@ -143,6 +144,7 @@ class FolderServer : public QObject {
     }
     QString url(const QString& path) const { return QStringLiteral("http://127.0.0.1:%1%2").arg(server_.serverPort()).arg(path); }
     QMap<QString, QByteArray> files;
+    QStringList unreadable;  // listed, but not found when asked for
     QStringList requests;
 
    private:
@@ -889,6 +891,111 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QVERIFY(!project->needsCollectionData());
         QVERIFY(!QDir(cache.path()).exists() || QDir(cache.path()).isEmpty());
+    }
+
+    void undoOfACopyingSaveRestoresTheLink_data() {
+        QTest::addColumn<QString>("kind");
+        for (const char* kind : {"web series", "web folder", "web file", "database series", "database folder", "database file", "local series",
+                                 "local folder", "local file"})
+            QTest::newRow(kind) << QString::fromLatin1(kind);
+    }
+
+    // A save that copies linked data in is one step: Undo brings back the whole link with the scan it reads, and the edit
+    // made before the save stays until the next Undo.
+    void undoOfACopyingSaveRestoresTheLink() {
+        QFETCH(QString, kind);
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const bool scan = !kind.endsWith(QStringLiteral("file"));
+        QVERIFY(QDir(root.path()).mkpath(QStringLiteral("source")));
+        const QDir source(root.filePath(QStringLiteral("source")));
+        QStringList names;
+        if (kind.endsWith(QStringLiteral("series"))) {
+            names = {QStringLiteral("series.h5")};
+            QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5"), source.filePath(names.constFirst())));
+        } else {
+            names = scan ? QStringList{QStringLiteral("a_1.xye"), QStringLiteral("a_2.xye")} : QStringList{QStringLiteral("a_1.xye")};
+            for (const QString& each : std::as_const(names)) QVERIFY(write(source.filePath(each), "10 10 1\n20 20 2\n30 30 3\n40 20 2\n# " + each.toLatin1() + '\n'));
+        }
+        QList<QUrl> files;
+        QList<CollectionOrigin> origins;
+        for (const QString& each : std::as_const(names)) {
+            files.append(QUrl::fromLocalFile(source.filePath(each)));
+            CollectionOrigin origin;
+            if (kind.startsWith(QStringLiteral("web"))) {
+                origin.url = QStringLiteral("https://example.org/run/") + each;
+                if (kind.endsWith(QStringLiteral("folder"))) origin.folder = QStringLiteral("https://example.org/run/");
+            } else if (kind.startsWith(QStringLiteral("database"))) {
+                origin.id = QStringLiteral("undo-fixture");
+                origin.digest = QString::fromLatin1(QCryptographicHash::hash(bytes(source.filePath(each)), QCryptographicHash::Sha256).toHex());
+            }
+            if (!kind.startsWith(QStringLiteral("local"))) origins.append(origin);
+        }
+        // Every field of each experiment's link, a file by its full path.
+        const auto links = [](const edi::Project& project) {
+            QStringList all;
+            for (const auto& each : project.experiments) {
+                const std::string path = each->data_path.empty() ? std::string() : edi::linked_data_file(project.path, each->data_path);
+                all.append(QStringList{QString::fromStdString(each->data_file), QFileInfo(QString::fromStdString(path)).canonicalFilePath(),
+                                       QString::fromStdString(each->collection_id), QString::fromStdString(each->data_digest),
+                                       QString::fromStdString(each->data_url), QString::number(each->data_bytes.value_or(0)),
+                                       QString::fromStdString(each->data_blocks_digest), QString::fromStdString(each->data_blocks),
+                                       QString::fromStdString(each->data_member), QString::number(each->data_file_count.value_or(0))}
+                               .join(u'|'));
+            }
+            return all;
+        };
+        const auto place = [scan](const edi::Project& project) {
+            return scan ? QFileInfo(QString::fromStdString(edi::scan_datasets(project).directory)).canonicalFilePath() : QString();
+        };
+
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("linked"))), false, false), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, scan, false, origins)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().sequential_fit.declared(), scan);
+        const std::size_t structures = project->project().structures.size();
+        QVERIFY2(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"))),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QStringList linked = links(project->project());
+        const QString read = place(project->project());
+        const int rows = project->datasets()->rowCount();
+
+        const QString saved = root.filePath(QStringLiteral("copied"));
+        session.setNextSaveData(QStringLiteral("copy"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+        QCOMPARE(session.project(), project);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        for (const auto& each : project->project().experiments) QVERIFY(each->collection_id.empty() && each->data_url.empty());
+        if (scan) QVERIFY2(place(project->project()).startsWith(QFileInfo(saved).canonicalFilePath() + u'/'), qPrintable(place(project->project())));
+        if (kind != QStringLiteral("local folder")) QVERIFY(links(project->project()) != linked);
+
+        QVERIFY(project->canUndo());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(links(project->project()), linked);
+        QCOMPARE(place(project->project()), read);
+        QCOMPARE(project->datasets()->rowCount(), rows);
+        QCOMPARE(project->path(), saved);
+        QVERIFY(!project->needsCollectionData());
+        QCOMPARE(project->project().structures.size(), structures + 1);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().structures.size(), structures);
+        QCOMPARE(links(project->project()), linked);
+        // The link that came back is saved and read again, beside the copies.
+        session.setNextSaveData(QStringLiteral("linked"));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QCOMPARE(links(edi::load_project(saved.toStdString())), linked);
     }
 
     // Copy, the preset for a small file, works for a series too: a saved project holds the file under scans/ and
@@ -2016,10 +2123,10 @@ private slots:
     }
 
     // A scan linked to a web folder opens where nothing of it is cached: a folder with other files beside the patterns, and
-    // one whose index lists them.
+    // one whose index lists them. A link saved when a scan took the text files beside a NeXus file opens as it was saved.
     void aLinkedWebFolderReopensWithoutACache_data() {
         QTest::addColumn<QString>("served");
-        for (const char* served : {"mixed", "index"}) QTest::newRow(served) << QString::fromLatin1(served);
+        for (const char* served : {"mixed", "index", "text beside a series", "two text types beside a series", "patterns beside an unreadable series"}) QTest::newRow(served) << QString::fromLatin1(served);
     }
     void aLinkedWebFolderReopensWithoutACache() {
         QFETCH(QString, served);
@@ -2032,10 +2139,12 @@ private slots:
         const QMap<QString, QByteArray> patterns{{QStringLiteral("a_1.xye"), "10 10 1\n20 20 2\n30 30 3\n40 20 2\n"},
                                                  {QStringLiteral("a_2.xye"), "10 11 1\n20 21 2\n30 31 3\n40 21 2\n"}};
         for (auto it = patterns.cbegin(); it != patterns.cend(); ++it) host.files.insert(QStringLiteral("/run/") + it.key(), it.value());
+        const bool earlier = served.endsWith(QStringLiteral("series"));
+        const bool unreadable = served.contains(QStringLiteral("unreadable"));
         if (served == QStringLiteral("mixed")) {
-            host.files.insert(QStringLiteral("/run/raw.h5"), "not a pattern");
+            host.files.insert(QStringLiteral("/run/peaks.int"), "a reflection list\n");
             host.files.insert(QStringLiteral("/run/readme.md"), "about the run\n");
-        } else {
+        } else if (!earlier) {
             host.files.insert(QStringLiteral("/run/index.json"), folderIndex(patterns));
         }
         Session session(nullptr);
@@ -2047,7 +2156,27 @@ private slots:
                  qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         ExperimentViewModel* experiment = project->experimentModels().constFirst();
-        const WebAnswer answer = web_answer(session, QStringLiteral("data"), host.url(QStringLiteral("/run/")), experiment);
+        WebAnswer answer;
+        if (earlier) {
+            // As the earlier rule chose them, whatever the folder's other files.
+            QTemporaryDir& folder = root;
+            for (auto it = patterns.cbegin(); it != patterns.cend(); ++it) {
+                QVERIFY(write(folder.filePath(it.key()), it.value()));
+                answer.files.append(QUrl::fromLocalFile(folder.filePath(it.key())));
+                answer.origins.append(CollectionOrigin{{}, {}, host.url(QStringLiteral("/run/") + it.key()), host.url(QStringLiteral("/run/"))});
+            }
+            host.files.insert(QStringLiteral("/run/raw.h5"), "a series");
+            // The earlier versions took no GSAS file.
+            host.files.insert(QStringLiteral("/run/run.gss"), "a GSAS export\n");
+            if (unreadable) {
+                // As many NeXus files as the link has patterns, and one of them cannot be read.
+                host.files.insert(QStringLiteral("/run/notes.txt"), "about the run\n");
+                host.files.insert(QStringLiteral("/run/raw_2.h5"), "another series");
+                host.unreadable.append(QStringLiteral("/run/raw_2.h5"));
+            }
+        } else {
+            answer = web_answer(session, QStringLiteral("data"), host.url(QStringLiteral("/run/")), experiment);
+        }
         QVERIFY2(answer.files.size() == 2, qPrintable(session.onlineSearch()->message()));
         QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(experiment, answer.files, true, false, answer.origins)),
                  qPrintable(project->lastError()));
@@ -2056,14 +2185,55 @@ private slots:
         session.setNextSaveData(QStringLiteral("linked"));
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
         session.closeProject();
+        if (served.startsWith(QStringLiteral("two"))) {
+            // A scan of two text types is no longer made: the saved link as it was then.
+            const auto digest = [&patterns](const QString& second) {
+                QByteArray list;
+                for (const auto& [name, rows] : {std::pair{QStringLiteral("a_1.xye"), QStringLiteral("a_1.xye")}, std::pair{second, QStringLiteral("a_2.xye")}})
+                    list += name.toUtf8() + '\t' + QCryptographicHash::hash(patterns.value(rows), QCryptographicHash::Sha256).toHex() + '\n';
+                return QCryptographicHash::hash(list, QCryptographicHash::Sha256).toHex();
+            };
+            QDirIterator experiments(saved + QStringLiteral("/experiments"), {QStringLiteral("*.edi")}, QDir::Files);
+            QVERIFY(experiments.hasNext());
+            const QString path = experiments.next();
+            QByteArray text = bytes(path);
+            QVERIFY(text.contains(digest(QStringLiteral("a_2.xye"))));
+            QVERIFY(write(path, text.replace(digest(QStringLiteral("a_2.xye")), digest(QStringLiteral("a_2.dat")))));
+            host.files.insert(QStringLiteral("/run/a_2.dat"), host.files.take(QStringLiteral("/run/a_2.xye")));
+        }
         QVERIFY(QDir(cache.path()).removeRecursively());
         host.requests.clear();
         QVERIFY2(session.openProject(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
         project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(!project->project().experiments.empty() && edi::holds_measured_data(*project->project().experiments[0]), 15000);
         QVERIFY(host.requests.contains(QStringLiteral("/run/a_1.xye")));
-        QVERIFY(!host.requests.contains(QStringLiteral("/run/raw.h5")));
+        QCOMPARE(host.requests.contains(QStringLiteral("/run/raw_2.h5")), unreadable);
+        if (!unreadable) QVERIFY(!host.requests.contains(QStringLiteral("/run/raw.h5")));
         QCOMPARE(project->project().experiments[0]->data_file_count.value_or(0), std::uint64_t{2});
+        if (!unreadable) return;
+        // With a pattern changed no files match, and the refusal names the file that could not be read.
+        session.closeProject();
+        QVERIFY(QDir(cache.path()).removeRecursively());
+        host.files[QStringLiteral("/run/a_1.xye")].replace("10 10 1", "10 12 1");
+        edi::Project linked = edi::load_project(saved.toStdString());
+        const edi::online::Transport transport = [&host](const std::string& url, std::uint64_t) {
+            const QString path = QUrl(QString::fromStdString(url)).path();
+            QByteArray body = host.files.value(path);
+            if (path == QStringLiteral("/run/"))
+                for (auto it = host.files.cbegin(); it != host.files.cend(); ++it) body += "<a href=\"" + it.key().mid(5).toLatin1() + "\">x</a>\n";
+            edi::online::Reply reply;
+            reply.ok = !body.isEmpty() && !host.unreadable.contains(path);
+            if (reply.ok) reply.bytes = body.toStdString();
+            else reply.error = "404 Not Found";
+            return reply;
+        };
+        std::string refusal;
+        try {
+            (void)edi::online::fill_linked_data(linked, {}, transport);
+        } catch (const std::exception& error) {
+            refusal = error.what();
+        }
+        QVERIFY2(refusal.find("raw_2.h5") != std::string::npos, refusal.c_str());
     }
 
     // Results called back after another address was searched keep the address of their own folder.
@@ -2136,6 +2306,142 @@ private slots:
         }
     }
 
+    // Two files of a linked series that differ only in the capitals of the extension could both be one point's: the series
+    // is refused and both are named, also when only one of them was chosen.
+    void twoSpellingsOfASeriesFileAreRefused() {
+        for (const bool both : {true, false}) {
+            QTemporaryDir root;
+            QVERIFY(root.isValid());
+            if (QFileInfo::exists(root.path().toUpper())) QSKIP("the file system ignores the case of names");
+            QList<QUrl> files;
+            for (const char* name : {"run1.bank1.xye", "run1.bank2.xye", "run2.bank1.xye", "run2.bank1.XYE", "run2.bank2.xye"}) {
+                const QString path = root.filePath(QString::fromLatin1(name));
+                QVERIFY(write(path, "10 10 1\n20 20 2\n30 30 3\n40 20 2\n"));
+                if (both || !path.endsWith(QStringLiteral("XYE"))) files.append(QUrl::fromLocalFile(path));
+            }
+            Session session(nullptr);
+            ProjectViewModel* project = freshProject(session);
+            QVERIFY(project);
+            QVERIFY(project->createExperiment());
+            QSignalSpy refused(project, &ProjectViewModel::refused);
+            QVERIFY(!wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, false)));
+            QVERIFY(!project->project().sequential_fit.declared());
+            QCOMPARE(refused.size(), 1);
+            const QString reason = refused.constFirst().at(0).toString();
+            QVERIFY2(reason.contains(QStringLiteral("run2.bank1.xye")) && reason.contains(QStringLiteral("run2.bank1.XYE")), qPrintable(reason));
+        }
+    }
+
+    // A structure the project holds stays in use for an experiment that lists one of the same name; the user is told when the
+    // two differ, and only then.
+    void theProjectsOwnStructureStaysInUse() {
+        const QString source = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project/");
+        const QUrl structure = QUrl::fromLocalFile(source + QStringLiteral("structures/y2o3.edi"));
+        const QUrl experiment = QUrl::fromLocalFile(source + QStringLiteral("experiments/spodi.edi"));
+        for (const double change : {0.0, 0.25, 1e-7}) {  // the last is lost in the digits a save writes
+            const bool edited = change != 0.0;
+            Session session(nullptr);
+            ProjectViewModel* project = freshProject(session);
+            QVERIFY(project);
+            QVERIFY(project->loadStructure(structure));
+            auto& held = *project->project().structures.back();
+            const double length = held.cell.length_a.value.get() + change;
+            held.cell.length_a.value = length;
+            held.cell.length_a.free = true;
+            QSignalSpy told(project, &ProjectViewModel::message);
+            QVERIFY2(project->loadExperimentWithStructures(experiment, {structure}, {}), qPrintable(project->lastError()));
+            QCOMPARE(project->project().structures.size(), std::size_t{1});
+            QCOMPARE(project->project().structures.back()->cell.length_a.value.get(), length);
+            QStringList own;
+            for (const QVariantList& each : std::as_const(told))
+                if (each.at(0).toString().contains(QStringLiteral("own structure"))) own.append(each.at(0).toString());
+            QCOMPARE(own.size(), edited ? 1 : 0);
+            if (edited) QVERIFY2(own.constFirst().contains(QStringLiteral("y2o3")) && own.constFirst().contains(QStringLiteral("spodi")), qPrintable(own.constFirst()));
+        }
+    }
+
+    // A web download's folder goes when the download is refused or cancelled, and when the app ends after it was delivered.
+    void aDownloadLeavesNoFolderBehind() {
+        QTemporaryDir cache;
+        QTemporaryDir temporary;
+        QVERIFY(cache.isValid() && temporary.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const QByteArray before = qgetenv("TMPDIR");
+        const bool had = qEnvironmentVariableIsSet("TMPDIR");
+        const auto reset = qScopeGuard([&] {
+            edi::online::set_cache_root({});
+            if (had) qputenv("TMPDIR", before);
+            else qunsetenv("TMPDIR");
+        });
+        const QMap<QString, QByteArray> patterns{{QStringLiteral("a_1.xye"), "10 10 1\n"}, {QStringLiteral("a_2.xye"), "10 11 1\n"}};
+        FolderServer host;
+        for (auto it = patterns.cbegin(); it != patterns.cend(); ++it) host.files.insert(QStringLiteral("/run/") + it.key(), it.value());
+        host.files.insert(QStringLiteral("/run/index.json"), folderIndex(patterns));
+        auto session = std::make_unique<Session>(nullptr);
+        ProjectViewModel* project = freshProject(*session);
+        QVERIFY(project);
+        qputenv("TMPDIR", temporary.path().toLocal8Bit());
+        if (!QDir::tempPath().startsWith(temporary.path())) QSKIP("the temporary folder is not set by TMPDIR here");
+        const auto holding = [&temporary](const QString& name) {
+            QDirIterator found(temporary.path(), {name}, QDir::Files, QDirIterator::Subdirectories);
+            return found.hasNext();
+        };
+        // Refused at its second file, after the first was written.
+        host.files[QStringLiteral("/run/a_2.xye")] = "10 99 1\n";
+        QVERIFY(web_answer(*session, QStringLiteral("data"), host.url(QStringLiteral("/run/")), nullptr).files.isEmpty());
+        QVERIFY(host.requests.contains(QStringLiteral("/run/a_2.xye")));
+        QTRY_VERIFY_WITH_TIMEOUT(!holding(QStringLiteral("a_1.xye")) && !holding(QStringLiteral("a_2.xye")), 15000);
+        // Cancelled while its files come.
+        host.requests.clear();
+        session->onlineSearch()->loadAddress(host.url(QStringLiteral("/run/")), project, nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(host.requests.contains(QStringLiteral("/run/a_1.xye")), 15000);
+        session->onlineSearch()->cancelLoads();
+        QTRY_VERIFY_WITH_TIMEOUT(!holding(QStringLiteral("a_1.xye")) && !holding(QStringLiteral("a_2.xye")), 15000);
+        // Delivered, the files stay for their loader until the app ends.
+        host.files[QStringLiteral("/run/a_2.xye")] = patterns.value(QStringLiteral("a_2.xye"));
+        QCOMPARE(web_answer(*session, QStringLiteral("data"), host.url(QStringLiteral("/run/")), nullptr).files.size(), 2);
+        QVERIFY(holding(QStringLiteral("a_1.xye")) && holding(QStringLiteral("a_2.xye")));
+        session.reset();
+        QTRY_VERIFY_WITH_TIMEOUT(!holding(QStringLiteral("a_1.xye")) && !holding(QStringLiteral("a_2.xye")), 15000);
+    }
+
+    // Structures are compared by their stored numbers: each kind of value counts, below the digits a save writes too.
+    void structuresAreComparedByTheirStoredNumbers() {
+        const auto read = [](const char* file) { return edi::load_structure_file(std::string(EDI_SOURCE_DIR "/") + file); };
+        const auto nudge = [](edi::Parameter& parameter) { parameter.value = parameter.value.get() * (1.0 + 1e-8); };
+        const edi::Structure cubic = read("docs/user/cli/pd-neut-cwl_y2o3-spodi/project/structures/y2o3.edi");
+        edi::Structure same = cubic;
+        same.name = std::string("other");
+        for (edi::Parameter* parameter : same.parameters()) parameter->free = !parameter->free.get();
+        QVERIFY(edi::same_structure_content(cubic, same));
+        const auto differs = [&cubic](const auto& change) {
+            edi::Structure changed = cubic;
+            change(changed);
+            return !edi::same_structure_content(cubic, changed);
+        };
+        QVERIFY(differs([&](edi::Structure& s) { nudge(s.cell.length_a); }));
+        QVERIFY(differs([&](edi::Structure& s) { nudge(s.atom_sites[0]->occupancy); }));
+        QVERIFY(differs([&](edi::Structure& s) { nudge(s.atom_site_aniso[2]->adp_11); }));  // O1, in a general position
+        QVERIFY(differs([&](edi::Structure& s) {
+            for (const auto& site : s.atom_sites)
+                for (edi::Parameter* axis : {&site->fract_x, &site->fract_y, &site->fract_z}) nudge(*axis);
+        }));
+        // A moment, all its components alike so that its direction stays allowed, and a symmetry mode's amplitude.
+        const edi::Structure magnetic = read("docs/user/guides/srco2fe16o27-joint-refinement/seed/structures/CoFe2O4_Magnetic_0.edi");
+        QVERIFY(!magnetic.atom_site_moment.empty());
+        QVERIFY(edi::same_structure_content(magnetic, magnetic));
+        edi::Structure turned = magnetic;
+        for (const auto& row : turned.atom_site_moment)
+            for (edi::Parameter* component : row->moment_inputs()) nudge(*component);
+        QVERIFY(!edi::same_structure_content(magnetic, turned));
+        const edi::Structure modes = read("tests/fixtures/symmetry_mode_fitting/cosio-isodistort-child.cif");
+        QVERIFY(!modes.mode_amplitudes.empty());
+        QVERIFY(edi::same_structure_content(modes, modes));
+        edi::Structure shifted = modes;
+        for (const auto& row : shifted.mode_amplitudes) row->value.value = row->value.value.get() + 1e-7;
+        QVERIFY(!edi::same_structure_content(modes, shifted));
+    }
+
     // A web folder with good and bad structures: the good ones load, and each of the others is named to the window.
     void refusedStructuresOfAFolderAreNamed() {
         const QByteArray good = bytes(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project/structures/y2o3.edi"));
@@ -2155,6 +2461,20 @@ private slots:
                  qPrintable(reasons.join(u'\n')));
         for (const QString& reason : reasons) QVERIFY2(!reason.contains(QDir::tempPath()), qPrintable(reason));
         QCOMPARE(refused.size(), 0);
+        // Repaired on the server, the same address loads the rest; what the first try loaded is no refusal.
+        const QByteArray name = "data_" + QByteArray::fromStdString(project->project().structures.back()->name.value());
+        QVERIFY(good.contains(name));
+        host.files[QStringLiteral("/s/bad.cif")] = QByteArray(good).replace(name, "data_second");
+        host.files.remove(QStringLiteral("/s/worse.cif"));
+        const WebAnswer again = web_answer(session, QStringLiteral("structure"), host.url(QStringLiteral("/s/")), nullptr);
+        QCOMPARE(again.files.size(), 2);
+        QCOMPARE(project->loadStructures(again.files), QStringList());
+        QCOMPARE(project->project().structures.size(), before + 2);
+        // Another structure under a name the project holds is still refused,
+        // also when the two are written alike.
+        auto& length = project->project().structures.back()->cell.length_a;
+        length.value = length.value.get() * (1.0 + 1e-8);
+        QCOMPARE(project->loadStructures(again.files).size(), 1);
     }
 
     // The first pattern of a series, into an ordinary experiment and in place of a scan: one pattern, no scan, and one

@@ -81,7 +81,9 @@ SideBarGroup {
                 return place < rowsRead / 2 ? place : count - rowsRead + place;
             }
             function readRow(row: int): string {
-                const rows = group.project.datasets;
+                const rows = group.project?.datasets;
+                if (!rows)
+                    return "";
                 return rows.text(row, "name") + "\n" + rows.text(row, "file") + (table.empty(row) ? "\n" : "");
             }
             onCountChanged: rowTexts = group.project ? Array.from({
@@ -111,7 +113,7 @@ SideBarGroup {
             }
             // Whether a row shows the Load data button rather than its file.
             function empty(row: int): bool {
-                const experiment = group.project && !group.scan ? group.project.datasets.item(row, "experiment") as ExperimentViewModel : null;
+                const experiment = group.project && group.project.datasets && !group.scan ? group.project.datasets.item(row, "experiment") as ExperimentViewModel : null;
                 return experiment !== null && experiment.calculationOnly;
             }
             // The widest of the read rows' names or files, each cut in its middle to ten characters (T10), half a dozen at
@@ -122,7 +124,7 @@ SideBarGroup {
                 for (let place = 0; place < places; ++place) {
                     const row = readPlace(place);
                     // A project that closes loses its datasets before its table.
-                    const text = group.project?.datasets?.text(row, role === "file" ? "fileLabel" : role) ?? "";
+                    const text = group.project && group.project.datasets ? group.project.datasets.text(row, role === "file" ? "fileLabel" : role) : "";
                     const whole = advance(text);
                     const shown = cut && text.length > 12 && !(role === "file" && text.startsWith(".")) ? Math.min(whole, advance(text.slice(0, 6) + "…" + text.slice(-6))) : whole;
                     // A file's ▾ after it as LoadCellButton places it (the caret and its 1.25 em), or the button that

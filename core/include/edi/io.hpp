@@ -141,6 +141,10 @@ std::vector<BraggPdExperiment> experiment_copies(const Project& project, const s
 // Add a loaded structure: refused when the project already holds one (edi persists one structure
 // per project — load_project reads one, save_project refuses more).
 void add_loaded_structure(Project& project, Structure structure);
+// Whether two structures have the same symmetry, cell, sites, moments and modes by their stored numbers, not as a save
+// rounds them. Names, view settings, bond cutoffs, s.u. and free flags do not count. Each is first completed by its
+// symmetry, as an open project completes it.
+bool same_structure_content(const Structure& one, const Structure& other);
 // Refuses an experiment that links a structure the project does not hold, before a project-aware
 // import adds it: `where` leads the message, and `source` names the file it came from. A detached
 // experiment, from a factory, is checked when it is saved or calculated instead.

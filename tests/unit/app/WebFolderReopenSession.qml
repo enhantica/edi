@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import EdiOnlineHttpFixture 1.0
 import ReportAcceptance 1.0
+import "MeasuredLoad.js" as MeasuredLoad
 
 OnlineLoadRefusalSession {
     readonly property var powderFiles: ["run01.xye", "run02.xye"]
+    readonly property real editedScanCell: 6.125
+    property real scanCellBeforeEdit
+    property var stagedDownload: null
 
     function savedProject() {
         return SettingsProof.fileObservation(mailbox, "saved-project-url").text.trim();
@@ -65,15 +70,144 @@ OnlineLoadRefusalSession {
         saveLinkedScan(project, openChoice("datasets.choice", "Load 2 datasets as"));
     }
 
-    function check_reopen_web_scan() {
+    function check_reopen_web_scan_data() {
+        return [{tag: "mixed-text", files: ["run01.xye", "run02.dat"]}];
+    }
+
+    function check_reopen_web_scan(data) {
+        const files = data?.files ?? powderFiles;
         Session.closeProject();
         verify(Session.openProject(savedProject()), "The saved web link opens in this fresh app process");
         const project = Session.project;
         tryVerify(() => {
             settle();
-            return project.scan && project.experiments.count === powderFiles.length;
+            return project.scan && project.experiments.count === files.length;
         }, 12000, "Cold opening reconstructs the scan listing from the original web source");
-        checkLoadedFolder(project, 0, powderFiles, true);
+        checkLoadedFolder(project, 0, files, true);
+    }
+
+    function check_save_linked_scan_as_copy_data() {
+        return ["nexus", "web", "database"].map(tag => ({tag}));
+    }
+
+    function check_save_linked_scan_as_copy(data) {
+        prepareMeasured();
+        const project = Session.project;
+        if (data.tag === "nexus") {
+            submitFolder(origin() + "/series_two_theta.h5", false);
+            const patterns = openChoice("datasets.fileSeries", "Load 3 patterns as");
+            click(findChild(patterns.contentItem, "datasets.fileSeries.all"));
+            click(patterns.standardButton(Dialog.Ok));
+        } else {
+            if (data.tag === "web") {
+                submitFolder(origin() + "/mixed/", false);
+            } else {
+                const selector = openOnline(route("data"));
+                selectSource(selector, "EasyDiffraction Database", Qt.Key_Down);
+                searchFor("undo-scan");
+                result("undo-scan", "Data");
+                loadResult(0);
+            }
+            chooseOrganization(openChoice("datasets.choice", "Load 2 datasets as"), "scan", false);
+        }
+        const options = findChild(app, "dataLoad.options");
+        tryVerify(() => {
+            settle();
+            return options.opened || (project.scan && project.readyForEdit());
+        }, 10000, "The linked load reaches its options or publishes its scan");
+        if (options.opened)
+            MeasuredLoad.confirm(this, app, {uncheck: ["excludedRegions", "background", "scale"]});
+        tryVerify(() => project.scan && project.hasLinkedData() && project.readyForEdit(), 8000,
+                  "The chosen scan is linked and ready for an ordinary edit");
+        Session.setNextSaveData("linked");
+        verify(Session.saveProjectAs(savedProject(), false, false),
+               "Saving the original link records its complete declaration: " + Session.lastError);
+        tryVerify(() => project.readyForEdit(), 8000, "The saved template can be edited");
+
+        const cell = project.currentStructure.cell.lengthA;
+        scanCellBeforeEdit = cell.value;
+        verify(scanCellBeforeEdit !== editedScanCell, "The independent cell edit changes the original value");
+        cell.value = editedScanCell;
+        tryCompare(cell, "value", editedScanCell, 5000, "The single edit sets the authored cell length");
+        tryVerify(() => project.readyForEdit(), 8000, "The cell edit has settled before Save As");
+        const destination = SettingsProof.fileObservation(mailbox, "copied-project-url").text.trim();
+        Session.setNextSaveData("copy");
+        verify(Session.saveProjectAs(destination, false, false),
+               "Save As with Copy includes the scan in the open project: " + Session.lastError);
+        tryVerify(() => project.scan && !project.hasLinkedData() && project.readyForEdit(), 8000,
+                  "The open project now reads the included scan");
+    }
+
+    function check_undo_linked_scan_copy() {
+        const project = Session.project;
+        verify(project.canUndo, "Including the scan is an Undo step above the cell edit");
+        project.undo();
+        tryVerify(() => project.scan && project.hasLinkedData() && project.readyForEdit(), 8000,
+                  "The first Undo restores the previous link and scan");
+        compare(project.currentStructure.cell.lengthA.value, editedScanCell,
+                "Undoing the copy keeps the earlier cell edit");
+        Session.setNextSaveData("linked");
+        verify(Session.save(), "Saving again records the link restored by Undo: " + Session.lastError);
+        tryVerify(() => project.readyForEdit(), 8000, "The restored scan remains ready after saving");
+        verify(project.canUndo, "The earlier cell edit is still available to Undo");
+        project.undo();
+        tryCompare(project.currentStructure.cell.lengthA, "value", scanCellBeforeEdit, 8000,
+                   "The next Undo goes back to the original cell length");
+        verify(project.scan && project.hasLinkedData(), "Undoing the cell edit keeps the restored scan linked");
+    }
+
+    function check_reopen_scan_after_copy_undo_data() {
+        return check_save_linked_scan_as_copy_data();
+    }
+
+    function check_reopen_scan_after_copy_undo(data) {
+        Session.closeProject();
+        verify(Session.openProject(savedProject()), "The saved scan opens in a fresh app");
+        const project = Session.project;
+        compare(project.currentStructure.cell.lengthA.value, editedScanCell,
+                "The saved scan still holds the earlier cell edit");
+        if (data.tag !== "nexus") {
+            tryVerify(() => {
+                settle();
+                return project.scan && project.experiments.count === powderFiles.length;
+            }, 12000, "The restored text scan has both authored patterns");
+            checkLoadedFolder(project, 0, powderFiles, true);
+            return;
+        }
+        const patterns = [
+            [[20, 9, 3], [30, 16, 4], [40, 25, 5], [50, 36, 6]],
+            [[20, 49, 7], [30, 64, 8], [40, 81, 9], [50, 100, 10]],
+            [[20, 121, 11], [30, 144, 12], [40, 169, 13], [50, 196, 14]]
+        ];
+        tryVerify(() => {
+            settle();
+            return project.scan && project.experiments.count === patterns.length;
+        }, 12000, "The restored NeXus scan lists all three authored patterns");
+        for (let index = 0; index < patterns.length; ++index) {
+            project.currentExperimentIndex = index;
+            const expected = JSON.stringify(patterns[index]);
+            tryVerify(() => {
+                settle();
+                return project.currentDatasetIndex === index && Probe.datasetReady(project) &&
+                       JSON.stringify(measured()) === expected;
+            }, 8000, "The selected NeXus pattern reads every authored row");
+        }
+    }
+
+    function check_refuse_changed_legacy_scan_data() {
+        return [{tag: "checksum", reason: /checksum|digest|no longer match/i},
+                {tag: "unreadable", reason: /0[01]-missing\.h5[^\n]*(?:404|not found|no file)/i}];
+    }
+
+    function check_refuse_changed_legacy_scan(data) {
+        Session.closeProject();
+        verify(Session.openProject(savedProject()), "The saved project remains openable with its declared link");
+        const project = Session.project;
+        tryVerify(() => {
+            settle();
+            return data.reason.test(project.lastError);
+        }, 12000, "With no matching candidate, cold reopening reports the saved-link failure: " + project.lastError);
+        compare(measured(), [], "A refused legacy link publishes no replacement observations");
     }
 
     function searchFolder(kind, url) {
@@ -126,5 +260,108 @@ OnlineLoadRefusalSession {
                 "The indexed experiment keeps its independently recorded instrument");
         verify(/^lbco\s+/m.test(project.currentExperiment.text.inputText),
                "The imported experiment keeps its link to the companion structure");
+    }
+
+    function check_existing_structure_data() {
+        return ["address", "database"].flatMap(route => ["same", "different"].map(content => ({
+            tag: route + "-" + content, route, different: content === "different"
+        })));
+    }
+
+    function check_existing_structure(data) {
+        resetProject(false);
+        const project = Session.project;
+        verify(project.loadStructure(SettingsProof.childUrl(mailbox, "held-structure.cif")),
+               "The project already contains the structure named in the online experiment");
+        const held = project.currentStructure;
+        const expected = 3.880001;
+        tryCompare(held.cell.lengthA, "value", expected, 3000,
+                   "The local structure holds the independently chosen lattice length");
+        const before = held.text.inputText;
+        const messages = [];
+        const record = text => messages.push(text);
+        const namesBoth = text => /\blbco\b/i.test(text) && /\b(?:hrpt|lbco[_-]hrpt)\b/i.test(text);
+        const explainsReuse = text => namesBoth(text) &&
+            /different|differs|instead|already/i.test(text) && /use|keep|kept|retain/i.test(text);
+        project.message.connect(record);
+        project.information.connect(record);
+        try {
+            if (data.route === "address") {
+                const address = openAddress("experiment");
+                submitAddress(address, origin() + "/experiment-index/");
+                tryCompare(address, "opened", false, 8000, "The indexed experiment imports successfully");
+            } else {
+                openOnline({page: AppState.Page.Experiment, group: "experiments", action: "experimentWeb"});
+                searchFor("lbco-hrpt");
+                result("lbco-hrpt", "Experiment");
+                loadResult(0);
+                tryCompare(onlineDialog, "opened", false, 8000, "The database experiment imports successfully");
+            }
+            tryCompare(project.experiments, "count", 1, 5000, "The requested experiment was added");
+            compare(project.structures.count, 1, "The import retains the project's structure exactly once");
+            compare(project.currentStructure.text.inputText, before, "The import cannot overwrite the held structure");
+            compare(project.currentStructure.cell.lengthA.value, expected,
+                    "The local lattice length survives the online import");
+            const links = Probe.rows(project.currentExperiment.linkedStructures);
+            verify(links.length === 1 && links[0].structureId === "lbco" && links[0].enabled,
+                   "The imported experiment actively uses the existing project structure");
+            if (data.different)
+                tryVerify(() => messages.some(explainsReuse), 3000,
+                          "The user is told which experiment uses the different existing structure");
+            else
+                verify(!messages.some(namesBoth), "Identical structure contents trigger no reuse notice");
+        } finally {
+            project.information.disconnect(record);
+            project.message.disconnect(record);
+        }
+    }
+
+    function check_observe_staged_download_data() {
+        return ["file", "folder"].flatMap(shape => ["finished", "refused", "cancelled"].map(outcome => ({
+            tag: shape + "-" + outcome, folder: shape === "folder", outcome
+        })));
+    }
+
+    function check_observe_staged_download(data) {
+        resetProject(false);
+        const root = SettingsProof.childUrl(mailbox, "tmp");
+        const baseline = Array.from(OnlineHttpFixture.stagingDirectories(root));
+        const address = openAddress("structure");
+        const url = origin() + (data.folder ? "/cleanup/" : "/cleanup/02-last.cif");
+        const staged = () => Array.from(OnlineHttpFixture.stagingDirectories(root)).filter(name => !baseline.includes(name));
+        submitAddress(address, url);
+        tryVerify(() => Session.onlineSearch.busy && staged().length > 0, 6000,
+                  "The real download creates a staging directory while the response is held");
+        verify(SettingsProof.write(mailbox, "download-dirs.json", JSON.stringify(staged())),
+               "The outer test records the actual staging directories observed during the request");
+        stagedDownload = {address, url, staged, outcome: data.outcome, count: data.folder ? 2 : 1};
+    }
+
+    function check_cancel_staged_download() {
+        const address = stagedDownload.address;
+        verify(address.opened && Session.onlineSearch.busy, "The address still has a cancellable download");
+        click(address.standardButton(Dialog.Cancel));
+        tryCompare(address, "opened", false, 3000, "Cancel closes the address before the response is released");
+        tryCompare(Session.onlineSearch, "busy", false, 3000,
+                   "The closed address cancels the real request before the response is released");
+    }
+
+    function check_finish_staged_download() {
+        const state = stagedDownload;
+        if (state.outcome === "refused") {
+            addressRefusal(state.address, state.url, text => /404|not found|no file/i.test(text));
+        } else {
+            tryCompare(state.address, "opened", false, 8000, "The address closes after success or cancellation");
+        }
+        tryCompare(Session.project.structures, "count", state.outcome === "finished" ? state.count : 0, 5000,
+                   "Only a finished download publishes the expected structures");
+        // A successful delivery can still own its files until the loader or session is finished.
+        // The outer test verifies their removal after the normal process exit.
+        if (state.outcome !== "finished")
+            tryVerify(() => state.staged().length === 0, 8000,
+                      "Refusing or cancelling removes the observed staging folders in the live app");
+        if (state.address.opened)
+            state.address.reject();
+        stagedDownload = null;
     }
 }

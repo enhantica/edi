@@ -5,6 +5,7 @@
 #include "online_sources.hpp"
 #include "session.hpp"
 #include "collection_examples.hpp"
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QDirIterator>
@@ -270,6 +271,9 @@ public:
 
     Q_INVOKABLE qint64 fileBytes(const QUrl& url) const {
         return QFileInfo(url.toLocalFile()).size();
+    }
+    Q_INVOKABLE QStringList stagingDirectories(const QUrl& root) const {
+        return QDir(root.toLocalFile()).entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot);
     }
     Q_INVOKABLE bool writableWorkingFiles(edi_app::Session* session) const {
         if (!session || !session->project()) return false;

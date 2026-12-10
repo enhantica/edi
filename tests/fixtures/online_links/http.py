@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 @contextmanager
-def serve_online_files():
+def serve_online_files(*, held_responses=None):
     payloads = {}
     requests = []
     faults = {}
@@ -15,6 +15,13 @@ def serve_online_files():
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             requests.append((self.path, self.headers.get('Range')))
+            hold = held_responses.get(self.path) if held_responses else None
+            if hold is not None:
+                entered, release = hold
+                entered.set()
+                if not release.wait(20):
+                    self.send_error(503)
+                    return
             if offline.is_set():
                 self.send_error(503)
                 return
