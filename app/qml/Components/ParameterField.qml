@@ -105,7 +105,8 @@ EaElements.ParamTextField {
     onTextChanged: ApplicationInfo.editorTextChanged()
     Component.onCompleted: ApplicationInfo.parameterEditorCompleted()
 
-    // The base text field owns the popup (edi ADR-0076 point 6): the value in full while shown shorter, then the hint,
+    // The base text field owns the popup (edi ADR-0076 point 6): the value in full while shown smaller or with fewer digits
+    // than it has, whatever room there is, then the hint,
     // else the item's label and `.edi` name (edi ADR-0051). A warning steps it aside and shows instead.
     warned: warningText !== ""
     // The popup opens under the field, where the tooltips would cover it.
@@ -113,7 +114,7 @@ EaElements.ParamTextField {
     // A locked instrument item says which file or lock holds it (ADR-0129).
     ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? (item.instrumentLocked && item.fitReason !== "" ? item.fitReason : item.toolTip) : ""
     fullText: item !== null ? NumberText.plainFull(item.value) : valueText
-    shortened: !popupOpen && !activeFocus && (opensPopup && pageValue !== exactValue || font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room + badgeSpace)
+    shortened: !popupOpen && !activeFocus && (NumberText.hidesDigits(item, pageValue) || font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room + badgeSpace)
     // Where the tooltip level hides the base's popup, the value in full still shows, alone: it is data.
     HoverHandler {
         id: valueHover
