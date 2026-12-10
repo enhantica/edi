@@ -96,7 +96,7 @@ EaElements.ParamTextField {
     // The popup opens under the field, where the tooltips would cover it.
     readonly property bool popupOpen: (popupCell.item as EaComponents.ListViewParameter)?.contextMenu?.visible ?? false
     ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? item.toolTip : ""
-    fullText: valueText
+    fullText: item !== null ? NumberText.plainFull(item.value) : valueText
     shortened: !popupOpen && !activeFocus && (font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room)
     WarningToolTip {
         text: field.warningText

@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
+import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
@@ -131,20 +132,21 @@ EaComponents.ListViewParameter {
     // The menu opens under the cell, where the tooltips would cover it.
     readonly property bool popupOpen: contextMenu?.visible ?? false
     // The cell's one ordinary popup (edi ADR-0076 point 6), on hover without focus and never while warned: a caller's
-    // help where it sets `helpToolTip`, else the value as written when the cell shows it shorter, else the whole text
-    // while it overflows, else the item's label and `.edi` name (edi ADR-0051).
+    // help where it sets `helpToolTip`, else the item's label and `.edi` name (edi ADR-0051). While the cell draws the value
+    // smaller or cut, every digit of the value shows instead of the name, and above a caller's help.
     // It is made only when it can show: a table makes and drops whole rows to measure them, and a popup per cell was a
     // third of a row's cost.
+    readonly property bool reduced: !activeFocus && (shownValue !== valueText || contentWidth > width || font.pixelSize < EaStyle.Sizes.fontPixelSize)
+    readonly property string fullValue: item !== null ? NumberText.plainFull(item.value) : valueText
     Loader {
         anchors.fill: parent
         active: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
         sourceComponent: Component {
             EaElements.ToolTip {
-                text: cell.helpToolTip && cell.ToolTip.text !== "" ? cell.ToolTip.text : cell.shownValue !== cell.valueText ? (cell.written ? cell.valueText : NumberText.plainFull(cell.item.value)) : cell.contentWidth > cell.width ? cell.text : cell.item !== null ? cell.item.toolTip : ""
+                text: cell.helpToolTip && cell.ToolTip.text !== "" ? EaGlobals.Vars.toolTipComposed(cell.ToolTip.text, cell.fullValue, cell.reduced) : cell.reduced ? cell.fullValue : cell.item !== null ? cell.item.toolTip : ""
                 requested: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
-                // The value in full, where the cell shows it shortened or cut short, is data; the help text follows the
-                // tooltip level.
-                data: !(cell.helpToolTip && cell.ToolTip.text !== "") && (cell.shownValue !== cell.valueText || cell.contentWidth > cell.width)
+                // The value in full is data; the help text alone follows the tooltip level.
+                data: cell.reduced
             }
         }
     }
