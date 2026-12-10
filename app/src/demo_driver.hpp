@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <vector>
@@ -74,21 +75,24 @@ class DemoDriver : public QObject {
     //                               reproducible
     //   scroll-to:<view>:<text>     scroll the text view's Flickable so the first line holding <text> is
     //                               its top line, as a user scrolls to it
-    //   wait-fit                    wait until the open project's fit has ended (at most kFitWaitMs)
+    //   wait-fit                    wait until the open project's fit has ended (at most kFitWaitMs), its linked data's
+    //                               download included; a scripted demo fails when the fit it asked for never started
     //   capture-now                 capture this step's image a fixed time after its actions, unsettled: a
     //                               running fit's moving bar never settles
     //   resize:<width>x<height>     the window's logical size
     //   type:<text>                 type the text into the focused field
     //   expand:<group>              unfold a group, whether or not it is folded
     //   save-as:<name>              save the open project into a directory of that name in the run's
-    //                               scratch directory (or at an absolute path); open-project:<name> opens one
+    //                               scratch directory (or at an absolute path); open-project:<name> opens one, and
+    //                               a scripted demo opens a folder at an absolute path as a temporary copy
     //   timed-fit:<files>[:<stop>]  start the open scan and time it on a monotonic clock until its end is
     //                               published and nothing is calculating; then check its work (every one of
     //                               <files> datasets fitted and converged, no refusal) or fail; with <stop>,
     //                               cancel after that many files (a control that must fail)
     //   timed-reset                 time Reset fits the same way, then check the scan holds no results, the
     //                               model its pre-fit values, and Undo is available
-    //   remove-scan-data            delete the open scan copy's data directory (a control whose start must fail)
+    //   remove-scan-data            delete the data directory of the scan open-cli-project copied (a control whose start
+    //                               must fail); refused for any other project
     // Each timed interval is a line of timings.tsv in the output directory. EDI_DEMO_DELAY_MS, when set, adds that
     // delay at the scan's end and inside the reset, so a control can show both intervals contain it.
     // EDI_DEMO_PERF_PROJECT, when set, is the prepared scan copy the timing steps open in place.
@@ -345,6 +349,11 @@ class DemoDriver : public QObject {
     std::vector<double> pre_fit_values_;
     QString loaded_cli_project_;
     bool scripted_demo_ = false;
+    struct FitAttempt;
+    std::shared_ptr<FitAttempt> fit_attempt_;  // the fit the last press of the Fit button asked for
+    void watch_fit_attempt();
+    // Fails the step when that fit never ran; true when it did so.
+    bool fit_not_started();
     bool documentation_ = false;
     bool documentation_skip_ = false;
     // A simulation's tutorial: calculated without measured data, so its Analysis and Report show no fit.

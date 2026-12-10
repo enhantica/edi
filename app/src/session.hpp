@@ -255,6 +255,9 @@ class Session : public QObject {
     // The file the last reported load failure carried (loadFailed), empty when it carried none. Forgotten once asked for.
     Q_INVOKABLE QString takeFailedFile();
     Q_INVOKABLE bool openProject(const QUrl& location);
+    // openProject for a scripted capture: a folder runs in a temporary copy, as a read-only one does, so a fit never
+    // writes into it.
+    bool openProjectCopy(const QUrl& location);
     // Whether `path` lies in the system's temporary folder, where downloaded examples and working copies go: such a
     // place is never a recent project (the owner, 2026-11-16).
     Q_INVOKABLE bool isTemporaryPath(const QString& path) const;
@@ -650,6 +653,7 @@ class Session : public QObject {
     void releaseTemporaryRoots(const QStringList& candidates, const QString& openedFrom = {}) noexcept;
     // The open project is a temporary copy of a folder this user may not write: Save As is its way out.
     bool read_only_copy_ = false;
+    bool copy_folder_ = false;  // during openProjectCopy
     // Copies every file under `source` to `target`, writable by the owner; those under `linked` are hard links.
     bool copyTree(const QString& source, const QString& target, const QString& linked);
 

@@ -12,7 +12,8 @@ tools/app/try.sh pd-neut-tof_ho2bacuo5-wish --page experiment --tab basic
 tools/app/try.sh "/path/to/my project" --page analysis --steps 'mainArea.tab.pattern statusBar.warnings'
 ```
 
-The app opens the project directly and defaults to the Project page. The command prints
+The app opens the project directly and defaults to the Project page. A project folder
+opens as a temporary copy, so a fit changes nothing in it. The command prints
 the PNG paths, status-bar messages, warnings, errors and the full log's path.
 It leaves the generated `workflow.js` with the captures in a new temporary directory,
 or in the empty directory passed to `--out`. Reuse the script with
@@ -24,7 +25,8 @@ for example `--steps 'parameters.nameFilter "type:unit cell"'`. An unavailable
 control stops the run and lists the controls available on the current screen.
 Use `--fit` to fit after the supplied steps. `--wait-files N` captures the scan
 after N fitted datasets or when the fit ends. Use it with `--fit` or after a step
-that starts a fit.
+that starts a fit. Both wait for linked data to download first, and the command fails
+with the reason if the fit does not start.
 
 `--cold-cache` gives the app a fresh download cache for this run. Linux uses the
 same headless OpenGL setup as documentation capture. To choose another build, set

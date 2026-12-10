@@ -493,6 +493,13 @@ bool Session::openProject(const QUrl& location) {
     return false;
 }
 
+bool Session::openProjectCopy(const QUrl& location) {
+    const QPointer<Session> self(this);
+    copy_folder_ = true;
+    const auto done = qScopeGuard([self] { if (self) self->copy_folder_ = false; });
+    return openProject(location);
+}
+
 QString Session::openedProjectLocation() const {
     return project_ != nullptr && project_generation_ == opened_location_generation_ ? opened_project_location_ : QString{};
 }
@@ -589,7 +596,7 @@ bool Session::openProjectAt(const QUrl& location, const QString& example) {
         sourceExample = QDir::cleanPath(folder.absoluteFilePath()).startsWith(examples);
     }
 #endif
-    if (folder.isDir() && (sourceExample || !folder.isWritable() || (analysis.exists() && !analysis.isWritable()))) {
+    if (folder.isDir() && (copy_folder_ || sourceExample || !folder.isWritable() || (analysis.exists() && !analysis.isWritable()))) {
         QString copyRoot;
         try { copyRoot=prepareCopyRoot("read-only"); }
         catch(const std::exception& error) { setLastError(QString::fromUtf8(error.what()));return false; }
@@ -2834,8 +2841,8 @@ bool Session::openCopy(const QString& source,const QString& target,const QString
         if (!copyTree(source, target, data)) {
             throw std::runtime_error("cannot make a temporary copy of " + source.toStdString());
         }
-        project.path = target.toStdString();
-        project.metadata.path = project.path;
+        // Data linked by a relative path outside the folder is still found from the copy.
+        edi::adopt_save_location(project, target.toStdString());
         for (const std::string& warning : edi::standing_warnings(project, false)) {
             warnings.append(QString::fromStdString(warning));
         }

@@ -3127,7 +3127,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                 : QStringLiteral("open-project:") + prepared;
         steps_.push_back({"perf-162f", {scan, "timed-fit:162", "timed-reset"}});
         steps_.push_back({"perf-control-partial", {scan, "timed-fit:162:40"}});
-        steps_.push_back({"perf-control-refused", {scan, "remove-scan-data", "timed-fit:162"}});
+        // Always the driver's own copy: the prepared one keeps its data.
+        steps_.push_back({"perf-control-refused", {"open-cli-project:pd-neut-cwl_cosio-d20_scan-162f", "remove-scan-data",
+                                                   "timed-fit:162"}});
         // The scan views' frames on the 324-file scan, a 162-file scan's fit with every pattern drawn (the fit waiting
         // for each, or the display catching up) against the adaptive rule (edi ADR-0029), and slider steps on LBCO
         // before and after a fit (edi ADR-0041).
@@ -4273,6 +4275,11 @@ void DemoDriver::wait_joint_then(const std::function<void()>& next, int round, i
                          (round >= 0 ? fit->roundDone() >= round && fit->iterations().isEmpty() : !fit->iterations().isEmpty());
     if (reached) {
         next();
+        return;
+    }
+    // Linked data still downloading: the fit has not begun, and the polls count from its start.
+    if (fit != nullptr && fit->waitingForData()) {
+        QTimer::singleShot(50, this, [this, next, round] { wait_joint_then(next, round); });
         return;
     }
     if (left <= 0 || (fit != nullptr && !fit->running() && left < 1180)) {
@@ -6103,12 +6110,47 @@ void DemoDriver::wait_shown_then(const QString& object_name, const std::function
     QTimer::singleShot(200, this, [this, object_name, next, waited_ms] { wait_shown_then(object_name, next, waited_ms + 200); });
 }
 
+struct DemoDriver::FitAttempt {
+    QPointer<FitViewModel> fit;
+    bool started = false;
+    QString refusal;  // why it did not start
+};
+
+void DemoDriver::watch_fit_attempt() {
+    const ProjectViewModel* project = open_project(window_);
+    FitViewModel* fit = project != nullptr ? project->fit() : nullptr;
+    fit_attempt_.reset();
+    // Pressed while it runs or downloads, the button stops it: nothing is asked for.
+    if (fit == nullptr || fit->running() || fit->waitingForData()) return;
+    const auto attempt = std::make_shared<FitAttempt>();
+    attempt->fit = fit;
+    fit_attempt_ = attempt;
+    connect(fit, &FitViewModel::runningChanged, this, [attempt] {
+        if (attempt->fit && attempt->fit->running()) attempt->started = true;
+    });
+    connect(fit, &FitViewModel::refused, this, [attempt](const QString& reason) {
+        if (!attempt->started) attempt->refusal = reason;
+    });
+}
+
+bool DemoDriver::fit_not_started() {
+    if (!scripted_demo_ || !fit_attempt_ || fit_attempt_->started) return false;
+    const ProjectViewModel* project = open_project(window_);
+    if (project == nullptr || fit_attempt_->fit != project->fit()) return false;  // another project since
+    fail(QStringLiteral("step %1: the fit did not start%2")
+             .arg(steps_[current_].image, fit_attempt_->refusal.isEmpty() ? QString() : QStringLiteral(": ") + fit_attempt_->refusal));
+    return true;
+}
+
 void DemoDriver::wait_fit_then(const std::function<void()>& next, int waited_ms, int files) {
     QQmlEngine* engine = qmlEngine(window_.contentItem());
     auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
     const FitViewModel* fit = session != nullptr && session->project() != nullptr ? session->project()->fit() : nullptr;
+    // Linked data is downloaded before the fit runs, and an earlier run's file count stands meanwhile.
+    const bool downloading = fit != nullptr && fit->waitingForData();
     const bool running = fit != nullptr && fit->running();
-    if (!running || (files >= 0 && fit->scanFitted() >= files)) {
+    if (!downloading && fit_not_started()) return;
+    if (!downloading && (!running || (files >= 0 && fit->scanFitted() >= files))) {
         next();
         return;
     }
@@ -6125,7 +6167,9 @@ void DemoDriver::wait_iteration_then(const std::function<void()>& next, int iter
     QQmlEngine* engine = qmlEngine(window_.contentItem());
     auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
     const FitViewModel* fit = session != nullptr && session->project() != nullptr ? session->project()->fit() : nullptr;
-    if (fit == nullptr || !fit->running() || fit->iterations().toInt() >= iteration) {
+    const bool downloading = fit != nullptr && fit->waitingForData();
+    if (!downloading && fit_not_started()) return;
+    if (!downloading && (fit == nullptr || !fit->running() || fit->iterations().toInt() >= iteration)) {
         next();
         return;
     }
@@ -6613,10 +6657,12 @@ bool DemoDriver::perform(const QString& action) {
         const bool save = action.startsWith(QLatin1String("save-as:"));
         const QString name = action.section(QLatin1Char(':'), 1);
         const QUrl directory = QUrl::fromLocalFile(QDir::isAbsolutePath(name) ? name : loaded_files_.filePath(name));
-        if (!save) {
-            loaded_cli_project_ = directory.toLocalFile();
-        }
-        if (session == nullptr || !(save ? session->saveAs(directory) : session->openProject(directory))) {
+        // Only open-cli-project's copy is the driver's to change (remove-scan-data).
+        if (!save) loaded_cli_project_.clear();
+        const bool copied = scripted_demo_ && QDir::isAbsolutePath(name);
+        if (session == nullptr || !(save     ? session->saveAs(directory)
+                                    : copied ? session->openProjectCopy(directory)
+                                             : session->openProject(directory))) {
             fail(QStringLiteral("step %1: %2 refused: %3")
                      .arg(steps_[current_].image, action, session ? session->lastError() : QStringLiteral("no session")));
             return false;
@@ -7613,6 +7659,7 @@ bool DemoDriver::click(const QString& object_name) {
                                               : QStringLiteral("off screen")));
         return false;
     }
+    if (object_name == QLatin1String("statusBar.fit.button")) watch_fit_attempt();
     if (navigation) return click_item(item, navigation_bounds.center());
     return click_item(item);
 }
