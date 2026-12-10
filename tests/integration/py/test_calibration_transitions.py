@@ -140,6 +140,52 @@ def test_instrument_replacement_refuses_a_live_relation_conflict(tmp_path, relat
         )
 
 
+@pytest.mark.parametrize(
+    'recipient', ['bank', 'bank.2'], ids=['unrelated-short-name', 'constrained-dotted-name']
+)
+def test_instrument_lock_follows_the_constraint_terms_experiment(tmp_path, recipient):
+    text = native.cif_text(native.CW_LAW | native.sample_terms(False), {})
+    project = native.make_project(text, tof=False, grid=native.default_grid(tof=False))
+    bank = project.experiment
+    dotted_bank = edi.ExperimentFactory.from_cif_str(text)
+    dotted_bank.name = 'bank.2'
+    project.experiments.add(dotted_bank)
+    for experiment in (bank, dotted_bank):
+        experiment.data = edi.PdCwlData(**proof.CW_OBSERVATIONS)
+
+    source = proof.write_cw_irf(tmp_path / 'replacement.irf', replacement=True)
+    width = dotted_bank.peak.broad_gauss_w
+    original_width = width.value
+    if recipient == 'bank.2':
+        bank.load_instrument_file(str(source))
+
+    sample_width = dotted_bank.peak.broad_gauss_size
+    sample_width.free = False
+    project.analysis.aliases.create(id='file_width', param=width)
+    project.analysis.aliases.create(id='sample_width', param=sample_width)
+    project.analysis.constraints.create(
+        id='width_rule', expression='sample_width = file_width + 0.006'
+    )
+    if recipient == 'bank':
+        bank.load_instrument_file(str(source))
+    else:
+        with pytest.raises(native.ERRORS, match=r'(?is)constraint.*width_rule') as refusal:
+            dotted_bank.load_instrument_file(str(source))
+        assert 'bank.2.peak.broad_gauss_w' in str(refusal.value), (
+            'The refusal must identify the locked source by its full experiment name'
+        )
+
+    proof.assert_replacement_instrument(bank, source)
+    assert not dotted_bank.instrument_file and not dotted_bank.instrument_locked, (
+        'The constrained experiment keeps its original instrument provenance and unlock state'
+    )
+    assert dotted_bank.peak.broad_gauss_w.value == original_width, (
+        'The constrained source keeps its original value'
+    )
+    proof.assert_cw_observations(bank)
+    proof.assert_cw_observations(dotted_bank)
+
+
 def test_python_initial_and_replaced_observations_roundtrip(tmp_path):
     project = native.make_project(
         native.cif_text(native.CW_LAW, {}), tof=False, grid=native.default_grid(tof=False)

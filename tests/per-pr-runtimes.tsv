@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T09:40:13Z
+# measured_utc = 2026-12-10T10:37:15Z
 #
-# Recorded from: banked development and task-branch rows, joined; nothing measured again
-# Collected tests: 297005; with a reported duration: 109754
+# Recorded from: serial calibration transition pytest receipt edi-red.log
+# Collected tests: 297007; with a reported duration: 109754
 # Module-scoped fixture costs recorded: 251
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 296949
+# inventory_python = 296951
 # inventory_cpp = 56
 # inventory_measured = 214706
-# inventory_unmeasured = 82299
+# inventory_unmeasured = 82301
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 101121
+# inventory_pr_python = 101123
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -3441,6 +3441,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_c34_t27_structure_geomet
 0.060	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[cif-python]
 0.060	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[irf-cli]
 0.040	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[irf-python]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_instrument_lock_follows_the_constraint_terms_experiment[constrained-dotted-name]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_instrument_lock_follows_the_constraint_terms_experiment[unrelated-short-name]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[lock-constraint-source]
 0.060	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[lock-constraint-target]
 0.050	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[lock-shared]
