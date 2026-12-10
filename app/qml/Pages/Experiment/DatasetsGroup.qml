@@ -113,7 +113,7 @@ SideBarGroup {
             }
             // Whether a row shows the Load data button rather than its file.
             function empty(row: int): bool {
-                const experiment = group.project && !group.scan ? group.project.datasets.item(row, "experiment") as ExperimentViewModel : null;
+                const experiment = group.project && group.project.datasets && !group.scan ? group.project.datasets.item(row, "experiment") as ExperimentViewModel : null;
                 return experiment !== null && experiment.calculationOnly;
             }
             // The widest of the read rows' names or files, each cut in its middle to ten characters (T10), half a dozen at
