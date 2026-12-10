@@ -254,7 +254,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // files, else its experiment blocks; rows as `experiments`', `block` the index among those).
     Q_PROPERTY(edi_app::ExperimentGroupListModel* experimentGroups READ experimentGroups CONSTANT)
     Q_PROPERTY(edi_app::ExperimentListModel* datasets READ datasets CONSTANT)
-    Q_PROPERTY(int currentExperimentGroup READ currentExperimentGroup WRITE selectExperimentGroup NOTIFY currentExperimentIndexChanged)
+    Q_PROPERTY(int currentExperimentGroup READ currentExperimentGroup WRITE selectExperimentGroup NOTIFY currentExperimentGroupChanged)
     Q_PROPERTY(int currentDatasetIndex READ currentDatasetIndex NOTIFY currentDatasetIndexChanged)
     Q_PROPERTY(edi_app::ParameterTableModel* parameters READ parameters CONSTANT)
     Q_PROPERTY(edi_app::AnalysisViewModel* analysis READ analysis CONSTANT)
@@ -332,8 +332,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(QString pendingCollectionData READ pendingCollectionData NOTIFY pendingCollectionDataChanged)
     // A linked scan read on demand (the owner, 2026-12-09): how many of its datasets are local, of how many; 0 and 0
     // without one. Told as files land, in batches.
-    Q_PROPERTY(int downloadLocal READ downloadLocal NOTIFY downloadChanged)
-    Q_PROPERTY(int downloadTotal READ downloadTotal NOTIFY downloadChanged)
+    Q_PROPERTY(int downloadLocal READ downloadLocal NOTIFY downloadLocalChanged)
+    Q_PROPERTY(int downloadTotal READ downloadTotal NOTIFY downloadTotalChanged)
     Q_PROPERTY(QStringList scanColumns READ scanColumns NOTIFY scanColumnsChanged)
     // The template dataset's place among the datasets (`_sequential_fit.template_file`), or -1.
     Q_PROPERTY(int templateIndex READ templateIndex NOTIFY templateIndexChanged)
@@ -1125,6 +1125,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void currentStructureIndexChanged();
     void currentStructureChanged();
     void currentExperimentIndexChanged();
+    void currentExperimentGroupChanged();
     void currentDatasetIndexChanged();
     void currentExperimentChanged();
     void patternBraggRowsChanged();
@@ -1189,7 +1190,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void dataLoadQuestionChanged();
     void askDataLoadOptionsChanged();
     void pendingCollectionDataChanged();
-    void downloadChanged();
+    void downloadLocalChanged();
+    void downloadTotalChanged();
     void colourSchemeChanged();
     void experimentColourPositionsChanged();
     void structureColourPositionsChanged();

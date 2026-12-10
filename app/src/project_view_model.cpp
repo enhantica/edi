@@ -551,6 +551,8 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     correlations_ = new CorrelationViewModel(this);
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, &ProjectViewModel::syncCorrelations);
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, &ProjectViewModel::currentDatasetIndexChanged);
+    // The group follows the experiment chosen.
+    connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, &ProjectViewModel::currentExperimentGroupChanged);
     // The data-not-found line names the selected experiment's linked file: it follows the selection and every change
     // the folder's line follows.
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, &ProjectViewModel::missingDataFileChanged);
@@ -629,7 +631,8 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     // Linked scans open on demand in every build, and a read on this (the GUI) thread never waits for a download.
     edi::set_linked_scans_on_demand(true);
     edi::set_scan_reads_wait(false);
-    connect(scan_downloader_, &ScanDownloader::countsChanged, this, &ProjectViewModel::downloadChanged);
+    connect(scan_downloader_, &ScanDownloader::countsChanged, this, &ProjectViewModel::downloadLocalChanged);
+    connect(scan_downloader_, &ScanDownloader::countsChanged, this, &ProjectViewModel::downloadTotalChanged);
     connect(scan_downloader_, &ScanDownloader::arrived, this, &ProjectViewModel::scanFilesArrived);
     // The read-ahead follows the shown dataset, and the fit's while one runs.
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, this,

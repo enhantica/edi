@@ -477,7 +477,7 @@ private slots:
                         done(pattern, {}, false);
                     }
                 });
-            connect(project, &ProjectViewModel::downloadChanged, &session, [&, project] {
+            connect(project, &ProjectViewModel::downloadLocalChanged, &session, [&, project] {
                 if (project->saving() && project->downloadLocal() > window &&
                     project->downloadLocal() < count) {
                     observedProgress = true;

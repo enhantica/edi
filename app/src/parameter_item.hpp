@@ -31,7 +31,7 @@ class ParameterItem : public QObject {
     // Why it cannot be shared ("already one value for all experiments"), empty when it can.
     Q_PROPERTY(QString shareReason READ shareReason NOTIFY shareReasonChanged)
     // How many values the shared value stands for (its badge's tooltip); 0 when not shared.
-    Q_PROPERTY(int shareCount READ shareCount NOTIFY sharedChanged)
+    Q_PROPERTY(int shareCount READ shareCount NOTIFY shareCountChanged)
     // Shared, and not its group's leader: the Analysis page shows the group as the leader's one row.
     Q_PROPERTY(bool sharedFollower READ isSharedFollower NOTIFY sharedFollowerChanged)
     // False while the space group fixes the parameter or ties it to another (edi ADR-0019), and for a
@@ -249,6 +249,7 @@ class ParameterItem : public QObject {
     void hasUncertaintyChanged();
     void freeChanged();
     void sharedChanged();
+    void shareCountChanged();
     void shareReasonChanged();
     void sharedFollowerChanged();
     void refinableChanged();

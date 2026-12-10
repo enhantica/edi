@@ -436,6 +436,7 @@ int ParameterItem::publish(bool formatted) {
     }
     if ((changed & SharedField) != 0) {
         emit sharedChanged();
+        emit shareCountChanged();
         emit shareReasonChanged();
         emit sharedFollowerChanged();
     }
