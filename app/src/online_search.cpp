@@ -31,10 +31,18 @@
 #include "edi/online_fetch.hpp"
 #include "edi/online_link.hpp"
 #include "edi/online_location.hpp"
+#include "file_places.hpp"
 #include "online_fetch.hpp"
 #include "online_sources.hpp"
 
 namespace edi_app {
+namespace {
+// A refusal that begins with the file's name, shown as it is.
+struct NamedRefusal : std::invalid_argument {
+    using std::invalid_argument::invalid_argument;
+};
+}  // namespace
+
 namespace {
 
 QString field_hint(const QString& key) {
@@ -488,6 +496,8 @@ void OnlineSearch::searchAddress(const QString& address, int generation) {
                     indexes_.insert(QString::fromStdString(found.index_base), std::make_shared<edi::online::Index>(*found.index));
                 finish(webEntries(resolve->location()));
                 if (generation == generation_) loadFound(resolve->location().index.has_value());
+            } catch (const NamedRefusal& error) {
+                fail(QString::fromUtf8(error.what()), false, true);
             } catch (const std::exception& error) {
                 fail(QString::fromUtf8(error.what()), false);
             }
@@ -558,9 +568,21 @@ std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Loca
         folder.files = std::move(taken);
         entries.insert(entries.begin(), std::move(folder));
     }
-    if (entries.empty())
-        throw std::invalid_argument(location.folder ? "the folder holds no file this page loads"
-                                                    : "this page does not load that kind of file");
+    if (entries.empty()) {
+        // What the address does name, and where that loads. In a folder a .txt or .dat can be anything, such as a read me.
+        const LoadPlace place = kind == "structure" ? LoadPlace::Structures : kind == "experiment" ? LoadPlace::Experiments : LoadPlace::Datasets;
+        QString elsewhere;
+        for (const edi::online::LocatedFile& file : location.files) {
+            const WrongPlace wrong = wrong_place(QString::fromStdString(file.name), place, FileAt::Web);
+            if (!location.folder || !wrong.any_text) elsewhere = wrong.text;
+            if (!elsewhere.isEmpty()) break;
+        }
+        if (location.folder)
+            throw std::invalid_argument("the folder holds no file this page loads" +
+                                        (elsewhere.isEmpty() ? std::string() : ". " + elsewhere.toStdString()));
+        if (elsewhere.isEmpty()) throw std::invalid_argument("this page does not load that kind of file");
+        throw NamedRefusal(elsewhere.toStdString());
+    }
     return entries;
 }
 
@@ -965,7 +987,7 @@ void OnlineSearch::loadJournals() {
     });
 }
 
-void OnlineSearch::fail(const QString& message, bool unreachable) {
+void OnlineSearch::fail(const QString& message, bool unreachable, bool named) {
     // A plain sentence in the popup; what exactly failed stays in `detail`, a tool tip.
     const bool web = source_id_ == web_source();
 #ifdef Q_OS_WASM
@@ -984,7 +1006,7 @@ void OnlineSearch::fail(const QString& message, bool unreachable) {
     if (unreachable) message_ = web ? unreached : tr("%1 cannot be reached").arg(sourceName());
     else if (missing) message_ = tr("No file or folder was found at this address");
     else if (!status.isEmpty()) message_ = tr("The site does not let this address be read");
-    else message_ = web && !message.isEmpty() ? message.left(1).toUpper() + message.mid(1) : message;
+    else message_ = web && !named && !message.isEmpty() ? message.left(1).toUpper() + message.mid(1) : message;
     detail_ = unreachable || unlisted || refused.hasMatch() ? message : QString();
     unreachable_ = unreachable;
     alternative_id_.clear();

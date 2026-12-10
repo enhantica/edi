@@ -252,7 +252,8 @@ private:
     std::vector<edi::online::Entry> codAnswer(const QByteArray& bytes) const;
     /// The paging properties, told together after any of them moved.
     void pagingChanged();
-    void fail(const QString& message, bool unreachable);
+    /// `named` keeps the message as it is: it begins with a file name, never capitalised.
+    void fail(const QString& message, bool unreachable, bool named = false);
     void setBusy(bool busy);
     /// The journal abbreviations, once per session, from the EasyDiffraction source when it is enabled.
     void loadJournals();
