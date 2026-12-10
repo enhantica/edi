@@ -294,48 +294,48 @@
           "title": "Start Lₛ",
           "text": "Set **broadened Lₛ** to **0.1**.",
           "page": "analysis",
-          "target": "parameters.value@experiments.sample.microstructure.broadened.size_lorentz",
-          "check": "field:parameters.value@experiments.sample.microstructure.broadened.size_lorentz=0.1",
+          "target": "parameters.value@experiment.microstructure.broadened.size_lorentz",
+          "check": "field:parameters.value@experiment.microstructure.broadened.size_lorentz=0.1",
           "tab": "basic"
         },
         {
           "title": "Start Gₛ",
           "text": "Set **broadened Gₛ** to **0.03**.",
           "page": "analysis",
-          "target": "parameters.value@experiments.sample.microstructure.broadened.size_gauss",
-          "check": "field:parameters.value@experiments.sample.microstructure.broadened.size_gauss=0.03",
+          "target": "parameters.value@experiment.microstructure.broadened.size_gauss",
+          "check": "field:parameters.value@experiment.microstructure.broadened.size_gauss=0.03",
           "tab": "basic"
         },
         {
           "title": "Free Lₛ",
           "text": "Tick **Free** for **broadened Lₛ**, the Lorentzian width the crystallite size adds.",
           "page": "analysis",
-          "target": "parameters.free@experiments.sample.microstructure.broadened.size_lorentz",
-          "check": "tick:experiments.sample.microstructure.broadened.size_lorentz",
+          "target": "parameters.free@experiment.microstructure.broadened.size_lorentz",
+          "check": "tick:experiment.microstructure.broadened.size_lorentz",
           "tab": "basic"
         },
         {
           "title": "Free Gₛ",
           "text": "Tick **Free** for **broadened Gₛ**, the square of its Gaussian width.",
           "page": "analysis",
-          "target": "parameters.free@experiments.sample.microstructure.broadened.size_gauss",
-          "check": "tick:experiments.sample.microstructure.broadened.size_gauss",
+          "target": "parameters.free@experiment.microstructure.broadened.size_gauss",
+          "check": "tick:experiment.microstructure.broadened.size_gauss",
           "tab": "basic"
         },
         {
           "title": "Free the scale",
           "text": "Tick **Free** for **broadened Scale**, the sample's scale.",
           "page": "analysis",
-          "target": "parameters.free@experiments.sample.linked_structures.broadened.scale",
-          "check": "tick:experiments.sample.linked_structures.broadened.scale",
+          "target": "parameters.free@experiment.linked_structures.broadened.scale",
+          "check": "tick:experiment.linked_structures.broadened.scale",
           "tab": "basic"
         },
         {
           "title": "Free the zero",
           "text": "Tick **Free** for the sample's **2θ offset**. The instrument file holds no zero shift, as each mounting has its own.",
           "page": "analysis",
-          "target": "parameters.free@experiments.sample.instrument.calib_twotheta_offset",
-          "check": "tick:experiments.sample.instrument.calib_twotheta_offset",
+          "target": "parameters.free@experiment.instrument.calib_twotheta_offset",
+          "check": "tick:experiment.instrument.calib_twotheta_offset",
           "tab": "basic"
         },
         {
