@@ -39,7 +39,7 @@ def _import(path):
             name='bank',
             beam_mode='constant wavelength',
             radiation_probe='xray',
-            peak_type='cwl-tch-pseudo-voigt-fcj',
+            peak_type='cwl_tch_pseudo_voigt_fcj',
         )
     )
     bank = project.experiments['bank']
@@ -84,7 +84,9 @@ Si Si a Biso 0 0 0 1 0
 
 
 def _fcj_parameters(bank):
-    return tuple(getattr(bank.peak, f'asym_fcj_{index}', None) for index in (1, 2))
+    return tuple(
+        getattr(bank.instrument_profile, f'asym_fcj_{slit}', None) for slit in ('sl', 'dl')
+    )
 
 
 def _rms(errors):
@@ -215,7 +217,9 @@ def test_maud_note_reports_residual_of_stored_apertures(tmp_path):
     saved = tmp_path / 'residual'
     project.save_as(saved)
     block = gemmi.cif.read_file(str(saved / 'experiments/bank.edi')).sole_block()
-    apertures = tuple(float(block.find_value(f'_peak.asym_fcj_{i}')) for i in (1, 2))
+    apertures = tuple(
+        float(block.find_value(f'_instrument_profile.asym_fcj_{slit}')) for slit in ('sl', 'dl')
+    )
     match = re.search(
         r'residual\s+(\d+(?:\.\d+)?)\s*%,\s*(\d+(?:\.\d+)?)\s*%\s+above\s+90',
         _save_note(saved),
