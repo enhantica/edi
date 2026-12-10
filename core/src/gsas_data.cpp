@@ -376,20 +376,46 @@ Bank read_points(const GsasBankRecords& records, const std::string& where, bool 
 
 constexpr const char* undecided = ", so its intensity per microsecond is not decided";
 
-// The steps of the first `n` points when one law holds for all of them within the rounding of x, else neither. Taken over the
-// whole bank, a width does not carry the rounding of the two points beside it, which matters for x written to 0.1 µs.
+// A value and how far it can be from the true one.
+struct Measured {
+    double value = 0.;
+    double error = 0.;
+};
+
+// The first bin as the BANK record of a RALF or SLOG bank has it.
+struct FirstBin {
+    Measured start;
+    Measured width;
+};
+
+FirstBin first_bin(const Bank& bank) {
+    const auto& written = bank.records.coefficients;
+    const double start = bank.coefficient(0);
+    if (bank.records.binning == "RALF")
+        return {{start / 32., half_unit(written[0]) / 32.}, {bank.coefficient(1) / 32., half_unit(written[1]) / 32.}};
+    const double ratio = bank.coefficient(2);
+    return {{start, half_unit(written[0])}, {start * ratio, start * half_unit(written[2]) + ratio * half_unit(written[0])}};
+}
+
+// The steps of the `n` points from `from` when one law holds for all of them within the rounding of x, else neither.
+// Taken over many points, a width does not carry the rounding of the two beside it, which matters for x written to 0.1 µs.
 struct Steps {
     std::optional<double> step;   // the same difference
     std::optional<double> ratio;  // the same ratio
+
+    explicit operator bool() const { return step || ratio; }
+    // Of the bin with its centre, or with its start, at `x`.
+    double centred(double x) const { return step ? *step : 2. * x * (*ratio - 1.) / (*ratio + 1.); }
+    double started(double x) const { return step ? *step : x * (*ratio - 1.); }
 };
 
-Steps steps_of(const Bank& bank, const std::vector<double>& x, std::size_t n) {
+Steps steps_of(const Bank& bank, const std::vector<double>& x, std::size_t from, std::size_t n) {
     Steps steps;
     if (n < 2) return steps;
-    const double first = x.front(), last = x[n - 1], count = static_cast<double>(n - 1);
+    const double first = x[from], last = x[from + n - 1], count = static_cast<double>(n - 1);
     const auto holds = [&](const auto& law) {
         for (std::size_t i = 0; i < n; ++i)
-            if (std::abs(x[i] - law(static_cast<double>(i))) > 2.1 * bank.rounding.at(last)) return false;
+            if (std::abs(x[from + i] - law(static_cast<double>(i))) > 2.1 * bank.rounding.at(last)) return false;
         return true;
     };
     const double step = (last - first) / count;
@@ -402,40 +428,62 @@ Steps steps_of(const Bank& bank, const std::vector<double>& x, std::size_t n) {
     return steps;
 }
 
-// The widths of touching bins from their centres. The steps or their ratios are constant, save where a histogram
-// changes from one to the other or ends with a partial bin.
-std::vector<double> widths_of_centres(const Bank& bank, const std::vector<double>& x) {
-    const std::size_t n = x.size();
-    if (n < 3) bank.refuse("has too few points to give its bin widths" + std::string(undecided));
-    std::vector<double> widths(n);
-    if (const Steps steps = steps_of(bank, x, n); steps.step || steps.ratio) {
-        for (std::size_t i = 0; i < n; ++i)
-            widths[i] = steps.step ? *steps.step : 2. * x[i] * (*steps.ratio - 1.) / (*steps.ratio + 1.);
-        return widths;
+// How many points from `from` on follow one law.
+std::size_t section_length(const Bank& bank, const std::vector<double>& x, std::size_t from) {
+    const std::size_t left = x.size() - from;
+    if (left < 3 || steps_of(bank, x, from, left)) return left;
+    std::size_t good = 2, bad = 3;
+    while (bad < left && steps_of(bank, x, from, bad)) {
+        good = bad;
+        bad = std::min(left, 2 * bad);
     }
-    std::size_t unconfirmed = 0;  // bins in a row whose width follows only from the edge before them
-    for (std::size_t i = 0; i < n; ++i) {
-        const std::size_t j = std::clamp<std::size_t>(i, 1, n - 2);
-        const double rounding = bank.rounding.at(x[j + 1]);
-        const double by_step = std::abs(x[j + 1] - 2. * x[j] + x[j - 1]);
-        const double by_ratio = std::abs(x[j + 1] * x[j - 1] / x[j] - x[j]);
-        const double edge = i == 0 ? 0. : x[i - 1] + 0.5 * widths[i - 1];
-        if (std::min(by_step, by_ratio) <= 5. * rounding) {
-            if (by_step < by_ratio) {
-                widths[i] = 0.5 * (x[j + 1] - x[j - 1]);
-            } else {
-                const double ratio = i + 1 < n ? x[i + 1] / x[i] : x[i] / x[i - 1];
-                widths[i] = 2. * x[i] * (ratio - 1.) / (ratio + 1.);
+    while (bad - good > 1) {
+        const std::size_t middle = good + (bad - good) / 2;
+        (steps_of(bank, x, from, middle) ? good : bad) = middle;
+    }
+    return good;
+}
+
+// The largest part of its width by which the rounding of the file can change a bin.
+constexpr double width_tolerance = 0.05;
+
+// The widths of touching bins from their centres and the first bin in the BANK record. Evenly spaced centres alone do not
+// decide them: bins of 20, 10, 20 and 10 µs have them too. So a section of one step or ratio counts only when its first width
+// is also the one that follows from the edge before it. Any other bin ends as far after its centre as it starts before it.
+std::vector<double> widths_of_centres(const Bank& bank, const std::vector<double>& x) {
+    const FirstBin header = first_bin(bank);
+    // The edge follows from the first centre too, which can be the more exact: Mantid rounds a SLOG start to 1 µs.
+    const double half = bank.records.binning == "SLOG" ? x.front() * bank.coefficient(2) / (2. + bank.coefficient(2))
+                                                      : 0.5 * header.width.value;
+    const double half_error = bank.records.binning == "SLOG" ? 0.5 * x.front() * half_unit(bank.records.coefficients[2])
+                                                            : 0.5 * header.width.error;
+    Measured edge{x.front() - half, half_error + bank.rounding.at(x.front())};
+    if (header.start.error < edge.error) edge = header.start;
+    std::vector<double> widths;
+    widths.reserve(x.size());
+    while (widths.size() < x.size()) {
+        const std::size_t i = widths.size();
+        const double rounding = bank.rounding.at(x[i]);
+        // From the edge before it, and for the first bin from the record when that is the more exact.
+        Measured width{2. * (x[i] - edge.value), 2. * (edge.error + rounding)};
+        if (i == 0 && 2. * half_error < width.error) width = {2. * half, 2. * half_error};
+        const std::size_t length = section_length(bank, x, i);
+        if (length > 2) {
+            const Steps steps = steps_of(bank, x, i, length);
+            const double last = x[i + length - 1], end = bank.rounding.at(last);
+            const double of_steps = 2. * end / static_cast<double>(length - 1);
+            const bool decided = i == 0 || width.error <= width_tolerance * width.value;
+            if (decided && std::abs(steps.centred(x[i]) - width.value) <= width.error + of_steps + 1e-9 * x[i]) {
+                for (std::size_t k = i; k < i + length; ++k) widths.push_back(steps.centred(x[k]));
+                edge = {last + 0.5 * widths.back(), end + 0.5 * of_steps};
+                continue;
             }
-            const double gap = i == 0 ? 0. : std::abs(x[i] - 0.5 * widths[i] - edge);
-            if (gap > 8. * rounding * static_cast<double>(unconfirmed + 1))
-                bank.refuse("has bins that do not touch near x = " + std::to_string(x[i]) + undecided);
-            unconfirmed = 0;
-        } else {
-            widths[i] = 2. * (x[i] - edge);
-            if (i == 0 || widths[i] <= 0. || ++unconfirmed > 2)
-                bank.refuse("has irregular steps near x = " + std::to_string(x[i]) + undecided);
         }
+        if (!(width.value > 0.) || width.error > width_tolerance * width.value)
+            bank.refuse("does not decide the width of the bin at x = " + std::to_string(x[i]) +
+                        ": the rounding of its x is too coarse, or its bins do not touch" + undecided);
+        widths.push_back(width.value);
+        edge = {edge.value + width.value, edge.error + 2. * rounding};
     }
     return widths;
 }
@@ -443,14 +491,10 @@ std::vector<double> widths_of_centres(const Bank& bank, const std::vector<double
 // Whether the records of a RALF or SLOG bank hold the bins' centres; false when they hold their starts. The BANK record
 // has the first bin's start and width.
 bool holds_centres(const Bank& bank, double first, bool mantid) {
-    const bool ralf = bank.records.binning == "RALF";
-    const auto& written = bank.records.coefficients;
-    const double start = bank.coefficient(0) / (ralf ? 32. : 1.);
-    const double half = ralf ? bank.coefficient(1) / 64. : 0.5 * start * bank.coefficient(2);
-    const double slack = 1e-9 * std::abs(first) + bank.rounding.at(first) + half_unit(written[0]) / (ralf ? 32. : 1.);
-    const double half_slack = ralf ? half_unit(written[1]) / 64. : 0.5 * start * half_unit(written[2]);
-    const bool at_start = std::abs(first - start) <= slack;
-    const bool at_centre = std::abs(first - start - half) <= slack + half_slack;
+    const auto [start, width] = first_bin(bank);
+    const double slack = 1e-9 * std::abs(first) + bank.rounding.at(first) + start.error;
+    const bool at_start = std::abs(first - start.value) <= slack;
+    const bool at_centre = std::abs(first - start.value - 0.5 * width.value) <= slack + 0.5 * width.error;
     // Mantid writes centres; its SLOG record rounds the start to 1 µs, which can fit both.
     if (at_centre && (mantid || !at_start)) return true;
     if (at_start && !at_centre && !mantid) return false;
@@ -472,14 +516,14 @@ void to_time_of_flight(Bank& bank, bool mantid, bool multiplied) {
         widths.assign(x.size(), step);
     } else {
         if (type == "ALT") {
-            bank.rounding.unit = 1. / 32.;
+            bank.rounding.unit = mantid ? 1. / 16. : 1. / 32.;  // Mantid drops the decimals instead of rounding
             for (double& value : x) value /= 32.;
         }
         for (std::size_t i = 1; i < x.size(); ++i)
             if (!(x[i] > x[i - 1])) bank.refuse("has an x that does not increase, at " + std::to_string(x[i]));
         if (constant) {
             if (x.size() < 2) bank.refuse("has too few points to give its bin widths" + std::string(undecided));
-            const Steps steps = steps_of(bank, x, x.size());
+            const Steps steps = steps_of(bank, x, 0, x.size());
             if (!steps.step) bank.refuse("says constant steps in its BANK record, and its x have others" + std::string(undecided));
             widths.assign(x.size(), *steps.step);
         } else {
@@ -491,15 +535,22 @@ void to_time_of_flight(Bank& bank, bool mantid, bool multiplied) {
     // The format holds the counts of each bin, so every file is divided by the widths, whether or not Mantid says that it
     // multiplied by them.
     if (centres) {
-        if (type == "ALT") bank.refuse("rounds the centres of its bins to 1/32 µs, too coarse for their widths" + std::string(undecided));
         widths = widths_of_centres(bank, x);
     } else {
         if (widths.empty()) {
             // Starts: the last record only closes the bin before it.
             if (x.size() < 2) bank.refuse("has too few points to give its bin widths" + std::string(undecided));
-            const Steps steps = bank.records.binning == "SLOG" ? steps_of(bank, x, x.size()) : Steps{};
-            for (std::size_t i = 0; i + 1 < x.size(); ++i)
-                widths.push_back(steps.ratio ? x[i] * (*steps.ratio - 1.) : x[i + 1] - x[i]);
+            const Measured width = first_bin(bank).width;
+            const double rounding = 2. * bank.rounding.at(x.back());
+            Steps steps = steps_of(bank, x, 0, x.size());
+            if (steps && std::abs(steps.started(x.front()) - width.value) > width.error + rounding) steps = {};
+            for (std::size_t i = 0; i + 1 < x.size(); ++i) {
+                widths.push_back(steps ? steps.started(x[i]) : x[i + 1] - x[i]);
+                // ALT starts are whole clock ticks, so nothing is rounded.
+                if (!steps && type != "ALT" && 2. * bank.rounding.at(x[i + 1]) > width_tolerance * widths.back())
+                    bank.refuse("does not decide the width of the bin at x = " + std::to_string(x[i]) +
+                                ": the rounding of its x is too coarse" + undecided);
+            }
             for (auto* column : {&points.x, &points.y, &points.sigma}) column->pop_back();
         }
         for (std::size_t i = 0; i < x.size(); ++i) x[i] += 0.5 * widths[i];
