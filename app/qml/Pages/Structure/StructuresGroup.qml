@@ -36,13 +36,7 @@ SideBarGroup {
             sourceModel: group.project ? group.project.structures : null
             marksCurrentRow: true
             currentRow: group.project ? group.project.currentStructureIndex : -1
-            onRowActivated: index => {
-                // Opening a Crystal row's magnetic analysis keeps the selected child available for its initial k set.
-                const kindFocused = table.Window.activeFocusItem?.objectName === `structures.kind.${index}`;
-                if (kindFocused && group.project?.currentStructure?.magnetic && group.project.structureAt(index)?.magnetic === false)
-                    return;
-                ApplicationInfo.activateFormBlock(index, true);
-            }
+            onRowActivated: index => ApplicationInfo.activateFormBlock(index, true)
 
             // Three columns after the name (the owner, 2026-12-08): Structure (crystal, magnetic) and Calculation
             // (Rietveld, Le Bail, Pawley) as dropdown cells, and Modes, a chip per symmetry-mode family the structure
@@ -161,6 +155,9 @@ SideBarGroup {
                     options: row.structure ? row.structure.kindOptions : null
                     token: row.structure ? (row.structure.magnetic ? "magnetic" : "crystal") : ""
                     toolTip: qsTr("Crystal or magnetic structure")
+                    // The analysis starts from this structure's k set, whichever row is current when the question is
+                    // answered.
+                    onClicked: typeDialog.selectedIndex = group.project.currentStructureIndex
                     onChosen: token => typeDialog.choose(row.structure, row.index, "structure", token)
                 }
                 ChipMenuCell {
@@ -206,9 +203,11 @@ SideBarGroup {
             parent: Overlay.overlay
             project: group.project
             // Magnetic opens the magnetic popup (edi ADR-0078), which asks for the group; Cancel changes nothing.
-            // With more than one possible parent it asks which first (multi-k, edi ADR-0078).
-            onMagneticRequested: (structure, index) => {
-                const input = group.project.magneticAnalysisInput(index);
+            // With more than one possible parent it asks which first (multi-k, edi ADR-0078). A magnetic child of this
+            // Crystal that was selected gives its k set.
+            onMagneticRequested: (structure, index, selected) => {
+                const ofSelected = group.project.confirmedMagneticAnalysisInput(selected, index);
+                const input = ofSelected.parent >= 0 ? ofSelected : group.project.magneticAnalysisInput(index);
                 if (input.parentChoices.length > 0) {
                     const dialog = magneticParentComponent.createObject(Overlay.overlay, {
                         project: group.project,

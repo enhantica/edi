@@ -28,8 +28,10 @@ AppDialog {
     property int pendingIndex: -1
     property string pendingAxis: ""
     property string pendingToken: ""
-    // The magnetic popup of the Structures group.
-    signal magneticRequested(StructureViewModel structure, int index)
+    // The structure that was selected when the row's menu opened.
+    property int selectedIndex: -1
+    // The magnetic popup of the Structures group; `selected` is -1 for a structure just created.
+    signal magneticRequested(StructureViewModel structure, int index, int selected)
 
     // The mode families, in the Modes menu's order; Magnetic only for a magnetic structure.
     readonly property var families: [
@@ -101,7 +103,7 @@ AppDialog {
             return;
         if (pendingToken === "magnetic") {
             close();
-            magneticRequested(target, pendingIndex);
+            magneticRequested(target, pendingIndex, selectedIndex);
         } else if (!target.setMagnetic(false)) {
             Session.reportRefusal(target.magneticGroupRefusal);
         }
@@ -126,7 +128,7 @@ AppDialog {
         if (newCalcMethod !== "rietveld" && !made.setCalcMethod(newCalcMethod))
             Session.reportRefusal(made.calcMethodRefusal);
         if (newKind === "magnetic")
-            magneticRequested(made, project.currentStructureIndex);
+            magneticRequested(made, project.currentStructureIndex, -1);
     }
 
     // One content root, so the dialog takes its size from what it shows.

@@ -459,8 +459,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                          "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
             steps_.push_back(
                 {"magnetic-multik-file-02-kind",
-                 {"magnetic.cancel", "wait-hidden:magnetic.cancel", basic, "structures.kind.1",
-                  "choose:Magnetic", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+                 {"magnetic.cancel", "wait-hidden:magnetic.cancel", basic, "structures.structure.1",
+                  "choose:Magnetic", "choose:OK", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
         }
         steps_.push_back({"magnetic-multik-nio-01-all-four-arms",
                           openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_NIO", "L (1/2, 1/2, 1/2)")

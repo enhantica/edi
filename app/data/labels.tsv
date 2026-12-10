@@ -1008,7 +1008,7 @@ structures.load	Load		upload
 structures.load.file	From file…		file
 structures.load.web	From web…		globe
 structures.magneticPopup	Magnetic symmetry analysis		
-structures.toCrystal	Make the structure a crystal		
+structures.typeDialog.confirm	Change the structure		
 su_format	Standard uncertainties		balance-scale
 su_format.rule	Rule		
 su_format.rule=iucr_19	IUCr recommendation: 1 digit, or 2 from 10 to 19		
