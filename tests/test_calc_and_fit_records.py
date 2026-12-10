@@ -33,6 +33,16 @@ def _project(root: Path, banks: tuple[str, ...], mode: str) -> Path:
     return root
 
 
+def _grouped(root: Path) -> Path:
+    """Both banks in one file, `pair.edi`."""
+    _project(root, tuple(OBSERVED), 'joint')
+    files = [root / 'experiments' / f'{bank}.edi' for bank in OBSERVED]
+    (root / 'experiments/pair.edi').write_text('\n'.join(path.read_text() for path in files))
+    for path in files:
+        path.unlink()
+    return root
+
+
 def _edi(*arguments: object) -> dict[str, str]:
     result = subprocess.run(
         [sys.executable, '-m', 'edi', *map(str, arguments), '--verbosity', 'compact'],
@@ -53,11 +63,7 @@ def _rows(root: Path, name: str) -> list[dict[str, str]]:
 
 def test_calc_writes_each_bank_into_its_own_block(tmp_path: Path) -> None:
     separate = _project(tmp_path / 'separate', ('east', 'west'), 'joint')
-    grouped = _project(tmp_path / 'grouped', ('east', 'west'), 'joint')
-    files = [grouped / 'experiments' / f'{bank}.edi' for bank in OBSERVED]
-    (grouped / 'experiments/pair.edi').write_text('\n'.join(path.read_text() for path in files))
-    for path in files:
-        path.unlink()
+    grouped = _grouped(tmp_path / 'grouped')
     for _ in range(2):  # a second run adds no second series
         assert _edi('calc', grouped)['checksum'] == _edi('calc', separate)['checksum']
         expected = [(separate / f'experiments/{bank}.edi').read_text() for bank in OBSERVED]
@@ -111,3 +117,19 @@ def test_independent_fits_leave_no_record_of_one_of_them(tmp_path: Path) -> None
     _edi('fit', root, '--report', 'machine')
     assert not (root / 'analysis/results.csv').exists()
     assert not (root / 'analysis/results_experiments.csv').exists()
+
+
+def test_the_report_names_the_file_that_holds_a_bank(tmp_path: Path) -> None:
+    root = _grouped(tmp_path / 'grouped')
+    page = tmp_path / 'report.html'
+    result = subprocess.run(
+        [sys.executable, '-m', 'edi', 'report', str(root), '--include-all', '--output', str(page)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr[-500:]
+    text = page.read_text(encoding='utf-8')
+    assert text.count('experiments/pair.edi') >= len(OBSERVED)
+    assert not any(f'experiments/{bank}.edi' in text for bank in OBSERVED)
