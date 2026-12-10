@@ -166,7 +166,12 @@ std::vector<std::string> declare_series_of_joint_fits(Project& project, const st
         while (!name.empty() && (name.back() == '_' || name.back() == '-')) {
             name.pop_back();
         }
-        return name;
+        // A saved name holds letters, digits, '_' and '-' only, as a loaded data file's name is made.
+        for (char& c : name) {
+            const bool keep = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+            if (!keep) c = '_';
+        }
+        return persistable_name(name) ? name : std::string();
     };
     // Every experiment of a series reads one file pattern, so the template must be the project's
     // only experiment, and the set must be new; checked before anything changes.
