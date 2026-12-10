@@ -336,7 +336,6 @@
     "app/qml/Globals/ParameterNames.qml",
     "app/qml/Pages/Analysis/FreeHeaderMenu.qml",
     "app/qml/Pages/Analysis/SharedHeaderMenu.qml",
-    "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Project/ExamplesGroup.qml",
     "app/qml/Pages/Structure/MagneticPopup.qml",
     "app/qml/Pages/Structure/MagneticSubgroupGraph.qml",

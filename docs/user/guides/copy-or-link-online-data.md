@@ -4,7 +4,8 @@ Measured data loaded from the web, from a data collection or from a web address,
 or **linked**. A copied file is part of the project: the project opens anywhere, with no network. A linked file stays
 where it came from: the project saves only where it is, its size and its SHA-256 checksum, so it stays small, and edi
 downloads the file again when it needs it, checking it against the checksum
-([ADR-0130](../../dev/adrs/0130-copy-or-link-online-data.md)).
+([ADR-0130](../../dev/adrs/0130-copy-or-link-online-data.md)). In the desktop app a single measured-data file from
+your computer can be linked too, by its location rather than a download: see [Link a local file](#link-a-local-file).
 
 ## Load from a web address
 
@@ -16,15 +17,20 @@ the results list what it holds:
   `raw.githubusercontent.com`, and the branch is resolved to its commit, so the saved address keeps naming the same
   file when the branch moves on;
 - a folder on GitHub, `https://github.com/<owner>/<repo>/tree/<branch>/<path>`: the files of that folder;
-- a folder that serves an edi `index.json`: read as a collection, each entry a row.
+- a folder that serves an edi `index.json`: read as a collection, each entry a row;
+- any other folder whose address returns a plain file listing, such as a web server's directory page: the files of
+  that folder.
 
 Press **Load** on a row. A folder of measured data adds one row for all its files, which loads them as a scan through
-**Load N datasets as**.
+**Load N datasets as**. Structures, experiments and projects loaded from a web address are always copied; only
+measured data can be linked.
 
 ## Copy data into the project
 
-The popup that opens for measured data from the web ends with **Copy data into the project**. It is ticked for data up
-to 50 MiB and not ticked above. Untick it to link the data: the experiment shows it as usual in this session, and the
+The popup that opens for one measured-data file ends with **Copy data into the project**. It is ticked for data up
+to 50 MiB and not ticked above. It does not appear when the load gives several experiments, as a NeXus file of
+several banks does, or for a NeXus series loaded into a scan, which is always copied; a load of several files offers
+it in **Load N datasets as**. Untick it to link the data: the experiment shows it as usual in this session, and the
 saved project keeps only the link, written in the experiment's `_data_source` category:
 
 ```text
@@ -36,17 +42,36 @@ _data_source.bytes 45384
 
 A collection entry is saved by its id instead of an address (`_data_source.collection_id`).
 
-## Open a project with linked data
+## Link a local file
 
-Opening a project reads neither the network nor the data cache: the Experiment page says the data is not loaded yet.
+In the desktop app, the same box appears when you load one measured-data file from your computer. Untick it and the
+experiment reads the file where it is: the saved project keeps the file's location (`_data_source.path`) instead of
+its data, with no checksum and no download. Opening the project reads the file from that location, with no data
+cache and no network; if the file is not there, the project still opens, without that experiment's data.
+
+In the web app a file chosen from your computer is kept only in the page while it is open, so keep **Copy data into
+the project** ticked for it: a link to it would not be found when the project is opened again. Link only data from
+the collection or a web address there. Choosing to link also keeps linked data linked when
+this project is saved in the current session, unless **Data on save** on the Project page already
+says otherwise.
+
+Python opens and fits a project with such a link and reads the file at its saved location. It has no command of its
+own that writes a link: load the file in the app, or copy the data, as `ExperimentFactory.from_data_path` does.
+
+## Open a project with linked online data
+
+This section is about data linked from the collection or a web address; a [linked local file](#link-a-local-file) is
+read from its location when the project opens. Opening a project reads neither the network nor the data cache for
+online links: the Experiment page says the data is not loaded yet.
 Press **Download**, or start a fit, which reads it first: from the data cache when it holds the file, with no network,
 else from where the link says. A file whose checksum differs from the saved one is refused, and a linked scan's files
-are checked again before every fit.
+are checked again before every fit. Offline, only data the cache already holds can be fitted.
 
-The command line and Python read linked data the same way, from the same cache:
+Python, `python -m edi` and the standalone `edi fit` read linked data the same way, from the same cache:
 
 ```bash
 python -m edi fit docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project --dry
+edi fit docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project --dry
 ```
 
 ```python
@@ -83,7 +108,8 @@ those of the project being read. The environment variable `EDI_CACHE_DIR` moves 
 
 In the web app the cache is kept in the browser's own storage for the site, shared by its tabs, so a project opened
 again after a reload or on another day reads its data from there, checked again, without downloading it. A file is
-brought back into the page only when it fits the web app's 50 MB limit for files read whole; a larger series is read
-in blocks from its host as before. **Clear data cache** clears it too, except what a project open in another tab is
+brought back into the page only when it fits the web app's 50 MB limit for files read whole. A larger linked series is
+read in blocks when its host answers range requests and the file has a checked block table; otherwise the web app
+refuses it, while the desktop app, Python and both command lines download it whole once. **Clear data cache** clears it too, except what a project open in another tab is
 using. When the browser's storage is full, a download stays in that tab only and the app says it will be downloaded
 again next time. A browser without that storage keeps the cache for the tab's session only.

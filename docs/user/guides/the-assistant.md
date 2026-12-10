@@ -1,4 +1,4 @@
-# The assistant desktop candidate
+# The assistant
 
 Use the robot button in the app bar to show or hide the Assistant. It slides over the existing manual sidebar, on the same side and within the same bounds. The chart and main workspace keep their size. Hiding it preserves the manual controls, conversation, draft and active work; it does not cancel a fit. The panel starts closed each session. The app-bar button is its only show/hide control.
 
@@ -16,7 +16,7 @@ The chevrons inside the composer browse previous or next user messages. Send/Sto
 
 Conversation activity is saved separately from the project on this computer. **Clear** retires the assistant conversation and selected inputs, removes its archive and starts fresh; it does not clear the scientific project or sign you out. Sign out asks the official runtime to sign out of its managed account. The displayed archive is not automatically sent in a new app session.
 
-This is an implementation candidate, not a verified live-subscription release. The generic runtime uses an owned project/file working copy with workspace writes and network disabled; it declines broader approval requests. Its inherited runtime configuration remains effective: this is not a private read jail or proof that external extensions share that boundary. Nothing is automatically published back into the open project. Successful live chat, streamed inspection and an approved mutation still need verification. Decoder failure details preserve the available bounded reason and original category; diagnostics alone do not fix the failed request. Native Claude, the computer-browser connector, folder/browser file intake, complete sequential optimization and FullProf/GSAS-II import remain unfinished. A screenshot labelled SAMPLE shows original local preview text, not a live provider exchange or a completed refinement.
+The assistant works on its own copy of the project's files and declines requests that need wider permissions than the app gives it. Its changes reach the open project only through the app's own actions. When you ask it to create a project or run a fit, it makes those changes and saves the project without a further prompt, and **Undo** reverses the fit; it asks you, with a question card or an approval, when it needs a decision only you can make, such as a fact about the sample or a plan of trial fits. To answer a question it uses edi's own sources first and may read public web pages, as described below.
 
 
 ## ChatGPT, Claude or GitHub Copilot
@@ -69,8 +69,9 @@ conversation: see [The assistant during a fit](the-assistant-during-a-fit.md).
 
 A microphone button sits beside Send. Select it and speak: blue dots beside it move while it listens and rise with your voice. Select it again, or pause for two seconds, and the recognised text is inserted at the cursor in the message box, never sent by itself. Esc cancels. Recognition runs on this computer with a local Whisper model (ADR-0107): the recording stays in memory and is never saved or sent. **Speech language** in the AI assistance preferences is English unless you choose another language or detection. Voice input is an optional component, offered below the assistants in the installer and, for stable releases, by the Maintenance Tool: without it, the microphone opens a note saying how to add it to your installation.
 
-## Try the generic desktop candidate
+## Try the assistant
 
-Build using your usual `pixi run -e app app-with-crysta ../crysta`. The normal native app build automatically downloads and verifies its app-owned runtime package. This development command also builds the existing Edi Python bindings in the compatible default environment against the same local crysta prefix, and supplies the app Python/module path to runtime commands. A plain app-only build does not establish that Python prerequisite.
-
-Open a project, choose the robot, add intended inputs, then **Sign in** and approve the actual disclosure. After the runtime confirms the account/catalog and effective policy, send “Hello”. **Skills** is an optional inspector: all valid bundled skills are registered and the runtime loads relevant instructions on demand, without an exclusive workflow choice. Ask it to inspect selected PCR/DAT companions or a CIF/raw-data pair and identify missing scientific metadata. FullProf/GPX conversion is still unavailable. Existing Edi Python factories and CLI calc/fit/undo/report are real operations; calculation/refinement and adoption are separate, approval-bound work. Send a follow-up while a turn is running and inspect its pending/admitted row, then try Stop. These are owner smoke-test instructions, not a claim that live sign-in/inference or a complete scientific workflow was tested here.
+Open a project and choose the robot button. Use **+** to add any files you want it to read, then **Connect** and
+accept what the account dialog shows. Once it is connected, send “Hello”. Ask it, for example, to look at a CIF and its
+measured data and say which values are still missing. You can send a follow-up while it is working, and **Stop** ends
+the current turn.

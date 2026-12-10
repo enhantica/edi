@@ -56,7 +56,9 @@ The project name identifies its folder; the title appears in the report. If anot
 
 ## Open a project
 
-Choose **Open project…**, then **Folder** or **Zip archive**. In the desktop app you can also drop a project folder, its `project.edi`, or a zip archive onto the window.
+Choose **Open project…**, then **Folder** or **Zip archive**; the archive can be a `.zip` or a NeXus `.h5` project file. In the desktop app you can also drop a project folder, its `project.edi`, or a zip archive onto the window.
+
+In the desktop app the same menu imports a project from cryspy, FullProf or GSAS-II as a new, unsaved project; see [projects from other programs](../../user-guide/data-formats.md#other-programs). The web app cannot import them, but opens such a project once it is saved.
 
 When a project opens, the app prepares its pages in turn. The status bar shows progress and a top-bar page becomes available when it is ready.
 
