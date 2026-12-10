@@ -104,6 +104,18 @@ Item {
         return ApplicationInfo.chartNiceStep(span, count);
     }
 
+    // All ticks of an axis in one form, as on every chart (NumberText.axisFormat), from the tick Qt Graphs printed with the
+    // decimals its step has.
+    readonly property var xFormat: NumberText.axisFormat(ApplicationInfo.patternTickValues(axisX), false)
+    readonly property var yFormat: NumberText.axisFormat(ApplicationInfo.patternTickValues(axisY), false)
+    function stepDecimals(step: real): int {
+        return step > 0 ? Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)) : 0;
+    }
+    function tickText(text: string, format: var): string {
+        const value = parseFloat(text);
+        return isFinite(value) ? NumberText.axisTick(value, format) : text;
+    }
+
     // Save image's background (SaveImageButton): none while a transparent image is taken.
     property bool transparentImage: false
     Rectangle {
@@ -290,10 +302,13 @@ Item {
             min: viewRanges.ranges[0]
             max: viewRanges.ranges[1]
             tickInterval: chart.niceStep(max - min, chart.xTicks)
+            labelDecimals: chart.stepDecimals(tickInterval)
             tickAnchor: 0
             lineVisible: false
             labelDelegate: Item {
                 id: xTick
+
+                objectName: "evolution.xTick"
 
                 property string text: ""
 
@@ -307,7 +322,7 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     color: chart.colors.chartLabels
-                    text: NumberText.compact(xTick.text)
+                    text: chart.tickText(xTick.text, chart.xFormat)
                 }
             }
             gridVisible: false
@@ -318,6 +333,7 @@ Item {
             min: viewRanges.ranges[2]
             max: viewRanges.ranges[3]
             tickInterval: chart.niceStep(max - min, chart.yTicks)
+            labelDecimals: chart.stepDecimals(tickInterval)
             tickAnchor: 0
             lineVisible: false
             labelDelegate: Item {
@@ -338,7 +354,7 @@ Item {
                     horizontalAlignment: Text.AlignRight
                     verticalAlignment: Text.AlignVCenter
                     color: chart.colors.chartLabels
-                    text: NumberText.compact(yTick.text)
+                    text: chart.tickText(yTick.text, chart.yFormat)
                 }
             }
             gridVisible: false
