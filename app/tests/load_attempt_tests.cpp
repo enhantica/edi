@@ -887,6 +887,14 @@ private slots:
         const std::string twin = held("c.gss", "title\nBANK 1 3 3 RALF 1 1 1 1 FXYE\n" + rows);
         QVERIFY(refusal({c, twin}).startsWith(QStringLiteral("c.gss is a GSAS data file")));
         QCOMPARE(refusal({twin, gsas}), QString());
+        // What the files hold counts, not their extension alone.
+        const std::string text = held("f.txt", rows), other = held("g.txt", rows);
+        const std::string named = held("h.txt", "title\nBANK 1 3 3 RALF 1 1 1 1 FXYE\n" + rows);
+        QVERIFY(refusal({text, other, named}).startsWith(QStringLiteral("h.txt is a GSAS data file")));
+        QCOMPARE(refusal({text, other}), QString());
+        const std::string raw = held("i.raw", "title\nBANK 1 3 3 RALF 1 1 1 1 FXYE\n" + rows);
+        QVERIFY(edi::is_folder_measurement_file(raw, edi::SampleFormEnum::POWDER));
+        QVERIFY(!edi::is_folder_measurement_file(held("j.raw", QByteArray("RAW1.01\0\0", 9)), edi::SampleFormEnum::POWDER));
         QVERIFY(refusal({a, b, packed}).startsWith(QStringLiteral("e.h5 is a GSAS data file")));
         QVERIFY(refusal({a, b, nexus}).startsWith(QStringLiteral("q_without_wavelength.h5 is a NeXus or HDF5 file")));
     }
@@ -990,6 +998,30 @@ private slots:
         QCOMPARE(difc("_bank3"), 3000.0);
         for (const auto& block : project->project().experiments)
             QCOMPARE(block->instrument.calib_d_to_tof_offset.value, QString::fromStdString(block->name.value()).endsWith(QStringLiteral("_bank3")) ? 0.0 : 7.0);
+    }
+
+    // A series whose groups differ in their extension alone keeps them: the copies' names hold the extension.
+    void gsasSeriesKeepsItsGroups() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* name : {"run_1.gss", "run_2.gss", "run_1.gsa", "run_2.gsa"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(path, "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+                                "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        QVERIFY2(wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, true)),
+                 qPrintable(project->lastError()));
+        const auto& members = project->project().sequential_fit.experiments;
+        QCOMPARE(members.size(), std::size_t{2});
+        QCOMPARE(QString::fromStdString(members[0]->file_pattern), QStringLiteral("run_*.gss.xye"));
+        QCOMPARE(QString::fromStdString(members[1]->file_pattern), QStringLiteral("run_*.gsa.xye"));
     }
 
     // Each bank has the temperature of its own comments, and the incident beam monitor's is nobody's.

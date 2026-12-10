@@ -518,14 +518,18 @@ std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Loca
     const bool crystal = address_target_ != nullptr &&
                          address_target_->property("sampleFormToken").toString() == QStringLiteral("single crystal");
     const edi::SampleFormEnum sample = crystal ? edi::SampleFormEnum::SINGLE_CRYSTAL : edi::SampleFormEnum::POWDER;
+    // What a .raw file holds is known only after its download, so those of a folder are taken when it has no other data.
+    const bool raw = location.folder && !crystal && std::ranges::none_of(location.files, [sample](const edi::online::LocatedFile& file) {
+        return edi::is_folder_measurement(file.name, sample);
+    });
     std::vector<edi::online::File> taken;
     for (const edi::online::LocatedFile& file : location.files) {
         std::string format = format_of(file.name);
         if (kind == "data") {
             // Every measurement of the folder, one edi cannot read too: its load names it and says why.
             // A file named by its own address is taken whatever it holds.
-            if (location.folder ? !edi::is_folder_measurement(file.name, sample)
-                                : edi::measured_file_type(file.name) == edi::MeasuredFileType::None)
+            if (location.folder && !raw ? !edi::is_folder_measurement(file.name, sample)
+                                        : edi::measured_file_type(file.name) == edi::MeasuredFileType::None)
                 continue;
             format = QFileInfo(QString::fromStdString(file.name)).suffix().toLower().toStdString();
         } else if (!kind_takes(kind, format)) {

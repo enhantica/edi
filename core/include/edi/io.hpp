@@ -381,9 +381,11 @@ const std::vector<std::string>& gsas_data_extensions();
 MeasuredFileType measured_file_type(const std::string& name);
 /// The one rule for which files of a folder are its measurements, for a folder on this computer and at a web address,
 /// when it is loaded and when a linked one is listed again: every file but None. A folder loaded as powder data leaves out
-/// Reflections too: FullProf writes them beside the patterns. A .raw file is left out, as diffractometers write binary files
-/// of that name beside their patterns; a GSAS one is chosen on its own.
+/// Reflections too: FullProf writes them beside the patterns. A .raw file is left out by its name, as diffractometers write
+/// binary files of that name beside their patterns.
 bool is_folder_measurement(const std::string& name, SampleFormEnum sample);
+/// The same for a file that can be read: a .raw file with a GSAS BANK record is a measurement too.
+bool is_folder_measurement_file(const std::string& path, SampleFormEnum sample);
 /// Either of the two for a file a saved project links, from this computer or downloaded: the project opens without those
 /// data, keeps the link and says why, and its other links are read.
 std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path);

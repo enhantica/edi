@@ -3585,7 +3585,7 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
         std::vector<std::string> paths;
         for (const QString& name : directory.entryList(QDir::Files, QDir::Name)) {
             // Always a scan, which reads powder patterns.
-            if (!edi::is_folder_measurement(name.toStdString(), edi::SampleFormEnum::POWDER)) continue;
+            if (!edi::is_folder_measurement_file(directory.filePath(name).toStdString(), edi::SampleFormEnum::POWDER)) continue;
             files.append(QUrl::fromLocalFile(directory.filePath(name)));
             paths.push_back(directory.filePath(name).toStdString());
         }
@@ -3830,6 +3830,18 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     return;
                 }
                 const edi::BeamModeEnum beam_mode = base->experiments.front()->effective_beam_mode();
+                // The groups stay as the dialog showed them: one kind of file in each, and extensions that tell groups
+                // apart stay in the copies' names.
+                for (const edi::SeriesGroup& group : groups) {
+                    std::vector<std::string> members;
+                    for (const std::string& file : group.files) members.push_back(QDir(from).filePath(QString::fromStdString(file)).toStdString());
+                    if (const std::string refusal = edi::mixed_files_refusal(members); !refusal.empty()) {
+                        error = QString::fromStdString(refusal);
+                        return;
+                    }
+                }
+                std::set<std::string> extensions;
+                for (const std::string& file : names) extensions.insert(std::filesystem::path(file).extension().string());
                 for (std::string& file : names) {
                     if (cancelled->load()) {  // dropped: the result is only cleaned up
                         error = tr("The series was cancelled");
@@ -3837,7 +3849,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     }
                     try {
                         const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
-                        file = edi::copy_scan_file(path, target.toStdString(), beam_mode);
+                        file = edi::copy_scan_file(path, target.toStdString(), beam_mode, extensions.size() > 1);
                         chosen[file] = path;
                     } catch (const std::exception& problem) {
                         error = QString::fromUtf8(problem.what());

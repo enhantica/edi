@@ -5047,6 +5047,21 @@ bool is_folder_measurement(const std::string& name, SampleFormEnum sample) {
     return type != MeasuredFileType::None && (type != MeasuredFileType::Reflections || sample == SampleFormEnum::SINGLE_CRYSTAL);
 }
 
+bool is_folder_measurement_file(const std::string& path, SampleFormEnum sample) {
+    return is_folder_measurement(path, sample) || (measured_file_type(path) == MeasuredFileType::Gsas && is_gsas_data_file(path));
+}
+
+std::string mixed_files_refusal(const std::vector<std::string>& paths) {
+    std::vector<std::string> gsas, plain;
+    for (const std::string& path : paths) (is_gsas_data_file(path) ? gsas : plain).push_back(path);
+    if (gsas.empty() || plain.empty()) return {};
+    const bool gsas_differs = gsas.size() <= plain.size();
+    return std::filesystem::path((gsas_differs ? gsas : plain).front()).filename().string() +
+           (gsas_differs ? " is a GSAS data file (it has a BANK record), and the others are not" :
+                           " is not a GSAS data file (it has no BANK record) like the others") +
+           ". A scan reads one kind of file. Move it out of the folder, or load the files as separate experiments.";
+}
+
 std::string scan_folder_refusal(const std::vector<std::string>& paths) {
     std::map<std::string, std::size_t> counts;
     for (const std::string& path : paths) {
@@ -5072,7 +5087,8 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths) {
         if (gsas) return why;
         if (other.empty()) other = why;
     }
-    return other;
+    if (!other.empty() || own.empty()) return other;
+    return mixed_files_refusal(paths);  // all of one extension
 }
 
 std::string scan_file_refusal(const std::string& path) {
@@ -5724,12 +5740,12 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
 
 }  // namespace
 
-std::string copy_scan_file(const std::string& from, const std::string& directory, BeamModeEnum beam_mode) {
+std::string copy_scan_file(const std::string& from, const std::string& directory, BeamModeEnum beam_mode, bool whole_name) {
     namespace fs = std::filesystem;
     const fs::path source(from);
     const std::string name = source.filename().string();
     const bool gsas = is_gsas_data_file(from);
-    const std::string copied = gsas ? source.stem().string() + ".xye" : name;
+    const std::string copied = gsas ? (whole_name ? name : source.stem().string()) + ".xye" : name;
     const fs::path target = fs::path(directory) / copied;
     std::error_code error;
     if (fs::exists(target, error))

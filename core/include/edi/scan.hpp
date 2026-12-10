@@ -54,14 +54,18 @@ struct ScanDatasets {
 ScanDatasets scan_datasets(const Project& project);
 /// Copies a scan's data file into `directory` and returns the copy's name. A GSAS data file becomes a text file
 /// `<stem>.xye` of x, y and s.u., with its title and comments and, where it gives them, the lines
-/// `TEMP <K>` and `# detector_twotheta=<degrees>`; any other file is copied as it is. Throws IoError
+/// `TEMP <K>` and `# detector_twotheta=<degrees>`; any other file is copied as it is. With `whole_name` the text file is
+/// `<name>.xye`, so files that differ in their extension alone stay apart. Throws IoError
 /// naming the file when it cannot be read or copied, holds several banks, or its name is taken in `directory`.
-std::string copy_scan_file(const std::string& from, const std::string& directory, BeamModeEnum beam_mode);
+std::string copy_scan_file(const std::string& from, const std::string& directory, BeamModeEnum beam_mode, bool whole_name = false);
+/// Why the files are not of one kind, or empty: some are GSAS data files by what they hold, and the others are not. The first
+/// file of the smaller part is named.
+std::string mixed_files_refusal(const std::vector<std::string>& paths);
 /// Why a scan of separate files cannot read the one at `path`, or empty: a GSAS data file (gsas_data_refusal), or a NeXus
 /// or HDF5 file, which is read as one pattern of an experiment or as a series in one file (ADR-0130).
 std::string scan_file_refusal(const std::string& path);
 /// Why the measured files of one folder are no scan, or empty: a scan takes one kind of file, text or GSAS. The file that differs
-/// is named, with scan_file_refusal's reason where it has one. Only the files that differ are read.
+/// is named, with scan_file_refusal's reason where it has one. What a file holds counts, not its extension alone.
 std::string scan_folder_refusal(const std::vector<std::string>& paths);
 /// Throws scan_file_refusal's text for the first such file of `project`'s declared scan, every file checked: each way a
 /// project takes a scan asks this before it does, and a fit before it starts. Nothing for a project without a scan, with
