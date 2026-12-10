@@ -25,27 +25,42 @@ EMPTY_SIDEBARS = {
 }
 CASES = (
     (
-        'series_names_and_examples',
-        'SeriesNamesAndExamples',
-        'test_dotted_files_make_a_saveable_joint_series',
-    ),
-    ('series_names_and_examples', 'SeriesNamesAndExamples', 'examples'),
-    ('experiment_display', 'ExperimentDisplay', 'test_calculation_range_is_powder_only'),
-    ('experiment_display', 'ExperimentDisplay', 'test_tabs_have_content'),
-    (
-        'experiment_display',
-        'ExperimentDisplay',
-        'test_open_tools_returns_to_main_when_it_loses_content',
-    ),
-    ('experiment_display', 'ExperimentDisplay', 'test_wish_axis_padding_follows_the_drawn_data'),
-    ('experiment_display', 'ExperimentDisplay', 'test_single_crystal_bars_start_at_zero'),
-    ('parameter_field_precision', 'ParameterFieldPrecision', 'test_display_and_full_precision'),
-    (
-        'visible_group_counts',
-        'VisibleGroupCounts',
-        'test_titles_follow_rows_hidden_by_the_structure_link',
-    ),
-) + tuple(('load_dialog_choices', 'LoadDialogChoices', case) for case in LOAD_DIALOG_CASES)
+        (
+            'series_names_and_examples',
+            'SeriesNamesAndExamples',
+            'test_dotted_files_make_a_saveable_joint_series',
+        ),
+        ('series_names_and_examples', 'SeriesNamesAndExamples', 'examples'),
+        ('experiment_display', 'ExperimentDisplay', 'test_calculation_range_is_powder_only'),
+        ('experiment_display', 'ExperimentDisplay', 'test_tabs_have_content'),
+        (
+            'experiment_display',
+            'ExperimentDisplay',
+            'test_open_tools_returns_to_main_when_it_loses_content',
+        ),
+        (
+            'experiment_display',
+            'ExperimentDisplay',
+            'test_wish_axis_padding_follows_the_drawn_data',
+        ),
+        ('experiment_display', 'ExperimentDisplay', 'test_single_crystal_bars_start_at_zero'),
+        (
+            'parameter_field_precision',
+            'ParameterFieldPrecision',
+            'test_display_and_full_precision',
+        ),
+        (
+            'visible_group_counts',
+            'VisibleGroupCounts',
+            'test_titles_follow_rows_hidden_by_the_structure_link',
+        ),
+    )
+    + tuple(('load_dialog_choices', 'LoadDialogChoices', case) for case in LOAD_DIALOG_CASES)
+    + (
+        ('linked_nexus_axis', 'LinkedNexusAxis', 'test_missing_file_calibration_refuses_link'),
+        ('linked_nexus_axis', 'LinkedNexusAxis', 'test_reopen_preserves_first_loaded_axis'),
+    )
+)
 
 
 def write_inventory(directory):
