@@ -1012,6 +1012,9 @@ class Edit {
             load_initial_instrument(experiment, *file, bank);
         });
     }
+    static Edit instrument_banks(std::vector<InstrumentBankLoad> loads, std::shared_ptr<const InstrumentFile> file) {
+        return Edit([loads = std::move(loads), file = std::move(file)] { load_instrument_banks(loads, *file); });
+    }
     static Edit instrument_lock(ExperimentBase& experiment, bool locked) {
         return Edit([&experiment, locked] {
             if (locked) {

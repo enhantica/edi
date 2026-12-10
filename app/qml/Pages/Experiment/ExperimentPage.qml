@@ -77,6 +77,10 @@ WorkflowPage {
                 project: page.project
                 pageShown: page.basicShown
             }
+            BanksGroup {
+                project: page.project
+                onInstrumentMenuRequested: (experiment, anchor, block) => experimentsGroup.openInstrumentMenu(experiment, anchor, [block])
+            }
             DatasetsGroup {
                 project: page.project
                 onDataMenuRequested: (experiment, anchor, replacing, adding) => experimentsGroup.openDataMenu(experiment, anchor, replacing, adding)

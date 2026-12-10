@@ -36,6 +36,10 @@ SideBarGroup {
     // A scan or a series is one experiment; its datasets are listed in the Datasets group.
     readonly property bool scan: project !== null && project.scan
     readonly property bool series: project !== null && project.series
+    // Whether an instrument file can be loaded into it: a powder experiment, or a series' bank.
+    function holdsInstrument(experiment: ExperimentViewModel): bool {
+        return (!scan || series) && experiment !== null && experiment.holdsInstrument;
+    }
     // Wide enough for the title, and for the half circle and "fitted/total" of the experiment with the most datasets.
     readonly property int mostDatasets: {
         const rows = project ? project.experimentGroups : null;
@@ -104,7 +108,7 @@ SideBarGroup {
             // The Instrument file cell's text at its narrowest: the file's name cut in its middle, or None; nothing for an
             // experiment without an instrument resolution (a single crystal), nor in a scan.
             function instrumentText(experiment: ExperimentViewModel): string {
-                if (group.scan || experiment === null || !experiment.holdsInstrument)
+                if (!group.holdsInstrument(experiment))
                     return "";
                 const file = experiment.instrumentFile;
                 return file === "" ? qsTr("None") : file.length > 13 ? file.slice(0, 6) + "…" + file.slice(-6) : file;
@@ -125,7 +129,16 @@ SideBarGroup {
             }
             readonly property real typeWidth: widestRole("typeTags", qsTr("Type"), caretWidth)
             readonly property real datasetsWidth: widestRole("datasetsTag", qsTr("Datasets"), caretWidth)
-            readonly property real instrumentWidth: widestRole("instrument", qsTr("Instrument file"), 0)
+            // Only a powder experiment has an instrument file: without one there is no column (edi ADR-0135).
+            readonly property bool showsInstrument: {
+                const rows = group.project ? group.project.experimentGroups : null;
+                for (let row = 0; rows && rowsRevision >= 0 && row < rows.count; ++row) {
+                    if (group.holdsInstrument(rows.item(row, "experiment") as ExperimentViewModel))
+                        return true;
+                }
+                return false;
+            }
+            readonly property real instrumentWidth: showsInstrument ? widestRole("instrument", qsTr("Instrument file"), 0) : 0
             // The Type column's width: its chips', or, when even the cut name leaves too little room, what is left; its
             // rows then show the chips that fit and "+N" (the owner, 2026-12-09).
             readonly property real typeColumnWidth: {
@@ -170,7 +183,7 @@ SideBarGroup {
             readonly property real caretWidth: EaStyle.Sizes.fontPixelSize * 1.2
             insetButtons: true
             autoColumnPadding: 0
-            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, datasetsWidth, -1, controlColumnWidth]
+            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, showsInstrument ? datasetsWidth : -1, showsInstrument ? -1 : 0.001, controlColumnWidth]
             columnTypes: ["", "", "", "", "", "", "", ""]
 
             FontMetrics {
@@ -213,6 +226,7 @@ SideBarGroup {
                 }
                 EaComponents.ListViewLabel {
                     objectName: "experiments.header.instrument"
+                    visible: table.showsInstrument
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
                     text: qsTr("Instrument file")
@@ -327,35 +341,16 @@ SideBarGroup {
                 // The instrument file (edi ADR-0129): its name as a selector once there is one, otherwise None, each opening
                 // the instrument menu; nothing for an experiment without an instrument resolution (a single crystal). A
                 // row of several datasets or banks shows and changes the one it has selected, as its type does.
-                Item {
+                InstrumentFileCell {
                     id: instrumentCell
-
-                    property int horizontalAlignment: Text.AlignLeft
-                    readonly property ExperimentViewModel shown: group.project && group.project.currentExperimentGroup === row.index && group.project.currentExperiment ? group.project.currentExperiment : row.experiment
-                    readonly property bool holds: !group.scan && shown !== null && shown.holdsInstrument
-                    height: parent ? parent.height : 0
-                    function openMenu(anchor: Item): void {
+                    visible: table.showsInstrument
+                    prefix: "experiments"
+                    rowIndex: row.index
+                    experiment: group.project && group.project.currentExperimentGroup === row.index && group.project.currentExperiment ? group.project.currentExperiment : row.experiment
+                    holds: group.holdsInstrument(experiment)
+                    onMenuRequested: anchor => {
                         group.project.selectExperimentGroup(row.index);
-                        group.openInstrumentMenu(instrumentCell.shown, anchor);
-                    }
-
-                    TableFileSelector {
-                        id: instrumentSelector
-                        objectName: `experiments.instrument.${row.index}`
-                        visible: instrumentCell.holds && instrumentCell.shown.instrumentFile !== ""
-                        x: AppSizes.tableCellMargin
-                        height: parent.height
-                        maxWidth: instrumentCell.width - 2 * AppSizes.tableCellMargin
-                        file: instrumentCell.shown ? instrumentCell.shown.instrumentFile : ""
-                        onClicked: instrumentCell.openMenu(instrumentSelector)
-                    }
-                    LoadCellButton {
-                        objectName: `experiments.loadInstrument.${row.index}`
-                        anchors.fill: parent
-                        visible: instrumentCell.holds && instrumentCell.shown.instrumentFile === ""
-                        text: qsTr("None")
-                        toolTip: qsTr("Instrument file options for %1").arg(instrumentCell.shown ? instrumentCell.shown.name : row.name)
-                        onClicked: anchor => instrumentCell.openMenu(anchor)
+                        group.openInstrumentMenu(instrumentCell.experiment, anchor, group.project.instrumentBlocks(row.index));
                     }
                 }
                 RowButtonCell {
@@ -472,14 +467,17 @@ SideBarGroup {
 
     // One instrument menu for every row (edi ADR-0129): load the resolution from a file, replacing the row's, or save
     // it for another program.
-    function openInstrumentMenu(experiment, anchor) {
+    // `blocks`: the experiment blocks a loaded file fills, all of an experiment's banks or one (edi ADR-0135).
+    function openInstrumentMenu(experiment, anchor, blocks) {
         instrumentMenu.target = experiment;
+        instrumentMenu.blocks = blocks;
         instrumentMenu.popup(anchor, 0, anchor.height);
     }
     EaElements.Menu {
         id: instrumentMenu
         objectName: "experiments.instrumentMenu"
         property ExperimentViewModel target: null
+        property var blocks: []
         readonly property bool canLoad: target !== null && target.canLoadInstrument
         bottomPadding: 0
         width: dataMenu.width
@@ -498,6 +496,7 @@ SideBarGroup {
             toolTip: qsTr("Replace the instrument resolution with one from FullProf, GSAS, GSAS-II, MAUD or a CIF with an instrument block, locked")
             onTriggered: {
                 instrumentDialog.experiment = instrumentMenu.target;
+                instrumentDialog.blocks = instrumentMenu.blocks;
                 // In a browser the page's own file chooser copies the file into memory (WebFiles).
                 if (WebFiles.available) {
                     group.instrumentRequest = WebFiles.openFiles(".irf,.prm,.iparm,.instprm,.par,.mdb,.cif", false);
@@ -558,56 +557,35 @@ SideBarGroup {
             }
         }
     }
-    // A file of several banks asks which (a multi-bank FullProf or GSAS-II file): one bank goes to one experiment.
-    EaElements.Menu {
-        id: bankMenu
-        objectName: "experiments.instrumentBankMenu"
-        property ExperimentViewModel target: null
-        property string path: ""
-        property var banks: []
-        LoadMenuHeader {
-            first: true
-            text: qsTr("Bank")
-        }
-        Repeater {
-            model: bankMenu.banks
-            delegate: LoadMenuItem {
-                required property string modelData
-                required property int index
-                objectName: `experiments.instrumentBank.${index}`
-                labelWidth: dataMenu.labelWidth
-                fontIcon: "ed:settings-file"
-                text: modelData
-                onTriggered: if (!bankMenu.target.loadInstrumentFile(bankMenu.path, modelData))
-                    Session.reportRefusal(bankMenu.target.lastError)
-            }
-        }
+    // A chosen instrument file. With several banks in the file or the experiment, which bank goes where is shown first
+    // (edi ADR-0135).
+    function openInstrumentFile(experiment: ExperimentViewModel, blocks: var, path: string): void {
+        if (experiment === null || project === null)
+            return;
+        const plan = project.planInstrumentLoad(path, blocks);
+        if (plan.error !== undefined)
+            Session.reportRefusal(plan.error);
+        else if (!plan.direct)
+            banksDialog.openFor(path, plan);
+        else if (!experiment.loadInstrumentFile(path, ""))
+            Session.reportRefusal(experiment.lastError);
+    }
+    InstrumentBanksDialog {
+        id: banksDialog
+        parent: Overlay.overlay
+        project: group.project
     }
     FileDialog {
         id: instrumentDialog
         property ExperimentViewModel experiment: null
-        title: qsTr("Load an instrument resolution file")
+        property var blocks: []
+        title: qsTr("Load an instrument file")
         nameFilters: (experiment ? experiment.instrumentFileFilters : []).concat([qsTr("All files (*)")])
         fileMode: FileDialog.OpenFile
         currentFolder: DialogFolders.folder("loadInstrument", "")
         onAccepted: {
             DialogFolders.remember("loadInstrument", selectedFile);
-            instrumentDialog.load(ApplicationInfo.localPath(selectedFile));
-        }
-        // A chosen file, from the dialog or the browser's chooser: a file of several banks asks which first.
-        function load(path) {
-            const target = experiment;
-            if (target === null)
-                return;
-            const banks = target.instrumentFileBanks(path);
-            if (banks.length > 1) {
-                bankMenu.target = target;
-                bankMenu.path = path;
-                bankMenu.banks = banks;
-                bankMenu.popup();
-            } else if (banks.length === 0 || !target.loadInstrumentFile(path, "")) {
-                Session.reportRefusal(target.lastError);
-            }
+            group.openInstrumentFile(experiment, blocks, ApplicationInfo.localPath(selectedFile));
         }
     }
     FileDialog {
@@ -638,7 +616,7 @@ SideBarGroup {
         project: group.project
         // The menu opens under Create experiment, the dialog having closed.
         onLoadDataRequested: group.openDataMenu(group.project.currentExperiment, createButton, false)
-        onLoadInstrumentRequested: group.openInstrumentMenu(group.project.currentExperiment, createButton)
+        onLoadInstrumentRequested: group.openInstrumentMenu(group.project.currentExperiment, createButton, group.project.instrumentBlocks(group.project.currentExperimentGroup))
     }
     // Added datasets join the experiment; any other route replaces the dataset's data. The intent is the menu's, and
     // goes to the project only when an item starts a load of files or a download: a menu, picker or dialog closed
@@ -861,7 +839,7 @@ SideBarGroup {
             if (request !== 0 && request === group.instrumentRequest) {
                 group.instrumentRequest = 0;
                 if (group.instrumentRequestProject === group.project && files.length > 0)
-                    instrumentDialog.load(ApplicationInfo.localPath(files[0]));
+                    group.openInstrumentFile(instrumentDialog.experiment, instrumentDialog.blocks, ApplicationInfo.localPath(files[0]));
                 return;
             }
             ApplicationInfo.formFilesOpened(request, files, true);

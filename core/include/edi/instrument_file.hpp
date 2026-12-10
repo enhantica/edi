@@ -84,6 +84,39 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
 // from a file or a fit, and keeps its measured data.
 bool can_load_instrument_file(const ExperimentBase& experiment);
 void load_initial_instrument(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank = {});
+// One experiment and the file's bank to load into it.
+struct InstrumentBankLoad {
+    ExperimentBase* experiment = nullptr;
+    std::string bank;
+};
+// Loads several banks of one file, all or none: what one would refuse leaves every experiment as it was.
+void load_instrument_banks(const std::vector<InstrumentBankLoad>& loads, const InstrumentFile& file);
+
+// Matching the banks of a file to a dataset's (edi ADR-0135), by detector angle and never by number.
+// The detector's 2theta (degrees) of a time-of-flight experiment, or of a file's bank that states it and can be read.
+std::optional<double> detector_angle(const ExperimentBase& experiment);
+std::optional<double> detector_angle(const InstrumentBank& bank);
+// How far apart two angles of one bank may be, in degrees.
+inline constexpr double detector_angle_tolerance = 1.;
+// One dataset bank's match: the index of the file's bank, when one and only one is within the tolerance and no other
+// bank of the dataset is near it. `unclear` when some are near but not so: it is the user's to choose.
+struct BankMatch {
+    std::optional<std::size_t> source;
+    bool unclear = false;
+};
+std::vector<BankMatch> match_detector_banks(const std::vector<std::optional<double>>& banks,
+                                            const std::vector<std::optional<double>>& sources);
+// The index of the one nearest angle; none when there is no angle, or two are equally near.
+std::optional<std::size_t> closest_detector_bank(std::optional<double> bank,
+                                                 const std::vector<std::optional<double>>& sources);
+// A zero offset several banks of the file share: FullProf writes its last pattern's zero into every bank. `taken` when
+// loading a bank takes the file's zero.
+struct SharedZero {
+    double value = 0.;
+    std::vector<std::string> banks;
+    bool taken = false;
+};
+std::optional<SharedZero> shared_zero(const InstrumentFile& file);
 // Writes the experiment's instrument part with the named format's writer: exactly the instrument items, without
 // standard uncertainties or free flags (a calibration, not a fit state).
 void write_instrument_file(const ExperimentBase& experiment, const std::string& path, const std::string& format);

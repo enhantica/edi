@@ -1514,33 +1514,127 @@ std::vector<std::string> constraints_on_changed_terms(Project& project, Project&
 
 }  // namespace
 
-void load_initial_instrument(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank) {
-    if (!can_load_instrument_file(experiment)) {
-        throw std::invalid_argument("experiment '" + experiment.name +
-                                    "' has no instrument resolution to load a file into");
+void load_instrument_banks(const std::vector<InstrumentBankLoad>& loads, const InstrumentFile& file) {
+    for (const InstrumentBankLoad& load : loads) {
+        if (!can_load_instrument_file(*load.experiment)) {
+            throw std::invalid_argument("experiment '" + load.experiment->name +
+                                        "' has no instrument resolution to load a file into");
+        }
     }
     // In a project the file is first loaded into a copy: a term it locks or removes that a constraint or a Shared
     // group still uses would leave the project unable to calculate or fit, so the load is refused and nothing changes.
-    const auto* membership = experiment.peak.row.record();
-    Project* project = membership && membership->owner ? membership->owner->host() : nullptr;
-    if (project != nullptr) {
+    const auto host_of = [](const ExperimentBase& experiment) -> Project* {
+        const auto* membership = experiment.peak.row.record();
+        return membership && membership->owner ? membership->owner->host() : nullptr;
+    };
+    Project* project = loads.empty() ? nullptr : host_of(*loads.front().experiment);
+    if (project == nullptr) {
+        for (const InstrumentBankLoad& load : loads) {
+            BraggPdExperiment copy(*load.experiment);
+            apply_instrument_file(copy, file, load.bank);
+        }
+    } else {
         Project candidate = *project;
-        const auto found = std::find_if(candidate.experiments.begin(), candidate.experiments.end(),
-                                        [&](const auto& row) { return row->name.value() == experiment.name.value(); });
-        if (found != candidate.experiments.end()) {
-            apply_instrument_file(**found, file, bank);
-            const std::vector<std::string> added =
-                added_problems(relation_and_sharing_problems(*project), relation_and_sharing_problems(candidate));
-            const std::vector<std::string> constraints = constraints_on_changed_terms(*project, candidate);
-            if (!constraints.empty() || !added.empty()) {
-                std::string message = "loading " + file.name + " would lock or remove a term the project's relations use";
-                for (const std::string& constraint : constraints) message += "; " + constraint;
-                for (const std::string& problem : added) message += "; " + problem;
-                throw std::invalid_argument(message + "; nothing was loaded");
-            }
+        for (const InstrumentBankLoad& load : loads) {
+            const auto found =
+                std::find_if(candidate.experiments.begin(), candidate.experiments.end(), [&](const auto& row) {
+                    return row->name.value() == load.experiment->name.value();
+                });
+            if (found != candidate.experiments.end()) apply_instrument_file(**found, file, load.bank);
+        }
+        const std::vector<std::string> added =
+            added_problems(relation_and_sharing_problems(*project), relation_and_sharing_problems(candidate));
+        const std::vector<std::string> constraints = constraints_on_changed_terms(*project, candidate);
+        if (!constraints.empty() || !added.empty()) {
+            std::string message = "loading " + file.name + " would lock or remove a term the project's relations use";
+            for (const std::string& constraint : constraints) message += "; " + constraint;
+            for (const std::string& problem : added) message += "; " + problem;
+            throw std::invalid_argument(message + "; nothing was loaded");
         }
     }
-    apply_instrument_file(experiment, file, bank);
+    for (const InstrumentBankLoad& load : loads) apply_instrument_file(*load.experiment, file, load.bank);
+}
+
+void load_initial_instrument(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank) {
+    load_instrument_banks({{&experiment, bank}}, file);
+}
+
+std::optional<double> detector_angle(const ExperimentBase& experiment) {
+    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT) return std::nullopt;
+    return experiment.instrument.setup_twotheta_bank.value.get();
+}
+
+std::optional<double> detector_angle(const InstrumentBank& bank) {
+    const Parameter& angle = bank.experiment.instrument.setup_twotheta_bank;
+    if (!bank.refusal.empty() || angle.placeholder ||
+        (bank.supplied && !bank.supplied->contains("_instrument.setup_twotheta_bank"))) {
+        return std::nullopt;
+    }
+    return detector_angle(bank.experiment);
+}
+
+std::vector<BankMatch> match_detector_banks(const std::vector<std::optional<double>>& banks,
+                                            const std::vector<std::optional<double>>& sources) {
+    const auto near = [](std::optional<double> a, std::optional<double> b) {
+        // A little more than the tolerance, so angles exactly that far apart match whatever their last bits.
+        return a && b && std::abs(*a - *b) <= detector_angle_tolerance + 1e-9;
+    };
+    std::vector<BankMatch> out;
+    for (const auto& bank : banks) {
+        BankMatch match;
+        std::size_t close = 0;
+        for (std::size_t k = 0; k < sources.size(); ++k) {
+            if (!near(bank, sources[k])) continue;
+            ++close;
+            match.source = k;
+        }
+        const auto rivals = match.source ? std::count_if(banks.begin(), banks.end(), [&](const auto& other) {
+            return near(other, sources[*match.source]);
+        }) : 0;
+        if (close > 1 || rivals > 1) match = {std::nullopt, true};
+        out.push_back(match);
+    }
+    return out;
+}
+
+std::optional<std::size_t> closest_detector_bank(std::optional<double> bank,
+                                                 const std::vector<std::optional<double>>& sources) {
+    std::optional<std::size_t> closest;
+    if (!bank) return closest;
+    double best = std::numeric_limits<double>::infinity();
+    for (std::size_t k = 0; k < sources.size(); ++k) {
+        if (!sources[k]) continue;
+        const double distance = std::abs(*sources[k] - *bank);
+        if (distance < best) {
+            best = distance;
+            closest = k;
+        } else if (distance == best) {
+            closest.reset();
+        }
+    }
+    return closest;
+}
+
+std::optional<SharedZero> shared_zero(const InstrumentFile& file) {
+    std::map<double, SharedZero> zeros;
+    for (const InstrumentBank& bank : file.banks) {
+        if (!bank.refusal.empty()) continue;
+        const InstrumentBase& instrument = bank.experiment.instrument;
+        const bool tof = bank.experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+        if (!tof && !instrument.calib_twotheta_offset) continue;
+        const Parameter& zero = tof ? instrument.calib_d_to_tof_offset : *instrument.calib_twotheta_offset;
+        const double value = zero.value.get();
+        if (value == 0. || zero.placeholder) continue;
+        SharedZero& shared = zeros[value];
+        shared.value = value;
+        shared.banks.push_back(bank.name);
+        shared.taken = shared.taken || !bank.profile.kept.contains(zero.spec->edi_names[0]);
+    }
+    std::optional<SharedZero> most;
+    for (auto& [value, shared] : zeros) {
+        if (shared.banks.size() > 1 && (!most || shared.banks.size() > most->banks.size())) most = std::move(shared);
+    }
+    return most;
 }
 
 void write_instrument_file(const ExperimentBase& experiment, const std::string& path, const std::string& format) {

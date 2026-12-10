@@ -389,6 +389,17 @@ void ExperimentGroupListModel::setGroups(const QList<Group>& groups) {
     setTableRows(rows);
 }
 
+BankListModel::BankListModel(QObject* parent)
+    : RowTableModel({"name", "experiment", "block", "angle", "file"}, parent) {}
+
+void BankListModel::setBanks(const QList<Bank>& banks) {
+    QList<Row> rows;
+    for (const Bank& bank : banks)
+        rows.append({bank.experiment,
+                     {bank.name, QVariant::fromValue<QObject*>(bank.experiment), bank.block, bank.angle, bank.file}});
+    setTableRows(rows);
+}
+
 // ---- ProjectViewModel ---------------------------------------------------------------------------
 
 namespace {
@@ -518,6 +529,7 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
       experiment_list_(new ExperimentListModel(this)),
       group_list_(new ExperimentGroupListModel(this)),
       dataset_list_(new ExperimentListModel(this)),
+      bank_list_(new BankListModel(this)),
       parameters_(nullptr),
       analysis_(nullptr),
       metadata_text_(nullptr),
@@ -7801,8 +7813,162 @@ QString ProjectViewModel::pointProblem(int point) const {
     return QString::fromStdString(datasets.incomplete[at - datasets.files.size()].reason);
 }
 
+namespace {
+QString angle_text(std::optional<double> angle) {
+    return angle ? QString::number(*angle, 'f', 2) + QChar(0x00b0) : QString();
+}
+}  // namespace
+
+void ProjectViewModel::syncBanks() {
+    QList<BankListModel::Bank> banks;
+    const int count = static_cast<int>(bankLabels().size());
+    const auto* group = selectedExperimentGroup();
+    for (int bank = 0; count > 1 && bank < count; ++bank) {
+        const int block = bankBlock(bank);
+        ExperimentViewModel* experiment = experiment_models_.value(block);
+        if (experiment == nullptr) continue;
+        // Data held in the project are in the experiment's own file; a series' bank reads its files by pattern.
+        QString file = experiment->dataFile();
+        if (file.isEmpty() && group != nullptr) file = QString::fromStdString(group->name) + QStringLiteral(".edi");
+        if (series()) {
+            const std::string name = project_->experiments[static_cast<std::size_t>(block)]->name.value();
+            for (const auto& member : project_->sequential_fit.experiments)
+                if (member->experiment_id.value() == name) file = QString::fromStdString(member->file_pattern.value());
+        }
+        banks.append({experiment->name(), experiment, block,
+                      angle_text(edi::detector_angle(*project_->experiments[static_cast<std::size_t>(block)])), file});
+    }
+    bank_list_->setBanks(banks);
+}
+
+QList<int> ProjectViewModel::instrumentBlocks(int group) const {
+    QList<int> blocks;
+    if (series()) {
+        for (int block = 0; block < experiment_models_.size(); ++block) blocks.append(block);
+    } else if (!scan_ && group >= 0 && group < static_cast<int>(groups_.size())) {
+        const auto& owner = groups_[static_cast<std::size_t>(group)];
+        if (std::ranges::any_of(owner.datasets, [](const auto& dataset) { return dataset.blocks.size() > 1; })) {
+            for (const std::size_t block : owner.blocks) blocks.append(static_cast<int>(block));
+        } else {
+            blocks.append(group == current_group_ ? current_experiment_ : static_cast<int>(owner.blocks.front()));
+        }
+    }
+    return blocks;
+}
+
+QVariantMap ProjectViewModel::planInstrumentLoad(const QString& path, const QList<int>& blocks) {
+    planned_instrument_.reset();
+    const auto held = [this](int block) { return block >= 0 && block < static_cast<int>(project_->experiments.size()); };
+    if (blocks.isEmpty() || !std::ranges::all_of(blocks, held))
+        return {{QStringLiteral("error"), tr("The experiment is no longer in the project")}};
+    try {
+        planned_instrument_ = std::make_shared<const edi::InstrumentFile>(edi::read_instrument_file(path.toStdString()));
+    } catch (const std::exception& error) {
+        const QString refusal = QString::fromUtf8(error.what());
+        setLastError(refusal);
+        return {{QStringLiteral("error"), refusal}};
+    }
+    planned_instrument_path_ = path;
+    const edi::InstrumentFile& file = *planned_instrument_;
+    const auto bank_label = [&](const std::string& name) {
+        const QString text = QString::fromStdString(name);
+        bool numbered = false;
+        (void)text.toInt(&numbered);
+        return numbered ? tr("Bank %1").arg(text) : text.isEmpty() ? QString::fromStdString(file.name) : text;
+    };
+    QVariantList sources;
+    QStringList notes;
+    std::vector<std::optional<double>> source_angles;
+    for (const edi::InstrumentBank& bank : file.banks) {
+        if (!bank.refusal.empty()) {
+            notes.append(tr("%1 cannot be read: %2").arg(bank_label(bank.name), QString::fromStdString(bank.refusal)));
+            continue;
+        }
+        const auto angle = edi::detector_angle(bank);
+        source_angles.push_back(angle);
+        const QString label = bank_label(bank.name);
+        sources.append(QVariantMap{{QStringLiteral("bank"), QString::fromStdString(bank.name)},
+                                   {QStringLiteral("label"), angle ? label + QStringLiteral(" · ") + angle_text(angle) : label}});
+    }
+    if (sources.isEmpty() && !notes.isEmpty()) {
+        setLastError(notes.front());
+        return {{QStringLiteral("error"), notes.front()}};
+    }
+    // Each dataset's banks are matched among themselves: several datasets of one instrument share a file's banks.
+    QList<QList<int>> datasets;
+    if (blocks.size() == 1 || series()) {
+        datasets.append(blocks);
+    } else {
+        for (const auto& group : groups_)
+            for (const auto& dataset : group.datasets) {
+                QList<int> members;
+                for (const int block : blocks)
+                    if (std::ranges::find(dataset.blocks, static_cast<std::size_t>(block)) != dataset.blocks.end())
+                        members.append(block);
+                if (!members.isEmpty()) datasets.append(members);
+            }
+    }
+    QVariantList banks;
+    for (const QList<int>& members : datasets) {
+        std::vector<std::optional<double>> angles;
+        for (const int block : members)
+            angles.push_back(edi::detector_angle(*project_->experiments[static_cast<std::size_t>(block)]));
+        std::vector<edi::BankMatch> matches;
+        if (blocks.size() == 1) {
+            matches.push_back({edi::closest_detector_bank(angles.front(), source_angles)});
+        } else {
+            matches = edi::match_detector_banks(angles, source_angles);
+        }
+        for (qsizetype i = 0; i < members.size(); ++i) {
+            const auto& match = matches[static_cast<std::size_t>(i)];
+            const ExperimentViewModel* experiment = experiment_models_.value(members[i]);
+            banks.append(QVariantMap{{QStringLiteral("block"), members[i]},
+                                     {QStringLiteral("name"), experiment != nullptr ? experiment->name() : QString()},
+                                     {QStringLiteral("angle"), angle_text(angles[static_cast<std::size_t>(i)])},
+                                     {QStringLiteral("source"), match.source ? static_cast<int>(*match.source) : -1},
+                                     {QStringLiteral("unclear"), match.unclear}});
+        }
+    }
+    if (const auto zero = edi::shared_zero(file)) {
+        QStringList names;
+        for (const std::string& name : zero->banks) names.append(bank_label(name));
+        const QString stated = tr("%1 state the same zero offset, %2. FullProf writes its last pattern's zero into every bank")
+                                   .arg(names.join(QStringLiteral(", ")), QString::number(zero->value));
+        notes.append(zero->taken ? tr("%1, so check each bank's zero offset after loading.").arg(stated)
+                                 : tr("%1, so each bank keeps its own zero offset.").arg(stated));
+    }
+    setLastError({});
+    return {{QStringLiteral("direct"), blocks.size() == 1 && file.banks.size() == 1},
+            {QStringLiteral("file"), QString::fromStdString(file.name)},
+            {QStringLiteral("sources"), sources},
+            {QStringLiteral("banks"), banks},
+            {QStringLiteral("notes"), notes}};
+}
+
+bool ProjectViewModel::loadInstrumentBanks(const QString& path, const QList<int>& blocks, const QStringList& banks) {
+    const std::shared_ptr<const edi::InstrumentFile> file =
+        planned_instrument_path_ == path ? std::exchange(planned_instrument_, nullptr) : nullptr;
+    if (file == nullptr || blocks.isEmpty() || blocks.size() != banks.size()) return false;
+    std::vector<edi::InstrumentBankLoad> loads;
+    QStringList notes;
+    for (qsizetype i = 0; i < blocks.size(); ++i) {
+        if (blocks[i] < 0 || blocks[i] >= static_cast<int>(project_->experiments.size())) return false;
+        loads.push_back({project_->experiments[static_cast<std::size_t>(blocks[i])].get(), banks[i].toStdString()});
+        for (const edi::InstrumentBank& bank : file->banks) {
+            const QString note = QString::fromStdString(bank.note);
+            if (bank.name == loads.back().bank && !note.isEmpty() && !notes.contains(note)) notes.append(note);
+        }
+    }
+    const QPointer<ProjectViewModel> self(this);
+    const QString refusal = apply_undoable(edi::Edit::instrument_banks(std::move(loads), file));
+    if (!refusal.isEmpty() || !self) return refusal.isEmpty();
+    if (!notes.isEmpty()) emit information(notes.join(QLatin1Char('\n')));
+    return true;
+}
+
 void ProjectViewModel::syncSeries() {
     ++series_revision_;
+    syncBanks();
     emit seriesChanged();
     emit bankLabelsChanged();
     emit seriesNameChanged();
@@ -8027,6 +8193,7 @@ void ProjectViewModel::syncExperimentGroups() {
             dataset_list_->datasetsChanged();
         }
         group_list_->setGroups(rows);
+        syncBanks();
         emit bankLabelsChanged();
         return;
     }
@@ -8072,6 +8239,7 @@ void ProjectViewModel::syncExperimentGroups() {
     dataset_list_->setColumns({});
     dataset_list_->setExperiments(datasets, *project_, blocks, selected);
     group_list_->setGroups(rows);
+    syncBanks();
     emit currentDatasetIndexChanged();
     emit bankLabelsChanged();
     emit currentBankChanged();
@@ -10337,6 +10505,16 @@ QString ProjectViewModel::apply(const edi::Edit& change, bool structural) {
     const EditOutcome result = applyEdit(change, structural);
     if (!retired_ && !result.applied) setLastError(result.message);
     return result.applied ? QString{} : result.message;
+}
+
+QString ProjectViewModel::apply_undoable(const edi::Edit& change) {
+    const QPointer<ProjectViewModel> self(this);
+    auto before = std::make_shared<const edi::Project>(*project_);
+    const QString error = apply(change, true);
+    if (!self || retired_ || !error.isEmpty()) return error;
+    undo_history_.emplace_back(AppliedText{std::move(before), {}});
+    syncUndo();
+    return {};
 }
 
 QString ProjectViewModel::apply_mode_edit(const edi::Edit& change, const QStringList& families) {

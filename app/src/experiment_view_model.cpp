@@ -1660,35 +1660,16 @@ QStringList ExperimentViewModel::instrumentExportFilters() {
     return filters;
 }
 
-QStringList ExperimentViewModel::instrumentFileBanks(const QString& path) {
-    QStringList banks;
-    listed_instrument_.reset();
-    try {
-        listed_instrument_ = std::make_shared<const edi::InstrumentFile>(edi::read_instrument_file(path.toStdString()));
-        listed_instrument_path_ = path;
-        for (const edi::InstrumentBank& bank : listed_instrument_->banks) {
-            banks.append(QString::fromStdString(bank.name));
-        }
-    } catch (const std::exception& error) {
-        setLastError(QString::fromStdString(error.what()));
-        return {};
-    }
-    setLastError({});
-    return banks;
-}
-
 bool ExperimentViewModel::loadInstrumentFile(const QString& path, const QString& bank) {
     std::shared_ptr<const edi::InstrumentFile> file;
-    if (listed_instrument_ && listed_instrument_path_ == path) file = std::move(listed_instrument_);
-    listed_instrument_.reset();
     try {
-        if (!file) file = std::make_shared<const edi::InstrumentFile>(edi::read_instrument_file(path.toStdString()));
+        file = std::make_shared<const edi::InstrumentFile>(edi::read_instrument_file(path.toStdString()));
     } catch (const std::exception& error) {
         setLastError(QString::fromStdString(error.what()));
         return false;
     }
     const QPointer<ExperimentViewModel> self(this);
-    const QString refusal = editor_.apply(edi::Edit::instrument_file(experiment_, file, bank.toStdString()), true);
+    const QString refusal = editor_.apply_undoable(edi::Edit::instrument_file(experiment_, file, bank.toStdString()));
     if (!self) return refusal.isEmpty();
     setLastError(refusal);
     if (refusal.isEmpty() && !experiment_.instrument_file_note.empty()) {
