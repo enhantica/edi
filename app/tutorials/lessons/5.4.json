@@ -122,7 +122,7 @@
         },
         {
           "title": "Check the location",
-          "text": "**Location** now ends in `cosio_candidate_a`: candidate A is saved there and stays on disk after the tutorial ends.",
+          "text": "**Location** now ends in `cosio_candidate_a`: candidate A is saved there and stays on disk after the tutorial ends. The project keeps its name.",
           "page": "project",
           "target": "project.location",
           "tab": "basic"
@@ -194,7 +194,7 @@
         },
         {
           "title": "Check the location",
-          "text": "**Location** now ends in `cosio_candidate_b`: candidate B is saved there and stays on disk after the tutorial ends.",
+          "text": "**Location** now ends in `cosio_candidate_b`: candidate B is saved there and stays on disk after the tutorial ends. The project keeps its name.",
           "page": "project",
           "target": "project.location",
           "tab": "basic"

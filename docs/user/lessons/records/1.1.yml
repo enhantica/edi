@@ -282,7 +282,8 @@ steps:
     tab: basic
     check: saved-as:lbco_hrpt_copy
   - title: Check the new location
-    text: '**Location** now ends in **lbco_hrpt_copy**: from here on you work on the copy, and the example stays as it was.'
+    text: '**Location** now ends in **lbco_hrpt_copy**: the project keeps its name, but from here on you work on the copy,
+      and the example stays as it was.'
     page: project
     target: project.location
   explain: 'The copy holds the same measured data as the example: 3098 points, with the wavelength 1.494 Å.'
