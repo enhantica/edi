@@ -59,8 +59,11 @@ EaElements.ParamTextField {
     // The value and its uncertainty as the project file and the Text tab spell them (edi ADR-0051); a parameter the
     // dictionary does not know by the app's rule for numbers (NumberText).
     readonly property bool written: item !== null && item.fileValue !== ""
+    readonly property string exactValue: written ? item.fileValue : item !== null ? NumberText.parameter(item.value, item.hasUncertainty ? item.uncertainty : 0) : ""
+    // On a page at most six significant digits without an s.u., as in a table cell; in the popup every digit.
+    readonly property string pageValue: opensPopup ? NumberText.shown(item, 6) : exactValue
     parameter: item ? {
-        "value": written ? item.fileValue : NumberText.parameter(item.value, item.hasUncertainty ? item.uncertainty : 0),
+        "value": pageValue,
         "error": written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
         "enabled": field.refinable,
         "fittable": field.canFit,
@@ -89,7 +92,7 @@ EaElements.ParamTextField {
     onRoomChanged: refit()
     onValueTextChanged: refit()
 
-    // The value as edited: the same text, so a field left as it was changes nothing.
+    // The value as edited, every digit of it; a field left as it was changes nothing.
     readonly property string editText: written ? item.fileEditValue : item !== null ? NumberText.full(item.value) : value
 
     onActiveFocusChanged: {
@@ -109,7 +112,7 @@ EaElements.ParamTextField {
     // A locked instrument item says which file or lock holds it (ADR-0129).
     ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? (item.instrumentLocked && item.fitReason !== "" ? item.fitReason : item.toolTip) : ""
     fullText: item !== null ? NumberText.plainFull(item.value) : valueText
-    shortened: !popupOpen && !activeFocus && (font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room + badgeSpace)
+    shortened: !popupOpen && !activeFocus && (pageValue !== exactValue || font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room + badgeSpace)
     // Where the tooltip level hides the base's popup, the value in full still shows, alone: it is data.
     HoverHandler {
         id: valueHover

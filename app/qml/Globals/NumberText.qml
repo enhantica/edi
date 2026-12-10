@@ -62,6 +62,16 @@ QtObject {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberParameter, value, error, digits, undefined);
     }
 
+    // A parameter's value as a table cell and a field show it while it is not edited (the owner, 2026-11-22 and
+    // 2026-12-10): as the project file spells it, unless it has no s.u. to give its digits and more than `digits`
+    // significant ones; then rounded to those. The popup, the hover text and the editor keep every digit.
+    function shown(item, digits) {
+        if (item === null)
+            return "";
+        const uncertainty = item.hasUncertainty ? item.uncertainty : 0;
+        return item.fileValue !== "" && (uncertainty > 0 || significantDigitsOf(item.fileValue) <= digits) ? item.fileValue : parameter(item.value, uncertainty, digits);
+    }
+
     // `value` and its uncertainty `error` rounded by the open project's rule: the `value`, `su` and `bracket`
     // texts, or null without a project or a usable uncertainty. Reading the rule redraws the cells it changes.
     function ruled(value, error) {

@@ -61,7 +61,7 @@ EaComponents.ListViewParameter {
     // The column's alignment, unless the value is wider than the cell: then it shows from its start and clips at
     // the end, without an ellipsis (ADR-0029).
     property int columnAlignment: Text.AlignHCenter
-    // The most significant digits of a value without an uncertainty (NumberText.parameter).
+    // The most significant digits of a value without an uncertainty (NumberText.shown).
     property int significantDigits: 6
     // The room for the digits: the badge glyph after them takes its own advance (the columns hold it besides).
     readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(fullMetrics.advanceWidth(valueBadge.glyph))
@@ -69,9 +69,7 @@ EaComponents.ListViewParameter {
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
     // by the app's rule for numbers.
     readonly property bool written: item !== null && item.fileValue !== ""
-    // As the file writes it, unless that has more significant digits than the cell shows (the owner, 2026-11-22: at most
-    // six): then by the rule for numbers. The full spelling stays in the tooltip and the editor.
-    readonly property string valueText: written && NumberText.significantDigitsOf(item.fileValue) <= significantDigits ? item.fileValue : item !== null ? NumberText.parameter(item.value, item.hasUncertainty ? item.uncertainty : 0, significantDigits) : ""
+    readonly property string valueText: NumberText.shown(item, significantDigits)
     // Set from the changes it follows rather than bound, and only once the table has given the cell its column's width:
     // until then the cell is as wide as its own text, which fits, and following that width back to the text would loop.
     property string shownValue: valueText

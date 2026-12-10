@@ -4325,7 +4325,14 @@ void ApplicationInfo::editorCommit(EditorKind kind) const {
     QJSValue message(QString{});
     const auto shown = editorGet(f, shape.parameter ? "value" : "shown");
     bool changed = !text.strictlyEquals(shown);
-    if (changed && shape.parameter) changed = !assistantSameName(f, text, "editText");
+    if (shape.parameter) {
+        // The shown value can be rounded: typed over the full one, it is another number.
+        const auto edited = editorGet(f, "editText");
+        const auto number = panelUsageGlobalCall(f, "Number", {text});
+        const bool rounded = !changed && number.isNumber() && std::isfinite(number.toNumber()) &&
+                             !number.strictlyEquals(panelUsageGlobalCall(f, "Number", {edited}));
+        changed = (changed || rounded) && !text.strictlyEquals(edited);
+    }
     // A draft of the shown spelling over a start value nobody set is a write (edi ADR-0126): the number is confirmed.
     if (!changed && shape.parameter && panelUsageRead(f, item, "placeholder").strictlyEquals(QJSValue(true))) changed = true;
     if (!panelUsageReady(f)) return;
