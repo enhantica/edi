@@ -143,7 +143,8 @@ steps:
     check: page:experiment
     tab: basic
   - title: Open the standard's instrument menu
-    text: Click **None** in the **Instrument file** cell of **standard**.
+    text: In the **Instrument file** column, click **None** on the row of **standard**. The menu loads an instrument file,
+      and saves one too.
     page: experiment
     target: experiments.loadInstrument.0
     check: menu:experiments.instrument.export

@@ -40,15 +40,15 @@
         },
         {
           "title": "Open the Load menu",
-          "text": "Click **Load**. The button opens a menu.",
+          "text": "Click **Load structure**. The button opens a menu.",
           "page": "structure",
           "target": "structures.load",
           "tab": "basic",
           "check": "menu:structures.load.web"
         },
         {
-          "title": "Choose From web",
-          "text": "Choose **From web…**.",
+          "title": "Choose the online database",
+          "text": "Choose **From online database…**.",
           "page": "structure",
           "target": "structures.load.web",
           "tab": "basic",
@@ -95,11 +95,11 @@
           "page": "experiment",
           "target": "experiments.create",
           "tab": "basic",
-          "check": "shown:experiments.createDialog"
+          "check": "shown:experiments.createDialog.type"
         },
         {
           "title": "Check the experiment type",
-          "text": "**Powder**, **Constant wavelength** and **Neutron** are the defaults, as the HRPT data needs.",
+          "text": "**Powder**, **Constant wavelength**, **Neutron** and **Bragg** are the defaults, as the HRPT data needs. Leave **Data** and **Instrument file**: this lesson loads the data later.",
           "page": "experiment",
           "target": "experiments.createDialog.type",
           "tab": "basic"
@@ -122,15 +122,15 @@
         },
         {
           "title": "Open the Load data menu",
-          "text": "Click **Load data…** in the **Data file** cell of `hrpt`. The button opens a menu.",
+          "text": "In the **Datasets** column, click **Load…** on the row of `hrpt`. The button opens a menu.",
           "page": "experiment",
           "target": "experiments.loadData.0",
           "tab": "basic",
           "check": "menu:experiments.load.dataWeb"
         },
         {
-          "title": "Choose From the web",
-          "text": "Choose **From the web…**.",
+          "title": "Choose the online database",
+          "text": "Choose **From online database…**.",
           "page": "experiment",
           "target": "experiments.load.dataWeb",
           "tab": "basic",
@@ -159,7 +159,7 @@
         },
         {
           "title": "Leave the regions to this lesson",
-          "text": "**Load measured data** opens. This lesson excludes regions by hand, so clear **Excluded regions**.",
+          "text": "**Load measured data** opens. This lesson excludes regions by hand, so clear **Automatic excluded regions**.",
           "page": "experiment",
           "target": "dataLoad.excludedRegions",
           "check": "checked:dataLoad.excludedRegions=false"
