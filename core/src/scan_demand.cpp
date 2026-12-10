@@ -207,20 +207,18 @@ void ScanDemand::ensure(const std::string& name, Slot slot) {
     }
     // A request given up on while still out keeps its member fetching and its slot busy until its reply comes, so
     // neither a second request for the member nor a third download starts meanwhile.
-    const std::weak_ptr<ScanDemand> self = weak_from_this();
+    // The hook keeps the demand until the reply comes, which a fetcher's own time limit bounds.
+    const std::shared_ptr<ScanDemand> self = shared_from_this();
     const auto slot_index = static_cast<std::size_t>(slot);
     OutRequest out;
-    if (!self.expired())
-        out.settled = [self, i, slot_index] {
-            if (const std::shared_ptr<ScanDemand> demand = self.lock()) {
-                {
-                    const std::lock_guard held(demand->lock_);
-                    if (demand->state_[i] == State::fetching) demand->state_[i] = State::absent;
-                    demand->busy_[slot_index] = false;
-                }
-                demand->changed_.notify_all();
-            }
-        };
+    out.settled = [self, i, slot_index] {
+        {
+            const std::lock_guard held(self->lock_);
+            if (self->state_[i] == State::fetching) self->state_[i] = State::absent;
+            self->busy_[slot_index] = false;
+        }
+        self->changed_.notify_all();
+    };
     OutRequest* const outer = std::exchange(out_request, &out);
     const auto restore = [&] { out_request = outer; };
     try {
