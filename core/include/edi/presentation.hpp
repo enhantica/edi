@@ -161,6 +161,8 @@ struct PatternView {
     int columns = 0;                     // plot width in device pixels (pixel_columns); 0: no decimation
     YScale y_scale = YScale::Linear;
     bool structure_curves = false;  // each structure's curve over the background (edi ADR-0017 §15)
+    // The measured s.u. is drawn, as a band or as error bars: its ends count in the main pane's range.
+    bool measured_su = true;
     // The residual drawn as a band, (meas − calc) ± s.u. (edi ADR-0017 §15): its band's ends count in its pane's range.
     bool residual_band = false;
     // Only the included range (ADR-0044): the default x range runs from the first to the last included point, and

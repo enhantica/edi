@@ -966,6 +966,7 @@ edi::PatternView PatternChartController::view() const {
     view.columns = plot_width_ > 0.0 ? edi::pixel_columns(plot_width_, device_pixel_ratio_) : 0;
     view.y_scale = core_scale(y_scale_);
     view.structure_curves = structure_curves_;
+    view.measured_su = report_ || measured_drawing_ != QLatin1String("line");
     view.residual_band = measured_drawing_ == QLatin1String("band") && !report_;
     view.included_only = included_only_;
     view.subtract_background = subtract_background_ && !report_;

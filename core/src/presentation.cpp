@@ -1043,6 +1043,7 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
         }
         for (std::size_t k = 0; k < series.points.size() && counted(series.id); ++k) {
             cover(out.y_main, any_main, series.points[k].y);
+            if (!view.measured_su) continue;
             cover(out.y_main, any_main, series.bar_low[k]);
             cover(out.y_main, any_main, series.bar_high[k]);
         }
