@@ -49,6 +49,11 @@ void fetch_from(QObject* owner, QNetworkAccessManager*& manager, const QStringLi
 edi::online::FileReply download_to_file(const std::string& url, const std::string& path, std::uint64_t limit);
 #endif
 
+/// The app is closing: a worker's read that waits for the network, or for the GUI thread to ask it, ends as
+/// unreachable, so the exit does not wait for a download. Set once, after the event loop has ended.
+void stop_worker_reads();
+bool worker_reads_stopped();
+
 /// Why `bytes` is not the file the index describes: a size other than `expected_bytes` (when not negative) or a
 /// SHA-256 other than `sha256` (when given). Empty when the content agrees or the index states neither.
 QString content_problem(const QByteArray& bytes, long long expected_bytes, const QString& sha256, const QString& name);

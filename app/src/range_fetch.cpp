@@ -20,6 +20,7 @@
 #include <tuple>
 #include <utility>
 
+#include "online_fetch.hpp"
 #include "web_fetch.hpp"
 
 namespace edi_app {
@@ -31,6 +32,15 @@ using Answer = std::function<void(const edi::online::RangeReply&)>;
 // How long a worker waits for one block before it counts the source as unreachable. Each request also has Qt's own
 // transfer timeout, so this only bounds a request that never ends.
 constexpr auto kWorkerWait = std::chrono::minutes(2);
+
+// Whether the answer came within `wait`. The GUI thread gives none once the app is closing.
+template <typename T>
+bool answered_within(const std::future<T>& future, std::chrono::milliseconds wait) {
+    const auto end = std::chrono::steady_clock::now() + wait;
+    while (!worker_reads_stopped() && std::chrono::steady_clock::now() < end)
+        if (future.wait_for(std::chrono::milliseconds(100)) == std::future_status::ready) return true;
+    return false;
+}
 
 edi::online::RangeReply unreachable(const std::string& error) {
     edi::online::RangeReply reply;
@@ -246,7 +256,7 @@ RangeFetcher::Await RangeFetcher::awaiter() {
             std::call_once(*once, [&] { promise->set_value(std::move(answer)); });
         });
     }, Qt::QueuedConnection);
-    if (!queued || future.wait_for(wait) != std::future_status::ready) return nullptr;
+    if (!queued || !answered_within(future, wait)) return nullptr;
     return future.get();
     };
 }
@@ -292,7 +302,7 @@ edi::online::RangeTransport RangeFetcher::transport() {
             state->request(key, [promise](const edi::online::RangeReply& answer) { promise->set_value(answer); });
         }, Qt::QueuedConnection);
         if (!queued) return unreachable(url + ": the project is closed");
-        if (future.wait_for(kWorkerWait) != std::future_status::ready) return unreachable(url + ": no answer in time");
+        if (!answered_within(future, kWorkerWait)) return unreachable(url + ": no answer in time");
         return future.get();
     };
 }

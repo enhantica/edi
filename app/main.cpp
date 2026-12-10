@@ -27,6 +27,7 @@
 #include "demo_driver.hpp"
 #include "web_page_hooks.hpp"
 #include "engine_setup.hpp"
+#include "online_fetch.hpp"
 #include "run_log.hpp"
 #include "stall_probe.hpp"
 #include "ui_probe.hpp"
@@ -262,6 +263,7 @@ int main(int argc, char* argv[]) {
     const int code = QGuiApplication::exec();
     // Work on the shared thread pool (a scan's file reads, a report build) must not outlive the objects it reports to:
     // queued work is dropped and running work finishes before the engine and its view models are destroyed.
+    edi_app::stop_worker_reads();
     QThreadPool::globalInstance()->clear();
     QThreadPool::globalInstance()->waitForDone();
     return code;
