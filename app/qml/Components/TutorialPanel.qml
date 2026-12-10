@@ -1825,8 +1825,7 @@ Popup {
         const tab = panel.current.tab ? panel.sidebarTabs.indexOf(`sideBar.tab.${panel.current.tab}`) : -1;
         const eligible = item => panel.onCurrentTabs(item) && (tab < 0 || [-1, tab].includes(panel.sidebarTabOf(item)));
         const folded = item => panel.ancestors(item).some(ancestor => ancestor instanceof SideBarGroup && ancestor.visible && ancestor.collapsed);
-        const item = visible && eligible(visible) && visible.visible ? visible :
-            candidates.find(candidate => eligible(candidate) && (candidate.visible || folded(candidate))) ?? null;
+        const item = visible && eligible(visible) && visible.visible ? visible : candidates.find(candidate => eligible(candidate) && (candidate.visible || folded(candidate))) ?? null;
         if (!item)
             return;
 
@@ -2595,15 +2594,16 @@ Popup {
         }
         // A tab introduces its contents. A cell or field can also be read alongside the other values in its table or grid.
         const name = item?.objectName ?? "";
-        let context = item ? panel.ancestors(item).reverse().find(ancestor => ancestor instanceof DataTable ||
-            ancestor.objectName === "correlations" ||
-            (ancestor instanceof Grid && ancestor.objectName && name.startsWith(ancestor.objectName + "."))) : null;
+        let context = item ? panel.ancestors(item).reverse().find(ancestor => ancestor instanceof DataTable || ancestor.objectName === "correlations" || (ancestor instanceof Grid && ancestor.objectName && name.startsWith(ancestor.objectName + "."))) : null;
         if (name.startsWith("sideBar.tab."))
             context = ItemLocator.find(window, `workflow.${panel.current.page}.sidebarHost`);
         else if (name.startsWith("mainArea.report.tab."))
             context = ItemLocator.find(window, "workflow.report.mainContent");
         if (context)
-            controls.push({ name: context.objectName, rect: ItemLocator.visibleRect(context) });
+            controls.push({
+                name: context.objectName,
+                rect: ItemLocator.visibleRect(context)
+            });
         // Protect the displayed project name. The editable metadata Title is protected when a step uses it.
         const heading = ItemLocator.find(window, "project.name") as TextInput;
         if (heading) {
@@ -2900,12 +2900,7 @@ Popup {
     }
 
     function fitBesideTarget(rect, width, height, wantedWidth) {
-        const areas = [
-            Qt.rect(0, 0, width, rect.y),
-            Qt.rect(0, rect.y + rect.height, width, height - rect.y - rect.height),
-            Qt.rect(0, 0, rect.x, height),
-            Qt.rect(rect.x + rect.width, 0, width - rect.x - rect.width, height)
-        ];
+        const areas = [Qt.rect(0, 0, width, rect.y), Qt.rect(0, rect.y + rect.height, width, height - rect.y - rect.height), Qt.rect(0, 0, rect.x, height), Qt.rect(rect.x + rect.width, 0, width - rect.x - rect.width, height)];
         let best = null;
         for (const area of areas) {
             const cardWidth = Math.min(wantedWidth, area.width - 2);
@@ -2914,7 +2909,13 @@ Popup {
             const cardHeight = Math.min(area.height - 2, panel.heightAtWidth(cardWidth));
             const score = cardWidth * cardHeight;
             if (!best || score > best.score)
-                best = { x: area.x + (area.width - cardWidth) / 2, y: area.y + (area.height - cardHeight) / 2, width: cardWidth, height: cardHeight, score };
+                best = {
+                    x: area.x + (area.width - cardWidth) / 2,
+                    y: area.y + (area.height - cardHeight) / 2,
+                    width: cardWidth,
+                    height: cardHeight,
+                    score
+                };
         }
         return best;
     }

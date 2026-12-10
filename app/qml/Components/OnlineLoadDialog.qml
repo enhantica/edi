@@ -476,8 +476,7 @@ AppDialog {
             sourceModel: dialog.search.results
             defaultInfoText: dialog.search.searched ? qsTr("No entries") : qsTr("Search to list entries")
             readonly property bool structures: dialog.kind === "structure"
-            columns: dialog.webAddress ? [numberColumnWidth, -1, -1, 0.001, 0.001, 0.001, 0.001, 0.001] :
-                [numberColumnWidth, -1, -1, structures ? 0.001 : -1, -1, -1, -1, -1]
+            columns: dialog.webAddress ? [numberColumnWidth, -1, -1, 0.001, 0.001, 0.001, 0.001, 0.001] : [numberColumnWidth, -1, -1, structures ? 0.001 : -1, -1, -1, -1, -1]
             spreadColumns: dialog.webAddress ? [1, 2] : structures ? [1, 6, 7] : [1, 3, 6]
             columnTypes: ["", "text", "text", "text", "text", "short", "text", structures ? "text" : "short"]
             clip: true
