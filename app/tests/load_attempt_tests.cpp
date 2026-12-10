@@ -853,8 +853,15 @@ private slots:
     // named with its own reason, a GSAS file by what it holds and not by its name.
     void aFolderIsJudgedByAllItsMeasurements() {
         using edi::MeasuredFileType;
-        for (const char* name : {"a.xye", "a.XY", "a.dat", "a.txt", "a.csv", "a.int", "a.hkl"})
+        for (const char* name : {"a.xye", "a.XY", "a.dat", "a.txt", "a.csv"})
             QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Text);
+        // FullProf leaves its reflection lists beside the patterns: only a single crystal's folder is made of them.
+        for (const char* name : {"a.int", "a.HKL"}) {
+            QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Reflections);
+            QVERIFY(!edi::is_folder_measurement(name, edi::SampleFormEnum::POWDER));
+            QVERIFY(edi::is_folder_measurement(name, edi::SampleFormEnum::SINGLE_CRYSTAL));
+        }
+        for (const char* name : {"a.dat", "a.h5", "a.gss"}) QVERIFY(edi::is_folder_measurement(name, edi::SampleFormEnum::POWDER));
         for (const char* name : {"a.nxs", "a.nx5", "a.h5", "a.HDF5"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Hdf5);
         for (const char* name : {"a.gss", "a.GSA", "a.gda", "a.gsas", "a.fxye"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Gsas);
         for (const char* name : {"README.md", "a.irf", "a.cif", "xye"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::None);
@@ -876,7 +883,30 @@ private slots:
         QVERIFY(refusal({a, b, gsas}).startsWith(QStringLiteral("d.gss is a GSAS data file")));
         QVERIFY(refusal({a, b, packed}).startsWith(QStringLiteral("e.h5 is a GSAS data file")));
         QVERIFY(refusal({a, b, nexus}).startsWith(QStringLiteral("q_without_wavelength.h5 is a NeXus or HDF5 file")));
-        QVERIFY(refusal({a, b, held("f.hkl", "1 0 0 400 20\n")}).startsWith(QStringLiteral("f.hkl is a list of reflections")));
+    }
+
+    // A FullProf folder loads as a scan of its patterns, its .hkl and .int results left out.
+    void aScanFolderLeavesReflectionListsOut() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QByteArray rows = "10 10 1\n20 20 2\n30 30 3\n40 20 2\n";
+        for (const char* name : {"a.dat", "b.dat"}) QVERIFY(write(root.filePath(QString::fromLatin1(name)), rows));
+        for (const char* name : {"a.hkl", "a.int"}) QVERIFY(write(root.filePath(QString::fromLatin1(name)), "1 0 0 400 20\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->createExperiment());
+        QSignalSpy refused(project, &ProjectViewModel::refused);
+        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(root.path()), false);
+        // The load starts once the folder is listed, so its question may be up before this call could wait for it.
+        const auto loaded = [project] { return project->project().sequential_fit.declared(); };
+        QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active || loaded() || refused.size() > 0, 15000);
+        QVERIFY2(refused.isEmpty(), qPrintable(project->lastError()));
+        if (project->dataLoadQuestion().active) QVERIFY(project->applyDataLoadDefaults(true));
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), 15000);
+        QCOMPARE(refused.size(), 0);
+        QCOMPARE(project->project().sequential_fit.file_pattern, std::string("*.dat"));
+        QCOMPARE(project->project().sequential_fit.template_file, std::string("a.dat"));
     }
 
     // A good file first and a GSAS file later: the whole scan or series is refused by name, linked or copied, and the

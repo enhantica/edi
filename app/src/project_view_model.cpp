@@ -3584,7 +3584,8 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
         QList<QUrl> files;
         std::vector<std::string> paths;
         for (const QString& name : directory.entryList(QDir::Files, QDir::Name)) {
-            if (edi::measured_file_type(name.toStdString()) == edi::MeasuredFileType::None) continue;
+            // Always a scan, which reads powder patterns.
+            if (!edi::is_folder_measurement(name.toStdString(), edi::SampleFormEnum::POWDER)) continue;
             files.append(QUrl::fromLocalFile(directory.filePath(name)));
             paths.push_back(directory.filePath(name).toStdString());
         }

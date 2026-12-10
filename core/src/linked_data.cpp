@@ -291,11 +291,11 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
     try {
         prepare_scan(
             project,
-            [source, location, read_file] {
+            [source, location, read_file, sample = scan.experiment_type.effective_sample_form()] {
                 std::vector<ListedFile> members;
                 for (const LocatedFile& file : location(*source).files) {
                     // The files the load took: a folder's other files are none of the scan's.
-                    if (measured_file_type(file.name) == MeasuredFileType::None) continue;
+                    if (!is_folder_measurement(file.name, sample)) continue;
                     ListedFile member{file.name, file.sha256, file.bytes};
                     if (member.sha256.empty()) {
                         const MemberReply reply = read_file(*source, file);

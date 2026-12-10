@@ -515,12 +515,18 @@ std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Loca
         }
         return entries;
     }
+    const bool crystal = address_target_ != nullptr &&
+                         address_target_->property("sampleFormToken").toString() == QStringLiteral("single crystal");
+    const edi::SampleFormEnum sample = crystal ? edi::SampleFormEnum::SINGLE_CRYSTAL : edi::SampleFormEnum::POWDER;
     std::vector<edi::online::File> taken;
     for (const edi::online::LocatedFile& file : location.files) {
         std::string format = format_of(file.name);
         if (kind == "data") {
             // Every measurement of the folder, one edi cannot read too: its load names it and says why.
-            if (edi::measured_file_type(file.name) == edi::MeasuredFileType::None) continue;
+            // A file named by its own address is taken whatever it holds.
+            if (location.folder ? !edi::is_folder_measurement(file.name, sample)
+                                : edi::measured_file_type(file.name) == edi::MeasuredFileType::None)
+                continue;
             format = QFileInfo(QString::fromStdString(file.name)).suffix().toLower().toStdString();
         } else if (!kind_takes(kind, format)) {
             continue;

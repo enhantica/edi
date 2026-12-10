@@ -5026,16 +5026,24 @@ const std::vector<std::string>& text_data_extensions() {
 MeasuredFileType measured_file_type(const std::string& name) {
     static const std::set<std::string> gsas{".gss", ".gsa", ".gda", ".gsas", ".fxye"};
     const std::string extension = lower_extension(name);
+    if (extension == ".int" || extension == ".hkl") return MeasuredFileType::Reflections;
     const std::vector<std::string>& text = text_data_extensions();
     if (std::find(text.begin(), text.end(), extension) != text.end()) return MeasuredFileType::Text;
     if (nexus::has_hdf5_extension(name)) return MeasuredFileType::Hdf5;
     return gsas.count(extension) != 0 ? MeasuredFileType::Gsas : MeasuredFileType::None;
 }
 
+bool is_folder_measurement(const std::string& name, SampleFormEnum sample) {
+    const MeasuredFileType type = measured_file_type(name);
+    return type != MeasuredFileType::None && (type != MeasuredFileType::Reflections || sample == SampleFormEnum::SINGLE_CRYSTAL);
+}
+
 std::string scan_folder_refusal(const std::vector<std::string>& paths) {
     std::map<std::string, std::size_t> counts;
-    for (const std::string& path : paths)
-        if (measured_file_type(path) == MeasuredFileType::Text) ++counts[lower_extension(path)];
+    for (const std::string& path : paths) {
+        const MeasuredFileType type = measured_file_type(path);
+        if (type == MeasuredFileType::Text || type == MeasuredFileType::Reflections) ++counts[lower_extension(path)];
+    }
     // The scan's own kind is the text type most files have; the others are what is in the way.
     std::string own;
     for (const auto& [extension, count] : counts)
@@ -5044,8 +5052,6 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths) {
     for (const std::string& path : paths) {
         const std::string extension = lower_extension(path);
         const std::string name = std::filesystem::path(path).filename().string();
-        if (extension == ".int" || extension == ".hkl")
-            return name + " is a list of reflections, and a scan of separate files reads powder patterns only.";
         if (extension == own) continue;
         if (const std::string refusal = scan_file_refusal(path); !refusal.empty()) return refusal;
         if (other.empty() && !own.empty())

@@ -364,16 +364,19 @@ std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::
 std::string gsas_data_refusal(const std::string& path, const std::string& name = {});
 /// The kind of measured data a file's name says it holds, by its extension in either case.
 enum class MeasuredFileType {
-    None,   ///< no measured data: a folder's other files
-    Text,   ///< columns of numbers: patterns and, for .int and .hkl, reflections
-    Hdf5,   ///< NeXus and HDF5 patterns
-    Gsas    ///< .gss, .gsa, .gda, .gsas or .fxye, refused by gsas_data_refusal where it has a BANK record
+    None,         ///< no measured data
+    Text,         ///< columns of numbers: a pattern, or a single crystal's reflections
+    Reflections,  ///< .int and .hkl, reflections only
+    Hdf5,         ///< NeXus and HDF5 patterns
+    Gsas          ///< .gss, .gsa, .gda, .gsas or .fxye, refused by gsas_data_refusal where it has a BANK record
 };
-/// The extensions of MeasuredFileType::Text, with their dots.
+/// The extensions of MeasuredFileType::Text and Reflections, with their dots.
 const std::vector<std::string>& text_data_extensions();
-/// The one rule for which files of a folder are its measurements, for a folder on this computer and at a web address,
-/// when it is loaded and when a linked one is listed again: every file but None.
 MeasuredFileType measured_file_type(const std::string& name);
+/// The one rule for which files of a folder are its measurements, for a folder on this computer and at a web address,
+/// when it is loaded and when a linked one is listed again: every file but None. A folder loaded as powder data leaves out
+/// Reflections too: FullProf writes them beside the patterns.
+bool is_folder_measurement(const std::string& name, SampleFormEnum sample);
 /// Either of the two for a file a saved project links, from this computer or downloaded: the project opens without those
 /// data, keeps the link and says why, and its other links are read.
 std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path);
