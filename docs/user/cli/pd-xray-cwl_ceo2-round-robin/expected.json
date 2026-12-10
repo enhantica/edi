@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "source": {
+    "pins": {
+      "commit": "290b190ffbdf41b2a2a5c96689478880230fb756",
+      "reason": "The standard alone, its cell fixed at an assumed reference value, measured with python -m edi fit --dry --report machine. See PROVENANCE.md.",
+      "kind": "measured"
+    },
+    "engine": "edi (regression pins); the round robin's lebailsh.xy (point count)",
+    "artifact": "machine record (python -m edi fit --report machine)",
+    "provenance": "PROVENANCE.md"
+  },
+  "quantities": {
+    "n_free": {
+      "value": 16.0,
+      "kind": "reference",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "n_points_fitted": {
+      "value": 13001.0,
+      "kind": "reference",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "iterations": {
+      "value": 4.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "reduced_chi_square": {
+      "value": 8.181501932,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    },
+    "rwp": {
+      "value": 0.1223960064,
+      "kind": "regression-pin",
+      "tol_abs": 1e-09,
+      "tol_rel": null
+    }
+  }
+}

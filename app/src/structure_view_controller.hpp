@@ -26,6 +26,27 @@
 
 namespace edi_app {
 
+// The structure view's lights from diffraction-lib's style table (ADR-0017 §16): their directions in the camera's frame
+// and their intensities.
+class SceneLights : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    Q_PROPERTY(QQuaternion keyRotation READ keyRotation CONSTANT)
+    Q_PROPERTY(QQuaternion fillRotation READ fillRotation CONSTANT)
+    Q_PROPERTY(double ambient READ ambient CONSTANT)
+    Q_PROPERTY(double key READ key CONSTANT)
+    Q_PROPERTY(double fill READ fill CONSTANT)
+
+   public:
+    using QObject::QObject;
+    QQuaternion keyRotation() const;
+    QQuaternion fillRotation() const;
+    double ambient() const;
+    double key() const;
+    double fill() const;
+};
+
 // One structure view (edi ADR-0017 §16, ADR-0022). It draws what the core's edi::present_structure and
 // edi::scene_drawing return and computes no geometry: it holds the view (the camera's direction, up,
 // magnification and pan, the projection, the viewport), asks the core for the scene of the structure's

@@ -44,7 +44,7 @@ they are needed.
 2. **A link names one source and one content identity** (`edi::online::DataLink`, `core/include/edi/online_link.hpp`):
    - the source is `_data_source.url` or `_data_source.collection_id`, never both;
    - `digest` is the lowercase SHA-256 of the file, or of the file list for a source of several files, and `bytes` the
-     total size;
+     total size. Both one-shot and streamed digests use crysta's SHA-256 implementation.
    - `blocks_digest` binds a block table (point 5) and is present only when the link may be read in pieces;
    - `blocks` is that table itself, as a text field, saved beside its digest (point 5);
    - `member` names a dataset inside an HDF5 file;

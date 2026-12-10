@@ -144,22 +144,22 @@ project.display.pattern('wish_5_6')
 
 # %%
 for parameter in (
-    wish_2_9.peak.rise_alpha_0,
-    wish_2_9.peak.rise_alpha_1,
-    wish_2_9.peak.decay_beta_0,
-    wish_2_9.peak.decay_beta_1,
-    wish_3_8.peak.rise_alpha_0,
-    wish_3_8.peak.rise_alpha_1,
-    wish_3_8.peak.decay_beta_0,
-    wish_3_8.peak.decay_beta_1,
-    wish_4_7.peak.rise_alpha_0,
-    wish_4_7.peak.rise_alpha_1,
-    wish_4_7.peak.decay_beta_0,
-    wish_4_7.peak.decay_beta_1,
-    wish_5_6.peak.rise_alpha_0,
-    wish_5_6.peak.rise_alpha_1,
-    wish_5_6.peak.decay_beta_0,
-    wish_5_6.peak.decay_beta_1,
+    wish_2_9.instrument_profile.rise_alpha_0,
+    wish_2_9.instrument_profile.rise_alpha_1,
+    wish_2_9.instrument_profile.decay_beta_0,
+    wish_2_9.instrument_profile.decay_beta_1,
+    wish_3_8.instrument_profile.rise_alpha_0,
+    wish_3_8.instrument_profile.rise_alpha_1,
+    wish_3_8.instrument_profile.decay_beta_0,
+    wish_3_8.instrument_profile.decay_beta_1,
+    wish_4_7.instrument_profile.rise_alpha_0,
+    wish_4_7.instrument_profile.rise_alpha_1,
+    wish_4_7.instrument_profile.decay_beta_0,
+    wish_4_7.instrument_profile.decay_beta_1,
+    wish_5_6.instrument_profile.rise_alpha_0,
+    wish_5_6.instrument_profile.rise_alpha_1,
+    wish_5_6.instrument_profile.decay_beta_0,
+    wish_5_6.instrument_profile.decay_beta_1,
 ):
     parameter.free = True
 
@@ -177,13 +177,13 @@ project.display.pattern('wish_2_9')
 
 # %%
 for parameter in (
-    wish_2_9.peak.broad_gauss_sigma_1,
-    wish_2_9.peak.broad_gauss_sigma_2,
-    wish_3_8.peak.broad_gauss_sigma_1,
-    wish_3_8.peak.broad_gauss_sigma_2,
-    wish_4_7.peak.broad_gauss_sigma_1,
-    wish_4_7.peak.broad_gauss_sigma_2,
-    wish_5_6.peak.broad_gauss_sigma_2,
+    wish_2_9.instrument_profile.broad_gauss_sigma_1,
+    wish_2_9.instrument_profile.broad_gauss_sigma_2,
+    wish_3_8.instrument_profile.broad_gauss_sigma_1,
+    wish_3_8.instrument_profile.broad_gauss_sigma_2,
+    wish_4_7.instrument_profile.broad_gauss_sigma_1,
+    wish_4_7.instrument_profile.broad_gauss_sigma_2,
+    wish_5_6.instrument_profile.broad_gauss_sigma_2,
 ):
     parameter.free = True
 
@@ -200,7 +200,7 @@ project.display.pattern('wish_2_9')
 # Bank 2-9's Lorentzian term.
 
 # %%
-wish_2_9.peak.broad_lorentz_gamma_1.free = True
+wish_2_9.instrument_profile.broad_lorentz_gamma_1.free = True
 
 # %%
 project.analysis.fit()

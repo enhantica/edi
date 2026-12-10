@@ -56,17 +56,17 @@ project.experiments.add_from_data_path(
 )
 experiment = project.experiments['sepd']
 experiment.neutron_scattering_length = 'sears1992'
-experiment.peak.type = 'tof-jorgensen-von-dreele'
+experiment.peak_profile.function = 'tof_jorgensen_von_dreele'
 experiment.absorption.type = 'none'
 experiment.instrument.name = 'SEPD'
 experiment.instrument.facility = 'Argonne'
-experiment.peak.cutoff_fwhm = 8.2
-experiment.peak.rise_alpha_1 = 0.5971
-experiment.peak.decay_beta_0 = 0.04
-experiment.peak.decay_beta_1 = 0.01
-experiment.peak.broad_gauss_sigma_0 = 3
-experiment.peak.broad_gauss_sigma_1 = 30
-experiment.peak.broad_lorentz_gamma_1 = 3
+experiment.peak_profile.cutoff_widths = 8.2
+experiment.instrument_profile.rise_alpha_1 = 0.5971
+experiment.instrument_profile.decay_beta_0 = 0.04
+experiment.instrument_profile.decay_beta_1 = 0.01
+experiment.instrument_profile.broad_gauss_sigma_0 = 3
+experiment.instrument_profile.broad_gauss_sigma_1 = 30
+experiment.instrument_profile.broad_lorentz_gamma_1 = 3
 experiment.instrument.setup_twotheta_bank = 144.845
 experiment.instrument.calib_d_to_tof_linear = 7476.91
 experiment.instrument.calib_d_to_tof_quadratic = -1.54
@@ -146,8 +146,8 @@ project.display.pattern('sepd')
 # The Gaussian terms come first.
 
 # %%
-experiment.peak.broad_gauss_sigma_0.free = True
-experiment.peak.broad_gauss_sigma_1.free = True
+experiment.instrument_profile.broad_gauss_sigma_0.free = True
+experiment.instrument_profile.broad_gauss_sigma_1.free = True
 
 # %%
 project.analysis.fit()
@@ -162,7 +162,7 @@ project.display.pattern('sepd')
 # Then the Lorentzian term.
 
 # %%
-experiment.peak.broad_lorentz_gamma_1.free = True
+experiment.instrument_profile.broad_lorentz_gamma_1.free = True
 
 # %%
 project.analysis.fit()
@@ -190,8 +190,8 @@ project.display.pattern('sepd')
 # The back-to-back exponential decay terms β₀ and β₁.
 
 # %%
-experiment.peak.decay_beta_0.free = True
-experiment.peak.decay_beta_1.free = True
+experiment.instrument_profile.decay_beta_0.free = True
+experiment.instrument_profile.decay_beta_1.free = True
 
 # %%
 project.analysis.fit()

@@ -21,6 +21,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include "assistant_message_presentation.hpp"
+#include "data_file_types.hpp"
 #include "example_list_model.hpp"
 #include "run_log.hpp"
 
@@ -175,6 +176,9 @@ class ApplicationInfo : public QObject {
     Q_PROPERTY(QString namePrefixForLogo READ namePrefixForLogo CONSTANT)
     Q_PROPERTY(QString nameSuffixForLogo READ nameSuffixForLogo CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
+    // The file types measured data is loaded from (data_file_types.hpp).
+    Q_PROPERTY(QStringList textDataTypes READ textDataTypes CONSTANT)
+    Q_PROPERTY(QStringList hdf5DataTypes READ hdf5DataTypes CONSTANT)
     Q_PROPERTY(QString releaseDate READ releaseDate CONSTANT)
     Q_PROPERTY(QString homepageUrl READ homepageUrl CONSTANT)
     Q_PROPERTY(QString docsUrl READ docsUrl CONSTANT)
@@ -491,6 +495,8 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void loadFormFiles(bool experiments) const;
     Q_INVOKABLE bool chooseStructureFile() const;
     Q_INVOKABLE QJSValue takeStructureWebIntent(const QJSValue& request) const;
+    QStringList textDataTypes() const { return edi_app::text_data_types(); }
+    QStringList hdf5DataTypes() const { return edi_app::hdf5_data_types(); }
     Q_INVOKABLE void chooseExperimentData(const QJSValue& experiment) const;
     Q_INVOKABLE void chooseDatasetFolder(QObject* picker, QObject* project, QObject* experiment) const;
     Q_INVOKABLE void acceptDatasetFolder(QObject* picker, QObject* currentProject, const QUrl& folder) const;
@@ -857,6 +863,9 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void tableRowDestroyed() const;
     /// Searchable popup filtering, geometry and existing opening/request lifecycle.
     Q_INVOKABLE void searchPositionPopup(const QJSValue& opening) const;
+    // The widest of a list's rows, `width(row)` of each, over a bounded number of them (ADR-0103 T5): every row up to
+    // 1000, and of a longer list its first and last hundred, since numbered names grow longer towards the end.
+    Q_INVOKABLE double widestOfRows(int count, const QJSValue& width) const;
     Q_INVOKABLE QJSValue searchAnyMatch() const;
     Q_INVOKABLE QJSValue searchFolded(const QJSValue& text) const;
     Q_INVOKABLE void searchPlacePopup(const QJSValue& opening) const;

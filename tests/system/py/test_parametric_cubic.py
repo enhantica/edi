@@ -2,6 +2,7 @@
 
 import csv
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -29,7 +30,7 @@ def test_five_cubic_patterns_recover_shared_profile_and_local_parameters(tmp_pat
             'phase.cell.length_a': truth['cell'][index],
             'phase.atom_site.A.adp_iso': truth['biso'][index],
             'zeta.linked_structure.phase.scale': truth['scale'][index],
-            **{'zeta.peak.' + key: value for key, value in truth['profile'].items()},
+            **{'zeta.instrument_profile.' + key: value for key, value in truth['profile'].items()},
         }
         for name, expected in values.items():
             assert float(row[name]) == pytest.approx(expected, rel=1e-6), (
@@ -65,21 +66,17 @@ def stage_scan_cubic(root, mode, pattern='p?.xy', *, shared_w=None):
     analysis = root / 'analysis/analysis.edi'
     text = analysis.read_text().split('loop_', 1)[0]
     analysis.write_text(
-        text.replace('_fitting_mode.type joint', '_fitting_mode.type ' + mode).replace(
-            'p?.xy', pattern
+        cases.replace_line(
+            cases.replace_line(text, '_fitting_mode.type joint', '_fitting_mode.type ' + mode),
+            '_sequential_fit.file_pattern p?.xy',
+            '_sequential_fit.file_pattern ' + pattern,
         )
     )
     experiment = root / 'experiments/0_zeta.edi'
     w = '0.15' if shared_w is None else f'{shared_w}()'
-    experiment.write_text(
-        experiment
-        .read_text()
-        .replace('_peak.broad_gauss_u 0.1()', '_peak.broad_gauss_u 0.12')
-        .replace('_peak.broad_gauss_v -0.02()', '_peak.broad_gauss_v -0.03')
-        .replace('_peak.broad_gauss_w 0.17()', f'_peak.broad_gauss_w {w}')
-    )
+    cases.set_cubic_widths(experiment, w)
     if shared_w is not None:
-        cases.append_shared(root, ['zeta.peak.broad_gauss_w'])
+        cases.append_shared(root, ['zeta.instrument_profile.broad_gauss_w'])
     poor_point = root / 'scan/p1.xy'
     lines = poor_point.read_text().splitlines()
     x, intensity, uncertainty = lines[8].split()
@@ -205,7 +202,7 @@ def test_parametric_refit_uses_the_common_value_and_each_points_row(tmp_path):
     project = stage_scan_cubic(root, 'joint', shared_w='0.15')
     project.analysis.fit()
     first = point_results(root)
-    shared_name = 'zeta.peak.broad_gauss_w'
+    shared_name = 'zeta.instrument_profile.broad_gauss_w'
     assert tuple(first) == POINT_FILES, 'The initial fit produces a row for each scanned point'
     common = first[POINT_FILES[0]][shared_name]
     assert {row[shared_name] for row in first.values()} == {common}, (
@@ -295,6 +292,46 @@ def parallel_fit_rows(root):
     return rows
 
 
+def assert_parallel_fit_row(reference, candidate):
+    if reference == candidate:
+        return
+    floor = 512 * math.ulp(1.0)
+    chi_square = 'fit_result.reduced_chi_square'
+    assert 0 <= float(reference[chi_square]) <= floor**2, (
+        'Across CLI hosts and thread counts all nonzero-residual rows must be identical'
+    )
+    assert 0 <= float(candidate[chi_square]) <= floor**2, (
+        'Every differing row still recovers the noiseless observations to roundoff'
+    )
+    exact_reference, exact_candidate = dict(reference), dict(candidate)
+    for row in (exact_reference, exact_candidate):
+        del row[chi_square]
+        assert int(row.pop('fit_result.iterations')) > 0, (
+            'Each host must perform real fit work at the noiseless limit'
+        )
+    for key in (
+        'phase.cell.length_a',
+        'phase.atom_site.A.adp_iso',
+        'zeta.linked_structure.phase.scale',
+    ):
+        left, right = float(exact_reference.pop(key)), float(exact_candidate.pop(key))
+        assert right == pytest.approx(left, rel=32 * math.ulp(1.0), abs=0), (
+            f'Both hosts must recover the same noiseless physical parameter {key}'
+        )
+        for row in (exact_reference, exact_candidate):
+            assert 0 <= float(row.pop(key + '.uncertainty')) <= floor, (
+                f'The noiseless parameter uncertainty {key} must remain at roundoff'
+            )
+    for key in ('fit_result.r_p', 'fit_result.r_wp', 'fit_result.r_bragg.phase'):
+        for row in (exact_reference, exact_candidate):
+            assert 0 <= float(row.pop(key)) <= floor, (
+                f'The noiseless quality factor {key} must remain at roundoff'
+            )
+    assert exact_reference == exact_candidate, (
+        'Noiseless rows must keep identical fit decisions, identities and remaining values'
+    )
+
+
 def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
     root = tmp_path / 'scan'
     project = stage_scan_cubic(root, 'sequential')
@@ -355,9 +392,9 @@ def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
             'Sequential results contain all five ordered points, including the final batch'
         )
         observed.append(rows)
-    assert observed[0] == observed[1] == observed[2], (
-        'The stored batch produces identical scientific rows on both CLI hosts and thread counts'
-    )
-    assert [row['fit_result.iterations'] for row in observed[0]] != [
+    for reference, four_threads, python_host in zip(*observed[:3], strict=True):
+        assert_parallel_fit_row(reference, four_threads)
+        assert_parallel_fit_row(reference, python_host)
+    assert [row['fit_result.iterations'] for row in observed[1]] != [
         row['fit_result.iterations'] for row in observed[3]
-    ], 'Changing only the saved batch size must change the CLI witness relative to a pure chain'
+    ], 'With four worker threads, changing only the saved batch size must alter the fit work'

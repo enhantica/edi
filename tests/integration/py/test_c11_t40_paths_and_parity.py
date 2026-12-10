@@ -14,11 +14,11 @@ def test_c11_t40_nested_categories_are_live_references(
     tmp_path: Path,
 ) -> None:
     project = edi.Project.load(make_schema_2_project(tmp_path))
-    project.experiment.peak.broad_gauss_sigma_0.value = 8.25
-    assert project.experiment.peak.broad_gauss_sigma_0.value == 8.25, (
+    project.experiment.instrument_profile.broad_gauss_sigma_0.value = 8.25
+    assert project.experiment.instrument_profile.broad_gauss_sigma_0.value == 8.25, (
         'the nested peak category must preserve the assigned value'
     )
-    assert project.experiments[0].peak.broad_gauss_sigma_0.value == 8.25, (
+    assert project.experiments[0].instrument_profile.broad_gauss_sigma_0.value == 8.25, (
         'the project collection must share nested peak storage'
     )
 
@@ -79,12 +79,12 @@ def test_c11_t40_factories_accept_only_the_categorised_vocabulary() -> None:
     assert structure.atom_sites[0].adp_iso.value == 0.5
 
     experiment = edi.ExperimentFactory.from_dict({
-        'peak': {'broad_gauss_sigma_0': 7.3},
+        'instrument_profile': {'broad_gauss_sigma_0': 7.3},
         'instrument': {'calib_d_to_tof_linear': 7476.91},
         'linked_structure': {'scale': 1.5},
         'experiment_type': {'beam_mode': 'time-of-flight'},
     })
-    assert experiment.peak.broad_gauss_sigma_0.value == 7.3
+    assert experiment.instrument_profile.broad_gauss_sigma_0.value == 7.3
     assert experiment.instrument.calib_d_to_tof_linear.value == 7476.91
 
     for retired in ('a', 'b', 'c', 'alpha', 'beta', 'gamma'):
@@ -137,25 +137,25 @@ def test_c11_t40_factories_accept_only_the_categorised_vocabulary() -> None:
             edi.ExperimentFactory.from_dict({retired: 1.0})
 
     categorised_retired = (
-        ('peak', 'sigma0'),
-        ('peak', 'sigma1'),
-        ('peak', 'sigma2'),
-        ('peak', 'gamma0'),
-        ('peak', 'gamma1'),
-        ('peak', 'gamma2'),
-        ('peak', 'size_g'),
-        ('peak', 'strain_g'),
-        ('peak', 'size_l'),
-        ('peak', 'strain_l'),
-        ('peak', 'alpha0'),
-        ('peak', 'alpha1'),
-        ('peak', 'beta0'),
-        ('peak', 'beta1'),
-        ('peak', 'u'),
-        ('peak', 'v'),
-        ('peak', 'w'),
-        ('peak', 'x'),
-        ('peak', 'y'),
+        ('instrument_profile', 'sigma0'),
+        ('instrument_profile', 'sigma1'),
+        ('instrument_profile', 'sigma2'),
+        ('instrument_profile', 'gamma0'),
+        ('instrument_profile', 'gamma1'),
+        ('instrument_profile', 'gamma2'),
+        ('instrument_profile', 'size_g'),
+        ('instrument_profile', 'strain_g'),
+        ('instrument_profile', 'size_l'),
+        ('instrument_profile', 'strain_l'),
+        ('instrument_profile', 'alpha0'),
+        ('instrument_profile', 'alpha1'),
+        ('instrument_profile', 'beta0'),
+        ('instrument_profile', 'beta1'),
+        ('instrument_profile', 'u'),
+        ('instrument_profile', 'v'),
+        ('instrument_profile', 'w'),
+        ('instrument_profile', 'x'),
+        ('instrument_profile', 'y'),
         ('instrument', 'zero'),
         ('instrument', 'dtt1'),
         ('instrument', 'dtt2'),
@@ -172,7 +172,7 @@ def test_c11_t40_factories_accept_only_the_categorised_vocabulary() -> None:
 
     for spec in (
         {'experiment_type': {'beam_mode': 'not-a-mode'}},
-        {'peak': {'type': 'not-a-profile'}},
+        {'peak_profile': {'function': 'not-a-profile'}},
     ):
         with pytest.raises(
             (KeyError, ValueError), match=r'(?i)(unknown|unsupported|mode|profile)'

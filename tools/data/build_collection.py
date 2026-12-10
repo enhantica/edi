@@ -63,6 +63,11 @@ FORMATS = {
     '.csv': 'csv',
     '.int': 'int',
     '.hkl': 'hkl',
+    '.nxs': 'nxs',
+    '.nx5': 'nx5',
+    '.h5': 'h5',
+    '.hdf5': 'hdf5',
+    '.irf': 'irf',
     '.zip': 'zip',
 }
 ELEMENT = re.compile(r'^[A-Z][a-z]?')
@@ -319,6 +324,21 @@ def export_scan(project: Path, output: Path, case: str, common: dict) -> int:
     return 2
 
 
+def publish_file(file: Path, folder: Path, prefix: str, facts: dict, meta: dict) -> None:
+    """Copy a file into a collection folder as ``<prefix>-<name>``, its entry id the same stem."""
+    target = folder / f'{prefix}-{file.name}'
+    shutil.copyfile(file, target)
+    write_sidecar(target, {**facts, 'id': f'{prefix}-{file.stem}', **meta})
+
+
+def export_instruments(folder: Path, output: Path, case: str, common: dict) -> int:
+    """Publish the instrument files a case's tutorial loads, each under the case's own id."""
+    files = sorted((folder / 'data').glob('*.irf'))
+    for file in files:
+        publish_file(file, output / 'data', case, common, {'name': file.name})
+    return len(files)
+
+
 def write_sidecar(path: Path, meta: dict) -> None:
     meta = {k: v for k, v in meta.items() if v not in ('', None, [])}
     path.with_name(path.name + '.meta.json').write_text(
@@ -446,17 +466,14 @@ def populate(output: Path) -> int:
             count += 1
             count += export_measured_data(experiment, output, example, common)
         count += export_scan(project, output, example, common)
+        count += export_instruments(project.parent, output, example, common)
     # The tutorials' inputs: a structure CIF and a measured pattern, both of the CIF's sample.
     tutorial_sample = sample_facts([
         f.read_text(errors='replace') for f in sorted(TUTORIAL_FILES.glob('*.cif'))
     ])
     for file in sorted(TUTORIAL_FILES.iterdir()):
         kind = 'structure' if file.suffix == '.cif' else 'data'
-        target = output / FOLDERS[kind] / f'tutorial-{file.name}'
-        shutil.copyfile(file, target)
         meta = {
-            **tutorial_sample,
-            'id': f'tutorial-{file.stem}',
             'name': 'La0.5Ba0.5CoO3' + ('' if kind == 'structure' else ' pattern from HRPT'),
             'description': "The onboarding tutorials' input",
             'source': 'EasyDiffraction',
@@ -468,7 +485,7 @@ def populate(output: Path) -> int:
                 'instrument': 'HRPT',
                 'facility': 'PSI',
             })
-        write_sidecar(target, meta)
+        publish_file(file, output / FOLDERS[kind], 'tutorial', tutorial_sample, meta)
         count += 1
     # Structures published on their own, each with its sidecar (a citation where it has one):
     # a magnetic CIF the Examples do not hold, offered under Load structure > From web.

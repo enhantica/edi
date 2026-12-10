@@ -29,6 +29,12 @@
 - FullProf projects that describe structures by symmetry-mode amplitudes open and fit, with FullProf's four-bank Ho2BaCuO5 example from WISH among the examples `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - An experiment holds its datasets: a scan or a series of several banks is one experiment in the Experiments table, the status bar and the dataset selector, which shows each dataset's banks `desktop` `web` <!-- interfaces: desktop,web -->
 - A linked scan opens at once and downloads its files as you look at them and as the fit reaches them, with the download shown in the fit bar; Fit can start before every file is here `desktop` <!-- interfaces: desktop -->
+- Each phase of a powder experiment has its own size and strain model: isotropic, Stephens strain, a crystallite shape with lengths in nm, or a Laue-class size. FullProf projects with these models open with them `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- The reflection table can show the size and strain width of each reflection `desktop` `web` <!-- interfaces: desktop,web -->
+- The Crystallite size and strain lesson fits both on LaMnO₃ `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
+- Load an instrument resolution file (FullProf .irf, GSAS-II .instprm, GSAS .prm, MAUD .par or CIF) for an experiment, so a fit refines only the sample; the experiment keeps the instrument locked until it is unlocked `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Save a calibrated instrument as a FullProf, GSAS-II or CIF instrument file `desktop` `py` <!-- interfaces: desktop,python -->
+- Load an instrument file over an experiment that already has an instrument: what the file states replaces it, and what it does not state stays `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 
 ## Changed
 

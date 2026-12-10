@@ -270,24 +270,24 @@ def test_load_data_click_and_result_reach_the_initiating_row(browser, scenario):
 def test_availability_observer_rejects_retired_or_overbroad_rules(damage):
     text = source(PATH)
     require_availability(text)
-    if damage == 'simulation-only':
-        control = item(text, 'experiments.datasets.${row.index}')
-        property_name = 'editable'
-    else:
-        control = by_id(text, 'loadDataButton')
-        property_name = 'enabled'
-    replacement = (
-        'row.experiment !== null && row.experiment.canLoadData && row.experiment.calculationOnly'
-        if damage == 'simulation-only'
-        else 'false'
-        if damage == 'always-disabled'
-        else 'true'
-    )
-    original = property_value(control, property_name)
-    changed = text.replace(control, control.replace(original, replacement, 1), 1)
-    assert changed != text, 'Load data availability escape: change the effective property'
-    with pytest.raises(AssertionError, match='Load data availability'):
-        require_availability(changed)
+    replacement = {
+        'simulation-only': (
+            'row.experiment !== null && row.experiment.canLoadData '
+            '&& row.experiment.calculationOnly'
+        ),
+        'always-disabled': 'false',
+        'always-enabled': 'true',
+    }[damage]
+    datasets = item(text, 'experiments.datasets.${row.index}')
+    controls = [(datasets, 'editable')]
+    if damage != 'simulation-only':
+        controls.extend([(by_id(text, 'loadDataButton'), 'enabled'), (datasets, 'visible')])
+    for control, binding in controls:
+        original = property_value(control, binding)
+        changed = text.replace(control, control.replace(original, replacement, 1), 1)
+        assert changed != text, 'Load data availability escape: change the effective property'
+        with pytest.raises(AssertionError, match='Load data availability'):
+            require_availability(changed)
 
 
 @pytest.fixture(scope='module')

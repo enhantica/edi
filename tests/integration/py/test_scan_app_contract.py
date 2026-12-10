@@ -255,7 +255,7 @@ def evaluate(expression, context=''):
 def require_availability(text):
     load_button = item(text, 'experiments.loadData.${row.index}')
     datasets_cell = item(text, 'experiments.datasets.${row.index}')
-    loads_data = property_value(object_id(text, 'row'), 'loadsData')
+    loads_data = function_body(text, 'loadsData').replace(' as ExperimentViewModel', '')
     load_visible = property_value(load_button, 'visible')
     load_enabled = property_value(load_button, 'enabled')
     datasets_visible = property_value(datasets_cell, 'visible')
@@ -290,8 +290,9 @@ def require_availability(text):
     program = (
         'const groups=' + json.dumps(groups) + ';'
         'const observed=groups.map(group=>{'
-        'const row={experiment:group.project?group.project.currentExperiment:null};'
-        f'row.loadsData=({loads_data});'
+        'const row={experiment:group.project?group.project.currentExperiment:null,index:0};'
+        'if(group.project)group.project.experimentGroups={item:()=>row.experiment};'
+        f'row.loadsData=(function(row){{{loads_data}}})(row.index);'
         f'return [Boolean(({load_visible}) && ({load_enabled})),'
         f'Boolean(({datasets_visible}) && ({datasets_editable}))];}});'
         'console.log(JSON.stringify(observed));'
@@ -581,6 +582,8 @@ def experiment_column_bindings(table):
         'fileColumnWidth',
     ):
         expression = property_value(table, name)
+        # The fixture already supplies the ExperimentViewModel fields as JS objects.
+        expression = expression.replace(' as ExperimentViewModel', '')
         if expression.startswith('{'):
             expression = f'(function(){expression})()'
         bindings.append(f'const {name}=({expression});')
@@ -1254,6 +1257,7 @@ def test_data_free_experiment_type_has_a_write_boundary(axis):
     control = item(text, '${row.objectName}.' + axis)
     enabled = property_value(control, 'enabled')
     editable = property_value(text, 'editable')
+    calibrated = property_value(text, 'calibrated')
     availability = block(text, 'function canChoose(')
     require(
         control,
@@ -1268,17 +1272,23 @@ const creating=false,project={};
 const row={experimentIndex:3,project};
 function canChoose(options, token) AVAILABILITY
 row.canChoose=canChoose;
-const empty={calculationOnly:true}, measured={calculationOnly:false};
+const empty={calculationOnly:true,canLoadData:true,instrumentLock:'unlocked',
+             instrumentFile:'',resolutionTable:false};
+const measured=Object.assign({},empty,{calculationOnly:false});
 const states=[
     [empty, [true], 1],
     [empty, [true, false], 1],
     [empty, [true, true], 2],
     [measured, [true, true], 2],
+    [Object.assign({},empty,{instrumentLock:'locked'}), [true, true], 2],
+    [Object.assign({},empty,{instrumentFile:'standard.irf'}), [true, true], 2],
+    [Object.assign({},empty,{resolutionTable:true}), [true, true], 2],
     [null, [true, true], 2],
     [empty, null, 0],
     [empty, [true, true], 0],
 ];
 const availability=states.map(([experiment, choices, revision])=>{
+    const calibrated=(CALIBRATED);
     row.editable=(EDITABLE);
     const token='old';
     const tokens=['old','chosen'];
@@ -1290,7 +1300,7 @@ const options={revision:0,isEnabled:()=>true,tokenAt:index=>['old','chosen','oth
                indexOf:value=>['old','chosen','other'].indexOf(value)};
 const editorLife={alive:true}; let activation=null;
 const selector={token:'old',options,get activation(){return activation}};
-const token=selector.token; let currentIndex=0; let refusal='';
+const token=selector.token; let currentIndex=1; let refusal='';
 const Session={project:{lastError:''}};
 const ApplicationInfo={
     chooseExperimentType:(axis,token)=>calls.push([row.experimentIndex,axis,token]),
@@ -1301,6 +1311,7 @@ const selected=token=>choose(AXIS,token);
 (ACTIVATION)(1);
 console.log(JSON.stringify([availability,calls,currentIndex]));"""
         .replace('AVAILABILITY', availability[availability.index('{') :])
+        .replace('CALIBRATED', calibrated)
         .replace('EDITABLE', editable)
         .replace('ENABLED', enabled)
         .replace('CHOOSER', chooser)
@@ -1308,9 +1319,10 @@ console.log(JSON.stringify([availability,calls,currentIndex]));"""
         .replace('ACTIVATION', activation)
     )
     observed, calls, current_index = javascript(program)
-    assert observed == [False, False, True, False, False, False, False], (
+    assert observed == [False, False, True, False, False, False, False, False, False, False], (
         'ADR-0054: a data-free selector enables only with an available alternative in a ready '
-        'option model, and measured data locks the selector'
+        'option model. Measured data, an instrument lock or source, and a resolution table '
+        'each fix the experiment type.'
     )
     assert [calls, current_index] == [[[3, axis, 'chosen']], 0], (
         'Type wiring: activation forwards the selected experiment, axis '

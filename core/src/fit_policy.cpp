@@ -315,7 +315,12 @@ std::string four_digits(double value) {
     const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value, std::chars_format::general, 4);
     return std::string(buffer, result.ptr);
 }
+thread_local bool without_fit_record = false;
 }  // namespace
+
+WithoutFitRecord::WithoutFitRecord() : before_(std::exchange(without_fit_record, true)) {}
+WithoutFitRecord::~WithoutFitRecord() { without_fit_record = before_; }
+bool WithoutFitRecord::active() { return without_fit_record; }
 
 // edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
 // and the structures it links, every copy taken before the first fit so all start from the same values. Only when every
@@ -484,6 +489,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
         const std::string name = one.copy.experiment().name.value();
         try {
+            const WithoutFitRecord unrecorded;
             one.result = one.copy.fit(forward, on_start, should_cancel);
         } catch (const std::invalid_argument& error) {
             throw std::invalid_argument("edi fit_independent, experiment '" + name + "': " + error.what());

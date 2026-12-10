@@ -66,8 +66,8 @@ Row {
                 row.rowsRevision++;
             // A dataset's name width follows only a changed name, never a fitted mark.
             if (row.datasetList && row.listOpen) {
-                for (let index = topLeft.row; index <= bottomRight.row; ++index) {
-                    if (row.blocks.text(index, "name") !== row.measuredNames[index]) {
+                for (const [index, name] of row.measuredNames.texts) {
+                    if (index >= topLeft.row && index <= bottomRight.row && row.blocks.text(index, "name") !== name) {
                         row.namesRevision++;
                         break;
                     }
@@ -83,25 +83,35 @@ Row {
             row.namesRevision++;
         }
     }
-    // The dataset names the open list last measured, and when to measure them again: a row added, removed or moved, the
-    // model reset, or a name changed. A scan fit changes a row per fitted file without changing its name.
+    // The dataset names the open list last measured, by row, with the widest, and when to measure them again: a row
+    // added, removed or moved, the model reset, or a name changed. A scan fit changes a row per fitted file without
+    // changing its name. A long scan is measured by a bounded number of its names (ADR-0103 T5).
     property int namesRevision: 0
     readonly property var measuredNames: {
         if (!datasetList || !listOpen || selector.count < 0 || namesRevision < 0)
-            return [];
-        const names = [];
-        for (let i = 0; i < selector.count; ++i)
-            names.push(blocks.text(i, "name"));
-        return names;
+            return {
+                "texts": new Map(),
+                "width": 0
+            };
+        const texts = new Map();
+        const width = ApplicationInfo.widestOfRows(selector.count, index => {
+            const name = blocks.text(index, "name");
+            texts.set(index, name);
+            return lineMetrics.advanceWidth(name);
+        });
+        return {
+            "texts": texts,
+            "width": width
+        };
     }
-    // The widths below read every row, so they are worked out only while the list is open: a closed list over a
-    // 4000-file scan re-read them all for each fitted file and held the window for minutes.
+    // The widths below read rows, so they are worked out only while the list is open: a closed list over a 4000-file
+    // scan read them again for each fitted file and held the window for minutes.
     readonly property bool listOpen: selector.popup.visible
 
     readonly property real datasetGap: EaStyle.Sizes.fontPixelSize * 0.65
     readonly property real numberWidth: Math.ceil(lineMetrics.advanceWidth("8".repeat(Math.max(3, String(selector.count).length)))) + 2
     readonly property real iconWidth: EaStyle.Sizes.fontPixelSize * 1.25
-    readonly property real datasetNameWidth: datasetList && listOpen ? Math.ceil(measuredNames.reduce((widest, name) => Math.max(widest, lineMetrics.advanceWidth(name)), 0)) + 2 : 0
+    readonly property real datasetNameWidth: datasetList && listOpen ? Math.ceil(measuredNames.width) + 2 : 0
     readonly property bool datasetStartShown: datasetList && project && project.scan && !project.series
     readonly property string startText: qsTr("Start")
     readonly property real datasetStartWidth: datasetStartShown ? Math.ceil(lineMetrics.advanceWidth(startText)) + 2 : 0
@@ -133,10 +143,7 @@ Row {
     readonly property real nameColumn: {
         if (!listOpen || chipFor === null || blocks === null || selector.count < 0 || rowsRevision < 0)
             return 0;
-        let widest = 0;
-        for (let i = 0; i < selector.count; ++i)
-            widest = Math.max(widest, lineMetrics.advanceWidth(blocks.text(i, blocksTextRole)));
-        return Math.ceil(widest);
+        return Math.ceil(ApplicationInfo.widestOfRows(selector.count, index => lineMetrics.advanceWidth(blocks.text(index, blocksTextRole))));
     }
     // The widest entry's whole line as the list draws it: number, icon, Fit, name and its chip or file and the spacing between them.
     // The open list widens to it (the owner, 2026-12-07).
@@ -146,20 +153,10 @@ Row {
         if (datasetList)
             return datasetPopupWidth;
         const gap = EaStyle.Sizes.fontPixelSize * 0.5;
-        let widest = 0;
-        for (let i = 0; i < selector.count; ++i) {
-            const line = selector.segments(i, blocks.text(i, blocksTextRole), "", outcomeRole !== "" ? blocks.text(i, outcomeRole) : "", false, Number.MAX_VALUE, true);
-            widest = Math.max(widest, line.reduce((sum, piece) => sum + gap + (piece.fixed !== undefined ? piece.fixed : piece.icon !== undefined ? EaStyle.Sizes.mediumIconPixelSize * 1.25 : lineMetrics.advanceWidth(piece.text ?? "")), 0));
-        }
-        return Math.ceil(widest);
-    }
-    readonly property real chipColumn: {
-        if (!listOpen || chipFor === null || blocks === null || selector.count < 0 || rowsRevision < 0)
-            return 0;
-        let widest = 0;
-        for (let i = 0; i < selector.count; ++i)
-            widest = Math.max(widest, chipWidth(chipFor(i)));
-        return widest;
+        return Math.ceil(ApplicationInfo.widestOfRows(selector.count, index => {
+            const line = selector.segments(index, blocks.text(index, blocksTextRole), "", outcomeRole !== "" ? blocks.text(index, outcomeRole) : "", false, Number.MAX_VALUE, true);
+            return line.reduce((sum, piece) => sum + gap + (piece.fixed !== undefined ? piece.fixed : piece.icon !== undefined ? EaStyle.Sizes.mediumIconPixelSize * 1.25 : lineMetrics.advanceWidth(piece.text ?? "")), 0);
+        }));
     }
 
     // A step to the previous or next block, as a pick in the box; no step past either end.

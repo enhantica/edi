@@ -58,7 +58,8 @@ def saved_profiles(directory: Path, reopened: edi.Project) -> dict[str, tuple[fl
     (experiment_path,) = (directory / 'experiments').glob('*.edi')
     block = gemmi.cif.read_file(str(experiment_path)).sole_block()
     rows = block.find('_linked_structure.', ['structure_id', 'fixed_peak_profile'])
-    defaults = {field: getattr(reopened.experiments[0].peak, field).value for field in WIDTH_KEYS}
+    instrument = reopened.experiments[0].instrument_profile
+    defaults = {field: getattr(instrument, field).value for field in WIDTH_KEYS}
     profiles = {}
     for raw_id, raw_profile in rows:
         key = gemmi.cif.as_string(raw_id).casefold()

@@ -190,6 +190,57 @@ def test_wyckoff_open_list_and_closed_display_have_separate_formats():
     ), 'The open WP choices must join the catalogue name and formatted coordinates with a colon'
 
 
+def assert_instrument_file_column(experiments):
+    experiment_header = block(experiments, 'header:')
+    captions = re.findall(r'text:\s*qsTr\("([^"]+)"\)', experiment_header)
+    assert captions == ['Fitted', 'Name', 'Type', 'Datasets', 'Instrument file'], (
+        'Grouped experiments put Instrument file after Datasets and retain their existing columns'
+    )
+    instrument = object_id(experiments, 'instrumentCell')
+    holds = property_value(instrument, 'holds')
+    scopes = """
+const cases=[[false,{holdsInstrument:true}],[false,{holdsInstrument:false}],
+             [true,{holdsInstrument:true}],[false,null]];
+return cases.map(([scan,shown])=>{ const group={scan}; return Boolean(HOLDS); });
+""".replace('HOLDS', holds)
+    result = run_javascript('process.stdout.write(JSON.stringify((()=>{' + scopes + '})()));')
+    assert result.returncode == 0 and json.loads(result.stdout) == [True, False, False, False], (
+        'The instrument field is offered for a powder experiment, and absent for single crystal '
+        'or scan rows and when no experiment is selected'
+    )
+
+    measurements = """
+const group={scan:false,project:{experimentGroups:{count:1,item:()=>experiment}}};
+const experiment={holdsInstrument:true,instrumentFile:'lab.irf'};
+const advance=text=>8*text.length, qsTr=text=>text;
+const EaStyle={Sizes:{fontPixelSize:14}}, AppSizes={tableCellMargin:5};
+const modelRevision=1, rowsRevision=1;
+function instrumentText(experiment) INSTRUMENT_TEXT
+function loadWidth(text) LOAD_WIDTH
+function widestRole(role,title,extra,cut=false) WIDEST_ROLE
+const ordinary=widestRole('instrument','Instrument file',0);
+experiment.instrumentFile='abcdefghijklmno.irf';
+const longName=instrumentText(experiment);
+const wider=widestRole('instrument','Instrument file',0);
+return [ordinary,longName,wider];
+"""
+    for placeholder, name in (
+        ('INSTRUMENT_TEXT', 'instrumentText'),
+        ('LOAD_WIDTH', 'loadWidth'),
+        ('WIDEST_ROLE', 'widestRole'),
+    ):
+        body = function_body(experiments, name).replace(' as ExperimentViewModel', '')
+        body = body.replace('table.loadsData(row)', 'false')
+        measurements = measurements.replace(placeholder, body)
+    observed = run_javascript(
+        'process.stdout.write(JSON.stringify((()=>{' + measurements + '})()));'
+    )
+    assert observed.returncode == 0, 'Instrument file width bindings execute: ' + observed.stderr
+    assert json.loads(observed.stdout) == [130, 'abcdef…no.irf', 137], (
+        'Instrument file reserves room for its heading and a shortened filename with its caret'
+    )
+
+
 def test_experiment_data_header_and_link_are_declared():
     """The Datasets columns and the experiment's shared input menu keep their roles."""
     source = text('Pages/Experiment/DatasetsGroup.qml')
@@ -204,6 +255,7 @@ def test_experiment_data_header_and_link_are_declared():
         'The caret-bearing file control opens its measured-data menu'
     )
     experiments = text('Pages/Experiment/ExperimentsGroup.qml')
+    assert_instrument_file_column(experiments)
     menu_action = item(experiments, 'experiments.load.dataFile')
     menu_check = """
 const observed={file:[],web:[],series:[]};
@@ -269,7 +321,7 @@ return observed;
         'fitColumnWidth:35,startColumnWidth:31};'
         'const numberColumnWidth=20,controlColumnWidth=25,rowPadding=3,contentGap=14;'
         'const AppSizes={tableControlWidth:25,tableCellMargin:5};'
-        'const EaStyle={Sizes:{fontPixelSize:14,tableColumnSpacing:4}};'
+        'const EaStyle={Sizes:{fontPixelSize:14,tableColumnSpacing:4,smallIconPixelSize:12}};'
         'const advance=text=>8*text.length;'
         'const widestText=(role,title,cut)=>role==="name"&&title==="Name"&&cut?110:'
         'role==="file"&&title==="Data file"?(cut?90:140):-999;'

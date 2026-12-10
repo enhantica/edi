@@ -75,7 +75,7 @@ def hashes(directory, *, excluded=False, order_reference=None, historical_banks=
     for path in sorted(files):
         name = path.relative_to(directory).as_posix()
         if packed is not None and path.parent == packed.parent and path.suffix == '.edi':
-            data = retired_source_fields.previous_bytes(
+            data = retired_source_fields.previous_live_bytes(
                 path.relative_to(ROOT).as_posix(),
                 previous_example_description(experiment_blocks.read_source(path)),
             )
@@ -86,7 +86,7 @@ def hashes(directory, *, excluded=False, order_reference=None, historical_banks=
         data = previous_content(data)
         data = original_tokens(historical_excluded_bytes(name, data) if excluded else data)
         result[name] = (
-            prior_digest(data, order_reference[name], name=name)
+            prior_digest(data, order_reference[name], name=name, historical_profile=True)
             if order_reference is not None and name in order_reference
             else hashlib.sha256(data).hexdigest()
         )
@@ -181,7 +181,9 @@ def saved_hashes(directory, *, excluded=False, order_reference=None):
             result[name] = (
                 hashlib.sha256(data).hexdigest()
                 if order_reference is None
-                else prior_digest(data, order_reference.get(name), name=name)
+                else prior_digest(
+                    data, order_reference.get(name), name=name, historical_profile=True
+                )
             )
     return result
 

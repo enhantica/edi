@@ -71,6 +71,7 @@ def tags(root: Path, case: str) -> list[dict[str, str]] | None:
         {'facet': facet, 'value': value, 'label': known.get(value, {}).get('label', '')}
         for facet, known in vocabulary.items()
         for value in values.get(facet, [])
+        if value != '__not_applicable__'  # X-rays have no neutron polarisation (ADR-0031)
     ]
 
 

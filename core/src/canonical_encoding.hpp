@@ -34,6 +34,10 @@ std::string calculation_inputs(const ItemVec<Structure>& structures,
 // which is the conservative direction.
 std::string geometry_inputs(const Structure& structure);
 
+// Everything of a structure its conversion to crysta reads or its relations set, but the magnetic description, which
+// has its own comparison: values and states, never the identity of a write, so a copy gives the same text.
+std::string conversion_text(const Structure& structure);
+
 // Refill an existing encoding buffer. Publication reserves its complete unchanged-shape width before
 // scalar writes; values and write identities have fixed encoded widths, so refilling cannot grow it.
 void calculation_inputs_into(std::string& out, const ItemVec<Structure>& structures,

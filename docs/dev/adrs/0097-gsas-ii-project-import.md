@@ -57,11 +57,10 @@ It contains serialized Python records whose usual reader can invoke Python objec
   `1e-6 difC microstrain`. Active reciprocal calibration, linear-in-d variance, and
   inverse-d² decay terms are refused.
 - GSAS-II stores Gaussian variance in centidegrees squared. Edi stores squared Gaussian FWHM
-  in degrees, so multiply U, V and W by 8 ln(2) / 10000. For each Lorentzian coefficient, add
-  the matching fixed sample contribution before dividing by 100. GSAS-II's X is the secant
-  term and Y the tangent term. Edi uses the opposite names. The secant contribution is
-  1.8 wavelength / (π size in µm) in centidegrees. The tangent contribution is
-  0.018 microstrain in ppm / π in centidegrees.
+  in degrees, so multiply U, V and W by 8 ln(2) / 10000, and divide each Lorentzian coefficient
+  by 100. GSAS-II's X is the secant term and Y the tangent term. Edi uses the opposite names.
+  Isotropic size and microstrain become the sample's Lorentzian size and strain (ADR-0129):
+  1.8 wavelength / (π size in µm) and 0.018 microstrain in ppm / π, in centidegrees.
 - The two Edi FCJ apertures are each half of GSAS-II's effective SH/L. A free SH/L uses a
   declared equality between the two Edi apertures. Edi uses its own
   FCJ quadrature and a finite profile window. The two engines also differ in how they apply
@@ -70,8 +69,7 @@ It contains serialized Python records whose usual reader can invoke Python objec
   starting cell volume for CW and by cell volume for TOF. GSAS-II multiplies by reciprocal
   cell volume and evaluates its CW
   kernel in centidegrees. The single free scale, instrument/profile and background flags
-  are preserved. Edi uses its Sears neutron table. Folding the fixed size and strain terms
-  into the width discards their independent identity in the saved Edi model.
+  are preserved. Edi uses its Sears neutron table.
 - The reverse developer workflow constructs a new GSAS-II project from the saved Edi file.
   It rebuilds datasets, phase links, single or joint structural models, atomic ADP
   equalities and supported paired magnetic models. It reparametrizes inseparable GSAS-II
@@ -97,8 +95,9 @@ future work for crysta as a general feature, never a GSAS-II-only option.
   into two equal apertures. GSAS-II's `getFCJVoigt3` gives slightly different low-angle shapes.
 - **Zero shift.** The two engines apply the zero shift at different stages, so intensities
   and widths are evaluated at slightly different angles.
-- **Sample size and microstrain.** Fixed isotropic size and strain are added into the profile
-  widths (CW) or the TOF size and strain terms. Their separate values are lost on save.
+- **Sample size and microstrain.** They become the phase's sample broadening, kept apart from
+  the instrument parameters (ADR-0128,
+  [ADR-0129](0129-instrument-resolution-and-sample-broadening.md)), with their refine flags.
 - **Scale.** The histogram and phase scales become one linked scale divided by the cell volume
   (and by 100 for CW). A refined phase scale and histogram scale cannot both stay free.
 - **Scattering lengths.** crysta uses its Sears neutron table, not GSAS-II's values.
@@ -179,7 +178,8 @@ The developer exporter reads the saved Edi data and produces the same exchange
 format. It fixes the GSAS-II phase scale at one and assigns the scaled product
 and its refine flag to the histogram. It chooses a fixed size of 1 µm and zero
 microstrain and puts the remaining effective widths in the instrument's X and
-Y. This reconstruction preserves the effective widths but cannot infer their
+Y. The constant Lorentzian Z keeps its own value and refine flag. This
+reconstruction preserves the effective widths but cannot infer their
 original decomposition from the Edi file. It requires the same phase, dataset,
 FCJ and background subset.
 

@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "source": {
+    "engine": "FullProf 8.50 (references); edi (regression pins)",
+    "artifact": "fullprof/lamn_pol_str.sum",
+    "provenance": "PROVENANCE.md"
+  },
+  "quantities": {
+    "n_free": {
+      "value": 29.0,
+      "kind": "reference",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "rwp": {
+      "value": 0.0346,
+      "kind": "reference",
+      "tol_abs": null,
+      "tol_rel": 0.02
+    },
+    "iterations": {
+      "value": 3.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "n_points_fitted": {
+      "value": 3051.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "reduced_chi_square": {
+      "value": 6.87865319,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    },
+    "param.cell_length_a.value": {
+      "value": 5.5374,
+      "kind": "reference",
+      "tol_abs": 0.00024,
+      "tol_rel": null
+    },
+    "param.cell_length_b.value": {
+      "value": 5.74728,
+      "kind": "reference",
+      "tol_abs": 0.00026,
+      "tol_rel": null
+    },
+    "param.cell_length_c.value": {
+      "value": 7.69419,
+      "kind": "reference",
+      "tol_abs": 0.00038,
+      "tol_rel": null
+    },
+    "param.La.fract_x.value": {
+      "value": -0.00862,
+      "kind": "reference",
+      "tol_abs": 0.00032,
+      "tol_rel": null
+    },
+    "param.La.fract_y.value": {
+      "value": 0.04885,
+      "kind": "reference",
+      "tol_abs": 0.00026,
+      "tol_rel": null
+    },
+    "param.La.adp_iso.value": {
+      "value": 0.551,
+      "kind": "reference",
+      "tol_abs": 0.032,
+      "tol_rel": null
+    },
+    "param.Mn.adp_iso.value": {
+      "value": 0.414,
+      "kind": "reference",
+      "tol_abs": 0.044,
+      "tol_rel": null
+    },
+    "param.O1.fract_x.value": {
+      "value": 0.07492,
+      "kind": "reference",
+      "tol_abs": 0.00034,
+      "tol_rel": null
+    },
+    "param.O1.fract_y.value": {
+      "value": 0.48734,
+      "kind": "reference",
+      "tol_abs": 0.00036,
+      "tol_rel": null
+    },
+    "param.O1.adp_iso.value": {
+      "value": 0.677,
+      "kind": "reference",
+      "tol_abs": 0.046,
+      "tol_rel": null
+    },
+    "param.O2.fract_x.value": {
+      "value": 0.72495,
+      "kind": "reference",
+      "tol_abs": 0.00026,
+      "tol_rel": null
+    },
+    "param.O2.fract_y.value": {
+      "value": 0.30661,
+      "kind": "reference",
+      "tol_abs": 0.00026,
+      "tol_rel": null
+    },
+    "param.O2.fract_z.value": {
+      "value": 0.039,
+      "kind": "reference",
+      "tol_abs": 0.00018,
+      "tol_rel": null
+    },
+    "param.O2.adp_iso.value": {
+      "value": 0.679,
+      "kind": "reference",
+      "tol_abs": 0.034,
+      "tol_rel": null
+    },
+    "param.scale.value": {
+      "value": 515.413757,
+      "kind": "reference",
+      "tol_abs": 13.7,
+      "tol_rel": null
+    },
+    "param.calib_d_to_tof_offset.value": {
+      "value": -0.4431,
+      "kind": "reference",
+      "tol_abs": 0.231,
+      "tol_rel": null
+    },
+    "param.broad_gauss_sigma_1.value": {
+      "value": 56.868942,
+      "kind": "reference",
+      "tol_abs": 3.43,
+      "tol_rel": null
+    },
+    "param.broad_gauss_sigma_2.value": {
+      "value": 1.005998,
+      "kind": "reference",
+      "tol_abs": 0.546,
+      "tol_rel": null
+    },
+    "param.broad_lorentz_gamma_1.value": {
+      "value": 4.367208,
+      "kind": "reference",
+      "tol_abs": 0.27,
+      "tol_rel": null
+    },
+    "param.abscor1.value": {
+      "value": 0.322509,
+      "kind": "reference",
+      "tol_abs": 0.0147,
+      "tol_rel": null
+    },
+    "param.microstructure_strain_coefficient.S040.value": {
+      "value": 2768.97049396,
+      "kind": "reference",
+      "tol_abs": 1530.0,
+      "tol_rel": null
+    },
+    "param.microstructure_strain_coefficient.S004.value": {
+      "value": -20.62806009,
+      "kind": "reference",
+      "tol_abs": 393.0,
+      "tol_rel": null
+    },
+    "param.microstructure_strain_coefficient.S022.value": {
+      "value": 2973.17165335,
+      "kind": "reference",
+      "tol_abs": 2000.0,
+      "tol_rel": null
+    }
+  }
+}

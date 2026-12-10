@@ -1,0 +1,22 @@
+  Instrumental resolution function of TOF of GPPD at IPNS (Argonne)  ireso: 6
+! Test of the IRF for TOF in FullProf. IRESO=6 Jason Hodges' TOF vs d
+! This is a comment
+# This is also a comment
+# IRF valid for profile function number 10 in Fullprof
+!       Tof-min(us)    step      Tof-max(us)
+TOFRG   2500.0000     10.0000    30000.0000
+!        Dtt1
+D2TOF  7478.332 0.0
+!        Dtt1t       Dtt2t    x-cross    Width
+D2TOT  7459.7754    19.9522    1.2640    2.3630
+!     TOF-TWOTH of the bank
+TWOTH    144.845
+!       Sig-2     Sig-1     Sig-0
+SIGMA   0.000    32.000     0.000
+!       Gam-2     Gam-1     Gam-0
+GAMMA   0.000     0.000     0.000
+!          alph0       beta0       alph1       beta1
+ALFBE   1.470500    2.483000   -0.853300    9.298000
+!         alph0t      beta0t      alph1t      beta1t
+ALFBT   7.387000   27.180000    4.012400    4.733000
+END

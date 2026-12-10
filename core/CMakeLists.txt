@@ -5,6 +5,12 @@
 # refinement boundary checks / bounds / write-back — lives in its own TUs on edi's side of the ADR-0003
 # line (core/src-private headers, the adapter_test_access.hpp shape), so the unit tier can reach it
 # without the engine; adapter.cpp keeps everything that holds a crysta type.
+
+# HDF5 asks for -pthread and its check is cached. Asked here too, before crysta looks for Threads, so the first configure
+# has the flags of the second and nothing is compiled twice. In WebAssembly the flag would mean a threaded build.
+if(NOT EMSCRIPTEN)
+    set(THREADS_PREFER_PTHREAD_FLAG ON)
+endif()
 find_package(crysta CONFIG REQUIRED GLOBAL)  # the engine, as a standalone C++ package (build-crysta.sh)
 
 # The sources and the embedded data tables, shared with the ThreadSanitizer tree (tools/ci/tsan).

@@ -17,9 +17,10 @@ QtObject {
 
     function align(field) {
         ApplicationInfo.alignFieldTitle(field, child => {
-            child.anchors.leftMargin = Qt.binding(() => titles.inset);
+            child.anchors.leftMargin = 0;
+            child.leftPadding = titles.inset;
         }, child => {
-            child.width = Qt.binding(() => field.width - titles.inset);
+            child.width = Qt.binding(() => field.width);
         });
     }
 }

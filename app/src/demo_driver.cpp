@@ -207,7 +207,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         {"08-model-atom-site", {"group.atom_site"}},
         {"09-model-text-mode", {text}},
         {"10-experiment-experiments", {experiment, "expand:group.experiments"}},
-        {"11-experiment-profile-shape", {"group.peak"}},
+        {"11-experiment-profile-shape", {"group.peak_profile"}},
         {"12-experiment-background", {"group.background"}},
         {"13-analysis-basic", {"appBar.tab.analysis"}},
         {"14-analysis-extra-minimizer", {extras, "group.minimizer"}},
@@ -217,11 +217,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // ... then the capabilities edi has and the original had not (§1.7, §5b, §15.4) ...
     steps_.push_back({"17-experiment-profile-selector", QStringList{"choose:OK"}  // close the Preferences dialog
                                                             + open_example("pd-neut-cwl_lbco-hrpt")
-                                                            + QStringList{experiment, basic, "group.peak", "peak.type"}});
+                                                            + QStringList{experiment, basic, "group.peak_profile", "peak_profile.function"}});
     steps_.push_back({"18-experiment-tch", {"choose:Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)"}});
     steps_.push_back({"19-experiment-extras", {extras}});
     steps_.push_back({"20-experiment-tof", open_example("pd-neut-tof_si-sepd")
-                                               + QStringList{experiment, basic, "group.peak"}});
+                                               + QStringList{experiment, basic, "group.peak_profile"}});
     steps_.push_back({"21-structure-extras", {"appBar.tab.structure", extras, "group.scattering_length"}});
     steps_.push_back({"22-analysis-fitting-mode", {"appBar.tab.analysis", extras, "group.fitting_mode"}});
     steps_.push_back({"23-experiment-text", {experiment, text}});
@@ -241,7 +241,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                                                           "group.scattering_source"}});
     // ... then the owner's review notes, each on the page it changed (the note-to-image map is
     // docs/dev/design/app-review-captures.json): the constant-wavelength instrument, the linked structure table,
-    // the Extras peak group, the Analysis sidebar with a parameter selected, and the Report's Text at a
+    // the peak cutoff, the Analysis sidebar with a parameter selected, and the Report's Text at a
     // pinned time; then the dark theme and "system" through the platform seam, the status bar included; then
     // the Project Text tab and the new loop tables; and back to light for the rest.
     const QString analysis = QStringLiteral("appBar.tab.analysis");
@@ -249,7 +249,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t2-01-instrument-cw", open_cli_project("pd-neut-cwl_cosio-d20_start-1")
                                                  + QStringList{experiment, basic, "group.instrument"}});
     steps_.push_back({"t2-02-linked-structure", {"group.linked_structure"}});
-    steps_.push_back({"t2-03-experiment-extras-peak", {extras, "group.peak"}});
+    steps_.push_back({"t2-03-experiment-extras-peak", {basic, "expand:group.peak_profile", "peak_profile.cutoff_widths"}});
     steps_.push_back({"t2-04-analysis-slider", {analysis, basic, "parameters.row.0"}});
     // The Report page's Text tab holds the report's own settings, not the project's CIF, so nothing is scrolled to.
     steps_.push_back({"t2-05-report-text",
@@ -287,7 +287,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         const QStringList theme = crystal || steps_.back().image.startsWith(QLatin1String("t2-"))
                                       ? QStringList{"theme:light"}
                                       : QStringList{};
-        const QString group = crystal ? QStringLiteral("group.extinction") : QStringLiteral("group.peak");
+        const QString group = crystal ? QStringLiteral("group.extinction") : QStringLiteral("group.peak_profile");
         // A scan's Experiments group lists its datasets, which can push the group below the sidebar's fold.
         steps_.push_back({QStringLiteral("ex-") + id,
                           theme + start + open_example(id) + QStringList{experiment, basic, "uncover:" + group, group}});
@@ -878,8 +878,126 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             steps_.push_back({name + "7-advanced", {"preferences.tab.advanced"}});
         }
     }
+    // The instrument resolution views beside their siblings, in every icon style, light and dark (edi ADR-0129; the
+    // owner, 2026-12-05): the experiments table's Instrument file column before and after a FullProf file loads, its
+    // menu, the Peak profile · Instrument group locked and unlocked beside the Instrument and Background groups, and the
+    // TOF group. EDI_DEMO_INSTRUMENT_DIR names the .irf files. Run only when asked (`--demo-only instrument-`).
+    if (only.startsWith(QLatin1String("instrument-"))) {
+        const QString irf = qEnvironmentVariable("EDI_DEMO_INSTRUMENT_DIR");
+        steps_.push_back({"instrument-0-open", QStringList{"resize:1480x1100", "theme:light"} + start +
+                                                   open_cli_project("pd-neut-cwl_lbco-hrpt")});
+        steps_.push_back({"instrument-0-table", {experiment, basic}});
+        steps_.push_back({"instrument-0-menu", {"experiments.loadInstrument.0"}});
+        steps_.push_back({"instrument-0-close", {"key:Escape", "load-instrument:" + irf + "/d1a_llb.irf"}, {}, {}, {}, {}, false});
+        for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
+                const QString name = QStringLiteral("instrument-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
+                steps_.push_back({name + "1-table", {"theme:" + theme, "preference:iconStyle=" + style, experiment, basic,
+                                                     "unfold:group.experiments", "wait-settled"}});
+                steps_.push_back({name + "2-menu", {"experiments.instrument.0"}});
+                steps_.push_back({name + "3-instrument", {"key:Escape", "expand:group.instrument"}});
+                steps_.push_back({name + "4-background", {"expand:group.background"}});
+                steps_.push_back({name + "5-peak-locked", {"expand:group.peak_profile"}});
+                steps_.push_back({name + "6-peak-unlocked", {"peak.instrumentLock", "choose:Unlocked"}});
+                // Folded again, so the next style's table is on screen.
+                steps_.push_back({name + "x-restore",
+                                  {"peak.instrumentLock", "choose:Locked", "fold:group.peak_profile", "fold:group.background",
+                                   "fold:group.instrument", "wait-settled"},
+                                  {}, {}, {}, {}, false});
+            }
+        }
+        // Time of flight: σ, γ and α β rows under a locked FullProf Res=5 file.
+        steps_.push_back({"instrument-y-tof", QStringList{"theme:light", "preference:iconStyle=ed-solid"} +
+                                                  open_cli_project("pd-neut-tof_si-sepd") +
+                                                  QStringList{experiment, basic, "load-instrument:" + irf + "/respol.irf",
+                                                              "expand:group.peak_profile"}});
+        // A look-up table in place of the width laws: the table shows, the law rows do not.
+        steps_.push_back({"instrument-z-table", {"load-instrument:" + irf + "/TOF_irf_LookUpTable.irf", "expand:group.peak_profile"}});
+    }
     // The one main view (the owner, 2026-11-10): its tabs kept from page to page, the sidebar changing beside it.
     // Run only when asked (`--demo-only mainview-`).
+    // The Microstructure catalogue (owner, 2026-12-06): each project in the folder EDI_DEMO_CATALOGUE names, in name
+    // order, its Peak profile group open on the Experiment page, light, and the popup of the field
+    // EDI_DEMO_CATALOGUE_POPUP names on the first. Run only when asked (`--demo-only mscat-`).
+    if (only.startsWith(QLatin1String("mscat-"))) {
+        const QDir folder(qEnvironmentVariable("EDI_DEMO_CATALOGUE"));
+        const QStringList projects = folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+        bool first = true;
+        for (const QString& project : projects) {
+            const QString open = "open-project:" + folder.filePath(project);
+            const QStringList view = {experiment, basic, "expand:group.peak_profile", "reveal:peak_profile.section.microstructure",
+                                      "wait-settled"};
+            steps_.push_back({"mscat-" + project, (first ? QStringList{"resize:1480x1100", "theme:light"} + start
+                                                         : QStringList{"theme:light"}) +
+                                                      QStringList{open} + view});
+            if (first) {
+                const QString popup = qEnvironmentVariable("EDI_DEMO_CATALOGUE_POPUP");
+                if (!popup.isEmpty()) {
+                    steps_.push_back({"mscat-" + project + "-popup",
+                                      {"theme:light", experiment, basic, "reveal:" + popup, popup, "wait-settled"}});
+                    steps_.push_back({"mscat-" + project + "-popup-closed", {"key:Escape", "wait-settled"}});
+                }
+            }
+            first = false;
+        }
+    }
+    // The size and strain views, light: the Peak profile group on CW and on TOF, the parameter popup
+    // on an instrument field and on a microstructure field, and the Reflections table's size and strain columns with
+    // their Settings group. Run only when asked (`--demo-only t76shots-`).
+    if (only.startsWith(QLatin1String("t76shots-"))) {
+        const QStringList peak = {experiment, basic, "expand:group.peak_profile", "reveal:group.peak_profile", "wait-settled"};
+        steps_.push_back({"t76shots-01-cw-peak", QStringList{"resize:1480x1100", "theme:light"} + start +
+                                                     open_cli_project("pd-neut-cwl_lbco-hrpt") + peak});
+        steps_.push_back({"t76shots-02-cw-popup-instrument",
+                          {"reveal:instrument_profile.broad_gauss_u", "instrument_profile.broad_gauss_u", "wait-settled"}});
+        steps_.push_back({"t76shots-03-cw-popup-microstructure",
+                          {"key:Escape", "wait-settled", "reveal:microstructure.lbco.size.size_lorentz",
+                           "microstructure.lbco.size.size_lorentz", "wait-settled"}});
+        steps_.push_back({"t76shots-04-cw-reflections",
+                          {"key:Escape", "wait-settled", "preference:experimentReflectionSizes=true", info,
+                           "expand:group.refln", "wait-settled"}});
+        steps_.push_back({"t76shots-05-cw-reflection-settings", {settings, "expand:group.reflectionColumns"}});
+        steps_.push_back({"t76shots-06-tof-peak", QStringList{"theme:light"} + open_cli_project("pd-neut-tof_si-sepd") + peak});
+        steps_.push_back({"t76shots-07-tof-popup-instrument",
+                          {"reveal:instrument_profile.broad_gauss_sigma_1", "instrument_profile.broad_gauss_sigma_1", "wait-settled"}});
+        steps_.push_back({"t76shots-07-tof-popup-closed", {"key:Escape", "wait-settled"}});
+    }
+    // The parameter popup with a negative, a long and a large-exponent value, in a field row and in the Analysis table,
+    // every theme and style, then at the smallest window; each input whole (`--demo-only popupnum-`).
+    if (only.startsWith(QLatin1String("popupnum-"))) {
+        const QString field = QStringLiteral("instrument_profile.broad_gauss_v");
+        const QString editor = field + QStringLiteral(".menu.popup.value");
+        const QString cell = QStringLiteral("parameters.value.0");
+        steps_.push_back({"popupnum-0-open", QStringList{"resize:1480x1100", "theme:light"} + start +
+                                                 open_cli_project("pd-neut-cwl_lbco-hrpt") +
+                                                 QStringList{experiment, basic, "expand:group.peak_profile", "wait-settled"}});
+        const QList<QPair<QString, QString>> values = {{"negative", "-0.1342"},
+                                                       {"long", "-0.134215678912345"},
+                                                       {"exponent", "-1.2345678e-25"}};
+        for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
+                const QString name = QStringLiteral("popupnum-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
+                for (const auto& [kind, value] : values) {
+                    steps_.push_back({name + "field-" + kind,
+                                      {"theme:" + theme, "preference:iconStyle=" + style, experiment, basic,
+                                       "reveal:group.peak_profile", field, "wait-settled", "key:Ctrl+A", "type:" + value,
+                                       "key:Return", "wait-settled", "key:Escape", "wait-settled", field, "wait-settled",
+                                       "check-popup-full:" + editor}});
+                    steps_.push_back({name + "table-" + kind,
+                                      {"key:Escape", "wait-settled", analysis, basic, "parameters.nameFilter",
+                                       "key:Ctrl+A", "type:broad_gauss_v", "wait-settled", cell, "wait-settled",
+                                       "check-popup-full:" + cell + ".popup.value"}});
+                    steps_.push_back({name + "table-" + kind + "-closed",
+                                      {"key:Escape", "wait-settled", "parameters.nameFilter", "key:Ctrl+A",
+                                       "key:Backspace"}});
+                }
+            }
+        }
+        steps_.push_back({"popupnum-small-window", {"theme:light", "preference:iconStyle=ed-solid", "resize:360x760",
+                                                    experiment, basic, "reveal:group.peak_profile", field, "wait-settled",
+                                                    "check-popup-full:" + editor}});
+        steps_.push_back({"popupnum-small-window-closed", {"key:Escape", "wait-settled", "resize:1480x1100"}});
+    }
     if (only.startsWith(QLatin1String("mainview-"))) {
         steps_.push_back({"mainview-1-structure", QStringList{"resize:1480x900", "theme:light"} + start +
                                                       open_cli_project("pd-neut-cwl_cosio-d20_2k") +
@@ -1466,8 +1584,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 {QStringLiteral("structure/extras"), {"scattering_length", "geom"}},
                 {QStringLiteral("structure/info"), {"space_group_symop", "expanded_atom_site"}},
                 {QStringLiteral("structure/settings"), {"appearance", "polyhedra"}},
-                {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak", "excluded_region", "linked_structure"}},
-                {QStringLiteral("experiment/extras"), {"peak", "absorption", "preferred_orientation", "scattering_source"}},
+                {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak_profile", "excluded_region", "linked_structure"}},
+                {QStringLiteral("experiment/extras"), {"absorption", "preferred_orientation", "scattering_source"}},
                 {QStringLiteral("experiment/info"), {"data", "refln"}},
                 {QStringLiteral("experiment/tools"), {"background_estimate"}},
                 {QStringLiteral("analysis/extras"), {"minimizer", "fitting_mode", "alias", "constraint"}},
@@ -1500,7 +1618,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             {QStringLiteral("structure/basic"), {"structures", "space_group", "cell", "atom_site", "atom_site_aniso"}},
             {QStringLiteral("structure/extras"), {"scattering_length", "geom"}},
             {QStringLiteral("structure/info"), {"space_group_symop", "expanded_atom_site"}},
-            {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak", "excluded_region", "linked_structure"}},
+            {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak_profile", "excluded_region", "linked_structure"}},
             {QStringLiteral("experiment/extras"), {"absorption"}},
             {QStringLiteral("experiment/info"), {"data", "refln"}},
             {QStringLiteral("experiment/tools"), {"background_estimate"}},
@@ -1737,7 +1855,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             steps_.push_back({"e58-popups-" + field, {field, "wait-settled", "check-popup:" + field + ".menu.popup.value", "key:Escape", "wait-settled"}});
         steps_.push_back({"e58-popups-adp", {"fold:group.cell", "expand:group.atom_site_aniso", "wait-settled", "atomSiteAdp.iso.2", "wait-settled",
                                              "check-popup:atomSiteAdp.iso.2.popup.value", "key:Escape", "wait-settled"}});
-        steps_.push_back({"e58-popups-experiment", {"appBar.tab.experiment", "wait-settled", "fold:group.experiments", "expand:group.peak", "expand:group.instrument", "wait-settled"}});
+        steps_.push_back({"e58-popups-experiment", {"appBar.tab.experiment", "wait-settled", "fold:group.experiments", "expand:group.peak_profile", "expand:group.instrument", "wait-settled"}});
         steps_.back().capture = false;
         for (const QString& field : {QStringLiteral("instrument.calib_twotheta_offset")})
             steps_.push_back({"e58-popups-" + field, {field, "wait-settled", "check-popup:" + field + ".menu.popup.value", "key:Escape", "wait-settled"}});
@@ -1812,7 +1930,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         for (const QString& mode : {QStringLiteral("compact"), QStringLiteral("auto")})
             for (const QString& width : {QStringLiteral("1280"), QStringLiteral("1496")}) {
                 steps_.push_back({"e58-fields-structure-" + mode + "-" + width, {"preference:sideBarWidthMode=" + mode, "resize:" + width + "x900", "appBar.tab.structure", "wait-settled", "unfold:group.cell", "wait-settled", "check-fields"}});
-                steps_.push_back({"e58-fields-experiment-" + mode + "-" + width, {"appBar.tab.experiment", "wait-settled", "fold:group.experiments", "expand:group.peak", "wait-settled", "check-fields"}});
+                steps_.push_back({"e58-fields-experiment-" + mode + "-" + width, {"appBar.tab.experiment", "wait-settled", "fold:group.experiments", "expand:group.peak_profile", "wait-settled", "check-fields"}});
             }
     }
     // `e58-case59`: Auto and Full each one width per window size (the owner's case 59, 2026-11-23): at 1280, 1496 and
@@ -7405,6 +7523,51 @@ bool DemoDriver::perform(const QString& action) {
                      .arg(height, 0, 'f', 0));
         return true;
     }
+    // `check-popup-full:<editor>`: every input of the open parameter popup shows its whole text (no crop, no scroll),
+    // and the popup lies inside the window (the owner, 2026-12-05). A miss goes to the sweep summary.
+    if (action.startsWith(QLatin1String("check-popup-full:"))) {
+        const QString name = action.mid(17);
+        QQuickItem* editor = nullptr;
+        std::function<void(QQuickItem*)> look = [&](QQuickItem* item) {
+            for (QQuickItem* child : item->childItems()) {
+                if (editor != nullptr) return;
+                if (child->objectName() == name) editor = child;
+                else look(child);
+            }
+        };
+        look(window_.contentItem());
+        QStringList misses;
+        if (editor == nullptr) {
+            misses << "no popup";
+        } else {
+            QQuickItem* top = editor;
+            while (top->parentItem() != nullptr && top->parentItem() != window_.contentItem() &&
+                   !top->parentItem()->inherits("QQuickOverlay"))
+                top = top->parentItem();
+            const QRectF box = top->mapRectToScene(QRectF(0, 0, top->width(), top->height()));
+            if (box.left() < -0.5 || box.right() > window_.width() + 0.5)
+                misses << QStringLiteral("popup %1..%2 outside 0..%3").arg(box.left()).arg(box.right()).arg(window_.width());
+            for (QQuickItem* child : visual_items(top)) {
+                if (!child->inherits("QQuickTextField") || !child->isVisible()) continue;
+                const double room = child->width() - child->property("leftPadding").toDouble() -
+                                    child->property("rightPadding").toDouble();
+                const double content = child->property("contentWidth").toDouble();
+                const QString text = child->property("text").toString();
+                const QString full = child->property("fullText").toString();
+                qWarning("check-popup-full %s: '%s' content %.1f room %.1f", qPrintable(child->objectName()), qPrintable(text),
+                         content, room);
+                if (content > room + 0.5 || (!full.isEmpty() && full != text && !child->hasActiveFocus()))
+                    misses << QStringLiteral("'%1' content %2 room %3").arg(text).arg(content).arg(room);
+            }
+        }
+        qWarning("check-popup-full %s: %s", qPrintable(name), misses.isEmpty() ? "whole" : qPrintable(misses.join("; ")));
+        if (!misses.isEmpty()) {
+            QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
+            if (summary.open(QIODevice::Append))
+                QTextStream(&summary) << steps_[current_].image << "\tpopup-full\t" << name << '\t' << misses.join("; ") << '\n';
+        }
+        return true;
+    }
     if (action.startsWith(QLatin1String("check-popup:"))) {
         const QString name = action.mid(12);
         // A popup's items are drawn in the window's overlay, a child of the content item.
@@ -7663,6 +7826,20 @@ bool DemoDriver::perform(const QString& action) {
         }
         return true;
     }
+    if (action.startsWith(QLatin1String("load-instrument:"))) {
+        QQmlEngine* engine = qmlEngine(window_.contentItem());
+        auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+        ProjectViewModel* project = session != nullptr ? session->project() : nullptr;
+        ExperimentViewModel* experiment = project != nullptr ? project->currentExperiment() : nullptr;
+        const QString file = action.mid(16).section(QLatin1Char('|'), 0, 0);
+        const QString path = QDir::isAbsolutePath(file) ? file : QString::fromUtf8(EDI_CLI_PROJECTS_DIR) + u'/' + file;
+        if (experiment == nullptr || !experiment->loadInstrumentFile(path, action.section(QLatin1Char('|'), 1, 1))) {
+            fail(QStringLiteral("step %1: the instrument file %2 did not load: %3")
+                     .arg(steps_[current_].image, file, experiment != nullptr ? experiment->lastError() : QString()));
+            return false;
+        }
+        return true;
+    }
     if (action.startsWith(QLatin1String("load-experiments:"))) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());
         auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
@@ -7817,7 +7994,7 @@ bool DemoDriver::drawn_on_tab(QQuickItem* item) const {
 bool DemoDriver::on_screen(QQuickItem* item) const {
     // What is left of the item inside the window and inside every clipping ancestor: a sidebar tab not
     // shown lies within the window, beside the shown one, but its view clips it away (the Extras
-    // `group.peak` beside the Basic one).
+    // `group.peak_profile` beside the Basic one).
     QRectF shown = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()))
                        .intersected(QRectF(QPointF(0, 0), QSizeF(window_.width(), window_.height())));
     for (QQuickItem* ancestor = item->parentItem(); ancestor != nullptr && !shown.isEmpty();

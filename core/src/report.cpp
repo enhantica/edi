@@ -2,6 +2,7 @@
 #include "edi/report.hpp"
 #include "scan_progress.hpp"
 
+#include "crysta/calculated_series.hpp"
 #include "crysta/dictionary_items.hpp"
 #include "edi/report_model.hpp"
 
@@ -9,6 +10,7 @@
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/su_text.hpp"
 
 #include <algorithm>
 #include <array>
@@ -536,6 +538,13 @@ std::string error_report(VerbosityEnum verbosity) {
     return crysta::format_fit_report(crysta::make_error_report(), to_engine(verbosity));
 }
 
+std::string with_calculated_series(const std::string& text,
+                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series) {
+    std::map<std::string, crysta::CalculatedSeries> blocks;
+    for (const auto& [name, values] : series) blocks[name] = {values.first, values.second};
+    return crysta::with_calculated_series(text, blocks);
+}
+
 std::string calc_report(std::size_t n_points, double checksum, double elapsed_ms,
                         VerbosityEnum verbosity) {
     // The engine's own calc record: make_calc_report + the shared emitter, exactly the path
@@ -998,6 +1007,39 @@ std::string summary_line(const FitResultBase& outcome, const std::string& varian
         << outcome.iterations << " iters · " << shown("fit_result.reduced_chi_square", outcome.reduced_chi_square)
         << " · " << shown("fit_result.prof_wr_factor", outcome.rwp) << " · "
         << fixed(outcome.elapsed_ms / 1000.0, 2) << " s\n";
+    return out.str();
+}
+
+std::string sample_broadening_summary(const Project& project) {
+    std::ostringstream out;
+    const auto number = [&](const std::string& item, double value, const std::optional<double>& su) {
+        if (su && std::isfinite(*su) && *su > 0. && std::isfinite(value)) return value_su_text(value, *su, project.su_rule);
+        return display_text("microstructure_shape." + item, value);
+    };
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->sample_broadening) {
+            const std::string& size = row->size_model.value();
+            const std::string& strain = row->strain_model.value();
+            if (size == "none" && strain == "none") continue;
+            out << "  " << experiment->name << " · " << row->structure_id.value() << " · size " << size;
+            if (size == "shape") {
+                for (const auto& shape : experiment->microstructure_shape) {
+                    if (shape->structure_id.value() == row->structure_id.value()) out << " (" << shape->shape.value() << ")";
+                }
+            }
+            out << " · strain " << strain << '\n';
+            const auto values = crystallite_values(project, *experiment, row->structure_id.value());
+            std::map<std::string, std::string> lvol, larea;
+            for (const auto& value : values) {
+                const std::string text = number(value.item, value.value, value.uncertainty);
+                if (value.item.starts_with("crystallite_lvol_")) lvol[value.item.substr(17)] = text;
+                else if (value.item.starts_with("crystallite_larea_")) larea[value.item.substr(18)] = text;
+            }
+            for (const auto& [axis, text] : lvol) {
+                out << "    axis " << axis << " · LVol " << text << " nm · LArea " << larea[axis] << " nm\n";
+            }
+        }
+    }
     return out.str();
 }
 

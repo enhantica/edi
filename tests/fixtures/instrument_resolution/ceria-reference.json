@@ -1,0 +1,52 @@
+{
+  "source": "https://mysite.du.edu/~balzar/s-s_rr.htm",
+  "paper": "https://doi.org/10.1107/S0021889804022551",
+  "reference": "Table 4, zero-strain D_R",
+  "measurements": {
+    "birmingham": {
+      "wavelength_angstrom": 1.5406,
+      "domain_size_angstrom": 227,
+      "uncertainty_angstrom": 3,
+      "profile_220": {
+        "sharp": {
+          "sha256": "ea035f428eb47a2468d17d42222bbde2f85f776a882f4d3276e6880e2b624eca",
+          "rows": 280
+        },
+        "broadened": {
+          "sha256": "6bfde4800f84a9d6edb51c8db80e050d65b6620bcc299418c5ca5a94a159560d",
+          "rows": 140
+        }
+      }
+    },
+    "ill": {
+      "wavelength_angstrom": 1.91,
+      "domain_size_angstrom": 220,
+      "uncertainty_angstrom": 2,
+      "profile_220": {
+        "sharp": {
+          "sha256": "e0bb1a208f34538e5572b1b3858843ab31e3485b2e20e217a9d76a30228965c8",
+          "rows": 56
+        },
+        "broadened": {
+          "sha256": "a900d360fb49726fee208d0fbaf210471b7cd4ae7c27f5b139c2e122d29c17ea",
+          "rows": 56
+        }
+      }
+    },
+    "isis": {
+      "wavelength_angstrom": null,
+      "domain_size_angstrom": 224,
+      "uncertainty_angstrom": 1,
+      "profile_220": {
+        "sharp": {
+          "sha256": "449f4626b0319f618675c63fbf1d2c268bd8aeaf89209216ab63fde54b0ab55c",
+          "rows": 390
+        },
+        "broadened": {
+          "sha256": "5b7a8e3bdd708c4fcad1666daee69d99746f7509ef0613d8fbb226dee2760d1a",
+          "rows": 390
+        }
+      }
+    }
+  }
+}

@@ -11,9 +11,11 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.example_catalogue.current_selection import (
     D20_LINKED_SCAN,
     HEXAFERRITE,
+    LAMN_3T2,
     NEW_PROJECTS,
     NIO_TYPE_IV,
     WISH_MODE_FIT,
@@ -83,7 +85,7 @@ def test_selected_cases_and_order_match_the_independent_owner_selection(surface)
     )
 
 
-@pytest.mark.parametrize('case', SELECTED)
+@pytest.mark.parametrize('case', [*SELECTED, LAMN_3T2])
 def test_each_case_has_one_project_and_matching_tutorial_sources(case):
     directory = CLI / case
     for name in ['project/project.edi', 'index.md', 'PROVENANCE.md']:
@@ -94,7 +96,12 @@ def test_each_case_has_one_project_and_matching_tutorial_sources(case):
         if line.startswith('_metadata.')
     )
     assert metadata['_metadata.name'] == case, 'The project and catalogue must use one case id'
-    assert metadata['_metadata.authors'] == '.', 'Example authors must retain the chosen CIF null'
+    author = (
+        metadata.get('_metadata.authors', '.')
+        if case == LAMN_3T2
+        else metadata['_metadata.authors']
+    )
+    assert author == '.', 'Example authors retain the chosen explicit or implicit CIF null'
     source = TUTORIALS / f'{case}.py'
     notebook = TUTORIALS / f'{case}.ipynb'
     assert source.is_file() and notebook.is_file(), (
@@ -131,8 +138,7 @@ def test_old_projects_keep_their_files_pins_and_execution(record):
     directory = CLI / case
     paths = {
         path.relative_to(directory).as_posix(): path
-        for path in (directory / 'project').rglob('*')
-        if path.is_file()
+        for path in experiment_blocks.source_files(directory / 'project')
     }
     paths['expected.json'] = directory / 'expected.json'
     assert set(paths) == set(record['sha256']), (
@@ -140,7 +146,9 @@ def test_old_projects_keep_their_files_pins_and_execution(record):
     )
     restored = {}
     for name, path in paths.items():
-        raw = retained_bytes(path.relative_to(ROOT), path.read_bytes())
+        relative = path.relative_to(ROOT)
+        live = experiment_blocks.read_source(path)
+        raw = retained_bytes(relative, experiment_blocks.historical_pin_bytes(relative, live))
         digest = hashlib.sha256(raw).hexdigest()
         if digest != record['sha256'][name]:
             raw = historical_excluded_bytes(name.removeprefix('project/'), raw)

@@ -23,6 +23,8 @@ AppDialog {
     property bool creating: true
     // Load data in Create experiment: the Experiments group's menu, into a new experiment of the chosen type.
     signal loadDataRequested(Item anchor)
+    // Load instrument file in Create experiment, the same way.
+    signal loadInstrumentRequested
 
     function openCreate() {
         creating = true;
@@ -40,7 +42,7 @@ AppDialog {
     }
 
     // No item name in the title (the owner, 2026-12-08).
-    title: creating ? qsTr("Create experiment") : qsTr("Experiment type")
+    title: creating ? qsTr("Create experiment") : Session.categoryTitle("experiment_type")
     modal: true
     enterAccepts: true
     // Type of <experiment> applies each choice at once and closes on OK (the approved design, 2026-12-07).
@@ -99,16 +101,22 @@ AppDialog {
         }
         Section {
             visible: dialog.creating
-            text: qsTr("Instrument resolution")
+            text: qsTr("Instrument file")
         }
         EaElements.SideBarButton {
             objectName: "experiments.createDialog.loadResolution"
             visible: dialog.creating
             width: parent.width
-            enabled: false
+            // A single crystal has no instrument resolution (ADR-0129).
+            enabled: dialog.project !== null && dialog.project.newExperimentSampleFormToken === "powder"
             fontIcon: "ed:upload"
-            text: qsTr("Load resolution")
-            ToolTip.text: qsTr("Instrument resolution files are not supported yet")
+            text: qsTr("Load instrument file")
+            ToolTip.text: enabled ? "" : qsTr("Only a powder experiment has an instrument file")
+            onClicked: {
+                dialog.close();
+                if (dialog.project && dialog.project.createExperiment())
+                    dialog.loadInstrumentRequested();
+            }
         }
     }
 

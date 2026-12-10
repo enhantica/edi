@@ -133,7 +133,8 @@ without computing any of them itself.
   Greyed nodes (groups without moments, unidentified classes) cannot be selected. **Add** makes
   one structure per selected group, named `<parent>_<BNS>` (a second embedding `_2`), and, as one undoable change,
   links each to every powder experiment linking the parent at scale S/N² (N parent cells), only the first enabled,
-  keeps the parent's link disabled, and carries a March-Dollase texture row with its axis in the child's basis. Before
+  keeps the parent's link disabled, and carries a March-Dollase texture row with its axis in the child's basis and the parent's isotropic size and strain
+  terms, since the sample is the same one. Before
   publication, Add resolves the candidate's k rows against the live parent through the engine's exact selection
   and checks that the candidate has the resulting cell. A texture axis component above 1000, a child that cannot
   be built, or a link to a single-crystal experiment refuses the whole Add, naming the reason.

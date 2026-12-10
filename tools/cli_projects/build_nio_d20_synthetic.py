@@ -25,6 +25,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+from catalogue_common import sample_lorentzian
 
 ROOT = Path(__file__).resolve().parents[2]
 CASE = 'pd-neut-cwl_nio-d20_synthetic'
@@ -157,10 +158,11 @@ _space_group_symop_magn_centering.xyz
 def experiment(values: dict, *, free: bool, tail: str) -> str:
     """The D20-like experiment; ``tail`` is its data range or its data loop."""
     mark = '()' if free else ''
+    widths = '\n'.join(sample_lorentzian('nio', size=0.02))
     return f"""\
 data_d20
 
-_edi.schema_version 3
+_edi.schema_version 6
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode "constant wavelength"
@@ -174,18 +176,20 @@ _instrument.facility ILL
 _instrument.setup_wavelength 1.87
 _instrument.calib_twotheta_offset 0
 
-_peak.type cwl-tch-pseudo-voigt
-_peak.broad_gauss_u 0.27
-_peak.broad_gauss_v -0.59
-_peak.broad_gauss_w {values['w']:g}{mark}
-_peak.broad_lorentz_x 0
-_peak.broad_lorentz_y 0.02
-_peak.cutoff_fwhm 8
+_peak_profile.function cwl_tch_pseudo_voigt
+_instrument_profile.broad_gauss_u 0.27
+_instrument_profile.broad_gauss_v -0.59
+_instrument_profile.broad_gauss_w {values['w']:g}{mark}
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0
+_peak_profile.cutoff_widths 8
 
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
 nio {values['scale']:g}{mark}
+
+{widths}
 
 _background.type line-segment
 

@@ -155,7 +155,7 @@ nav:
       - Calculation range: application/experiment/calculation-range.md
       - Background: application/experiment/background.md
       - Instrument: application/experiment/instrument.md
-      - Peak profile: application/experiment/peak-profile.md
+      - Peak profile · Instrument: application/experiment/peak-profile.md
       - Excluded regions: application/experiment/excluded-regions.md
       - Extinction: application/experiment/extinction.md
       - Linked structures: application/experiment/linked-structures.md

@@ -54,6 +54,20 @@ struct RefinedValue {
 // Write the refined value/esd back onto the edi model Parameters (every label already resolved).
 void write_back(const std::vector<RefinedValue>& refined);
 
+// While one lives, a fit on this thread leaves the project's results files alone: the fit of one experiment for the
+// independent mode is not the project's fit.
+class WithoutFitRecord {
+   public:
+    WithoutFitRecord();
+    ~WithoutFitRecord();
+    WithoutFitRecord(const WithoutFitRecord&) = delete;
+    WithoutFitRecord& operator=(const WithoutFitRecord&) = delete;
+    static bool active();
+
+   private:
+    bool before_;
+};
+
 // edi ADR-0081: the independent mode without a scan fits each experiment alone against the structures it links,
 // all from the project's current values, and writes every result back only when every fit has succeeded.
 FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,

@@ -55,6 +55,7 @@
 #include "edi/worker.hpp"
 #include "correlation_view_model.hpp"
 #include "evolution_view_model.hpp"
+#include "example_list_model.hpp"
 #include "scan_view_model.hpp"
 #include "scan_session.hpp"
 #include "experiment_view_model.hpp"
@@ -205,8 +206,7 @@ class ExperimentListModel : public RowTableModel {
 
 // edi ADR-0134: the project's experiments, each a group of datasets: roles `name`, `experiment` (the first dataset's
 // ExperimentViewModel), `fitOutcome`, `datasetCount`, `typeTags` (the experiment type's chips, each a map of label, icon,
-// light, dark and outlined), `colorIndex` (its first dataset's), `resolution` (the instrument resolution file, empty
-// until one is loaded), `fittingMode` (single, joint or sequential: how its datasets are fitted), `firstDataset`
+// light, dark and outlined), `colorIndex` (its first dataset's), `fittingMode` (single, joint or sequential: how its datasets are fitted), `firstDataset`
 // (the index of its first dataset among the project's experiment blocks, or a scan's datasets) and `datasetsTag`, the
 // Datasets cell's ×N chip.
 class ExperimentGroupListModel : public RowTableModel {
@@ -217,7 +217,7 @@ class ExperimentGroupListModel : public RowTableModel {
    public:
     explicit ExperimentGroupListModel(QObject* parent);
     // A row's chips, for QML that measures the Type and Datasets columns: `typeTags`, or `datasetsTag` as one chip.
-    Q_INVOKABLE QVariantList tagsAt(int row, const QString& role) const;
+    Q_INVOKABLE QList<edi_app::TagChip> tagsAt(int row, const QString& role) const;
     struct Group {
         QString name;
         ExperimentViewModel* experiment = nullptr;
@@ -225,7 +225,6 @@ class ExperimentGroupListModel : public RowTableModel {
         int dataset_count = 0;
         QVariantList type_tags;
         int color_index = 0;
-        QString resolution;
         QString fitting_mode;
         int first_dataset = 0;
         // How many of its datasets the last fit fitted (see dataset_fitted).
@@ -464,9 +463,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool includedData = false;  // the staged save included linked data
         QString included;           // the linked scan folder whose files it copied in, if it did
     };
-    // A processed scan's results written into a staged save's `directory`, and what the project will read there read
+    // A processed scan's results written into the staged project's directory, and what the project will read there read
     // into `scan`, before the save is published. Why not, or empty.
-    QString stageScan(const QString& directory, const edi::Project& staged, StagedScan& scan);
+    QString stageScan(const edi::Project& staged, StagedScan& scan);
     // The project takes a published staged save: `staged` is the staged copy, which already wrote `directory`. It works
     // there and holds the staged values and results, and a scan the listing `scan` read. Reads and writes no file.
     void takeStaged(const QString& directory, const edi::Project& staged, StagedScan scan);
@@ -641,6 +640,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void watchExperimentRow(QObject* view, int row, bool on);
     // D12: add blocks from `.edi` files; on a refusal nothing changes and `refused` names the reason.
     Q_INVOKABLE bool loadStructure(const QUrl& file);
+    // The named experiment's instrument terms, by tag: {value, locked} (edi::instrument_terms). Empty when the project
+    // holds no such experiment.
     Q_INVOKABLE bool loadExperiments(const QList<QUrl>& files);
     /// A full experiment from the web with the structures it links (ADR-0068): each structure file whose name the
     /// project does not hold yet is added, then the experiment, as one undoable change; `label` names the entry in a
@@ -804,7 +805,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE bool duplicateExperiment();
     // Load data…: the plain-data file's rows (crysta's reader) become the measured data of experiment `index`, one
     // made with Create experiment; its type then locks and its range shows the data's. An experiment still named
-    // experiment1, experiment2, … takes the file's name. A second load replaces the data. One undoable step, and
+    // experiment1, experiment2, … takes the file's name. One undoable step, and
     // one message saying what the reader skipped or changed.
     //
     // Every Load data route reads its files off the GUI thread (edi ADR-0110): it returns false when it refused in the
@@ -869,6 +870,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files);
     /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project.
     Q_INVOKABLE bool loadFirstPattern(edi_app::ExperimentViewModel* experiment, const QUrl& file);
+    /// Where a downloaded `file` came from, kept while the series question asks how to load it: loadDatasets and
+    /// loadFirstPattern of that file then link it to its address or entry instead of its temporary copy.
+    Q_INVOKABLE void noteDownloaded(const QUrl& file, const edi_app::CollectionOrigin& origin);
     /// The files' total size in bytes, for the Copy data into the project default (20 files, 50 MB).
     Q_INVOKABLE qint64 filesBytes(const QList<QUrl>& files) const;
     // Asked while `refused` is announced: the file the load making that refusal failed on, for the error popup to
@@ -905,14 +909,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// Why a save cannot include the linked data now (an experiment's data not downloaded or not found), else empty.
     QString linkedDataUnavailable() const;
     /// The inputs a save reads from disk as found now, to tell whether they changed: the linked files and, for a save
-    /// writing the whole project, every file it carries over; each by its physical place, size and its modification and
-    /// change times (the change time follows any rewrite, and no one can set it back).
+    /// writing the whole project, every file it carries over; each by its physical place, size and SHA-256. A scan's
+    /// files are not read: the one HDF5 file of a series counts by its place, size and modification time.
     QString linkedInputsKey(bool wholeTree = false) const;
     /// Why the bytes a save copied are not the ones its receipt (`linkedInputsKey`) planned, else empty: each carried
     /// file under `stagedFolder` (the regenerated ones excepted) against the hash recorded for it.
     // `copiedTree`: the stage is a plain copy of the project's folder (no writer ran), so nothing in it is exempt.
     QString carriedBytesDiffer(const QString& receipt, const QString& stagedFolder,
                                const QStringList& written = {}, bool copiedTree = false) const;
+    /// Why a series' HDF5 file is not the one the receipt planned (moved, resized or changed since), else empty; with
+    /// `copiedOnly`, only a file inside the project, which every save copies.
+    QString seriesFileChanged(const QString& receipt, bool copiedOnly) const;
     void setIncludeDataOnSave(const QString& mode);
     /// What a save of the project writes (edi ADR-0069): `linked` (a scan or an experiment reads files outside the
     /// project), their `linkedFiles` and `linkedBytes`, the save's `files` and `bytes` (its generated texts, every file
@@ -954,7 +961,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The selected experiment's linked data file when it was not found, else empty: the Experiment
     /// page marks it "data not found" and offers Locate file….
     QString missingDataFile() const;
-    /// Reads the selected experiment's data from `file` instead and links it there (one undoable change).
+    /// Reads a missing linked measurement from `file` and updates its name and location (one undoable change).
     Q_INVOKABLE bool locateDataFile(edi_app::ExperimentViewModel* experiment, const QUrl& file);
     /// The selected experiment's collection entry when its data is not here yet, else empty: the Experiment page says
     /// it is downloaded when a fit starts and offers Download.
@@ -973,7 +980,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The Experiment page's Download for data not here yet.
     Q_INVOKABLE void downloadCollectionData();
     // A linked scan read on demand, once its fetchers are set: its file list and its template file, so the views
-    // and Fit work at once (the owner, 2026-12-09). Nothing for any other project, or in the browser.
+    // and Fit work at once (the owner, 2026-12-09). An HDF5 series whose file is in the cache is read from there.
+    // Nothing for any other project, or for a scan's files in the browser.
     void prepareLinkedScan();
     /// Reads collection entry `id`'s file `member` (or a web address, with `member` empty), never more than `limit`
     /// bytes.
@@ -1745,6 +1753,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString map_direction_ = QStringLiteral("auto");
     QStringList scan_columns_;
     std::string scan_declaration_;  // what the session was listed from (scanDeclaration)
+    std::string scan_series_file_;  // and the HDF5 file its rows are in (seriesFile)
     ScanSession* scan_session_ = nullptr;
     int current_dataset_ = -1;
     std::optional<edi::Project> scan_template_;
@@ -1812,6 +1821,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void loadScan();
     // The scan declaration (_sequential_fit and its extraction rules) as one string, and the result columns it names.
     static std::string scanDeclaration(const edi::Project& project);
+    // The file an HDF5 series is read from, by its place or link; empty without one.
+    static std::string seriesFile(const edi::Project& project);
     static QStringList scanColumns(const edi::Project& project);
     void makeScanSession();
     // A changed declaration lists, reads and admits the scan again (publish).
@@ -1953,6 +1964,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // An HDF5 file's layout, read by the job just before its first point, so the second phase takes the series'
         // shape and member from the read it publishes instead of opening the file again on this thread.
         std::optional<edi::nexus::Layout> layout;
+        // A downloaded series to link (DataLoadOrder::link): the link's record and the file's place in the data cache,
+        // or why it was not linked.
+        std::shared_ptr<const edi::BraggPdExperiment> linked;
+        std::string linked_file;
+        QString link_error;
     };
     struct DataLoadOrder {
         QPointer<ExperimentViewModel> target;  // null for a new experiment
@@ -1962,6 +1978,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::function<bool()> second;
         // Load datasets asked copy or link already (an HDF5 series): the popup does not ask it again.
         bool storage_chosen = false;
+        // A downloaded series linked to where it came from: the job hashes the file and keeps it in the data cache.
+        std::optional<CollectionOrigin> link;
     };
     // The copied scan or series folder a load made (edi ADR-0126): owned by the pending load from the moment no job
     // writes it until a publication takes it, and removed with its owner on every other exit, a project closing in a
@@ -2060,6 +2078,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool loadDataNow(int index, const QUrl& file);
     // Keep where the one file of the load starting now came from, so its storage choice may link it (ADR-0130).
     void rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file);
+    QHash<QUrl, CollectionOrigin> downloaded_;  // noteDownloaded
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
     // `joining`: the files are added to `experiment` as datasets of it (ADR-0134), decided when the request arrived;

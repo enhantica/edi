@@ -14,7 +14,11 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def loops(path, *, data=None):
-    lines = (path.read_text() if data is None else data.decode()).splitlines()
+    return parse_loops(path.read_text() if data is None else data.decode(), path)
+
+
+def parse_loops(text, path):
+    lines = text.splitlines()
     result = []
     for start, source_line in enumerate(lines):
         if source_line.strip() != 'loop_':

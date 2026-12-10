@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures import experiment_blocks, wish_banks
+from tests.fixtures import experiment_blocks
 from tests.fixtures.background_estimate import manual_bytes as estimate_bytes
 from tests.fixtures.excluded_display.historical_bytes import (
     current_excluded_bytes,
@@ -26,7 +26,9 @@ from tests.fixtures.excluded_display.historical_bytes import (
 )
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
 from tests.fixtures.loop_parameter_ids.historical_fit_ids import historical_fit_ids
+from tests.fixtures.metadata_transition import retired_source_fields, schema_six_inputs
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis
+from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
 from tests.fixtures.project_save.carried_results import CASES as CARRIED_CASES
 from tests.fixtures.project_save.carried_results import carried_hashes
 from tests.fixtures.project_save.computed_columns import check as check_computed
@@ -49,9 +51,20 @@ RELATIONS = json.loads((ROOT / 'tests/fixtures/constraint_expressions/byte-pins.
 INPUT_TRANSITIONS = json.loads(
     (ROOT / 'tests/fixtures/project_save/input-transitions.json').read_text()
 )
+REVIEWED_INPUT_EDITS = INPUT_TRANSITIONS['reviewed_edits']
+ADMITTED_CASES = INPUT_TRANSITIONS['introduced']
+ASSEMBLY_SEEDS = INPUT_TRANSITIONS['assembly_seeds']
+NCAF_RELATION_CASES = {case for case in RELATIONS['cases'] if 'ncaf-wish' in case}
+SI_TIED_CASES = {
+    'corpus:si-sepd-s2/project',
+    'corpus:si-sepd-s5/project',
+    'repo:docs/user/cli/pd-neut-tof_si-sepd_start-2/project',
+    'repo:docs/user/cli/pd-neut-tof_si-sepd_start-5/project',
+}
 NEW_FIXED_POINTS = {
     **BASELINE.get('post_feature_fixed_points', {}),
     **{case: row['after'] for case, row in INPUT_TRANSITIONS['cases'].items()},
+    **ADMITTED_CASES,
 }
 ADDED_FIXED_POINTS = {
     'corpus:lam7o3-p021/project',
@@ -83,7 +96,10 @@ def restored_source(source, tmp_path):
     restored = metadata_bytes.restore(source, tmp_path / 'descriptive-input')
     if REFERENCE.hashes(restored) != REFERENCE.hashes(source):
         old_saved, new_saved = tmp_path / 'descriptive-old', tmp_path / 'descriptive-new'
-        REFERENCE.observe(restored, old_saved)
+        control = metadata_bytes.description_control(
+            source, restored, tmp_path / 'description-only'
+        )
+        REFERENCE.observe(control, old_saved)
         REFERENCE.observe(source, new_saved)
         metadata_bytes.check_saved(source, old_saved, new_saved)
     else:
@@ -94,8 +110,15 @@ def restored_source(source, tmp_path):
 def current_source(source, tmp_path):
     changes = {}
     for path in (source / 'experiments').glob('*.edi'):
-        changed = current_excluded_bytes('experiments/' + path.name, path.read_bytes())
-        if changed != path.read_bytes():
+        authored = path.read_bytes()
+        if authored.startswith(b'data_') and b'\ndata_' in authored:
+            changed = b'\n'.join(
+                current_excluded_bytes(f'experiments/{name}.edi', bank)
+                for name, bank in experiment_blocks.unpack(authored).items()
+            )
+        else:
+            changed = current_excluded_bytes('experiments/' + path.name, authored)
+        if changed != authored:
             changes[path.name] = changed
     if not changes:
         return source
@@ -123,25 +146,74 @@ def historical_input_hashes(source, *, excluded=False):
     return result
 
 
+def grouped_bank_copy(project, destination, authored_file):
+    if authored_file is None:
+        return project
+    packed = project / 'experiments' / authored_file.name
+    if not packed.is_file():
+        return project
+    assert sorted(packed.parent.rglob('*.edi')) == [packed], (
+        'The grouped experiment must be the only physical experiment file'
+    )
+    authored = experiment_blocks.unpack(authored_file.read_bytes())
+    blocks = experiment_blocks.unpack(native_edi_bytes(packed.read_bytes()))
+    assert tuple(blocks) == tuple(authored), (
+        'The packed experiment must preserve every authored bank identity and its order'
+    )
+    shutil.copytree(project, destination)
+    (destination / 'experiments' / packed.name).unlink()
+    for bank, block in blocks.items():
+        (destination / 'experiments' / f'{bank}.edi').write_bytes(
+            experiment_blocks.historical_bank_bytes(block, packed.stem)
+        )
+    return destination
+
+
+def historical_si_cell_spelling(legacy):
+    path = legacy / 'structures/si.edi'
+    data = path.read_bytes()
+    assert data.splitlines().count(b'_cell.length_a 5.4310(10)') == 1, (
+        'The Si cell leader must retain its authored length and rounded uncertainty'
+    )
+    for axis in (b'b', b'c'):
+        field = b'_cell.length_' + axis
+        assert data.splitlines().count(field + b' 5.4310') == 1, (
+            'Tied Si lengths keep the same decimal places as the leader without an uncertainty'
+        )
+        data = data.replace(field + b' 5.4310\n', field + b' 5.431\n', 1)
+    path.write_bytes(data)
+
+
 def observe_legacy_pin(
     source,
     destination,
     *,
     calculator=False,
-    excluded=False,
     order_reference=None,
-    grouped_wish=False,
+    authored_banks=None,
+    case=None,
 ):
     destination.parent.mkdir(parents=True, exist_ok=True)
-    REFERENCE.observe(source, destination, calculator=calculator and not grouped_wish)
-    if grouped_wish:
-        source = wish_banks.expanded_copy(source, destination.with_name('input-banks'))
-        destination = wish_banks.expanded_copy(destination, destination.with_name('saved-banks'))
+    REFERENCE.observe(source, destination, calculator=calculator and authored_banks is None)
+    if authored_banks is not None and (source / 'experiments' / authored_banks.name).is_file():
+        assert (destination / 'experiments' / authored_banks.name).is_file(), (
+            'Saving a grouped experiment must retain its authored physical file'
+        )
+    source = grouped_bank_copy(source, destination.with_name('input-banks'), authored_banks)
+    destination = grouped_bank_copy(
+        destination, destination.with_name('saved-banks'), authored_banks
+    )
     legacy = stored_id_bytes.ordinal_copy(
         source, destination, destination.with_name('ordinal-pin')
     )
     for path in (legacy / 'experiments').glob('*.edi'):
-        path.write_bytes(historical_single_fraction('experiments/' + path.name, path.read_bytes()))
+        restored = historical_single_fraction('experiments/' + path.name, path.read_bytes())
+        if case in NCAF_RELATION_CASES:
+            original = (source / 'experiments' / path.name).read_bytes()
+            if case.startswith('corpus:'):
+                original = historical_corpus_absorption(original)
+            restored = retired_source_fields.saved_fixed_zero_absorption(restored, original)
+        path.write_bytes(restored)
     analysis = legacy / 'analysis/analysis.edi'
     if analysis.is_file():
         analysis.write_bytes(
@@ -149,13 +221,32 @@ def observe_legacy_pin(
                 source, historical_fit_ids(source, saved_analysis(analysis.read_bytes(), source))
             )
         )
+    if case in SI_TIED_CASES:
+        historical_si_cell_spelling(legacy)
+    if case in {
+        'corpus:cosio-d20-scan-3f/project',
+        'repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project',
+        'repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan-324f/project',
+    }:
+        view = b'_structure_view.show_moments true'
+        record = legacy / 'project.edi'
+        contents = record.read_bytes()
+        assert metadata_bytes.records(
+            (source / 'project.edi').read_bytes(), {'_structure_view.show_moments'}
+        ) == {'_structure_view.show_moments': 'true'}, (
+            'ADR-0078 saves the explicit magnetic moment view declaration'
+        )
+        assert contents.count(view + b'\n\n') == 1, (
+            'The saved project declares the authored moment view exactly once'
+        )
+        record.write_bytes(contents.replace(view + b'\n\n', b'', 1))
     if not calculator:
         record = legacy / 'project.edi'
         record.write_bytes(without_default_rule('project.edi', record.read_bytes()))
     return (
-        REFERENCE.saved_hashes(legacy, excluded=excluded, order_reference=order_reference)
+        REFERENCE.saved_hashes(legacy, order_reference=order_reference)
         if calculator
-        else REFERENCE.hashes(legacy, excluded=excluded, order_reference=order_reference)
+        else REFERENCE.hashes(legacy, order_reference=order_reference)
     )
 
 
@@ -203,31 +294,38 @@ def test_saved_byte_inventory_covers_every_current_cli_and_corpus_project(tmp_pa
         (ROOT / 'tests/fixtures/example_catalogue/catalogue-selection.json').read_text()
     )['cases']
     current_cases = {'repo:docs/user/cli/' + row['id'] + '/project' for row in catalogue}
-    assert (
-        set(NEW_FIXED_POINTS)
-        == current_cases
-        | {
-            'repo:docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project',
-            'repo:docs/user/cli/pd-neut-tof_diamond-dream_mcstas/project',
-            'repo:docs/user/cli/pd-xray-cwl_latp_scan-4f/project',
-            'repo:docs/user/cli/pd-xray-cwl_lif_single/project',
-            'repo:docs/user/cli/pd-xray-cwl_pbso4-lab_round-robin/project',
-        }
-        | SINGLE_CRYSTAL_FIXED_POINTS
-        | {'corpus:multiphase-scales/project'}
-        | ADDED_FIXED_POINTS
-    ), 'every declared extended or new X-ray input retains its separate complete byte witness'
+    assert set(NEW_FIXED_POINTS) == current_cases | {
+        'repo:docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project',
+        'repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan/project',
+        'repo:docs/user/cli/pd-neut-tof_diamond-dream_mcstas/project',
+        'repo:docs/user/cli/pd-xray-cwl_latp_scan-4f/project',
+        'repo:docs/user/cli/pd-xray-cwl_lif_single/project',
+        'repo:docs/user/cli/pd-xray-cwl_pbso4-lab_round-robin/project',
+    } | SINGLE_CRYSTAL_FIXED_POINTS | {
+        'corpus:multiphase-scales/project'
+    } | ADDED_FIXED_POINTS | set(ADMITTED_CASES), (
+        'every declared extended or new X-ray input retains its separate complete byte witness'
+    )
     assert set(NEW_FIXED_POINTS).isdisjoint(BASELINE['cases']), (
         'a new project invariant cannot replace any old serialization oracle'
     )
-    assert set(REFERENCE.inputs()) == (
+    inputs = REFERENCE.inputs()
+    for case, row in ASSEMBLY_SEEDS.items():
+        assert (ROOT / row['builder']).is_file(), (
+            'Each pre-assembly seed has its declared data assembly route'
+        )
+        assert REFERENCE.hashes(inputs[case]) == row['input_sha256'], (
+            'The pre-assembly seed retains its complete input bytes for the guide builder'
+        )
+    assert set(inputs) == (
         set(BASELINE['cases'])
+        | set(ASSEMBLY_SEEDS)
         | additions
         | set(POLYNOMIAL_CASES)
         | set(ADP_AND_SCAN_CASES)
         | set(FCJ_CASES)
         | set(NEW_FIXED_POINTS)
-        | (set(RELATION_CASES) & set(REFERENCE.inputs()))
+        | (set(RELATION_CASES) & set(inputs))
     ), (
         ' I22 every project must retain its pre-move byte witness, labelled '
         ' LiF pin or explicit  serialization fixed-point witness; '
@@ -369,7 +467,8 @@ def assert_saved_projection(source, tmp_path, previous, case, record_property):
         tmp_path / 'saved',
         calculator=True,
         order_reference=order_reference,
-        grouped_wish=case == 'repo:' + wish_banks.PROJECT.as_posix(),
+        authored_banks=experiment_blocks.packed_experiment(ROOT / case.removeprefix('repo:')),
+        case=case,
     )
     # Both historical views concern the same written bytes. A second identical
     # load/save supplies no extra witness; project those bytes through each policy.
@@ -398,17 +497,73 @@ def assert_saved_projection(source, tmp_path, previous, case, record_property):
     )
 
 
-def assert_relation_input_hashes(source, tmp_path, case, expected):
-    if case == 'repo:' + wish_banks.PROJECT.as_posix():
-        source = wish_banks.expanded_copy(source, tmp_path / 'relation-input-banks')
-    assert (
-        retained_hashes(
-            historical_input_hashes(source),
-            historical_input_hashes(source, excluded=True),
-            expected,
+def historical_corpus_absorption(data):
+    anchor = b'_absorption.abscor1 0.0(10)\n'
+    removed = b'_absorption.abscor2 0.0\n'
+    assert data.count(anchor) == 1 and removed not in data, (
+        'ADR-0123 retires only the zero-valued second absorption coefficient'
+    )
+    return data.replace(anchor, anchor + removed, 1)
+
+
+def legacy_corpus_absorption_hashes(source, expected):
+    """Recover the three old NCAF source files through Crysta ADR-0123 only."""
+    hashes = {}
+    for name in ('wish_2_9.edi', 'wish_4_7.edi', 'wish_5_6.edi'):
+        relative = f'experiments/{name}'
+        data = historical_corpus_absorption((source / relative).read_bytes())
+        digest = hashlib.sha256(data).hexdigest()
+        assert digest == expected[relative], (
+            'Restoring the retired zero must recover every byte of the pinned NCAF source'
         )
-        == expected
-    ), 'The current model must match the explicitly labelled post-change regression pin'
+        hashes[relative] = digest
+    return hashes
+
+
+def assert_relation_input_hashes(source, tmp_path, case, expected):
+    source = grouped_bank_copy(
+        source,
+        tmp_path / 'relation-input-banks',
+        experiment_blocks.packed_experiment(ROOT / case.removeprefix('repo:')),
+    )
+    current = historical_input_hashes(source)
+    excluded = historical_input_hashes(source, excluded=True)
+    if case == 'corpus:ncaf-wish-3bank-s5/project':
+        authorized = legacy_corpus_absorption_hashes(source, expected)
+        current.update(authorized)
+        excluded.update(authorized)
+    assert retained_hashes(current, excluded, expected) == expected, (
+        'The current model must match the explicitly labelled post-change regression pin'
+    )
+
+
+def assert_pbso4_replacement(source, tmp_path):
+    first, second = tmp_path / 'first', tmp_path / 'second'
+    once = REFERENCE.observe(source, first)
+    assert REFERENCE.observe(first, second) == once, (
+        'The replacement Npr5 PbSO4 model must reach a byte-exact save fixed point'
+    )
+    edi = __import__('edi')
+    profile = edi.Project.load(first).experiments[0].peak_profile
+    assert (
+        profile.function == edi.PeakProfileTypeEnum.CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI
+        and profile.mixing_eta_0.value == 0.25
+        and profile.mixing_eta_0.free
+    ), 'The replacement Npr5 selector retains the authored free mixing value on its profile'
+
+
+def reviewed_input_hashes(source, case):
+    relative = case.removeprefix('repo:') + '/'
+    hashes = {}
+    for path in experiment_blocks.source_files(source):
+        name = path.relative_to(source).as_posix()
+        data = metadata_bytes.pre_catalogue_bytes(path)
+        if name == 'README.md':
+            data = schema_six_inputs.previous_bytes(relative + name, data)
+        if case in estimate_bytes.CASES and name == estimate_bytes.EXPERIMENT:
+            data = estimate_bytes.without_category(data)
+        hashes[name] = hashlib.sha256(data).hexdigest()
+    return hashes
 
 
 @pytest.mark.parametrize('case', sorted(BASELINE['cases']))
@@ -467,14 +622,7 @@ def test_save_matches_the_labelled_pre_move_regression_pin(tmp_path, case, recor
         )
         return
     if case == 'repo:docs/user/cli/pd-neut-cwl_pbso4_beba-asymmetry/project':
-        first, second = tmp_path / 'first', tmp_path / 'second'
-        once = REFERENCE.observe(source, first)
-        assert REFERENCE.observe(first, second) == once, (
-            'The replacement Npr5 PbSO4 model must reach a byte-exact save fixed point'
-        )
-        assert hasattr(
-            __import__('edi').Project.load(first).experiments[0].peak, 'mixing_eta_0'
-        ), 'The retired TCH plus asymmetry byte subject is replaced by the declared Npr5 model'
+        assert_pbso4_replacement(source, tmp_path)
         return
     if case.startswith('repo:') and REFERENCE.hashes(source) != expected['input_sha256']:
         reviewed = json.loads(
@@ -495,15 +643,7 @@ def test_save_matches_the_labelled_pre_move_regression_pin(tmp_path, case, recor
                     'Reviewed input bytes and the full inventory must retain the committed pin'
                 )
         live_source = REFERENCE.inputs()[case]
-        live_raw = {
-            path.relative_to(live_source).as_posix(): hashlib.sha256(
-                estimate_bytes.without_category(metadata_bytes.pre_catalogue_bytes(path))
-                if case in estimate_bytes.CASES
-                and path.relative_to(live_source).as_posix() == estimate_bytes.EXPERIMENT
-                else metadata_bytes.pre_catalogue_bytes(path)
-            ).hexdigest()
-            for path in experiment_blocks.source_files(live_source)
-        }
+        live_raw = reviewed_input_hashes(live_source, case)
         assert live_raw == expected_live, (
             'changed live example bytes must equal the complete reviewed pre-catalogue input, '
             'independently of the position of main'
@@ -596,9 +736,16 @@ def require_current_input(case, source):
         assert row['before'] == BASELINE['post_feature_fixed_points'].get(case), (
             'A current-input adaptation retains the complete historical byte witness unchanged'
         )
-    assert (
-        REFERENCE.hashes(source, historical_banks=True) == NEW_FIXED_POINTS[case]['input_sha256']
-    ), 'the current fixed-point witness retains the complete independently recorded input bytes'
+    expected = NEW_FIXED_POINTS[case]['input_sha256']
+    if case in REVIEWED_INPUT_EDITS:
+        row = REVIEWED_INPUT_EDITS[case]
+        assert row['before'] == expected[row['file']], (
+            'Each reviewed input edit binds its exact prior recorded file bytes'
+        )
+        expected = {**expected, row['file']: row['after']}
+    assert REFERENCE.hashes(source, historical_banks=True) == expected, (
+        'the current fixed-point witness retains the complete independently recorded input bytes'
+    )
 
 
 @pytest.mark.parametrize('damage', ['value', 'row-order', 'missing', 'extra', 'data'])

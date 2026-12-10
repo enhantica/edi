@@ -2,13 +2,13 @@
 
 - **Status:** Accepted (owner, 2026-11-21: the four-range proposal)
 - **Date:** 2026-11-18, amended 2026-11-21, 2026-11-22, 2026-11-23 and 2026-11-24 (the owner's numbered rules, decisions
-  3, 4, 6 and 7)
+  3, 4, 6 and 7) and 2026-12-10 (T5, the work to find widths)
 - **Implementation:** ✅ Implemented
 - **Priority:** High
 - **Forward constraint (binding on new features):** a new control, column or status item declares its priority and its
   column type; nothing sizes itself from its content at run time, except a column of names, IDs or file names, which
-  takes its text's width (T5); layout decisions read the one width range, never a
-  private width test.
+  takes its text's width (T5); the work to find a table's column widths never grows with its rows, and only the
+  shared table code measures them (T5); layout decisions read the one width range, never a private width test.
 
 ## Context
 
@@ -81,7 +81,7 @@ built from it was accepted on 2026-11-21.
      drawn by the camera, so its buttons' distance from the top counts. Every pane of every chart, in the report and on the Pattern tab, shows its four border
      lines whole at any scroll position and any scale.
    - **W10** Every parameter name the app shows is the one the `.edi` files use and an alias refers to: the datablock's
-     own name, the category, the row's id and the item (`cosio.atom_site.Co1.adp_iso`, `d20.peak.asym_fcj_1`), never a
+     own name, the category, the row's id and the item (`cosio.atom_site.Co1.adp_iso`, `d20.instrument_profile.asym_fcj_sl`), never a
      Python attribute path or brackets (the owner, 2026-11-24). `ParameterItem::fullName` is the one place it is made.
 
    The width button's other modes are steps of the same table: No change (all but Change) and Fit values (Name,
@@ -103,6 +103,16 @@ built from it was accepted on 2026-11-21.
      values shown; a name, ID or file column from its text, the widest of the model role it declares
      (`DataTable.columnTexts`), read from the model, never from made rows (edi ADR-0105). Columns of one
      kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23).
+     The work to find the widths never grows with the rows (the owner, 2026-12-10: a scan of 44 000 patterns froze the
+     window after its load):
+     - a number, unit, mark or control column reads no row;
+     - a name, ID or file column reads a bounded number of texts, at most 200 in a model of more than 1000 rows;
+     - the widths are found at most once per whole change (a load, a replacement, an undo, a project opened), never once
+       per row, so a model publishes neighbouring rows together;
+     - only the shared code (`DataTable.qml` and its functions in `app_info.cpp`, and `ApplicationInfo.widestOfRows`
+       for a drop-down list) chooses which rows are measured. `tools/checks/table_widths.py` refuses a measuring loop over
+       rows in any other QML file. Its exceptions are `DatasetsGroup.qml`, which shares its room by its own rule, and a
+       few files whose lists are short, each with the number of places it may keep.
    - **T6** Column positions and widths do not change (± 0 px) across an edit, a type change (Biso to Uani), a fit, a
      load of the same project, a page switch and back, and every frame of a fast scroll.
      Numeric cells measure the complete decimal or scientific form, including the leading sign and the exponent.

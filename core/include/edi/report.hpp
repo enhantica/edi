@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -146,6 +147,10 @@ std::string metric_variant(const Project& project);
 // With `project`, each ADP is labelled and rounded by its site's type and values with an s.u. by the project's rule.
 std::string parameter_table(const FitResultBase& outcome, const Project* project = nullptr);
 
+// Per experiment and linked phase with a size or strain model (ADR-0129): the models, and a shape's LVol and
+// LArea along each axis with their s.u. by the project's rule. Empty when no phase has such a model.
+std::string sample_broadening_summary(const Project& project);
+
 // What the fitted-parameter table's start, value, s.u. and change columns mean, one line each, as the HTML report, the
 // notebook views and the CLI's full output list them under the table.
 const std::vector<std::pair<std::string, std::string>>& fitted_columns();
@@ -204,6 +209,11 @@ std::string scan_summary(int total_files, int ok_count, int fail_count, double c
 // shared emitter (make_progress_report + format_fit_report) — edi's `--report machine --stream`
 // surface writes one per accepted step, before the terminal record. Contract, not edi presentation.
 std::string progress_report(const IterationRecord& record);
+
+// An experiment file's text with each block's calculated series (block name -> x and intensity), written by crysta as
+// `crysta <dir> calc` writes it: only the series an earlier run wrote is replaced.
+std::string with_calculated_series(const std::string& text,
+                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series);
 
 // The machine calc record, rendered by crysta's shared
 // emitter (make_calc_report + format_fit_report) — one implementation with `crysta <dir> calc`,

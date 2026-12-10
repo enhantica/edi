@@ -91,17 +91,17 @@ steps:
   - python
   - cli
   python: |-
-    experiment.peak.type = 'tof-ikeda-carpenter'
+    experiment.peak_profile.function = 'tof_ikeda_carpenter'
     # The profile decides which fields the peak has, so read it again after the change.
-    peak = experiment.peak
-    peak.show_supported()
+    profile = experiment.instrument_profile
+    experiment.peak_profile.show_supported()
   cli: |-
     # The profile type, and kappa in the line beta_1 had: Ikeda-Carpenter has no beta_1.
     experiment=si/experiments/sepd.edi
-    sed -e 's/^_peak\.type .*/_peak.type tof-ikeda-carpenter/' \
-        -e 's/^_peak\.decay_beta_1 .*/_peak.storage_kappa 0/' "$experiment" > "$experiment.tmp"
+    sed -E -e 's/^_peak(_profile\.function|\.type) .*/_peak_profile.function tof_ikeda_carpenter/' \
+        -e 's/^_(instrument_profile|peak)\.decay_beta_1 .*/_instrument_profile.storage_kappa 0/' "$experiment" > "$experiment.tmp"
     mv "$experiment.tmp" "$experiment"
-    grep '^_peak\.type' "$experiment"
+    grep '^_peak_profile\.function' "$experiment"
   callouts:
   - title: Open the Experiment page
     text: Open the **Experiment** page.
@@ -112,16 +112,16 @@ steps:
     text: '**Profile** reads **Jorgensen-Von Dreele**: back-to-back exponentials, a sharp rise and a slower decay, on a
       pseudo-Voigt.'
     page: experiment
-    target: peak.type
+    target: peak_profile.function
     tab: basic
   - title: Choose Ikeda-Carpenter
     text: 'Choose **Ikeda-Carpenter** in **Profile**. It describes the neutron pulse leaving the moderator: a fast rise,
       a slow decay and a storage term that mixes the two, again on a pseudo-Voigt.'
     page: experiment
-    target: peak.type
+    target: peak_profile.function
     tab: basic
-    check: token:peak.type=tof-ikeda-carpenter
-  explain: The experiment now uses `tof-ikeda-carpenter`. In the Python list, the asterisk marks it. The width terms σ and γ
+    check: token:peak_profile.function=tof_ikeda_carpenter
+  explain: The experiment now uses `tof_ikeda_carpenter`. In the Python list, the asterisk marks it. The width terms σ and γ
     are shared by both profiles and keep their values.
 - id: step-03
   action: Read the pulse terms.
@@ -129,21 +129,21 @@ steps:
   - app
   - python
   - cli
-  python: 'print(peak.rise_alpha_0)
+  python: 'print(profile.rise_alpha_0)
 
-    print(peak.rise_alpha_1)
+    print(profile.rise_alpha_1)
 
-    print(peak.decay_beta_0)
+    print(profile.decay_beta_0)
 
-    print(peak.storage_kappa)'
-  cli: grep -E '^_peak\.(rise|decay|storage)' si/experiments/sepd.edi
+    print(profile.storage_kappa)'
+  cli: grep -E '^_(instrument_profile|peak)\.(rise|decay|storage)' si/experiments/sepd.edi
   callouts:
   - title: Read the pulse terms
     text: 'The first row holds the pulse. The rise rate is α = 1/(α₀ + λ·α₁), with λ the neutron wavelength, the decay rate
       β = 1/β₀, and **κ** sets the storage term. α₀ reads 0, α₁ 0.5971 and β₀ 0.04: the values the Jorgensen-Von Dreele
       fields had, which mean something else here. κ starts at 0, which turns the storage term off.'
     page: experiment
-    target: peak.rise_alpha_1
+    target: instrument_profile.rise_alpha_1
     tab: basic
   explain: α₀ is 0, α₁ 0.5971 and β₀ 0.04, kept from the Jorgensen–Von Dreele fields, and κ is 0. In this profile α = 1/(α₀
     + λ·α₁) and β = 1/β₀, as in FullProf's profile 13, so the kept numbers do not describe this pulse yet.
@@ -154,39 +154,39 @@ steps:
   - python
   - cli
   python: |-
-    peak.rise_alpha_1 = 0.879
-    peak.decay_beta_0 = 21.668
-    peak.storage_kappa = 75.32
-    print(peak.rise_alpha_1)
-    print(peak.decay_beta_0)
-    print(peak.storage_kappa)
+    profile.rise_alpha_1 = 0.879
+    profile.decay_beta_0 = 21.668
+    profile.storage_kappa = 75.32
+    print(profile.rise_alpha_1)
+    print(profile.decay_beta_0)
+    print(profile.storage_kappa)
   cli: |-
     # beta_0 is written without brackets, so it is fixed.
     experiment=si/experiments/sepd.edi
-    sed -e 's/^_peak\.rise_alpha_1 .*/_peak.rise_alpha_1 0.879/' \
-        -e 's/^_peak\.decay_beta_0 .*/_peak.decay_beta_0 21.668/' \
-        -e 's/^_peak\.storage_kappa .*/_peak.storage_kappa 75.32/' "$experiment" > "$experiment.tmp"
+    sed -E -e 's/^_(instrument_profile|peak)\.rise_alpha_1 .*/_instrument_profile.rise_alpha_1 0.879/' \
+        -e 's/^_(instrument_profile|peak)\.decay_beta_0 .*/_instrument_profile.decay_beta_0 21.668/' \
+        -e 's/^_instrument_profile\.storage_kappa .*/_instrument_profile.storage_kappa 75.32/' "$experiment" > "$experiment.tmp"
     mv "$experiment.tmp" "$experiment"
-    grep -E '^_peak\.(rise|decay|storage)' "$experiment"
+    grep -E '^_(instrument_profile|peak)\.(rise|decay|storage)' "$experiment"
   callouts:
   - title: Enter α₁
     text: Enter `0.879` as **α₁**. With α₀ at 0, this gives the same rise on this bank as the Jorgensen-Von Dreele fit.
     page: experiment
-    target: peak.rise_alpha_1
+    target: instrument_profile.rise_alpha_1
     tab: basic
-    check: field:peak.rise_alpha_1=0.879
+    check: field:instrument_profile.rise_alpha_1=0.879
   - title: Enter β₀
     text: Enter `21.668` as **β₀**.
     page: experiment
-    target: peak.decay_beta_0
+    target: instrument_profile.decay_beta_0
     tab: basic
-    check: field:peak.decay_beta_0=21.668
+    check: field:instrument_profile.decay_beta_0=21.668
   - title: Enter κ
     text: Enter `75.32` as **κ**.
     page: experiment
-    target: peak.storage_kappa
+    target: instrument_profile.storage_kappa
     tab: basic
-    check: field:peak.storage_kappa=75.32
+    check: field:instrument_profile.storage_kappa=75.32
   explain: 'These are the four pulse terms of FullProf''s fit of these data with its profile 13: α₀ 0, α₁ 0.879, β₀ 21.668
     and κ 75.32. They stay fixed: freed together with the widths, they trade off against σ and γ and the fit does not
     settle.'
@@ -204,11 +204,11 @@ steps:
   - title: Fix β₀
     text: Clear **Free** for **β₀**. It was free in the Jorgensen-Von Dreele start.
     page: analysis
-    target: parameters.free@experiment.peak.decay_beta_0
-    check: untick:experiment.peak.decay_beta_0
+    target: parameters.free@experiment.instrument_profile.decay_beta_0
+    check: untick:experiment.instrument_profile.decay_beta_0
     tab: basic
   python: |-
-    peak.decay_beta_0.free = False
+    profile.decay_beta_0.free = False
     print(len(project.free_parameters))
   explain: 21 parameters are free, the same set as the Jorgensen–Von Dreele fit without its two decay terms. β₁ was
     fixed by the switch, as Ikeda-Carpenter has no β₁. On the command line, step 4 already fixed β₀, and β₁ is gone
@@ -250,4 +250,4 @@ results:
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
 - Catalogue project `pd-neut-tof_si-sepd` → `projects/pd-neut-tof_si-sepd.zip`, 33 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-next: '4.1'
+next: '3.15'
