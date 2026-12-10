@@ -302,9 +302,7 @@ def test_catalogue_description_pairs_preserve_whole_newer_source(
         archived_profile = metadata_bytes.records(retained, {'_peak.type'})
         assert archived_profile and archived_profile == metadata_bytes.records(
             raw, {'_peak.type'}
-        ), (
-            'The full historical source pair retains its declared CWL or TOF function'
-        )
+        ), 'The full historical source pair retains its declared CWL or TOF function'
         live = experiment_blocks.read_source(ROOT / name)
         assert metadata_bytes.records(live, {'_edi.schema_version'}) == {
             '_edi.schema_version': '6'
@@ -327,9 +325,9 @@ def test_catalogue_whole_pair_refuses_unowned_or_malformed_changes(
 ):
     name, prior, current, instrument, _facility = pair
     raw = experiment_blocks.read_source(ROOT / name)
-    assert (
-        hashlib.sha256(catalogue_source(name, raw)).hexdigest() == current
-    ), 'Required: catalogue whole pair refuses unowned or malformed changes.'
+    assert hashlib.sha256(catalogue_source(name, raw)).hexdigest() == current, (
+        'Required: catalogue whole pair refuses unowned or malformed changes.'
+    )
     path = tmp_path / name
     path.parent.mkdir(parents=True)
     path.write_bytes(raw)
@@ -426,9 +424,9 @@ def test_catalogue_reversal_refuses_real_scientific_and_data_edits(
 ):
     name, prior, current, _instrument, _facility = pair
     raw = experiment_blocks.read_source(ROOT / name)
-    assert (
-        hashlib.sha256(catalogue_source(name, raw)).hexdigest() == current
-    ), 'Required: catalogue reversal refuses real scientific and data edits.'
+    assert hashlib.sha256(catalogue_source(name, raw)).hexdigest() == current, (
+        'Required: catalogue reversal refuses real scientific and data edits.'
+    )
     path = tmp_path / name
     path.parent.mkdir(parents=True)
     path.write_bytes(raw)
@@ -462,7 +460,8 @@ def assert_retired_source_fields_require_complete_current_and_archived_bytes():
 
     for name, row in retired_source_fields.rows().items():
         raw = source_bytes(
-            name, schema_six_inputs.previous_profile_bytes(
+            name,
+            schema_six_inputs.previous_profile_bytes(
                 name, experiment_blocks.read_source(ROOT / name)
             ),
         )
