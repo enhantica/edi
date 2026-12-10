@@ -2514,6 +2514,7 @@
    "code": "U+221E",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Components/ParameterField.qml",
     "app/src/parameter_item.cpp",
     "app/tutorials/lessons/3.16.json"
    ],

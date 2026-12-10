@@ -1155,11 +1155,17 @@ SideBarGroup {
                     text: fileSeries.scanPossible ? qsTr("First fit the first pattern in Single mode. When it is ready, choose Sequential in Analysis to fit them all. Evolution is available as soon as the scan is loaded.") : qsTr("A sequential fit takes one experiment. To load all patterns, keep only the template experiment in the project.")
                 }
                 ChoiceRadioButton {
+                    id: firstPattern
                     objectName: "datasets.fileSeries.first"
                     width: fileSeriesColumn.width
                     text: qsTr("First pattern only")
                     checked: !fileSeries.asScan
                     onClicked: fileSeries.firstOnly = true
+                }
+                ChoiceNote {
+                    objectName: "datasets.fileSeries.first.note"
+                    box: firstPattern
+                    text: qsTr("The experiment gets the first pattern in the file. The others are not loaded.")
                 }
                 Item {
                     visible: !fileSeries.copyAsked
@@ -1199,11 +1205,11 @@ SideBarGroup {
             function previewGroups() {
                 datasetsChoice.previewText = "";
                 datasetsChoice.previewValid = false;
-                if (datasetsChoice.asSeries && group.project !== null)
+                if (!datasetsChoice.joining && group.project !== null)
                     datasetsChoice.previewRequest = group.project.previewSeriesGroups(datasetsChoice.files);
             }
-            onAsSeriesChanged: previewGroups()
-            // Made already a series (Several files as a series…): grouped at once, and OK waits for it.
+            // Grouped at once, whichever choice is taken: the dialog has room for the result and keeps its height. OK
+            // waits for it only for a series.
             Component.onCompleted: {
                 previewGroups();
                 const ok = datasetsChoice.standardButton(Dialog.Ok);
@@ -1270,6 +1276,11 @@ SideBarGroup {
                         datasetsChoice.asSeries = false;
                     }
                 }
+                ChoiceNote {
+                    objectName: "datasets.separate.note"
+                    box: jointChoice
+                    text: datasetsChoice.joining ? qsTr("Each file is added to this experiment as a dataset of its own.") : qsTr("Each file becomes an experiment of its own, and Analysis is set to Joint.")
+                }
                 ChoiceRadioButton {
                     id: scanChoice
                     objectName: "datasets.scan"
@@ -1306,10 +1317,11 @@ SideBarGroup {
                     box: seriesChoice
                     text: qsTr("Each experiment shows its first point. Choose Sequential in Analysis to fit the points one after another.")
                 }
-                // The groups found, or why the files make none.
+                // The groups found, or why the files make none; its room stays while another choice is taken.
                 ChoiceNote {
                     objectName: "datasets.series.groups"
-                    visible: datasetsChoice.asSeries
+                    visible: !datasetsChoice.joining
+                    opacity: datasetsChoice.asSeries ? 1 : 0
                     box: seriesChoice
                     color: datasetsChoice.previewValid || datasetsChoice.previewText === "" ? EaStyle.Colors.themeForeground : EaStyle.Colors.red
                     text: datasetsChoice.previewText === "" ? qsTr("Grouping the files by name") : datasetsChoice.previewText

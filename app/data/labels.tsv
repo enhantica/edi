@@ -296,6 +296,7 @@ datasets.copy	Copy data into the project
 datasets.fileSeries.all	Sequential fit: one experiment for all patterns		
 datasets.fileSeries.copy	Copy data into the project		
 datasets.fileSeries.first	First pattern only		
+datasets.fileSeries.first.note	The experiment gets the first pattern in the file. The others are not loaded.		
 datasets.header.fitted	Fitted		
 datasets.load	Load data		ed:upload
 datasets.replaceScan	Replace the scan		
