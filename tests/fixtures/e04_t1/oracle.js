@@ -9377,7 +9377,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-tof_si-sepd_ikeda-carpenter",
         "_metadata.title": "Silicon [Fd-3m] · SEPD @ Argonne",
-        "_metadata.description": "Silicon standard · Ikeda–Carpenter profile · Time-of-flight neutron powder data",
+        "_metadata.description": "Silicon standard · Ikeda–Carpenter profile · Neutron time-of-flight data",
         "_metadata.authors": "."
       },
       "analysis": {
