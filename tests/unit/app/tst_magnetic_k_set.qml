@@ -44,8 +44,9 @@ TestCase {
     function cleanupTestCase() {
         app.destroy();
     }
-    function openDialog(name = "nio", k = "1/2,1/2,1/2") {
-        const folder = name === "nio" ? "../../fixtures/magnetic_k_set/gui/nio" : "../../fixtures/magnetic_type_iv/gui/" + name;
+    function openDialog(name = "nio", k = "1/2,1/2,1/2", members = []) {
+        const family = name === "nio" || name === "cubic_order_choices" ? "magnetic_k_set" : "magnetic_type_iv";
+        const folder = "../../fixtures/" + family + "/gui/" + name;
         const path = SettingsProof.copyProject(Qt.resolvedUrl(folder));
         verify(Session.openProject(path), "The existing cubic parent fixture opens through the app loader");
         const index = Session.project.structureIndex("parent");
@@ -53,7 +54,8 @@ TestCase {
             project: Session.project,
             structureIndex: index,
             structure: Session.project.structureAt(index),
-            initialK: k
+            initialK: k,
+            initialMembers: members
         });
         verify(dialog !== null, "The production magnetic popup is created");
         dialog.open();
@@ -122,6 +124,70 @@ TestCase {
         const before = dialog.graphRequest;
         choose(control("magnetic.isotropy"), "Only");
         compare(dialog.graphRequest, before, "Filtering isotropy uses the already computed graph");
+    }
+    function test_cubic_order_choices_data() {
+        return [
+            {
+                tag: "same_star",
+                waves: ["1/2,0,0", "0,1/2,0"],
+                bns: "12.64",
+                first: ["mX5+"],
+                coupled: ["mX1+", "mX3+"],
+                restricted: false
+            },
+            {
+                tag: "different_stars",
+                waves: ["1/2,0,0", "0,1/2,0", "0,0,0"],
+                bns: "12.58",
+                first: ["mGM4+", "mX5+"],
+                coupled: ["mGM4+", "mX1+", "mX3+"],
+                restricted: true
+            }
+        ];
+    }
+    function orderLabels(row) {
+        return (row.match(/m[A-Z][A-Z0-9]*[+-]?/g) ?? []).sort().join(" ");
+    }
+    function test_cubic_order_choices(data) {
+        openDialog("cubic_order_choices", data.waves[0], data.waves);
+        tryVerify(() => !dialog.busy && dialog.found !== null, 15000, "The cubic graph settles for the exact selected arms: " + dialog.refusal);
+        choose(control("magnetic.levels"), "All");
+        const first = data.first.slice().sort().join(" ");
+        const wanted = data.coupled.slice().sort().join(" ");
+        const index = dialog.found.nodes.findIndex(node => node.bns === data.bns && node.isotropy.some(row => orderLabels(row) === first));
+        verify(index >= 0, "The analytically specified signed class publishes its first order alternative");
+        const choices = dialog.alternativesOf(index);
+        const coupled = choices.find(row => orderLabels(row) === wanted);
+        verify(coupled !== undefined, "The same class publishes the disjoint X order beside its first choice");
+        dialog.toggle(index);
+        const primary = control("magnetic.primary");
+        const offered = Array.from({
+            length: primary.count
+        }, (_, row) => orderLabels(primary.textAt(row)));
+        verify(offered.includes(first) && offered.includes(wanted), "Both analytic alternatives reach the primary selector");
+        choose(primary, coupled);
+        if (data.restricted)
+            choose(control("magnetic.startMoments"), "chosen order only");
+        const add = findChild(dialog.footer, "magnetic.add");
+        verify(add !== null, "The dialog footer exposes Add for the chosen card");
+        const press = Ui.clickPoint(add);
+        verify(press !== null && add.enabled, "Add is available for the selected cubic choice");
+        mouseClick(add, press.x, press.y);
+        tryCompare(dialog, "opened", false, 8000, "Add publishes the selected magnetic structure");
+        const child = Session.project.currentStructure;
+        verify(child && child.magnetic && child.name !== "parent", "The added magnetic child is selected");
+        const childName = child.name;
+        const file = "structures/" + childName + ".edi";
+        const directory = Session.projectDirectoryUrl(Session.projectLocation);
+        verify(Session.save(), "The chosen primary direction saves through the application");
+        const written = SettingsProof.fileObservation(directory, file).text;
+        const primaryRows = written.split("\n").filter(line => /\sprimary(?:\s|$)/.test(line));
+        const actual = primaryRows.map(line => line.trim().split(/\s+/)[0].replace(/^['"]|['"]$/g, "").split("(")[0]);
+        compare(actual.sort().join(" "), wanted, "The saved native child keeps exactly the selected primary blocks");
+        compare(written.includes("_edi_k_selection.admits listed"), data.restricted, "The child saves the requested order restriction");
+        Session.closeProject();
+        verify(Session.openProject(directory), "The application reopens the saved magnetic choice");
+        verify(Session.project.structureIndex(childName) >= 0, "The selected child is present after reopen");
     }
     function test_gamma_can_add_a_member_from_another_star() {
         openDialog("unlinked", "0,0,0");

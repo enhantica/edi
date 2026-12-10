@@ -1,0 +1,20 @@
+_minimizer.max_iterations 100
+loop_
+_alias.id
+_alias.parameter_unique_name
+ax ceb6.atom_site_moment.Ce1.crystalaxis_x
+ay ceb6.atom_site_moment.Ce1.crystalaxis_y
+bx ceb6.atom_site_moment.Ce2.crystalaxis_x
+by ceb6.atom_site_moment.Ce2.crystalaxis_y
+cx ceb6.atom_site_moment.Ce3.crystalaxis_x
+cy ceb6.atom_site_moment.Ce3.crystalaxis_y
+dx ceb6.atom_site_moment.Ce4.crystalaxis_x
+dy ceb6.atom_site_moment.Ce4.crystalaxis_y
+loop_
+_constraint.expression
+'ay = -ax'
+'by = -bx'
+'cx = ax'
+'cy = -ax'
+'dx = -bx'
+'dy = bx'

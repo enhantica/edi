@@ -15,6 +15,7 @@
 
 namespace crysta {
 struct KeptDeclaration;
+struct ParentSpaceGroup;
 }
 
 namespace edi {
@@ -58,8 +59,8 @@ std::string format_fixed_peak_profile(const FixedPeakProfile& profile);
 // std::invalid_argument for a loop that mixes them with other names.
 std::vector<crysta::KeptDeclaration> kept_iso_declarations_of(const std::string& text);
 
-// The mode columns the structure's declared order parameters hold at zero.
-std::vector<std::string> held_magnetic_mode_ids(const Structure& structure);
+// Validates the embedded Crystal document and its agreement with the outer parent declaration.
+void check_magnetic_parent_record(const crysta::ParentSpaceGroup& reference);
 
 // The category a loop column's identity names, or nullptr when `tag` is not an identity column.
 const char* identity_category(const std::string& tag);

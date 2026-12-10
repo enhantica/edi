@@ -1,0 +1,24 @@
+data_parent
+_edi.schema_version 3
+_cell.length_a 3.75455
+_cell.length_b 5.7319
+_cell.length_c 11.2715
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+_space_group.name_h_m "Immm"
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Ho1 Ho j 0.5 0 0.2025 1.0 .01 Biso
+Ba1 Ba c 0.5 0.5 0 1.0 .01 Biso
+Ni1 Ni a 0 0 0 1.0 .01 Biso
+O1 O l 0 0.2414 0.1495 1.0 .01 Biso
+O2 O b 0.5 0 0 1.0 .01 Biso
