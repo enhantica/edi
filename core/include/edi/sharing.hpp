@@ -94,6 +94,9 @@ std::vector<std::pair<std::string, std::size_t>> experiment_shared_paths(const P
 /// with more than one such member.
 std::vector<std::vector<std::string>> phase_ties(const Project& project);
 
+/// Whether a listed name is a size or strain term shared by the phases of one experiment.
+bool shared_by_phases(const Project& project, const std::string& name);
+
 /// Each listed phase group's members whose link takes no part, mapped to the group's leader for that fit: a relation
 /// reading one of them reads the leader instead. Nothing for a group no member of which takes part.
 std::map<std::string, std::string> phase_redirects(const Project& project);

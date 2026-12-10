@@ -1006,6 +1006,8 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
     for (Structure* structure : spherical) (void)follow_spherical_moments(*structure);
 }
 
+bool shared_by_phases(const Project& project, const std::string& name) { return phase_group(project, name).has_value(); }
+
 std::vector<std::vector<std::string>> phase_ties(const Project& project) {
     std::vector<std::vector<std::string>> out;
     for (const auto& row : project.sequential_fit.shared) {
