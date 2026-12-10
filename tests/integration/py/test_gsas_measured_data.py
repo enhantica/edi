@@ -364,6 +364,32 @@ def test_ralf_centres_obey_header_edge_and_width_across_rebin_sections(
     assert_rows(rows(experiment(file, TOF)), expected)
 
 
+@pytest.mark.parametrize(
+    'first_width_ticks', [64, 128], ids=['tabulated-starts', 'conflicting-header']
+)
+def test_exact_ralf_starts_use_tabulated_widths(tmp_path, first_width_ticks):
+    # The manual's RALF first width is in 1/32 us. The rows use exact bin starts.
+    contents = manual_pattern(
+        f'BANK 3 4 4 RALF 96000 {first_width_ticks} 96000 0.00067 FXYE',
+        '3000 20 2',
+        '3002 48 4',
+        '3006 128 8',
+        '3014 1000 1',
+    )
+    file = write_pattern(tmp_path, 'tabulated.gsa', contents)
+    if first_width_ticks == 64:
+        assert_rows(rows(experiment(file, TOF)), ((3001, 10, 1), (3004, 12, 1), (3010, 16, 1)))
+    else:
+        with pytest.raises((ValueError, RuntimeError)) as caught:
+            experiment(file, TOF)
+        message = str(caught.value)
+        assert (
+            file.name in message
+            and re.search(r'first|header|BANK', message, re.IGNORECASE)
+            and re.search(r'width|step', message, re.IGNORECASE)
+        ), 'A contradictory first width identifies the source file and the header convention'
+
+
 def test_truncated_bank_names_file_and_both_point_counts(tmp_path):
     file = write_pattern(
         tmp_path,

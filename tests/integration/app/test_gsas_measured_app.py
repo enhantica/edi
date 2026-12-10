@@ -1,17 +1,87 @@
 """GSAS observations through the desktop project's ordinary load routes."""
 
 import json
+import os
 import re
+import shutil
+import sys
 
 import pytest
 
 from tests.fixtures.gsas_measured.patterns import CENTRED, GEOMETRY, centred_pattern, write_pattern
-from tests.integration.app.online_load_host import run_online_host
+from tests.integration.app.online_load_host import ROOT, run_online_host
 
 OTHER = ((1210, 10, 1), (1230, 15, 1), (1250, 20, 1))
 
 
-def inputs(mailbox, project):
+def fit_inputs(source, project):
+    template = ROOT / 'tests/fixtures/correlations/scan-sequential'
+    shutil.copytree(template, project, ignore=shutil.ignore_patterns('scan'))
+    (project / 'analysis/analysis.edi').write_text(
+        '_edi.schema_version 3\n_fitting_mode.type single\n_minimizer.max_iterations 80\n',
+        encoding='ascii',
+    )
+    experiment = next((project / 'experiments').glob('*.edi'))
+    stored = experiment.read_text(encoding='ascii')
+    experiment.write_text(
+        stored[: stored.index('_experiment_type.beam_mode')]
+        + '_experiment_type.beam_mode "time-of-flight"\n'
+        '_peak_profile.function tof_jorgensen\n'
+        '_peak_profile.cutoff_widths 4.2\n'
+        '_instrument_profile.rise_alpha_0 0\n'
+        '_instrument_profile.rise_alpha_1 0.2971\n'
+        '_instrument_profile.decay_beta_0 0.043085\n'
+        '_instrument_profile.decay_beta_1 0.002867\n'
+        '_instrument_profile.broad_gauss_sigma_0 0\n'
+        '_instrument_profile.broad_gauss_sigma_1 40\n'
+        '_instrument_profile.broad_gauss_sigma_2 0\n'
+        '_instrument_profile.broad_lorentz_gamma_0 0\n'
+        '_instrument_profile.broad_lorentz_gamma_1 5\n'
+        '_instrument_profile.broad_lorentz_gamma_2 0\n'
+        '_instrument.setup_twotheta_bank 90\n'
+        '_instrument.calib_d_to_tof_offset 0\n'
+        '_instrument.calib_d_to_tof_linear 5000\n'
+        '_instrument.calib_d_to_tof_quadratic 0\n'
+        '_instrument.calib_d_to_tof_reciprocal 0\n'
+        + stored[stored.index('loop_\n_linked_structure') : stored.index('loop_\n_data.two_theta')]
+        .replace('_background.origin 40', '_background.origin 3000')
+        .replace('ramp 1 1()', 'ramp 1 0')
+        .replace('curve 2 2()', 'curve 2 0')
+        + 'loop_\n_data.time_of_flight\n_data.intensity_meas\n_data.intensity_meas_su\n'
+        '3001 6 1\n3004 7 2\n3010 8 1\n3018 9 2\n',
+        encoding='ascii',
+    )
+    # Starts define widths 2, 4, 8 and 8 us. The last row is the closing edge.
+    raw = (
+        '3000 12 2\n3002 28 8\n3006 64 8\n3014 72 16\n3022 80 1\n',
+        '3000 22 2\n3002 48 8\n3006 104 8\n3014 112 16\n3022 80 1\n',
+        '4000 32 2\n4002 68 8\n4006 144 8\n4014 152 16\n4022 80 1\n',
+        '4000 42 2\n4002 88 8\n4006 184 8\n4014 192 16\n4022 80 1\n',
+    )
+    files = []
+    names = ('point01.gss', 'point02.gss', 'point01.fxye', 'point02.fxye')
+    for index, (leaf, records) in enumerate(zip(names, raw, strict=True)):
+        start = 96000 if index < 2 else 128000
+        bank = 3 if index < 2 else 7
+        files.append(
+            write_pattern(
+                source,
+                leaf,
+                f'Synthetic TOF powder\n'
+                f'BANK {bank} 5 5 RALF {start} 64 {start} 0.00067 FXYE\n' + records,
+            )
+        )
+    return {
+        'files': [file.as_uri() for file in files],
+        'names': names,
+        'later': [
+            ((3001, 11, 1), (3004, 12, 2), (3010, 13, 1), (3018, 14, 2)),
+            ((4001, 21, 1), (4004, 22, 2), (4010, 23, 1), (4018, 24, 2)),
+        ],
+    }
+
+
+def inputs(mailbox, project, *, fitting=False):
     source = mailbox / 'inputs'
     source.mkdir(parents=True)
     metadata = '# Temp = 287.375\n' + GEOMETRY
@@ -55,6 +125,17 @@ def inputs(mailbox, project):
             (9, ''),
         ))
     ]
+    banked_text = banked.read_text(encoding='ascii')
+    ambiguous = write_pattern(
+        source,
+        'two-nearby.gss',
+        banked_text.replace('4321.125', '4965').replace('5019.25', '5190'),
+    )
+    missing = write_pattern(
+        source,
+        'no-calibration.gss',
+        re.sub(r'^# Total flight path .*\n', '', banked_text, flags=re.MULTILINE),
+    )
     (mailbox / 'gsas.json').write_text(
         json.dumps({
             'project': project.as_uri(),
@@ -65,7 +146,10 @@ def inputs(mailbox, project):
             'rows': CENTRED,
             'otherRows': OTHER,
             'replacement': replacement.as_uri(),
+            'ambiguous': ambiguous.as_uri(),
+            'missing': missing.as_uri(),
             'thermal': [file.as_uri() for file in thermal],
+            'fitting': fit_inputs(source, project) if fitting else None,
         }),
         encoding='ascii',
     )
@@ -83,6 +167,8 @@ def inputs(mailbox, project):
         'copy_scan',
         'dialog_default_copies',
         'banked_replacement',
+        'calibration_refuses:ambiguous',
+        'calibration_refuses:missing',
         'temperature_scan',
     ],
 )
@@ -92,7 +178,8 @@ def test_desktop_gsas_load(tmp_path, case):
     with run_online_host(
         mailbox, load_groups_only=True, session_type='GsasMeasuredSession', failure_entries=False
     ) as host:
-        host.check(case)
+        name, _, tag = case.partition(':')
+        host.check(name, tag)
 
     if case == 'bad_middle':
         assert not any(file.is_file() for file in (project / 'scans').rglob('*')), (
@@ -123,3 +210,45 @@ def test_desktop_gsas_load(tmp_path, case):
             assert data == list(CENTRED), (
                 'Native copies retain x, intensity and sigma without the original files'
             )
+
+
+@pytest.mark.skipif(
+    sys.platform != 'linux', reason='The file-probe witness uses a Linux named pipe'
+)
+@pytest.mark.parametrize('kind', ['plain', 'gsas-last'])
+def test_large_selection_checks_files_off_the_window_thread(tmp_path, kind):
+    mailbox, project = tmp_path / 'host', tmp_path / 'project'
+    inputs(mailbox, project)
+    files = [
+        write_pattern(mailbox, f'plain-{index:02}.txt', '3010 8 .5\n3030 11 .75\n3050 7 .25\n')
+        for index in range(24)
+    ]
+    barrier = mailbox / 'held-plain-file.txt'
+    os.mkfifo(barrier)
+    gsas = write_pattern(mailbox, 'last.txt', centred_pattern())
+    plain = [barrier.as_uri(), *(file.as_uri() for file in files)]
+    (mailbox / 'worker-probe.json').write_text(
+        json.dumps({'plain': plain, 'mixed': [*plain, gsas.as_uri()]}), encoding='ascii'
+    )
+    # The descriptor keeps the reader open but starved until the window itself handles an event.
+    descriptor = os.open(barrier, os.O_RDWR | os.O_NONBLOCK)
+    try:
+        with run_online_host(
+            mailbox,
+            load_groups_only=True,
+            session_type='GsasMeasuredSession',
+            failure_entries=False,
+        ) as host:
+            host.send('worker_probe', kind)
+            heartbeat, _ = host.receive('GSAS_CHECK_HEARTBEAT ')
+            assert json.loads(heartbeat) == {'dialog': False}, (
+                'The window processes a queued event while the file check waits for bytes'
+            )
+            os.write(descriptor, b'\0' * 4096)
+            receipt, output = host.receive('ONLINE_RESULT ')
+            host.failed = json.loads(receipt) != {'id': host.sequence, 'passed': True}
+            assert not host.failed, (
+                f'The released file check reaches the correct storage choice: {output}'
+            )
+    finally:
+        os.close(descriptor)

@@ -17,6 +17,8 @@ from tests.fixtures.online_links.project import (
     scan_project,
     write_members,
 )
+from tests.integration.app.online_load_host import run_online_host
+from tests.integration.app.test_gsas_measured_app import inputs
 from tests.system.app.test_release_application_behavior import ROOT, run_release_case
 
 VARIANTS = ((1, 'gss'), (1, 'dat'), (2, 'gss'), (2, 'dat'), (1, 'h5'))
@@ -228,7 +230,7 @@ def series_inputs(tmp_path):
     for name in raw_names:
         (raw_dir / name).write_text(bank_file(1))
     (raw_dir / '03-binary.raw').write_bytes(b'\x00\x01instrument binary')
-    jointly_named = ['run01.gss', 'run02.gss', 'run11.fxye', 'run12.fxye']
+    jointly_named = ['run01.gss', 'run02.gss', 'run01.fxye', 'run02.fxye']
     higher_counts = (
         bank_file(1)
         .replace('3000 20 2', '3000 40 2')
@@ -317,3 +319,13 @@ def test_app_gsas_copies_refusals_and_plain_headers(tmp_path, test):
         })
     )
     run_release_case(tmp_path, 'gsas_measured_refusal', 'GsasMeasuredRefusal', test)
+
+
+@pytest.mark.parametrize('kind', ['scan', 'series'])
+def test_fits_a_later_gsas_point_after_saving_and_reopening(tmp_path, kind):
+    mailbox, project = tmp_path / 'host', tmp_path / 'project'
+    inputs(mailbox, project, fitting=True)
+    with run_online_host(
+        mailbox, load_groups_only=True, session_type='GsasMeasuredSession', failure_entries=False
+    ) as host:
+        host.check('fit_reopened', kind)

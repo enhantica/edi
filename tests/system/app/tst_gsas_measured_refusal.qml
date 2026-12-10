@@ -225,7 +225,7 @@ TestCase {
                 project.loadDatasets(project.currentExperiment, input.scanFiles, true, true);
         }, {uncheck: ["excludedRegions", "background", "scale"]});
         if (joint) {
-            compare(project.analysis.fittingMode, "joint", "The GSAS single-bank groups form a joint series");
+            compare(project.analysis.fittingMode, "sequential", "Each point of the series is fitted jointly in sequential mode");
             compare(project.experimentGroups.count, 2, "Conversion to XYE keeps the two original suffix groups");
             compare(project.seriesPointCount, 2, "Each original group contributes only its two measured members");
         } else {
@@ -241,7 +241,8 @@ TestCase {
         verify(folder && folder.startsWith("scans/"), "The saved observations belong to the native project scan folder");
         const files = joint ? input.joint : data.tag === "raw-folder" ? input.rawFiles : input.scanFiles;
         for (let index = 0; index < files.length; ++index) {
-            const leaf = files[index].split("/").pop().replace(/\.[^.]+$/, ".xye");
+            const original = files[index].split("/").pop();
+            const leaf = joint ? original + ".xye" : original.replace(/\.[^.]+$/, ".xye");
             const copy = SettingsProof.fileObservation(location, folder + "/" + leaf);
             verify(copy.exists, "The native project owns the converted file " + leaf);
             const rows = copy.text.split(/\r?\n/).map(line => line.trim())

@@ -32,6 +32,12 @@ FOLDER_CASES = {
     'mixed-text': {'03-different.xy': b'30 100 10\n45 121 11\n60 144 12\n'},
     'powder-with-reflections': {},
     'gsas-only': {'01-powder.gsa': GSAS, '02-powder.gsa': GSAS},
+    'raw-folder': {
+        '01-powder.raw': GSAS,
+        '02-powder.raw': GSAS,
+        '03-instrument.raw': b'\0binary RAW',
+    },
+    'raw-too-few': {'01-powder.raw': GSAS, '02-instrument.raw': b'\0binary RAW'},
     'same-suffix': {
         '01-text.txt': TEXT_PATTERNS['01-first.dat'],
         '02-text.txt': TEXT_PATTERNS['02-second.dat'],
@@ -69,7 +75,11 @@ def online_project(tmp_path, monkeypatch):
             payloads[f'/nexus-folder/{name}'] = (FIXTURE / 'centres.h5').read_bytes()
         for case, extra in FOLDER_CASES.items():
             contents = {
-                **({} if case in {'same-suffix', 'gsas-only'} else TEXT_PATTERNS),
+                **(
+                    {}
+                    if case in {'same-suffix', 'gsas-only', 'raw-folder', 'raw-too-few'}
+                    else TEXT_PATTERNS
+                ),
                 **{
                     leaf: source if isinstance(source, bytes) else source.read_bytes()
                     for leaf, source in extra.items()
@@ -150,7 +160,12 @@ def test_downloaded_folder_refuses_a_scan_of_separate_nexus_files(online_project
 @pytest.mark.parametrize('location', ['local', 'web'])
 @pytest.mark.parametrize('organization', ['separate', 'scan'])
 @pytest.mark.parametrize(
-    'case', tuple(case for case in FOLDER_CASES if case not in {'series-among-files', 'gsas-only'})
+    'case',
+    tuple(
+        case
+        for case in FOLDER_CASES
+        if case not in {'series-among-files', 'gsas-only', 'raw-folder', 'raw-too-few'}
+    ),
 )
 def test_mixed_folder_accounts_for_every_measurement(online_project, location, organization, case):
     qt, requests = online_project
@@ -200,7 +215,7 @@ def test_single_web_address_copies_a_gsas_pattern_under_another_extension(online
     )
 
 
-@pytest.mark.parametrize('location', ['local', 'web'])
+@pytest.mark.parametrize('location', ['local', 'web', 'web-raw'])
 def test_gsas_folder_defaults_to_native_copies(online_project, location):
     qt, requests = online_project
     qt.check('gsas_folder', location)
@@ -208,3 +223,19 @@ def test_gsas_folder_defaults_to_native_copies(online_project, location):
         assert {'/gsas-only/01-powder.gsa', '/gsas-only/02-powder.gsa'} <= {
             path for path, _ in requests
         }, 'The web folder receives both authored GSAS files'
+    if location == 'web-raw':
+        expected = {f'/raw-folder/{leaf}' for leaf in FOLDER_CASES['raw-folder']}
+        assert expected <= {path for path, _ in requests}, (
+            'The downloaded RAW folder checks both GSAS files and the binary file before counting'
+        )
+
+
+@pytest.mark.parametrize('location', ['local', 'web'])
+def test_raw_folder_counts_only_measurements_before_refusing(online_project, location):
+    qt, requests = online_project
+    qt.check('raw_too_few', location)
+    if location == 'web':
+        expected = {f'/raw-too-few/{leaf}' for leaf in FOLDER_CASES['raw-too-few']}
+        assert expected <= {path for path, _ in requests}, (
+            'The web route inspects the measured and binary RAW files before refusing the folder'
+        )

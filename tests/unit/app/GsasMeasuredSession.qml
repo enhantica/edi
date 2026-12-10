@@ -26,8 +26,9 @@ ExperimentWorkflowSession {
     }
 
     function observations(project, expected) {
-        tryVerify(() => !project.readingData && measured(project.currentExperiment).length === expected.length,
-                  5000, "The selected dataset exposes all its authored bins");
+        tryVerify(() => !project.readingData && !project.calculating && Probe.datasetReady(project) &&
+                        JSON.stringify(measured(project.currentExperiment)) === JSON.stringify(expected),
+                  5000, "The selected dataset exposes all its authored observations");
         compare(measured(project.currentExperiment), expected,
                 "The actual app agrees with the independently specified Python witness in x, Y and sigma");
     }
@@ -70,6 +71,17 @@ ExperimentWorkflowSession {
         }
     }
 
+    function withTofNotice(load) {
+        const relevant = () => Probe.rows(Session.loadWarnings).filter(row =>
+            /counts? (?:per|in (?:each|the)) bin|bin counts/i.test(row.message) &&
+            /divid.*(?:bin |bin-)?width/i.test(row.message));
+        const before = relevant().length;
+        load();
+        tryVerify(() => relevant().length > before, 5000,
+                  "Messages explains that the TOF intensities are bin counts divided by their bin widths");
+        compare(relevant().length - before, 1, "One load adds one normalization notice to Messages");
+    }
+
     function check_uncalibrated() {
         const project = prepare(false);
         loadWithoutAdjusting(project, () => project.loadDataInto(project.currentExperiment, gsasInput.single));
@@ -80,8 +92,10 @@ ExperimentWorkflowSession {
 
     function check_calibrated() {
         const project = prepare();
-        loadWithoutAdjusting(project, () => project.loadDataInto(project.currentExperiment, gsasInput.single));
-        observations(project, gsasInput.rows);
+        withTofNotice(() => {
+            loadWithoutAdjusting(project, () => project.loadDataInto(project.currentExperiment, gsasInput.single));
+            observations(project, gsasInput.rows);
+        });
         calibration(project, 84.5, 5112.75);
     }
 
@@ -137,9 +151,11 @@ ExperimentWorkflowSession {
         const copy = findChild(choice.contentItem, "datasets.copy");
         verify(copy?.visible && copy.checked && !copy.enabled,
                "The dialog informs the user that these GSAS files will be copied before confirmation");
-        loadWithoutAdjusting(project, () => click(choice.standardButton(Dialog.Ok)));
-        compare(project.datasets.count, gsasInput.good.length, "Confirming the default publishes all selected GSAS datasets");
-        verify(Session.save(), "Ordinary Save records the scan started with the default choices");
+        withTofNotice(() => {
+            loadWithoutAdjusting(project, () => click(choice.standardButton(Dialog.Ok)));
+            compare(project.datasets.count, gsasInput.good.length, "Confirming the default publishes all selected GSAS datasets");
+            verify(Session.save(), "Ordinary Save records the scan started with the default choices");
+        });
     }
 
     function check_banked_replacement() {
@@ -177,6 +193,19 @@ ExperimentWorkflowSession {
         compare(observed.sort(), [1010, 1210], "Each replacement detector is inspected once");
     }
 
+    function check_calibration_refuses_data() {
+        return [{tag: "ambiguous"}, {tag: "missing"}];
+    }
+
+    function check_calibration_refuses(data) {
+        const project = prepare();
+        const file = gsasInput[data.tag];
+        refuse(project, () => project.loadDataInto(project.currentExperiment, file), file.split("/").pop());
+        verify(/load.*new experiment/i.test(project.lastError),
+               "The refusal offers a way to load the file without reusing the existing calibration");
+        calibration(project, 84.5, 5112.75);
+    }
+
     function check_temperature_scan() {
         const project = prepare();
         verify(Session.saveAs(gsasInput.project), "The temperature scan has a directory for native copies");
@@ -196,6 +225,96 @@ ExperimentWorkflowSession {
                 return dataset?.file === expected[row][0] && dataset.extracted?.length === 1 &&
                        String(dataset.extracted[0]).trim().split(/\s/)[0] === expected[row][1];
             }, 8000, "The actual suggested extraction reads the copied detector temperature or leaves it blank");
+        }
+    }
+
+    function check_worker_probe_data() {
+        return [{tag: "plain"}, {tag: "gsas-last"}];
+    }
+
+    function check_worker_probe(data) {
+        const project = prepare();
+        const proof = JSON.parse(SettingsProof.fileObservation(mailbox, "worker-probe.json").text);
+        const setting = data.tag === "gsas-last" ? proof.mixed : proof.plain;
+        const selection = () => Probe.objectsNamed(app, "datasets.choice").find(item => item.opened);
+        openPage({page: AppState.Page.Experiment, group: "experiments"});
+        const events = [];
+        const gsas = id => events.push(["gsas", id]);
+        const checked = (id, accepted) => events.push(["checked", id, accepted]);
+        project.filesHoldGsas.connect(gsas);
+        project.filesChecked.connect(checked);
+        try {
+            pageControl("group.experiments").askDatasets(project.currentExperiment, setting);
+            Qt.callLater(() => console.info("GSAS_CHECK_HEARTBEAT " + JSON.stringify({dialog: !!selection()})));
+            tryVerify(() => !!selection(), 15000, "Releasing the held file probe lets the real selection dialog open");
+            const choice = selection();
+            compare(choice.title, "Load " + setting.length + " datasets as", "The background check admits the full file selection");
+            const copy = findChild(choice.contentItem, "datasets.copy");
+            verify(copy?.visible, "The selection reaches the regular storage choice");
+            const withGsas = data.tag === "gsas-last";
+            compare([copy.checked, copy.enabled], withGsas ? [true, false] : [false, true],
+                    "The completed check preserves the plain default and forces copy when the last file is GSAS");
+            const request = events[events.length - 1]?.[1];
+            verify(request > 0, "A text-file selection receives a numbered worker reply");
+            compare(events, withGsas ? [["gsas", request], ["checked", request, true]] : [["checked", request, true]],
+                    "The same request identifies GSAS before announcing successful completion");
+            choice.reject();
+        } finally {
+            project.filesHoldGsas.disconnect(gsas);
+            project.filesChecked.disconnect(checked);
+        }
+    }
+
+    function check_fit_reopened_data() {
+        return [{tag: "scan"}, {tag: "series"}];
+    }
+
+    function check_fit_reopened(data) {
+        const input = JSON.parse(SettingsProof.fileObservation(mailbox, "gsas.json").text);
+        const series = data.tag === "series";
+        Session.closeProject();
+        verify(Session.openProject(input.project), "The authored measured template opens for the GSAS fit");
+        let project = Session.project;
+        tryVerify(() => !project.calculating && Probe.datasetReady(project), 6000,
+                  "The original measured template is ready for copying");
+        loadWithoutAdjusting(project, () => {
+            if (series)
+                project.loadSeriesOfJointFits(project.currentExperiment, input.fitting.files, true);
+            else
+                project.loadDatasets(project.currentExperiment, input.fitting.files.slice(0, 2), true, true);
+        });
+        if (!series)
+            project.analysis.fittingMode = "sequential";
+        verify(Session.save(), "Ordinary Save writes the native XYE copies and scan declaration");
+        Session.closeProject();
+        for (const leaf of input.fitting.names)
+            verify(SettingsProof.remove(mailbox, "inputs/" + leaf), "The original source is unavailable during the reopened fit");
+        verify(Session.openProject(input.project), "The copied scan or series opens with its original GSAS sources gone");
+        project = Session.project;
+        compare(project.analysis.fittingMode, "sequential", "The reopened fit uses the recorded sequential mode");
+        compare(project.series, series, "The reopened project keeps the selected fit organization");
+        if (series) {
+            compare(project.seriesPointCount, 2, "The two saved detector groups each keep two matching scan points");
+            compare(project.bankLabels.length, 2, "The reopened joint fit exposes both saved detector banks");
+        } else {
+            compare(project.datasets.count, 2, "The reopened scan exposes both saved native patterns");
+        }
+        tryVerify(() => !project.calculating && project.fit.available, 8000,
+                  "The reopened project has measured data and a fit can start");
+        project.fit.start();
+        tryVerify(() => !project.fit.running && project.fit.scanFitted === 2, 15000,
+                  "The real fit worker produces fitted results through the later point");
+        project.currentExperimentIndex = 1;
+        for (let bank = 0; bank < (series ? 2 : 1); ++bank) {
+            if (series)
+                project.currentBank = bank;
+            observations(project, input.fitting.later[bank]);
+            // With only the constant background free, inverse-variance weights are 1, 1/4, 1, 1/4.
+            const mean = bank === 0 ? 12.2 : 22.2;
+            const fittedConstant = () => Probe.rows(project.currentExperiment.backgroundTerms)
+                .find(term => term.order === 0)?.coef.value;
+            tryVerify(() => Math.abs(fittedConstant() - mean) < 1e-6, 5000,
+                      "The later fit uses the hand-calculated inverse-variance weighted mean");
         }
     }
 

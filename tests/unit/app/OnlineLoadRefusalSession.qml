@@ -173,13 +173,13 @@ WebAddressSession {
         const url = origin() + "/" + data.kind + "/";
         const gsas = text => /\bGSAS\b/i.test(text) &&
                              text.includes(disguised ? "03-bank.h5" : sameSuffix ? "03-gsas.txt" : "04-bank.gss") &&
-                             (sameSuffix ? /plain|column|text/i.test(text) : /\.dat/i.test(text)) &&
+                             (sameSuffix ? /plain|column|text data|(?:others?|rest)[^.\n]*(?:not|aren.t)/i.test(text) : /\.dat/i.test(text)) &&
                              /separate experiments|move/i.test(text);
         const nexus = text => /(?:NeXus|HDF5)/i.test(text) &&
                               files.some(leaf => /\.(?:nxs|nx5|h5|hdf5?)$/.test(leaf) && text.includes(leaf)) &&
                               /separate experiments|text.*only/i.test(text);
-        const extension = text => text.includes("03-different.xy") &&
-                                   /one kind of text file|same (?:format|extension)/i.test(text);
+        const extension = text => text.includes("03-different.xy") && /\.dat\b/i.test(text) &&
+                                   /one kind of (?:text )?file|same (?:format|extension)/i.test(text);
         // Where both formats prevent a scan, either named incompatibility can be reported first.
         const reasonMatches = text => includesNexus ? nexus(text) : mixedText ? extension(text) :
                                      gsas(text) || (scan && includesGsas && nexus(text));
@@ -336,7 +336,7 @@ WebAddressSession {
     }
 
     function check_gsas_folder_data() {
-        return [{tag: "local"}, {tag: "web"}];
+        return [{tag: "local"}, {tag: "web"}, {tag: "web-raw"}];
     }
 
     function check_gsas_folder(data) {
@@ -347,7 +347,8 @@ WebAddressSession {
             confirm = () => chooseLocalFolder(folderPath("gsas-only"));
         } else {
             const address = openAddress("data");
-            submitAddress(address, origin() + "/gsas-only/");
+            const folder = data.tag === "web-raw" ? "/raw-folder/" : "/gsas-only/";
+            submitAddress(address, origin() + folder);
             const question = openChoice("datasets.choice", "Load 2 datasets as");
             const scan = findChild(question.contentItem, "datasets.scan");
             verify(scan?.visible && scan.enabled, "The web GSAS folder offers loading as a scan");
@@ -357,6 +358,36 @@ WebAddressSession {
         }
         MeasuredLoad.run(this, app, project, confirm, {uncheck: ["excludedRegions", "background", "scale"]});
         checkLoadedFolder(project, 1, ["01-powder.xye", "02-powder.xye"], true);
+    }
+
+    function check_raw_too_few_data() {
+        return [{tag: "local"}, {tag: "web"}];
+    }
+
+    function check_raw_too_few(data) {
+        prepareMeasured();
+        const project = Session.project;
+        const before = snapshot(project);
+        const minimum = text => /at least two.*(?:dataset|measurement)/i.test(text);
+        if (data.tag === "web") {
+            const url = origin() + "/raw-too-few/";
+            const address = submitFolder(url, true);
+            addressRefusal(address, url, text => minimum(text) && /\.raw/i.test(text) && /GSAS/i.test(text));
+            address.reject();
+        } else {
+            let refusal = "";
+            const record = message => refusal = message;
+            project.refused.connect(record);
+            try {
+                chooseLocalFolder(folderPath("raw-too-few"));
+                tryVerify(() => minimum(refusal), 8000,
+                          "A local folder with one measured RAW file explains the same minimum");
+            } finally {
+                project.refused.disconnect(record);
+            }
+        }
+        verify(!datasetQuestion(), "One measured file and one binary file do not open the folder load choices");
+        compare(snapshot(project), before, "The RAW folder refusal leaves the measured project and Undo unchanged");
     }
 
     function check_single_gsas() {
