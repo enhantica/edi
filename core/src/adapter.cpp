@@ -7644,6 +7644,16 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted, boo
     }
 }
 
+// A shared parameter's copies are found by "<experiment>.<path>", so an experiment name with a dot could leave one out.
+void require_shared_names(const Project& model) {
+    if (model.fitting_mode != "joint" || model.sequential_fit.declared() || model.sequential_fit.shared.empty()) return;
+    for (const auto& experiment : model.experiments) {
+        if (experiment->name.value().find('.') == std::string::npos) continue;
+        throw std::invalid_argument("the experiment name '" + experiment->name.value() +
+                                    "' has a dot, which shared parameters do not support; rename the experiment");
+    }
+}
+
 // ADR-0116: a joint fit's shared groups as equality ties, `<member> = <leader>`, built for this fit only and never
 // saved or shown: the same relations "Same for all experiments" writes as rows (ADR-0087 point 3).
 void append_shared_ties(const Project& model, crysta::Project& converted) {
@@ -12205,6 +12215,7 @@ std::uint64_t engine_structure_factor_evaluations() noexcept {
 }
 
 void Project::publish_calculation(DueEstimates due) {
+    require_shared_names(*this);
     const BuiltExperiments banks = calculation_banks(experiments);
     std::vector<std::shared_ptr<const detail::ComputedSource>> sources;
     sources.reserve(experiments.size());
@@ -14615,6 +14626,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
     // engine contact, so a malformed request can never partially mutate the model (ADR-0003 pt 5).
     // The checks themselves are edi-side policy (fit_policy.cpp).
     validate_descent(descent, "edi fit_joint");
+    require_shared_names(*this);
     // Single crystals fit their own reflections together (crysta's stacked single-crystal residual).
     const bool single_crystals =
         !experiments.empty() && std::all_of(experiments.begin(), experiments.end(), [](const auto& experiment) {
