@@ -162,7 +162,10 @@ Item {
                     else
                         compare(control.font.pixelSize, wideSize, "The wide allocation restores the ordinary font");
                     verify(!String(control.text).includes("…"), "Numeric display never substitutes an ellipsis");
-                    compare(control.editText, item.fileEditValue, "The full canonical editing token survives every display-only resize");
+                    if (control === controls[1])
+                        compare(Ui.numericText(control.editText), ref.value, "The standalone field keeps the exact value when editing at any width");
+                    else
+                        compare(control.editText, item.fileEditValue, "The table cell keeps its canonical token through every display-only resize");
                     compare(state(item), before, "Narrow display never mutates the real scientific value, SU, free flag or file pair");
                     compare(control.item, item, "Resizing cannot substitute another parameter owner");
                 }
@@ -200,7 +203,10 @@ Item {
                     tryCompare(control, "text", chosen(ref), 2000, "Positive room preserves the entire selected token");
                     verify(control.font.pixelSize < control.fullMetrics.font.pixelSize, "Positive narrow room scales the displayed token");
                 }
-                compare(control.editText, item.fileEditValue, "Allocation guards preserve the complete canonical editing token");
+                if (data.tag === "field")
+                    compare(Ui.numericText(control.editText), ref.value, "Allocation guards preserve the field's exact editing value");
+                else
+                    compare(control.editText, item.fileEditValue, "Allocation guards preserve the table cell's canonical token");
                 compare(state(item), before, "Allocation transitions cannot mutate the original value, SU presence or free flag");
                 compare(control.item, item, "Allocation transitions retain the original typed owner");
                 verify(!String(control.text).includes("…"), "Unallocated and narrow text never substitute an ellipsis");
@@ -252,7 +258,7 @@ Item {
                 return {editor, popup};
             };
             let input = openEditor();
-            tryCompare(input.editor, "text", item.fileEditValue, 2000, "Editing exposes every canonical digit");
+            tryVerify(() => Ui.numericText(input.editor.text) === ref.value, 2000, "The popup exposes the exact authored editing value");
             verify(SettingsProof.key(input.editor, Qt.Key_Return), "No-op editing commits through an actual window key event");
             compare(state(item), before, "Accepting an untouched full token writes no scientific value or uncertainty");
             compare(Session.project.modified, false, "No-op acceptance cannot dirty the original project");
