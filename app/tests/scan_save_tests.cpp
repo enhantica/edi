@@ -1389,6 +1389,78 @@ private slots:
         QVERIFY(!project->project().experiments.front()->fit_share_held());
     }
 
+    void undoTwoReplacementsRestoresFittedObservations() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"));
+        QDirIterator input(source.path(), QDir::Files, QDirIterator::Subdirectories);
+        while (input.hasNext()) {
+            const auto file = input.next();
+            const auto target = root.filePath(source.relativeFilePath(file));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QVERIFY(QFile::copy(file, target));
+        }
+
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(root.path())), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        project->setAskDataLoadOptions(false);
+        const auto observations = [project] {
+            const auto& measured = *project->project().experiments.front()->data;
+            return std::pair{measured.axis(), measured.intensity_meas.get()};
+        };
+        QVERIFY(project->project().experiments.front()->data.has_value());
+        const auto original = observations();
+        QVERIFY(!original.second.empty());
+        auto* fit = project->fit();
+        QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
+        QSignalSpy finished(fit, &edi_app::FitViewModel::finished);
+        fit->start();
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 900000);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const auto originalFit = project->project().fit_result;
+        const auto originalOutcome = project->currentExperiment()->fitOutcome();
+        QVERIFY(!originalFit.result_kind.empty());
+        QVERIFY(!originalOutcome.isEmpty());
+        QVERIFY(!fit->outOfDate());
+
+        const QDir patterns(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/experiments/d20_scan"));
+        const auto replace = [&](const char* name) {
+            const auto file = QUrl::fromLocalFile(patterns.filePath(QString::fromLatin1(name)));
+            return wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), file));
+        };
+        QVERIFY2(replace("01_001_497p3790.dat"), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY(project->project().experiments.front()->data.has_value());
+        const auto intermediate = observations();
+        QVERIFY(intermediate != original);
+        QVERIFY(project->project().fit_result.result_kind.empty());
+        QVERIFY(project->currentExperiment()->fitOutcome().isEmpty());
+
+        QVERIFY2(replace("01_002_497p3410.dat"), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY(project->project().experiments.front()->data.has_value());
+        QVERIFY(observations() != intermediate && observations() != original);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY(project->project().experiments.front()->data.has_value());
+        QVERIFY(observations() == intermediate);
+        QVERIFY(project->project().fit_result.result_kind.empty());
+        QVERIFY(project->currentExperiment()->fitOutcome().isEmpty());
+
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY(project->project().experiments.front()->data.has_value());
+        QVERIFY(observations() == original);
+        const auto& restored = project->project().fit_result;
+        QCOMPARE(restored.result_kind, originalFit.result_kind);
+        QCOMPARE(restored.message, originalFit.message);
+        QCOMPARE(restored.iterations, originalFit.iterations);
+        QCOMPARE(restored.reduced_chi_square, originalFit.reduced_chi_square);
+        QCOMPARE(project->currentExperiment()->fitOutcome(), originalOutcome);
+    }
+
     void eachPageOpensOnItsDefaultTabThenTheUsersPick() {
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
