@@ -23,7 +23,7 @@ roadmap stays authoritative for milestone status.
 | crysta-loader **parity** (edi writes → crysta reads, tested) | ☐ | ➖ | ➖ | ➖ | |
 | CIF import/export (structures) | ☐ | ☐ | ☐ | ☐ | E02 |
 | Measured-data intake (`.xye`/ascii; embedded `_data` loops) | ☐ | ☐ | ☐ | ☐ | E02 |
-| GSAS data files, one dataset per bank (ADR-0135) | ☑ | ➖ | ☑ | ☑ | E04 |
+| GSAS data files, one dataset per bank (ADR-0136) | ☑ | ➖ | ☑ | ☑ | E04 |
 | Format zoo (other programs' data files) normalizing to `.edi` | ☐ | ☐ | ☐ | ☐ | post-v1 (crysta C27 records ownership: here) |
 | Golden example projects (beta `Examples/`, NCAF first) | ☐ | ☐ | ☐ | ☐ | |
 

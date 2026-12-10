@@ -870,7 +870,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE int countFilePatterns(const QUrl& file);
     /// Whether several files can be loaded together, one pattern each: the answer comes from a worker as filesChecked
     /// with the returned request number, a file holding a series refused by name. GSAS data files among them, which a
-    /// project copies and never links (ADR-0135), are told by what they hold, as filesHoldGsas. 0 when there is no file.
+    /// project copies and never links (ADR-0136), are told by what they hold, as filesHoldGsas. 0 when there is no file.
     /// `inWindow` has the refusal come as filesRefused, for the window that asked to show.
     Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files, bool inWindow = false);
     /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project;
@@ -1980,7 +1980,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         QString bank{};       // its bank, in a file of several
         QString bank_file{};  // its file, in a load of several
     };
-    // What a load of GSAS files says once, however many it has, after all of them are in (edi ADR-0135).
+    // What a load of GSAS files says once, however many it has, after all of them are in (edi ADR-0136).
     struct GsasNotes {
         bool bin_counts = false;        // some file was converted as PlainDataLoad::bin_counts
         QString experiment;             // whose detector the files below did not use

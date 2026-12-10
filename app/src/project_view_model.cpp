@@ -146,7 +146,7 @@ edi::ExperimentDataset loaded_member(const std::string& block, const std::string
     return member;
 }
 
-// Whether copying the file at `path` into a project divides its counts by the bin widths (edi ADR-0135).
+// Whether copying the file at `path` into a project divides its counts by the bin widths (edi ADR-0136).
 bool divides_bin_counts(const std::string& path, edi::BeamModeEnum beam_mode) {
     return beam_mode == edi::BeamModeEnum::TIME_OF_FLIGHT && edi::is_gsas_data_file(path);
 }

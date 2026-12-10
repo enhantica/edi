@@ -5902,7 +5902,7 @@ PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode
     }
 }
 
-// A GSAS file's patterns (ADR-0135), the first holding the others as a NeXus file's banks do. Intensities per
+// A GSAS file's patterns (ADR-0136), the first holding the others as a NeXus file's banks do. Intensities per
 // microsecond can have small uncertainties, so these stay as they are.
 PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     const bool several = file.patterns.size() > 1;

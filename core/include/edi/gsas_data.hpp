@@ -50,7 +50,7 @@ struct GsasData {
 };
 
 /// Reads every bank of the GSAS data file at `path` as measured data of `beam_mode`. The layouts, the x units and how
-/// the intensity is normalised are in ADR-0135. Throws IoError, naming the file and the bank, for a layout that is not
+/// the intensity is normalised are in ADR-0136. Throws IoError, naming the file and the bank, for a layout that is not
 /// read, a truncated bank, or a file that does not decide its bin widths. `name` is the file's in those texts, when the one
 /// at `path` is a copy of it.
 GsasData read_gsas_data(const std::string& path, BeamModeEnum beam_mode, const std::string& name = {});

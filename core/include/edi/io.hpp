@@ -364,7 +364,7 @@ inline std::string experiment_type_refusal(const ExperimentBase& experiment) {
 std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::string& path);
 /// Whether the file at `path` has a GSAS BANK record in its header, whatever its name. Read as plain columns its
 /// intensities would stay multiplied by the bin width and several banks would become one pattern, so every reader of a
-/// pattern or of reflections asks this first. read_data_file reads such a file (edi/gsas_data.hpp, ADR-0135).
+/// pattern or of reflections asks this first. read_data_file reads such a file (edi/gsas_data.hpp, ADR-0136).
 bool is_gsas_data_file(const std::string& path);
 /// Why a project cannot link the file at `path` or read it in place, or empty: it is a GSAS data file, whose patterns are
 /// converted when they are loaded and kept in the project. The text names the file `name`, when the one at `path` is a

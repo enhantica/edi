@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // GSAS measured data files. The record formats are those of the GSAS manual (LAUR 86-748, 2004, pages 216-219); which
-// layouts are read, and how x and the intensity follow from them, is ADR-0135.
+// layouts are read, and how x and the intensity follow from them, is ADR-0136.
 #include "edi/gsas_data.hpp"
 
 #include <algorithm>

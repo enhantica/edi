@@ -305,7 +305,7 @@ private:
 };
 
 // Leaves out the files of a downloaded folder that hold no measured data: a .raw file without a BANK record is an
-// instrument's own (ADR-0135). Each file's origin goes with it.
+// instrument's own (ADR-0136). Each file's origin goes with it.
 void keep_folder_measurements(QList<QUrl>& files, QList<CollectionOrigin>& origins);
 
 }  // namespace edi_app

@@ -1876,7 +1876,7 @@ class ExperimentFactory:
             return _single_crystal_with_reflections(experiment, str(data_path))
         if _Path(data_path).suffix.lower() in _HDF5_SUFFIXES or _is_gsas_data_file(str(data_path)):
             # A NeXus pattern (edi ADR-0130): 2θ, Q with the file's wavelength, or time of flight,
-            # and the wavelength or bank calibration the file gives. Or a GSAS one (edi ADR-0135).
+            # and the wavelength or bank calibration the file gives. Or a GSAS one (edi ADR-0136).
             return _experiment_with_data_file(experiment, str(data_path))
         rows = _edi_read_plain_data(str(data_path))
         x, y, sy = rows['x'], rows['y'], rows['sigma']
