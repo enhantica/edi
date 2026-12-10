@@ -466,6 +466,17 @@ const LinkedStructure* link_for(const Bank& bank, const Structure& structure) {
     return nullptr;
 }
 
+// A magnetic phase's manual lower d in each pattern, as FullProf's DLIM <pattern> <d> on its name line.
+std::string d_limits(const std::vector<const LinkedStructure*>& links) {
+    std::string text;
+    for (std::size_t i = 0; i < links.size(); ++i) {
+        const LinkedStructure* link = links[i];
+        if (link == nullptr || link->magnetic_d_min_mode.value() != "manual" || !link->magnetic_d_min.get()) continue;
+        text += std::format(" DLIM {} {}", i + 1, *link->magnetic_d_min.get());
+    }
+    return text;
+}
+
 bool magnetic_only(const Structure& structure) {
     const auto& lengths = structure.scattering_lengths_fm.get();
     return structure_magnetic(structure) && !lengths.empty() &&
@@ -1404,7 +1415,8 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
     out << "!-------------------------------------------------------------------------------\n"
         << "! Data for PHASE number: " << number << '\n'
         << "!-------------------------------------------------------------------------------\n"
-        << structure.name.value() << (magnetic_only(structure) && !listed ? " mag_only\n" : "\n")
+        << structure.name.value() << (magnetic_only(structure) && !listed ? " mag_only" : "")
+        << d_limits(links) << '\n'
         << "!Nat Dis Ang Jbt Isy Str Furth ATZ Nvk More\n"
         << (listed ? 0 : structure.atom_sites.size())
         << (le_bail ? " 0 0 2 0 " : magnetic ? " 0 0 10 2 " : " 0 0 0 0 ") << str << " 0 0 0 0\n"

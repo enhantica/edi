@@ -3348,24 +3348,24 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     std::map<std::size_t, double> d_limits;
     if (classic_magnetic) {
         zero_propagation_vectors(pcr, phase, end, integer(std::abs(options[nvk]), pcr.path.string()));
-        for (std::size_t k = 0; k < labels.size(); ++k) {
-            if (lower(labels[k]) != "dlim") continue;
-            double pattern_number = 0.;
-            double d = 0.;
-            try {
-                if (k + 2 < labels.size()) {
-                    pattern_number = number(std::string(labels[k + 1]), pcr.path.string());
-                    d = number(std::string(labels[k + 2]), pcr.path.string());
-                }
-            } catch (const IoError&) {
-                d = 0.;
+    }
+    for (std::size_t k = 0; magnetic && k < labels.size(); ++k) {
+        if (lower(labels[k]) != "dlim") continue;
+        double pattern_number = 0.;
+        double d = 0.;
+        try {
+            if (k + 2 < labels.size()) {
+                pattern_number = number(std::string(labels[k + 1]), pcr.path.string());
+                d = number(std::string(labels[k + 2]), pcr.path.string());
             }
-            if (pattern_number < 1. || pattern_number != std::floor(pattern_number) || !(d > 0.) || !std::isfinite(d)) {
-                pcr.fail("FullProf DLIM needs a pattern number and a positive d", phase);
-            }
-            d_limits[static_cast<std::size_t>(pattern_number)] = d;
-            k += 2;
+        } catch (const IoError&) {
+            d = 0.;
         }
+        if (pattern_number < 1. || pattern_number != std::floor(pattern_number) || !(d > 0.) || !std::isfinite(d)) {
+            pcr.fail("FullProf DLIM needs a pattern number and a positive d", phase);
+        }
+        d_limits[static_cast<std::size_t>(pattern_number)] = d;
+        k += 2;
     }
     // Str=1 or -1: the phase's strain is Stephens' quartic form (S_HKL); Str=2 or -1: its size is the quadratic form
     // (SZ1-SZ6). Both are read per pattern below.

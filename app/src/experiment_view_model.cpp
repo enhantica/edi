@@ -256,6 +256,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       single_crystal_reflections_(new SingleCrystalReflectionModel(experiment_, project, this)),
       preferred_orientation_(new PrefOrientListModel(experiment_, editor, registry, this)),
       linked_structures_(new LinkedStructureListModel(project, experiment_, editor, registry, this)),
+      magnetic_reflections_(new MagneticReflectionListModel(project, experiment_, editor, this)),
       scattering_source_(new ScatteringSourceViewModel(experiment_, editor, this)),
       measured_range_(new RangeViewModel(experiment_, this)),
       pattern_(new PatternModel(experiment_, this)),
@@ -1394,6 +1395,7 @@ void ExperimentViewModel::sync() {
     reflections_->sync();
     preferred_orientation_->sync();
     linked_structures_->sync();
+    magnetic_reflections_->sync();
     scattering_source_->sync();
 }
 
@@ -1436,6 +1438,11 @@ void ExperimentViewModel::syncCategories() {
     // Its header counts nothing, as Peak profile's: the phase is a selector inside it.
     for (edi::Category& category : categories) {
         if (category.id == microstructure) category.is_loop = false;
+    }
+    // The Extra group Magnetic reflections, while a structure with moments is linked (the owner, 2026-12-10).
+    if (std::any_of(experiment_.linked_structures.begin(), experiment_.linked_structures.end(),
+                    [](const auto& link) { return edi::links_magnetic_structure(*link); })) {
+        categories.push_back({"magnetic_reflections"});
     }
     categories_->setCategories(categories, [this] { return text_->discoveryText().toStdString(); },
                                [this] { return edi::calculated_categories(experiment_); });

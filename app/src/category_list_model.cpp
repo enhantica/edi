@@ -74,6 +74,18 @@ CategoryPresentation category_presentation(const QString& id) {
     // The magnetic space group's derived symbols, one CIF category with the BNS group but a group of their own on
     // Extra (edi ADR-0078).
     const bool symbols = id == QStringLiteral("space_group_magn_symbols");
+    // The lower d of each linked magnetic structure's reflections: columns of the linked structures, a group of their
+    // own on Extra (the owner, 2026-12-10).
+    if (id == QStringLiteral("magnetic_reflections")) {
+        return {T::Extras,
+                QObject::tr("Magnetic reflections"),
+                QString::fromStdString(edi::category_icon("atom_site_moment")),
+                false,
+                QObject::tr("Down to which d each linked magnetic structure's reflections are calculated"),
+                false,
+                false,
+                QString()};
+    }
     return {place.tier,
             symbols ? QObject::tr("Magnetic group symbols") : QString::fromStdString(edi::category_label(key)),
             symbols ? QStringLiteral("ed:magnetic-group-symbols") : icon.isEmpty() ? QStringLiteral("question") : icon,
@@ -105,6 +117,11 @@ std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
     const auto* found = std::find(std::begin(kAfterCrystal), std::end(kAfterCrystal), id);
     if (found != std::end(kAfterCrystal))
         return {1, static_cast<int>(found - std::begin(kAfterCrystal)), 0};
+    // Magnetic reflections follow the linked structures they belong to.
+    if (id == "magnetic_reflections") {
+        const auto [order, declared] = edi::category_order("linked_structure");
+        return {0, order, declared + 1};
+    }
     const auto [order, declared] = edi::category_order(id);
     return {0, order, declared};
 }

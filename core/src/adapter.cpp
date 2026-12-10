@@ -9594,7 +9594,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
                                param(link->scale, crysta::SCALE, "scale"), link->enabled.get());
         }
         links.back().fixed_peak_profile = parse_fixed_peak_profile(link->fixed_peak_profile.get());
-        links.back().magnetic_d_min_mode = link->magnetic_d_min_mode.get();
+        links.back().magnetic_d_min_mode = link->magnetic_d_min_mode.value();
         links.back().magnetic_d_min = link->magnetic_d_min.get();
         // A time-of-flight phase's Sabine extinction crosses with its link.
         links.back().extinction.set_free(false);
@@ -10654,7 +10654,7 @@ std::optional<double> magnetic_d_min_in_use(const LinkedStructure& link) {
     if (!links_magnetic_structure(link)) {
         return std::nullopt;
     }
-    if (link.magnetic_d_min_mode.get() == "manual") {
+    if (link.magnetic_d_min_mode.value() == "manual") {
         return link.magnetic_d_min.get();
     }
     try {

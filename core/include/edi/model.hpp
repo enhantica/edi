@@ -4201,7 +4201,7 @@ struct LinkedStructure : std::enable_shared_from_this<LinkedStructure> {
     detail::Written<std::string> fixed_peak_profile;
     // The lower d (Å) of this structure's magnetic reflections in this experiment: "auto" takes the d crysta derives
     // from the magnetic form factors, "manual" takes magnetic_d_min, as FullProf's DLIM does.
-    detail::Written<std::string> magnetic_d_min_mode{std::string("auto")};
+    detail::WrittenText magnetic_d_min_mode = "auto";
     detail::Written<std::optional<double>> magnetic_d_min;
     // This phase's agreement in its experiment at the project's last fit (`_fit_result_phase`, keyed by the
     // experiment and the structure; crysta's LinkedStructure carries the same): R_Bragg and R_F as fractions.

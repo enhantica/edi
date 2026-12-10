@@ -2984,7 +2984,7 @@ std::vector<std::shared_ptr<LinkedStructure>> read_linked_structures(const Block
                 link->magnetic_d_min = d;
             }
         }
-        if (link->magnetic_d_min_mode.get() == "manual" && !link->magnetic_d_min.get()) {
+        if (link->magnetic_d_min_mode.value() == "manual" && !link->magnetic_d_min.get()) {
             fail_schema(where, "invalid-magnetic-d-min",
                         "a manual _linked_structure.magnetic_d_min_mode needs _linked_structure.magnetic_d_min");
         }

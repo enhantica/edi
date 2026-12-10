@@ -4798,7 +4798,7 @@ NB_MODULE(_edi, m) {
             "Whether the phase takes part: a disabled link is kept and saved, but neither calculated "
             "nor fitted.")
         .def_prop_rw(
-            "magnetic_d_min_mode", [](const edi::LinkedStructure& self) { return self.magnetic_d_min_mode.get(); },
+            "magnetic_d_min_mode", [](const edi::LinkedStructure& self) { return self.magnetic_d_min_mode.value(); },
             [](edi::LinkedStructure& self, const std::string& mode) {
                 if (mode != "auto" && mode != "manual") {
                     throw nb::value_error(("magnetic_d_min_mode is '" + mode + "', expected auto or manual").c_str());

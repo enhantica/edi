@@ -767,6 +767,58 @@ std::string next_link_target(const edi::Project& project, const edi::ExperimentB
     return {};
 }
 
+MagneticReflectionListModel::MagneticReflectionListModel(edi::Project& project, edi::ExperimentBase& experiment,
+                                                         ProjectEditor& editor, QObject* parent)
+    : RowTableModel({"structureId", "colorIndex", "mode", "minD"}, parent),
+      project_(project),
+      experiment_(experiment),
+      editor_(editor) {
+    sync();
+}
+
+void MagneticReflectionListModel::sync() {
+    const QStringList names = structure_keys(project_);
+    QList<Row> rows;
+    for (const auto& link : experiment_.linked_structures) {
+        if (!edi::links_magnetic_structure(*link)) continue;
+        const QString id = QString::fromStdString(link->structure_id.value());
+        const std::optional<double> d = edi::magnetic_d_min_in_use(*link);
+        rows.append({link.get(),
+                     {id, static_cast<int>(names.indexOf(id)), QString::fromStdString(link->magnetic_d_min_mode.value()),
+                      d ? QVariant(*d) : QVariant()}});
+    }
+    setTableRows(rows);
+}
+
+edi::LinkedStructure* MagneticReflectionListModel::linkAt(int row) const {
+    const auto key = keyAt(row);
+    for (const auto& held : experiment_.linked_structures)
+        if (held.get() == key) return held.get();
+    return nullptr;
+}
+
+bool MagneticReflectionListModel::setMode(int row, const QString& mode) {
+    edi::LinkedStructure* link = linkAt(row);
+    if (link == nullptr || (mode != QLatin1String("auto") && mode != QLatin1String("manual"))) return false;
+    if (mode.toStdString() == link->magnetic_d_min_mode.value()) return true;
+    edi::Edit change = edi::Edit::assign(link->magnetic_d_min_mode, mode.toStdString());
+    // Manual starts from the d in use, so the pattern does not change until a d is typed.
+    if (mode == QLatin1String("manual") && !link->magnetic_d_min.get()) {
+        if (const std::optional<double> derived = edi::magnetic_d_min_in_use(*link)) {
+            change = edi::Edit::then(edi::Edit::assign(link->magnetic_d_min, derived), std::move(change));
+        } else {
+            return false;  // nothing derived to start from: a d has to be typed in Manual first
+        }
+    }
+    return editor_.apply(change, true).isEmpty();
+}
+
+bool MagneticReflectionListModel::setMinD(int row, double d) {
+    edi::LinkedStructure* link = linkAt(row);
+    if (link == nullptr || link->magnetic_d_min_mode.value() != "manual" || !std::isfinite(d) || d <= 0.0) return false;
+    return editor_.apply(edi::Edit::assign(link->magnetic_d_min, std::optional<double>(d)), true).isEmpty();
+}
+
 LinkedStructureListModel::LinkedStructureListModel(edi::Project& project, edi::ExperimentBase& experiment,
                                                    ProjectEditor& editor, ParameterRegistry& registry,
                                                    QObject* parent)
