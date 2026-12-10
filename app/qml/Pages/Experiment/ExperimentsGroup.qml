@@ -221,6 +221,7 @@ SideBarGroup {
                 required property string fitOutcome
                 required property int datasetCount
                 required property int bankCount
+                required property bool banked
                 required property var typeTags
                 required property string resolution
                 required property var datasetsTag
@@ -270,7 +271,7 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignLeft
                     value: row.name
                     // Not renamed here, but in the normal ink, as a structure's name (the owner, 2026-12-08).
-                    locked: group.scan || row.datasetCount > 1 || row.bankCount > 1
+                    locked: group.scan || row.datasetCount > 1 || row.banked
                     onActiveFocusChanged: ApplicationInfo.finishUiEvent(12, undefined)
                     onCommitted: text => row.experiment.name = text
                 }

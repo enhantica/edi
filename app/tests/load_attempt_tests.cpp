@@ -1026,6 +1026,34 @@ private slots:
         QCOMPARE(model.experiments[2]->name.value(), std::string("tof_bank"));
     }
 
+    // A two-bank dataset whose data is replaced by a one-pattern file stays a bank group: its Experiments row keeps
+    // the group's name locked, so no edit there renames the one bank left.
+    void oneBankLeftStaysABankGroup() {
+        Session session(nullptr);
+        const QUrl example = QUrl::fromLocalFile(QStringLiteral(
+            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project"));
+        QVERIFY2(session.openProject(example), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const edi::Project& model = project->project();
+        QCOMPARE(model.experiments.size(), std::size_t(2));
+        ExperimentGroupListModel* rows = project->experimentGroups();
+        QCOMPARE(rows->rowCount(), 1);
+        QCOMPARE(rows->get(0, QStringLiteral("bankCount")).toInt(), 2);
+        QVERIFY(rows->get(0, QStringLiteral("banked")).toBool());
+
+        const QUrl single = QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/tof_bank.h5"));
+        QVERIFY2(wait_for_load_answered(*project, project->loadData(0, single), false, 15000), qPrintable(project->lastError()));
+        QCOMPARE(model.experiments.size(), std::size_t(1));
+        const auto groups = edi::experiment_groups(model);
+        QCOMPARE(groups.size(), std::size_t(1));
+        QCOMPARE(groups[0].datasets.size(), std::size_t(1));
+        QVERIFY(groups[0].datasets[0].banked);
+        QCOMPARE(rows->rowCount(), 1);
+        QCOMPARE(rows->get(0, QStringLiteral("datasetCount")).toInt(), 1);
+        QVERIFY(rows->get(0, QStringLiteral("bankCount")).toInt() <= 1);
+        QVERIFY(rows->get(0, QStringLiteral("banked")).toBool());
+    }
+
     // What the browser stores or downloads for a place named .h5 is a NeXus project holding the folder's files; any
     // other name gets the .zip (ADR-0130).
     void browserArchiveFollowsThePlaceName() {

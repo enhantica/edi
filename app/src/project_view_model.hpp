@@ -210,6 +210,7 @@ class ExperimentGroupListModel : public RowTableModel {
         // How many of its datasets the last fit fitted (see dataset_fitted).
         int fitted_count = 0;
         int bank_count = 0;  // the single dataset's bank count, when it has several
+        bool banked = false;  // a dataset of it is a bank group, even one left with a single bank
     };
     void setGroups(const QList<Group>& groups);
 };

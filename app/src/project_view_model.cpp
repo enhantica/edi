@@ -362,7 +362,7 @@ QVariantMap datasets_tag(const QString& mode, int count, int banks) {
 
 ExperimentGroupListModel::ExperimentGroupListModel(QObject* parent)
     : RowTableModel({"name", "experiment", "fitOutcome", "datasetCount", "typeTags", "colorIndex", "resolution",
-                     "fittingMode", "firstDataset", "datasetsTag", "fittedCount", "bankCount"},
+                     "fittingMode", "firstDataset", "datasetsTag", "fittedCount", "bankCount", "banked"},
                     parent) {}
 
 QVariantList ExperimentGroupListModel::tagsAt(int row, const QString& role) const {
@@ -378,7 +378,7 @@ void ExperimentGroupListModel::setGroups(const QList<Group>& groups) {
                      {group.name, QVariant::fromValue<QObject*>(group.experiment), group.fit_outcome, group.dataset_count,
                       group.type_tags, group.color_index, group.resolution, group.fitting_mode, group.first_dataset,
                       datasets_tag(group.fitting_mode, group.dataset_count, group.bank_count), group.fitted_count,
-                      group.bank_count}});
+                      group.bank_count, group.banked}});
     }
     setTableRows(rows);
 }
@@ -7617,11 +7617,12 @@ void ProjectViewModel::syncExperimentGroups() {
         }
         const int banks = group.datasets.size() == 1 && group.datasets.front().banked
                               ? static_cast<int>(group.blocks.size()) : 0;
+        const bool banked = std::ranges::any_of(group.datasets, [](const auto& dataset) { return dataset.banked; });
         rows.append({QString::fromStdString(group.name), experiment, outcome, static_cast<int>(group.datasets.size()),
                      type_tags(experiment), first, {},
                      group.blocks.size() == 1 ? QStringLiteral("single")
                                                 : QString::fromStdString(edi::effective_fitting_mode(*project_)),
-                     first, fitted, banks});
+                     first, fitted, banks, banked});
     }
     const auto* selected = selectedExperimentGroup();
     if (selected != nullptr) {
