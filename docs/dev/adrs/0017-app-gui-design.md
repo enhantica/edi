@@ -221,7 +221,9 @@ The decisions it rests on, unchanged here:
   content waits for the page's first block says "Nothing to show yet: start in the Main tab"; a tab the page has no
   groups for yet (Structure and Project → Settings, Report → Extra and Settings) asks what it could hold, with a link
   that opens the feedback form as an idea. A group that only reports a Preferences value (Performance) shows the value
-  with a light Preferences link at the right end of its row.
+  with a light Preferences link at the right end of its row. A Tools or Settings tab whose groups do not apply to what
+  the page shows is disabled, and Main opens if it was the open tab (the owner, 2026-12-10): Experiment → Tools for a
+  single crystal without measured data, Analysis → Settings while no experiment has measured data.
 - **Measured data is on Extras** (the owner, 2026-09-29), not Basic: its summary fields and data table are
   the first group of Experiment → Extras, above Peak profile's Extras part (the core's order among the Extras
   groups puts it first). Sidebar only: the core's category order, the files and the Analysis table are

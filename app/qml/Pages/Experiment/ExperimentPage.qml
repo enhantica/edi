@@ -145,6 +145,7 @@ WorkflowPage {
     }
     // Tools (owner, 2026-11-28, sidebar tabs by role; edi ADR-0017 §2): what acts on the experiment without being one of
     // its categories. Background estimation, then the k-vector search.
+    toolsFilled: measured || (experiment !== null && !singleCrystal)
     toolsItem: Component {
         EaComponents.SideBarColumn {
             Repeater {
