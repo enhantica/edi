@@ -4292,12 +4292,13 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             for (const auto& dataset : group.datasets) taken.insert(folded_name(dataset.name));
         }
         std::vector<std::string> sources;  // each batch entry's file, for the load's options (edi ADR-0126)
+        const edi::DatasetBanks banks = edi::dataset_banks(base, source, true);
         for (const QUrl& file : files) {
             edi::PlainDataLoad read;
             try {
                 attempt.reading(file.toLocalFile());
                 const std::string path = file.toLocalFile().toStdString();
-                read = readDataFile(edi::experiment_copy(base, source), path, path, true);
+                read = readDataFile(edi::experiment_copy(base, source), path, path, true, banks);
                 attempt.read();
             } catch (const std::exception& problem) {
                 return refuse(tr("%1 could not be loaded: %2").arg(fileName(file), QString::fromUtf8(problem.what())));
@@ -5156,15 +5157,16 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     // Asked before the read below takes the job's outcome.
     const std::optional<edi::nexus::Layout> series = input ? std::nullopt : seriesLayout(file.toLocalFile().toStdString());
     std::optional<edi::PlainDataLoad> read;
+    const edi::DatasetBanks banks = edi::dataset_banks(project, experiment);
     try {
         if(input) {
             if(!input->reader_path.isLocalFile())return refuse(tr("The approved data reader input is unavailable"));
             attempt.reading(file.toLocalFile());
-            read.emplace(readDataFile(experiment,input->reader_path.toLocalFile().toStdString(),file.toLocalFile().toStdString(),default_name));
+            read.emplace(readDataFile(experiment,input->reader_path.toLocalFile().toStdString(),file.toLocalFile().toStdString(),default_name,banks));
         } else {
             attempt.reading(file.toLocalFile());
             const std::string path = file.toLocalFile().toStdString();
-            read.emplace(readDataFile(experiment, path, path, default_name));
+            read.emplace(readDataFile(experiment, path, path, default_name, banks));
         }
         attempt.read();
     } catch (const std::exception& refusal) {
@@ -5449,6 +5451,7 @@ bool ProjectViewModel::loadData(int index, const QUrl& file) {
     DataReadOrder read{path, path, edi::data_kind(experiment)};
     read.base = std::make_shared<const edi::BraggPdExperiment>(experiment);
     read.take_file_name = generated_name(experiment.name.value());
+    read.banks = edi::dataset_banks(*project_, experiment);
     order.reads.push_back(std::move(read));
     order.second = [this, target = order.target, file] {
         const int at = target ? static_cast<int>(experiment_models_.indexOf(target)) : -1;
@@ -5539,12 +5542,14 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
     const bool replacing = project.sequential_fit.declared();
     // The experiment each file lands on, as the route's first phase makes it: the selected one for a scan or a scan's
     // replacement, a copy of its setup for each separate experiment (edi ADR-0069).
-    const auto read = [&order, kind, &project, &source](const QString& file, bool separate) {
+    const edi::DatasetBanks banks = edi::dataset_banks(project, source, true);
+    const auto read = [&order, kind, &project, &source, &banks](const QString& file, bool separate) {
         const std::string path = file.toStdString();
         DataReadOrder wanted{path, path, kind};
         wanted.base = std::make_shared<const edi::BraggPdExperiment>(separate ? edi::experiment_copy(project, source)
                                                                               : edi::BraggPdExperiment(source));
         wanted.take_file_name = separate;
+        if (separate) wanted.banks = banks;
         order.reads.push_back(std::move(wanted));
     };
     // One HDF5 file as a scan, a series of patterns: its first point is read by the job like any file, so the popup asks
@@ -5692,7 +5697,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
             if (outcome.read && wanted.base && !cancelled->load()) {
                 try {
                     edi::PlainDataLoad load =
-                        edi::experiment_with_read(*wanted.base, edi::DataFileRead(*outcome.read), wanted.take_file_name);
+                        edi::experiment_with_read(*wanted.base, edi::DataFileRead(*outcome.read), wanted.take_file_name, wanted.banks);
                     const auto add = [&outcome, &wanted](edi::BraggPdExperiment&& experiment) {
                         auto snapshot = std::make_shared<const edi::BraggPdExperiment>(std::move(experiment));
                         ReadPreview preview{wanted.reader, std::move(snapshot), {}, {}, outcome.read->gsas};
@@ -6205,8 +6210,9 @@ QString ProjectViewModel::readingData() const {
 }
 
 edi::PlainDataLoad ProjectViewModel::readDataFile(const edi::BraggPdExperiment& experiment, const std::string& reader,
-                                                  const std::string& source, bool take_file_name) {
-    if (!second_phase_) return edi::experiment_with_plain_data(experiment, reader, source, take_file_name);
+                                                  const std::string& source, bool take_file_name,
+                                                  const edi::DatasetBanks& banks) {
+    if (!second_phase_) return edi::experiment_with_plain_data(experiment, reader, source, take_file_name, banks);
     const auto found = preread_.find(reader);
     if (found == preread_.end())
         throw edi::IoError(tr("The project changed while the data was read, so nothing was loaded. Load it again.")
@@ -6220,7 +6226,7 @@ edi::PlainDataLoad ProjectViewModel::readDataFile(const edi::BraggPdExperiment& 
                                .arg(QFileInfo(QString::fromStdString(source)).fileName(),
                                     QString::fromStdString(experiment.name.value()))
                                .toStdString());
-    return edi::experiment_with_read(experiment, std::move(*outcome.read), take_file_name);
+    return edi::experiment_with_read(experiment, std::move(*outcome.read), take_file_name, banks);
 }
 
 bool ProjectViewModel::createStructure() {

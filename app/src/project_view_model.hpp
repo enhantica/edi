@@ -1941,6 +1941,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // job previews the load on it for the popup's question (edi ADR-0126), off the GUI thread.
         std::shared_ptr<const edi::BraggPdExperiment> base;
         bool take_file_name = false;
+        edi::DatasetBanks banks{};  // the banks whose calibration a file of several banks keeps
     };
     // One experiment a read makes, as the popup asks about it (edi ADR-0126): the regions the detector proposes
     // and the essential values it lacks. Made in the read's job.
@@ -2087,7 +2088,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void dropDataLoad();
     // The file's rows as the route's second phase takes them from the job, or read now for a synchronous caller.
     edi::PlainDataLoad readDataFile(const edi::BraggPdExperiment& experiment, const std::string& reader,
-                                    const std::string& source, bool take_file_name);
+                                    const std::string& source, bool take_file_name, const edi::DatasetBanks& banks = {});
     bool loadDataNow(int index, const QUrl& file);
     // Keep where the one file of the load starting now came from, so its storage choice may link it (ADR-0130).
     void rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file);

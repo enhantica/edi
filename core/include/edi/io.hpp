@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -713,6 +714,11 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     std::vector<std::int32_t> dataset_codes{};  // reflection dataset codes, in returned experiment order
     std::optional<std::string> banked_dataset{};  // the dataset name before adding bank suffixes
 };
+/// A dataset's detector banks by their names in the file (`bank1`).
+using DatasetBanks = std::map<std::string, std::shared_ptr<const BraggPdExperiment>>;
+/// The banks of the dataset `experiment` is a block of, as their blocks are named (`<dataset>_bank1`): empty when it is no
+/// dataset of several banks. With `copies`, as a new experiment starts from them (experiment_copy).
+DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& experiment, bool copies = false);
 /// Whether a datablock name can name its saved file (crysta's rule: ASCII letters, digits, `_` and `-`, and not
 /// a Windows reserved device name).
 bool persistable_name(const std::string& name);
@@ -725,8 +731,9 @@ PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, co
 /// Same reader and assembly, with an internal approved-byte reader path and the original source path
 /// for file identity/naming. A reflection capture must preserve the source's case-insensitive
 /// .int/plain suffix class; mismatch refuses before reading. No second parser or input authority is introduced.
+/// `banks` are the detector banks whose calibration and profile a GSAS file of several banks keeps (dataset_banks).
 PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, const std::string& reader_path,
-                                         const std::string& source_path, bool take_file_name);
+                                         const std::string& source_path, bool take_file_name, const DatasetBanks& banks = {});
 /// The same in two steps, so Load data can parse off the GUI thread and assemble on it (edi ADR-0089 point 7):
 /// read_data_file parses the file for a kind of experiment, a powder pattern's rows or a single crystal's
 /// reflections read for its beam mode; experiment_with_read assembles the rows on the experiment given then.
@@ -759,7 +766,8 @@ struct DataFileRead {
 };
 DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path, const std::string& source_path);
 bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment);
-PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name);
+PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
+                                   const DatasetBanks& banks = {});
 
 // Registration-live loader vocabulary (seam 20 / I15): the Python registration seam adds a new
 // `_peak_profile.function` token here so the loader and selector accept it without a rebuild — crysta's

@@ -5515,9 +5515,29 @@ PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment,con
 }
 
 PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, const std::string& reader_path,
-                                         const std::string& source_path, bool take_file_name) {
+                                         const std::string& source_path, bool take_file_name, const DatasetBanks& banks) {
     return experiment_with_read(experiment, read_data_file(data_kind(experiment), reader_path, source_path),
-                                take_file_name);
+                                take_file_name, banks);
+}
+
+DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& experiment, bool copies) {
+    DatasetBanks banks;
+    for (const ExperimentGroup& group : experiment_groups(project)) {
+        for (const DatasetGroup& dataset : group.datasets) {
+            const auto selected = [&](std::size_t block) { return project.experiments[block]->name.value() == experiment.name.value(); };
+            if (!dataset.banked || std::none_of(dataset.blocks.begin(), dataset.blocks.end(), selected)) continue;
+            for (const std::size_t block : dataset.blocks) {
+                // A name already taken got a number after it: <dataset>_bank1_2.
+                static const std::regex suffix("_(bank[0-9]+)(?:_[0-9]+)?$");
+                std::smatch found;
+                const std::string& name = project.experiments[block]->name.value();
+                if (!std::regex_search(name, found, suffix)) continue;
+                if (copies) banks.try_emplace(found[1].str(), std::make_shared<BraggPdExperiment>(experiment_copy(project, *project.experiments[block])));
+                else banks.try_emplace(found[1].str(), project.experiments[block]);
+            }
+        }
+    }
+    return banks;
 }
 
 // The experiment's own wavelength and d-to-TOF conversion, unless they are start values nobody set (ADR-0126).
@@ -5800,19 +5820,23 @@ bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment) {
     return (!now.reflections && !read.gsas) || read.kind.beam_mode == now.beam_mode;
 }
 
-PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name) {
+PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
+                                   const DatasetBanks& banks) {
     if (!read_fits(read, experiment) || (read.kind.reflections && read.reflection == nullptr))
         throw IoError("the data file was read for another kind of experiment");
     const std::string& source_path = read.source_path;
     PlainDataLoad load{BraggPdExperiment(experiment), std::filesystem::path(source_path).filename().string()};
-    // New data from this file, reflections or a pattern: an earlier link of the experiment's data no longer holds. A
-    // caller that links the new file says so itself.
-    load.experiment.detach_data_source();
-    // New data starts with an unknown facility and instrument, which the user chooses (ADR-0054); the previous
-    // data's description does not carry over.
-    load.experiment.description_chosen = true;
-    load.experiment.instrument.name.clear();
-    load.experiment.instrument.facility.clear();
+    const auto for_new_data = [](BraggPdExperiment& into) {
+        // New data from this file, reflections or a pattern: an earlier link of the experiment's data no longer holds. A
+        // caller that links the new file says so itself.
+        into.detach_data_source();
+        // New data starts with an unknown facility and instrument, which the user chooses (ADR-0054); the previous
+        // data's description does not carry over.
+        into.description_chosen = true;
+        into.instrument.name.clear();
+        into.instrument.facility.clear();
+    };
+    for_new_data(load.experiment);
     if (read.kind.reflections) {
         const bool cw = read.kind.beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
         const crysta::ReflectionFile& file = read.reflection->file;
@@ -5892,10 +5916,29 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     load.derived = rows.derived;
     // The beam mode the experiment has now: a pattern's parse does not depend on it.
     const bool cw = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
-    // The angle and DIFC in a GSAS file can be the plain geometry, so they never replace a calibration the experiment has.
-    // Several banks each need their own.
-    if (read.gsas && (cw || (rows.banks.empty() && experiment_calibration(experiment).d_to_tof_linear)))
-        rows.preset = {};
+    const BraggPdExperiment blank(load.experiment);
+    // The angle and DIFC in a GSAS file can be the plain geometry, so they never replace a calibration: a bank the dataset
+    // already has keeps its own, with its profile, and a new bank takes the file's.
+    const auto keep_calibration = [&](BraggPdExperiment& into, PlainDataRows& pattern, bool first) {
+        if (!read.gsas) return;
+        const auto own = pattern.bank.empty() ? banks.end() : banks.find(pattern.bank);
+        if (own != banks.end()) {
+            into = BraggPdExperiment(*own->second);
+            for_new_data(into);
+        }
+        if (cw) pattern.preset = {};
+        if (cw || !experiment_calibration(into).d_to_tof_linear) return;
+        // Without banks to go by, the experiment's calibration stays with the pattern that takes its place.
+        if (own != banks.end() || (first && (pattern.bank.empty() || banks.empty()))) {
+            pattern.preset = {};
+            return;
+        }
+        // Another bank's, so nobody has set this one's: the load asks for a DIFC the file does not give.
+        into.instrument.calib_d_to_tof_linear.placeholder = true;
+        pattern.preset.d_to_tof_offset = pattern.preset.d_to_tof_quadratic = pattern.preset.d_to_tof_reciprocal = 0.0;
+    };
+    keep_calibration(load.experiment, rows, true);
+    load.experiment.name = blank.name.value();
     const auto take = [cw, &load](BraggPdExperiment& into, PlainDataRows& pattern) {
         PdDataBase data;
         (cw ? data.two_theta : data.time_of_flight) = std::move(pattern.x);
@@ -5921,7 +5964,6 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         if (preset.d_to_tof_reciprocal) instrument.calib_d_to_tof_reciprocal.value = *preset.d_to_tof_reciprocal;
         if (preset.twotheta_bank) instrument.setup_twotheta_bank.value = *preset.twotheta_bank;
     };
-    BraggPdExperiment blank(load.experiment);
     take(load.experiment, rows);
     if (take_file_name) {
         // The file's stem, with anything a datablock name cannot hold made an underscore; a stem the save would
@@ -5944,6 +5986,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         load.experiment.name = base + '_' + rows.bank;
         for (PlainDataRows& bank : rows.banks) {
             BraggPdExperiment next(blank);
+            keep_calibration(next, bank, false);
             load.points += bank.x.size();
             load.nonpositive += bank.nonpositive;
             load.unweighted += bank.unweighted;

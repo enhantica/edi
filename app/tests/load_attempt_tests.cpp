@@ -950,6 +950,48 @@ private slots:
         QVERIFY(bytes(QString::fromStdString(datasets.directory) + QStringLiteral("/run_2.xye")).contains("\nTEMP 5\n"));
     }
 
+    // A GSAS file of several banks never replaces a calibration: the dataset's banks keep their own by number, and a new bank
+    // takes the file's.
+    void gsasBanksKeepTheirCalibration() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto file = [&root](const char* name, std::initializer_list<int> banks) {
+            QByteArray text = "title\n";
+            for (const int bank : banks)
+                text += "# Total flight path 42.0m, tth " + QByteArray::number(30 * bank) + ".0deg, DIFC " + QByteArray::number(1000 * bank) +
+                        ".0\nBANK " + QByteArray::number(bank) + " 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n";
+            const QString path = root.filePath(QString::fromLatin1(name));
+            return write(path, text) ? QUrl::fromLocalFile(path) : QUrl();
+        };
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        const auto difc = [project](const char* bank) {
+            for (const auto& block : project->project().experiments)
+                if (QString::fromStdString(block->name.value()).endsWith(QString::fromLatin1(bank))) return block->instrument.calib_d_to_tof_linear.value;
+            return 0.0;
+        };
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), file("a.gsa", {1, 2}))),
+                 qPrintable(project->lastError()));
+        QCOMPARE(difc("_bank1"), 1000.0);
+        QCOMPARE(difc("_bank2"), 2000.0);
+        for (const auto& block : project->project().experiments) {
+            block->instrument.calib_d_to_tof_linear.value = block->instrument.calib_d_to_tof_linear.value + 5;
+            block->instrument.calib_d_to_tof_offset.value = 7;
+        }
+        // The banks in another order, and a third one.
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), file("b.gsa", {2, 3, 1}))),
+                 qPrintable(project->lastError()));
+        QCOMPARE(project->project().experiments.size(), std::size_t{3});
+        QCOMPARE(difc("_bank1"), 1005.0);
+        QCOMPARE(difc("_bank2"), 2005.0);
+        QCOMPARE(difc("_bank3"), 3000.0);
+        for (const auto& block : project->project().experiments)
+            QCOMPARE(block->instrument.calib_d_to_tof_offset.value, QString::fromStdString(block->name.value()).endsWith(QStringLiteral("_bank3")) ? 0.0 : 7.0);
+    }
+
     // Each bank has the temperature of its own comments, and the incident beam monitor's is nobody's.
     void gsasBanksHaveTheirOwnTemperature() {
         QTemporaryDir root;
