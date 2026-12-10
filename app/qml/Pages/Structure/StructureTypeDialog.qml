@@ -116,8 +116,11 @@ AppDialog {
     standardButtons: Dialog.Ok | Dialog.Cancel
     onAboutToShow: {
         const ok = standardButton(Dialog.Ok);
-        if (ok)
+        if (ok) {
             ok.text = qsTr("Create");
+            // Named so a lesson step can point at it.
+            ok.objectName = "structures.createDialog.create";
+        }
     }
     onAccepted: {
         if (!creating || !project || !project.createStructure())
