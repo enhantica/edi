@@ -9,10 +9,28 @@ import "MeasuredLoad.js" as MeasuredLoad
 
 WebAddressSession {
     function check_folder_refusal_data() {
-        return [{tag: "linked", copy: false}, {tag: "copied", copy: true},
-                {tag: "copied-separate", copy: true, separate: true},
-                {tag: "nexus-linked", copy: false, nexus: true},
+        return [{tag: "nexus-linked", copy: false, nexus: true},
                 {tag: "nexus-copied", copy: true, nexus: true}];
+    }
+
+    function check_mixed_download_data() {
+        return [{tag: "linked", copy: false}, {tag: "copied", copy: true},
+                {tag: "copied-separate", copy: true, separate: true}];
+    }
+
+    function check_mixed_download(data) {
+        if (!data.separate) {
+            check_folder_refusal(data);
+            return;
+        }
+        prepareMeasured();
+        const project = Session.project;
+        const before = project.experiments.count;
+        submitFolder(origin() + "/folder/", true);
+        const choice = openChoice("datasets.choice", "Load 2 datasets as");
+        MeasuredLoad.run(this, app, project, () => chooseOrganization(choice, false),
+                         {uncheck: ["excludedRegions", "background", "scale"]});
+        checkLoadedFolder(project, before, ["01-good.dat", "02-gsas.gss"], false);
     }
 
     function snapshot(project) {
@@ -65,7 +83,8 @@ WebAddressSession {
         if (storage && storage.enabled && storage.checked !== copy)
             click(storage);
         if (storage)
-            compare(storage.checked, copy, "The folder choice submits the requested storage mode");
+            compare(storage.checked, storage.enabled ? copy : true,
+                    "The folder keeps its requested storage mode or the mandated native copy");
         const ok = question.standardButton(Dialog.Ok);
         verify(ok.enabled, "The selected folder route can be submitted for admission");
         click(ok);
@@ -80,13 +99,9 @@ WebAddressSession {
         const question = openChoice("datasets.choice", "Load 2 datasets as");
         tryCompare(address, "opened", false, 3000, "The address window closes while the folder choices are shown");
         chooseOrganization(question, !data.separate, data.copy);
-        if (!data.copy && !data.nexus)
-            compare(project.startedDataLoad(), 0, "The linked scan refuses in the submit call");
-        if (data.separate)
-            verify(project.startedDataLoad() > 0, "Separate experiments start a numbered load before the later refusal");
         const specific = data.nexus ? text => /(?:NeXus|HDF5)/i.test(text) &&
                             /separate experiments/i.test(text) : text => /\bGSAS\b/i.test(text) &&
-                            text.includes("02-gsas.dat");
+                            text.includes("02-gsas.gss") && /\.dat/i.test(text) && /separate experiments/i.test(text);
         const reason = addressRefusal(address, url, specific);
         if (data.nexus)
             verify(/\b(?:one|single)\b[^.\n]*\bseries\b/i.test(reason),
@@ -99,7 +114,7 @@ WebAddressSession {
 
     function check_mixed_folder_data() {
         return ["local", "web"].flatMap(location => ["separate", "scan"].flatMap(organization =>
-            ["readable", "with-gsas", "gsas-as-hdf5", "mixed-text", "powder-with-reflections"].map(kind => ({
+            ["readable", "with-gsas", "gsas-as-hdf5", "mixed-text", "powder-with-reflections", "same-suffix"].map(kind => ({
                 tag: location + "-" + organization + "-" + kind, location, organization, kind
             }))));
     }
@@ -141,8 +156,9 @@ WebAddressSession {
         const disguised = data.kind === "gsas-as-hdf5";
         const mixedText = data.kind === "mixed-text";
         const ignoresReflections = data.kind === "powder-with-reflections";
-        const succeeds = ignoresReflections || (!scan && (includesNexus || mixedText));
-        const files = ["01-first.dat", "02-second.dat"];
+        const sameSuffix = data.kind === "same-suffix";
+        const succeeds = ignoresReflections || !scan;
+        const files = sameSuffix ? ["01-text.txt", "02-text.txt", "03-gsas.txt"] : ["01-first.dat", "02-second.dat"];
         if (includesNexus)
             files.push("03-observed.nxs", "04-observed.h5", "05-observed.hdf",
                        "06-observed.nx5", "07-observed.hdf5");
@@ -156,7 +172,9 @@ WebAddressSession {
         const folder = folderPath(data.kind);
         const url = origin() + "/" + data.kind + "/";
         const gsas = text => /\bGSAS\b/i.test(text) &&
-                             text.includes(disguised ? "03-bank.h5" : "04-bank.gss");
+                             text.includes(disguised ? "03-bank.h5" : sameSuffix ? "03-gsas.txt" : "04-bank.gss") &&
+                             (sameSuffix ? /plain|column|text/i.test(text) : /\.dat/i.test(text)) &&
+                             /separate experiments|move/i.test(text);
         const nexus = text => /(?:NeXus|HDF5)/i.test(text) &&
                               files.some(leaf => /\.(?:nxs|nx5|h5|hdf5?)$/.test(leaf) && text.includes(leaf)) &&
                               /separate experiments|text.*only/i.test(text);
@@ -225,8 +243,14 @@ WebAddressSession {
         const expected = {
             "01-first.dat": [[20, 25, 5], [35, 36, 6], [50, 49, 7]],
             "02-second.dat": [[25, 9, 3], [40, 16, 4], [55, 25, 5]],
-            "03-different.xy": [[30, 100, 10], [45, 121, 11], [60, 144, 12]]
+            "03-different.xy": [[30, 100, 10], [45, 121, 11], [60, 144, 12]],
+            "01-good.dat": [[20, 25, 5], [35, 36, 6], [50, 49, 7]],
+            "01-text.txt": [[20, 25, 5], [35, 36, 6], [50, 49, 7]],
+            "02-text.txt": [[25, 9, 3], [40, 16, 4], [55, 25, 5]]
         };
+        const gsas = [[12.5, 20, 2], [15, 48, 4], [17.5, 128, 8]];
+        for (const leaf of ["04-bank.gss", "03-bank.h5", "02-gsas.gss", "03-gsas.txt", "01-powder.xye", "02-powder.xye"])
+            expected[leaf] = gsas;
         const nativeAxis = [[10.04, 100, 10], [10.21, 400, 20]];
         const seen = [];
         for (let index = start; index < start + files.length; ++index) {
@@ -282,8 +306,12 @@ WebAddressSession {
                     .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]);
     }
 
-    function check_partial_recovery() {
-        const input = JSON.parse(SettingsProof.fileObservation(mailbox, "legacy-links.json").text);
+    function check_partial_recovery_data() {
+        return [{tag: "nexus"}, {tag: "gsas"}];
+    }
+
+    function check_partial_recovery(data) {
+        const input = JSON.parse(SettingsProof.fileObservation(mailbox, "legacy-links.json").text)[data.tag];
         Session.closeProject();
         verify(Session.openProject(input.project), "The saved project remains openable with its legacy online links");
         const project = Session.project;
@@ -293,7 +321,8 @@ WebAddressSession {
         tryVerify(() => {
             settle();
             return Probe.rows(Session.loadWarnings).some(row => row.severity === "warning" &&
-                /wavelength|calibration/i.test(row.message) && /copy/i.test(row.message));
+                (data.tag === "gsas" ? row.message.includes(input.leaf) && /copy data into the project/i.test(row.message)
+                                     : /wavelength|calibration/i.test(row.message) && /copy/i.test(row.message)));
         }, 12000, "Resolving the bad link warns about its missing calibration and copying the data");
         compare(measured(), [], "The refused online link never publishes recalculated measurements");
         project.currentExperimentIndex = 1;
@@ -305,4 +334,52 @@ WebAddressSession {
         }, 10000, "The same open project still reads the usable link and its exact authored columns");
         compare(Session.project, project, "Recovering the usable link keeps the opened project");
     }
+
+    function check_gsas_folder_data() {
+        return [{tag: "local"}, {tag: "web"}];
+    }
+
+    function check_gsas_folder(data) {
+        prepareMeasured();
+        const project = Session.project;
+        let confirm;
+        if (data.tag === "local") {
+            confirm = () => chooseLocalFolder(folderPath("gsas-only"));
+        } else {
+            const address = openAddress("data");
+            submitAddress(address, origin() + "/gsas-only/");
+            const question = openChoice("datasets.choice", "Load 2 datasets as");
+            const scan = findChild(question.contentItem, "datasets.scan");
+            verify(scan?.visible && scan.enabled, "The web GSAS folder offers loading as a scan");
+            click(scan);
+            verify(storageControls(question)[0]?.checked, "The web GSAS folder sets copy without editing the storage choice");
+            confirm = () => click(question.standardButton(Dialog.Ok));
+        }
+        MeasuredLoad.run(this, app, project, confirm, {uncheck: ["excludedRegions", "background", "scale"]});
+        checkLoadedFolder(project, 1, ["01-powder.xye", "02-powder.xye"], true);
+    }
+
+    function check_single_gsas() {
+        const location = prepareMeasured();
+        const project = Session.project;
+        const address = openAddress("data");
+        submitAddress(address, origin() + "/single/pattern.dat");
+        const expected = [[12.5, 20, 2], [15, 48, 4], [17.5, 128, 8]];
+        const published = () => !project.loadingData && JSON.stringify(measured()) === JSON.stringify(expected);
+        const options = findChild(app, "dataLoad.options");
+        tryVerify(() => {
+            settle();
+            return options?.opened || published();
+        }, 8000, "The web GSAS address reaches a copied load using its ordinary defaults");
+        if (options?.opened) {
+            compare(storageControls(options).length, 0, "The web GSAS options never offer linking");
+            MeasuredLoad.confirm(this, app);
+        }
+        tryVerify(published, 8000, "The copied web pattern contains the authored centidegree conversion and observations");
+        verify(Session.save(), "Ordinary Save writes the downloaded GSAS observations");
+        const saved = SettingsProof.text(location, "experiments/" + project.currentExperiment.name + ".edi");
+        verify(saved.includes("_data.intensity_meas") && !/^_data_source\.(url|path)\s/m.test(saved),
+               "The native experiment stores the web observations without an external source");
+    }
+
 }

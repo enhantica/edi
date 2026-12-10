@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T16:16:12Z
+# measured_utc = 2026-12-10T16:51:20Z
 #
-# Recorded from: focused GSAS measured-data pre-feature replay (isolated.log)
-# Collected tests: 315746; with a reported duration: 116889
+# Recorded from: GSAS route and review gate collection, candidate runtime pending
+# Collected tests: 315813; with a reported duration: 116889
 # Module-scoped fixture costs recorded: 252
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315682
-# inventory_cpp = 64
-# inventory_measured = 222219
-# inventory_unmeasured = 93527
+# inventory_python = 315748
+# inventory_cpp = 65
+# inventory_measured = 222218
+# inventory_unmeasured = 93595
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119614
+# inventory_pr_python = 119680
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -503,9 +503,12 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_e04_t1_ui_compare.py::t
 0.060	tests/integration/app/test_feedback_completion.py::test_website_confirmation_uses_the_open_attribute_fallback[400]
 0.060	tests/integration/app/test_feedback_completion.py::test_website_confirmation_uses_the_open_attribute_fallback[429]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[bad_middle]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[banked_replacement]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[calibrated]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[copy_scan]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[dialog_default_copies]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[link_refused]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[temperature_scan]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[two_banks]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[uncalibrated]
 0.003	tests/integration/app/test_legend_marks.py::test_actual_legend_marks_preserve_geometry_and_element_parity
@@ -1489,6 +1492,7 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transf
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ILL ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ISIS ceria calibration transfers to the broadened measurement
 UNMEASURED:over-bound-in-focused-run	tests/integration/cpp/test_d1b_fullprof_modes.cpp::D1B high-temperature mode fit reaches the FullProf summary
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS detector metadata retain bank temperatures and ignore the monitor
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::An invalid disabled second candidate row refuses the whole transaction
 UNMEASURED:over-tier-bound-in-isolated-baseline-replay	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic Gamma and X Add saves the restricted disjoint primary choice
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic same-star Add offers a singleton and its disjoint primary choice
@@ -203211,11 +203215,14 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::t
 0.000	tests/integration/py/test_gsas_measured_data.py::test_fullprof_gsas_regression_pin[RALF-ALT]
 0.010	tests/integration/py/test_gsas_measured_data.py::test_fullprof_gsas_regression_pin[RALF-FXYE]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_gsas_geometry_fills_an_unsupplied_python_calibration
-UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_mantid_alt_centres_use_counts_without_a_width_factor
-UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_mantid_centres_keep_all_bins[counts-per-bin]
-0.000	tests/integration/py/test_gsas_measured_data.py::test_mantid_centres_keep_all_bins[counts-per-us]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_mantid_alt_centres_apply_scale_and_bin_width
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_mantid_centres_keep_all_bins[counts-workspace]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_mantid_centres_keep_all_bins[multiplied-distribution]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_manual_alt_without_decimal_uses_four_implied_places
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_multiple_banks_ignore_the_incident_monitor
 0.000	tests/integration/py/test_gsas_measured_data.py::test_plain_pattern_can_mention_bank_in_a_comment
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_ralf_centres_obey_header_edge_and_width_across_rebin_sections[step-changes]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_ralf_centres_obey_header_edge_and_width_across_rebin_sections[uniform-centre-spacing-with-unequal-edges]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_tof_start_records_use_the_next_edge[RALF-ALT]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_tof_start_records_use_the_next_edge[RALF-FXYE]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_tof_start_records_use_the_next_edge[RALF-FXY]
@@ -203223,7 +203230,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::t
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_tof_start_records_use_the_next_edge[SLOG-FXYE]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_tof_start_records_use_the_next_edge[SLOG-FXY]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_truncated_bank_names_file_and_both_point_counts
-UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_undecided_normalisation_refuses_the_whole_load[ALT-centres-without-unit-marker]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_undecided_normalisation_refuses_the_whole_load[Mantid-ALT-multiplied]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_undecided_normalisation_refuses_the_whole_load[Mantid-edges]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_undecided_normalisation_refuses_the_whole_load[RALF-ESD]
@@ -210772,6 +210778,31 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_claude_account_journey.py::t
 0.790	tests/system/app/test_claude_account_journey.py::test_refused_conversation_open_keeps_the_account_connected
 0.005	tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_feedback_attachment_typing.py::test_typing_with_a_real_attachment_stays_responsive
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_copies_folder_scan_and_joint_series]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_copies_gsas]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_preserves_plain_columns]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_refuses_non_template_members]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_refuses_separate_nexus_scan_members]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_refuses_unsupported_gsas]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_bank_in_a_plain_column_comment_changes_no_values
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_both_commands_refuse_in_place_gsas_file_and_scan_references[1-dat-native]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_both_commands_refuse_in_place_gsas_file_and_scan_references[1-dat-python]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_both_commands_refuse_in_place_gsas_file_and_scan_references[1-gss-native]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_both_commands_refuse_in_place_gsas_file_and_scan_references[1-gss-python]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_both_commands_refuse_in_place_gsas_file_and_scan_references[1-h5-native]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_both_commands_refuse_in_place_gsas_file_and_scan_references[1-h5-python]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_both_commands_refuse_in_place_gsas_file_and_scan_references[2-dat-native]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_both_commands_refuse_in_place_gsas_file_and_scan_references[2-dat-python]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_both_commands_refuse_in_place_gsas_file_and_scan_references[2-gss-native]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_both_commands_refuse_in_place_gsas_file_and_scan_references[2-gss-python]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_fullprof_project_still_imports_its_gsas_data
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_python_copies_gsas_and_refuses_a_saved_scan_reference[1-dat]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_python_copies_gsas_and_refuses_a_saved_scan_reference[1-gss]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_python_copies_gsas_and_refuses_a_saved_scan_reference[1-h5]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_python_copies_gsas_and_refuses_a_saved_scan_reference[2-dat]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_python_copies_gsas_and_refuses_a_saved_scan_reference[2-gss]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_python_explains_packed_gsas_holds_powder_patterns[dat]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_python_explains_packed_gsas_holds_powder_patterns[h5]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-setup-and-widths]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-table-widths]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-table]
@@ -211157,6 +211188,42 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_measured_experiment_protecti
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_groups_follow_the_info_and_extra_order
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_has_the_tabulated_and_operator_derived_symbols
 0.004	tests/system/app/test_monoclinic_sidebar.py::test_candidate_settings_are_right_handed_and_monoclinic
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_downloaded_folder_refuses_a_scan_of_separate_nexus_files[nexus-copied]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_downloaded_folder_refuses_a_scan_of_separate_nexus_files[nexus-linked]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_downloaded_mixed_folder_copies_separately_and_refuses_a_scan[copied-separate]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_downloaded_mixed_folder_copies_separately_and_refuses_a_scan[copied]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_downloaded_mixed_folder_copies_separately_and_refuses_a_scan[linked]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_gsas_folder_defaults_to_native_copies[local]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_gsas_folder_defaults_to_native_copies[web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_legacy_online_refusal_preserves_the_usable_link[gsas-01-bank.gss]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_legacy_online_refusal_preserves_the_usable_link[nexus-01-q.h5]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[gsas-as-hdf5-scan-local]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[gsas-as-hdf5-scan-web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[gsas-as-hdf5-separate-local]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[gsas-as-hdf5-separate-web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[mixed-text-scan-local]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[mixed-text-scan-web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[mixed-text-separate-local]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[mixed-text-separate-web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[powder-with-reflections-scan-local]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[powder-with-reflections-scan-web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[powder-with-reflections-separate-local]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[powder-with-reflections-separate-web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[readable-scan-local]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[readable-scan-web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[readable-separate-local]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[readable-separate-web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[same-suffix-scan-local]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[same-suffix-scan-web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[same-suffix-separate-local]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[same-suffix-separate-web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[with-gsas-scan-local]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[with-gsas-scan-web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[with-gsas-separate-local]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[with-gsas-separate-web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_series_among_files_explains_how_to_load_it[local]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_series_among_files_explains_how_to_load_it[web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_single_web_address_copies_a_gsas_pattern_under_another_extension
 0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[About-/about/-True]
 0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Application-/application/-True]
 0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Home-/-False]

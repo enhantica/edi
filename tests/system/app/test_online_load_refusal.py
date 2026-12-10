@@ -4,11 +4,11 @@ import json
 
 import pytest
 
+from tests.fixtures.gsas_measured.patterns import manual_pattern
 from tests.fixtures.joint_series import cases
 from tests.fixtures.online_links.http import serve_online_files
 from tests.fixtures.online_links.project import FIXTURE, digest
 from tests.integration.app.online_load_host import run_online_host
-from tests.system.app.test_gsas_measured_refusal import bank_file
 
 TEXT_PATTERNS = {
     '01-first.dat': b'20 25 5\n35 36 6\n50 49 7\n',
@@ -21,13 +21,22 @@ NEXUS_PATTERNS = {
     '06-observed.nx5': FIXTURE / 'centres.h5',
     '07-observed.hdf5': FIXTURE / 'centres.h5',
 }
-GSAS = bank_file(2).encode()
+# The manual specifies centidegrees in constant-wavelength FXYE records.
+GSAS = manual_pattern(
+    'BANK 3 3 3 CONS 1250 250 0 0 FXYE', '1250 20 2', '1500 48 4', '1750 128 8'
+).encode('ascii')
 FOLDER_CASES = {
     'readable': NEXUS_PATTERNS,
     'with-gsas': {'03-observed.nxs': FIXTURE / 'centres.h5', '04-bank.gss': GSAS},
     'gsas-as-hdf5': {'03-bank.h5': GSAS},
     'mixed-text': {'03-different.xy': b'30 100 10\n45 121 11\n60 144 12\n'},
     'powder-with-reflections': {},
+    'gsas-only': {'01-powder.gsa': GSAS, '02-powder.gsa': GSAS},
+    'same-suffix': {
+        '01-text.txt': TEXT_PATTERNS['01-first.dat'],
+        '02-text.txt': TEXT_PATTERNS['02-second.dat'],
+        '03-gsas.txt': GSAS,
+    },
     'series-among-files': {'03-series.h5': FIXTURE / 'series_two_theta.h5'},
 }
 REFLECTION_LISTS = {
@@ -47,10 +56,12 @@ def online_project(tmp_path, monkeypatch):
         monkeypatch.setenv('EDI_CACHE_DIR', str(tmp_path / 'cache'))
         # A plain index-free directory lists one valid pattern before its GSAS member.
         payloads['/folder/'] = (
-            b'<a href="01-good.dat">01-good.dat</a><a href="02-gsas.dat">02-gsas.dat</a>'
+            b'<a href="01-good.dat">01-good.dat</a><a href="02-gsas.gss">02-gsas.gss</a>'
         )
         payloads['/folder/01-good.dat'] = b'20 25 5\n35 36 6\n50 49 7\n'
-        payloads['/folder/02-gsas.dat'] = GSAS
+        payloads['/folder/02-gsas.gss'] = GSAS
+        payloads['/single/pattern.dat'] = GSAS
+        payloads['/01-bank.gss'] = GSAS
         payloads['/nexus-folder/'] = (
             b'<a href="01-good.nxs">01-good.nxs</a><a href="02-good.h5">02-good.h5</a>'
         )
@@ -58,7 +69,7 @@ def online_project(tmp_path, monkeypatch):
             payloads[f'/nexus-folder/{name}'] = (FIXTURE / 'centres.h5').read_bytes()
         for case, extra in FOLDER_CASES.items():
             contents = {
-                **TEXT_PATTERNS,
+                **({} if case in {'same-suffix', 'gsas-only'} else TEXT_PATTERNS),
                 **{
                     leaf: source if isinstance(source, bytes) else source.read_bytes()
                     for leaf, source in extra.items()
@@ -78,17 +89,6 @@ def online_project(tmp_path, monkeypatch):
         # The same authored plain pattern is supported even when an earlier link is refused.
         payloads['/01-q.h5'] = (FIXTURE / 'q_without_wavelength.h5').read_bytes()
         payloads['/02-good.dat'] = payloads['/folder/01-good.dat']
-        legacy = cases.base_project(tmp_path / 'legacy')
-        for name, leaf in zip(cases.BANKS, ('01-q.h5', '02-good.dat'), strict=True):
-            experiment = next((legacy / 'experiments').glob(f'*_{name}.edi'))
-            source = experiment.read_text().split('\nloop_\n_data.two_theta\n', 1)[0]
-            contents = payloads['/' + leaf]
-            experiment.write_text(
-                source
-                + f'\n_data_source.url {origin}/{leaf}\n'
-                + f'_data_source.digest {digest(contents)}\n'
-                + f'_data_source.bytes {len(contents)}\n'
-            )
         mailbox = tmp_path / 'online-refusal'
         mailbox.mkdir()
         (mailbox / 'web-address-origin').write_text(origin, encoding='utf-8')
@@ -96,14 +96,26 @@ def online_project(tmp_path, monkeypatch):
             json.dumps({case: (tmp_path / case).as_uri() for case in FOLDER_CASES}),
             encoding='utf-8',
         )
-        (mailbox / 'legacy-links.json').write_text(
-            json.dumps({
+        legacy_links = {}
+        for kind, first in (('nexus', '01-q.h5'), ('gsas', '01-bank.gss')):
+            legacy = cases.base_project(tmp_path / f'legacy-{kind}')
+            for name, leaf in zip(cases.BANKS, (first, '02-good.dat'), strict=True):
+                experiment = next((legacy / 'experiments').glob(f'*_{name}.edi'))
+                source = experiment.read_text().split('\nloop_\n_data.two_theta\n', 1)[0]
+                contents = payloads['/' + leaf]
+                experiment.write_text(
+                    source
+                    + f'\n_data_source.url {origin}/{leaf}\n'
+                    + f'_data_source.digest {digest(contents)}\n'
+                    + f'_data_source.bytes {len(contents)}\n'
+                )
+            legacy_links[kind] = {
                 'project': legacy.as_uri(),
                 'refused': cases.BANKS[0],
                 'usable': cases.BANKS[1],
-            }),
-            encoding='utf-8',
-        )
+                'leaf': first,
+            }
+        (mailbox / 'legacy-links.json').write_text(json.dumps(legacy_links), encoding='utf-8')
         with run_online_host(
             mailbox,
             load_groups_only=True,
@@ -114,15 +126,15 @@ def online_project(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('storage', ['linked', 'copied', 'copied-separate'])
-def test_downloaded_folder_refuses_the_later_gsas_member(online_project, storage):
+def test_downloaded_mixed_folder_copies_separately_and_refuses_a_scan(online_project, storage):
     qt, requests = online_project
-    qt.check('folder_refusal', storage)
+    qt.check('mixed_download', storage)
     paths = [path for path, _ in requests]
-    assert {'/folder/01-good.dat', '/folder/02-gsas.dat'} <= set(paths), (
+    assert {'/folder/01-good.dat', '/folder/02-gsas.gss'} <= set(paths), (
         'The request reaches both the valid and GSAS files in the actual downloaded folder'
     )
-    assert paths.index('/folder/01-good.dat') < paths.index('/folder/02-gsas.dat'), (
-        'The valid member is received before the GSAS member that refuses the load'
+    assert paths.index('/folder/01-good.dat') < paths.index('/folder/02-gsas.gss'), (
+        'The valid member is received before the GSAS member in the same folder'
     )
 
 
@@ -138,7 +150,7 @@ def test_downloaded_folder_refuses_a_scan_of_separate_nexus_files(online_project
 @pytest.mark.parametrize('location', ['local', 'web'])
 @pytest.mark.parametrize('organization', ['separate', 'scan'])
 @pytest.mark.parametrize(
-    'case', tuple(case for case in FOLDER_CASES if case != 'series-among-files')
+    'case', tuple(case for case in FOLDER_CASES if case not in {'series-among-files', 'gsas-only'})
 )
 def test_mixed_folder_accounts_for_every_measurement(online_project, location, organization, case):
     qt, requests = online_project
@@ -149,9 +161,15 @@ def test_mixed_folder_accounts_for_every_measurement(online_project, location, o
         ignored = {f'/{case}/{leaf}' for leaf in ('notes.md', *REFLECTION_LISTS)}
         assert paths.isdisjoint(ignored), 'Powder folder loading leaves out notes and reflections'
         if case == 'powder-with-reflections' or (
-            organization == 'separate' and case in {'readable', 'mixed-text'}
+            organization == 'separate'
+            and case in {'readable', 'mixed-text', 'with-gsas', 'gsas-as-hdf5', 'same-suffix'}
         ):
-            expected = {f'/{case}/{leaf}' for leaf in (*TEXT_PATTERNS, *FOLDER_CASES[case])}
+            names = (
+                FOLDER_CASES[case]
+                if case == 'same-suffix'
+                else (*TEXT_PATTERNS, *FOLDER_CASES[case])
+            )
+            expected = {f'/{case}/{leaf}' for leaf in names}
             assert expected <= paths, 'The downloaded folder supplies every readable measurement'
 
 
@@ -165,9 +183,28 @@ def test_series_among_files_explains_how_to_load_it(online_project, location):
         )
 
 
-def test_legacy_online_refusal_preserves_the_usable_link(online_project):
+@pytest.mark.parametrize(('kind', 'leaf'), [('nexus', '01-q.h5'), ('gsas', '01-bank.gss')])
+def test_legacy_online_refusal_preserves_the_usable_link(online_project, kind, leaf):
     qt, requests = online_project
-    qt.check('partial_recovery')
-    assert {'/01-q.h5', '/02-good.dat'} <= {path for path, _ in requests}, (
+    qt.check('partial_recovery', kind)
+    assert {f'/{leaf}', '/02-good.dat'} <= {path for path, _ in requests}, (
         'Both legacy links are requested even though the earlier one cannot be read'
     )
+
+
+def test_single_web_address_copies_a_gsas_pattern_under_another_extension(online_project):
+    qt, requests = online_project
+    qt.check('single_gsas')
+    assert '/single/pattern.dat' in {path for path, _ in requests}, (
+        'The copied GSAS observations come from the selected loopback web file'
+    )
+
+
+@pytest.mark.parametrize('location', ['local', 'web'])
+def test_gsas_folder_defaults_to_native_copies(online_project, location):
+    qt, requests = online_project
+    qt.check('gsas_folder', location)
+    if location == 'web':
+        assert {'/gsas-only/01-powder.gsa', '/gsas-only/02-powder.gsa'} <= {
+            path for path, _ in requests
+        }, 'The web folder receives both authored GSAS files'

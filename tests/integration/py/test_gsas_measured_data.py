@@ -131,15 +131,13 @@ def test_tof_start_records_use_the_next_edge(tmp_path, record_type, binning):
     assert_rows(rows(experiment(file, TOF)), expected)
 
 
-@pytest.mark.parametrize('multiplied', [True, False], ids=['counts-per-bin', 'counts-per-us'])
+@pytest.mark.parametrize(
+    'multiplied', [True, False], ids=['multiplied-distribution', 'counts-workspace']
+)
 def test_mantid_centres_keep_all_bins(tmp_path, multiplied):
     # Mantid SaveGSS SLOG has first edge in BCOEF(1), last centre in BCOEF(2).
     # Edges: 1000, 1020, 1040.4, 1061.208. Widths: 20, 20.4, 20.808 us.
-    body = (
-        '1010 160 10\n1030.2 224.4 15.3\n1050.804 145.656 5.202\n'
-        if multiplied
-        else ('1010 8 .5\n1030.2 11 .75\n1050.804 7 .25\n')
-    )
+    body = '1010 160 10\n1030.2 224.4 15.3\n1050.804 145.656 5.202\n'
     file = write_pattern(
         tmp_path,
         'logarithmic.fxye',
@@ -285,13 +283,6 @@ def refuse_layout(tmp_path, contents, beam):
             '   32320   8000  500   32960  11000  750   33600   7000  250\n',
             TOF,
         ),
-        (
-            manual_pattern(
-                'BANK 3 3 1 RALF 32000 640 32000 0.02000 ALT',
-                '   32320 16000010000   32960 22000015000   33600 140000 5000',
-            ),
-            TOF,
-        ),
     ],
     ids=[
         'RALF-ESD',
@@ -301,21 +292,76 @@ def refuse_layout(tmp_path, contents, beam):
         'TOF-as-CW',
         'Mantid-edges',
         'Mantid-ALT-multiplied',
-        'ALT-centres-without-unit-marker',
     ],
 )
 def test_undecided_normalisation_refuses_the_whole_load(tmp_path, contents, beam):
     refuse_layout(tmp_path, contents, beam)
 
 
-def test_mantid_alt_centres_use_counts_without_a_width_factor(tmp_path):
+def test_mantid_alt_centres_apply_scale_and_bin_width(tmp_path):
     file = write_pattern(
         tmp_path,
         'centred-alt.gss',
         'Synthetic powder\n' + MANTID + 'BANK 3 3 3 RALF 32000 640 32000 0.02000 ALT\n'
-        '   32320   8000  500   32960  11000  750   33600   7000  250\n',
+        '   32320 16000010000   32960 22000015000   33600 140000 5000\n',
     )
     assert_rows(rows(experiment(file, TOF)), CENTRED)
+
+
+def test_manual_alt_without_decimal_uses_four_implied_places(tmp_path):
+    record = ''.join(
+        f'{x:8d}{y:7d}{sigma:5d}'
+        for x, y, sigma in (
+            (32000, 1600000, 4000),
+            (32640, 2200000, 6000),
+            (33280, 1400000, 8000),
+            (33920, 200000, 9000),
+        )
+    )
+    file = write_pattern(
+        tmp_path, 'legacy.gsa', manual_pattern('BANK 3 4 1 RALF 32000 640 32000 0.02 ALT', record)
+    )
+    assert_rows(rows(experiment(file, TOF)), ((1010, 8, 0.02), (1030, 11, 0.03), (1050, 7, 0.04)))
+
+
+@pytest.mark.parametrize(
+    ('records', 'expected'),
+    [
+        (
+            (
+                '1010 160 10\n1030 220 15\n1050 140 5\n1065 60 12\n'
+                '1090 480 20\n1130 400 28\n1170 520 36\n1210 560 40\n'
+            ),
+            (
+                (1010, 8, 0.5),
+                (1030, 11, 0.75),
+                (1050, 7, 0.25),
+                (1065, 6, 1.2),
+                (1090, 12, 0.5),
+                (1130, 10, 0.7),
+                (1170, 13, 0.9),
+                (1210, 14, 1),
+            ),
+        ),
+        (
+            '1010 160 10\n1025 110 7.5\n1040 140 5\n1055 60 12\n',
+            ((1010, 8, 0.5), (1025, 11, 0.75), (1040, 7, 0.25), (1055, 6, 1.2)),
+        ),
+    ],
+    ids=['step-changes', 'uniform-centre-spacing-with-unequal-edges'],
+)
+def test_ralf_centres_obey_header_edge_and_width_across_rebin_sections(
+    tmp_path, records, expected
+):
+    # Mantid Rebin parameters: 1000,20,1060,10,1070,40,1230 or
+    # 1000,20,1020,10,1030,20,1050,10,1060.
+    count = len(expected)
+    contents = (
+        f'Synthetic rebin\n{MANTID}'
+        f'BANK 3 {count} {count} RALF 32000 640 32000 0.02000 FXYE\n{records}'
+    )
+    file = write_pattern(tmp_path, 'piecewise.gss', contents)
+    assert_rows(rows(experiment(file, TOF)), expected)
 
 
 def test_truncated_bank_names_file_and_both_point_counts(tmp_path):

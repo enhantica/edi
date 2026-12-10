@@ -32,6 +32,29 @@ def inputs(mailbox, project):
         source, 'broken.gss', centred_pattern(metadata=metadata).replace('1050 140 5\n', '')
     )
     bad = [*good[:12], broken, *good[13:]]
+    replacement = write_pattern(
+        source,
+        'replacement.gsa',
+        centred_pattern().split('BANK', 1)[0]
+        + '# Total flight path 16.75m, tth 96.5deg, DIFC 5419.25\n'
+        'BANK 7 3 3 RALF 38400 640 38400 0.01667 FXYE\n'
+        '1210 220 20\n1230 320 20\n1250 420 20\n'
+        '# Total flight path 16.25m, tth 79.25deg, DIFC 4621.125\n'
+        'BANK 3 3 3 RALF 32000 640 32000 0.02000 FXYE\n'
+        '1010 180 10\n1030 240 15\n1050 160 5\n',
+    )
+    thermal = [
+        write_pattern(
+            source,
+            f'point-{i}.gsa',
+            centred_pattern(metadata=comment + GEOMETRY).replace('BANK 3', f'BANK {bank}'),
+        )
+        for i, (bank, comment) in enumerate((
+            (3, '# Temp = 281.375\n'),
+            (7, '# Temp = 304.625\n'),
+            (9, ''),
+        ))
+    ]
     (mailbox / 'gsas.json').write_text(
         json.dumps({
             'project': project.as_uri(),
@@ -41,6 +64,8 @@ def inputs(mailbox, project):
             'bad': [file.as_uri() for file in bad],
             'rows': CENTRED,
             'otherRows': OTHER,
+            'replacement': replacement.as_uri(),
+            'thermal': [file.as_uri() for file in thermal],
         }),
         encoding='ascii',
     )
@@ -48,7 +73,18 @@ def inputs(mailbox, project):
 
 
 @pytest.mark.parametrize(
-    'case', ['uncalibrated', 'calibrated', 'two_banks', 'link_refused', 'bad_middle', 'copy_scan']
+    'case',
+    [
+        'uncalibrated',
+        'calibrated',
+        'two_banks',
+        'link_refused',
+        'bad_middle',
+        'copy_scan',
+        'dialog_default_copies',
+        'banked_replacement',
+        'temperature_scan',
+    ],
 )
 def test_desktop_gsas_load(tmp_path, case):
     mailbox, project = tmp_path / 'host', tmp_path / 'project'
@@ -62,7 +98,7 @@ def test_desktop_gsas_load(tmp_path, case):
         assert not any(file.is_file() for file in (project / 'scans').rglob('*')), (
             'A bad GSAS file in the middle leaves no project copies or partial scan'
         )
-    if case == 'copy_scan':
+    if case in {'copy_scan', 'dialog_default_copies'}:
         for file in original:
             file.unlink()
         copies = sorted((project / 'scans').rglob('*.xye'))
@@ -82,7 +118,7 @@ def test_desktop_gsas_load(tmp_path, case):
             data = [
                 tuple(map(float, line.split()))
                 for line in lines
-                if line.strip() and not line.lstrip().startswith('#')
+                if re.match(r'^\s*[+\-]?\d', line)
             ]
             assert data == list(CENTRED), (
                 'Native copies retain x, intensity and sigma without the original files'
