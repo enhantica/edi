@@ -5003,6 +5003,20 @@ static std::vector<std::string> data_block_texts(const std::string& text, bool p
     return blocks;
 }
 
+// The blocks of an experiment file to read, one per dataset. A CIF stays whole: crysta reads its one experiment block
+// and passes over the others, a publication's for example.
+static std::vector<std::string> dataset_texts(const std::string& text, const std::string& where) {
+    std::vector<std::string> blocks = data_block_texts(text, true);
+    if (blocks.size() > 1) {
+        std::vector<std::string> tags;
+        for (const Token& token : tokenize(text, where)) {
+            if (is_tag(token)) tags.push_back(token.text);
+        }
+        if (detail::is_cif_names(tags)) return {text};
+    }
+    return blocks;
+}
+
 // A structure or experiment text as a block for edi's reader: a CIF through crysta, any other
 // text as it is.
 static Block edi_text_block(const std::string& text, const std::string& where, bool experiment,
@@ -5358,7 +5372,7 @@ static void settle_extracted_intensities(const Project& project, ExperimentBase&
 
 bool experiment_edi_is_grouped(const std::string& path) {
     return reading_file(path, [&] {
-        const auto blocks = data_block_texts(read_file(path));
+        const auto blocks = dataset_texts(read_file(path), path);
         return blocks.size() > 1 || !shared_dataset_id(edi_text_block(blocks.front(), path, true, {}), path).empty();
     });
 }
@@ -5388,7 +5402,7 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
     };
     for (const std::string& path : paths) {
         const std::vector<std::string> texts =
-            reading_file(path, [&] { return data_block_texts(read_file(path), true); });
+            reading_file(path, [&] { return dataset_texts(read_file(path), path); });
         if (texts.size() > 1 && members == nullptr) {
             throw IoError(path + ": an experiment of several datasets cannot be added here");
         }
@@ -6088,8 +6102,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         const fs::path file(path);
         source = relative_to_root(path);
         // ADR-0134: an experiment file holds its datasets' blocks, including individual detector banks.
-        const std::vector<std::string> dataset_texts = data_block_texts(read_file(file.string()), true);
-        for (const std::string& dataset_text : dataset_texts) {
+        const std::vector<std::string> texts =
+            reading_file(file.string(), [&] { return dataset_texts(read_file(file.string()), file.string()); });
+        for (const std::string& dataset_text : texts) {
             const Block experiment_block = reading_file(file.string(), [&] {
                 return edi_text_block(dataset_text, file.string(), true, file_warning);
             });
@@ -6168,7 +6183,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             }
             experiment_source[datablock_key(experiment.name, "experiment")] = source;
             std::string shared_dataset = shared_dataset_id(experiment_block, file.string());
-            if (dataset_texts.size() > 1 || !shared_dataset.empty()) {
+            if (texts.size() > 1 || !shared_dataset.empty()) {
                 ExperimentDataset member;
                 member.dataset_id = experiment.name.value();
                 member.experiment_id = file.stem().string();
