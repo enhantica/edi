@@ -639,6 +639,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void watchExperimentRow(QObject* view, int row, bool on);
     // D12: add blocks from `.edi` files; on a refusal nothing changes and `refused` names the reason.
     Q_INVOKABLE bool loadStructure(const QUrl& file);
+    /// loadStructure for each file of a web folder, the others loaded whichever is refused; one the project holds already
+    /// with the same content counts as loaded. Returned: why each refused one was not,
+    /// beginning with its name, for the window that asked to show.
+    Q_INVOKABLE QStringList loadStructures(const QList<QUrl>& files);
     // The named experiment's instrument terms, by tag: {value, locked} (edi::instrument_terms). Empty when the project
     // holds no such experiment.
     Q_INVOKABLE bool loadExperiments(const QList<QUrl>& files);
@@ -774,6 +778,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The whole project put back to `accepted` (an assistant trial's rollback, edi ADR-0055): one structural edit
     // and one Undo step, as a Text tab apply is, so a later Undo cannot split it. Empty, or why it was refused.
     QString restoreProject(const edi::Project& accepted);
+    // `earlier`, about to be put back whole, where the project is saved now: no Undo moves it or undoes what a save wrote.
+    void keepSavedPlace(edi::Project& earlier) const;
     EditOutcome changeBackgroundPoint(edi::ExperimentBase&, const edi::BackgroundPointInput&, bool native_bounded = false);
     BackgroundOutcome edit_background_point(edi::ExperimentBase&, const edi::BackgroundPointInput&) override;
     QString rename_background_point(edi::ExperimentBase&, edi::LineSegment&, const std::string&) override;
@@ -866,9 +872,21 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE int countFilePatterns(const QUrl& file);
     /// Whether several files can be loaded together, one pattern each: the answer comes from a worker as filesChecked
     /// with the returned request number, a file holding a series refused by name. 0 when no file is NeXus or HDF5.
-    Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files);
-    /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project.
-    Q_INVOKABLE bool loadFirstPattern(edi_app::ExperimentViewModel* experiment, const QUrl& file);
+    /// `inWindow` has the refusal come as filesRefused, for the window that asked to show.
+    Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files, bool inWindow = false);
+    /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project;
+    /// `copy` false links the file. The load's popup does not ask copy or link again.
+    Q_INVOKABLE bool loadFirstPattern(edi_app::ExperimentViewModel* experiment, const QUrl& file, bool copy);
+    /// loadDataInto with copy or link already chosen, as From web address does. A refusal after this returned comes as
+    /// storedLoadRefused, for the window that asked to show.
+    Q_INVOKABLE bool loadDataStored(edi_app::ExperimentViewModel* experiment, const QUrl& file,
+                                    const edi_app::CollectionOrigin& origin, bool copy);
+    /// Between the two calls a refusal is held instead of announced, for the window that starts a load to show one made
+    /// at once. releaseRefusals returns what was held when nothing started; when the load did, it announces it.
+    Q_INVOKABLE void holdRefusals() { held_refusals_.emplace(); }
+    Q_INVOKABLE QString releaseRefusals(bool started);
+    /// Has the load just started refuse as storedLoadRefused too, and returns its number (startedDataLoad).
+    Q_INVOKABLE int refuseStartedLoadInWindow() { return stored_load_ = started_load_; }
     /// Where a downloaded `file` came from, kept while the series question asks how to load it: loadDatasets and
     /// loadFirstPattern of that file then link it to its address or entry instead of its temporary copy.
     Q_INVOKABLE void noteDownloaded(const QUrl& file, const edi_app::CollectionOrigin& origin);
@@ -1191,6 +1209,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Each edit, as it is made: what keeps unsaved work follows it (the web app, edi ADR-0052 §9).
     void edited();
     void refused(const QString& message);
+    // In place of `refused` for a load of loadDataStored or refuseStartedLoadInWindow, before its dataLoadSettled.
+    void storedLoadRefused(int load, const QString& message);
     void magneticGroupsFound(const edi_app::MagneticGraph& graph);
     void magneticCandidatesAdded(int request, int count);
     void magneticCandidatesRefused(int request, const QString& message);
@@ -1202,6 +1222,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void seriesGroupsPreviewed(int request, const QString& text, bool valid);
     // countFilePatterns' answer: the patterns, 1 for a file that is no series or cannot be read (its load says why).
     void filePatternsCounted(int request, int patterns);
+    // In place of `refused` for a checkFilesTogether asked by a window, before its filesChecked.
+    void filesRefused(int request, const QString& reason);
     // checkFilesTogether's answer; not accepted, the refusal has been announced.
     void filesChecked(int request, bool accepted);
     // A message for the status bar's Messages (Session lists it): a load's account, a removal's links.
@@ -1385,6 +1407,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString wavelengthRefusal(const edi::Parameter& parameter, double value) const;
     void publishCalculating();
     void setLastError(const QString& error);
+    /// The project's structure of this name, or null.
+    const edi::Structure* heldStructure(const std::string& name) const;
+    /// Whether the project holds the structure `file` describes, under its name and with the same content.
+    bool holdsStructureOf(const QUrl& file) const;
     friend class Session;
     friend class FitViewModel;
     friend class ReportViewModel;
@@ -1609,6 +1635,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // The fit result and every bank's share before the load. Undo restores them with their data, or restores
         // their absence, even if the replacement data were fitted meanwhile.
         std::shared_ptr<const edi::Project> fit_state;
+        std::string root;  // the folder its linked file's path was relative to
     };
     // The table header's free or fixed: each parameter's flag as it was, by unique name.
     struct FreeFlags {
@@ -1643,6 +1670,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct AppliedText {
         std::shared_ptr<const edi::Project> before;
         QString file;  // the Text tab's file, when the change was its apply
+        std::optional<edi::ProjectMetadata> applied{};  // the metadata the apply of project.edi left
     };
     struct EmptyPopulationUndo { std::shared_ptr<edi::EmptyProjectPopulation> prepared; };
     using UndoRecord = std::variant<std::monostate, edi::RelationsUndo, AddedExperiments, AddedExperimentsWithStructures, ScanRun, LoadedData,
@@ -2029,6 +2057,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         CollectionOrigin origin;
         qint64 origin_bytes = -1;
         bool storage_chosen = false;  // DataLoadOrder::storage_chosen
+        std::optional<bool> stored_copy;  // copy or link, chosen before the read (loadFirstPattern)
     };
     // The popup's choices, parsed, for the options job.
     struct LoadChoices {
@@ -2037,9 +2066,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::map<std::string, std::vector<std::pair<double, double>>> regions;  // by file
         bool background = true;
         bool scale = true;
-        // ADR-0130: false links the file to `origin` instead of copying it.
+        // ADR-0130: false links the file to where it came from instead of copying it.
         bool copy = true;
-        CollectionOrigin origin;
     };
     // The options the experiment made from `file` takes: the popup's choices while there are any, else the defaults.
     static edi::DataLoadOptions optionsFor(const std::optional<LoadChoices>& choices, const std::string& file,
@@ -2052,6 +2080,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void proceedDataLoad(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes,
                          std::optional<LoadChoices> choices);
     // The options applied to the plan's detached project in a background job, then publishLoadPlan.
+    void keepLinkedOnSave();
     void prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::optional<LoadChoices> choices);
     // The one live edit, on the GUI thread, once the plan is prepared: refused when the project moved meanwhile.
     void publishLoadPlan(int id, const LoadNotes& notes, const QString& error);
@@ -2094,6 +2123,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The origin of the single file the load starting in this call reads (loadDataInto, loadDataIntoNewExperiment).
     CollectionOrigin load_origin_;
     qint64 load_origin_bytes_ = -1;
+    std::optional<bool> stored_copy_;  // the same, for loadFirstPattern and loadDataStored
+    std::optional<QStringList> held_refusals_;  // set between holdRefusals and releaseRefusals
+    int stored_load_ = 0;              // the load whose refusal comes as storedLoadRefused
+    int second_load_ = 0;              // the load whose second phase runs, or ran last (second_phase_)
     // A load attempt while it is staged and published, by its load id (edi ADR-0126, the copy's states): its copied
     // folder, and whether an edit of its own publication applied. The edit that applies the publication hands the
     // folder to the project; only this attempt's own refusals remove it, before they are announced, so another load
@@ -2240,6 +2273,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void fetchCollectionFor(CollectionWaiter waiter);
     std::vector<CollectionWaiter> collection_waiters_;  // told once when the fetch ends
     std::vector<CollectionWaiter> collection_later_;    // need more than the fetch under way
+    QString refused_links_;  // the links the last preparation left without data (PreparedData::refused), or empty
     std::vector<CollectionTarget> collection_fetch_targets_;  // what the fetch under way fills
     // The cached copy of an experiment's collection file (its digest names it), and filling the experiment from a file
     // whose digest was checked; whether it filled.
@@ -2258,6 +2292,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     quint64 revision_ = 0;
     QString last_error_;
     void announceRefused(const QString& message);  // every `refused`, with the file it attaches
+    void announceLoadRefused(int id, const QString& message);
     void announceBrokenRelations();
     QString broken_relations_;  // the relation problem last announced (announceBrokenRelations)
     QString published_name_, published_title_, published_description_, published_last_modified_;

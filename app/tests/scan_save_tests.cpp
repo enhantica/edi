@@ -214,6 +214,21 @@ private slots:
         QCOMPARE(QString::fromStdString(text), shown);
         QCOMPARE(QString::fromStdString(suText), shownSu);
     }
+    // An input keeps up to six digits where a table has three; a round number reads alike in both.
+    void anInputKeepsSixDigits() {
+        const auto input = [](double value) { return QString::fromStdString(edi::input_number(value)); };
+        QCOMPARE(input(2401), QStringLiteral("2401"));
+        QCOMPARE(input(-2401), QStringLiteral("-2401"));
+        QCOMPARE(input(1000), QStringLiteral("1000"));
+        QCOMPARE(input(22580.5), QStringLiteral("22580.5"));
+        QCOMPARE(input(22580.57), QStringLiteral("22580.6"));
+        QCOMPARE(input(100000), QStringLiteral("100000"));
+        QCOMPARE(input(1.25e8), QStringLiteral("1.25×10⁸"));
+        QCOMPARE(input(0.00012345), QStringLiteral("0.00012345"));
+        QCOMPARE(input(0.00000123456789), QStringLiteral("1.23457×10⁻⁶"));
+        for (const double value : {0.0001, 0.00056, 4680.0, 10000.0, 100000.0, 1.25e7, 1.25e8, 8.4e-6})
+            QCOMPARE(input(value), QString::fromStdString(edi::table_number(value, {}, true)));
+    }
     void axisTicksAndBracketsTakeTheirShorterForm() {
         const auto labels = [](const std::vector<double>& ticks) {
             QStringList out;
@@ -284,6 +299,22 @@ private slots:
         QTRY_COMPARE(labels("evolution.xTick").join(u' '),
                      QStringLiteral("0 1×10⁻⁶ 2×10⁻⁶ 3×10⁻⁶ 4×10⁻⁶ 5×10⁻⁶ 6×10⁻⁶ 7×10⁻⁶ 8×10⁻⁶ 9×10⁻⁶ 1×10⁻⁵"));
         QTRY_COMPARE(labels("evolution.yTick").join(u' '), QStringLiteral("0 2×10⁻⁶ 4×10⁻⁶ 6×10⁻⁶ 8×10⁻⁶ 1×10⁻⁵"));
+    }
+    // A field and the Analysis slider write a mode amplitude with six digits where its table has five decimals.
+    void anInputKeepsSixDigitsOfAModeAmplitude() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport edi.app\nQtObject {\n"
+                          "function shown(text, value) { return NumberText.entered({fileValue: text, value: value, hasUncertainty: false, uncertainty: 0}); }\n"
+                          "readonly property string rounded: shown(\"0.01235\", 0.0123456789)\n"
+                          "readonly property string whole: shown(\"0.01230\", 0.0123)\n"
+                          "readonly property string fraction: shown(\"1/3\", 1 / 3)\n}", QUrl());
+        const std::unique_ptr<QObject> made(component.create());
+        QVERIFY2(made, qPrintable(component.errorString()));
+        QCOMPARE(made->property("rounded").toString(), QStringLiteral("0.0123457"));
+        QCOMPARE(made->property("whole").toString(), QStringLiteral("0.01230"));
+        QCOMPARE(made->property("fraction").toString(), QStringLiteral("1/3"));
     }
     // Hovering a number drawn smaller to fit opens its tooltip with every digit at every tooltip level; help follows the
     // level (ADR-0076).

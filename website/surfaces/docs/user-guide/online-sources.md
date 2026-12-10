@@ -15,8 +15,8 @@ has the newest entries.
 
 ## Use an online source
 
-- **Application:** on the Structure or Experiment page, open **Load** and choose **From web…**. Pick a source, search,
-  and press **Load** on a row.
+- **Application:** on the Structure or Experiment page, open **Load** and choose **From online database…**. Pick a source,
+  search, and click a row to load it.
 - **Python:** `edi.load_collection("https://example.org/my-data")` reads a collection; `edi.list_data()` and
   `edi.download_data("pd-neut-cwl_lbco-hrpt")` list and download entries of EasyDiffraction's collection.
 - **Command line:** `edi list-data` and `edi download-data ID` list and download entries of the collection, with the
@@ -26,10 +26,9 @@ has the newest entries.
 
 ## Load from a web address, copy or link
 
-The **Web address** source in **From web…** reads a file, a GitHub file or folder, a folder that serves an
-`index.json`, or a folder whose address returns a plain file listing, from the address you paste. Structures,
-experiments and projects loaded this way are always copied. Measured data from the web can be copied into the project or linked: the
-popup's last row, **Copy data into the project**, is ticked up to 50 MiB. A linked file is saved as its address or
+**From web address…**, in the same menus, loads a file, a GitHub file or folder, or a folder whose address returns a
+plain file listing, from the address you paste. Structures and experiments loaded this way are always copied. Measured
+data from the web can be copied into the project or linked with **Copy data into the project**. A linked file is saved as its address or
 collection entry with its SHA-256 checksum, kept in a data cache the application, the command line and Python share,
 and downloaded again when a fit needs it. The documentation's guide *Copy or link online data* has the details.
 
@@ -41,7 +40,7 @@ and downloaded again when a fit needs it. The documentation's guide *Copy or lin
 
 Each source is one row of three lines: its name, what it holds and its URL.
 
-The switch at the end of a row hides a source from **From web…** without removing it; the minus button removes a
+The switch at the end of a row hides a source from **From online database…** without removing it; the minus button removes a
 source you added. The two built-in sources can be switched off but not removed.
 
 ## How a collection is laid out

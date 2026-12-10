@@ -61,7 +61,7 @@ EaComponents.ListViewParameter {
     // The column's alignment, unless the value is wider than the cell: then it shows from its start and clips at
     // the end, without an ellipsis (ADR-0029).
     property int columnAlignment: Text.AlignHCenter
-    // The most significant digits of a value without an uncertainty (NumberText.parameter).
+    // The most significant digits of a value without an uncertainty (NumberText.shown).
     property int significantDigits: 6
     // The room for the digits: the badge glyph after them takes its own advance (the columns hold it besides).
     readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(fullMetrics.advanceWidth(valueBadge.glyph))
@@ -69,9 +69,7 @@ EaComponents.ListViewParameter {
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
     // by the app's rule for numbers.
     readonly property bool written: item !== null && item.fileValue !== ""
-    // As the file writes it, unless that has more significant digits than the cell shows (the owner, 2026-11-22: at most
-    // six): then by the rule for numbers. The full spelling stays in the tooltip and the editor.
-    readonly property string valueText: written && NumberText.significantDigitsOf(item.fileValue) <= significantDigits ? item.fileValue : item !== null ? NumberText.parameter(item.value, item.hasUncertainty ? item.uncertainty : 0, significantDigits) : ""
+    readonly property string valueText: NumberText.shown(item, significantDigits)
     // Set from the changes it follows rather than bound, and only once the table has given the cell its column's width:
     // until then the cell is as wide as its own text, which fits, and following that width back to the text would loop.
     property string shownValue: valueText
@@ -113,7 +111,7 @@ EaComponents.ListViewParameter {
     horizontalAlignment: overflows ? Text.AlignLeft : columnAlignment
     clip: true
 
-    // The value as edited: the same text, so a cell left as it was changes nothing.
+    // The value as edited, every digit stored; a cell left as it was changes nothing.
     readonly property string editText: written ? item.fileEditValue : item !== null ? NumberText.full(item.value) : value
 
     // Fitted again once an edit has settled: the column may have changed while the cell was edited.
@@ -141,10 +139,12 @@ EaComponents.ListViewParameter {
     // The cell's one ordinary popup (edi ADR-0076 point 6), on hover without focus and never while warned: a caller's
     // help where it sets `helpToolTip`, else the item's label and `.edi` name (edi ADR-0051). While the cell draws the value
     // smaller or cut, every digit of the value shows instead of the name, and above a caller's help where the tooltip level
-    // allows help.
+    // allows help. With room but fewer digits than the number has, they show above the name or the help, and alone where the
+    // level hides those.
     // It is made only when it can show: a table makes and drops whole rows to measure them, and a popup per cell was a
     // third of a row's cost.
     readonly property bool reduced: !activeFocus && (shownValue !== valueText || contentWidth > width || font.pixelSize < EaStyle.Sizes.fontPixelSize)
+    readonly property bool rounded: hovered && !activeFocus && NumberText.hidesDigits(item, valueText)
     readonly property string fullValue: item !== null ? NumberText.plainFull(item.value) : valueText
     Loader {
         anchors.fill: parent
@@ -152,8 +152,9 @@ EaComponents.ListViewParameter {
         sourceComponent: Component {
             EaElements.ToolTip {
                 readonly property bool ownHelp: cell.helpToolTip && cell.ToolTip.text !== ""
-                readonly property bool valueAlone: cell.reduced && !(ownHelp && EaGlobals.Vars.toolTipAllowed(selfExplanatory, !cell.enabled))
-                text: valueAlone ? cell.fullValue : ownHelp ? EaGlobals.Vars.toolTipComposed(cell.ToolTip.text, cell.fullValue, cell.reduced) : cell.item !== null ? cell.item.toolTip : ""
+                readonly property bool helpAllowed: EaGlobals.Vars.toolTipAllowed(selfExplanatory, !cell.enabled)
+                readonly property bool valueAlone: cell.reduced && !(ownHelp && helpAllowed) || cell.rounded && !helpAllowed
+                text: valueAlone ? cell.fullValue : EaGlobals.Vars.toolTipComposed(ownHelp ? cell.ToolTip.text : cell.item !== null ? cell.item.toolTip : "", cell.fullValue, cell.reduced || cell.rounded)
                 requested: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
                 // The value in full is data, shown at every tooltip level; help follows the level.
                 data: valueAlone

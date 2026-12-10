@@ -30,22 +30,23 @@ TestCase {
         const app = application.createObject(null);
         verify(app && waitForRendering(app.contentItem), "The actual workflow window renders before sidebar navigation");
         tryVerify(() => app.pagesWanted > 0 && app.pagesBuilt === app.pagesWanted, 15000, "All workflow pages finish loading");
-        const tabs = ["basic", "extras", "text", "tools", "settings"];
+        const tabs = ["basic", "extras", "info", "text", "tools", "settings"];
         // Custom editors here still write .edi data even though their groups have no dictionary category ID.
         const editors = {
             project: ["su_format"],
             structure: ["structures"],
             experiment: ["experiments"],
             analysis: ["parameters"],
-            report: ["reportContents"]
+            report: ["reportContents", "reportExport"]
         };
         const tools = {
             project: [],
             structure: ["magnetic_analysis"],
             experiment: ["background_estimate", "k_search"],
             analysis: [],
-            report: ["reportExport"]
+            report: []
         };
+        const empty = {project: ["tools"], analysis: ["tools"], report: ["extras", "tools", "settings"]};
         const ranks = dictionary.categoryRanks();
         const failures = [];
         try {
@@ -54,9 +55,16 @@ TestCase {
                 const page = Ui.page(app);
                 const sidebar = findChild(page, "workflow." + name + ".manualSidebar");
                 verify(sidebar, "The current workflow page has a real sidebar for " + name);
-                compare(Array.from(sidebar.tabs).map(tab => tab.objectName), tabs.map(tab => "sideBar.tab." + tab), name + " exposes Main, Extra, Text, Tools and Settings in the approved order");
+                compare(Array.from(sidebar.tabs).map(tab => tab.objectName), tabs.map(tab => "sideBar.tab." + tab),
+                        name + " exposes Main, Extra, Info, Text, Tools and Settings in the approved order");
                 for (const role of ["basic", "extras", "tools", "settings"]) {
                     const pane = Ui.selectSidebarTab(test, page, role, sidebar);
+                    if ((empty[name] ?? []).includes(role)) {
+                        const invite = Ui.find(pane, "sideBar.note.invite");
+                        verify(invite && /href=["']idea["']/.test(invite.text),
+                               name + " opens an invitation and feedback link on its " + role + " tab");
+                        continue;
+                    }
                     const groups = Ui.groupNames(pane);
                     if (role === "tools") {
                         for (const group of tools[name])
@@ -69,6 +77,8 @@ TestCase {
                         if (name === "structure" && !["appearance", "polyhedra"].every(group => groups.includes(group)))
                             failures.push("Structure Settings is missing Appearance or Polyhedra");
                     } else {
+                        if (name === "report" && role === "basic")
+                            compare(groups, ["reportContents", "reportExport"], "Report Main places Export after Contents");
                         for (const group of groups)
                             if (tools[name].includes(group) || (!Object.prototype.hasOwnProperty.call(ranks, group) && !editors[name].includes(group)))
                                 failures.push(name + " " + role + " contains a group without an .edi category: " + group);

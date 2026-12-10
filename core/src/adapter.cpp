@@ -4982,10 +4982,129 @@ bool holds_measured_data(const BraggPdExperiment& experiment) {
            (experiment.reflections.has_value() && experiment.reflections->size() > 0);
 }
 
+std::string gsas_data_refusal(const std::string& path, const std::string& name) {
+    // BANK, the bank, channel and record numbers, then the kind of bins (RALF, CONST, SLOG…): never a sentence.
+    static const std::regex record("[ \t]*BANK[ \t]*[0-9]+[ \t]+[0-9]+[ \t]+[0-9]+[ \t]+[A-Z][A-Z0-9_]{2}");
+    std::ifstream input(path, std::ios::binary);
+    // What the file holds decides, not its name. A text file has no zero bytes; an HDF5 file does from its first block.
+    std::string start_of_file(4096, '\0');
+    input.read(start_of_file.data(), static_cast<std::streamsize>(start_of_file.size()));
+    start_of_file.resize(static_cast<std::size_t>(input.gcount()));
+    if (start_of_file.find('\0') != std::string::npos) return {};
+    input.clear();
+    input.seekg(0);
+    std::string line;
+    // A bank's record stands before its rows, so the search ends with the header: at three lines of numbers together.
+    for (int rows = 0; rows < 3 && std::getline(input, line);) {
+        const std::string start = line.substr(0, 200);
+        if (std::regex_search(start, record, std::regex_constants::match_continuous))
+            return std::filesystem::path(name.empty() ? path : name).filename().string() +
+                   " is a GSAS data file (it has a BANK record), which edi does not read as measured data yet: its "
+                   "intensities can be multiplied by the bin width, and it can hold several banks. Export each bank to "
+                   "its own text file with the columns x, y and s.u., for time of flight with the intensity per "
+                   "microsecond, and load that file.";
+        if (start.find_first_not_of(" \t\r") == std::string::npos) continue;
+        rows = start.find_first_not_of("0123456789+-.eE, \t\r") == std::string::npos ? rows + 1 : 0;
+    }
+    return {};
+}
+
+namespace {
+std::string lower_extension(const std::string& name) {
+    std::string extension = std::filesystem::path(name).extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return extension;
+}
+}  // namespace
+
+const std::vector<std::string>& text_data_extensions() {
+    static const std::vector<std::string> extensions{".xye", ".xy", ".dat", ".txt", ".csv", ".int", ".hkl"};
+    return extensions;
+}
+
+MeasuredFileType measured_file_type(const std::string& name) {
+    static const std::set<std::string> gsas{".gss", ".gsa", ".gda", ".gsas", ".fxye"};
+    const std::string extension = lower_extension(name);
+    if (extension == ".int" || extension == ".hkl") return MeasuredFileType::Reflections;
+    const std::vector<std::string>& text = text_data_extensions();
+    if (std::find(text.begin(), text.end(), extension) != text.end()) return MeasuredFileType::Text;
+    if (nexus::has_hdf5_extension(name)) return MeasuredFileType::Hdf5;
+    return gsas.count(extension) != 0 ? MeasuredFileType::Gsas : MeasuredFileType::None;
+}
+
+bool is_folder_measurement(const std::string& name, SampleFormEnum sample) {
+    const MeasuredFileType type = measured_file_type(name);
+    return type != MeasuredFileType::None && (type != MeasuredFileType::Reflections || sample == SampleFormEnum::SINGLE_CRYSTAL);
+}
+
+std::string scan_folder_refusal(const std::vector<std::string>& paths) {
+    std::map<std::string, std::size_t> counts;
+    for (const std::string& path : paths) {
+        const MeasuredFileType type = measured_file_type(path);
+        if (type == MeasuredFileType::Text || type == MeasuredFileType::Reflections) ++counts[lower_extension(path)];
+    }
+    // The scan's own kind is the text type most files have; the others are what is in the way.
+    std::string own;
+    for (const auto& [extension, count] : counts)
+        if (own.empty() || count > counts.at(own)) own = extension;
+    std::string other;
+    for (const std::string& path : paths) {
+        const std::string extension = lower_extension(path);
+        const std::string name = std::filesystem::path(path).filename().string();
+        if (extension == own) continue;
+        if (const std::string refusal = scan_file_refusal(path); !refusal.empty()) return refusal;
+        if (other.empty() && !own.empty())
+            other = name + " is not a " + own + " file like the others, and a scan reads one kind of text file. Move it out "
+                           "of the folder, or load the files as separate experiments.";
+    }
+    return other;
+}
+
+std::string scan_file_refusal(const std::string& path) {
+    // What the file holds comes first: a GSAS file named .h5 is no NeXus file.
+    if (const std::string refusal = gsas_data_refusal(path); !refusal.empty() || !nexus::has_hdf5_extension(path))
+        return refusal;
+    return std::filesystem::path(path).filename().string() +
+           " is a NeXus or HDF5 file, and a scan of separate files reads text files only. Load the files as separate "
+           "experiments, or put the patterns in one NeXus file as a series and load that.";
+}
+
+std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::string& path) {
+    if (experiment.reflections.has_value() || !nexus::has_hdf5_extension(path)) return {};
+    const bool cw = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
+    bool series = false;
+    try {
+        bool moves = false;
+        for (const nexus::Layout& layout : nexus::bank_layouts(path)) {
+            if (layout.kind != nexus::Axis::Q && layout.kind != nexus::Axis::DSpacing) continue;
+            const nexus::Metadata file = nexus::metadata(path, layout);
+            moves = moves || (cw ? !file.wavelength.has_value() : !file.difc.has_value());
+            series = series || layout.points() > 1;
+        }
+        if (!moves) return {};
+    } catch (const std::invalid_argument&) {
+        return {};  // the reader says what is wrong with the file
+    }
+    const std::string why = std::filesystem::path(path).filename().string() + " has its x in Q or d and no " +
+                            (cw ? "wavelength" : "d-to-TOF calibration") +
+                            " of its own, so a fit of the experiment's would move the data when the project is opened again: ";
+    // A copied series is still read from its file, so only one pattern can be copied as data.
+    return why + (series || !experiment.data_member.empty()
+                      ? "add it to the file, or load the first pattern only with Copy data into the project"
+                      : "choose Copy data into the project");
+}
+
+std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path) {
+    const std::string refusal = moving_axis_refusal(experiment, path);
+    return refusal.empty() ? gsas_data_refusal(path) : refusal;
+}
+
 void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
                       const std::string& where) {
     // An HDF5 series' template holds its template point, read once the project is whole (prepare_hdf5_series).
     if (!experiment.data_member.empty()) return;
+    if (const std::string refusal = moving_axis_refusal(experiment, path); !refusal.empty()) throw IoError(refusal);
     PlainDataLoad read =
         reading_file(path, [&] { return experiment_with_plain_data(experiment, path, false); });
     if (!read.more.empty())
@@ -5122,6 +5241,8 @@ SeriesFile series_file(const Project& project) {
                                     series->data_member);
     if (found.layout.shape.size() != 2)
         throw std::invalid_argument(series->data_member + " in " + found.path + " is one pattern, not a series");
+    if (const std::string refusal = moving_axis_refusal(*series, found.path); !refusal.empty())
+        throw std::invalid_argument(refusal);
     found.known = known_calibration(nexus::metadata(found.path, found.layout), experiment_calibration(*series));
     nexus::Rows none;
     to_experiment_axis(found.layout, found.known, series->effective_beam_mode(), none);
@@ -5131,7 +5252,106 @@ SeriesFile series_file(const Project& project) {
 }  // namespace
 
 namespace {
-bool scan_glob_match(const std::string& pattern, const std::string& name);
+// Match file names with only `*` and `?`, using the same rules as crysta's sequential driver.
+bool crysta_glob_match(const std::string& pattern, const std::string& name) {
+    std::size_t p = 0;
+    std::size_t n = 0;
+    std::size_t star = std::string::npos;
+    std::size_t star_n = 0;
+    while (n < name.size()) {
+        if (p < pattern.size() && (pattern[p] == '?' || pattern[p] == name[n])) {
+            ++p;
+            ++n;
+        } else if (p < pattern.size() && pattern[p] == '*') {
+            star = p++;
+            star_n = n;
+        } else if (star != std::string::npos) {
+            p = star + 1;
+            n = ++star_n;
+        } else {
+            return false;
+        }
+    }
+    while (p < pattern.size() && pattern[p] == '*') {
+        ++p;
+    }
+    return p == pattern.size();
+}
+
+// `name` with its extension spelled as `pattern` spells it, where only the case differs: RUN.XYE under *.xye is RUN.xye.
+std::string spelled_as_pattern(const std::string& pattern, const std::string& name) {
+    const std::string wanted = std::filesystem::path(pattern).extension().string();
+    const std::string held = std::filesystem::path(name).extension().string();
+    if (wanted == held || wanted.find_first_of("*?") != std::string::npos || lower_extension(pattern) != lower_extension(name))
+        return name;
+    return name.substr(0, name.size() - held.size()) + wanted;
+}
+
+// Whether a scan's `pattern` selects `name`: crysta's rule, and the case of the extension never matters.
+bool scan_glob_match(const std::string& pattern, const std::string& name) {
+    return crysta_glob_match(pattern, name) || crysta_glob_match(pattern, spelled_as_pattern(pattern, name));
+}
+
+// The files of a one-experiment scan, as crysta lists them, with scan_glob_match's rule for the extension.
+crysta::SequentialScanFiles listed_scan_files(
+    const crysta::SequentialFitConfig& config,
+    const std::function<crysta::SequentialScanFiles(const crysta::SequentialFitConfig&)>& list) {
+    crysta::SequentialFitConfig any(config);
+    any.file_pattern = std::string("*");
+    crysta::SequentialScanFiles files;
+    try {
+        files = list(any);
+    } catch (const std::invalid_argument&) {
+        return list(config);  // refuses too, naming the scan's own pattern
+    }
+    const std::string pattern = config.file_pattern;
+    std::erase_if(files.names, [&pattern](const std::string& name) { return !scan_glob_match(pattern, name); });
+    return files.names.empty() ? list(config) : files;
+}
+
+// Two files of a series of joint fits that would be one point's file.
+struct SameSeriesFile : std::invalid_argument {
+    SameSeriesFile(const std::string& one, const std::string& other)
+        : std::invalid_argument(one + " and " + other +
+                                " differ only in the capitals of their extension, so a series cannot tell which of them is "
+                                "the point's file. Rename one of them or take it out of the folder.") {}
+};
+
+// The points of a series of joint fits, with the same rule: crysta gets the names spelled as the patterns are, and each
+// point then names its files as they are on disk. A name a pattern selects as it is stays with that pattern, and two names
+// that become one are refused.
+crysta::SequentialScanPoints listed_scan_points(const crysta::SequentialFitConfig& config,
+                                                const std::vector<std::string>& experiments, const std::string& directory,
+                                                const std::vector<std::string>& names) {
+    std::vector<std::string> patterns;
+    for (const crysta::SequentialFitExperiment& member : config.experiments) patterns.push_back(member.file_pattern.get());
+    const std::set<std::string> held(names.begin(), names.end());
+    std::map<std::string, std::string> on_disk;
+    std::vector<std::string> spelled;
+    for (const std::string& name : names) {
+        std::string as = name;
+        if (std::ranges::none_of(patterns, [&name](const std::string& pattern) { return crysta_glob_match(pattern, name); })) {
+            for (const std::string& pattern : patterns) {
+                const std::string other = spelled_as_pattern(pattern, name);
+                if (!crysta_glob_match(pattern, other)) continue;
+                if (held.contains(other)) throw SameSeriesFile(other, name);
+                if (const auto taken = on_disk.find(other); taken != on_disk.end()) throw SameSeriesFile(taken->second, name);
+                as = other;
+                on_disk.emplace(other, name);
+                break;
+            }
+        }
+        spelled.push_back(std::move(as));
+    }
+    crysta::SequentialScanPoints points = crysta::sequential_scan_named_points(config, experiments, directory, spelled);
+    const auto restore = [&on_disk](std::vector<std::string>& files) {
+        for (std::string& file : files)
+            if (const auto found = on_disk.find(file); found != on_disk.end()) file = found->second;
+    };
+    for (crysta::SequentialScanPoint& point : points.points) restore(point.files);
+    for (crysta::SequentialIncompletePoint& point : points.incomplete) restore(point.files);
+    return points;
+}
 
 // A series' point keys in index order, those the scan's file pattern selects, as a folder scan's pattern selects its
 // files: a fit and a listing never reach a point the selection leaves out.
@@ -5176,7 +5396,9 @@ void prepare_hdf5_series(Project& project) {
 }
 
 namespace {
-ScanDatasets listed_datasets(const Project& project, const ScanDemand* demand) {
+// `root` is the folder the scan's own is found from: the project's, unless the caller gives one.
+ScanDatasets listed_datasets(const Project& project, const ScanDemand* demand, std::string root = {}) {
+    if (root.empty()) root = project.path.empty() ? project.scan_data_root : project.path;
     if (hdf5_series_experiment(project) != nullptr) {
         // An HDF5 series: its points are the rows of one dataset, keyed by index; the file stands for the folder.
         SeriesFile source = series_file(project);
@@ -5200,11 +5422,13 @@ ScanDatasets listed_datasets(const Project& project, const ScanDemand* demand) {
         for (const auto& experiment : project.experiments) {
             experiments.push_back(experiment->name);
         }
-        crysta::SequentialScanPoints points =
-            demand ? crysta::sequential_scan_named_points(config, experiments, demand->folder(), demand->names())
-                   : crysta::sequential_scan_points(config, experiments,
-                                                    project.path.empty() ? project.scan_data_root : project.path,
-                                                    project.scan_data_root);
+        crysta::SequentialScanFiles held{demand ? demand->folder() : std::string(), demand ? demand->names() : std::vector<std::string>()};
+        if (!demand) {
+            crysta::SequentialFitConfig any(config);
+            any.file_pattern = std::string("*");
+            held = crysta::sequential_scan_files(any, root, project.scan_data_root);
+        }
+        crysta::SequentialScanPoints points = listed_scan_points(config, experiments, held.directory, held.names);
         ScanDatasets datasets{std::move(points.directory), {}, std::move(points.experiments), {}, {}, {}};
         for (crysta::SequentialScanPoint& point : points.points) {
             datasets.files.push_back(point.key);
@@ -5217,11 +5441,75 @@ ScanDatasets listed_datasets(const Project& project, const ScanDemand* demand) {
     }
     // A project opened from a .zip has no directory of its own yet, only the folder it was unpacked into; its scan is
     // listed from there, as its save carries it (crysta refuses a scan of a project without a directory).
-    crysta::SequentialScanFiles files =
-        demand ? crysta::sequential_scan_names(config, demand->folder(), demand->names())
-               : crysta::sequential_scan_files(config, project.path.empty() ? project.scan_data_root : project.path,
-                                               project.scan_data_root);
+    crysta::SequentialScanFiles files = listed_scan_files(config, [&](const crysta::SequentialFitConfig& wanted) {
+        return demand ? crysta::sequential_scan_names(wanted, demand->folder(), demand->names())
+                      : crysta::sequential_scan_files(wanted, root, project.scan_data_root);
+    });
     return {std::move(files.directory), std::move(files.names), {}, {}, {}, {}};
+}
+}  // namespace
+
+namespace {
+// The listed files as the source a fit reads, in place of crysta's own listing; `ready_file` is called before a file is
+// read.
+std::shared_ptr<const crysta::ScanPoints> given_scan_points(const ScanDatasets& datasets,
+                                                            const std::function<void(const std::string&)>& ready_file) {
+    auto points = std::make_shared<crysta::ScanPoints>();
+    if (datasets.joint()) {
+        auto series = std::make_shared<crysta::SequentialScanPoints>();
+        series->directory = datasets.directory;
+        series->experiments = datasets.experiments;
+        auto files_of = std::make_shared<std::map<std::string, std::vector<std::string>>>();
+        for (std::size_t i = 0; i < datasets.files.size(); ++i) {
+            series->points.push_back({datasets.files[i], datasets.point_files[i]});
+            files_of->emplace(datasets.files[i], datasets.point_files[i]);
+        }
+        points->series = std::move(series);
+        points->ready = [ready_file, files_of](const std::string& key) {
+            for (const std::string& file : files_of->at(key)) ready_file(file);
+        };
+    } else {
+        points->files = std::make_shared<crysta::SequentialScanFiles>(
+            crysta::SequentialScanFiles{datasets.directory, datasets.files});
+        points->ready = ready_file;
+    }
+    return points;
+}
+
+// The files of a scan in a folder, when crysta's own listing would leave some out for the case of their extension;
+// nothing for every other scan, which crysta lists itself.
+std::shared_ptr<const crysta::ScanPoints> respelled_scan_points(const Project& project) {
+    ScanDatasets datasets;
+    try {
+        datasets = listed_datasets(project, nullptr);
+    } catch (const SameSeriesFile&) {
+        throw;
+    } catch (const std::exception&) {
+        return nullptr;  // crysta refuses the same folder with its own reason
+    }
+    const auto& config = project.sequential_fit;
+    const auto other = [](const std::string& pattern, const std::string& name) { return !crysta_glob_match(pattern, name); };
+    std::string file;
+    if (datasets.joint()) {
+        for (std::size_t e = 0; e < datasets.experiments.size() && file.empty(); ++e) {
+            const auto member = std::ranges::find_if(config.experiments, [&](const auto& row) {
+                return KeyTraits<BraggPdExperiment>::canonical(row->experiment_id.value()) ==
+                       KeyTraits<BraggPdExperiment>::canonical(datasets.experiments[e]);
+            });
+            if (member == config.experiments.end()) continue;
+            for (const std::vector<std::string>& files : datasets.point_files)
+                if (file.empty() && other((*member)->file_pattern, files[e])) file = files[e];
+        }
+    } else {
+        for (const std::string& name : datasets.files)
+            if (file.empty() && other(config.file_pattern, name)) file = name;
+    }
+    if (file.empty()) return nullptr;
+    if (datasets.joint() && fit_kind(project) == "parametric")
+        throw std::invalid_argument("edi fit_parametric: the extension of " + file +
+                                    " is written with other capitals than the series' pattern, which a Joint fit of a "
+                                    "linked series cannot read: rename the file, or load the series with Copy data into the project");
+    return given_scan_points(datasets, [](const std::string&) {});
 }
 }  // namespace
 
@@ -5229,8 +5517,7 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
                                                              const std::function<bool()>& cancelled) {
     const std::shared_ptr<ScanDemand> demand = project.linked_scan_demand;
     if (!demand) return nullptr;
-    ScanDatasets datasets = listed_datasets(project, demand.get());
-    auto points = std::make_shared<crysta::ScanPoints>();
+    const ScanDatasets datasets = listed_datasets(project, demand.get());
     const auto ready_file = [demand, cancelled](const std::string& file) {
         // The fetcher can observe Stop before returning an unavailable reply.
         bool stopped = false;
@@ -5253,27 +5540,61 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
             throw;
         }
         check_stop();
+        const std::string member = (std::filesystem::path(demand->folder()) / file).string();
+        if (const std::string refusal = scan_file_refusal(member); !refusal.empty()) throw std::invalid_argument(refusal);
     };
-    if (datasets.joint()) {
-        auto series = std::make_shared<crysta::SequentialScanPoints>();
-        series->directory = datasets.directory;
-        series->experiments = datasets.experiments;
-        auto files_of = std::make_shared<std::map<std::string, std::vector<std::string>>>();
-        for (std::size_t i = 0; i < datasets.files.size(); ++i) {
-            series->points.push_back({datasets.files[i], datasets.point_files[i]});
-            files_of->emplace(datasets.files[i], datasets.point_files[i]);
-        }
-        points->series = std::move(series);
-        points->ready = [ready_file, files_of](const std::string& key) {
-            for (const std::string& file : files_of->at(key)) ready_file(file);
-        };
-    } else {
-        points->files = std::make_shared<crysta::SequentialScanFiles>(
-            crysta::SequentialScanFiles{datasets.directory, datasets.files});
-        points->ready = ready_file;
-    }
-    return points;
+    return given_scan_points(datasets, ready_file);
 }
+
+namespace {
+// Why a scan cannot read the text file at `path`, or empty: it has no line of x, y and perhaps an s.u., with y not
+// negative, as crysta's scan reader takes them. Reading ends at the first such line.
+std::string scan_rows_refusal(const std::string& path) {
+    const std::string name = std::filesystem::path(path).filename().string();
+    std::ifstream input(path);
+    if (!input) return name + " could not be read";
+    std::string line;
+    while (std::getline(input, line)) {
+        std::istringstream cells(line);
+        cells.imbue(std::locale::classic());
+        std::vector<double> numbers;
+        bool row = true;
+        for (std::string cell; row && cells >> cell;) {
+            double number = 0.0;
+            row = numbers.size() < 3 && parse_scan_number(cell, number) && std::isfinite(number);
+            numbers.push_back(number);
+        }
+        if (row && numbers.size() >= 2 && numbers[1] >= 0.0) return {};
+    }
+    return name + " has no measured points that a scan can read: lines with x, y and, if known, the s.u., separated by "
+                  "spaces. Take the file out of the selection or the folder, and load the others.";
+}
+
+void check_files_of_scan(const Project& project, const std::function<bool()>& stop, bool rows) {
+    if (!project.sequential_fit.declared() || hdf5_series_experiment(project) != nullptr) return;
+    // A project not saved yet has no folder, and can still link a scan by its whole path.
+    const bool unsaved = project.path.empty() && project.scan_data_root.empty();
+    std::optional<ScanDatasets> datasets;
+    try {
+        datasets = listed_datasets(project, nullptr, unsaved ? scan_runtime_config(project).data_dir : std::string());
+    } catch (const SameSeriesFile&) {
+        throw;
+    } catch (const std::exception&) {
+        return;  // nothing can be read from it, and the scan's list and its fit say why
+    }
+    for (const std::string& file : scan_data_files(*datasets)) {
+        if (stop && stop()) return;
+        const std::string path = (std::filesystem::path(datasets->directory) / file).string();
+        std::string refusal = scan_file_refusal(path);
+        if (refusal.empty() && rows) refusal = scan_rows_refusal(path);
+        if (!refusal.empty()) throw std::invalid_argument(refusal);
+    }
+}
+}  // namespace
+
+void check_scan_files(const Project& project, const std::function<bool()>& stop) { check_files_of_scan(project, stop, false); }
+
+void check_new_scan_files(const Project& project, const std::function<bool()>& stop) { check_files_of_scan(project, stop, true); }
 
 ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand) {
     return listed_datasets(project, &demand);
@@ -5323,6 +5644,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
                     throw std::invalid_argument(file + " changed since it was downloaded: download the project's "
                                                 "linked data again");
             }
+            if (const std::string refusal = scan_file_refusal(member); !refusal.empty()) throw std::invalid_argument(refusal);
             return crysta::read_sequential_scan_data(member);
         }
         // A point of an HDF5 series: `directory` is its file and `file` the point's key, read as the fit reads it.
@@ -5344,6 +5666,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
 bool persistable_name(const std::string& name) { return crysta::is_persistable_name(name); }
 
 PlainDataRows read_plain_data(const std::string& path) {
+    if (const std::string refusal = gsas_data_refusal(path); !refusal.empty()) throw IoError(refusal);
     crysta::PlainData read;
     try {
         read = crysta::read_plain_data(path, true);
@@ -5369,9 +5692,10 @@ PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, co
 InstrumentPreset experiment_calibration(const BraggPdExperiment& experiment) {
     InstrumentPreset known;
     const auto& instrument = experiment.instrument;
-    if (instrument.setup_wavelength && !instrument.setup_wavelength->placeholder)
+    // An experiment made in Python starts from zeros nobody gave: a zero would put every point at one x.
+    if (instrument.setup_wavelength && !instrument.setup_wavelength->placeholder && instrument.setup_wavelength->value > 0.0)
         known.wavelength = instrument.setup_wavelength->value;
-    if (!instrument.calib_d_to_tof_linear.placeholder) {
+    if (!instrument.calib_d_to_tof_linear.placeholder && instrument.calib_d_to_tof_linear.value > 0.0) {
         known.d_to_tof_linear = instrument.calib_d_to_tof_linear.value;
         known.d_to_tof_quadratic = instrument.calib_d_to_tof_quadratic.value;
         known.d_to_tof_offset = instrument.calib_d_to_tof_offset.value;
@@ -5533,6 +5857,8 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
     DataFileRead read;
     read.source_path = source_path;
     read.kind = kind;
+    // Before the kind of experiment or the file's name picks a reader: h k l could be read from a bank's counts too.
+    if (const std::string refusal = gsas_data_refusal(reader_path, source_path); !refusal.empty()) throw IoError(refusal);
     if (!kind.reflections) {
         read.pattern = nexus::has_hdf5_extension(source_path) ? read_nexus_pattern(reader_path, kind.beam_mode, kind.known, kind.defer_axis)
                                                               : read_plain_data(reader_path);
@@ -7528,8 +7854,6 @@ void evolution_series(const Project& project, const ScanPlaces& places, const Sc
 }
 
 namespace {
-bool scan_glob_match(const std::string& pattern, const std::string& name);
-
 // The patterns a scan selects its files by: one per experiment of a series, else the scan's own.
 std::vector<std::string> scan_patterns(const SequentialFitConfig& config) {
     std::vector<std::string> patterns;
@@ -7639,8 +7963,11 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     std::sort(names.begin(), names.end());
     const std::vector<std::string> patterns = scan_patterns(project.sequential_fit);
     for (const std::string& name : names) {
-        const auto selected = std::count_if(patterns.begin(), patterns.end(),
-                                            [&](const std::string& pattern) { return scan_glob_match(pattern, name); });
+        auto selected = std::count_if(patterns.begin(), patterns.end(),
+                                      [&](const std::string& pattern) { return crysta_glob_match(pattern, name); });
+        if (selected == 0)
+            selected = std::count_if(patterns.begin(), patterns.end(),
+                                     [&](const std::string& pattern) { return scan_glob_match(pattern, name); });
         if (selected == 0)
             throw std::invalid_argument(name + " is one of the scan's files, but no _sequential_fit pattern selects it");
         if (selected > 1)
@@ -7712,6 +8039,7 @@ void check_scan_template_file(const Project& project, const std::string& file) {
     }
     crysta::SequentialFitConfig config;
     fill_crysta_sequential(scan_runtime_config(project), config);
+    if (scan_glob_match(config.file_pattern, file)) config.file_pattern = std::string("*");  // whatever the extension's case
     crysta::check_sequential_template_file(config, project.scan_data_root.empty() ? project.path : project.scan_data_root,
                                            file);
 }
@@ -10154,6 +10482,7 @@ void Project::calculate(DueEstimates due) {
     if (const std::string why = detail::reflection_refusal(*this); !why.empty()) {
         throw std::invalid_argument(why);
     }
+    detail::require_shared_names(*this);
     if (due == DueEstimates::Run) {
         refresh_background_estimates(*this);  // ADR-0040: auto background mode re-estimates first
     }
@@ -14063,32 +14392,6 @@ namespace {
 // Enumerate regular files with the same glob, sorting and optional reverse order as the driver
 // so the announced file count matches the files it will fit, unless the directory changes mid-call.
 
-// Match file names with only `*` and `?`, using the same rules as crysta's sequential driver.
-bool scan_glob_match(const std::string& pattern, const std::string& name) {
-    std::size_t p = 0;
-    std::size_t n = 0;
-    std::size_t star = std::string::npos;
-    std::size_t star_n = 0;
-    while (n < name.size()) {
-        if (p < pattern.size() && (pattern[p] == '?' || pattern[p] == name[n])) {
-            ++p;
-            ++n;
-        } else if (p < pattern.size() && pattern[p] == '*') {
-            star = p++;
-            star_n = n;
-        } else if (star != std::string::npos) {
-            p = star + 1;
-            n = ++star_n;
-        } else {
-            return false;
-        }
-    }
-    while (p < pattern.size() && pattern[p] == '*') {
-        ++p;
-    }
-    return p == pattern.size();
-}
-
 // The scan walk's size. nullopt when the walk is not resolvable (missing directory, fs error):
 // that state is crysta's refusal to make, and a preamble for it would be a fabrication — the
 // caller skips the event and lets the driver refuse.
@@ -14408,6 +14711,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             "sequential fit needs the scan directory");
     }
     validate_descent(descent, "edi fit_sequential");
+    // crysta reads a local scan's files itself while it fits; one read on demand is checked file by file as it arrives.
+    if (!linked_scan_demand) check_scan_files(*this, should_cancel);
     try {
         // Stateless rebuild-per-fit, the single-bank shape: one crysta Project over the
         // structures and the template experiment, with the identity and declarations the
@@ -14469,6 +14774,9 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         if (hdf5_series_experiment(*this) != nullptr) cproject.scan_points = hdf5_series_points(*this);
         // A linked scan read on demand fetches each file as the fit reaches it.
         if (linked_scan_demand) cproject.scan_points = demand_scan_points(*this, should_cancel);
+        else if (hdf5_series_experiment(*this) == nullptr) {
+            if (const auto given = respelled_scan_points(*this)) cproject.scan_points = given;
+        }
 
         // The scan's own preamble and per-file completion events. The walk mirrors
         // crysta's (the helpers above) and the resume rows come from results.csv, read ONCE, for
@@ -14885,6 +15193,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
     // engine contact, so a malformed request can never partially mutate the model (ADR-0003 pt 5).
     // The checks themselves are edi-side policy (fit_policy.cpp).
     validate_descent(descent, "edi fit_joint");
+    detail::require_shared_names(*this);
     // Single crystals fit their own reflections together (crysta's stacked single-crystal residual).
     const bool single_crystals =
         !experiments.empty() && std::all_of(experiments.begin(), experiments.end(), [](const auto& experiment) {

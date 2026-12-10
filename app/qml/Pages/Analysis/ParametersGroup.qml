@@ -1082,7 +1082,7 @@ SideBarGroup {
                 // No thumb while no parameter is current, so the empty slider shows no value.
                 handle.visible: sliderRow.selected !== null
                 stepSize: sliderRow.selected ? sliderRow.selected.sliderStep : 0
-                toolTipText: sliderRow.selected ? sliderRow.selected.fileValue : ""
+                toolTipText: NumberText.entered(sliderRow.selected)
                 badgeItem: sliderRow.selected
                 onMoved: sliderRow.selected.value = value
                 // Held, the pattern charts keep their y range; let go, they fit it again (ProjectViewModel.adjusting).

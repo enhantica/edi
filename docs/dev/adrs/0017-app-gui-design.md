@@ -39,7 +39,8 @@ The decisions it rests on, unchanged here:
 - **Sidebar groups are `.edi` categories** (ADR-0015 §3): a group exists exactly when the core returns its
   category; Basic or Extras is a per-category choice in `app/src/category_list_model.cpp`.
 - **A loop in `.edi` is a table in the GUI**: every loop category's content is a
-  `TableView`, with its row count in the group title.
+  `TableView`, with the number of rows it shows in the group title, and no number when it shows none. A disabled
+  structure's rows are not shown, so they are not counted (2026-12-10).
 - **Theme:** the base's themes (Light, Dark, System); System follows the platform's colour scheme live
   (`app/qml/Globals/AppState.qml`). Every colour is a token of the base's `EaStyle.Colors`.
 - **Fonts:** as ADR-0015 §10 records them — PT Sans for text, PT Mono for `.edi` text, Baloo 2 for the
@@ -220,11 +221,14 @@ The decisions it rests on, unchanged here:
   content waits for the page's first block says "Nothing to show yet: start in the Main tab"; a tab the page has no
   groups for yet (Structure and Project → Settings, Report → Extra and Settings) asks what it could hold, with a link
   that opens the feedback form as an idea. A group that only reports a Preferences value (Performance) shows the value
-  with a light Preferences link at the right end of its row.
+  with a light Preferences link at the right end of its row. A Tools or Settings tab whose groups do not apply to what
+  the page shows is disabled, and Main opens if it was the open tab (the owner, 2026-12-10): Experiment → Tools for an
+  experiment without measured data, Analysis → Settings while no experiment has measured data.
 - **Measured data is on Extras** (the owner, 2026-09-29), not Basic: its summary fields and data table are
   the first group of Experiment → Extras, above Peak profile's Extras part (the core's order among the Extras
   groups puts it first). Sidebar only: the core's category order, the files and the Analysis table are
-  unchanged. Calculation range (a calculation-only experiment's grid) stays on Basic.
+  unchanged. Calculation range (a calculation-only experiment's grid) stays on Basic, for powder patterns only: a
+  single crystal calculates reflections and has no grid (the owner, 2026-12-10).
 - **Background** shows at most four table rows (the owner, 2026-10-04; five before), then scrolls (`maxRowCountShow`, as the other tables);
   Its buttons stay below it: Add point, Id from position and Estimate for points, and Add term, Id from order and
   Estimate for a polynomial or Chebyshev background's terms, each with its longer wording as a tooltip (the owner,
@@ -780,9 +784,12 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   tick labels. The Bragg rows are their ticks over that grid, inside their border, and nothing else: no line across,
   no tick mark and no band behind them. Qt Graphs draws those marks with shader effects, which the offscreen
   platform's software renderer skips, so a look is checked on a capture from an OpenGL platform (the UI test's).
-- **Ranges and ticks.** Tick labels are round values. A fitted main y range is what is presented and a tenth of
-  its span beyond each end (easydiffractionbeta's rule), with about five round ticks inside it; the x axis has about
-  five. A range the user chose keeps its bounds and takes round ticks inside them. **While a parameter's slider is
+- **Ranges and ticks.** Tick labels are round values. A fitted main y range is the values drawn and a tenth of
+  their span beyond each end (easydiffractionbeta's rule), with about five round ticks inside it; the x axis has about
+  five. A powder pattern's range comes from its measured, calculated and background values in every style, never from
+  the measured s.u., so on the linear scale the padding is the same above and below whatever the values are (the owner,
+  2026-12-10). A band or an error bar that reaches further is cut at the frame. A single crystal's range holds its error
+  bars too, and its non-negative intensities start at 0. A range the user chose keeps its bounds and takes round ticks inside them. **While a parameter's slider is
   held** (the owner, 2026-10-25), a fitted main range holds while the calculated curve stays inside it and grows
   only when the curve leaves it, so dragging a slider does not lay the axis, the grid and every series out again on
   each step. Letting the slider go fits the range once to the measured and calculated curves, shrinking as well as
@@ -1391,7 +1398,8 @@ projects (the owner, 2026-10-13).
 Every number the app and the report show is written in plain decimals unless the same digits times
 a power of ten are strictly shorter as shown, each superscript character counting one; a tie stays plain (the owner,
 2026-12-10). So 4677.88 with s.u. 0.56, 4680, 10000 and 0.00056 are plain, so is 12500000, and 125000000 is `1.25×10⁸`. A value without an
-s.u. has three significant digits outside 0.001 to 1000. A value and its s.u. each take their own shorter form; an s.u. is
+s.u. has at most six significant digits (the owner, 2026-11-22 and 2026-12-10). A parameter field keeps the six at every
+size, so a calibration of 2401 reads 2401; a table cell has three outside 0.001 to 1000. The parameter's popup, the hover text and the field being edited keep every digit. A value and its s.u. each take their own shorter form; an s.u. is
 never written in its value's power of ten. The choice never changes a digit the s.u. rule wrote: 156 with s.u. 80 stays 156
 and 80, and only the zeros the rounding left at the end of a whole number may go. A chart axis writes all its ticks in one form, with a power of ten only when
 that makes its longest label strictly shorter (25000 to 100000 stay plain). One core function makes the choice (`edi::shorter_form`). The saved files and
@@ -1399,8 +1407,9 @@ the command line keep their own forms.
 
 A number that does not fit its cell is never cut short or written again: the cell keeps the text the rule writes and
 draws it smaller, so a column's width changes neither the digits nor the form (the owner, 2026-12-10, replacing the
-switch to scientific notation of 2026-10-22). Hovering shows every digit the number holds, written plainly, and a field
-being edited shows the value as edited at the full size. The size is set again whenever the column's width changes. It applies to every numeric table cell: the
+switch to scientific notation of 2026-10-22). Hovering shows every digit the number holds, written plainly. A parameter's
+field and table cell show it also with room for the text, whenever the text is another number than the one stored, and with
+tooltips Off. A field being edited shows the value as edited at the full size. The size is set again whenever the column's width changes. It applies to every numeric table cell: the
 parameter values on every page, the Analysis table's s.u., min and max, the editable number cells (excluded regions,
 atom sites, scattering lengths, constraints), the measured data and reflections tables, the fit's start values, a
 scan's extracted values and the fit results dialog's agreement factors. It changes only what the screen shows: the

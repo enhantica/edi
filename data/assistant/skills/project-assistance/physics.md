@@ -547,7 +547,7 @@ EasyDiffraction calculates and fits commensurate magnetic structures from unpola
 
 !!! note "Current coverage"
 
-    The calculation covers a commensurate structure with propagation vector $\mathbf k=0$, whose magnetic space group's spatial operations form a setting of the space-group table. Non-zero $\mathbf k$, grey groups, operators that form no table setting, magCIF import and [polarised diffraction](diffraction.md#polarised-diffraction) are not available yet. A neutron single-crystal experiment linked to a magnetic structure adds the magnetic intensity $|\mathbf M_\perp|^2$ to each reflection, and its fit can free the moments.
+    The calculation covers commensurate structures, with $\mathbf k=0$ or a non-zero $\mathbf k$, and with one arm or several arms of the star of $\mathbf k$. When a magnetic space group's operations form no setting of the space-group table, as for a type IV group, its symmetry comes from the operators alone. A magnetic CIF (`.mcif`) opens as a magnetic structure. Incommensurate structures and [polarised diffraction](diffraction.md#polarised-diffraction) are not available yet. A neutron single-crystal experiment linked to a magnetic structure adds the magnetic intensity $|\mathbf M_\perp|^2$ to each reflection, and its fit can free the moments.
 
 ## The magnetic cell {#magnetic-cell}
 
@@ -830,7 +830,7 @@ $E_1$ is the exponential integral. At zero Lorentzian width the profile reduces 
 
 $$\alpha=\frac{1}{\alpha_0+\lambda\alpha_1},\qquad \beta=\frac{1}{\beta_0},\qquad R=\exp\!\left(-\frac{81.799}{\kappa\lambda^2}\right).$$
 
-Here $\alpha_0,\alpha_1,\beta_0$ are in microseconds, not inverse microseconds as for Jorgensen, and $\kappa$ (`storage_kappa`) sets the fraction $R$ of neutrons held in the moderator. With $k=0.05$ the slowing-down part becomes three exponentials, so the profile is a sum over four rates $a\in\{\alpha(1-k),\alpha(1+k),\alpha,\beta\}$ with weights $N_a$ that depend on $R$:
+Here $\alpha_0$ and $\beta_0$ are in µs and $\alpha_1$ in µs/Å, times rather than the rates Jorgensen uses, and $\kappa$ (`storage_kappa`, in meV, the unit of the neutron energy $81.799/\lambda^2$) sets the fraction $R$ of neutrons held in the moderator. With $k=0.05$ the slowing-down part becomes three exponentials, so the profile is a sum over four rates $a\in\{\alpha(1-k),\alpha(1+k),\alpha,\beta\}$ with weights $N_a$ that depend on $R$:
 
 $$\Omega=N\sum_a N_a\big[(1-\eta)\,e^{v_a}\operatorname{erfc}(y_a)-\eta\,\tfrac{2}{\pi}\operatorname{Im}[e^{z_a}E_1(z_a)]\big],\qquad N=\frac{\alpha(1-k^2)}{4k^2},$$
 
@@ -981,7 +981,7 @@ Every dataset starts from the same template values, so the starting model does n
 
 ## Intensity extraction {#intensity-extraction}
 
-Le Bail and Pawley take each reflection's intensity from the measured pattern instead of calculating it from the atoms. For such a structure the product $s_p\,|F_h|^2$ in the [calculated pattern](#eq-rietveld-pattern) holds one extracted value per reflection, so the atoms, displacements, moments and the phase scale do not enter; the cell, profile, background and zero still do. The method is chosen per structure: see [calculation method](../user-guide/analysis-workflow/structure.md#calculation-method). One value is kept per set of Laue-equivalent reflections, in the units of $|F_h|^2$, so it compares directly with a Rietveld value. R Bragg and weight fractions are not defined for an extracted structure.
+Le Bail and Pawley take each reflection's intensity from the measured pattern instead of calculating it from the atoms. For such a structure the product $s_p\,|F_h|^2$ in the [calculated pattern](#eq-rietveld-pattern) holds one extracted value per reflection, so the atoms, displacements, moments and the phase scale do not enter; the cell, profile, background and zero still do. The exception is a Pawley structure whose intensities are all held, as a FullProf phase with fixed relative intensities imports: the held values, $|F_h|^2$ converted from the file's intensities by dividing out multiplicity and the Lorentz factor at the starting cell, keep their ratios and have no s.u., and the phase scale $s_p$ enters and can be fitted. The method is chosen per structure: see [calculation method](../user-guide/analysis-workflow/structure.md#calculation-method). One value is kept per set of Laue-equivalent reflections, in the units of $|F_h|^2$, so it compares directly with a Rietveld value. R Bragg and weight fractions are not defined for an extracted structure.
 
 ### Le Bail intensity extraction {#le-bail-intensity-extraction}
 
@@ -996,7 +996,7 @@ $p_{hi}$ is reflection $h$'s calculated contribution at point $i$, $b_i$ the bac
 
 ### Pawley intensity extraction {#pawley-intensity-extraction}
 
-Every intensity is a linear parameter of the least-squares fit, fitted together with the cell, profile, background and zero. Reflections that coincide for every allowed cell share one parameter. Reflections that only nearly overlap are pulled towards equal shares, a pull that matters only where the data cannot separate them. No intensity goes below zero. The fit gives a standard uncertainty for each intensity above zero; one held at zero has none.
+Every intensity is a linear parameter of the least-squares fit, fitted together with the cell, profile, background and zero, unless all of a structure's intensities in an experiment are held, when they stay at their values, without an s.u., and its phase scale can be fitted instead. Reflections that coincide for every allowed cell share one parameter. Reflections that only nearly overlap are pulled towards equal shares, a pull that matters only where the data cannot separate them. No intensity goes below zero. The fit gives a standard uncertainty for each intensity above zero; one held at zero has none.
 
 The distinction is described in the [IUCr intensity-extraction overview](https://onlinelibrary.wiley.com/iucr/itc/Ha/ch4o2v0001/sec4o2o2/).
 

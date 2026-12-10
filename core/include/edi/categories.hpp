@@ -616,9 +616,11 @@ inline std::vector<Category> analysis_categories(const Project& project) {
                     [](const auto& experiment) { return experiment->reflections.has_value(); })) {
         categories.push_back({"refine_ls"});
     }
-    // The declared aliases and constraints, in diffraction-lib's analysis order, empty when there are none.
-    categories.push_back({"alias", true, project.aliases.size()});
-    categories.push_back({"constraint", true, project.constraints.size()});
+    // The declared aliases and constraints, in diffraction-lib's analysis order, empty when there are none. A count is
+    // of the rows shown: a disabled structure's are in the file but in no table.
+    const ActiveView view(project);
+    categories.push_back({"alias", true, view.aliases().size()});
+    categories.push_back({"constraint", true, view.constraints().size()});
     if (project.fitting_mode == "joint") {
         categories.push_back({"joint_fit", true, project.experiments.size()});
     }
@@ -628,8 +630,10 @@ inline std::vector<Category> analysis_categories(const Project& project) {
     if (project.sequential_fit.declared() || !project.sequential_fit.extract.empty()) {
         categories.push_back({"sequential_fit_extract", true, project.sequential_fit.extract.size()});
     }
-    if (const std::size_t starts = fit_start_rows(project).size(); starts > 0) {
-        categories.push_back({"fit_parameter", true, starts});
+    if (const std::vector<FitStartRow> starts = fit_start_rows(project); !starts.empty()) {
+        const auto shown = std::count_if(starts.begin(), starts.end(),
+                                         [&view](const FitStartRow& row) { return view.shown(row.parameter); });
+        categories.push_back({"fit_parameter", true, static_cast<std::size_t>(shown)});
     }
     return categories;
 }

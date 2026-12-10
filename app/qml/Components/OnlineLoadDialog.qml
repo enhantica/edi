@@ -10,7 +10,7 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// From web…: one popup for structures, full experiments and measured data (ADR-0068), laid out as the app's other
+// From online database…: one popup for structures, full experiments and measured data (ADR-0068), laid out as the app's other
 // dialogs: the source, the fields of the chosen source in a column, Search, and a results table of this kind only. A
 // click selects a row, Load at the bottom (or a double click) loads the selected entry through the project's ordinary
 // loaders (the owner, 2026-11-04).
@@ -26,8 +26,6 @@ AppDialog {
     // handed to the project only with the delivered files, so a closed or failed search leaves none behind.
     property bool joining: false
     readonly property OnlineSearch search: Session.onlineSearch
-    // The source row that reads a typed web address instead of a collection.
-    readonly property bool webAddress: search.sourceId === "web"
     property var values: ({})
     // The source last used for each kind; a kind opens at its first source until one is chosen.
     property var lastSource: ({})
@@ -42,7 +40,7 @@ AppDialog {
     signal seriesReady(url file, var experiment, int patterns)
     // Closed, the window's loads in flight end: they neither write nor report (edi ADR-0069 operations).
     onClosed: {
-        dialog.countedFile = null;
+        delivery.forget();
         dialog.search.cancelLoads();
     }
 
@@ -51,7 +49,7 @@ AppDialog {
     // During a tutorial a press outside, such as the status bar's Next, keeps the dialog open: the tutorial's next step
     // is inside it. Escape still closes it.
     closePolicy: AppState.tutorialRunning ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    title: kind === "structure" ? qsTr("Load structure from web") : kind === "experiment" ? qsTr("Load experiment from web") : qsTr("Load measured data from web")
+    title: kind === "structure" ? qsTr("Load structure from online database") : kind === "experiment" ? qsTr("Load experiment from online database") : qsTr("Load measured data from online database")
     // Three field columns, each as wide as its longest placeholder needs (the owner, 2026-11-04), the same for every kind;
     // the results table fills that width. Never wider than the window: the clamp is on the dialog's width, since one on
     // its content width read the parent's width inside the base dialog's implicit width, a binding loop.
@@ -87,12 +85,12 @@ AppDialog {
         dialog.kind = kind;
         dialog.targetExperiment = experiment ?? null;
         dialog.joining = joining;
-        dialog.deliveryMessage = "";
+        delivery.message = "";
         results.clearSelection();
         search.kind = kind;
         const remembered = dialog.lastSource[kind];
-        if (search.sources.count > 0)
-            search.sourceId = search.sources.indexOfKey(remembered) >= 0 ? remembered : search.sources.keyAt(0);
+        // Never left at a web address, which From web address… reads through the same search.
+        search.sourceId = search.sources.count === 0 ? "" : search.sources.indexOfKey(remembered) >= 0 ? remembered : search.sources.keyAt(0);
         // A tutorial starts each search clean, without the last one (another tutorial's, or the user's, which stays
         // remembered for later).
         if (AppState.tutorialRunning) {
@@ -124,7 +122,7 @@ AppDialog {
 
     function runSearch() {
         results.clearSelection();
-        dialog.deliveryMessage = "";
+        delivery.message = "";
         for (let row = 0; row < search.fields.count; ++row) {
             const key = search.fields.keyAt(row);
             search.setField(key, dialog.values[key] ?? "");
@@ -134,7 +132,7 @@ AppDialog {
 
     function clearSearch() {
         results.clearSelection();
-        dialog.deliveryMessage = "";
+        delivery.message = "";
         dialog.values = {};
         search.clear();
     }
@@ -161,8 +159,6 @@ AppDialog {
     // A field's name: the dictionary's for an item it holds, the popup's own for the rest.
     function fieldLabel(key) {
         switch (key) {
-        case "address":
-            return qsTr("Web address");
         case "id":
             return qsTr("ID");
         case "name":
@@ -210,125 +206,16 @@ AppDialog {
         return search.total === 1 ? qsTr("1 entry") : qsTr("%1 entries").arg(total);
     }
 
-    // A new experiment's type from the entry: its technique and radiation when it states them, else the page's
-    // pending selectors (ProjectViewModel.newExperiment…); the project refuses an impossible pair before anything
-    // is created.
-    function typeTokens(entry) {
-        const technique = String(entry.technique || "").toLowerCase();
-        const radiation = String(entry.radiation || "").toLowerCase();
-        return {
-            sampleForm: technique === "" ? "" : technique.indexOf("single") >= 0 ? "single crystal" : "powder",
-            beamMode: technique === "" ? "" : (technique.indexOf("time") >= 0 || technique.indexOf("tof") >= 0) ? "time-of-flight" : "constant wavelength",
-            radiationProbe: radiation === "" ? "" : radiation.indexOf("x") === 0 ? "xray" : "neutron"
-        };
-    }
-
-    // A late answer is refused when its project is no longer the open one, or its measured-data target has gone.
-    property string deliveryMessage: ""
-    // A data file is read after the dialog closes (edi ADR-0110): its entry counts as loaded once the load this dialog
-    // started, and no other, ends with the data in the project. A newer load replacing it ends it as not loaded.
-    property var pendingDataEntry: null
-    Connections {
-        target: dialog.pendingDataEntry !== null ? dialog.project : null
-        function onDataLoadSettled(load: int, loaded: bool) {
-            const entry = dialog.pendingDataEntry;
-            if (entry === null || load !== entry.load)
-                return;
-            dialog.pendingDataEntry = null;
-            if (loaded)
-                AppState.onlineEntryLoaded(entry.kind, entry.id);
-        }
-    }
-
-    Connections {
-        target: dialog.search
-        function onFilesReady(files, project, target, origins) {
-            if (!dialog.visible || dialog.project === null || project !== dialog.project)
-                return;
-            dialog.close();
-            // The entries count as loaded only when the load the recipient starts with them ends with the data in.
-            dialog.datasetsReady(files, target, origins, dialog.joining);
-        }
-        function onFileReady(kind, file, entry, project, target, newTarget) {
-            if (!dialog.visible || dialog.project === null)
-                return;
-            if (project !== dialog.project) {
-                dialog.deliveryMessage = qsTr("The project changed while the download was running; nothing was loaded");
-                return;
-            }
-            // A refused load says why in the window's dialog (the project's refusal), once (the owner, 2026-11-04).
-            let done = false;
-            if (kind === "structure")
-                done = dialog.project.loadStructure(file);
-            else if (kind === "experiment")
-                done = dialog.project.loadExperimentWithStructures(file, entry.structureFiles, entry.name !== "" ? entry.name : entry.id);
-            else if (!newTarget && target === null) {
-                dialog.deliveryMessage = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
-                return;
-            } else if (!newTarget) {
-                const request = target.sampleForm !== ExperimentViewModel.SingleCrystal ? dialog.project.countFilePatterns(file) : 0;
-                if (request !== 0) {
-                    dialog.countedFile = {
-                        request: request,
-                        project: project,
-                        target: target,
-                        file: file,
-                        entry: entry
-                    };
-                    return;
-                }
-                dialog.loadInto(target, file, entry);
-                return;
-            } else {
-                const type = dialog.typeTokens(entry);
-                done = dialog.project.loadDataIntoNewExperiment(file, type.sampleForm, type.beamMode, type.radiationProbe, entry.origin);
-            }
-            if (done)
-                dialog.settleLoaded(kind, entry);
-        }
-    }
-    // A started data load ends later; a structure or an experiment file is loaded now.
-    function settleLoaded(kind, entry) {
-        const load = kind !== "structure" && kind !== "experiment" ? dialog.project.startedDataLoad() : 0;
-        if (load !== 0)
-            dialog.pendingDataEntry = {
-                kind: kind,
-                id: entry.id,
-                load: load
-            };
-        else
-            AppState.onlineEntryLoaded(kind, entry.id);
-        dialog.close();
-    }
-    function loadInto(target, file, entry) {
-        dialog.project.setDataJoin(dialog.joining ? target : null);
-        if (dialog.project.loadDataInto(target, file, entry.origin))
-            dialog.settleLoaded("data", entry);
-    }
-    // A downloaded NeXus or HDF5 file whose patterns a worker counts; closing the window drops it.
-    property var countedFile: null
-    Connections {
-        target: dialog.countedFile !== null ? dialog.countedFile.project : null
-        function onFilePatternsCounted(request: int, patterns: int) {
-            const counted = dialog.countedFile;
-            if (counted === null || request !== counted.request)
-                return;
-            dialog.countedFile = null;
-            if (counted.project !== dialog.project)
-                return;
-            if (counted.target === null) {
-                dialog.deliveryMessage = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
-                return;
-            }
-            if (patterns < 2) {
-                dialog.loadInto(counted.target, counted.file, counted.entry);
-                return;
-            }
-            dialog.project.noteDownloaded(counted.file, counted.entry.origin);
-            dialog.project.setDataJoin(dialog.joining ? counted.target : null);
-            dialog.close();
-            dialog.seriesReady(counted.file, counted.target, patterns);
-        }
+    // What was downloaded goes into the project, or to the page to ask how to load it.
+    OnlineDelivery {
+        id: delivery
+        search: dialog.search
+        project: dialog.project
+        active: dialog.visible
+        joining: dialog.joining
+        onDelivered: dialog.close()
+        onDatasetsReady: (files, experiment, origins) => dialog.datasetsReady(files, experiment, origins, dialog.joining)
+        onSeriesReady: (file, experiment, patterns) => dialog.seriesReady(file, experiment, patterns)
     }
     // One field of the form: a text field with its title and hint inside, or, for a field with values to choose from
     // (radiation, technique), a selector with "Any" first (the owner, 2026-11-04).
@@ -397,7 +284,7 @@ AppDialog {
                 // The shown name follows the chosen source, also after the kind's source list was rebuilt.
                 displayText: dialog.search.sourceName
                 onActivated: index => {
-                    dialog.deliveryMessage = "";
+                    delivery.message = "";
                     dialog.search.sourceId = dialog.search.sources.keyAt(index);
                     const remembered = Object.assign({}, dialog.lastSource);
                     remembered[dialog.kind] = dialog.search.sourceId;
@@ -406,22 +293,14 @@ AppDialog {
                     dialog.search.prepare();
                 }
             }
-            // A web address (ADR-0130) is one field in the ID field's place; the other fields search collections.
             FieldSlot {
-                visible: dialog.webAddress
-                key: "address"
-            }
-            FieldSlot {
-                visible: !dialog.webAddress
                 key: "id"
             }
             FieldSlot {
-                visible: !dialog.webAddress
                 key: "name"
             }
         }
         Row {
-            visible: !dialog.webAddress
             spacing: EaStyle.Sizes.fontPixelSize
             FieldSlot {
                 key: "formula"
@@ -436,7 +315,7 @@ AppDialog {
         }
         // Experiments and measured data: Radiation, Technique and Instrument on one row (the owner, 2026-11-04).
         Row {
-            visible: dialog.kind !== "structure" && !dialog.webAddress
+            visible: dialog.kind !== "structure"
             spacing: EaStyle.Sizes.fontPixelSize
             FieldSlot {
                 key: "radiation"
@@ -482,8 +361,8 @@ AppDialog {
                     width: parent.width
                     visible: text !== "" && !alternative.visible
                     elide: Text.ElideRight
-                    color: dialog.search.progress === "" && (dialog.search.message !== "" || dialog.deliveryMessage !== "") ? EaStyle.Colors.themeForegroundHighlight : EaStyle.Colors.themeForegroundMinor
-                    text: dialog.search.progress !== "" ? dialog.search.progress : dialog.search.message !== "" ? dialog.search.message : dialog.deliveryMessage !== "" ? dialog.deliveryMessage : dialog.search.searched && dialog.search.results.count === 0 && dialog.search.total <= 0 ? qsTr("Nothing found") : ""
+                    color: dialog.search.progress === "" && (dialog.search.message !== "" || delivery.message !== "") ? EaStyle.Colors.themeForegroundHighlight : EaStyle.Colors.themeForegroundMinor
+                    text: dialog.search.progress !== "" ? dialog.search.progress : dialog.search.message !== "" ? dialog.search.message : delivery.message !== "" ? delivery.message : dialog.search.searched && dialog.search.results.count === 0 && dialog.search.total <= 0 ? qsTr("Nothing found") : ""
                     HoverHandler {
                         id: messageHover
                     }
@@ -515,7 +394,7 @@ AppDialog {
             text: dialog.countText()
         }
 
-        // The result columns share the dialog's width. A direct URL supplies an ID and a file name.
+        // The result columns share the dialog's width.
         DataTable {
             id: results
             objectName: "onlineLoad.results"
@@ -529,8 +408,8 @@ AppDialog {
             sourceModel: dialog.search.results
             defaultInfoText: dialog.search.searched ? qsTr("No entries") : qsTr("Search to list entries")
             readonly property bool structures: dialog.kind === "structure"
-            columns: dialog.webAddress ? [numberColumnWidth, -1, -1, 0.001, 0.001, 0.001, 0.001, 0.001] : [numberColumnWidth, -1, -1, structures ? 0.001 : -1, -1, -1, -1, -1]
-            spreadColumns: dialog.webAddress ? [1, 2] : structures ? [1, 6, 7] : [1, 3, 6]
+            columns: [numberColumnWidth, -1, -1, structures ? 0.001 : -1, -1, -1, -1, -1]
+            spreadColumns: structures ? [1, 6, 7] : [1, 3, 6]
             columnTypes: ["", "text", "text", "text", "text", "short", "text", structures ? "text" : "short"]
             clip: true
             // A long COD answer loads 100 at a time: the next chunk is asked for one chunk ahead of the end.
