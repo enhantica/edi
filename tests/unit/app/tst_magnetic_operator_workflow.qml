@@ -1670,6 +1670,12 @@ O1 O a ${oxygen} 1 .2 Biso
                        "The real toolbar inventory includes every requested control");
                 verify(controls.includes(cell) && cell.readOnly, "The input row has the separate read-only magnetic cell");
                 compare(compact(cell.text), "cell:2a,b,c", "The cell field retains the full basis of the selected k");
+                toolbarFont.font = cell.font;
+                const basisWidth = toolbarFont.advanceWidth(cell.text);
+                const cellContentWidth = cell.width - cell.leftPadding - cell.rightPadding;
+                verify(basisWidth > 0 && basisWidth <= cellContentWidth + 0.5,
+                       "The full magnetic cell basis is readable at window width " + width
+                       + " (" + basisWidth + " px of text, " + cellContentWidth + " px available)");
                 for (const item of controls.concat(inputs)) {
                     const name = item.objectName || item.placeholderText || "unnamed toolbar control";
                     if (!fits(item, toolbar) || !fits(item, frame))
