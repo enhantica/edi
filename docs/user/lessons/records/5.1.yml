@@ -220,7 +220,7 @@ steps:
     check: pick:parameters.category=Magnetic moments
     tab: basic
   - title: Read the fitted Co2 moment
-    text: '**Co2 My**, the moment of Co2 along b, is about 2.59 μB with an s.u. of about 0.04 μB; it started at 2.0 μB.'
+    text: '**Co2 My**, the moment of Co2 along b, is about 2.54 μB with an s.u. of about 0.04 μB; it started at 2.0 μB.'
     page: analysis
     target: parameters.value@structure.atom_site_moment.Co2.crystalaxis_y
     tab: basic

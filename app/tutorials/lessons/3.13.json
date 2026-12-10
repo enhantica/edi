@@ -86,8 +86,15 @@
           "target": ""
         },
         {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "analysis",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
           "title": "Fit",
-          "text": "Open the **Analysis** page and press **Fit** in the status bar.",
+          "text": "Press **Fit** in the status bar.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
@@ -95,9 +102,16 @@
         {
           "title": "Read the result",
           "expectChi2": 1.3,
-          "text": "**Goodness-of-fit (reduced χ²)** is about 1.30, as the example gives from its folder: the NeXus file holds the same project. Press **Save** to write the fitted values back into `lbco.h5`.",
+          "text": "**Goodness-of-fit (reduced χ²)** is about 1.30, as the example gives from its folder: the NeXus file holds the same project. Close the results with **OK**.",
           "page": "analysis",
-          "target": "fit.results.list"
+          "target": "fit.results.list",
+          "check": "results-closed"
+        },
+        {
+          "title": "Save the project",
+          "text": "Click **Save** to write the fitted values back into `lbco.h5`. Next: lesson 3.14, **3.14. Ikeda-Carpenter profile**, in **Home › Tutorials**.",
+          "page": "analysis",
+          "target": "appBar.button.save"
         }
       ]
     }
