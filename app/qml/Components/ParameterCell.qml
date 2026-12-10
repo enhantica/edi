@@ -111,7 +111,7 @@ EaComponents.ListViewParameter {
     horizontalAlignment: overflows ? Text.AlignLeft : columnAlignment
     clip: true
 
-    // The value as edited: the same text, so a cell left as it was changes nothing.
+    // The value as edited, every digit stored; a cell left as it was changes nothing.
     readonly property string editText: written ? item.fileEditValue : item !== null ? NumberText.full(item.value) : value
 
     // Fitted again once an edit has settled: the column may have changed while the cell was edited.
