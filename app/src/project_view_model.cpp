@@ -9355,7 +9355,7 @@ void ProjectViewModel::scanFilesArrived() {
         if (self && !retired_ && taken) publishPreparedScan();
         if (!self || retired_) return;
     }
-    // The shown dataset's view refused for want of its files: shown again once they are here.
+    // The shown dataset's view refused for want of its files: shown again once they are here, or told why not.
     if (view_waits_download_ >= 0 && view_waits_download_ == current_dataset_ && scan_session_ != nullptr) {
         view_waits_download_ = -1;
         viewDatasetNow(current_dataset_, true);

@@ -51,7 +51,7 @@ class ScanDownloader : public QObject {
     struct State;
 
    signals:
-    // Batched: the counts changed, and files arrived that a view may now read.
+    // Batched: the counts changed, and files arrived that a view may now read, or could not be had.
     void countsChanged();
     void arrived();
 

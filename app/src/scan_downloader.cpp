@@ -71,7 +71,11 @@ struct ScanDownloader::State {
             const auto d = static_cast<std::size_t>(at->second);
             if (++local_files[d] == static_cast<int>(datasets[d].size())) ++local_datasets;
         }
-        // One batch at a time reaches the GUI thread, however many files arrive meanwhile.
+        tell();
+    }
+
+    // One batch at a time reaches the GUI thread, however many files arrive meanwhile.
+    void tell() {
         if (pending.exchange(true)) return;
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
@@ -98,11 +102,13 @@ struct ScanDownloader::State {
                 fetched = false;
             }
             {
-                // Unreachable or refused: tried again once the shown or fit dataset moves; a view reading it says why.
+                // Unreachable or refused: tried again once the shown or fit dataset moves; a view
+                // that waits for it says why.
                 const std::lock_guard held(state->lock);
                 state->fetching.erase(file);
                 if (!fetched) state->failed.insert(file);
             }
+            if (!fetched) state->tell();
             state->wake.notify_all();
         }
     }
@@ -158,6 +164,7 @@ void ScanDownloader::setScan(const std::shared_ptr<edi::ScanDemand>& demand,
             if (const auto held = weak.lock()) {
                 {
                     const std::lock_guard lock(held->lock);
+                    held->failed.erase(name);
                     held->wanted.push_back(name);
                 }
                 held->wake.notify_all();
