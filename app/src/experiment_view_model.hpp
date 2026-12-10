@@ -440,10 +440,8 @@ class ExperimentViewModel : public QObject {
     bool resolutionTable() const { return resolution_table_; }
     PeakTableListModel* peakTableRows() const { return peak_table_rows_; }
     static QStringList instrumentExportFilters();
-    // The banks of an instrument file, in its order (empty names for a one-bank file); empty, with lastError, when
-    // the file cannot be read. Load takes one bank of it, locked, as one undoable step; Export writes the instrument
-    // part in the format of the path's suffix. Each answers whether it did, else lastError says why.
-    Q_INVOKABLE QStringList instrumentFileBanks(const QString& path);
+    // Load takes one bank of an instrument file (empty for a one-bank file), locked, as one undoable step; Export writes
+    // the instrument part in the format of the path's suffix. Each answers whether it did, else lastError says why.
     Q_INVOKABLE bool loadInstrumentFile(const QString& path, const QString& bank);
     Q_INVOKABLE bool exportInstrument(const QString& path);
     // Set by the project, which knows how the experiment was made.
@@ -514,6 +512,9 @@ class ExperimentViewModel : public QObject {
     // Whether it shows one dataset of a scan, coloured as one of the scan's patterns (edi::pattern_set_colour).
     bool showsDataset() const { return colour_place_.has_value(); }
     void setColourPlace(std::optional<std::size_t> place, std::size_t count, std::vector<std::size_t> positions);
+    // The structures' marks, whose magnetic and crystal parts the pattern colours (edi ADR-0084 §7).
+    const std::vector<edi::StructureMark>& structureMarks() const { return structure_marks_; }
+    void setStructureMarks(std::vector<edi::StructureMark> marks);
     /// Move within the same scan without reallocating its palette positions.
     void setDatasetColourPlace(std::size_t place);
     // An edit was admitted: what the pattern shows was calculated before it. The frame stays; the pattern
@@ -667,13 +668,11 @@ class ExperimentViewModel : public QObject {
     std::optional<std::size_t> colour_place_;
     std::size_t colour_count_ = 0;
     std::vector<std::size_t> colour_positions_;
+    std::vector<edi::StructureMark> structure_marks_;
     std::uint64_t presented_generation_ = 0;
     ProjectEditor& editor_;
     bool can_load_data_ = false;
     QString instrument_file_;
-    // The file the bank menu last listed, so choosing a bank applies that read instead of reading (and converting) again.
-    QString listed_instrument_path_;
-    std::shared_ptr<const edi::InstrumentFile> listed_instrument_;
     QString instrument_lock_;
     bool holds_instrument_ = false;
     bool can_load_instrument_ = false;

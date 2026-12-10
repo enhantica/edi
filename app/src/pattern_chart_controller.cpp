@@ -696,7 +696,8 @@ std::vector<edi::SeriesStyle> PatternChartController::styles() const {
                 : edi::colour_positions(scheme(), experiments, structures);
             const auto& positions = allocated.empty() ? configured : allocated;
             ScanStyles next{scheme(), experiments, structures, {},
-                edi::pattern_style_table(scheme(), experiments, structures, positions, true, selected)};
+                edi::pattern_style_table(scheme(), experiments, structures, positions, true, selected,
+                                         experiment_->structureMarks())};
             if (positions.size() == experiments + structures)
                 next.structure_positions.assign(positions.begin() + static_cast<std::ptrdiff_t>(experiments), positions.end());
             scan_styles_ = std::move(next);
@@ -708,25 +709,12 @@ std::vector<edi::SeriesStyle> PatternChartController::styles() const {
         return scan_styles_->table;
     }
     const std::size_t structures = experiment_ ? experiment_->structureCount() : 0;
-    // A single crystal's chart shows one experiment and one structure: its magnetic part takes the colour it would in a
-    // project of that structure alone, as the powder chart gives it (the owner, 2026-11-16).
-    std::vector<std::size_t> spare;
-    if (experiment_ && experiment_->sampleForm() == ExperimentViewModel::SingleCrystal) {
-        const edi::PatternSource& source = experiment_->singleCrystalPattern(axis_, squared_);
-        const std::vector<std::size_t> held = experiment_->colourPositions().size() == experiments + structures
-                                                  ? experiment_->colourPositions()
-                                                  : edi::colour_positions(scheme(), experiments, structures);
-        const std::size_t place = experiment_->colourPlace();
-        if (!experiment_->showsDataset() && !source.phases.empty() && place < experiments && source.phases.front().place < structures) {
-            spare = {held[place], held[experiments + source.phases.front().place]};
-        }
-    }
     return edi::pattern_style_table(scheme(), experiments, structures,
                                     experiment_ ? experiment_->colourPositions() : std::vector<std::size_t>{},
                                     experiment_ != nullptr && experiment_->showsDataset(),
                                     experiment_ && experiment_->showsDataset()
                                         ? std::optional<std::size_t>(experiment_->colourPlace()) : std::nullopt,
-                                    spare);
+                                    experiment_ ? experiment_->structureMarks() : std::vector<edi::StructureMark>{});
 }
 
 void PatternChartController::setPlotWidth(qreal width) {
@@ -1533,7 +1521,8 @@ void PatternChartController::refresh() {
             return series.kind == edi::SeriesKind::BraggTicks && series.style == label.style;
         });
         labels.append({QString::fromStdString(label.text), colour_of(label.style), label.centre,
-                       tickSeries != shown_.series.end() && hiddenId(tickSeries->id), label.magnetic});
+                       tickSeries != shown_.series.end() && hiddenId(tickSeries->id), label.magnetic,
+                       QString::fromStdString(std::string(edi::structure_icon(label.magnetic)))});
     }
     publish(bragg_labels_, labels, &PatternChartController::braggLabelsChanged);
     const bool subtractable = !report_ && experiment_ != nullptr && edi::has_background(*experiment_->experiment());

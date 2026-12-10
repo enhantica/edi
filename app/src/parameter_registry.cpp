@@ -152,7 +152,7 @@ void ParameterRegistry::rebuild(edi::Project& project) {
     refreshElements(project);
     refreshFittability(project);
     refreshEstimated(project);
-    refreshSpelling(project);
+    if (!spelling_deferred_) refreshSpelling(project);
     refreshDefiniteness(project);
     if (changed) {
         emit itemsChanged();

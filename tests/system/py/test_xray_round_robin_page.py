@@ -42,7 +42,8 @@ def check_start(experiment):
         )
     peak = experiment.instrument_profile
     for name in FREE_SHAPE:
-        assert getattr(peak, name).free, (
+        owner = experiment.peak_profile if name.startswith('mixing_') else peak
+        assert getattr(owner, name).free, (
             'The approximation must fit the Caglioti widths, mixing and four BeBa coefficients'
         )
     for name, value in zip(FREE_SHAPE[-4:], (0.41356, 0.0, -1.26777, 0.0), strict=True):

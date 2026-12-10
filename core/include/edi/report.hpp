@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -211,6 +212,11 @@ std::string scan_summary(int total_files, int ok_count, int fail_count, double c
 // shared emitter (make_progress_report + format_fit_report) — edi's `--report machine --stream`
 // surface writes one per accepted step, before the terminal record. Contract, not edi presentation.
 std::string progress_report(const IterationRecord& record);
+
+// An experiment file's text with each block's calculated series (block name -> x and intensity), written by crysta as
+// `crysta <dir> calc` writes it: only the series an earlier run wrote is replaced.
+std::string with_calculated_series(const std::string& text,
+                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series);
 
 // The machine calc record, rendered by crysta's shared
 // emitter (make_calc_report + format_fit_report) — one implementation with `crysta <dir> calc`,

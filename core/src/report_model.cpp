@@ -1512,9 +1512,11 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         positions = free_positions(options.colour_scheme, FigureKind::Experiment, scan->files, held);
         positions.insert(positions.end(), held.begin(), held.end());
     }
+    const std::vector<StructureMark> figure_marks =
+        options.structure_marks.size() == structures ? options.structure_marks : structure_marks(project);
     model.pattern_styles = pattern_style_table(options.colour_scheme, scan && scan->place ? scan->files : experiments,
                                                // cppcheck-suppress invalidLifetime ; positions holds copies, not references
-                                               structures, positions, scan && scan->place);
+                                               structures, positions, scan && scan->place, std::nullopt, figure_marks);
     model.structure_styles = structure_style_table();
     return model;
 }

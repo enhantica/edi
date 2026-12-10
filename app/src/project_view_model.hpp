@@ -55,6 +55,7 @@
 #include "edi/worker.hpp"
 #include "correlation_view_model.hpp"
 #include "evolution_view_model.hpp"
+#include "example_list_model.hpp"
 #include "scan_view_model.hpp"
 #include "scan_session.hpp"
 #include "experiment_view_model.hpp"
@@ -216,7 +217,7 @@ class ExperimentGroupListModel : public RowTableModel {
    public:
     explicit ExperimentGroupListModel(QObject* parent);
     // A row's chips, for QML that measures the Type and Datasets columns: `typeTags`, or `datasetsTag` as one chip.
-    Q_INVOKABLE QVariantList tagsAt(int row, const QString& role) const;
+    Q_INVOKABLE QList<edi_app::TagChip> tagsAt(int row, const QString& role) const;
     struct Group {
         QString name;
         ExperimentViewModel* experiment = nullptr;
@@ -232,6 +233,26 @@ class ExperimentGroupListModel : public RowTableModel {
         bool banked = false;  // a dataset of it is a bank group, even one left with a single bank
     };
     void setGroups(const QList<Group>& groups);
+};
+
+// The banks of the shown dataset, or of a series: roles `name`, `experiment` (the bank's ExperimentViewModel), `block`
+// (its index among the project's experiment blocks), `angle`, its detector's 2θ as shown, and `file`, where its data
+// is. Empty with fewer than two banks.
+class BankListModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to a project")
+
+   public:
+    struct Bank {
+        QString name;
+        ExperimentViewModel* experiment = nullptr;
+        int block = 0;
+        QString angle;
+        QString file;
+    };
+    explicit BankListModel(QObject* parent);
+    void setBanks(const QList<Bank>& banks);
 };
 
 // The open project. It owns the core Project and is the editor every write goes through: the core
@@ -274,6 +295,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(edi_app::ExperimentListModel* experiments READ experiments CONSTANT)
     // edi ADR-0134: the experiments as the Experiments table lists them, and the current one's datasets (a scan's
     // files, else its experiment blocks; rows as `experiments`', `block` the index among those).
+    Q_PROPERTY(edi_app::BankListModel* banks READ banks CONSTANT)
     Q_PROPERTY(edi_app::ExperimentGroupListModel* experimentGroups READ experimentGroups CONSTANT)
     Q_PROPERTY(edi_app::ExperimentListModel* datasets READ datasets CONSTANT)
     Q_PROPERTY(int currentExperimentGroup READ currentExperimentGroup WRITE selectExperimentGroup NOTIFY currentExperimentGroupChanged)
@@ -342,8 +364,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(int seriesRevision READ seriesRevision NOTIFY seriesChanged)
     Q_PROPERTY(QString missingDataFolder READ missingDataFolder NOTIFY missingDataFolderChanged)
     Q_PROPERTY(QString missingDataFile READ missingDataFile NOTIFY missingDataFileChanged)
-    // A Load data whose files are being read off the GUI thread, and what the Experiments group shows for it: "Reading
-    // <file>, <size> MB, <n> s", empty while none runs.
+    // A Load data whose files are being read off the GUI thread, and what the status bar says of it once it has worked a
+    // second: "Reading <file>, <size> MB", then "Preparing <file>"; empty otherwise.
     Q_PROPERTY(bool loadingData READ loadingData NOTIFY loadingDataChanged)
     Q_PROPERTY(QString readingData READ readingData NOTIFY readingDataChanged)
     // The load options popup (edi ADR-0126): after a load's reads and before its data is applied, what the popup shows;
@@ -392,6 +414,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                    experimentColourPositionsChanged)
     Q_PROPERTY(QList<int> structureColourPositions READ structureColourPositions NOTIFY
                    structureColourPositionsChanged)
+    // ADR-0084 §7: each structure's icon, the magnet for a magnetic one and the gem for the others.
+    Q_PROPERTY(QStringList structureIcons READ structureIcons NOTIFY structureMarksChanged)
     Q_PROPERTY(int colourPositionCount READ colourPositionCount NOTIFY colourPositionCountChanged)
     // ADR-0031, ADR-0041: the scan views' settings a project keeps (the owner, 2026-10-26), in the app's settings keyed
     // by its folder as its selection is, so it reopens with them: the Stacked spacing (a name of
@@ -482,6 +506,16 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     ExperimentListModel* experiments() const { return experiment_list_; }
     ExperimentGroupListModel* experimentGroups() const { return group_list_; }
     ExperimentListModel* datasets() const { return dataset_list_; }
+    BankListModel* banks() const { return bank_list_; }
+    // The experiment blocks "Load instrument file…" on an experiment's row fills: every bank of the experiment, or
+    // its one selected dataset's block when it has none.
+    Q_INVOKABLE QList<int> instrumentBlocks(int group) const;
+    // Reads an instrument file for `blocks` and proposes which of its banks each takes, by detector angle (edi
+    // ADR-0135). `error` when it cannot be read; else `direct` when there is nothing to choose, `sources` (its banks:
+    // `bank`, `label`), `banks` (one per block: `block`, `name`, `angle`, `source`, an index or -1, and `unclear`) and
+    // `notes`. Nothing changes until loadInstrumentBanks, which loads the named bank into each block as one undo step.
+    Q_INVOKABLE QVariantMap planInstrumentLoad(const QString& path, const QList<int>& blocks);
+    Q_INVOKABLE bool loadInstrumentBanks(const QString& path, const QList<int>& blocks, const QStringList& banks);
     int currentExperimentGroup() const { return current_group_; }
     int currentDatasetIndex() const;
     // Make the experiment at `group` current: its dataset shown last, else its first.
@@ -541,6 +575,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     int colourPositionCount() const;
     // The experiments' positions, then the structures'.
     std::vector<std::size_t> colourPositions() const;
+    const std::vector<edi::StructureMark>& structureMarks() const { return structure_marks_; }
+    QStringList structureIcons() const;
     // A parameter's number in the Analysis table, from 1, by its unique name, as a correlation names it
     // (`tb2ti2o7.atom_site.O1.fract_x`); 0 when the table does not list it. The correlation chart labels its ticks by
     // these when the names are hidden (the owner, 2026-10-27).
@@ -686,7 +722,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // for: the graph is then searched for that row's k (the `k` text is not read) and carries both, and Add accepts it
     // only while that snapshot is current.
     Q_INVOKABLE int findMagneticGroups(int index, const QStringList& members, const QStringList& sites, bool withZeroMomentGroups,
-                                       qint64 snapshot = 0, int row = -1);
+                                       qint64 snapshot = 0, int row = -1, bool withIrreps = true);
+    // Finds the irreps of graph `graph` off the GUI thread, which only symmetry modes need; magneticIrrepsFound answers
+    // with the same graph, its refusal in `isotropyRefusal`. A newer group search drops the answer. False when the
+    // graph is no longer the one held.
+    Q_INVOKABLE bool findMagneticIrreps(int graph);
     // The allowed moment components of found group `node`, per magnetic site.
     Q_INVOKABLE QString magneticGroupMoments(int node);
     // Adds found groups `nodes` as structures, one undoable step; false and `refused` on a refusal, nothing changed.
@@ -698,10 +738,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The same, recording the order parameter: `chosenOrderOnly` restricts each class with a primary to its own
     // alternative `primaryChoices[i]`, one per node (start: chosen order only); a class with several alternatives records
     // its chosen one either way. A choice that is not one of its class's alternatives refuses.
+    // Both choices are read with `symmetryModes` only; without it the structures are atom-based (ADR-0078).
     Q_INVOKABLE bool addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
-                                           const QList<int>& primaryChoices, bool select);
-    Q_INVOKABLE int startMagneticAdd(int graph, const QList<int>& nodes, bool startMoments,
-                                     bool chosenOrderOnly, const QList<int>& primaryChoices, bool select);
+                                           const QList<int>& primaryChoices, bool select, bool symmetryModes = false);
+    Q_INVOKABLE int startMagneticAdd(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
+                                     const QList<int>& primaryChoices, bool select, bool symmetryModes = false);
     Q_INVOKABLE void cancelMagneticAdd(int request);
     Q_INVOKABLE QString magneticAddProgress(int request) const;
     edi_app::KSearchState kSearch() const;
@@ -822,7 +863,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Stops the running load: its result is dropped, nothing changes, and it settles as not loaded.
     Q_INVOKABLE void cancelDataLoad();
     bool loadingData() const { return pending_load_.has_value(); }
-    QString readingData() const;
+    QString readingData() const { return load_text_; }
     // Apply the popup's answers and selected steps in one undo step (ADR-0126).
     // `copy` false links a file from a data collection or a web address instead of copying it (ADR-0130).
     Q_INVOKABLE bool applyDataLoad(const QList<edi_app::DataLoadAnswer>& essentials, bool excludedRegions,
@@ -1073,6 +1114,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE int structureIndex(const QString& name) const;
 
     QString apply(const edi::Edit& change, bool structural) override;
+    QString apply_undoable(const edi::Edit& change) override;
     QString assign_parameter_value(edi::Parameter& parameter, double value) override;
     QString assign_parameter_free(edi::Parameter& parameter, bool free) override;
     bool parameter_shared(const edi::Parameter& parameter) const override;
@@ -1220,6 +1262,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // In place of `refused` for a load of loadDataStored or refuseStartedLoadInWindow, before its dataLoadSettled.
     void storedLoadRefused(int load, const QString& message);
     void magneticGroupsFound(const edi_app::MagneticGraph& graph);
+    void magneticIrrepsFound(const edi_app::MagneticGraph& graph);
     void magneticCandidatesAdded(int request, int count);
     void magneticCandidatesRefused(int request, const QString& message);
     void magneticGroupsRefused(const QString& message, int request);
@@ -1284,6 +1327,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void experimentColourPositionsChanged();
     void structureColourPositionsChanged();
     void colourPositionCountChanged();
+    void structureMarksChanged();
     // Any of the three changed: what the report and the experiments follow.
     void colourPositionsChanged();
     void stackedSpacingChanged();
@@ -1597,6 +1641,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // edi ADR-0134: the experiments and the current one's datasets (syncExperimentGroups).
     ExperimentGroupListModel* group_list_;
     ExperimentListModel* dataset_list_;
+    BankListModel* bank_list_;
+    // The file a plan read, so its load applies that read.
+    std::shared_ptr<const edi::InstrumentFile> planned_instrument_;
+    QString planned_instrument_path_;
+    void syncBanks();
     int current_group_ = -1;
     std::vector<edi::ExperimentGroup> groups_;
     QHash<QString, int> group_dataset_;  // the dataset last shown in each experiment, by its name
@@ -1780,9 +1829,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void syncPatternColours();
     // Every block's position in the palette, after the blocks or the palette changed.
     void syncColourPositions();
+    void syncStructureMarks();
     QString colour_scheme_ = QStringLiteral("main");
     QHash<const QObject*, std::size_t> colour_positions_;  // by the block's view-model
     QList<int> experiment_colour_positions_, structure_colour_positions_;
+    std::vector<edi::StructureMark> structure_marks_;
+    QList<StructureViewModel*> marked_structures_;  // the blocks structure_marks_ was made for, in its order
     // The scan views' kept settings: read when the project opens, written when changed and at every save.
     void restoreViewSettings();
     void storeViewSettings() const;
@@ -2084,7 +2136,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct PendingLoad {
         int id = 0;
         QString text;
-        qint64 started_ms = 0;
+        QString preparing_text;
         ScanCopy copy;
         std::function<bool()> second;
         std::shared_ptr<std::atomic<bool>> cancelled;
@@ -2206,7 +2258,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     }
     int load_serial_ = 0;
     int started_load_ = 0;  // the load the latest route call started, 0 when it started none
-    QTimer load_clock_;  // the reading text's seconds
+    // The status bar shows a load once it has worked a second, the time its popup asks not counted, and names its
+    // preparation only once that has taken a second too.
+    void showLoadWork();
+    void endLoadWork();
+    QTimer load_timer_;
+    QString load_text_;
     std::map<std::string, ReadOutcome> preread_;
     bool second_phase_ = false;
     std::optional<PreparedScan> prepared_scan_;

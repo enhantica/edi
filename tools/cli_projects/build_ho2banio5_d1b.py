@@ -106,7 +106,8 @@ def main() -> None:
             for i, record in enumerate(graph.nodes)
             if (record['bns'], record['embedding']) == ('14.80', 2)
         ]
-        (name,) = edi.add_magnetic_candidates(project, PARENT, graph, [node], False)['added']
+        added = edi.add_magnetic_candidates(project, PARENT, graph, [node], False, 'modes')
+        (name,) = added['added']
         child = project.structures[name]
         seed_amplitudes(child, fullprof_start(source))
 

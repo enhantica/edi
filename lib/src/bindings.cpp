@@ -2886,10 +2886,10 @@ void def_magnetic_analysis(nb::module_& m) {
                 if (arms->empty()) {
                     throw std::invalid_argument("give at least one propagation vector");
                 }
-                return edi::magnetic_candidate_graph(structure, *arms, selected, with_zero_moment_groups);
+                return edi::magnetic_candidate_graph(structure, *arms, selected, with_zero_moment_groups, false);
             }
-            return edi::magnetic_candidate_graph(structure, std::get<std::string>(k), selected,
-                                                 with_zero_moment_groups);
+            return edi::magnetic_candidate_graph(structure, std::vector<std::string>{std::get<std::string>(k)}, selected,
+                                                 with_zero_moment_groups, false);
         },
         "project"_a, "parent"_a, "k"_a, "sites"_a = nb::none(), "with_zero_moment_groups"_a = false,
         "Find the magnetic subgroups for k and the selected sites. k is one propagation vector or a list of "
@@ -2900,7 +2900,10 @@ void def_magnetic_analysis(nb::module_& m) {
     m.def(
         "add_magnetic_candidates",
         [](edi::Project& project, const std::string& parent, const edi::MagneticCandidateGraph& graph,
-           const std::vector<std::size_t>& nodes, bool start_moments) {
+           const std::vector<std::size_t>& nodes, bool start_moments, const std::string& parameters) {
+            if (parameters != "moments" && parameters != "modes") {
+                throw std::invalid_argument("parameters is 'moments' or 'modes', not '" + parameters + "'");
+            }
             if (std::set<std::size_t>(nodes.begin(), nodes.end()).size() != nodes.size()) {
                 throw std::invalid_argument("select each magnetic candidate only once");
             }
@@ -2911,7 +2914,9 @@ void def_magnetic_analysis(nb::module_& m) {
                 }
             }
             const auto index = magnetic_parent_index(project, parent);
-            auto prepared = edi::prepare_magnetic_candidates(project, index, graph, nodes, start_moments);
+            auto prepared = edi::prepare_magnetic_candidates(
+                project, index, graph, nodes, start_moments, false, {}, {}, {},
+                parameters == "modes" ? edi::MagneticParameters::SymmetryModes : edi::MagneticParameters::Moments);
             std::vector<std::string> names;
             names.reserve(prepared->size());
             for (std::size_t i = 0; i < prepared->size(); ++i) names.push_back(prepared->name(i));
@@ -2924,7 +2929,9 @@ void def_magnetic_analysis(nb::module_& m) {
             return result;
         },
         "project"_a, "parent"_a, "graph"_a, "nodes"_a, "start_moments"_a = true,
-        "Add the selected graph nodes as magnetic structures in one edit. The first is enabled in the parent "
+        "parameters"_a = "moments",
+        "Add the selected graph nodes as magnetic structures in one edit. Each is described by its sites' moments, or "
+        "by symmetry modes with parameters='modes', which needs the irreps of k. The first is enabled in the parent "
         "structure's powder experiments. Raises ValueError if the parent changed since the graph was built.");
 }
 
@@ -2944,6 +2951,7 @@ NB_MODULE(_edi, m) {
     // decision (crysta's), for the Python CLI's calc writer — private, so edi keeps no naming policy
     // of its own and no public name.
     m.def("_entity_path", &edi::entity_path, "directory"_a, "kind"_a, "name"_a);
+    m.def("_experiment_file", &edi::experiment_file, "project"_a, "block"_a);
     // The private hooks of the crysta-vs-edi parity checks, named as crysta's own are.
     m.def("_model_dump", &edi::engine_model_dump, "project"_a);
     // A dict-built experiment's TCH X and Y become its phase's Isotropic Lorentzian terms, as a loaded file's do.
@@ -6099,6 +6107,8 @@ NB_MODULE(_edi, m) {
           "The machine streamed record=progress for one iteration (crysta's shared emitter).");
     // The machine calc record, rendered by crysta's shared emitter so `python -m edi calc` and
     // `crysta <dir> calc` emit byte-comparable records by construction.
+    m.def("_with_calculated_series", &edi::with_calculated_series, "text"_a, "series"_a,
+          "An experiment file's text with each block's calculated series (crysta's shared writer).");
     m.def("_calc_report", &edi::calc_report, "n_points"_a, "checksum"_a, "elapsed_ms"_a,
           "verbosity"_a,
           "The machine record=calc for a forward calculation (crysta's shared emitter).");

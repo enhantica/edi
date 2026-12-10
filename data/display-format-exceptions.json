@@ -458,6 +458,36 @@
    "reason": "the parameter table column of parameter s.u., not the measured-data s.u. item"
   },
   {
+   "file": "app/qml/Pages/Experiment/BanksGroup.qml",
+   "literal": "2θ",
+   "reason": "the Banks table column for a bank's detector angle, not the profile x axis item"
+  },
+  {
+   "file": "app/qml/Pages/Experiment/BanksGroup.qml",
+   "literal": "Instrument file",
+   "reason": "the Banks table column for loading a bank's instrument file, as in Experiments"
+  },
+  {
+   "file": "app/qml/Pages/Experiment/InstrumentBanksDialog.qml",
+   "literal": "2θ",
+   "reason": "the column for a bank's detector angle, not the profile x axis item"
+  },
+  {
+   "file": "app/qml/Pages/Experiment/BanksGroup.qml",
+   "literal": "None",
+   "reason": "the width reserved for the cell of a bank without an instrument file"
+  },
+  {
+   "file": "app/qml/Pages/Experiment/InstrumentFileCell.qml",
+   "literal": "None",
+   "reason": "the cell of an experiment without an instrument file, not a dictionary option"
+  },
+  {
+   "file": "app/qml/Pages/Experiment/ExperimentsGroup.qml",
+   "literal": "None",
+   "reason": "the width reserved for the cell of an experiment without an instrument file"
+  },
+  {
    "file": "app/qml/Pages/Experiment/ExperimentsGroup.qml",
    "literal": "Instrument file",
    "reason": "the Experiments table column for loading or opening a source file, beside Data file"
@@ -824,18 +854,8 @@
   },
   {
    "file": "core/src/gsas_project.cpp",
-   "literal": "size model",
-   "reason": "the GSAS-II project member a read error names, not the microstructure size model item"
-  },
-  {
-   "file": "core/src/gsas_project.cpp",
    "literal": "Laue class",
    "reason": "the GSAS-II project member a read error names, not the Laue class item"
-  },
-  {
-   "file": "lib/src/bindings.cpp",
-   "literal": "Microstructure",
-   "reason": "the Python class name of a microstructure row, not the category title"
   }
  ]
 }

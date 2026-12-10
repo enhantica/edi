@@ -75,7 +75,7 @@ def hashes(directory, *, excluded=False, order_reference=None, historical_banks=
     for path in sorted(files):
         name = path.relative_to(directory).as_posix()
         if packed is not None and path.parent == packed.parent and path.suffix == '.edi':
-            data = retired_source_fields.previous_bytes(
+            data = retired_source_fields.previous_live_bytes(
                 path.relative_to(ROOT).as_posix(),
                 previous_example_description(experiment_blocks.read_source(path)),
             )

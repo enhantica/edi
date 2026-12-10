@@ -1,6 +1,6 @@
-// A joint fit names its current work beside the iteration: `it 2 · Jacobian 3/8`, `it 2 · Fit step`.
-const JOINT_PROGRESS =
-  /^it\s+\d+\s*·\s*(?:Background|Auto probes|Jacobian|Fit step|Polish|Final statistics)(?:\s+\d+\/\d+)?$/i;
+// Item 20's main stages, optionally followed by the name and count of slow inner work.
+export const FIT_STEP =
+  /^(Preparing|Fitting|(?:Iteration|Joint iteration) ([1-9]\d*)|Finishing)(?: · (?:Background|Trying settings|Derivatives|Trying a step|Final scaling|Uncertainties)(?: (?:0|[1-9]\d*)\/[1-9]\d*)?)?$/;
 
 // The running control and live status-bar grammar, independent of fit results.
 export function fittingObservationKind(value) {
@@ -25,7 +25,8 @@ export function fittingObservationKind(value) {
       value.connected === true && value.domVisible === true && same ? 'control' : null;
   }
   if (/^(?:stop-circle\s*)?(?:stop|cancel) fitting$/i.test(text)) return 'control';
-  if (/^fitting\s*·\s*it\s+\d+$/i.test(text) || JOINT_PROGRESS.test(text)) return 'iteration';
+  const step = FIT_STEP.exec(text);
+  if (step) return step[2] === undefined ? 'stage' : 'iteration';
   return null;
 }
 

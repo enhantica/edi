@@ -38,22 +38,22 @@ AppDialog {
         {
             "type": "displ",
             "title": qsTr("Displacive"),
-            "text": qsTr("Displacive modes")
+            "text": Session.categoryTitle("iso_displacivemode")
         },
         {
             "type": "occ",
             "title": qsTr("Occupancy"),
-            "text": qsTr("Occupancy modes")
+            "text": Session.categoryTitle("iso_occupancymode")
         },
         {
             "type": "strain",
             "title": qsTr("Strain"),
-            "text": qsTr("Strain modes")
+            "text": Session.categoryTitle("iso_strainmode")
         },
         {
             "type": "mag",
             "title": qsTr("Magnetic"),
-            "text": qsTr("Magnetic modes")
+            "text": Session.categoryTitle("iso_magneticmode")
         }
     ]
 
@@ -156,7 +156,7 @@ AppDialog {
                 objectName: "structures.createDialog.type.calculation"
                 width: createSelectors.cellWidth
                 uid: "structure.calc_method"
-                label: qsTr("Calculation")
+                label: Session.categoryTitle("structure")
                 dictionaryOptions: false
                 tagFamily: "calculation"
                 options: dialog.project ? dialog.project.newStructureCalcMethodOptions : null

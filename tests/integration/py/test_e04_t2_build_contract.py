@@ -481,8 +481,9 @@ def test_desktop_ci_builds_once_and_recovery_is_change_scoped():
         'assistant_independent_lock',
         'assistant_misfit_probe',
         'assistant_research_probe',
+        'edi_scan_save_tests',
     } <= set(targets), (
-        'The transferred app must provide the assistant probes the app group executes'
+        'The transferred app provides the assistant probes and the native scan/save executable'
     )
 
 
@@ -672,6 +673,12 @@ def sequence_sandbox(tmp_path, *, copy_fixtures=True):
     script('build/app/app/edi_app', 'echo check:app-ui-test >> "$E04_CALLS"')
     script('build/app/app/edi_app_ui_compare', 'echo compare >> "$E04_CALLS"')
     script(
+        'bin/cmake',
+        'test "$*" = "--build build/app --target edi_scan_save_tests -j 4"\n'
+        'echo build:edi_scan_save_tests >> "$E04_CALLS"',
+    )
+    script('build/app/app/edi_scan_save_tests', 'echo check:app-test-scan-save >> "$E04_CALLS"')
+    script(
         'tools/ci/app-platform.sh', 'app_capture_platform() { export QT_QPA_PLATFORM=offscreen; }'
     )
     for directory in ('build/app/qml/edi/app', 'tests/unit/app', 'app/qml'):
@@ -826,7 +833,7 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
 def assert_app_shard_cadence(jobs, job, platform, event, route, full):
     steps = job['steps']
     checks = {}
-    for task in ('app-lint', 'app-format-check', 'group-app', 'app-test', 'app-ui-test'):
+    for task in (*CHECKS, 'app-test-scan-save'):
         matches = [step for step in steps if step.get('run', '').endswith(' ' + task)]
         assert len(matches) == 1, f'The desktop test job declares one {task} step'
         checks[task] = matches[0]
@@ -837,7 +844,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
         and group_env['EDI_APP_TEST_PLATFORM'] == '${{ env.APP_PLATFORM }}'
         and '-p tools.ci.app_test_shard' in group_env['PYTEST_ADDOPTS']
     ), 'Every Python App invocation runs its own slice for this platform'
-    cohorts = qml_cohorts = 0
+    cohorts = qml_cohorts = scan_save_cohorts = 0
     for switches in app_shard_outputs(jobs, job, platform, event, route, full):
         bindings = {
             **route['bindings'],
@@ -850,6 +857,9 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
         )
         native_due = switches['steps.shard.outputs.app_nightly'] == 'true'
         cohorts += native_due
+        scan_due = switches['steps.shard.outputs.scan_save'] == 'true'
+        scan_save_cohorts += scan_due
+        assert not (native_due and scan_due), 'Native scan/save runs apart from the Qt Quick tier'
         qml_shard = switches['steps.shard.outputs.qml'] == 'true'
         qml_cohorts += qml_shard
         expected = {
@@ -858,6 +868,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             'group-app': full,
             'app-test': native_due,
             'app-ui-test': native_due,
+            'app-test-scan-save': scan_due,
             'images': native_due,
         }
         for task, step in checks.items():
@@ -868,6 +879,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
                 step, event, outputs=APP_OUTPUTS, bindings={**bindings, 'runner.os': 'Windows'}
             ), f'{task} stays on its hosted Unix platform'
     assert qml_cohorts == 1, 'The planner identifies one QML shard at each cadence'
+    assert scan_save_cohorts == int(full), 'One nightly shard exercises native scan/save'
     assert cohorts == int(full), (
         'Qt Quick Test, UI Test and image upload share one shard on each full-route host'
     )

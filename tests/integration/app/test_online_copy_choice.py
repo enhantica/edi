@@ -171,6 +171,20 @@ def stage_read_ahead_project(tmp_path, count, bank_names, example):
     }
 
 
+def check_linked_scan_host(tmp_path, monkeypatch, fixture):
+    cache = tmp_path / 'cache'
+    monkeypatch.setenv('EDI_CACHE_DIR', str(cache))
+    fixture['cache'] = (cache / 'data' / fixture['checksum']).as_uri()
+    with run_online_host(
+        tmp_path / 'host',
+        failure_entries=False,
+        offline_http=True,
+        session_type='OnlineLinkDatasetSession',
+    ) as host:
+        (host.mailbox / 'online-link.json').write_text(json.dumps(fixture))
+        host.check('linked_read_ahead')
+
+
 @pytest.mark.parametrize(
     'vehicle', ['213-open', '213-progress', '44000-example', 'five-bank-points']
 )
@@ -187,18 +201,14 @@ def test_linked_scan_read_ahead_and_priority(tmp_path, monkeypatch, vehicle):
         'five-bank-points': 11,
     }[vehicle]
     fixture = stage_read_ahead_project(tmp_path, count, banks, vehicle == '44000-example')
-    cache = tmp_path / 'cache'
-    monkeypatch.setenv('EDI_CACHE_DIR', str(cache))
-    fixture['cache'] = (cache / 'data' / fixture['checksum']).as_uri()
     fixture['progress'] = vehicle == '213-progress'
-    with run_online_host(
-        tmp_path / 'host',
-        failure_entries=False,
-        offline_http=True,
-        session_type='OnlineLinkDatasetSession',
-    ) as host:
-        (host.mailbox / 'online-link.json').write_text(json.dumps(fixture))
-        host.check('linked_read_ahead')
+    if vehicle == '213-open':
+        overlap = tmp_path / 'overlap'
+        overlap.mkdir()
+        held = stage_read_ahead_project(overlap, 11, [], False)
+        held['stopOwnership'] = True
+        check_linked_scan_host(overlap, monkeypatch, held)
+    check_linked_scan_host(tmp_path, monkeypatch, fixture)
 
 
 def test_single_measured_file_has_one_working_storage_choice(tmp_path):

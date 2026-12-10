@@ -302,6 +302,9 @@ from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _entity_path as _entity_path,  # Crysta's one name -> path decision
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    _experiment_file as _experiment_file,  # the file that holds an experiment's block
+)
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _experiment_from_edi_text as _experiment_from_edi_text,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
@@ -333,6 +336,9 @@ from edi._edi import (  # noqa: E402 -
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _structure_from_edi_text as _structure_from_edi_text,
+)
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    _with_calculated_series as _with_calculated_series,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
     check_import_roundtrip as check_import_roundtrip,

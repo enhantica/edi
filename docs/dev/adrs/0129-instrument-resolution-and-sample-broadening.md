@@ -70,6 +70,9 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    | no instrument resolution (single crystal) | empty, no menu | none | none |
    | a scan's rows | no Instrument file column | none | none |
 
+   The banks of an experiment or a series, and files of several banks, follow
+   [ADR-0135](0135-instrument-files-per-bank.md).
+
    "Load instrument file…" is enabled whenever the core allows a file (`can_load_instrument_file`: a powder Bragg
    experiment). A file loaded over an instrument replaces it, whether it came from another file or a fit, and keeps
    the measured data, for example to start a new calibration from last month's file. A load that would lock or

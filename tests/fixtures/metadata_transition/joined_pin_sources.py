@@ -18,6 +18,7 @@ AFTER = 'b2c6d9b1547ed6506d2bc36cae5f9a43b748895a'
 
 
 def previous_bytes(name, data):
+    data = release_pin_bytes.before_joint_weight_normalization(name, data)
     data = retention.composed_bytes(name, release_pin_bytes.before_beer_retake(name, data))
     name = repository_key(name)
     rows = json.loads((HERE / 'joined-pin-sources.json').read_text())['files']

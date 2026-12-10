@@ -8577,9 +8577,11 @@ namespace {
 // the full engine project from the model through the one conversion choke point (completed cell,
 // start-carrying parameters), fill the persistence-only fields the calculation conversion never
 // needed, and stamp the loader-grade identity with crysta's own exported stamp. crysta::Project
-// cannot move, so it is lent rather than returned.
+// cannot move, so it is lent rather than returned. `settle` makes a last change before the calculation, which a
+// later one would make stale.
 void with_saved_project(const Project& model, const std::function<void(crysta::Project&)>& use,
-                        const std::string* source = nullptr) {
+                        const std::string* source = nullptr,
+                        const std::function<void(crysta::Project&)>& settle = {}) {
     BuiltExperiments built_experiments;
     built_experiments.reserve(model.experiments.size());
     for (const auto& e_item : model.experiments) {
@@ -8763,6 +8765,7 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
         }
     }
     crysta::stamp_canonical_identity(cproject);
+    if (settle) settle(cproject);
     // Crysta writes the computed columns of a project whose calculation is current. When edi holds a
     // calculation, the engine project calculates last, after every write above, so the file carries
     // the columns a current calculation gives, exactly as crysta's own save does. A project edi never
@@ -8893,25 +8896,6 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
     with_saved_project(
         model,
         [&directory, migrated_results](crysta::Project& project) {
-            // A magnetic structure writes no `_space_group`: its magnetic space group stands in its place (edi
-            // ADR-0078). Its symmetry was settled before, so only the written file changes.
-            // Only a structure whose BNS number names its family drops the declaration: without one the declared
-            // group is the only identity a reload could find again, so it stays written.
-            for (std::size_t at = 0; at < project.structures.size(); ++at) {
-                crysta::Structure& structure = project.structures[at];
-                if (!structure.magnetic_operations->empty() && !structure.magnetic_group->number_bns.empty()) {
-                    // The change marks the structure's computed categories stale, and the writer leaves stale ones
-                    // out: they are calculated again when they were current (the atoms and moments in the cell).
-                    const bool current = crysta::geometry_state(structure) == crysta::ComputedState::Current;
-                    structure.space_group.modify([](crysta::SpaceGroup& group) { group.declared = false; });
-                    if (current) {
-                        try {
-                            crysta::calculate_structure(structure);
-                        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — uncomputed
-                        }
-                    }
-                }
-            }
             try {
                 if (migrated_results != nullptr) {
                     crysta::save_project(project, directory, *migrated_results);
@@ -8923,7 +8907,19 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
                 throw;
             }
         },
-        source);
+        source,
+        [](crysta::Project& project) {
+            // A magnetic structure writes no `_space_group`: its magnetic space group stands in its place (edi
+            // ADR-0078). Its symmetry was settled before, so only the written file changes.
+            // Only a structure whose BNS number names its family drops the declaration: without one the declared
+            // group is the only identity a reload could find again, so it stays written.
+            for (std::size_t at = 0; at < project.structures.size(); ++at) {
+                crysta::Structure& structure = project.structures[at];
+                if (!structure.magnetic_operations->empty() && !structure.magnetic_group->number_bns.empty()) {
+                    structure.space_group.modify([](crysta::SpaceGroup& group) { group.declared = false; });
+                }
+            }
+        });
 }
 
 namespace online {
@@ -9128,7 +9124,7 @@ bool has_legacy_experiment_widths(std::string_view version) {
 ProjectItemSpelling project_item_spelling(const std::string& tag, int version, bool every_name) {
     const std::string_view moved = crysta::project_item_name(tag, version);
     if (moved != tag) return {std::string(moved), false};
-    const bool retired = version != 0 && crysta::project_item_is_legacy(tag);
+    const bool retired = version != 0 && crysta::project_item_is_retired(tag);
     return {retired ? tag : current_edi_name(tag, every_name), retired};
 }
 
@@ -14256,18 +14252,27 @@ void require_auto_background_for(const ExperimentBase& experiment, const std::ve
 }
 
 // A single or Joint fit records itself in the two results files, from the
-// engine project that holds its fitted values. Nothing reads the record back as the model.
+// engine project that holds its fitted values and the patterns calculated from them, whose agreement factors the
+// files carry. Nothing reads the record back as the model.
 // A project opened from a zip without a folder of its own (the web app's) works in the folder it was unpacked into;
 // the record goes there, where its Save reads the project from.
 void write_engine_fit_record(const Project& model, crysta::Project& engine, const crysta::FitResultBase& result) {
     const std::string& root = model.path.empty() ? model.scan_data_root : model.path;
-    if (root.empty() || model.sequential_fit.declared()) {
+    if (root.empty() || model.sequential_fit.declared() || detail::WithoutFitRecord::active()) {
         return;
     }
     engine.path = root;
     engine.fitting_mode = model.fitting_mode.empty() ? std::string("single") : model.fitting_mode;
     engine.minimizer_max_iterations = model.minimizer_max_iterations;
     crysta::write_fit_record(engine, result);
+}
+}  // namespace
+
+namespace {
+thread_local const std::function<void()>* fit_work_ended = nullptr;
+
+void tell_fit_work_ended() {
+    if (fit_work_ended != nullptr && *fit_work_ended) (*fit_work_ended)();
 }
 }  // namespace
 
@@ -14402,6 +14407,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 request.should_cancel = should_cancel;
                 return crysta::fit_problem(provider, request);
             }();
+            tell_fit_work_ended();
             // The fit keeps every site's symmetry from its start: crysta writes the values and names any type
             // IV site that reached a special position; nothing is re-classified.
             crysta::finalize_fit(project, result);
@@ -14501,8 +14507,9 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 }
                 return staged;
             };
+            std::optional<crysta::Project> calculated;  // the fitted project with its patterns, for the record
             const auto measure = [&] {
-                crysta::Project engine_copy(project);  // the engine project itself stays as the trial left it
+                crysta::Project& engine_copy = calculated.emplace(project);  // `project` stays as the trial left it
                 return std::make_pair(crysta_correlations(project, result),
                                       fitted_quality(engine_copy,
                                                      single_crystal ? std::deque<crysta::PdDataBase>{}
@@ -14511,7 +14518,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             };
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
-            write_engine_fit_record(*this, project, result);
+            write_engine_fit_record(*this, calculated.value(), result);
             return outcome;
         };
         if (single_crystal) {
@@ -14827,6 +14834,7 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
     source.components = structure_components(computed.component_order.values(), computed.component_intensities_net.values(),
                                              view.data.axis.size(), names, computed.component_intensities_magnetic.values(),
                                              computed.component_intensities_nuclear.values());
+    mark_undivided_magnetic(source, model);
     return source;
 }
 
@@ -15407,20 +15415,28 @@ FitWorkStage to_edi(crysta::FitWorkStage stage) {
 }  // namespace
 
 struct FitWorkScope::Held {
-    explicit Held(FitWorkCallback callback)
-        : scope([callback = std::move(callback)](const crysta::FitWorkProgress& progress) {
+    Held(FitWorkCallback callback, std::function<void()> end)
+        : ended(std::move(end)), scope([callback = std::move(callback)](const crysta::FitWorkProgress& progress) {
               if (callback) callback({to_edi(progress.stage), progress.done, progress.total});
           }) {}
+    std::function<void()> ended;
     crysta::FitWorkScope scope;
     FitSolverClock* previous = joint_solver_clock;
+    const std::function<void()>* previous_ended = std::exchange(fit_work_ended, &ended);
 };
 
-FitWorkScope::FitWorkScope(FitWorkCallback callback, FitSolverClock& clock)
-    : held_(std::make_unique<Held>(std::move(callback))) {
+FitWorkScope::FitWorkScope(FitWorkCallback callback, std::function<void()> ended)
+    : held_(std::make_unique<Held>(std::move(callback), std::move(ended))) {}
+
+FitWorkScope::FitWorkScope(FitWorkCallback callback, std::function<void()> ended, FitSolverClock& clock)
+    : held_(std::make_unique<Held>(std::move(callback), std::move(ended))) {
     joint_solver_clock = &clock;
 }
 
-FitWorkScope::~FitWorkScope() { joint_solver_clock = held_->previous; }
+FitWorkScope::~FitWorkScope() {
+    joint_solver_clock = held_->previous;
+    fit_work_ended = held_->previous_ended;
+}
 
 FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                                  const IterationCallback& on_iteration,
@@ -15576,6 +15592,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 request.should_cancel = should_cancel;
                 return crysta::fit_problem(provider, request);
             }();
+            tell_fit_work_ended();
             // The fit keeps every site's symmetry from its start: crysta writes the values and names any type
             // IV site that reached a special position; nothing is re-classified.
             crysta::finalize_fit(project, result);
@@ -15669,14 +15686,15 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 }
                 return staged;
             };
+            std::optional<crysta::Project> calculated;  // the fitted project with its patterns, for the record
             const auto measure = [&] {
-                crysta::Project engine_copy(project);  // the engine project itself stays as the trial left it
+                crysta::Project& engine_copy = calculated.emplace(project);  // `project` stays as the trial left it
                 return std::make_pair(crysta_correlations(project, result),
                                       fitted_quality(engine_copy, fitted_patterns, fitted_columns(outcome)));
             };
             auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
-            write_engine_fit_record(*this, project, result);
+            write_engine_fit_record(*this, calculated.value(), result);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
             // up that way), so `experiment` never reports stale values after a joint refinement.
             // `experiment()` IS the first bank now, so nothing is copied back: that
@@ -16873,6 +16891,30 @@ MagneticParentMatch magnetic_parent_match(const Structure& child, const Structur
     return match_parent(child, parent);
 }
 
+bool magnetic_parent_recorded(const Structure& child, const Structure& parent) {
+    const auto& declared = child.magnetic->parent;
+    const std::size_t transform_end = declared.reference_structure.find('\n');
+    if (transform_end == std::string::npos || !structure_magnetic(child) || structure_magnetic(parent)) {
+        return false;
+    }
+    try {
+        const auto parent_model = to_crysta_structure(parent, StructureModes::None);
+        const auto& offered = crysta::symmetry_group(parent_model);
+        const auto recorded = crysta::magnetic_parent_reference_group(declared);
+        if (recorded.it_number != offered.it_number || recorded.coord_system_code != offered.coord_system_code) {
+            return false;
+        }
+        const auto sites = [](const Structure& structure) {
+            std::map<std::string, std::string> species;
+            for (const auto& site : structure.atom_sites) species[site->id.value()] = site->type_symbol.value();
+            return species;
+        };
+        return sites(structure_from_edi_text(declared.reference_structure.substr(transform_end + 1))) == sites(parent);
+    } catch (const std::exception&) {
+        return false;  // a record or a structure that cannot be read names no parent
+    }
+}
+
 bool magnetic_child_matches_parent(const Structure& child, const Structure& parent) {
     return match_parent(child, parent) == MagneticParentMatch::Exact;
 }
@@ -17018,7 +17060,7 @@ std::string display_order_parameter(const crysta::MagneticIrreps& irreps,
 
 MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const std::vector<std::string>& ks,
                                                 const std::vector<std::string>& sites,
-                                                bool with_zero_moment_groups) {
+                                                bool with_zero_moment_groups, bool with_irreps) {
     if (ks.empty()) {
         throw std::invalid_argument("no propagation vector is selected");
     }
@@ -17074,10 +17116,18 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
             out.nodes[i].moments = refusal.what();
         }
     }
-    // A second call after the graph, so a refusal here leaves the graph itself intact: only the popup's
-    // Isotropy mode reads it.
+    if (with_irreps) find_magnetic_irreps(out);
+    return out;
+}
+
+void find_magnetic_irreps(MagneticCandidateGraph& out) {
+    if (out.irreps_found) return;
+    if (!out.engine) throw std::invalid_argument("no magnetic groups have been found");
+    out.irreps_found = true;
+    // After the graph, so a refusal here leaves the graph itself intact: only symmetry modes need the irreps.
     try {
-        engine->irreps = crysta::magnetic_irreps(engine->parent, engine->graph, sites);
+        auto engine = std::make_shared<MagneticEngineGraph>(*out.engine);
+        engine->irreps = crysta::magnetic_irreps(engine->parent, engine->graph, out.sites);
         const auto& irreps = engine->irreps;
         std::set<std::string> inactive;
         for (const crysta::MagneticIrrep& irrep : irreps.irreps) {
@@ -17103,10 +17153,10 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
                 out.nodes[i].isotropy.push_back(std::move(text));
             }
         }
+        out.engine = std::move(engine);
     } catch (const std::exception& refusal) {
         out.isotropy_refusal = refusal.what();
     }
-    return out;
 }
 
 std::string magnetic_candidate_moments(const MagneticCandidateGraph& graph, std::size_t node) {
@@ -17176,8 +17226,18 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent_index, const MagneticCandidateGraph& candidates,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only,
     const std::vector<std::size_t>& primary_choices, std::stop_token stop,
-    const std::function<void(std::size_t)>& progress) {
+    const std::function<void(std::size_t)>& progress, MagneticParameters parameters) {
     check_magnetic_add_stop(stop);
+    const bool modes = parameters == MagneticParameters::SymmetryModes;
+    if (modes && candidates.engine && !candidates.irreps_found) {
+        MagneticCandidateGraph complete = candidates;
+        find_magnetic_irreps(complete);
+        return prepare_magnetic_candidates(project, parent_index, complete, nodes, start_moments, chosen_order_only,
+                                           primary_choices, stop, progress, parameters);
+    }
+    if (modes && !candidates.isotropy_refusal.empty()) {
+        throw std::invalid_argument("symmetry modes are not available here: " + candidates.isotropy_refusal);
+    }
     if (!candidates.engine) {
         throw std::invalid_argument("no magnetic groups have been found");
     }
@@ -17188,7 +17248,7 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
         throw std::invalid_argument("select at least one magnetic group to add");
     }
     // One order-parameter choice per selected group, or none at all.
-    if (!primary_choices.empty() && primary_choices.size() != nodes.size()) {
+    if (modes && !primary_choices.empty() && primary_choices.size() != nodes.size()) {
         throw std::invalid_argument(std::to_string(primary_choices.size()) + " order-parameter choices were given for " +
                                     std::to_string(nodes.size()) + " magnetic groups");
     }
@@ -17265,17 +17325,20 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
             name.append("_").append(bns).append("_").append(std::to_string(suffix));
         }
         names.insert(name);
-        const crysta::OrderChoice choice = order_choice(irreps.isotropy, nodes[i], graph.selection.members.size() > 1, chosen_order_only,
-                                                        primary_choices.empty() ? 0 : primary_choices[i],
-                                                        c.name_bns + " " + c.number_bns);
+        crysta::OrderChoice choice;
+        if (modes) {
+            choice = order_choice(irreps.isotropy, nodes[i], graph.selection.members.size() > 1, chosen_order_only,
+                                  primary_choices.empty() ? 0 : primary_choices[i], c.name_bns + " " + c.number_bns);
+        }
         const std::string text =
-            crysta::magnetic_child_text(engine, graph, nodes[i], sites, start_moments, name, choice, irreps);
+            modes ? crysta::magnetic_child_text(engine, graph, nodes[i], sites, start_moments, name, choice, irreps)
+                  : crysta::magnetic_child_moments_text(engine, graph, nodes[i], sites, start_moments, name);
         Structure child = structure_from_edi_text(text, name);
         // The first child, the enabled one, takes the parent's free flags where its parameters are the parent's: each
         // site's occupancy and ADPs, and the cell when it is the parent's. The parent's link is disabled and its
         // parameters leave the fit, so without them the child started fixed (owner, 2026-11-27).
         if (i == 0) carry_free_flags(parent_structure, child);
-        prepared->add(child, chosen_order_only && choice.admits != "listed");
+        prepared->add(child, modes && chosen_order_only && choice.admits != "listed");
         for (std::size_t e = 0; e < project.experiments.size(); ++e) {
             const auto& experiment = project.experiments[e];
             for (const auto& link : experiment->linked_structures) {
@@ -17673,10 +17736,24 @@ std::vector<std::string> magnetic_candidates_without_intensity(const Project& pr
     }
     std::vector<std::string> out;
     if (experiments.empty()) return out;
-    const KEngine k(project, prepared.parent);  // bound to the phase
+    // Each candidate is read in the bank Add makes for it: every row naming the parent there names the candidate. Its
+    // texture weighs reflections and removes none, so it is left out, as are the rows Add does not carry.
+    Project bound = participating(project, prepared.parent);
+    for (const auto& experiment : bound.experiments) {
+        experiment->preferred_orientation.assign(std::vector<ItemVec<PrefOrient>::Ptr>{});
+        experiment->extracted_intensities.assign(std::vector<ItemVec<ExtractedIntensity>::Ptr>{});
+        experiment->special_reflections.assign(std::vector<ItemVec<SpecialReflection>::Ptr>{});
+    }
     for (const auto& candidate : children) {
         check_magnetic_add_stop(stop);
-        const crysta::Structure engine = to_crysta_structure(*candidate);
+        const std::string name = candidate->name.value();
+        bound.structures.assign({std::make_shared<Structure>(*candidate)});
+        for (const auto& experiment : bound.experiments) {
+            for (const auto& link : experiment->linked_structures) link->structure_id = name;
+            for (const auto& row : experiment->sample_broadening) row->structure_id = name;
+        }
+        const KEngine k(bound, name);
+        const crysta::Structure& engine = engine_structure(k.engine, name);
         bool none = true;
         for (const std::size_t e : experiments) {
             const auto& data = project.experiments[e]->data;

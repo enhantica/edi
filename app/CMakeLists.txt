@@ -185,6 +185,7 @@ qt_add_qml_module(edi_app_module
         src/scan_session.hpp src/scan_session.cpp
         src/experiment_view_model.hpp src/experiment_view_model.cpp
         src/analysis_view_model.hpp src/analysis_view_model.cpp
+        src/time_left.hpp
         src/fit_view_model.hpp src/fit_view_model.cpp
         src/parameter_table_model.hpp src/parameter_table_model.cpp
         src/report_view_model.hpp src/report_view_model.cpp
@@ -365,7 +366,10 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/MagneticParentDialog.qml
         qml/Pages/Experiment/ExperimentPage.qml
         qml/Pages/Experiment/ExperimentTypeGroup.qml
+        qml/Pages/Experiment/BanksGroup.qml
         qml/Pages/Experiment/DatasetsGroup.qml
+        qml/Pages/Experiment/InstrumentBanksDialog.qml
+        qml/Pages/Experiment/InstrumentFileCell.qml
         qml/Pages/Experiment/ExperimentsGroup.qml
         qml/Pages/Experiment/ExperimentTypeDialog.qml
         qml/Pages/Experiment/InstrumentGroup.qml
@@ -645,6 +649,11 @@ if(NOT EMSCRIPTEN)
     if(TARGET edi_assistant_native)
         target_link_libraries(edi_linked_structure_calculation_tests PRIVATE edi_assistant_native)
     endif()
+    qt_add_executable(edi_time_left_tests EXCLUDE_FROM_ALL tests/time_left_tests.cpp)
+    target_link_libraries(edi_time_left_tests PRIVATE Qt6::Core Qt6::Test)
+    target_include_directories(edi_time_left_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    set_target_properties(edi_time_left_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE
+        QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
     qt_add_executable(edi_scan_save_tests EXCLUDE_FROM_ALL tests/scan_save_tests.cpp)
     target_link_libraries(edi_scan_save_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::Test)
     target_include_directories(edi_scan_save_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)

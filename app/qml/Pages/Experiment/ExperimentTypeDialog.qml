@@ -42,7 +42,7 @@ AppDialog {
     }
 
     // No item name in the title (the owner, 2026-12-08).
-    title: creating ? qsTr("Create experiment") : qsTr("Experiment type")
+    title: creating ? qsTr("Create experiment") : Session.categoryTitle("experiment_type")
     modal: true
     enterAccepts: true
     // Type of <experiment> applies each choice at once and closes on OK (the approved design, 2026-12-07).

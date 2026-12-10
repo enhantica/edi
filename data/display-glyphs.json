@@ -952,6 +952,8 @@
     "app/data/labels.tsv",
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/ScanViewChart.qml",
+    "app/qml/Pages/Experiment/BanksGroup.qml",
+    "app/qml/Pages/Experiment/InstrumentBanksDialog.qml",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
     "app/src/demo_driver.cpp",
     "app/src/session.cpp",
@@ -1849,8 +1851,7 @@
    "code": "U+207A",
    "font": "Edi Sans",
    "sites": [
-    "app/src/irrep_label.hpp",
-    "app/tutorials/lessons/5.3.json"
+    "app/src/irrep_label.hpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400

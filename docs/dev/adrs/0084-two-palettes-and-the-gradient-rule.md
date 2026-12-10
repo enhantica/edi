@@ -2,7 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-10
-- **Implementation:** ✅ Implemented: the two palettes, the role positions, the gradient rule and the Preferences strips
+- **Implementation:** ✅ Implemented: the two palettes, the role positions, the gradient rule, the Preferences strips and the
+  marks of magnetic structures
 - **Priority:** Medium
 - **Amends:** ADR-0038 §1–4 and §7
 
@@ -35,6 +36,17 @@ colours before it became a gradient, although nobody can tell eight colours apar
 6. **Colour-blind safe dark, experiment 2.** It was made lighter and more saturated (`#BAB58E` in place of `#AEA381`)
    so the whole experiment gradient stays at least 8 CIEDE2000 from the dark background grey, keeping the palette's
    colour-blind distances (PROVENANCE.md).
+7. **Magnetic structures (2026-12-10).** A magnetic structure has the magnet icon and every other structure the gem,
+   wherever a structure has an icon: tables, selectors, parameter names, tick rows, legends and the report. Its own colour
+   draws its magnetic pattern and ticks. Its crystal pattern and ticks take its parent's colour and the gem, since they
+   show the same crystal. Both rows keep the structure's own name.
+   - The parent is the crystal structure of the project that `magnetic_parent_match` finds; of several, the first. A
+     parent whose values changed since is found by the child's parent record (ADR-0078): the same space group, setting,
+     site ids and species. So the colour stays after a fit of the parent and after a reopen. A magnetic file without a
+     record keeps a parent found while both structures are open, and is matched again on opening.
+   - With no parent in the project, the crystal part takes the next free colour of the palette.
+   - A magnetic Le Bail or Pawley structure has one undivided pattern: it takes the magnet and the structure's colour.
+   - `edi::structure_marks` and `edi::structure_icon` decide this for the app and the report.
 
 ## Consequences
 
@@ -45,6 +57,8 @@ colours before it became a gradient, although nobody can tell eight colours apar
 
 ## Alternatives considered
 
+- **One further colour for every magnetic part.** Used before: the magnetic pattern's colour was then not the one its
+  structure has in the tables, and several magnetic structures were hard to tell apart.
 - **CIELAB instead of Oklab for the gradient.** Rejected: its middle runs greyer and closer to the background grey,
   and edi already mixes in Oklab.
 - **A dashed background line when a gradient is shown.** Not needed once the Colour-blind safe dark experiment 2 was

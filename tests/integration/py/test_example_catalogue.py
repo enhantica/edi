@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.example_catalogue.current_selection import (
     D20_LINKED_SCAN,
     HEXAFERRITE,
@@ -137,8 +138,7 @@ def test_old_projects_keep_their_files_pins_and_execution(record):
     directory = CLI / case
     paths = {
         path.relative_to(directory).as_posix(): path
-        for path in (directory / 'project').rglob('*')
-        if path.is_file()
+        for path in experiment_blocks.source_files(directory / 'project')
     }
     paths['expected.json'] = directory / 'expected.json'
     assert set(paths) == set(record['sha256']), (
@@ -146,7 +146,9 @@ def test_old_projects_keep_their_files_pins_and_execution(record):
     )
     restored = {}
     for name, path in paths.items():
-        raw = retained_bytes(path.relative_to(ROOT), path.read_bytes())
+        relative = path.relative_to(ROOT)
+        live = experiment_blocks.read_source(path)
+        raw = retained_bytes(relative, experiment_blocks.historical_pin_bytes(relative, live))
         digest = hashlib.sha256(raw).hexdigest()
         if digest != record['sha256'][name]:
             raw = historical_excluded_bytes(name.removeprefix('project/'), raw)

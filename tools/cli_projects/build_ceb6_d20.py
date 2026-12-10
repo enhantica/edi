@@ -274,7 +274,7 @@ def main() -> None:
         if len(nodes) != 1:
             msg = f'expected one candidate {BNS} embedding {EMBEDDING}, found {len(nodes)}'
             raise ValueError(msg)
-        edi.add_magnetic_candidates(project, PARENT, graph, nodes, False)
+        edi.add_magnetic_candidates(project, PARENT, graph, nodes, False, 'modes')
         child = f'{PARENT}_{BNS.replace(".", "_")}'
         seed_amplitudes(project.structures[child])
         added = Path(scratch) / 'added'
