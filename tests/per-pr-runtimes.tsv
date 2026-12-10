@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T09:50:13Z
+# measured_utc = 2026-12-10T14:19:51Z
 #
 # Merged task and development runtime inventories by node and fixture key without remeasurement.
 # Task bank rendered 2026-12-10T04:46:15Z.
@@ -47,6 +47,7 @@
 # Recorded from: focused seq49 fixed Edi Python replay (E04-T76-seq49-green.log)
 # D1B high-temperature scoped replay exceeded the integration timing bound.
 # Both parent inventories retained by case identity; overlapping timings use an observed parent value.
+# Three focused From web regression nodes failed on the pre-fix app; runtime stays unmeasured until green.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -61,12 +62,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 303874
+# inventory_python = 303877
 # inventory_cpp = 59
 # inventory_measured = 221131
-# inventory_unmeasured = 82802
+# inventory_unmeasured = 82805
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 107806
+# inventory_pr_python = 107809
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -672,6 +673,9 @@ UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choi
 0.428	tests/integration/app/test_online_custom_addresses.py::test_custom_web_location_uses_existing_loader[direct-structure]
 0.380	tests/integration/app/test_online_custom_addresses.py::test_custom_web_location_uses_existing_loader[github-file]
 0.560	tests/integration/app/test_online_custom_addresses.py::test_custom_web_location_uses_existing_loader[github-folder]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_online_custom_addresses.py::test_from_web_source_selector_displays_web_address
+UNMEASURED:failed-in-this-run	tests/integration/app/test_online_custom_addresses.py::test_nexus_and_hdf5_web_addresses_reach_measured_data_loader[h5]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_online_custom_addresses.py::test_nexus_and_hdf5_web_addresses_reach_measured_data_loader[nxs]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_load.py::test_online_load_controls[from_web_opens_source_selector-experiment]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_load.py::test_online_load_controls[from_web_opens_source_selector-measured]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_load.py::test_online_load_controls[from_web_opens_source_selector-structure]
