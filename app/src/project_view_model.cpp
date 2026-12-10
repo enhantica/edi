@@ -7868,9 +7868,12 @@ int ProjectViewModel::scanFittedCount(int count) const {
 
 ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
     ExperimentListModel::Dataset dataset;
+    // A row the list still holds while the session already lists fewer files, or has ended (a re-list after save or
+    // Undo, before the list follows), reads as empty.
+    if (scan_session_ == nullptr) {
+        return dataset;
+    }
     const auto& files = scan_session_->datasets().files;
-    // A row the list still holds while the session already lists fewer files (a re-list after save or Undo, before
-    // the list follows) reads as empty.
     if (index < 0 || static_cast<std::size_t>(index) >= files.size()) {
         return dataset;
     }
@@ -7936,6 +7939,9 @@ ExperimentListModel::Dataset ProjectViewModel::seriesRow(int index) const {
     // A series' dataset is named by its matched data file's stem, not by its point key; the series is the experiment
     // (edi ADR-0134).
     dataset.is_template = false;
+    if (scan_session_ == nullptr) {
+        return dataset;
+    }
     const auto& files = scan_session_->datasets().point_files;
     const auto at = static_cast<std::size_t>(index);
     if (at < files.size()) {
