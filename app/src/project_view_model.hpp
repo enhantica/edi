@@ -1956,6 +1956,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // An HDF5 file's layout, read by the job just before its first point, so the second phase takes the series'
         // shape and member from the read it publishes instead of opening the file again on this thread.
         std::optional<edi::nexus::Layout> layout;
+        // A downloaded series to link (DataLoadOrder::link): the link's record and the file's place in the data cache,
+        // or why it was not linked.
+        std::shared_ptr<const edi::BraggPdExperiment> linked;
+        std::string linked_file;
+        QString link_error;
     };
     struct DataLoadOrder {
         QPointer<ExperimentViewModel> target;  // null for a new experiment
@@ -1965,6 +1970,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::function<bool()> second;
         // Load datasets asked copy or link already (an HDF5 series): the popup does not ask it again.
         bool storage_chosen = false;
+        // A downloaded series linked to where it came from: the job hashes the file and keeps it in the data cache.
+        std::optional<CollectionOrigin> link;
     };
     // The copied scan or series folder a load made (edi ADR-0126): owned by the pending load from the moment no job
     // writes it until a publication takes it, and removed with its owner on every other exit, a project closing in a

@@ -476,6 +476,18 @@ QString link_downloaded(edi::BraggPdExperiment& bank, const CollectionOrigin& or
     return {};
 }
 
+// A downloaded series linked as link_downloaded does, its file kept in the data cache at `cached` and enrolled for reads
+// in blocks, a web address or a collection file alike: its table goes beside the file and the link names it (ADR-0130
+// §5), so a later read fetches only the blocks a fit asks for. It reads the whole file several times.
+QString link_downloaded_series(edi::BraggPdExperiment& bank, const CollectionOrigin& origin, const std::string& local,
+                               std::string& cached) {
+    if (const QString refusal = link_downloaded(bank, origin, local); !refusal.isEmpty()) return refusal;
+    const std::string name = bank.data_url.empty() ? cached_name(bank) : edi::online::linked_cache_name(bank);
+    cached = edi::online::keep_fetched_file(bank.data_digest, name, local);
+    edi::online::keep_fetched_series(bank, name, cached);
+    return {};
+}
+
 // The experiment's data read from `file` (already checked), keeping where it comes from. Whether it was read.
 bool fill_from_file(edi::BraggPdExperiment& experiment, const QString& file) {
     try {
@@ -4071,6 +4083,15 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         edi::Project next(base);
         const std::string path = files.front().toLocalFile().toStdString();
+        // What the job linked, taken before the read below takes the job's outcome.
+        std::optional<ReadOutcome> linked;
+        if (const auto found = preread_.find(path); second_phase_ && found != preread_.end() &&
+                                                    (found->second.linked || !found->second.link_error.isEmpty())) {
+            linked.emplace();
+            linked->linked = found->second.linked;
+            linked->linked_file = found->second.linked_file;
+            linked->link_error = found->second.link_error;
+        }
         try {
             attempt.reading(files.front().toLocalFile());
             auto read = readDataFile(source, path, path, false);  // the first point
@@ -4090,18 +4111,24 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             } else {
                 // From the collection or a web address: linked by its entry or address and digest, read from its
                 // verified copy in the data cache.
-                if (const QString refusal = link_downloaded(read.experiment, origins.front(), path); !refusal.isEmpty())
+                std::string cached;
+                if (linked) {
+                    if (!linked->link_error.isEmpty()) return refuse(linked->link_error);
+                    const edi::BraggPdExperiment& link = *linked->linked;
+                    read.experiment.data_file = link.data_file;
+                    read.experiment.collection_id = link.collection_id;
+                    read.experiment.data_digest = link.data_digest;
+                    read.experiment.data_url = link.data_url;
+                    read.experiment.data_bytes = link.data_bytes;
+                    read.experiment.data_blocks = link.data_blocks;
+                    read.experiment.data_blocks_digest = link.data_blocks_digest;
+                    cached = linked->linked_file;
+                } else if (const QString refusal = link_downloaded_series(read.experiment, origins.front(), path, cached);
+                           !refusal.isEmpty()) {
                     return refuse(refusal);
-                const std::string digest = read.experiment.data_digest;
-                const bool web = !read.experiment.data_url.empty();
-                const std::string name = web ? edi::online::linked_cache_name(read.experiment) : cached_name(read.experiment);
-                const std::string cached = edi::online::keep_fetched_file(digest, name, path);
+                }
                 next.linked_series_file = cached;
                 next.linked_series_serving = 0;  // read whole
-                // The one full download enrols the link for reads in blocks, a web address or a collection file alike:
-                // its table goes beside the file and the link names it (ADR-0130 §5), so a later read fetches only
-                // the blocks a fit asks for.
-                edi::online::keep_fetched_series(read.experiment, name, cached);
             }
             read.experiment.data_member = series->signal;
             std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
@@ -5409,6 +5436,7 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
     } else if (series && project.experiments.size() == 1) {
         read(files.front().toLocalFile(), false);
         order.storage_chosen = true;
+        if (!copy && !origins.isEmpty()) order.link = origins.front();
     } else if (project.experiments.size() != 1 || (!copy && !origins.isEmpty()) ||
                (copy && files.size() == 1 && edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString()))) {
         // Read now: several experiments, a linked download, or one HDF5 file, a series whose own route copies it
@@ -5501,7 +5529,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
         into = QDir(order.scan->directory).filePath(order.scan->folder);
     }
     const QPointer<ProjectViewModel> self(this);
-    run_in_background([self, id, cancelled, reads = std::move(order.reads), copies, into,
+    run_in_background([self, id, cancelled, reads = std::move(order.reads), copies, into, link = order.link,
                        scan = order.scan]() mutable {
         std::map<std::string, ReadOutcome> outcomes;
         QString copy_error;
@@ -5545,6 +5573,18 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                     for (auto& more : load.more) add(std::move(more));
                 } catch (const std::exception&) {
                     outcome.previews.clear();  // the second phase says why, on the project as it is then
+                }
+            }
+            if (link && !outcome.previews.empty() && outcome.layout && outcome.layout->shape.size() == 2 &&
+                !cancelled->load()) {
+                try {
+                    auto bank = std::make_shared<edi::BraggPdExperiment>(*outcome.previews.front().experiment);
+                    outcome.link_error = link_downloaded_series(*bank, *link, wanted.reader, outcome.linked_file);
+                    if (outcome.link_error.isEmpty()) outcome.linked = std::move(bank);
+                } catch (const std::exception& problem) {
+                    outcome.link_error = tr("%1 could not be loaded: %2")
+                                             .arg(QFileInfo(QString::fromStdString(wanted.reader)).fileName(),
+                                                  QString::fromUtf8(problem.what()));
                 }
             }
             outcomes[wanted.reader] = std::move(outcome);
