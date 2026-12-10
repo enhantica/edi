@@ -632,7 +632,7 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     for (const auto& row : bank.model->size_coefficients) {
         if (datablock_key(row->structure_id.value(), "structure") == key &&
             std::find(written.begin(), written.end(), row->label.value()) == written.end() &&
-            (row->value.value.get() != 0. || row->value.free.get())) {
+            in_use(row->value)) {
             unsupported("FullProf's Size-Model " + std::to_string(out.number) + " has no harmonic " +
                         row->label.value() + " (" + where + ")");
         }
@@ -692,7 +692,7 @@ StrainLines strain_lines(const Bank& bank, const Structure& structure, const Sam
         if (datablock_key(row->structure_id.value(), "structure") == key) native.emplace(row->label.value(), row.get());
     }
     // The setting decides between the two monoclinic models: the one listing every coefficient that moves.
-    const auto moves = [](const StrainCoefficient* row) { return row->value.value.get() != 0. || row->value.free.get(); };
+    const auto moves = [](const StrainCoefficient* row) { return in_use(row->value); };
     const fullprof_broadening::StephensModel* chosen = nullptr;
     std::string outside;
     for (const auto& model : models) {

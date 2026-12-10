@@ -262,7 +262,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_optional_parameter(out, experiment.peak.broad_lorentz_x, scope);
     put_optional_parameter(out, experiment.peak.broad_lorentz_y, scope);
     // Z only when it differs from none (a fixed 0), so a project without Z encodes as before.
-    if (const OptionalParameter& z = experiment.peak.broad_lorentz_z; z && (z->value.get() != 0. || z->free.get())) {
+    if (const OptionalParameter& z = experiment.peak.broad_lorentz_z; z && in_use(*z)) {
         put_optional_parameter(out, z, scope);
     }
     put_optional_parameter(out, experiment.peak.mixing_eta_0, scope);

@@ -1772,15 +1772,15 @@ const std::array<const char*, 3> kLorentzTags{{spec::peak_broad_lorentz_gamma_0.
 // linked phase's sample-broadening row.
 const std::array<const char*, 4> kLegacyIsotropicTags{
     {"_microstructure.size_gauss", "_microstructure.strain_gauss", "_microstructure.size_lorentz", "_microstructure.strain_lorentz"}};
-std::array<Parameter SampleBroadening::*, 4> isotropic_members();
 
 // The TCH X and Y reading `block` moved into the phases: set in the file, and 0 and fixed after reading.
 std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& block, const ExperimentBase& experiment,
                                                                  const std::string& where) {
     std::vector<std::pair<std::string, std::string>> out;
-    const std::array<std::tuple<const char*, const OptionalParameter*, const char*>, 2> kinds{{
-        {"broad_lorentz_x", &experiment.peak.broad_lorentz_x, "strain_lorentz"},
-        {"broad_lorentz_y", &experiment.peak.broad_lorentz_y, "size_lorentz"},
+    const auto terms = detail::legacy_tch_terms();
+    const std::array<std::tuple<std::string, const OptionalParameter*, std::string>, 2> kinds{{
+        {terms[0].first, &experiment.peak.broad_lorentz_x, terms[0].second},
+        {terms[1].first, &experiment.peak.broad_lorentz_y, terms[1].second},
     }};
     if (experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH ||
         experiment.sample_broadening.empty() ||
@@ -1790,160 +1790,12 @@ std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& bl
     }
     for (const auto& [old_name, now, new_name] : kinds) {
         const std::string* token = block.find(std::string("_instrument_profile.") + old_name);
-        if (token == nullptr || !*now || (*now)->value.get() != 0. || (*now)->free.get()) continue;
+        if (token == nullptr || !*now || in_use(**now)) continue;
         out.emplace_back(old_name, new_name);
     }
     return out;
 }
 
-// ADR-0129, after the analysis is read: an older experiment's term, now every linked phase's copy, is one
-// shared group across its phases, named after the lead phase's copy (the first enabled phase). A term a relation sets is not shared: its relation
-// is repeated for each other phase, every source that was such a term reading that phase's copy.
-void group_legacy_isotropic(Project& project, const detail::LegacyWidthTerms& legacy) {
-    static const std::regex identifier("[A-Za-z_][A-Za-z0-9_]*");
-    for (const auto& experiment : project.experiments) {
-        const auto moved = legacy.find(experiment->name.value());
-        if (moved == legacy.end() || experiment->linked_structures.size() < 2) {
-            continue;
-        }
-        const auto is_moved = [&moved](const std::string& term) {
-            return std::any_of(moved->second.begin(), moved->second.end(),
-                               [&term](const auto& pair) { return pair.second == term; });
-        };
-        const std::string key = datablock_key(experiment->name.value(), "experiment");
-        // The lead phase first: its copies carry the older names, the others follow it.
-        const LinkedStructure& lead = detail::legacy_width_owner(*experiment);
-        const bool follower_only_jvd = &lead != experiment->linked_structures.front().get() &&
-                                       experiment->peak.type == "tof_jorgensen_von_dreele";
-        std::vector<std::string> entries{datablock_key(lead.structure_id.value(), "structure")};
-        for (const auto& link : experiment->linked_structures) {
-            if (link.get() != &lead) entries.push_back(datablock_key(link->structure_id.value(), "structure"));
-        }
-        const auto copy = [&key](const std::string& entry, const std::string& term) {
-            return detail::microstructure_term_name(key, entry, term);
-        };
-        std::map<std::string, std::string> term_of;  // alias id -> term, for the first phase's copies
-        for (const auto& alias : project.aliases) {
-            for (const char* term : {"size_gauss", "strain_gauss", "size_lorentz", "strain_lorentz"}) {
-                if (is_moved(term) && alias->parameter_unique_name.value() == copy(entries.front(), term)) {
-                    term_of.emplace(alias->id.value(), term);
-                }
-            }
-        }
-        const auto lhs_of = [](const std::string& expression) {
-            std::string lhs = expression.substr(0, expression.find('='));
-            lhs.erase(0, lhs.find_first_not_of(" \t"));
-            lhs.erase(lhs.find_last_not_of(" \t") + 1);
-            return lhs;
-        };
-        std::set<std::string> dependent;
-        const std::size_t declared = project.constraints.size();
-        for (std::size_t c = 0; c < declared; ++c) {
-            if (!project.constraints[c]->enabled.get()) continue;
-            const std::string text = project.constraints[c]->expression.value();
-            const auto target = term_of.find(lhs_of(text));
-            if (target == term_of.end()) continue;
-            dependent.insert(target->second);
-            for (std::size_t p = 1; p < entries.size(); ++p) {
-                std::string expression;
-                std::size_t last = 0;
-                for (auto match = std::sregex_iterator(text.begin(), text.end(), identifier); match != std::sregex_iterator();
-                     ++match) {
-                    expression += text.substr(last, static_cast<std::size_t>(match->position()) - last);
-                    std::string token = match->str();
-                    if (const auto term = term_of.find(token); term != term_of.end()) {
-                        // This phase's alias of the term: one already naming its copy, else a new one whose id no
-                        // other alias or constraint uses (an older project may own the plain spelling).
-                        const std::string copied = copy(entries[p], term->second);
-                        const auto existing = std::find_if(
-                            project.aliases.begin(), project.aliases.end(), [&](const auto& alias) {
-                                return alias->parameter_unique_name.value() == copied &&
-                                       alias->id.value().rfind(token + "_" + entries[p], 0) == 0;
-                            });
-                        if (existing != project.aliases.end()) {
-                            token = (*existing)->id.value();
-                        } else {
-                            const auto used = [&project](const std::string& id) {
-                                return std::any_of(project.aliases.begin(), project.aliases.end(),
-                                                   [&id](const auto& alias) { return alias->id.value() == id; }) ||
-                                       std::any_of(project.constraints.begin(), project.constraints.end(),
-                                                   [&id](const auto& row) { return row->id.value() == id; });
-                            };
-                            const std::string base = token + "_" + entries[p];
-                            token = base;
-                            for (int n = 2; used(token); ++n) token = base + "_" + std::to_string(n);
-                            ParameterAlias alias;
-                            alias.id = token;
-                            alias.parameter_unique_name = copied;
-                            project.aliases.push_back(alias);
-                        }
-                    }
-                    expression += token;
-                    last = static_cast<std::size_t>(match->position() + match->length());
-                }
-                expression += text.substr(last);
-                ParameterConstraint constraint;
-                const std::string base = project.constraints[c]->id.value() + "_" + entries[p];
-                std::string id = base;
-                const auto taken = [&project](const std::string& candidate) {
-                    return std::any_of(project.constraints.begin(), project.constraints.end(),
-                                       [&candidate](const auto& row) { return row->id.value() == candidate; }) ||
-                           std::any_of(project.aliases.begin(), project.aliases.end(),
-                                       [&candidate](const auto& alias) { return alias->id.value() == candidate; });
-                };
-                for (int n = 2; taken(id); ++n) id = base + "_" + std::to_string(n);
-                constraint.id = id;
-                constraint.expression = expression;
-                constraint.enabled = project.constraints[c]->enabled.get();
-                project.constraints.push_back(constraint);
-            }
-        }
-        const auto members = isotropic_members();
-        const char* const kTerms[4] = {"size_gauss", "strain_gauss", "size_lorentz",
-                                       "strain_lorentz"};
-        for (std::size_t t = 0; t < 4; ++t) {
-            const char* term = kTerms[t];
-            if (!is_moved(term)) continue;
-            const std::string name = copy(entries.front(), term);
-            if (follower_only_jvd && std::string_view(term).starts_with("broad_lorentz_") &&
-                !dependent.contains(term) &&
-                std::any_of(experiment->sample_broadening.begin(), experiment->sample_broadening.end(),
-                            [&](const auto& row) {
-                                return datablock_key(row->structure_id.value(), "structure") == entries.front() &&
-                                       ((*row).*members[t]).free.get();
-                            })) {
-                fail_domain(experiment->name.value(), "legacy-follower-width",
-                            std::string("cannot preserve the legacy fit for _peak.") + term +
-                                " when the first linked structure is disabled and '" +
-                                lead.structure_id.value() +
-                                "' is enabled. Enable the first link before migration, or declare the width "
-                                "per phase and fit it again.");
-            }
-            // A term fixed at 0 in every phase and named by no alias changes nothing: no group is listed for it.
-            const bool moves = std::any_of(experiment->sample_broadening.begin(), experiment->sample_broadening.end(),
-                                           [&](const auto& row) {
-                                               const Parameter& copy_term = (*row).*members[t];
-                                               return copy_term.value.get() != 0.0 || copy_term.free.get();
-                                           }) ||
-                               std::any_of(project.aliases.begin(), project.aliases.end(), [&name](const auto& alias) {
-                                   return alias->parameter_unique_name.value() == name;
-                               });
-            if (!moves) continue;
-            const bool listed = std::any_of(project.sequential_fit.shared.begin(), project.sequential_fit.shared.end(),
-                                            [&name](const auto& row) { return row->parameter_unique_name.value() == name; });
-            if (!dependent.contains(term) && !listed) {
-                ParametricSharedParameter row;
-                row.parameter_unique_name = name;
-                project.sequential_fit.shared.push_back(row);
-            }
-        }
-    }
-}
-
-std::array<Parameter SampleBroadening::*, 4> isotropic_members() {
-    return {&SampleBroadening::broad_gauss_size, &SampleBroadening::broad_gauss_strain,
-            &SampleBroadening::broad_lorentz_size, &SampleBroadening::broad_lorentz_strain};
-}
 constexpr const char* kPeakJorgensen = "tof_jorgensen";
 constexpr const char* kPeakJvd = "tof_jorgensen_von_dreele";
 
@@ -3573,29 +3425,20 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         if (std::any_of(legacy_isotropic.begin(), legacy_isotropic.end(),
                         [](const std::optional<Parameter>& term) { return term.has_value(); })) {
             const Loop* loop = block.loop_with(sb + "structure_id");
-            for (const char* term : {"size_gauss", "strain_gauss", "size_lorentz",
-                                     "strain_lorentz"}) {
-                if (loop != nullptr && loop->column(sb + term) >= 0) {
-                    fail_domain(where, "sample-broadening-legacy",
-                                "the isotropic size and strain terms are declared both in _peak and in " +
-                                    detail::microstructure_loop());
-                }
+            if (const auto conflict = detail::legacy_isotropic_conflict(
+                    [loop](const std::string& tag) { return loop != nullptr && loop->column(tag) >= 0; })) {
+                fail_domain(where, "sample-broadening-legacy", *conflict);
             }
             for (const auto& link : experiment.linked_structures) {
-                const std::string key = datablock_key(link->structure_id.value(), "structure");
-                std::shared_ptr<SampleBroadening> row;
-                for (const auto& each : experiment.sample_broadening) {
-                    if (datablock_key(each->structure_id.value(), "structure") == key) {
-                        row = each;
-                    }
-                }
+                std::shared_ptr<SampleBroadening> row =
+                    phase_row(experiment.sample_broadening, link->structure_id.value());
                 if (row == nullptr) {
                     auto created = std::make_shared<SampleBroadening>();
                     created->structure_id = link->structure_id.value();
                     experiment.sample_broadening.push_back(created);
                     row = created;
                 }
-                const auto members = isotropic_members();
+                const auto& members = kIsotropicTerms;
                 for (std::size_t i = 0; i < members.size(); ++i) {
                     if (legacy_isotropic[i]) {
                         read_into((*row).*members[i], *legacy_isotropic[i], where);
@@ -6488,7 +6331,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     project.path = directory;
     project.metadata.path = directory;
     project.scan_data_root = data_root;
-    group_legacy_isotropic(project, legacy_isotropic);
+    detail::group_legacy_isotropic(project, legacy_isotropic);
     // A linked scan's declaration, then a declared template dataset checked by the scan's source (ADR-0130).
     check_linked_scan_declaration(project);
     if (!project.sequential_fit.template_file.empty()) {
@@ -7541,7 +7384,7 @@ void require_saved_parameters(const Project& project, const std::string& directo
                                                         &row->broad_gauss_strain, &row->broad_lorentz_strain};
             if (row->size_model.value() != "none" || row->strain_model.value() != "none" ||
                 std::any_of(terms.begin(), terms.end(),
-                            [](const Parameter* term) { return term->value.get() != 0. || term->free.get(); }))
+                            [](const Parameter* term) { return in_use(*term); }))
                 continue;
             for (const Parameter* parameter : std::array<const Parameter*, 6>{&row->size_mixing, &row->strain_mixing,
                                                                               terms[0], terms[1], terms[2], terms[3]})

@@ -139,8 +139,7 @@ void set_description_options(OptionListModel* options, std::vector<std::string> 
 }
 // A kind's isotropic terms set beside the model none read as its Isotropic model (ADR-0129).
 QString shown_model(const std::string& model, const edi::Parameter& gauss, const edi::Parameter& lorentz) {
-    const auto set = [](const edi::Parameter& term) { return term.value.get() != 0. || term.free.get(); };
-    return QString::fromStdString(model == "none" && (set(gauss) || set(lorentz)) ? "isotropic" : model);
+    return QString::fromStdString(model == "none" && (in_use(gauss) || in_use(lorentz)) ? "isotropic" : model);
 }
 
 // The size model shown: None for a phase with no size, else its model (Isotropic when only the terms are set).
@@ -181,6 +180,24 @@ std::pair<QString, QString> coefficient_label(const std::string& model, const st
     if (model == "harmonic") return {name, QStringLiteral("10⁻³ Å⁻¹")};
     if (model == "stephens") return {name, QStringLiteral("10⁻¹² Å⁻⁴")};
     return {name, QString()};
+}
+
+// A phase's row in a per-phase loop, by the structure name as written.
+template <class Rows>
+auto row_named(const Rows& rows, const std::string& phase) -> decltype(rows.begin()->get()) {
+    for (const auto& row : rows) {
+        if (row->structure_id.value() == phase) return row.get();
+    }
+    return nullptr;
+}
+
+// A phase's size or strain coefficients as fields, each named by its basis label. Size and strain coefficients are
+// two types with the same members.
+template <class Rows>
+void add_coefficient_fields(std::vector<edi::CategoryField>& fields, const Rows& rows, const std::string& phase) {
+    for (const auto& row : rows) {
+        if (row->structure_id.value() == phase) fields.push_back({row->label.value(), &row->value, true});
+    }
 }
 
 }  // namespace
@@ -347,12 +364,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                 }
             }
             const auto kept = [&counts](const std::string& name) {
-                if (name == "length_2") return counts[0] == 3;
-                if (name == "length_3") return counts[0] >= 2;
-                if (name == "angle_1") return counts[1] >= 1;
-                if (name == "angle_2") return counts[1] >= 2;
-                if (name == "angle_3") return counts[1] >= 3;
-                return true;
+                return edi::crystallite_shape_field_independent(counts, name);
             };
             return row_fields(std::string(names::kShapeCategory), row, sizeof(edi::MicrostructureShape), kept);
         },
@@ -366,11 +378,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     const auto coefficients = [this](auto member) {
         return [this, member] {
             std::vector<edi::CategoryField> fields;
-            for (const auto& row : experiment_.*member) {
-                if (QString::fromStdString(row->structure_id.value()) == broadening_phase_) {
-                    fields.push_back({row->label.value(), &row->value, true});
-                }
-            }
+            add_coefficient_fields(fields, experiment_.*member, broadening_phase_.toStdString());
             return fields;
         };
     };
@@ -388,12 +396,8 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                 const edi::SampleBroadening* row = phase_broadening(phase);
                 MicrostructureTableModel::Line line{link.get(), QString::fromStdString(phase), -1, {}, {}};
                 // The structure's colour, as Linked structures has it: its place among the project's structures.
-                const std::string key = edi::datablock_key(link->structure_id, "structure");
-                for (std::size_t i = 0; i < project_.structures.size(); ++i) {
-                    if (edi::datablock_key(project_.structures[i]->name, "structure") == key) {
-                        line.color = static_cast<int>(i);
-                    }
-                }
+                line.color = static_cast<int>(structure_keys(project_).indexOf(
+                    QString::fromStdString(edi::datablock_key(link->structure_id, "structure"))));
                 line.choices["size_model"] = shown_size_model(row);
                 line.choices["strain_model"] =
                     row ? shown_model(row->strain_model.value(), row->broad_gauss_strain, row->broad_lorentz_strain)
@@ -454,17 +458,11 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
 }
 
 edi::SampleBroadening* ExperimentViewModel::broadening_row() const {
-    for (const auto& row : experiment_.sample_broadening) {
-        if (QString::fromStdString(row->structure_id.value()) == broadening_phase_) return row.get();
-    }
-    return nullptr;
+    return row_named(experiment_.sample_broadening, broadening_phase_.toStdString());
 }
 
 edi::MicrostructureShape* ExperimentViewModel::shape_row() const {
-    for (const auto& row : experiment_.microstructure_shape) {
-        if (QString::fromStdString(row->structure_id.value()) == broadening_phase_) return row.get();
-    }
-    return nullptr;
+    return row_named(experiment_.microstructure_shape, broadening_phase_.toStdString());
 }
 
 void ExperimentViewModel::setBroadeningPhase(const QString& structure) {
@@ -563,17 +561,11 @@ void ExperimentViewModel::syncBroadening() {
 }
 
 const edi::SampleBroadening* ExperimentViewModel::phase_broadening(const std::string& phase) const {
-    for (const auto& row : experiment_.sample_broadening) {
-        if (row->structure_id.value() == phase) return row.get();
-    }
-    return nullptr;
+    return row_named(experiment_.sample_broadening, phase);
 }
 
 const edi::MicrostructureShape* ExperimentViewModel::phase_shape(const std::string& phase) const {
-    for (const auto& row : experiment_.microstructure_shape) {
-        if (row->structure_id.value() == phase) return row.get();
-    }
-    return nullptr;
+    return row_named(experiment_.microstructure_shape, phase);
 }
 
 const edi::Structure* ExperimentViewModel::structure_named(const std::string& phase) const {
@@ -627,28 +619,13 @@ std::vector<edi::CategoryField> ExperimentViewModel::line_fields(const std::stri
         } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — the calculation names it
         }
         own(std::string(edi::microstructure::kShapeCategory), shape, sizeof(edi::MicrostructureShape),
-            [&counts](const std::string& name) {
-                if (name == "length_2") return counts[0] == 3;
-                if (name == "length_3") return counts[0] >= 2;
-                if (name == "angle_1") return counts[1] >= 1;
-                if (name == "angle_2") return counts[1] >= 2;
-                if (name == "angle_3") return counts[1] >= 3;
-                return true;
-            });
+            [&counts](const std::string& name) { return edi::crystallite_shape_field_independent(counts, name); });
         return fields;
     }
-    // Size and strain coefficients are two types with the same members.
-    const auto add = [&fields, &phase](const auto& coefficients) {
-        for (const auto& coefficient : coefficients) {
-            if (coefficient->structure_id.value() == phase) {
-                fields.push_back({coefficient->label.value(), &coefficient->value, true});
-            }
-        }
-    };
     if (size) {
-        add(experiment_.size_coefficients);
+        add_coefficient_fields(fields, experiment_.size_coefficients, phase);
     } else {
-        add(experiment_.strain_coefficients);
+        add_coefficient_fields(fields, experiment_.strain_coefficients, phase);
     }
     // A Platelet or Needle adds its term to the isotropic size, which keeps its say in the curve.
     const bool isotropic_too = size && edi::reads_isotropic_size(*row);

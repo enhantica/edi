@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <set>
 #include <stdexcept>
 #include <exception>
@@ -172,6 +173,10 @@ std::vector<std::pair<std::string, std::string>> project_edi_files(const Project
 /// Crysta's scan-run fingerprint of the persisted fit inputs.
 std::string scan_template_identity(const Project& project);
 std::string saved_scan_template_identity(const Project& project);
+// A scan run record with its template identity `before` replaced by `after`, every other byte kept; empty when the
+// record holds another (crysta::replace_scan_run_template).
+std::optional<std::string> replace_scan_run_template(std::string_view record, std::string_view before,
+                                                     std::string_view after);
 
 struct ModeFamilyTextResult {
     bool consumed_reference = false;

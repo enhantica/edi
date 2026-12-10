@@ -738,11 +738,18 @@ LinkedStructureListModel::LinkedStructureListModel(edi::Project& project, edi::E
     sync();
 }
 
+QStringList structure_keys(const edi::Project& project) {
+    QStringList keys;
+    for (const auto& structure : project.structures) {
+        keys.append(QString::fromStdString(edi::datablock_key(structure->name, "structure")));
+    }
+    return keys;
+}
+
 void LinkedStructureListModel::sync() {
-    QStringList names;
+    const QStringList names = structure_keys(project_);
     QStringList refusals;
     for (const auto& structure : project_.structures) {
-        names.append(QString::fromStdString(edi::datablock_key(structure->name, "structure")));
         refusals.append(QString::fromStdString(link_refusal(project_, experiment_, structure->name.value())));
     }
     if (names != structure_names_) {

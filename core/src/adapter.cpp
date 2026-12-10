@@ -7986,6 +7986,11 @@ std::string scan_template_identity(const Project& model) {
     return identity;
 }
 
+std::optional<std::string> replace_scan_run_template(std::string_view record, std::string_view before,
+                                                     std::string_view after) {
+    return crysta::replace_scan_run_template(record, before, after);
+}
+
 std::string saved_scan_template_identity(const Project& model) {
     const auto& root = model.path.empty() ? model.scan_data_root : model.path;
     return root.empty() ? std::string() : crysta::saved_scan_template_identity(root);
@@ -8160,10 +8165,97 @@ std::string microstructure_term_name(const std::string& experiment, const std::s
 // The link an older experiment's terms move to: the first enabled one, as the older fit moved only the phases taking
 // part, else the first.
 const LinkedStructure& legacy_width_owner(const ExperimentBase& experiment) {
-    for (const auto& link : experiment.linked_structures)
-        if (link->enabled.get()) return *link;
-    return *experiment.linked_structures.front();
+    std::vector<bool> enabled;
+    for (const auto& link : experiment.linked_structures) enabled.push_back(link->enabled.get());
+    return *experiment.linked_structures[crysta::legacy_lead_link(enabled)];
 }
+
+std::array<std::pair<std::string, std::string>, 2> legacy_tch_terms() {
+    std::array<std::pair<std::string, std::string>, 2> out;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        out[i] = {crysta::kLegacyTchTerms[i].first, crysta::kIsotropicBroadening[crysta::kLegacyTchTerms[i].second]};
+    }
+    return out;
+}
+
+std::optional<std::string> legacy_isotropic_conflict(const std::function<bool(const std::string&)>& in_loop) {
+    return crysta::legacy_isotropic_conflict(in_loop);
+}
+
+void group_legacy_isotropic(Project& project, const LegacyWidthTerms& legacy) {
+    for (const auto& experiment : project.experiments) {
+        const auto moved = legacy.find(experiment->name.value());
+        if (moved == legacy.end() || experiment->linked_structures.size() < 2) {
+            continue;
+        }
+        const LinkedStructure& lead = legacy_width_owner(*experiment);
+        crysta::LegacyIsotropicGroup group;
+        group.experiment = datablock_key(experiment->name.value(), "experiment");
+        group.follower_only_jvd = &lead != experiment->linked_structures.front().get() &&
+                                  experiment->peak.type == "tof_jorgensen_von_dreele";
+        // The lead phase first: its copies carry the older names, the others follow it.
+        group.entries.push_back(datablock_key(lead.structure_id.value(), "structure"));
+        for (const auto& link : experiment->linked_structures) {
+            if (link.get() != &lead) group.entries.push_back(datablock_key(link->structure_id.value(), "structure"));
+        }
+        std::array<std::string, 4> old_names;
+        for (std::size_t t = 0; t < kIsotropicTerms.size(); ++t) {
+            for (const auto& [old_name, term] : moved->second) {
+                if (term == crysta::kIsotropicBroadening[t]) {
+                    group.moved[t] = true;
+                    old_names[t] = old_name;
+                }
+            }
+            for (const auto& row : experiment->sample_broadening) {
+                const Parameter& copy = (*row).*kIsotropicTerms[t];
+                group.in_use[t] = group.in_use[t] || in_use(copy);
+                group.lead_free[t] =
+                    group.lead_free[t] ||
+                    (datablock_key(row->structure_id.value(), "structure") == group.entries.front() && copy.free.get());
+            }
+        }
+        std::vector<crysta::LegacyRelation> aliases;
+        for (const auto& alias : project.aliases) {
+            aliases.push_back({alias->id.value(), alias->parameter_unique_name.value(), true});
+        }
+        std::vector<crysta::LegacyRelation> constraints;
+        for (const auto& row : project.constraints) {
+            constraints.push_back({row->id.value(), row->expression.value(), row->enabled.get()});
+        }
+        const crysta::LegacyIsotropicPlan plan = crysta::plan_legacy_isotropic(group, aliases, constraints);
+        if (plan.unkept_fit) {
+            fail_domain(experiment->name.value(), "legacy-follower-width",
+                        "cannot preserve the legacy fit for _peak." + old_names[*plan.unkept_fit] +
+                            " when the first linked structure is disabled and '" + lead.structure_id.value() +
+                            "' is enabled. Enable the first link before migration, or declare the width "
+                            "per phase and fit it again.");
+        }
+        for (const crysta::LegacyRelation& row : plan.aliases) {
+            ParameterAlias alias;
+            alias.id = row.id;
+            alias.parameter_unique_name = row.text;
+            project.aliases.push_back(alias);
+        }
+        for (const crysta::LegacyRelation& row : plan.constraints) {
+            ParameterConstraint constraint;
+            constraint.id = row.id;
+            constraint.expression = row.text;
+            constraint.enabled = row.enabled;
+            project.constraints.push_back(constraint);
+        }
+        for (const std::string& name : plan.shared) {
+            const bool listed =
+                std::any_of(project.sequential_fit.shared.begin(), project.sequential_fit.shared.end(),
+                            [&name](const auto& row) { return row->parameter_unique_name.value() == name; });
+            if (!listed) {
+                ParametricSharedParameter row;
+                row.parameter_unique_name = name;
+                project.sequential_fit.shared.push_back(row);
+            }
+        }
+    }
+}
+
 
 // An older project's name of such a term and the name it now reads as, the lead phase's copy (the first enabled phase): the unique name
 // `<experiment>.peak.<term>`, or with `slot_ids` the `_fit_parameter.id` `<experiment>.<term>`. Only for the
@@ -8872,7 +8964,7 @@ crysta::BraggPdExperiment to_crysta_cwl_experiment(const ExperimentBase& e, bool
     // Z, crysta's optional trailing TCH slot, after every other slot. A fixed 0 is the same as none,
     // so it is left out and a project without Z saves as before.
     if (slots.lorentz_xy && e.peak.broad_lorentz_z &&
-        (e.peak.broad_lorentz_z->value.get() != 0. || e.peak.broad_lorentz_z->free.get())) {
+        in_use(*e.peak.broad_lorentz_z)) {
         peak.push_back(param(*e.peak.broad_lorentz_z, crysta::PROFILE, "broad_lorentz_z"));
     }
     std::vector<crysta::Parameter> instrument;
@@ -11034,10 +11126,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         const std::optional<std::array<int, 3>> axis = admit_structure_axis(
             structure,
             {static_cast<double>((*parsed)[0]), static_cast<double>((*parsed)[1]), static_cast<double>((*parsed)[2])});
-        const std::string key = datablock_key(structure.name, "structure");
-        for (const auto& row : experiment.sample_broadening) {
-            if (datablock_key(row->structure_id.value(), "structure") != key) continue;
-            if (row->size_model.value() != "uniaxial") break;
+        if (const auto row = phase_row(experiment.sample_broadening, structure.name);
+            row && row->size_model.value() == "uniaxial") {
             row->axis_h = (*axis)[0];
             row->axis_k = (*axis)[1];
             row->axis_l = (*axis)[2];
@@ -11067,18 +11157,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         throw std::invalid_argument("experiment '" + experiment.name + "' does not link structure '" + structure.name +
                                     "'");
     }
-    std::shared_ptr<SampleBroadening> held;
-    for (const auto& row : experiment.sample_broadening) {
-        if (datablock_key(row->structure_id.value(), "structure") == key) {
-            held = row;
-        }
-    }
-    std::shared_ptr<MicrostructureShape> held_shape;
-    for (const auto& row : experiment.microstructure_shape) {
-        if (datablock_key(row->structure_id.value(), "structure") == key) {
-            held_shape = row;
-        }
-    }
+    const std::shared_ptr<SampleBroadening> held = phase_row(experiment.sample_broadening, structure.name);
+    const std::shared_ptr<MicrostructureShape> held_shape = phase_row(experiment.microstructure_shape, structure.name);
     const bool shape_item = item == "shape" || item == "shape_axis";
     SampleBroadening next = held ? *held : SampleBroadening();
     next.structure_id = structure.name;
@@ -11119,8 +11199,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     std::optional<double> start;
     std::optional<double> start_tau;
     if (new_shape) {
-        const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
-        if (set(next.broad_gauss_size) || set(next.broad_lorentz_size)) {
+        if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
             const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
             if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
             const double lvol = isotropic_size_lvol(experiment, next);
@@ -11167,8 +11246,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     std::optional<double> sphere;
     std::optional<double> sphere_mixing;
     if (new_ellipsoid) {
-        const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
-        if (set(next.broad_gauss_size) || set(next.broad_lorentz_size)) {
+        if (in_use(next.broad_gauss_size) || in_use(next.broad_lorentz_size)) {
             const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
             if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
             const auto widths = isotropic_size_widths(experiment, next);
@@ -11334,6 +11412,10 @@ std::array<int, 2> crystallite_shape_fields(const Structure& structure, const st
     return crysta::shape_field_counts(to_crysta_structure(structure), shape);
 }
 
+bool crystallite_shape_field_independent(const std::array<int, 2>& counts, const std::string& field) {
+    return crysta::shape_field_independent(counts, field);
+}
+
 void set_sample_broadening_token(SampleBroadening& row, const std::string& item, const std::string& token) {
     // A platelet or needle Uniaxial reads the isotropic size beside its own term.
     const bool reads_size = item == "size_model" && token == "uniaxial";
@@ -11343,7 +11425,7 @@ void set_sample_broadening_token(SampleBroadening& row, const std::string& item,
             size ? std::array<const Parameter*, 2>{&row.broad_gauss_size, &row.broad_lorentz_size}
                  : std::array<const Parameter*, 2>{&row.broad_gauss_strain, &row.broad_lorentz_strain};
         if (std::any_of(terms.begin(), terms.end(),
-                        [](const Parameter* term) { return term->value.get() != 0. || term->free.get(); })) {
+                        [](const Parameter* term) { return in_use(*term); })) {
             const std::string kind = size ? "size" : "strain";
             throw std::invalid_argument("structure '" + row.structure_id.value() + "' has isotropic " + kind +
                                         " broadening; set its terms to 0 and fixed before choosing another " + kind +
@@ -11389,20 +11471,19 @@ void settle_isotropic_models(ExperimentBase& experiment) {
         if (row->strain_model.value() == "isotropic" && mu != experiment.strain_coefficients.end()) {
             const double xi = row->strain_mixing.value.get();
             const bool mu_free = (*mu)->value.free.get(), xi_free = row->strain_mixing.free.get();
-            // One free value moves both terms along one curve, which two free terms cannot repeat.
-            if ((mu_free && !xi_free && xi > 0 && xi < 1) || (xi_free && !mu_free)) {
+            if (!crysta::mu_freedom_repeatable(mu_free, xi, xi_free)) {
                 throw std::invalid_argument("structure '" + id +
                                             "' fits only one of its microstrain mu and its Lorentzian fraction, which "
                                             "the isotropic Gaussian and Lorentzian strain terms cannot repeat; free "
                                             "both or fix both");
             }
-            const auto terms = crysta::isotropic_strain_terms((*mu)->value.value.get(), xi, tof,
-                                                              experiment.instrument.calib_d_to_tof_linear.value.get());
-            const bool free = mu_free || xi_free;
-            row->broad_gauss_strain.value = terms[0];
-            row->broad_gauss_strain.free = free && (xi_free || xi < 1);
-            row->broad_lorentz_strain.value = terms[1];
-            row->broad_lorentz_strain.free = free && (xi_free || xi > 0);
+            const crysta::MuStrainTerms terms =
+                crysta::mu_strain_terms((*mu)->value.value.get(), mu_free, xi, xi_free, tof,
+                                        experiment.instrument.calib_d_to_tof_linear.value.get());
+            row->broad_gauss_strain.value = terms.values[0];
+            row->broad_gauss_strain.free = terms.free[0];
+            row->broad_lorentz_strain.value = terms.values[1];
+            row->broad_lorentz_strain.free = terms.free[1];
             row->strain_mixing.value = 0.;
             row->strain_mixing.free = false;
             experiment.strain_coefficients.erase_at(
@@ -11410,18 +11491,17 @@ void settle_isotropic_models(ExperimentBase& experiment) {
         }
         const auto settle = [&](const std::string& kind, auto& model, const Parameter& gauss, const Parameter& lorentz,
                                 const char* gauss_name, const char* lorentz_name) {
-            const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
             // FullProf's platelet/needle model reads the isotropic size as its own isotropic part (Y + LorSiz f).
-            if (!(set(gauss) || set(lorentz)) || model.value() == "isotropic" ||
-                (kind == "size" && reads_isotropic_size(*row))) {
-                return;
-            }
-            if (model.value() == "none") {
+            const crysta::IsotropicReading reading = crysta::isotropic_reading(
+                in_use(gauss) || in_use(lorentz), model.value(), kind == "size" && reads_isotropic_size(*row));
+            if (reading == crysta::IsotropicReading::Unchanged) return;
+            if (reading == crysta::IsotropicReading::Isotropic) {
                 model = std::string("isotropic");
                 return;
             }
             throw std::invalid_argument("structure '" + id + "' sets " + std::string(crysta::microstructure::kLoop) + "." +
-                                        (set(gauss) ? gauss_name : lorentz_name) + " beside the " + kind + " model '" +
+                                        (in_use(gauss) ? gauss_name : lorentz_name) + " beside the " + kind +
+                                        " model '" +
                                         model.value() + "'; an isotropic and an anisotropic " + kind +
                                         " model are not set together");
         };
@@ -11436,11 +11516,10 @@ void settle_isotropic_models(ExperimentBase& experiment) {
 // A phase with neither a size nor a strain model, and no isotropic term set, has no row in a saved file, so it
 // has none in the project either: what is saved reopens as the same project.
 void drop_unused_microstructure_rows(ExperimentBase& experiment) {
-    const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
     for (std::size_t i = experiment.sample_broadening.size(); i-- > 0;) {
         const SampleBroadening& row = *experiment.sample_broadening[i];
-        if (row.size_model.value() == "none" && row.strain_model.value() == "none" && !set(row.broad_gauss_size) &&
-            !set(row.broad_lorentz_size) && !set(row.broad_gauss_strain) && !set(row.broad_lorentz_strain) &&
+        if (row.size_model.value() == "none" && row.strain_model.value() == "none" && !in_use(row.broad_gauss_size) &&
+            !in_use(row.broad_lorentz_size) && !in_use(row.broad_gauss_strain) && !in_use(row.broad_lorentz_strain) &&
             !row.size_mixing.free.get() && !row.strain_mixing.free.get()) {
             experiment.sample_broadening.erase_at(i);
         }
@@ -11462,19 +11541,15 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase
         const char* new_name;
         const char* kind;
     };
+    // X and Y in crysta::kLegacyTchTerms' order, each with the term it reads as.
     static const std::array<Kind, 2> kKinds{{
-        {&PeakBase::broad_lorentz_x, &SampleBroadening::broad_lorentz_strain, &SampleBroadening::strain_model,
-         "broad_lorentz_x", "strain_lorentz", "strain"},
-        {&PeakBase::broad_lorentz_y, &SampleBroadening::broad_lorentz_size, &SampleBroadening::size_model,
-         "broad_lorentz_y", "size_lorentz", "size"},
+        {&PeakBase::broad_lorentz_x, kIsotropicTerms[crysta::kLegacyTchTerms[0].second],
+         &SampleBroadening::strain_model,
+         crysta::kLegacyTchTerms[0].first, crysta::kIsotropicBroadening[crysta::kLegacyTchTerms[0].second], "strain"},
+        {&PeakBase::broad_lorentz_y, kIsotropicTerms[crysta::kLegacyTchTerms[1].second], &SampleBroadening::size_model,
+         crysta::kLegacyTchTerms[1].first, crysta::kIsotropicBroadening[crysta::kLegacyTchTerms[1].second], "size"},
     }};
-    const auto row_of = [&experiment](const std::string& id) -> std::shared_ptr<SampleBroadening> {
-        const std::string key = datablock_key(id, "structure");
-        for (const auto& row : experiment.sample_broadening) {
-            if (datablock_key(row->structure_id.value(), "structure") == key) return row;
-        }
-        return nullptr;
-    };
+    const auto row_of = [&experiment](const std::string& id) { return phase_row(experiment.sample_broadening, id); };
     for (const Kind& kind : kKinds) {
         OptionalParameter& source = experiment.peak.*kind.from;
         if (!source || (!preserve_fixed_zero && source->value.get() == 0. && !source->free.get())) continue;
@@ -11520,23 +11595,16 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase
             term.uncertainty = held == 0. || !held_su ? su : su ? std::optional<double>(std::hypot(*held_su, *su)) : held_su;
             term.free = term.free.get() || source->free.get();
             detail::WrittenText& phase_model = (*row).*kind.model;
-            if (phase_model.value() == "none" && (term.value.get() != 0. || term.free.get())) {
+            if (phase_model.value() == "none" && in_use(term)) {
                 phase_model = std::string("isotropic");
             }
         }
         // One X or Y is one parameter: its copies in two or more phases fit as one shared group, named after the
         // first enabled phase's copy, as an older file's are (io.cpp, group_legacy_isotropic).
         if (project != nullptr && source->free.get() && experiment.linked_structures.size() > 1) {
-            const LinkedStructure* lead = experiment.linked_structures.front().get();
-            for (const auto& link : experiment.linked_structures) {
-                if (link->enabled.get()) {
-                    lead = link.get();
-                    break;
-                }
-            }
-            const std::string name = datablock_key(experiment.name.value(), "experiment") + "." +
-                                     std::string(crysta::microstructure::kCategory) + "." +
-                                     datablock_key(lead->structure_id.value(), "structure") + "." + kind.new_name;
+            const std::string name = detail::microstructure_term_name(
+                datablock_key(experiment.name.value(), "experiment"),
+                datablock_key(detail::legacy_width_owner(experiment).structure_id.value(), "structure"), kind.new_name);
             const bool listed = std::any_of(project->sequential_fit.shared.begin(),
                                             project->sequential_fit.shared.end(), [&name](const auto& row) {
                                                 return row->parameter_unique_name.value() == name;

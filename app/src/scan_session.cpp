@@ -233,13 +233,8 @@ void ScanSession::migrateRunBytes(std::optional<std::string>& bytes) const {
     if (!migrated_run_ || !bytes) {
         return;
     }
-    auto document = QJsonDocument::fromJson(QByteArray::fromStdString(*bytes));
-    auto record = document.object();
-    const auto key = QStringLiteral("template");
-    if (record.value(key).toString().toStdString() == migrated_run_->before) {
-        record.insert(key, QString::fromStdString(migrated_run_->after));
-        document.setObject(record);
-        *bytes = document.toJson().toStdString();
+    if (auto replaced = edi::replace_scan_run_template(*bytes, migrated_run_->before, migrated_run_->after)) {
+        *bytes = std::move(*replaced);
     }
 }
 

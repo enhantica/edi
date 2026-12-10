@@ -1275,6 +1275,9 @@ struct Parameter {
     bool bound() const noexcept { return value.bound(); }
 };
 
+// Whether a term takes part: set to a value or free to move. A fixed 0 is the same as none.
+inline bool in_use(const Parameter& term) { return term.value.get() != 0. || term.free.get(); }
+
 // An optional parameter of a one-row category (a peak profile slot, an instrument shift, an absorption
 // coefficient) with edi ADR-0012's detached-item lifetime. The parameter lives in its own cell, and
 // clearing or replacing the field keeps the old cell, detached, for as long as the field lives: a handle
@@ -4431,6 +4434,12 @@ struct SampleBroadening : std::enable_shared_from_this<SampleBroadening> {
     detail::RowLink row;
     detail::Epoch epoch;
 };
+
+// The isotropic size and strain terms in the order crysta names them (crysta::kIsotropicBroadening):
+// Gaussian size, Gaussian strain, Lorentzian size, Lorentzian strain.
+inline constexpr std::array<Parameter SampleBroadening::*, 4> kIsotropicTerms{
+    &SampleBroadening::broad_gauss_size, &SampleBroadening::broad_gauss_strain, &SampleBroadening::broad_lorentz_size,
+    &SampleBroadening::broad_lorentz_strain};
 
 inline bool reads_isotropic_size(const SampleBroadening& row) {
     return row.size_model.value() == "uniaxial" && row.axial_form.value() != "spheroid";

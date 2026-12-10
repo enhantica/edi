@@ -131,6 +131,15 @@ std::vector<std::pair<std::string, std::string>> legacy_isotropic_terms(int vers
 std::string microstructure_term_name(const std::string& experiment, const std::string& entry, const std::string& term);
 using LegacyWidthTerms = std::map<std::string, std::vector<std::pair<std::string, std::string>>>;
 const LinkedStructure& legacy_width_owner(const ExperimentBase& experiment);
+// The TCH X and Y before experiment schema 5 and the isotropic term each reads as in every phase (old, new), in
+// crysta::kLegacyTchTerms' order.
+std::array<std::pair<std::string, std::string>, 2> legacy_tch_terms();
+// crysta::legacy_isotropic_conflict: why an older experiment's isotropic terms cannot move into its phases.
+std::optional<std::string> legacy_isotropic_conflict(const std::function<bool(const std::string&)>& in_loop);
+// ADR-0129, after the analysis is read: an older experiment's term, now every linked phase's copy, is one shared group
+// across its phases (crysta::plan_legacy_isotropic). Throws ValidationError when a follower-only JvD lead cannot keep
+// a Lorentzian term's older fit.
+void group_legacy_isotropic(Project& project, const LegacyWidthTerms& legacy);
 std::map<std::string, std::string> legacy_isotropic_names(const Project& project, const LegacyWidthTerms& legacy,
                                                         bool slot_ids);
 std::string current_parameter_reference(const std::map<std::string, std::string>& legacy,

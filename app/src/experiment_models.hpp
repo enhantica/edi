@@ -349,6 +349,9 @@ std::string link_refusal(const edi::Project& project, const edi::ExperimentBase&
 // is not refused. Empty when there is none, with crysta's reason for the first refused one in `refusal`.
 std::string next_link_target(const edi::Project& project, const edi::ExperimentBase& experiment, std::string& refusal);
 
+// The project's structures by canonical key, in project order: a structure's place is its colour.
+QStringList structure_keys(const edi::Project& project);
+
 // The experiment's linked structures (phases): roles `structureId`, `scale` (ParameterItem), `enabled`,
 // `colorIndex` (the structure's place in the project, its colour) and `weightFraction`, the read-only
 // Hill-Howard weight fraction as a map of `value` and `uncertainty` (exactly 1 for a single enabled structure, empty

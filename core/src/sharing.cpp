@@ -10,12 +10,12 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <regex>
 #include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "crysta/expression.hpp"
 #include "edi/categories.hpp"
 #include "edi/data_load.hpp"
 #include "edi/io.hpp"
@@ -443,15 +443,12 @@ struct PhaseMember {
     bool participates = false;
 };
 std::optional<std::vector<PhaseMember>> phase_group(const Project& project, const std::string& name) {
-    static const std::array<Parameter SampleBroadening::*, 4> kTerms{
-        &SampleBroadening::broad_gauss_size, &SampleBroadening::broad_gauss_strain,
-        &SampleBroadening::broad_lorentz_size, &SampleBroadening::broad_lorentz_strain};
     if (name.find("." + std::string(edi::microstructure::kCategory) + ".") == std::string::npos) return std::nullopt;
     std::vector<NamedParameter> all = named_parameters(project);
     const std::size_t independents = all.size();
     for (NamedParameter& dependent : named_dependents(project)) all.push_back(std::move(dependent));
     for (const auto& experiment : project.experiments) {
-        for (Parameter SampleBroadening::*term : kTerms) {
+        for (Parameter SampleBroadening::*term : kIsotropicTerms) {
             std::vector<PhaseMember> members;
             bool holds = false;
             for (const auto& row : experiment->sample_broadening) {
@@ -1102,10 +1099,6 @@ Names names_by_parameter(Project& project) {
     return out;
 }
 
-const std::array<Parameter SampleBroadening::*, 4> kIsotropicTerms{
-    &SampleBroadening::broad_gauss_size, &SampleBroadening::broad_gauss_strain, &SampleBroadening::broad_lorentz_size,
-    &SampleBroadening::broad_lorentz_strain};
-
 std::string phase_key(const std::string& structure) { return datablock_key(structure, "structure"); }
 
 // The parameters of the phase `key` in the experiment: its size and strain row and coefficients.
@@ -1176,14 +1169,14 @@ std::map<std::string, std::string> successors(Project& project, ExperimentBase& 
     std::set<std::string> mirrors;
     std::set<std::string> mirrored;
     if (strict) {
-        static const std::regex identifier("[A-Za-z_][A-Za-z0-9_]*");
         std::map<std::string, std::string> target_of;
         for (const auto& alias : project.aliases) target_of.emplace(alias->id.value(), alias->parameter_unique_name.value());
         const auto aliases_in = [&](const std::string& text) {
             std::set<std::string> out_ids;
-            for (auto match = std::sregex_iterator(text.begin(), text.end(), identifier); match != std::sregex_iterator();
-                 ++match)
-                if (target_of.contains(match->str())) out_ids.insert(match->str());
+            crysta::rewrite_identifiers(text, crysta::IdentifierForm::Plain, [&](const std::string& token) {
+                if (target_of.contains(token)) out_ids.insert(token);
+                return token;
+            });
             return out_ids;
         };
         std::set<std::string> ids;

@@ -129,7 +129,6 @@ void admit_structure(const Structure& structure) {
 // the value every linked phase holds, when the experiment's own is unset. Null when no phase sets the term.
 const Parameter* phase_lorentz(const BraggPdExperiment& experiment, const OptionalParameter& own,
                                Parameter SampleBroadening::*member, const std::string& what) {
-    const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
     std::vector<const Parameter*> terms;
     for (const auto& link : experiment.linked_structures) {
         const std::string key = datablock_key(link->structure_id.value(), "structure");
@@ -139,10 +138,11 @@ const Parameter* phase_lorentz(const BraggPdExperiment& experiment, const Option
         }
         terms.push_back(term);
     }
-    if (std::none_of(terms.begin(), terms.end(), [&](const Parameter* term) { return term != nullptr && set(*term); })) {
+    if (std::none_of(terms.begin(), terms.end(),
+                     [&](const Parameter* term) { return term != nullptr && in_use(*term); })) {
         return nullptr;
     }
-    if ((own && set(*own)) || std::any_of(terms.begin(), terms.end(), [&](const Parameter* term) {
+    if ((own && in_use(*own)) || std::any_of(terms.begin(), terms.end(), [&](const Parameter* term) {
             return term == nullptr || term->value.get() != terms.front()->value.get() ||
                    term->free.get() != terms.front()->free.get();
         })) {
@@ -304,7 +304,7 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
         const Parameter* phase = phase_lorentz(experiment, own, member, what);
         return phase != nullptr ? number(*phase, of(what)) : number(own, of(what));
     };
-    if (!beba && peak.broad_lorentz_z && (peak.broad_lorentz_z->value.get() != 0. || peak.broad_lorentz_z->free.get())) {
+    if (!beba && peak.broad_lorentz_z && in_use(*peak.broad_lorentz_z)) {
         unsupported("cryspy has no TCH Z term, and the Z of experiment " + name + " is set or refined");
     }
     const auto& instrument = experiment.instrument;

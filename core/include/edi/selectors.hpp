@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "edi/model.hpp"
@@ -296,6 +297,16 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
 void settle_isotropic_models(ExperimentBase& experiment);
 // A phase with neither model and no isotropic term set has no row (ADR-0129), as in a saved file.
 void drop_unused_microstructure_rows(ExperimentBase& experiment);
+// A structure's row in a per-phase loop (sample_broadening, microstructure_shape), matched by its canonical structure
+// key; empty when it has none. A loop holds at most one row per structure.
+template <class Rows>
+auto phase_row(const Rows& rows, const std::string& structure_id) -> std::decay_t<decltype(*rows.begin())> {
+    const std::string key = datablock_key(structure_id, "structure");
+    for (const auto& row : rows) {
+        if (datablock_key(row->structure_id.value(), "structure") == key) return row;
+    }
+    return nullptr;
+}
 // A constant-wavelength TCH profile's Lorentzian X tan(theta) and Y / cos(theta) add to every phase's Isotropic Lorentzian
 // strain and size terms, so a non-zero or free X or Y adds to each linked phase's term, with its freedom, and is left at
 // 0 and fixed. When a phase's model of that kind reads no isotropic term (Stephens strain, a shape), that term stays on the
@@ -326,6 +337,8 @@ detail::WrittenText MicrostructureShape::* microstructure_shape_field(const std:
 // length is length_1, two are length_1 and length_3 (crysta::shape_field_counts). Throws std::invalid_argument for a
 // shape the class does not offer.
 std::array<int, 2> crystallite_shape_fields(const Structure& structure, const std::string& shape);
+// Whether a microstructure_shape field is its own parameter for those counts (crysta::shape_field_independent).
+bool crystallite_shape_field_independent(const std::array<int, 2>& counts, const std::string& field);
 // After a change of the structure's space group: its coefficient rows in every experiment move to the labels of the
 // new Laue class the same way. Like rekey_extracted_intensities it never refuses: a record the new class cannot take
 // stays, and crysta's calculation names it.
