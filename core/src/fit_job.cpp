@@ -14,6 +14,7 @@
 #include <locale>
 #include <sstream>
 #include <utility>
+#include <vector>
 
 #include "edi/calculation.hpp"
 #include "edi/categories.hpp"
@@ -152,6 +153,7 @@ struct FitJob::State {
     Seams seams;
     CancelCallback checkpoint;
     std::optional<FitReport> completed;
+    FitSolverClock solver_clock;
     bool open = true;
     work::Ticket ticket = 0;  // the running fit's job, or 0
     // Set by the owner when it has shown a frame, cleared by the worker when it emits one.
@@ -165,6 +167,11 @@ struct FitJob::State {
     std::atomic<bool> every_pattern{false};
     std::mutex shown_mutex;
     std::condition_variable shown;
+    // The files fitted and not yet taken by the owner, and whether a delivery to take them is on its way: at most one
+    // is, however fast the files are fitted.
+    std::mutex records_mutex;
+    std::vector<ScanFileRecord> records;
+    bool records_posted = false;
 
     // Owner thread: the fit has ended. The live project takes its result only if nothing it depends on
     // was written since the snapshot; then the fitted parameters and the fitted pattern, together.
@@ -177,6 +184,7 @@ struct FitJob::State {
         report.result = std::move(outcome.result);
         report.refusal = std::move(outcome.refusal);
         report.used_starts = std::move(outcome.used_starts);
+        report.scan = outcome.scan;
         if (outcome.sequence) {
             finish_sequence(self, outcome, report);
             return;
@@ -266,6 +274,7 @@ bool FitJob::start(const Project* scan_template) {
     auto inputs = std::make_shared<FitInputs>(inputs_of(state_->live));
     // The cores are the preference's and the mode's when the fit is asked for (edi ADR-0116 decision 11).
     const CoresBudget budget = cores_budget_for_mode(fit_kind(snapshot->project));
+    state_->solver_clock.reset();
     state_->frame_wanted.store(true, std::memory_order_release);
     const std::shared_ptr<State> self = state_;
     state_->ticket = state_->worker.submit(
@@ -321,13 +330,13 @@ bool FitJob::start(const Project* scan_template) {
             FileFittedCallback on_file_fitted;
             if (self->hooks.file_frame && outcome->scan) {
                 on_file_fitted = [&self, &file_frame, &token](const std::string& file,
-                                                              const std::function<PatternSource()>& pattern) {
+                                                              const std::function<FitFrame()>& pattern) {
                     if (!self->following.load(std::memory_order_acquire)) {
                         return;
                     }
                     if (self->every_pattern.load(std::memory_order_acquire)) {
                         try {
-                            file_frame.emplace(file, FitFrame{pattern()});
+                            file_frame.emplace(file, pattern());
                         } catch (const std::exception&) {
                             file_frame.reset();
                         }
@@ -349,7 +358,7 @@ bool FitJob::start(const Project* scan_template) {
                         return;
                     }
                     try {
-                        file_frame.emplace(file, FitFrame{pattern()});
+                        file_frame.emplace(file, pattern());
                     } catch (const std::exception&) {
                         file_frame.reset();
                     }
@@ -359,10 +368,30 @@ bool FitJob::start(const Project* scan_template) {
                 if (const auto observe = worker_file_observer.load(std::memory_order_acquire)) {
                     observe(record.file_name);
                 }
+                bool post = false;
+                {
+                    const std::lock_guard lock(self->records_mutex);
+                    self->records.push_back(record);
+                    post = !std::exchange(self->records_posted, true);
+                }
+                // One delivery takes every record queued by the time it runs; a frame sent after a record is
+                // delivered after it, as the delivery that holds the record was queued first.
                 // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-                emit([self, record] {
-                    if (self->open && self->hooks.file_completed) {
-                        self->hooks.file_completed(record);
+                if (post) emit([self] {
+                    std::vector<ScanFileRecord> taken;
+                    {
+                        const std::lock_guard lock(self->records_mutex);
+                        taken.swap(self->records);
+                        self->records_posted = false;
+                    }
+                    if (!self->open) return;
+                    if (self->hooks.files_completed) {
+                        self->hooks.files_completed(taken);
+                        return;
+                    }
+                    for (const ScanFileRecord& taken_record : taken) {
+                        if (!self->open || !self->hooks.file_completed) return;
+                        self->hooks.file_completed(taken_record);
                     }
                 });
                 if (file_frame && file_frame->first == record.file_name) {
@@ -418,6 +447,34 @@ bool FitJob::start(const Project* scan_template) {
                     });
                 });
             }
+            std::optional<FitWorkProgress> last_progress;
+            std::chrono::steady_clock::time_point last_delivery;
+            std::optional<FitWorkScope> fit_work;
+            if (!outcome->scan && fit_kind(snapshot->project) == "joint" &&
+                self->hooks.work_progress) {
+                fit_work.emplace(
+                    [&](const FitWorkProgress& progress) {
+                        const auto now = std::chrono::steady_clock::now();
+                        if (last_progress && progress.stage == last_progress->stage &&
+                            progress.total == last_progress->total &&
+                            progress.done >= last_progress->done) {
+                            const bool finished =
+                                progress.total != 0 && progress.done == progress.total;
+                            if (progress.done == last_progress->done ||
+                                (!finished &&
+                                 now - last_delivery < std::chrono::milliseconds(100))) {
+                                return;
+                            }
+                        }
+                        last_progress = progress;
+                        last_delivery = now;
+                        emit([self, progress] {
+                            if (self->open && self->hooks.work_progress)
+                                self->hooks.work_progress(progress);
+                        });
+                    },
+                    self->solver_clock);
+            }
             try {
                 outcome->result = fit_by_mode(snapshot->project, on_iteration, on_start, should_cancel, on_scan_start,
                                               on_file_complete, on_file_fitted, on_iterate, budget);
@@ -430,6 +487,7 @@ bool FitJob::start(const Project* scan_template) {
             } catch (...) {
                 outcome->refusal = "the fit failed";
             }
+            if (fit_work) self->solver_clock.finish(std::chrono::steady_clock::now());
             if (outcome->scan) {
                 std::set<std::uint64_t> left;
                 for (const auto& row : snapshot->project.sequential_fit.starts) left.insert(row->serial);
@@ -449,6 +507,7 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
     auto snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(state_->live));
     auto inputs = std::make_shared<FitInputs>(inputs_of(state_->live));
     const CoresBudget budget = cores_budget_for_mode(fit_kind(snapshot->project));
+    state_->solver_clock.reset();
     const std::shared_ptr<State> self = state_;
     state_->ticket = state_->worker.submit(
         kChannel, [self, snapshot, inputs, budget, options = std::move(options), stage = std::move(stage)](
@@ -512,6 +571,34 @@ void FitJob::send_every_pattern(bool on) { state_->every_pattern.store(on, std::
 bool FitJob::running() const noexcept { return state_->ticket != 0; }
 
 work::Ticket FitJob::ticket() const noexcept { return state_->ticket; }
+
+std::optional<double> FitJob::solver_elapsed_ms() const {
+    return state_->solver_clock.elapsed_ms();
+}
+
+void FitSolverClock::reset() {
+    const std::scoped_lock lock(mutex_);
+    start_.reset();
+    end_.reset();
+}
+
+void FitSolverClock::start(TimePoint at) {
+    const std::scoped_lock lock(mutex_);
+    start_ = at;
+    end_.reset();
+}
+
+void FitSolverClock::finish(TimePoint at) {
+    const std::scoped_lock lock(mutex_);
+    if (start_ && !end_) end_ = at;
+}
+
+std::optional<double> FitSolverClock::elapsed_ms() const {
+    const std::scoped_lock lock(mutex_);
+    if (!start_) return std::nullopt;
+    const auto at = end_ ? *end_ : std::chrono::steady_clock::now();
+    return std::chrono::duration<double, std::milli>(at - *start_).count();
+}
 
 void set_worker_file_observer(WorkerFileObserver observer) {
     worker_file_observer.store(observer, std::memory_order_release);

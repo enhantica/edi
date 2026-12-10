@@ -20,6 +20,7 @@
 #include "edi/categories.hpp"
 #include "edi/fit_job.hpp"
 #include "edi/io.hpp"
+#include "edi/online_link.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/version.hpp"
 #include "edi/selectors.hpp"
@@ -37,15 +38,40 @@ const char* dependence(Dependence value) {
     }
     return "unknown";
 }
-J parameters(Project& project) {
-    refresh_fittability(project);
+// Sampled backgrounds can have thousands of held anchors. Keep every free or dependent anchor in the context.
+struct BackgroundContext {
+    std::set<const Parameter*> omitted;
+
+    explicit BackgroundContext(const Project* project) {
+        if (!project) return;
+        constexpr std::size_t inline_fixed_anchors = 128;
+        for (const auto& experiment : project->experiments) {
+            std::vector<const Parameter*> fixed;
+            for (const auto& point : experiment->background) {
+                const auto& intensity = point->intensity;
+                if (!intensity.free.get() && intensity.dependence == Dependence::Independent)
+                    fixed.push_back(&intensity);
+            }
+            if (fixed.size() > inline_fixed_anchors) omitted.insert(fixed.begin(), fixed.end());
+        }
+    }
+
+    std::vector<const LineSegment*> anchors(const ExperimentBase& experiment) const {
+        std::vector<const LineSegment*> rows;
+        for (const auto& point : experiment.background)
+            if (!omitted.contains(&point->intensity)) rows.push_back(point.get());
+        return rows;
+    }
+};
+
+J parameters(Project& project, const std::set<const Parameter*>& omitted = {}) {
     std::map<const Parameter*, std::string> names;
     for (const auto& slot : named_slots(project)) names[slot.parameter] = slot.unique_name;
     A rows;
     // A disabled linked structure's or link's parameter is in no view: edi::ActiveView.
     const ActiveView shown(project);
     for (const auto& entry : parameter_entries(project)) {
-        if (!shown.shown(entry.parameter)) continue;
+        if (omitted.contains(entry.parameter) || !shown.shown(entry.parameter)) continue;
         const Parameter& p = *entry.parameter;
         const auto named = names.find(&p);
         const std::string unique_name = named == names.end() ? std::string() : named->second;
@@ -103,9 +129,13 @@ struct MeasurementFacts {
     std::size_t count = 0, intensities = 0, uncertainties = 0;
     std::optional<double> minimum, maximum;
 };
-MeasurementFacts measurement_facts(const ExperimentBase& experiment) {
+MeasurementFacts measurement_facts(const BraggPdExperiment& experiment) {
     MeasurementFacts out;
     out.powder = experiment.experiment_type.effective_sample_form() == SampleFormEnum::POWDER;
+    if (!holds_measured_data(experiment) && !online::data_link(experiment).empty()) {
+        out.status = "linked_pending";
+        return out;
+    }
     if (!out.powder) {
         if (!experiment.reflections) return out;
         const auto& data = *experiment.reflections;
@@ -174,7 +204,7 @@ J reflection_admission_summary(const Project& project, const ExperimentBase& exp
              {"absent_mean_i_over_sigma", ratio(reduced->absent_mean_i_over_sigma)}, {"excluded_reflections", std::move(omitted)}};
 }
 
-std::uint64_t project_metadata_size(const Project* project) {
+std::uint64_t project_metadata_size(const Project* project, const BackgroundContext& background) {
     if (!project) return encoded_fields({{"structures", 2}, {"datasets", 2},
         {"relations", encoded_fields({{"aliases", 2}, {"constraints", 2}})}});
     // The scientific context shows what the user's views show (edi::ActiveView): no disabled phase, and only
@@ -192,7 +222,7 @@ std::uint64_t project_metadata_size(const Project* project) {
                 {"it_number", sg.it_number ? payload_size(J(*sg.it_number)) : 4}})},
             {"sites", sites}, {"anisotropic_site_ids", anisotropic}});
     });
-    const auto datasets = encoded_rows(project->experiments, [project](const auto& experiment) {
+    const auto datasets = encoded_rows(project->experiments, [project, &background](const auto& experiment) {
         const auto facts = measurement_facts(*experiment);
         std::uint64_t profile_options=2;bool profile_comma=false;
         if (facts.powder) visit_supported_peak_profiles(experiment->effective_beam_mode(),[&](const std::string& token) {
@@ -211,7 +241,8 @@ std::uint64_t project_metadata_size(const Project* project) {
         const auto phases = encoded_rows(ActiveView(*project).links(*experiment), [](const auto& phase) {
             return encoded_fields({{"structure_id", encoded_text(metadata_key(phase->structure_id, "structure"), true)}, {"enabled", phase->enabled.get() ? 4 : 5}});
         });
-        const auto anchors = encoded_rows(experiment->background, [](const auto& point) {
+        const auto visible_anchors = background.anchors(*experiment);
+        const auto anchors = encoded_rows(visible_anchors, [](const auto* point) {
             return encoded_fields({{"id", encoded_text(point->id.value(), true)}, {"position", encoded_finite(point->position.get())},
                 {"intensity", encoded_finite(point->intensity.value.get())}, {"uncertainty", encoded_optional(point->intensity.uncertainty.get())},
                 {"free", point->intensity.free.get() ? 4 : 5}, {"dependence", encoded_text(dependence(point->intensity.dependence))}});
@@ -245,7 +276,9 @@ std::uint64_t project_metadata_size(const Project* project) {
             {"dataset_weight", encoded_finite(experiment->dataset_weight)}, {"excluded_regions", exclusions}, {"phases", phases},
             {"background", facts.powder ? encoded_fields({{"type", encoded_text(experiment->background_type)}, {"origin", encoded_optional(experiment->background_origin)},
                 {"x_min", encoded_optional(experiment->background_x_min)}, {"x_max", encoded_optional(experiment->background_x_max)},
-                {"anchors", anchors},{"terms",terms},{"estimate",estimate}}) : 4},
+                {"anchors", anchors},
+                {"fixed_anchors_omitted", payload_size(J(static_cast<double>(experiment->background.size() - visible_anchors.size())))},
+                {"terms",terms},{"estimate",estimate}}) : 4},
             {"reflection_admission", payload_size(reflection_admission_summary(*project, *experiment))}});
     });
     // The relations the user's views show (ActiveView, reviews 31 and 32): a disabled phase's stay out of the context
@@ -261,7 +294,7 @@ std::uint64_t project_metadata_size(const Project* project) {
 }
 
 // Construction follows complete borrowed-value preflight; no nested value is charged twice.
-J project_metadata(const Project* project) {
+J project_metadata(const Project* project, const BackgroundContext& background) {
     A structures, datasets, aliases, constraints;
     const auto append = [](A& target, J row) { target.push_back(std::move(row)); };
     const auto finite = [](double value) -> J {
@@ -289,7 +322,8 @@ J project_metadata(const Project* project) {
                 append(exclusions, O{{"id", region->id.value()}, {"first", finite(region->first.get())}, {"second", finite(region->second.get())}});
             for (const LinkedStructure* phase : scientific.links(*experiment))
                 append(phases, O{{"structure_id", KeyTraits<Structure>::canonical(phase->structure_id.value())}, {"enabled", phase->enabled.get()}});
-            for (const auto& point : experiment->background)
+            const auto visible_anchors = background.anchors(*experiment);
+            for (const auto* point : visible_anchors)
                 append(anchors, O{{"id", point->id.value()}, {"position", finite(point->position.get())},
                     {"intensity", finite(point->intensity.value.get())}, {"uncertainty", optional(point->intensity.uncertainty.get())},
                     {"free", point->intensity.free.get()}, {"dependence", dependence(point->intensity.dependence)}});
@@ -325,7 +359,9 @@ J project_metadata(const Project* project) {
                 {"cutoff_fwhm",facts.powder ? finite(experiment->peak.cutoff_fwhm) : J(nullptr)},{"dataset_weight", finite(experiment->dataset_weight)}, {"excluded_regions", std::move(exclusions)}, {"phases", std::move(phases)},
                 {"background",facts.powder ? J(O{{"type", experiment->background_type}, {"origin", optional(experiment->background_origin)},
                                  {"x_min", optional(experiment->background_x_min)}, {"x_max", optional(experiment->background_x_max)},
-                                 {"anchors", std::move(anchors)},{"terms",std::move(terms)},{"estimate",std::move(estimate)}}) : J(nullptr)},
+                                 {"anchors", std::move(anchors)},
+                                 {"fixed_anchors_omitted", static_cast<double>(experiment->background.size() - visible_anchors.size())},
+                                 {"terms",std::move(terms)},{"estimate",std::move(estimate)}}) : J(nullptr)},
                 {"reflection_admission", reflection_admission_summary(*project, *experiment)}});
         }
         const ActiveView view(*project);  // as the size accounting above
@@ -552,17 +588,19 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
                  {"pending_plan_id", plan && !plan->approved ? plan->id : ""},
                  {"pending_question_id", question}, {"can_cancel", !turn.empty() || !active_job.empty() || !question_call.empty()}};
     }
-    J context(const J* prospective_selection = nullptr, std::string_view prospective_skill = {}) const {
+    // The scientific part has no size limit (edi ADR-0057): only the selected files and the workflow are bounded.
+    J context(std::string_view prospective_skill = {}) const {
         const auto selected_id = prospective_skill.empty() ? std::string_view(selected_skill_id) : prospective_skill;
-        const auto metadata_bytes = project_metadata_size(live);
+        if (live) refresh_fittability(*live);
+        const BackgroundContext background(live);
+        const auto metadata_bytes = project_metadata_size(live, background);
         // Prior-art owning arrays have their own admitted bounded roles; borrow
         // them when charging the complete context, then move only after it fits.
-        auto parameter_context = live ? parameters(*live) : J(A{});
+        auto parameter_context = live ? parameters(*live, background.omitted) : J(A{});
         auto diagnostic_context = diagnostics(live);
-        const auto& selection_context = prospective_selection ? *prospective_selection : selected_manifest;
         J empty_selection;
-        const J* selection_value = &selection_context;
-        if (selection_context.is_null()) { empty_selection = O{{"collection_id", ""}, {"generation", "0"}, {"files", A{}}}; selection_value = &empty_selection; }
+        const J* selection_value = &selected_manifest;
+        if (selected_manifest.is_null()) { empty_selection = O{{"collection_id", ""}, {"generation", "0"}, {"files", A{}}}; selection_value = &empty_selection; }
         const auto revision_text = std::to_string(version.revision);
         const auto project_bytes = live ? encoded_fields({{"id", encoded_text(version.project_id, true)}, {"revision", encoded_text(revision_text)},
             {"name", encoded_text(live->metadata.name)}, {"fitting_mode", encoded_text(live->fitting_mode)}}) : 4;
@@ -576,10 +614,10 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         member_size("schema", encoded_text("edi.assistant.context/1")); member_size("project", project_bytes);
         member_size("parameters", payload_size(parameter_context));
         member_size("diagnostics", payload_size(diagnostic_context));
-        member_size("selected_files", payload_size(*selection_value));
-        member_size("skills", 0);
+        (void)payload_size(*selection_value, Limits::context_bytes);
         auto workflow = skill_context(selected_id, manifest(), Limits::context_bytes);
-        auto result = project_metadata(live);
+        member_size("skills", payload_size(workflow));
+        auto result = project_metadata(live, background);
         J project;
         if (live) project = O{{"id", version.project_id}, {"revision", revision_text}, {"name", live->metadata.name}, {"fitting_mode", live->fitting_mode}};
         set(result, "schema", "edi.assistant.context/1"); set(result, "project", std::move(project));
@@ -646,12 +684,12 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         for (const auto index : kept) rows.push_back(selected_descriptor(selected.files[index]));
         for (const auto& file : added) rows.push_back(selected_descriptor(file));
         J next_manifest = O{{"collection_id", collection_id}, {"generation", std::to_string(generation)}, {"files", std::move(rows)}};
-        const auto prospective_context = context(&next_manifest);
-        (void)payload_size(prospective_context);
+        // Only the files themselves decide whether they fit, whatever the open project holds.
+        (void)payload_size(next_manifest, Limits::context_bytes);
         auto reply = success(next_manifest);
         SelectedFiles next{std::move(collection_id), generation, {}};
         next.files.reserve(kept.size() + added.size());
-        // All throwing validation, metadata, context, reply and storage allocation precedes this first live move.
+        // All throwing validation, metadata, reply and storage allocation precedes this first live move.
         static_assert(std::is_nothrow_move_constructible_v<SelectedFile>);
         static_assert(std::is_nothrow_move_assignable_v<SelectedFiles>);
         static_assert(std::is_nothrow_move_assignable_v<J>);
@@ -1124,6 +1162,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             shape(args, {});
             if (name == "inspect_project") return success(context());
             if (name == "diagnostics") return success(O{{"diagnostics", diagnostics(live)}});
+            refresh_fittability(*live);
             return success(O{{"parameters", parameters(*live)}});
         }
         if (name == "propose_plan") {
@@ -1397,7 +1436,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             if (proposed.empty()) refuse("invalid_argument", "Workflow identity is empty");
             (void)encoded_text(proposed, true);
             auto next = proposed;
-            const auto prospective = context(nullptr, next);
+            const auto prospective = context(next);
             auto result = success(O{{"selected_id", next}});
             selected_skill_id = std::move(next);
             return result;
@@ -1754,6 +1793,11 @@ JsonText Controller::context() const {
     try { const auto context = state_->context(); (void)payload_size(context); return json::write(context); }
     catch (const Refusal& error) { return json::write(O{{"schema", "edi.assistant.context/1"}, {"error", O{{"code", "edi.assistant." + error.code}, {"message", error.code == "resource_exhausted" ? "Project context exceeds the assistant limit." : "Project context contains invalid or unsupported metadata."}}}}); }
     catch (...) { return json::write(O{{"schema", "edi.assistant.context/1"}, {"error", O{{"code", "edi.assistant.resource_exhausted"}, {"message", "Project context exceeds the assistant limit."}}}}); }
+}
+JsonText Controller::selected_file_context() const {
+    const auto selection = state_->selection();
+    (void)payload_size(selection, Limits::context_bytes);
+    return json::write(selection);
 }
 void Controller::poll() {
     if (state_->plan && state_->plan->approved) {

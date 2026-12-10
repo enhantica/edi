@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
+import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
@@ -62,23 +63,15 @@ EaComponents.ListViewParameter {
     property int columnAlignment: Text.AlignHCenter
     // The most significant digits of a value without an uncertainty (NumberText.parameter).
     property int significantDigits: 6
-    // With fitDigits, the text is made smaller when its significant digits would not fit the cell, so all of them show
-    // (a beta component's small values). Measured at the full size, in the cell's family and weight; only a fitDigits
-    // cell measures for this, as every value change runs these bindings again in every cell.
-    property bool fitDigits: false
-    readonly property real room: width - leftPadding - rightPadding
-    // The value as its rule writes it, and as the cell shows it: in scientific notation when that text would not fit
-    // (NumberText.fitted; the owner, 2026-10-22), unless the cell makes its text smaller instead (fitDigits).
+    // The room for the digits: the badge glyph after them takes its own advance (the columns hold it besides).
+    readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(fullMetrics.advanceWidth(valueBadge.glyph))
+    readonly property real room: width - leftPadding - rightPadding - badgeSpace
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
     // by the app's rule for numbers.
     readonly property bool written: item !== null && item.fileValue !== ""
     // As the file writes it, unless that has more significant digits than the cell shows (the owner, 2026-11-22: at most
     // six): then by the rule for numbers. The full spelling stays in the tooltip and the editor.
     readonly property string valueText: written && NumberText.significantDigitsOf(item.fileValue) <= significantDigits ? item.fileValue : item !== null ? NumberText.parameter(item.value, item.hasUncertainty ? item.uncertainty : 0, significantDigits) : ""
-    // Its scientific form: the written token's own digits, every one of them (NumberText.compact); without one, digits
-    // that follow the uncertainty and the project's rule when the plain text does not change (9e5 or 9.0e5 for
-    // 900000 ± 200000).
-    readonly property string narrowText: item === null || fitDigits ? "" : written ? NumberText.writtenNarrow(item.fileValue, item.fileSu) : NumberText.narrowParameter(item.value, item.hasUncertainty ? item.uncertainty : 0, significantDigits)
     // Set from the changes it follows rather than bound, and only once the table has given the cell its column's width:
     // until then the cell is as wide as its own text, which fits, and following that width back to the text would loop.
     property string shownValue: valueText
@@ -87,7 +80,6 @@ EaComponents.ListViewParameter {
     }
     onRoomChanged: refit()
     onValueTextChanged: refit()
-    onNarrowTextChanged: refit()
     Connections {
         target: cell.fullMetrics
         function onFontChanged() {
@@ -98,14 +90,15 @@ EaComponents.ListViewParameter {
     readonly property FontMetrics shownMetrics: FontMetrics {
         font: cell.font
     }
-    readonly property string fullText: fitDigits ? valueText : shownValue
+    readonly property string fullText: shownValue
     readonly property FontMetrics fullMetrics: FontMetrics {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         font.bold: cell.fit && cell.enabled
     }
+    // A value wider than its cell is drawn smaller, its text unchanged (ADR-0017 §21).
     // Width scales about linearly with the size; the size found is checked once more, as hinting can differ a pixel.
-    readonly property int scaledPixelSize: fitDigits || fullText.includes("×10") ? NumberText.fittedPixelSize(fullText, room, fullMetrics) : EaStyle.Sizes.fontPixelSize
+    readonly property int scaledPixelSize: NumberText.fittedPixelSize(fullText, room, fullMetrics)
     readonly property FontMetrics scaledMetrics: FontMetrics {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: cell.scaledPixelSize
@@ -113,8 +106,8 @@ EaComponents.ListViewParameter {
     }
     // The value as written, at the full size, and its padding: the column fits its content, never the field's
     // background (the owner, 2026-11-23). A width that followed a shortened text would change the room it is
-    // shortened for.
-    implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(valueText, fullMetrics), NumberText.renderedWidth(narrowText, fullMetrics))) + leftPadding + rightPadding
+    // shortened for. The badge's room is its fixed space, not the reserve, which follows the cell's own width.
+    implicitWidth: Math.ceil(NumberText.renderedWidth(valueText, fullMetrics)) + 2 * padding + badgeSpace
     font.pixelSize: activeFocus ? EaStyle.Sizes.fontPixelSize : scaledPixelSize > 1 && scaledPixelSize < EaStyle.Sizes.fontPixelSize && NumberText.renderedWidth(fullText, scaledMetrics) > room ? scaledPixelSize - 1 : scaledPixelSize
     readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
     horizontalAlignment: overflows ? Text.AlignLeft : columnAlignment
@@ -134,27 +127,36 @@ EaComponents.ListViewParameter {
     }
     onTextChanged: ApplicationInfo.editorTextChanged()
     // A free value is in the status bar's green, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
-    // A value a user constraint computes is in the constrained colour, a shared one in Shared's, read-only or not (owner
-    // record 2026-11-26).
-    color: !enabled && muteDisabledValue ? EaStyle.Colors.themeForegroundMinor : warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? AppColors.constrained : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+    // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
+    // ADR-0116; the owner, 2026-12-08).
+    color: !enabled && muteDisabledValue ? EaStyle.Colors.themeForegroundMinor : warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+
+    // The badge after a constrained or shared value: a glyph after the idle text (ValueBadge).
+    readonly property ValueBadge valueBadge: ValueBadge {
+        item: cell.item
+    }
 
     // The menu opens under the cell, where the tooltips would cover it.
     readonly property bool popupOpen: contextMenu?.visible ?? false
     // The cell's one ordinary popup (edi ADR-0076 point 6), on hover without focus and never while warned: a caller's
-    // help where it sets `helpToolTip`, else the value as written when the cell shows it shorter, else the whole text
-    // while it overflows, else the item's label and `.edi` name (edi ADR-0051).
+    // help where it sets `helpToolTip`, else the item's label and `.edi` name (edi ADR-0051). While the cell draws the value
+    // smaller or cut, every digit of the value shows instead of the name, and above a caller's help where the tooltip level
+    // allows help.
     // It is made only when it can show: a table makes and drops whole rows to measure them, and a popup per cell was a
     // third of a row's cost.
+    readonly property bool reduced: !activeFocus && (shownValue !== valueText || contentWidth > width || font.pixelSize < EaStyle.Sizes.fontPixelSize)
+    readonly property string fullValue: item !== null ? NumberText.plainFull(item.value) : valueText
     Loader {
         anchors.fill: parent
         active: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
         sourceComponent: Component {
             EaElements.ToolTip {
-                text: cell.helpToolTip && cell.ToolTip.text !== "" ? cell.ToolTip.text : cell.shownValue !== cell.valueText ? (cell.written ? cell.valueText : NumberText.plainFull(cell.item.value)) : cell.contentWidth > cell.width ? cell.text : cell.item !== null ? cell.item.toolTip : ""
+                readonly property bool ownHelp: cell.helpToolTip && cell.ToolTip.text !== ""
+                readonly property bool valueAlone: cell.reduced && !(ownHelp && EaGlobals.Vars.toolTipAllowed(selfExplanatory, !cell.enabled))
+                text: valueAlone ? cell.fullValue : ownHelp ? EaGlobals.Vars.toolTipComposed(cell.ToolTip.text, cell.fullValue, cell.reduced) : cell.item !== null ? cell.item.toolTip : ""
                 requested: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
-                // The value in full, where the cell shows it shortened or cut short, is data; the help text follows the
-                // tooltip level.
-                data: !(cell.helpToolTip && cell.ToolTip.text !== "") && (cell.shownValue !== cell.valueText || cell.contentWidth > cell.width)
+                // The value in full is data, shown at every tooltip level; help follows the level.
+                data: valueAlone
             }
         }
     }
@@ -162,7 +164,7 @@ EaComponents.ListViewParameter {
     enabled: refinable
     // The value and its uncertainty as text, by the app's one rule for numbers in cells (NumberText).
     parameter: item ? {
-        "value": cell.shownValue,
+        "value": cell.shownValue + valueBadge.glyph,
         "error": cell.written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
         "enabled": cell.refinable,
         "fittable": cell.canFit || cell.fitBlocked,

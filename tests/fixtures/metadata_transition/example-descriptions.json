@@ -1,0 +1,112 @@
+{
+  "docs/user/cli/pd-neut-cwl_cosio-d20/project/project.edi": {
+    "before": "26919a015dc19b89a81e2c2e108e62a364c5d2bf931d3db294a07b96efe11af2",
+    "after": "dbac5e7bf405a4de272cd51a6e7f4830c54f06c8303e8401bc49ac723a6902cf",
+    "description": "Olivine · Coordinates, displacements and oxygen occupancies"
+  },
+  "docs/user/cli/pd-neut-cwl_hs-hrpt/project/project.edi": {
+    "before": "12a87afef3873514dfa127ef5a103ccb86af521e3022898769852e32873cc2dd",
+    "after": "60a11a456b12cb55c1f7e04c0c3f2feedf3b5ca91b11c403f376bc1cf6cc44dd",
+    "description": "Herbertsmithite · Deuterated kagome antiferromagnet · Bérar-Baldinozzi asymmetry"
+  },
+  "docs/user/cli/pd-neut-cwl_lbco-hrpt/project/project.edi": {
+    "before": "5898148607293d5d298bd619d43bf7bda5bb19b808b5d25f16eae690690d89e1",
+    "after": "385c90a23d21be5fd9123e4b09db2fc8997bdbcc81b2fec3a4c4fef0e87cd297",
+    "description": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements"
+  },
+  "docs/user/cli/pd-neut-cwl_lbco_simulation/project/project.edi": {
+    "before": "89c218d2341960e592be84df92ce9d31c8b4d893c498e8a2ba17cd34c409e567",
+    "after": "18b231e10f4cb6b520d78202178d8e8e9a5367f89a9d077a206bd4002bca13e7",
+    "description": "Cubic perovskite · Simulated pattern without measured data"
+  },
+  "docs/user/cli/pd-neut-cwl_lmo-echidna/project/project.edi": {
+    "before": "fb1f7f11b67b7ed27c84acc54071cd7b7b5e40bc2eef02cabde718aa34212874",
+    "after": "38376b2e24dc4574dcb99780fb01b6076c7877d078abfb4bbdccad7f7cc15ecf",
+    "description": "Layered oxide · Li/Ni site mixing · Occupancy constraints · TCH × FCJ asymmetry"
+  },
+  "docs/user/cli/pd-neut-cwl_y2o3-spodi/project/project.edi": {
+    "before": "ef813084d41d24156e35956bc943a1351031f9d9b6da9f19b4ce57ce91287277",
+    "after": "e9c30037bbafe26ec6c7f0027fbd227050733ea1b3620bcf362baab6330f3f6a",
+    "description": "Anisotropic β tensors tied by site symmetry · Coordinates, profile and background"
+  },
+  "docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project/project.edi": {
+    "before": "76d2ed8ebe944a78af761f4e5348bc787b6e3a3c63a2834eaab663ac09b84c46",
+    "after": "9be9d0edfdbbc5dd6e1f79c84ec65eb65785981c509f3a3f2e9b737f345f05a6",
+    "description": "2 phases at 3 K · Shared Bérar-Baldinozzi profile · Cylinder absorption"
+  },
+  "docs/user/cli/pd-neut-cwl_yap-spodi_3k/project/project.edi": {
+    "before": "a5c1f636a8e6a66aa1014cbd7a26bb008f929ea3e2a70866332134d75d330fac",
+    "after": "7f17ce13abc25e8c3465aebb779557c39e9da88d8a96b261a8c0c5df4d1bf2e3",
+    "description": "2 phases at 3 K · Shared Bérar-Baldinozzi profile · Cylinder absorption"
+  },
+  "docs/user/cli/pd-neut-tof_cecoal-polaris/project/project.edi": {
+    "before": "532984c746970185ca162dd616cb9a8d7d3193a26732094f868c2169364af1f9",
+    "after": "e892629e59a6159a51a73a066a1cc041dce4c888b7ec7e59aee7a9fc1fb0f389",
+    "description": "Structure and time-of-flight profile fit · 24-term Chebyshev background"
+  },
+  "docs/user/cli/pd-neut-tof_ceo2-pearl/project/project.edi": {
+    "before": "1fde618a6f53683e63df56ba36f38554465985ff3173ef3685625f0a15bc29a9",
+    "after": "f8a1766369f8217dea77a1cda9d2faad3dc75865e1f4b94db4e9f818f00e303e",
+    "description": "NBS SRM 674a standard · Calibration and profile fit · 6-term polynomial background"
+  },
+  "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/project.edi": {
+    "before": "2a854ec9cb4f684645cf7589e13b2e4c0998341edbdc6047872af4d3120dac89",
+    "after": "9de318a27323e0b4d6693bec10ad0e5f2f852edac8a28f7393676cbae552fcc9",
+    "description": "Instrument calibration · 2 McStas-simulated banks fitted jointly · Per-bank zero and resolution"
+  },
+  "docs/user/cli/pd-neut-tof_lbco-si-mcstas/project/project.edi": {
+    "before": "4cb368f704513a17658bc7f8650d1f2a2a6e8fbcf7ab831f756c60ae18e416c2",
+    "after": "6ac04514ccee48b1c375bf0dfb71821b83afd1ffe6a7e4451aa303d1dd4f4e89",
+    "description": "2 phases · Simulated TOF pattern · Jorgensen profile"
+  },
+  "docs/user/cli/pd-neut-tof_ncaf-wish/project/project.edi": {
+    "before": "e2b045f18bd1be45f64da214a3ec30bdf21a642924f48f21f709ee1e88997af0",
+    "after": "b42bef463070b887922767fa12bfe932817a4694421f657e0d965340e809c001",
+    "description": "All five detector bank pairs fitted jointly · Jorgensen–Von Dreele profile · Per-bank calibration"
+  },
+  "docs/user/cli/pd-neut-tof_si-sepd/project/project.edi": {
+    "before": "d7fc9c889ec1947876ca7fa01bd6931b429862f1fd19629efafc97ff693f7745",
+    "after": "68967cda69cae4501396860496efb73e0a79f7c039445746dff9ece9460e8d5a",
+    "description": "Silicon standard · Jorgensen–Von Dreele profile · Time-of-flight neutron powder data"
+  },
+  "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project/project.edi": {
+    "before": "03d9ce2181a7caae5a6b389975142d2d430807eb3bcab98c03f3a716ec875618",
+    "after": "34d7f42d395811f1435e7d3c36d3015db7ea9d71f3f78bd30970e6bc8ea33f87",
+    "description": "Rietveld round-robin data · Neutron and X-ray patterns fitted jointly"
+  },
+  "docs/user/cli/pd-xray-cwl_lam7o3-p021/project/project.edi": {
+    "before": "5bf77004bf473b6dc68c18853721ea1b38030c012010d8371fef588b415b4bd9",
+    "after": "2e74e190bad4e7edb9ee5ca9197988a3e1ef8f2ab18a01b1e7c8a6bdc26a577c",
+    "description": "High-entropy perovskite · Seven cations on one site · Synchrotron X-ray"
+  },
+  "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project/project.edi": {
+    "before": "07d3be3eb165c88fae36ba7776eff2ab761bdf0540acee0af2d8398c62cc29d9",
+    "after": "5193dca064acde09165a577d1db052447a845bbe498f5c6d5dded0cfea8011ba",
+    "description": "3 phases · 73 synchrotron patterns · Linked displacement parameters"
+  },
+  "docs/user/cli/pd-xray-cwl_pbso4-lab/project/project.edi": {
+    "before": "bca38232bfcbff6418c24f38510103aeb76e1bca57603142071899b8e2a6274d",
+    "after": "fba7df6c6c0d6bdd6a0eb0c3dbaae0062ceef74602814441ef53c897e93f380f",
+    "description": "Rietveld round-robin data · Cu Kα doublet · Bérar-Baldinozzi asymmetry"
+  },
+  "docs/user/cli/sc-neut-cwl_pr2nio4-5c2/project/project.edi": {
+    "before": "38b8214790e6deb9a64973c071cc6dec407843b4e23d78f7aabe0326e2950d4a",
+    "after": "da1c4395846bb89fcb102c01b0d92b0e67dd136b30090ffd8be707a826db8f43",
+    "description": "Single crystal · Anisotropic displacements and coordinates from a rough start"
+  },
+  "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project/project.edi": {
+    "before": "a26213ca2a45957501d8f0b40162d2a0abd58b343d9acc846f52aceb37b2d8f9",
+    "after": "524aaa88a54ab067118e75b3e9d584919017d00be4f3a08e084ea9a12226b91c",
+    "description": "Single crystal · Anisotropic displacements and extinction from a rough start"
+  },
+  "docs/user/cli/sc-neut-tof_taurine-senju/project/project.edi": {
+    "before": "ed8492c66ecc55390f532afd91f9401b8d23b2292be0f839075fb7514136d3ec",
+    "after": "05e102b323bedeade0c275b33a72a0d860a3eb3746c3f5a60436d5ae4a94ddbc",
+    "description": "Single crystal · Time of flight · Six datasets · Anisotropic displacements"
+  },
+  "tests/fixtures/single_crystal/example_fits/taurine_converged/project/project.edi": {
+    "before": "0a5920bca38322d64318fd02d604ef2d808eebea5f3f439184c4d95836b6f80f",
+    "after": "2e315e37a5d3396e2945bfd4fe3a59f9993afe5a844ef4a2c253dbda8597c0ed",
+    "description": "Single crystal · Time of flight · Six datasets · Anisotropic displacements"
+  }
+}

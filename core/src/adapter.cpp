@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "edi/nexus.hpp"
+#include "edi/online_fetch.hpp"
 #include "edi/online_link.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/magnetic_cell.hpp"
@@ -46,6 +47,7 @@
 #include "edi/display.hpp"
 #include "edi/presentation.hpp"
 #include "edi/scan.hpp"
+#include "edi/scan_demand.hpp"
 #include "adapter_test_access.hpp"  // edi::detail conversion seam (core/src only; test-only, not installed)
 #include "moment_edit.hpp"
 #include "number_token.hpp"
@@ -4720,7 +4722,7 @@ void prepare_hdf5_series(Project& project) {
 }
 
 namespace {
-ScanDatasets listed_datasets(const Project& project) {
+ScanDatasets listed_datasets(const Project& project, const ScanDemand* demand) {
     if (hdf5_series_experiment(project) != nullptr) {
         // An HDF5 series: its points are the rows of one dataset, keyed by index; the file stands for the folder.
         SeriesFile source = series_file(project);
@@ -4730,15 +4732,25 @@ ScanDatasets listed_datasets(const Project& project) {
         return datasets;
     }
     crysta::SequentialFitConfig config;
-    fill_crysta_sequential(scan_runtime_config(project), config);
+    // A scan read on demand is listed from its file list, as if its folder held every file.
+    if (demand != nullptr) {
+        SequentialFitConfig runtime = project.sequential_fit;
+        runtime.data_dir = demand->folder();
+        fill_crysta_sequential(runtime, config);
+    } else {
+        fill_crysta_sequential(scan_runtime_config(project), config);
+    }
     if (config.joint()) {
         // A series of joint fits: its datasets are its points, each a file per experiment.
         std::vector<std::string> experiments;
         for (const auto& experiment : project.experiments) {
             experiments.push_back(experiment->name);
         }
-        crysta::SequentialScanPoints points = crysta::sequential_scan_points(
-            config, experiments, project.path.empty() ? project.scan_data_root : project.path, project.scan_data_root);
+        crysta::SequentialScanPoints points =
+            demand ? crysta::sequential_scan_named_points(config, experiments, demand->folder(), demand->names())
+                   : crysta::sequential_scan_points(config, experiments,
+                                                    project.path.empty() ? project.scan_data_root : project.path,
+                                                    project.scan_data_root);
         ScanDatasets datasets{std::move(points.directory), {}, std::move(points.experiments), {}, {}, {}};
         for (crysta::SequentialScanPoint& point : points.points) {
             datasets.files.push_back(point.key);
@@ -4751,14 +4763,70 @@ ScanDatasets listed_datasets(const Project& project) {
     }
     // A project opened from a .zip has no directory of its own yet, only the folder it was unpacked into; its scan is
     // listed from there, as its save carries it (crysta refuses a scan of a project without a directory).
-    crysta::SequentialScanFiles files = crysta::sequential_scan_files(
-        config, project.path.empty() ? project.scan_data_root : project.path, project.scan_data_root);
+    crysta::SequentialScanFiles files =
+        demand ? crysta::sequential_scan_names(config, demand->folder(), demand->names())
+               : crysta::sequential_scan_files(config, project.path.empty() ? project.scan_data_root : project.path,
+                                               project.scan_data_root);
     return {std::move(files.directory), std::move(files.names), {}, {}, {}, {}};
 }
 }  // namespace
 
+std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& project,
+                                                             const std::function<bool()>& cancelled) {
+    const std::shared_ptr<ScanDemand> demand = project.linked_scan_demand;
+    if (!demand) return nullptr;
+    ScanDatasets datasets = listed_datasets(project, demand.get());
+    auto points = std::make_shared<crysta::ScanPoints>();
+    const auto ready_file = [demand, cancelled](const std::string& file) {
+        // The fetcher can observe Stop before returning an unavailable reply.
+        bool stopped = false;
+        const ScanWaitCancel stop([&] {
+            stopped = stopped || (cancelled && cancelled());
+            return stopped;
+        });
+        const auto check_stop = [] {
+            if (scan_wait_cancelled()) throw crysta::ScanReadCancelled{};
+        };
+        try {
+            demand->ensure(file);
+        } catch (const ScanClosed&) {
+            throw crysta::ScanReadCancelled{};
+        } catch (const online::Unreachable& error) {
+            check_stop();
+            throw std::invalid_argument(error.what());
+        } catch (...) {
+            check_stop();
+            throw;
+        }
+        check_stop();
+    };
+    if (datasets.joint()) {
+        auto series = std::make_shared<crysta::SequentialScanPoints>();
+        series->directory = datasets.directory;
+        series->experiments = datasets.experiments;
+        auto files_of = std::make_shared<std::map<std::string, std::vector<std::string>>>();
+        for (std::size_t i = 0; i < datasets.files.size(); ++i) {
+            series->points.push_back({datasets.files[i], datasets.point_files[i]});
+            files_of->emplace(datasets.files[i], datasets.point_files[i]);
+        }
+        points->series = std::move(series);
+        points->ready = [ready_file, files_of](const std::string& key) {
+            for (const std::string& file : files_of->at(key)) ready_file(file);
+        };
+    } else {
+        points->files = std::make_shared<crysta::SequentialScanFiles>(
+            crysta::SequentialScanFiles{datasets.directory, datasets.files});
+        points->ready = ready_file;
+    }
+    return points;
+}
+
+ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand) {
+    return listed_datasets(project, &demand);
+}
+
 ScanDatasets scan_datasets(const Project& project) {
-    ScanDatasets datasets = listed_datasets(project);
+    ScanDatasets datasets = listed_datasets(project, project.linked_scan_demand.get());
     // The listing names checked views of linked data: it keeps them while anything reads through it.
     if (project.linked_scan_folder_hold || project.linked_series_file_hold)
         datasets.hold = std::make_shared<const std::pair<std::shared_ptr<const void>, std::shared_ptr<const void>>>(
@@ -4785,6 +4853,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
     // A downloaded member is read only as its folder's checked list records it, whichever view asks; a copy changed
     // since, or while it is read, is refused rather than shown or fitted.
     using Stamp = std::pair<std::uintmax_t, std::filesystem::file_time_type>;
+    ensure_scan_file(directory, file);  // a scan read on demand fetches it first
     const std::string member = (std::filesystem::path(directory) / file).string();
     const auto stamp = [&member] {
         std::error_code error;
@@ -5176,8 +5245,10 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         }
     }
     if (!rows.banks.empty()) {
-        // One experiment per bank, each with its own pattern and calibration (S7c).
-        const std::string base = load.experiment.name.value();
+        // Keep the dataset name alongside the bank blocks so the project can group them (ADR-0134).
+        const std::string& name = load.experiment.name.value();
+        const std::string base = name.empty() ? KeyTraits<BraggPdExperiment>::canonical(name) : name;
+        load.banked_dataset = base;
         load.experiment.name = base + '_' + rows.bank;
         for (PlainDataRows& bank : rows.banks) {
             BraggPdExperiment next(blank);
@@ -6971,18 +7042,53 @@ SequentialFitConfig scan_runtime_config(const Project& project) {
 }
 
 std::string prepare_scan(Project& project, const std::function<std::vector<online::ListedFile>()>& members,
-                         const online::MemberFetch& fetch) {
+                         const online::MemberFetch& fetch,
+                         const std::function<void(const std::shared_ptr<ScanDemand>&)>& listed,
+                         const PreviousScanDemand& previous) {
     const BraggPdExperiment* linked = linked_scan_experiment(project);
     if (linked == nullptr) throw std::invalid_argument("the project's scan does not link a source of several files");
     check_linked_scan_declaration(project);
     const online::DataLink link = online::data_link(*linked);
     std::optional<std::string> folder = online::cached_files(link);
+    // Not all here yet, in the app: the checked file list now, each file when a view or the fit needs it (the owner,
+    // 2026-12-09).
+    std::shared_ptr<ScanDemand> demand;
+    std::shared_ptr<const void> demand_lease;
+    bool adopted = false;
+    if (!folder && linked_scans_on_demand()) {
+        std::vector<online::ListedFile> listing = members();
+        online::check_member_list(link, listing);
+        if (previous.demand && !previous.demand->closed() && previous.demand->reads(link, listing)) {
+            // The same checked list: its requests already out stay the only ones, within its two slots.
+            demand = previous.demand;
+            demand_lease = previous.hold;  // already registered
+            adopted = true;
+        } else {
+            // Another list: what the old demand still waits for ends, and its slots with it.
+            if (previous.demand) previous.demand->close_and_settle();
+            online::VerifiedView view = online::demand_view(link);
+            demand = std::make_shared<ScanDemand>(link, std::move(listing), fetch, view.path);
+            demand_lease = std::move(view.lease);
+        }
+        folder = demand->folder();
+    } else if (previous.demand) {
+        previous.demand->close_and_settle();  // read from the cache now
+    }
     if (!folder) folder = online::prepare_files(link, members(), fetch);
     // Every member is fitted by exactly one pattern: the driver then lists exactly the linked files (I13).
     std::vector<std::string> names;
     std::error_code ec;
-    for (std::filesystem::directory_iterator it(*folder, ec), end; !ec && it != end; it.increment(ec))
-        names.push_back(it->path().filename().string());
+    if (demand) {
+        // Registered while the project's hold on the folder lives.
+        if (!adopted)
+            demand_lease = std::make_shared<std::pair<std::shared_ptr<const void>, std::shared_ptr<const void>>>(
+                std::move(demand_lease), register_scan_demand(demand));
+        names = demand->names();
+        if (listed) listed(demand);
+    } else {
+        for (std::filesystem::directory_iterator it(*folder, ec), end; !ec && it != end; it.increment(ec))
+            names.push_back(it->path().filename().string());
+    }
     if (ec) throw std::invalid_argument("the scan's files at " + *folder + " could not be listed: " + ec.message());
     std::sort(names.begin(), names.end());
     const std::vector<std::string> patterns = scan_patterns(project.sequential_fit);
@@ -6998,18 +7104,36 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     // folder counts as ready only once that read succeeded, so a failed read is tried again next time.
     // Every reader of the scan's files (the listing, a view, the fit and crysta's own folder readers) reads a private
     // view of exactly the verified members, never the shared cache entry.
-    const online::VerifiedView view = online::verified_view(link, *folder);
+    const online::VerifiedView view = demand ? online::VerifiedView{*folder, demand_lease} : online::verified_view(link, *folder);
     const std::string before = project.linked_scan_folder;
     const std::shared_ptr<const void> held_before = project.linked_scan_folder_hold;
+    const std::shared_ptr<ScanDemand> demand_before = project.linked_scan_demand;
     project.linked_scan_folder = view.path;
     project.linked_scan_folder_hold = view.lease;
+    project.linked_scan_demand = demand;
     const std::string chosen = project.sequential_fit.template_file;
     try {
-        if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked))
+        if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked)) {
+            if (demand) {
+                // The checked list is the scan. The template's file is asked for by what shows or fits it, so a slow
+                // or unreadable one holds up none of the other files; one already here is read now.
+                if (!std::ranges::binary_search(names, chosen))
+                    throw std::invalid_argument("'" + chosen + "' is not one of the linked scan's files");
+                if (demand->local(chosen)) {
+                    try {
+                        set_scan_template_file(project, chosen);
+                    } catch (const std::exception&) {
+                        // Left without data: the app reports why when it reads the file itself.
+                    }
+                }
+                return view.path;
+            }
             set_scan_template_file(project, chosen);
+        }
     } catch (...) {
         project.linked_scan_folder = before;
         project.linked_scan_folder_hold = held_before;
+        project.linked_scan_demand = demand_before;
         throw;
     }
     return view.path;
@@ -7112,6 +7236,19 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted) {
     converted.experiment_set_members.clear();
     for (const auto& member : model.experiment_set_members) {
         converted.experiment_set_members.push_back({member->experiment_id.value(), member->set_id.value()});
+    }
+    // ADR-0134: crysta writes the file membership and each bank's dataset identity.
+    require_distinct_experiment_files(model);
+    std::map<std::string, const ExperimentDataset*> members;
+    for (const auto& member : model.experiment_datasets) {
+        members[KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value())] = member.get();
+    }
+    for (auto& block : converted.experiments) {
+        const auto found = members.find(KeyTraits<BraggPdExperiment>::canonical(block.name.value()));
+        if (found != members.end()) {
+            block.experiment_file = found->second->experiment_id.value();
+            block.dataset_id = found->second->shared_dataset;
+        }
     }
 }
 
@@ -12162,9 +12299,11 @@ std::vector<ScanFileRecord> read_scan_rows(const std::filesystem::path& csv_path
 // A scan file's pattern as crysta's fit left it on `fitted`: the measured and computed columns shared, not copied,
 // the reflections grouped as capture_pattern groups them, the excluded regions and phase places from the template
 // `model`. What a calculation of that file at its fitted values would show, without calculating it again.
-PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& fitted) {
+PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& fitted, std::size_t index) {
     PatternSource source;
-    const ExperimentBase& experiment = model.experiment();
+    const ExperimentBase& experiment =
+        index < model.experiments.size() ? *model.experiments[index] : model.experiment();
+    const crysta::BraggPdExperiment& engine = fitted.experiments[index];
     for (const auto& [start, end] : excluded_region_ranges(experiment.excluded_regions)) {
         source.excluded.push_back({std::min(start, end), std::max(start, end)});
     }
@@ -12172,7 +12311,7 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
     const char* const axis =
         experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH ? "data.two_theta" : "data.time_of_flight";
     source.x_title = label(axis) + " (" + units_label(axis) + ")";
-    const crysta::ComputedView view = crysta::peek(fitted, fitted.experiment());
+    const crysta::ComputedView view = crysta::peek(fitted, engine);
     const auto shared = [](const crysta::ColumnSnapshot<double>& column) -> PatternSource::Column {
         return column.empty() ? nullptr : column.buffer();
     };
@@ -12180,7 +12319,7 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
     source.meas = shared(view.data.intensity_meas);
     source.su = shared(view.data.intensity_meas_su);
     source.current = view.data_state == crysta::ComputedState::Current &&
-                     view.refln_state == crysta::ComputedState::Current && !crysta::holds_infinite(fitted.experiment());
+                     view.refln_state == crysta::ComputedState::Current && !crysta::holds_infinite(engine);
     if (!source.current) {
         return source;
     }
@@ -12197,11 +12336,19 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
                                       view.refln.index_l.values(), names, view.refln.f_squared_calc.values(),
                                       view.refln.f_m_perp_squared_calc.values());
     // Each structure's curve, which crysta's snapshot leaves out, from the fit's own computed columns.
-    const crysta::ComputedData& computed = fitted.experiment().computed().data();
+    const crysta::ComputedData& computed = engine.computed().data();
     source.components = structure_components(computed.component_order.values(), computed.component_intensities_net.values(),
                                              view.data.axis.size(), names, computed.component_intensities_magnetic.values(),
                                              computed.component_intensities_nuclear.values());
     return source;
+}
+
+// Every experiment's pattern of a fitted file: a series point draws whichever bank is selected (the owner, 2026-12-09).
+std::vector<PatternSource> fitted_scan_patterns(const Project& model, const crysta::Project& fitted) {
+    std::vector<PatternSource> patterns;
+    patterns.reserve(fitted.experiments.size());
+    for (std::size_t e = 0; e < fitted.experiments.size(); ++e) patterns.push_back(fitted_scan_pattern(model, fitted, e));
+    return patterns;
 }
 
 }  // namespace
@@ -12355,6 +12502,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         cproject.path = working_root;
         // An HDF5 series is read point by point through the HDF5 reader, in place of the folder listing.
         if (hdf5_series_experiment(*this) != nullptr) cproject.scan_points = hdf5_series_points(*this);
+        // A linked scan read on demand fetches each file as the fit reaches it.
+        if (linked_scan_demand) cproject.scan_points = demand_scan_points(*this, should_cancel);
 
         // The scan's own preamble and per-file completion events. The walk mirrors
         // crysta's (the helpers above) and the resume rows come from results.csv, read ONCE, for
@@ -12382,8 +12531,11 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         bool preamble_delivered = false;
         std::optional<ScanPreamble> held_preamble;  // sent at the scan's own decision (crysta::ScanPassScope)
         if (on_scan_start) {
+            const crysta::ScanPoints* source = cproject.scan_points.get().get();
             const std::optional<int> total_files =
-                joint ? count_series_points(*this, cproject.sequential_fit, working_root)
+                source != nullptr && source->series ? std::optional<int>(static_cast<int>(source->series->points.size()))
+                : source != nullptr && source->files ? std::optional<int>(static_cast<int>(source->files->names.size()))
+                : joint ? count_series_points(*this, cproject.sequential_fit, working_root)
                 : cproject.scan_points.get() != nullptr
                     ? std::optional<int>(static_cast<int>(cproject.scan_points.get()->keys.size()))
                     : count_scan_files(data_root / runtime.data_dir, runtime.file_pattern);
@@ -12504,7 +12656,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 // The name the file's completion event carries, which the followed pattern is
                 // matched to.
                 on_file_fitted(scan_file_name(row[0]),
-                               [this, &fitted] { return fitted_scan_pattern(*this, fitted); });
+                               [this, &fitted] { return fitted_scan_patterns(*this, fitted); });
             };
         }
         // The one Fit entry of a scan (app, Python and CLI alike): crysta's drivers use each point's pending starts and
@@ -12719,6 +12871,44 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
     }
 }
 
+namespace {
+thread_local FitSolverClock* joint_solver_clock = nullptr;
+
+FitWorkStage to_edi(crysta::FitWorkStage stage) {
+    switch (stage) {
+        case crysta::FitWorkStage::Background:
+            return FitWorkStage::Background;
+        case crysta::FitWorkStage::AutoProbes:
+            return FitWorkStage::AutoProbes;
+        case crysta::FitWorkStage::Jacobian:
+            return FitWorkStage::Jacobian;
+        case crysta::FitWorkStage::Step:
+            return FitWorkStage::Step;
+        case crysta::FitWorkStage::Polish:
+            return FitWorkStage::Polish;
+        case crysta::FitWorkStage::Statistics:
+            return FitWorkStage::Statistics;
+    }
+    return FitWorkStage::Step;
+}
+}  // namespace
+
+struct FitWorkScope::Held {
+    explicit Held(FitWorkCallback callback)
+        : scope([callback = std::move(callback)](const crysta::FitWorkProgress& progress) {
+              if (callback) callback({to_edi(progress.stage), progress.done, progress.total});
+          }) {}
+    crysta::FitWorkScope scope;
+    FitSolverClock* previous = joint_solver_clock;
+};
+
+FitWorkScope::FitWorkScope(FitWorkCallback callback, FitSolverClock& clock)
+    : held_(std::make_unique<Held>(std::move(callback))) {
+    joint_solver_clock = &clock;
+}
+
+FitWorkScope::~FitWorkScope() { joint_solver_clock = held_->previous; }
+
 FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                                  const IterationCallback& on_iteration,
                                  const PreambleCallback& on_start,
@@ -12859,6 +13049,8 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                     return detail::resolve_joint_project_label(*this, label);
                 });
             const auto fit_start = std::chrono::steady_clock::now();
+            FitSolverClock* const clock = joint_solver_clock;
+            if (clock != nullptr) clock->start(fit_start);
             crysta::IterationHistoryCollector collector(dof, fit_start);
             // (F-bound) /: the same declared conditions through the same registry entry point as the
             // single-bank path above.
@@ -12873,9 +13065,10 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             // The fit keeps every site's symmetry from its start: crysta writes the values and names any type
             // IV site that reached a special position; nothing is re-classified.
             crysta::finalize_fit(project, result);
-            const double elapsed_ms = std::chrono::duration<double, std::milli>(
-                                          std::chrono::steady_clock::now() - fit_start)
-                                          .count();
+            const auto fit_end = std::chrono::steady_clock::now();
+            if (clock != nullptr) clock->finish(fit_end);
+            const double elapsed_ms =
+                std::chrono::duration<double, std::milli>(fit_end - fit_start).count();
 
             // The rows a Le Bail or Pawley fit made, first: a Pawley intensity's label names its row.
             adopt_extracted_intensities(*this, project);
@@ -14871,6 +15064,7 @@ void prepare_magnetic_bank(Project& model, std::size_t experiment, bool require_
     model.aliases.clear();
     model.experiment_set_members.clear();
     model.experiment_sets.clear();
+    model.experiment_datasets.clear();
     if (require_residual) {
         model.calculate();
     } else {

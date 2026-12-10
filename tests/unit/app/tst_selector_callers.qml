@@ -136,6 +136,7 @@ TestCase {
         } else {
             group.experiment = Session.project.currentExperiment;
             if (record.component === "ExperimentTypeGroup") {
+                group.objectName = "experiments.typeDialog.type";
                 group.project = Session.project;
                 group.experimentIndex = 0;
             }
@@ -179,7 +180,7 @@ TestCase {
             group.y += 180 - at.y;
             verify(control.width > 0 && control.height > 0, "The actual caller has positive hover geometry: " + control.objectName);
             let unavailableReason = "";
-            if (data.record.component === "ExperimentTypeGroup" && typeAxes.some(axis => control.objectName === "experimentType." + axis)) {
+            if (data.record.component === "ExperimentTypeGroup" && typeAxes.some(axis => control.objectName === group.objectName + "." + axis)) {
                 verify(group.experiment.calculationOnly, "ADR-0054: the type selector witness reaches an experiment before measured data");
                 const hasAlternative = Probe.rows(control.options).some(option => option.enabled && option.token !== control.token);
                 compare(control.enabled, hasAlternative, "ADR-0054: a data-free type selector is enabled only with an available alternative: " + control.objectName);

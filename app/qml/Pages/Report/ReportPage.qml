@@ -37,23 +37,19 @@ WorkflowPage {
         }
     ]
     textEnabled: project !== null
-    // Export writes the report's files and edits no `.edi` category: a tool (owner, 2026-11-28, sidebar tabs by role;
-    // edi ADR-0017 §2). Contents, the report's own settings in reports/report.edi, stays on Main.
-    toolsItem: Component {
-        EaComponents.SideBarColumn {
-            ExportGroup {
-                report: page.report
-                preview: reportPreview
-                shown: page.current
-                onSavingChanged: page.saving = saving
-            }
-        }
-    }
+    // Main: Contents, the report's own settings in reports/report.edi, then Export, which writes the report's files
+    // (the owner, 2026-12-08: Export moves here from Tools).
     basicItem: Component {
         EaComponents.SideBarColumn {
             ContentsGroup {
                 report: page.report
                 shown: page.current
+            }
+            ExportGroup {
+                report: page.report
+                preview: reportPreview
+                shown: page.current
+                onSavingChanged: page.saving = saving
             }
         }
     }

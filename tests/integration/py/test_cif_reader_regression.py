@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures import cif_import_cases as case
+from tests.fixtures import wish_banks
 from tests.fixtures.cif_import_baseline import generate_readers as reference
 from tests.fixtures.cif_import_baseline import source_free_markers
 from tests.fixtures.cif_import_baseline.canonical_positions import (
@@ -30,11 +31,32 @@ TRANSITIONS = {
 }
 
 
+def source_reader_values(row, original, data, expected):
+    name = original.relative_to(case.ROOT).as_posix()
+    expected = source_free_markers.reader_values(name, expected, data)
+    expected = shared_taurine.reader_values(name, expected, data)
+    if row['path'] == 'tests/fixtures/e02_t2_ncaf_5bank/published_cod_1000236.cif':
+        symbol = '_atom_site_type_symbol'
+        assert expected[symbol] == ['Ca', 'Al', 'Na', 'F', 'F', 'F'], (
+            'COD 1000236 transition starts from the frozen neutral-element reader pin'
+        )
+        expected[symbol] = case.columns(data.decode())[symbol]
+    return expected
+
+
 @pytest.mark.parametrize('row', PINS['rows'], ids=lambda row: row['kind'] + ':' + row['path'])
 def test_main_reader_model_regression_pin_changes_only_published_parameter_state(tmp_path, row):
     api = importlib.import_module(case.API)
     factory = api.StructureFactory if row['kind'] == 'structure' else api.ExperimentFactory
-    obj = factory.from_cif_path(reference.source_path(row['path']))
+    original = reference.source_path(row['path'])
+    data = wish_banks.read_source(original)
+    source = original
+    if not original.is_file():
+        # The single-entity reader takes one file. Use the actual named block,
+        # without reserializing it or changing its historical marker key.
+        source = tmp_path / original.name
+        source.write_bytes(data)
+    obj = factory.from_cif_path(source)
     project = case.attach(api, row['kind'], obj)
     project.save_as(tmp_path / 'saved')
     folder = tmp_path / 'saved' / ('structures' if row['kind'] == 'structure' else 'experiments')
@@ -54,19 +76,7 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
         else:
             expected[name] = transition['after']
     expected = reader_values(row['path'], expected, row['values'])
-    original = reference.source_path(row['path'])
-    expected = source_free_markers.reader_values(
-        original.relative_to(case.ROOT).as_posix(), expected, original.read_bytes()
-    )
-    expected = shared_taurine.reader_values(
-        original.relative_to(case.ROOT).as_posix(), expected, original.read_bytes()
-    )
-    if row['path'] == 'tests/fixtures/e02_t2_ncaf_5bank/published_cod_1000236.cif':
-        symbol = '_atom_site_type_symbol'
-        assert expected[symbol] == ['Ca', 'Al', 'Na', 'F', 'F', 'F'], (
-            'COD 1000236 transition starts from the frozen neutral-element reader pin'
-        )
-        expected[symbol] = case.columns(original.read_text())[symbol]
+    expected = source_reader_values(row, original, data, expected)
     published = Path(row['path']).suffix.lower() == '.cif'
     assert set(actual) == set(expected), (
         'The regression pin retains exactly the declared saved model fields'

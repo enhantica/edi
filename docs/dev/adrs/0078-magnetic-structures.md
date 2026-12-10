@@ -204,9 +204,9 @@ without computing any of them itself.
   values aligned at the right of their content-width columns. They show the mode label, the sites it moves where
   applicable, and its amplitude. On Main and in the Analysis category selector, mode groups follow
   the other structure groups in this order: magnetic, displacive, occupancy, strain and rotational.
-  Until the Structures table offers the **Symmetry modes** popup, use **Mode types** at the bottom of Main.
-  Each row selects Atom-based or Mode-based for one family in a single undoable edit. The Structures table's
-  Modes column will open the popup for the same displacive, occupancy, strain and magnetic families. The structure block stores its selection in
+  The Structures table's Modes cell opens the **Symmetry modes** popup, the one control for the displacive,
+  occupancy, strain and magnetic families (the owner, 2026-12-09); applying it is a single undoable edit.
+  The structure block stores its selection in
   `_edi_structure.mode_families` as a space-separated list in the order `displ occ strain mag`.
   An absent item takes the selection from the admitted mode loops in an older file. A bare dot
   selects no families. With any explicit list, unselected loops stay in the file and only the
@@ -259,6 +259,9 @@ without computing any of them itself.
   A double-click on the plot still resets the view. The search dialog shows how many candidates or set extensions
   it has examined. Closing the dialog, cancelling the search or changing the marks stops the worker and discards
   its unfinished results.
+  Stopping marking keeps the table. The chart then shows only the peak whose row is selected, until the
+  selection is cleared or the user leaves the group. The search uses the current experiment's one linked
+  and enabled Crystal structure, ignoring linked Magnetic structures.
 - **Find k at the command line.** `magnetic peaks` and `magnetic find-k` use the named powder
   bank. The forward calculation uses that bank and its linked phases, after applying any declared
   relations that supply their values. If the bank cannot calculate, measured peak marks still work

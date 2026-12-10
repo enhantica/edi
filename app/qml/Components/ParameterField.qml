@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls
 
+import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
@@ -40,9 +41,17 @@ EaElements.ParamTextField {
     readonly property string warningText: refusal !== "" ? refusal : outsideRange ? qsTr("Outside its range, %1 to %2").arg(item.minimum).arg(item.maximum) : item !== null ? item.domainWarning : ""
 
     // A free value is in the status bar's green, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
-    // A value a user constraint computes is in the constrained colour, a shared one in Shared's, read-only or not (owner
-    // record 2026-11-26).
-    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? AppColors.constrained : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+    // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
+    // ADR-0116; the owner, 2026-12-08).
+    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+
+    // The badge after a constrained or shared value: a glyph after the idle text, before the units (ValueBadge).
+    readonly property ValueBadge valueBadge: ValueBadge {
+        item: field.item
+    }
+    readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(fullMetrics.advanceWidth(valueBadge.glyph))
+    // What the field shows while not edited.
+    readonly property string idleText: shownValue + valueBadge.glyph
 
     enabled: refinable
     // The value and its uncertainty as the project file and the Text tab spell them (edi ADR-0051); a parameter the
@@ -62,28 +71,25 @@ EaElements.ParamTextField {
         "units": item.displayUnits
     } : ({})
 
-    // Canonical value/menu/edit text stays the native file token. Only the idle
-    // renderer fits its spelling, through the same backend as a table cell.
+    // A value wider than the field is drawn smaller while it is not edited, its text unchanged (ADR-0017 §21).
     readonly property string valueText: value
-    readonly property string narrowText: item === null ? "" : written ? NumberText.writtenNarrow(item.fileValue, item.fileSu) : NumberText.narrowParameter(item.value, item.hasUncertainty ? item.uncertainty : 0)
-    readonly property real room: width - leftPadding - rightPadding
+    readonly property real room: width - leftPadding - rightPadding - badgeSpace
     property string shownValue: valueText
-    readonly property FontMetrics shownMetrics: FontMetrics {
-        font: field.font
+    readonly property FontMetrics fullMetrics: FontMetrics {
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        font.bold: field.font.bold
     }
+    font.pixelSize: activeFocus ? EaStyle.Sizes.fontPixelSize : NumberText.fittedPixelSize(shownValue, room, fullMetrics)
     function refit() {
         ApplicationInfo.parameterFieldRefit();
     }
     onRoomChanged: refit()
     onValueTextChanged: refit()
-    onNarrowTextChanged: refit()
-    onFontChanged: refit()
 
     // The value as edited: the same text, so a field left as it was changes nothing.
     readonly property string editText: written ? item.fileEditValue : item !== null ? NumberText.full(item.value) : value
 
-    // A value too wide uses the same significant-digit scientific spelling as a
-    // table cell; the full native token remains the edit/menu/hover value.
     onActiveFocusChanged: {
         ApplicationInfo.parameterEditorFocusChanged(ApplicationInfo.ParameterFieldEditor);
         // Reached by Tab, the whole value is selected, as in the popup.
@@ -99,8 +105,17 @@ EaElements.ParamTextField {
     // The popup opens under the field, where the tooltips would cover it.
     readonly property bool popupOpen: (popupCell.item as EaComponents.ListViewParameter)?.contextMenu?.visible ?? false
     ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? item.toolTip : ""
-    fullText: valueText
-    shortened: !popupOpen && !activeFocus && (shownValue !== valueText || contentWidth > room)
+    fullText: item !== null ? NumberText.plainFull(item.value) : valueText
+    shortened: !popupOpen && !activeFocus && (font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room + badgeSpace)
+    // Where the tooltip level hides the base's popup, the value in full still shows, alone: it is data.
+    HoverHandler {
+        id: valueHover
+    }
+    EaElements.ToolTip {
+        text: field.fullText
+        data: true
+        requested: valueHover.hovered && field.shortened && !field.warned && !EaGlobals.Vars.toolTipAllowed(field.toolTipSelfExplanatory, !field.enabled)
+    }
     WarningToolTip {
         text: field.warningText
         requested: field.warned && !field.popupOpen && (field.hovered || field.activeFocus)
@@ -161,7 +176,7 @@ EaElements.ParamTextField {
     Binding {
         target: field
         property: "text"
-        value: field.activeFocus ? field.editText : field.shownValue
+        value: field.activeFocus ? field.editText : field.idleText
         when: field.draft === null && !field.assistantEditing && !field.assistantCommitReady && field.commitInProgress === null && !field.inputMethodComposing
         restoreMode: Binding.RestoreNone
     }

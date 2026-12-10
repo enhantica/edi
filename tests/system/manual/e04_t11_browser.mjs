@@ -15,7 +15,7 @@ import { multithreadStartupRefusals } from './browser_multithread_refusal.mjs';
 import { installNativePickerTransport, assertNativePickerCapture, nativePickerTransportControls } from './browser_native_picker.mjs';
 import { checkDesktopOnlyAssistant } from './web_assistant_desktop_only.mjs';
 import { statusActionLifetimeChecks } from './web_status_action_lifetime.mjs';
-import { beginFitProgress, endFitProgress, advancesLiveFitProgress, observesOrderedFitProgress, observesShortFitProgress } from './web_fit_progress.mjs';
+import { JOINT_PROGRESS, beginFitProgress, endFitProgress, advancesLiveFitProgress, observesOrderedFitProgress, observesShortFitProgress } from './web_fit_progress.mjs';
 import { controlPointer, restoreCanvasViewport, waitControlGeometry } from './web_control_geometry.mjs';
 import {projectDialogExpression,waitForSaveSettled,projectFailureRecorder} from './web_project_save.mjs';
 import { assertSavedProject, assertSavedNativeChi } from './web_saved_fit.mjs';
@@ -764,6 +764,8 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
   await send('Runtime.releaseObject',{objectId:fitButtonDOM.object.objectId});
   await evaluate(`(() => {
     window.__e04Progress = [];
+    // The serialized accessibility classifier resolves its grammar inside the page.
+    const JOINT_PROGRESS = ${JOINT_PROGRESS};
     const progressKind = (${fittingObservationKind.toString()});
     const roots = [document];
     for (let i=0;i<roots.length;++i) for (const element of roots[i].querySelectorAll('*')) if (element.shadowRoot) roots.push(element.shadowRoot);
@@ -824,10 +826,9 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
   const frameLivenessRequired = fitCase === 'ncaf';
   await writeFile(join(output, `${mode}-progress.json`), JSON.stringify({accessibility:progress,
     native:nativeProgress,before:progressBefore,after:progressAfter,fitCase,finalIteration,fitElapsedMs,
-    frameLivenessRequired,frameAdvancementObserved:advancesLiveFitProgress(nativeProgress,finalIteration)},null,2));
-  // The live status-bar stripe shows the running fit's current iteration: "fitting · it N".
-  const runningProgress = (values,states,final) => values.some(value => fittingObservationKind(value) === 'control') &&
-    advancesLiveFitProgress(states,final);
+    frameLivenessRequired,frameAdvancementObserved:advancesLiveFitProgress(nativeProgress,finalIteration,frameLivenessRequired)},null,2));
+  const runningJointProgress = (values,states,final) => values.some(value => fittingObservationKind(value) === 'control') &&
+    advancesLiveFitProgress(states,final,true);
   // Authored protocol control; actual browser evidence remains in progress above.
   const ownedStop = {text:'Stop',control:'statusBar.fit.button',
     action:'statusBar.fit.button.accessibleAction',role:'button',running:true,
@@ -841,17 +842,17 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
     !hasRunningProgress([ownedStop, 'Success', 'Iterations 20']) &&
     !hasRunningProgress(['Fit', 'fitting · it 2']),
     'settings, completed results and either running observation alone cannot impersonate live fitting progress');
-  assert(runningProgress([ownedStop],[1,3].map(iteration =>
-    ({running:true,visible:true,text:`fitting · it ${iteration}`})),5),
-    'The shipped running control and live status-bar iteration label must satisfy the progress witness');
-  assert(!runningProgress([ownedStop],[{running:false,visible:true,text:'fitting · it 3'}],5) &&
-    !runningProgress([ownedStop],[{running:true,visible:true,text:'Success · it 3'}],5),
-    'completed report text and minimizer settings cannot impersonate live fitting progress');
+  const stagedProgress = ['it 1 · Jacobian 2/5', 'it 3 · Fit step'].map(text => ({running:true,visible:true,text}));
+  assert(runningJointProgress([ownedStop],stagedProgress,5),
+    'The shipped running control and staged live counters must satisfy the joint progress witness');
+  assert(!runningJointProgress([ownedStop],stagedProgress.map(state => ({...state,running:false})),5) &&
+    !runningJointProgress([ownedStop],stagedProgress.map(state => ({...state,text:'Success · it 3'})),5),
+    'Stale or completed captions cannot impersonate live joint fitting progress');
   assert(progress.some(value => fittingObservationKind(value) === 'control'),
     'Fitting must expose its actual running Stop control');
   if (frameLivenessRequired) {
-    assert(observesOrderedFitProgress(nativeProgress,finalIteration) &&
-      runningProgress(progress,nativeProgress,finalIteration),
+    assert(observesOrderedFitProgress(nativeProgress,finalIteration,true) &&
+      runningJointProgress(progress,nativeProgress,finalIteration),
       'The sustained five-bank NCAF fit must expose ordered counters and advance through intermediate frame samples');
   } else {
     assert(observesShortFitProgress(nativeProgress,finalIteration),

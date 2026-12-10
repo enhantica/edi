@@ -500,7 +500,6 @@ geom_bond.site_symmetry_1	Symmetry 1	Sym 1
 geom_bond.site_symmetry_2	Symmetry 2	Sym 2	
 group.examples	Examples		database
 group.getStarted	Get started		rocket
-group.iso_mode_type	Mode types		wave-square
 group.magnetic_analysis	Magnetic symmetry analysis		magnet
 group.patternUpdates	Pattern updates during a scan		chart-line
 group.performance	Performance		tachometer-alt
@@ -638,7 +637,7 @@ linked_structure.enabled	Enabled
 linked_structure.extinction	Extinction		
 linked_structure.scale	Scale		weight
 linked_structure.structure_id	Structure		
-linked_structure.weight_fraction	Weight fraction		
+linked_structure.weight_fraction	Weight fraction	Fraction	
 magnetic.cancel	Cancel		times
 magnetic.clear	Clear		eraser
 magnetic.parentHeader	Parent grey group		
@@ -1009,7 +1008,7 @@ structures.load	Load		upload
 structures.load.file	From file…		file
 structures.load.web	From web…		globe
 structures.magneticPopup	Magnetic symmetry analysis		
-structures.toCrystal	Make the structure a crystal		
+structures.typeDialog.confirm	Change the structure		
 su_format	Standard uncertainties		balance-scale
 su_format.rule	Rule		
 su_format.rule=iucr_19	IUCr recommendation: 1 digit, or 2 from 10 to 19		

@@ -74,7 +74,7 @@ def pd_neut_cwl_lbco_simulation() -> dict[str, str]:
         'project.edi': project_record(
             'pd-neut-cwl_lbco_simulation',
             'La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI',
-            'Cubic perovskite · Simulated pattern without measured data',
+            'Cubic perovskite · No measured data · Simulated neutron pattern',
             purpose='simulation',
             instrument='HRPT',
             facility='PSI',

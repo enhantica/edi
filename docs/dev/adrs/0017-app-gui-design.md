@@ -142,7 +142,8 @@ The decisions it rests on, unchanged here:
   - **Text** is the text of the same categories.
   - **Tools** holds groups that act on the project but are not one of its categories: Experiment's Background
     estimation and k-vector search, Structure's Magnetic symmetry analysis (a button that opens the symmetry popup
-    for the current Crystal structure), and Report's Export.
+    for the current Crystal structure). Report's Export sits on Main, below Contents (the owner, 2026-12-08), and
+    Report's Tools tab shows the empty-tab note.
   - **Settings** holds only the page's own settings: on Structure, the view's Appearance and Polyhedra; on Project,
     Save data, kept in the app's settings for the project rather than in its `.edi` text.
   - A button that acts on one category stays beside that category's data, in its group (Estimate in Linked
@@ -301,15 +302,14 @@ disabled** rather than left out, so the layout is final:
   profile)", whose label ran over its neighbours. Now `ParameterGrid` hides it and the other fields close
   up, a family row with no used field disappears, and the field stays in the Analysis table, where it can be
   fixed. Its value is unchanged and stays in the file.
-- **Every field's title is set the same way, as the combo box's** (the owner, 2026-09-29): left-aligned,
-  inset from the field's left edge by the base combo box's own content padding (read at run time from a base
-  `ComboBox`, not a number of edi's; 0.75 font units in v0.9.1), as wide as the field less that inset, and
-  ending in "…" when longer, so no title runs past its field or over a neighbour. The vertical gap, font and
+- **Every field's title is set the same way** (the owner, 2026-09-29; amended 2026-12-08): left-aligned and
+  flush with the field's box edge, with no inset (until 2026-12-08 it was inset by the base combo box's content
+  padding), as wide as the field, and ending in "…" when longer, so no title runs past its field or over a neighbour. The vertical gap, font and
   colour are the base's own, the same for text fields and combo boxes. `Globals/FieldTitles.qml` applies it to
   `ParameterField`, `ValueField`, `SelectorField` and the Experiment type boxes — so to Space group, Cell,
   Atom-site fields, Measured data, Instrument, Peak profile, Absorption, Minimizer, Fitting mode and the rest.
-  The base draws a text field's title right-aligned and a combo box's inset from the left; edi follows the
-  latter everywhere.
+  The base draws a text field's title right-aligned and a combo box's inset from the left; edi draws both flush
+  left.
 - **Minimizer's max iterations shows the bound the fit uses**: the declared `_minimizer.max_iterations`, or,
   when none is declared, the fit's own cap (`edi::default_max_iterations()`, 50) — as the tolerance beside it
   shows crysta's default. A project that declares none showed an empty field before.
@@ -1125,7 +1125,10 @@ refuses to write its bank rows into it.
   live values, then a progress bar (`Components/FitProgressBar.qml`) with its text inside, at the right before the Fit
   button, where the values' changing width does not move it (owner, 2026-10-06): a single fit
   fills the bar with moving stripes and reads `fitting · it 12`, then `4s · χ² 12.40 → 7.50`; a scan will fill it by
-  file count. After the run the bar and the live values go, and a summary stays: the outcome, then `it 23 · 7s · χ²
+  file count. An ordinary joint fit shows the current work beside the iteration, for example
+  `it 0 · Jacobian 3/8`. The bar fills over the counted stage and uses stripes for stages without a total.
+  The Time item follows the joint solver clock (ADR-0045). Scan and download progress take precedence.
+  After the run the bar and the live values go, and a summary stays: the outcome, then `it 23 · 7s · χ²
   12.40 → 7.01`. One order everywhere: progress, then the counts, then time, then χ², every separator the same
   ` · ` (`FitOutcomes.separator`).
 - **The status bar's fit buttons** (the owner, 2026-10-26) are its last items: Reset and Follow in a scan project,
@@ -1345,9 +1348,10 @@ are required; source repair is not final browser or scientific acceptance.
 - **Follow** is on when a scan starts and enabled only while one runs: the pattern tab then shows each file as it is
   fitted, its data with the pattern calculated at its fitted values, drawn by the job after the file's row is
   written. Choosing a dataset turns it off; pressing it turns it on again.
-- **The template dataset** (`_sequential_fit.template_file`): a single fit on a shown dataset makes its result the
-  template and that dataset the template dataset. Its entry in the selector and its row in the Experiments table
-  carry the word *template* in the accent blue. A scan project opens on it, else on the first dataset.
+- **The start dataset** (`_sequential_fit.template_file`) determines where a sequential fit starts. An
+  omitted start means the first file. Choosing Start in the Datasets table changes it explicitly.
+  Selecting or fitting another file leaves the start in place. A single fit can update the seed
+  parameters, and `analysis/scan-run.json` records which file it fitted so the status stays with that file.
 - **Outdated.** A run records which template it fitted from (`analysis/scan-run.json`); results from another
   template than the one held now stay shown, and the Evolution tab marks them out of date. The status bar's outcome
   button reads *Outdated* in amber with the history icon, and its results window shows the previous results under an
@@ -1378,17 +1382,23 @@ A value with a standard uncertainty is shown as the project writes it: its uncer
 (`iucr_99`, the default since the owner's record of 2026-10-24) or by IUCr recommendation 12, one digit or two from 10
 to 19 (`iucr_19`), and the value rounded to the same digit. The value
 and s.u. cells, and the report, take both texts from one core function (`edi::su_text`, over crysta's), so the screen,
-the Text tab and the files agree. A value the cells write in scientific notation (at or above a million, or below 1e-4;
-the owner, 2026-10-10) keeps that notation. The rule is a project setting: the Project page's Extra tab has **Standard
+the Text tab and the files agree. The rule is a project setting: the Project page's Extra tab has **Standard
 uncertainties**, saved in `project.edi` as `_su_format.rule`, and Preferences (Projects) only sets it for new
 projects (the owner, 2026-10-13).
 
-A number that does not fit its table cell is never cut short (the owner, 2026-10-22). When the text the rule writes is
-wider than the cell, the cell shows the same number in scientific notation with the same significant digits
-(`0.000000010` is `1.0e-8`, `1250000` is `1.25e6`), and hovering shows every digit the number holds, written plainly. An s.u. that does not fit takes
-its own shortest scientific form, with the one or two significant digits the rule gives, never its value's exponent:
-beside 3.700e-6 the column's `0.008e-6` becomes `8e-9`. A number that fits keeps its
-form, and the check runs again whenever the column's width changes. It applies to every numeric table cell: the
+Every number the app and the report show is written in plain decimals unless the same digits times
+a power of ten are strictly shorter as shown, each superscript character counting one; a tie stays plain (the owner,
+2026-12-10). So 4677.88 with s.u. 0.56, 4680, 10000 and 0.00056 are plain, so is 12500000, and 125000000 is `1.25×10⁸`. A value without an
+s.u. has three significant digits outside 0.001 to 1000. A value and its s.u. each take their own shorter form; an s.u. is
+never written in its value's power of ten. The choice never changes a digit the s.u. rule wrote: 156 with s.u. 80 stays 156
+and 80, and only the zeros the rounding left at the end of a whole number may go. A chart axis writes all its ticks in one form, with a power of ten only when
+that makes its longest label strictly shorter (25000 to 100000 stay plain). One core function makes the choice (`edi::shorter_form`). The saved files and
+the command line keep their own forms.
+
+A number that does not fit its cell is never cut short or written again: the cell keeps the text the rule writes and
+draws it smaller, so a column's width changes neither the digits nor the form (the owner, 2026-12-10, replacing the
+switch to scientific notation of 2026-10-22). Hovering shows every digit the number holds, written plainly, and a field
+being edited shows the value as edited at the full size. The size is set again whenever the column's width changes. It applies to every numeric table cell: the
 parameter values on every page, the Analysis table's s.u., min and max, the editable number cells (excluded regions,
 atom sites, scattering lengths, constraints), the measured data and reflections tables, the fit's start values, a
 scan's extracted values and the fit results dialog's agreement factors. It changes only what the screen shows: the
@@ -1557,3 +1567,13 @@ current, retaining the last block while hidden. On showing a page the binding re
 selection before its controls are used. QObject deletion clears a retained block; no snapshot owns it.
 The shared main-view selector and chart continue to follow the project directly. This extends the
 existing hidden-chart/hidden-text policy to the original sidebar trees; it adds no second selection store.
+
+## Amendment, 2026-12: experiments, datasets and selector lines (ADR-0134)
+
+The Experiments table lists one row per experiment: number, colour, Fit, Name, Type (tag chips), Datasets (×N in the
+fitting mode's chip, or Load… ▾ without data), Resolution and remove. A Datasets group under it lists the current
+experiment's datasets when it has several, with one Load data button. Above the chart an experiment selector and, for
+several datasets, a dataset selector replace the series' point selector (§7). A selector line repeats the table row's
+left part (§10): an experiment's ends with its ×N chip, the chips of an open list in one column. Short of room the box
+drops the chip, then the Fit slot, then the icon; the number and the name stay. Type cells end with the caret, show the
+row hover and "Change type", and open Type of <experiment> or Type of <structure>. Row buttons have no background.

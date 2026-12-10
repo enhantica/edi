@@ -15,6 +15,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <memory>
 #include <string>
@@ -71,7 +72,12 @@ qint64 bounded(std::uint64_t limit) {
 
 bool success(int status) { return status >= 200 && status < 300; }
 
+std::atomic<bool> reads_stopped{false};
+
 }  // namespace
+
+void stop_worker_reads() { reads_stopped = true; }
+bool worker_reads_stopped() { return reads_stopped; }
 
 #ifndef Q_OS_WASM
 edi::online::FileReply download_to_file(const std::string& url, const std::string& path, std::uint64_t limit) {
@@ -146,6 +152,11 @@ edi::online::FileReply download_to_file(const std::string& url, const std::strin
         QEventLoop loop;
         QObject::connect(reply.get(), &QNetworkReply::readyRead, &loop, drain);
         QObject::connect(reply.get(), &QNetworkReply::finished, &loop, &QEventLoop::quit);
+        QTimer closing;
+        QObject::connect(&closing, &QTimer::timeout, &loop, [&reply] {
+            if (worker_reads_stopped()) reply->abort();
+        });
+        closing.start(100);
         if (!reply->isFinished()) loop.exec();
         if (!too_long && !unwritten) drain();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();

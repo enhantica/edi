@@ -18,9 +18,14 @@ from pathlib import Path
 
 import gemmi
 
+from tests.fixtures import experiment_blocks, wish_banks
 from tests.fixtures.metadata_transition import retired_source_fields
-from tests.fixtures.metadata_transition.source_bytes import previous_bytes, previous_content
-from tests.fixtures.project_categories.historical_bytes import units
+from tests.fixtures.metadata_transition.source_bytes import (
+    previous_bytes,
+    previous_content,
+    previous_example_description,
+)
+from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, units
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as uncertainties
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -260,6 +265,7 @@ _DESCRIPTION_INPUTS = {
 
 def pre_description_bytes(name, data):
     """Reverse only individually source-proven, complete metadata migrations."""
+    data = previous_example_description(data)
     data = uncertainties(name, data)
     data = retired_source_fields.previous_bytes(name, data)
     row = _DESCRIPTION_INPUTS.get(name)
@@ -280,7 +286,7 @@ def pre_description_bytes(name, data):
 
 def pre_catalogue_bytes(path):
     """Bind a live descriptive file to its whole source pair before retaining old bytes."""
-    data = path.read_bytes()
+    data = wish_banks.read_source(path, root=ROOT)
     if path.suffix != '.edi':
         return data
     if not path.is_relative_to(ROOT):
@@ -317,19 +323,39 @@ def restore(source, destination):
     ]
     updates = json.loads((ROOT / 'tests/fixtures/c06_t8/seed-updates.json').read_text())['files']
     uncertainties = json.loads((HERE / 'source-uncertainties.json').read_text())
-    for path in source.rglob('*'):
-        if not path.is_file():
-            continue
+    packed = experiment_blocks.packed_experiment(source, root=ROOT)
+    banks = []
+    for path in experiment_blocks.source_files(source, root=ROOT):
         name = path.relative_to(ROOT).as_posix()
-        if (
-            name not in pins
-            and name not in migration
-            and name not in updates
-            and name not in uncertainties
-        ):
-            continue
-        (destination / path.relative_to(source)).write_bytes(pre_catalogue_bytes(path))
+        if packed is not None and path.parent == packed.parent and path.suffix == '.edi':
+            bank = pre_catalogue_bytes(path)
+            schema = re.search(rb'^_edi\.schema_version [^\n]+\n', bank, re.MULTILINE)
+            assert schema is not None, 'Each restored bank retains its archived schema header'
+            end = schema.end()
+            banks.append(
+                bank[:end] + experiment_blocks.dataset_declaration(packed.stem) + bank[end:]
+            )
+        elif name in pins or name in migration or name in updates or name in uncertainties:
+            (destination / path.relative_to(source)).write_bytes(pre_catalogue_bytes(path))
+    if packed is not None:
+        (destination / packed.relative_to(source)).write_bytes(b'\n'.join(banks))
     return destination
+
+
+def expand_saved_banks(live_input, old, new):
+    packed = experiment_blocks.packed_experiment(live_input, root=ROOT)
+    if packed is None:
+        return
+    relative = packed.relative_to(live_input).as_posix()
+    old_banks = experiment_blocks.unpack(native_edi_bytes(old.pop(relative)))
+    new_banks = experiment_blocks.unpack(native_edi_bytes(new.pop(relative)))
+    assert tuple(old_banks) == tuple(new_banks), (
+        'Descriptive edits preserve every saved bank identity and its file order'
+    )
+    for name in old_banks:
+        relative_bank = f'experiments/{name}.edi'
+        old[relative_bank] = experiment_blocks.historical_bank_bytes(old_banks[name], packed.stem)
+        new[relative_bank] = experiment_blocks.historical_bank_bytes(new_banks[name], packed.stem)
 
 
 def check_saved(live_input, old_saved, new_saved):
@@ -346,6 +372,7 @@ def check_saved(live_input, old_saved, new_saved):
     assert old.keys() == new.keys(), (
         'Descriptive edits must preserve the complete saved file inventory'
     )
+    expand_saved_banks(live_input, old, new)
     for name, old_data in old.items():
         if name != 'project.edi':
             expected_data = old_data
@@ -371,7 +398,7 @@ def check_saved(live_input, old_saved, new_saved):
                     actual = actual.replace(line, b'', 1)
             if name.startswith('experiments/') and name.endswith('.edi'):
                 expected_descriptors = records(
-                    (live_input / name).read_bytes(), EXPERIMENT_DESCRIPTORS
+                    wish_banks.read_source(live_input / name, root=ROOT), EXPERIMENT_DESCRIPTORS
                 )
                 assert records(actual, EXPERIMENT_DESCRIPTORS) == expected_descriptors, (
                     'Saved experiment descriptions must equal the complete migrated input fields'

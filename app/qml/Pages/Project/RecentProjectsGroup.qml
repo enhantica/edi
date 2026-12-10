@@ -133,6 +133,7 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `recentProjects.remove.${row.index}`
                     fontIcon: "ed:fit-skipped-or-superseded"
+                    background: Item {}
                     ToolTip.text: row.inBrowser ? qsTr("Delete from this browser") : qsTr("Remove from recent projects")
                     onClicked: RecentProjects.forget(row.index)
                 }

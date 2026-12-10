@@ -13,6 +13,7 @@ Item {
     height: 700
     focus: true
     Component { id: groupComponent; AtomSiteAdpGroup { width: 1180 } }
+    Component { id: widthOverride; Binding { restoreMode: Binding.RestoreBindingOrValue } }
     TextMetrics { id: metrics }
     TestCase {
         name: "AdpSiteSymmetry"
@@ -28,21 +29,10 @@ Item {
             return Render.descendants(group).find(item => item.objectName === name);
         }
         function tensorText(cell, value) {
-            const glyphs = {"⁻":"-", "⁺":"+", "⁰":"0", "¹":"1", "²":"2", "³":"3", "⁴":"4",
-                            "⁵":"5", "⁶":"6", "⁷":"7", "⁸":"8", "⁹":"9"};
             const raw = String(cell.text).replace(/−/g, "-");
-            const parts = raw.split("×10");
-            if (value !== 0 && Math.abs(value) < 0.001) {
-                compare(parts.length, 2, "Scientific beta displays the complete exponent");
-                const exponent = [...parts[1]].map(glyph => glyphs[glyph]).join("");
-                verify(/^[-+]?[0-9]+$/.test(exponent), "The exponent contains only its sign and digits");
-                const [coefficient, targetExponent] = value.toExponential(2).split("e");
-                compare(parts[0], coefficient, "Scientific beta keeps three significant digits, including trailing zeros");
-                compare(Number(exponent), Number(targetExponent), "Scientific beta renders the signed exponent");
-            }
-            const numeric = parts.length === 2
-                ? Number(parts[0] + "e" + [...parts[1]].map(glyph => glyphs[glyph]).join(""))
-                : Number(raw);
+            if (value !== 0 && Math.abs(value) < 0.001)
+                compare(raw, Ui.shorterThreeDigitNumber(value), "Beta keeps three significant digits in its shorter spelling");
+            const numeric = Ui.numericText(raw);
             metrics.font = cell.font;
             metrics.text = String(cell.text);
             verify(metrics.advanceWidth <= cell.width - (cell.leftPadding || 0) - (cell.rightPadding || 0) + 0.01,
@@ -108,7 +98,7 @@ Item {
                 const expected = Oracle.frozen.sites[name].types[kind].positive.map(value => value*(label === "La" ? 1 : 1.7));
                 const allowed = inspect(name, kind, atom, expected);
                 if (name === "general" && kind === "beta" && label === "La")
-                    checkGeneralBetaWidening(table, atom, expected[5]);
+                    checkGeneralBetaWidening(atom, expected[5]);
                 tracked[label] = expected;
                 for (const previous of Object.keys(tracked))
                     inspect(name, kind, Probe.rows(group.adps).findIndex(row => row.label === previous), tracked[previous]);
@@ -184,24 +174,21 @@ Item {
             for (const suffix of ["11", "22", "33", "12", "13", "23"])
                 verify(headers.includes(suffix), "Tensor headers are component indices independent of row type");
         }
-        function checkGeneralBetaWidening(table, atom, value) {
+        function checkGeneralBetaWidening(atom, value) {
             const name = "atomSiteAdp.ani23." + atom;
-            const narrow = control(name);
-            const expected = "4.40×10⁻⁴";
-            compare(String(narrow.text), expected, "The narrow cell retains the full rounded token");
-            tensorText(narrow, value);
-            const width = narrow.width;
-            const initialWidth = group.width;
-            group.width += 400;
-            table.width = group.width;
-            table.forceLayout();
-            tryVerify(() => control(name).width > width, 2000, "The widened table gives the actual beta field more space");
-            const wide = control(name);
-            compare(String(wide.text), expected, "Widening preserves the complete rounded token");
-            tensorText(wide, value);
-            group.width = initialWidth;
-            table.width = initialWidth;
-            table.forceLayout();
+            const cell = control(name);
+            const expected = "0.000440";
+            const naturalWidth = cell.width;
+            const narrowWidth = Math.floor(naturalWidth * 0.75);
+            const binding = createTemporaryObject(widthOverride, cell, {target: cell, property: "width", value: narrowWidth});
+            verify(binding !== null && narrowWidth < naturalWidth, "The actual beta field has a narrower display state");
+            tryCompare(cell, "width", narrowWidth, 2000, "The real beta field enters the narrower display state");
+            compare(String(cell.text), expected, "The narrow cell retains the full rounded token");
+            tensorText(cell, value);
+            binding.when = false;
+            tryCompare(cell, "width", naturalWidth, 2000, "Restoring the column gives the actual beta field more space");
+            compare(String(cell.text), expected, "Widening preserves the complete rounded token");
+            tensorText(cell, value);
         }
         function test_cubic_Uani() { checkSite("cubic", "Uani"); }
         function test_cubic_Bani() { checkSite("cubic", "Bani"); }

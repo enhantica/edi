@@ -58,6 +58,33 @@ for(const state of [idle,{...live,running:false},{...live,visible:false},
     'Idle, hidden, stale completed and malformed states cannot impersonate live progress');
   count++;
 }
+const staged = (...captions) => captions.map(text => ({...live,text}));
+const jointProgress = staged('Background 0/5', 'it 0 · Auto probes 1/5', 'it 1 · Jacobian 2/5',
+  'it 1 · Fit step', 'it 2 · Polish', 'it 5 · Final statistics');
+assert(advancesLiveFitProgress(jointProgress,5,true),
+  'Joint fit stages must expose ordered and advancing intermediate iteration counts');count++;
+assert(observesOrderedFitProgress(staged('it 0 · Jacobian 1/5'),5,true) &&
+  !isLiveFitProgress(staged('it 0 · Jacobian 1/5')[0],true),
+  'Joint iteration zero establishes order without proving intermediate advancement');count++;
+for (const [samples,final] of [
+  [staged('Background 1/5','Jacobian 2/5','Fit step'),5],
+  [staged('it 1 · Jacobian 2/5','it 1 · Fit step','it 5 · Final statistics'),5],
+  [staged('it 1 · Fit step','it 3 · Jacobian 4/5','it 2 · Fit step'),5],
+  [staged('it 1 · Jacobian 2/5','it 2 · Fit step','it 6 · Polish'),5],
+  [staged('it 1 · Jacobian 2/5','it 2 · Fit step').map(state=>({...state,running:false})),5],
+  [staged('it 1 · Jacobian 2/5','it 2 · Fit step').map(state=>({...state,visible:false})),5],
+  [iterations([1,2]),5],
+]) {
+  assert(!advancesLiveFitProgress(samples,final,true),
+    'Joint advancement requires distinct ordered intermediate iterations on the visible running staged bar');count++;
+}
+for (const state of staged('it 2 · 2 s','it 2 · Jacobian 1/','it 2 · Fit step · Success',
+  'Success · it 2','fitting · it 2','Scanning · 2/5','Own parameters · 2/5','Joint iteration 2')) {
+  assert(!isLiveFitProgress(state,true),
+    'Terminal, malformed, single, scan and parametric captions cannot impersonate a joint work stage');count++;
+}
+assert(!observesShortFitProgress(jointProgress,5),
+  'A staged caption cannot satisfy the single-fit observer');count++;
 const context={window:{},performance:{now:()=>0},requestAnimationFrame:fn=>setImmediate(fn)};
 const evaluate=expression=>runInNewContext(expression,context);
 await assert.rejects(beginFitProgress(evaluate),/must expose ediFitProgress/,

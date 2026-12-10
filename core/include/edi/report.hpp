@@ -89,19 +89,28 @@ inline constexpr std::string_view kUndefinedSu = kUndefinedValue;  // the one un
 inline constexpr std::string_view kUndefinedSuNote =
     "the data do not determine it at the fitted value, so its standard uncertainty cannot be computed";
 
-// A parameter table's numbers (owner record 2026-11-09): `decimal` (the number as the table writes it, in decimals)
-// when 0.001 <= |value| < 1000 or the value is 0, else scientific with three significant digits: plain text
-// "1.87e-10", or with `display` the report's and the app's "1.87×10⁻¹⁰".
+// The app's and the report's choice between a number's two forms: `mantissa` times ten to `power` in plain decimals,
+// unless "×10ⁿ" is strictly shorter as shown, each superscript counting one ("4680", "10000", "0.00056", but
+// "1.25×10⁸"; the owner, 2026-12-10).
+std::string shorter_form(const std::string& mantissa, int power);
+// The two forms themselves, for a chart axis, which writes all its ticks in one.
+std::string plain_form(const std::string& mantissa, int power);
+std::string power_form(const std::string& mantissa, int power);
+// A parameter table's number: `decimal` (the number as the table writes it, in decimals) when 0.001 <= |value| < 1000 or
+// the value is 0, else three significant digits, with `display` in their shorter form ("4680", "1.87×10⁻¹⁰") and on the
+// command line always as "4.68e3".
 std::string table_number(double value, const std::string& decimal, bool display);
-// A value with its s.u., each already rounded by the s.u. (`value_text`, `su_text`): unchanged inside the range above,
-// else both in the value's power of ten with the same rounding, "1.865(15)×10⁻¹⁰" as "1.865×10⁻¹⁰" and "0.015×10⁻¹⁰".
+// A value with its s.u., each already rounded by the s.u. under `su_rule` (`value_text`, `su_text`). With `display` those
+// digits are kept (156 with s.u. 80 stays 156 and 80) and each takes its own
+// shorter form, the s.u. never the value's power of ten: "4677.88" and "0.56". The command line keeps both in decimals
+// inside the range above and in the value's power of ten outside it.
 std::pair<std::string, std::string> table_value_su(double value, const std::string& value_text,
-                                                   const std::string& su_text, bool display);
-// A table cell's number as written, a value or a value with its s.u. in brackets ("0.0000000001865(15)"), in the
-// same notation: unchanged inside the range above, else "1.865(15)×10⁻¹⁰" (the bracket keeps its last-digit units)
-// or three significant digits.
+                                                   const std::string& su_text, bool display,
+                                                   const std::string& su_rule = kDefaultSuRule);
+// A table cell's number as written: a value with its s.u. in brackets in the shorter form, "4677.88(56)" or
+// "1.865(15)×10⁻¹⁰" (the bracket keeps its last-digit units); a value without one by table_number.
 std::string table_text(double value, const std::string& text, bool display);
-// A plain-text number's exponents ("7.45e9") in the display form ("7.45×10⁹").
+// A plain-text number's exponents ("7.45e9", "1.23e3") in the shorter form ("7.45×10⁹", "1230").
 std::string display_exponents(const std::string& text);
 
 // One per-iteration progress line, for a surface that subscribes to fit()'s `on_iteration`.

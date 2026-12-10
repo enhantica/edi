@@ -334,7 +334,9 @@ EaComponents.ListView {
     // table (the owner, 2026-11-23; the layout check's limit).
     readonly property real contentGap: AppSizes.tableCellMargin * 2 + EaStyle.Sizes.tableColumnSpacing
     readonly property real columnSpacing: EaStyle.Sizes.tableColumnSpacing
-    property var columns: kindModel ? columnKinds.map((kind, index) => typeof kind === "number" ? kind : kind === "index" ? numberColumnWidth : kind === "control" ? controlColumnWidth + (index < columnKinds.length - 1 ? AppSizes.tableCellMargin : 0) : kind === "mark" ? AppSizes.tableControlWidth : -1) : []
+    property var columns: kindModel ? columnKinds.map((kind, index) => typeof kind === "number" ? kind : kind === "index" ? numberColumnWidth : kind === "control" ? (pitchedButtons ? AppSizes.iconButtonPitch - columnSpacing : controlColumnWidth + (index < columnKinds.length - 1 ? AppSizes.tableCellMargin : 0)) : kind === "mark" ? AppSizes.tableControlWidth : -1) : []
+    // A row ending in icon buttons alone: they stand the app bar's pitch apart (AppSizes.iconButtonPitch).
+    property bool pitchedButtons: false
     // A row button's box, as wide as a button in a data cell, and the cell margins that part it from its neighbours; the
     // last one ends at its column's edge (T1, T3). A mark's column is its icon's and the margins.
     readonly property real controlColumnWidth: EaStyle.Sizes.tableRowHeight - 4 + AppSizes.tableCellMargin
@@ -436,8 +438,8 @@ EaComponents.ListView {
     // The column margin is separate from the cell's own measured insets (ADR-0029).
     // A kind-model table's columns are at their content's width with no margin (the cell's inset is its padding).
     autoColumnPadding: kindModel ? 0 : EaStyle.Sizes.tableColumnSpacing * 3
-    // Keep trailing controls at the right edge. Without them the unused width
-    // stays outside the columns, including while a scrolled row is being created.
+    // A final name can use the rest of the row. With trailing controls, the
+    // last data column holds the spare space before them.
     readonly property int fillerIndex: {
         if (equalColumns || spreadColumns.length > 0 || !kindFloors)
             return -1;
@@ -448,7 +450,7 @@ EaComponents.ListView {
                 if (kind === "control")
                     trailingControl = true;
                 else if (typeof kind === "number" ? kind > 0.5 : kind !== "index" && !kindIsControl(kind))
-                    return trailingControl ? index : -1;
+                    return trailingControl || kind === "name" ? index : -1;
             }
             return -1;
         }

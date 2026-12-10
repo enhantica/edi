@@ -20,6 +20,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(portable-paths)
     fi
+    # A button in a table row draws no box, only its icon or text.
+    if ! python3 tools/checks/row_buttons.py; then
+        status=1
+        failed+=(row-buttons)
+    fi
     with=(python3)
     python3 -c 'import yaml' 2>/dev/null || with=(pixi run python)
     if ! "${with[@]}" tools/ci/source_publishers.py; then

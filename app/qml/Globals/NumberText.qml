@@ -5,22 +5,29 @@ import QtQuick
 
 import edi.app
 
-// The one rule for a number shown in the app (the owner, 2026-11-09 and 2026-11-11): a decimal when
-// 0.001 <= |x| < 1000 (zero is 0), else three significant digits times a power of ten with a superscript exponent
-// (`8.40×10⁻⁵`). A value with an uncertainty is rounded by the project's rule for standard uncertainties, and outside
-// that range both are written in the value's power of ten (`2.290×10⁷`, `0.010×10⁷`); an uncertainty beside a value
-// inside the range follows the rule on its own (`2.5×10⁻⁴`). The text never depends on the cell's width or on whether
-// the parameter is free; a field being edited shows the value in plain digits (`full`). The displayed texts come from
-// edi::table_number and edi::table_value_su, which the report uses too.
+// The one rule for a number shown in the app (the owner, 2026-12-10; ADR-0017 §21): plain decimals, unless the same
+// digits times a power of ten are strictly shorter as shown (`4680`, `10000`, `0.00056`, but `1.25×10⁸`). Outside
+// 0.001 <= |x| < 1000 a value without an uncertainty has three significant digits. A value with an uncertainty is rounded
+// by the project's rule for standard uncertainties, and each of the two takes its own shorter form, never the other's
+// power of ten (`4677.88`, `0.56`). The text never depends on the cell's width or on whether the parameter is free; a
+// field being edited shows the value in plain digits (`full`). The displayed texts come from edi::table_number and
+// edi::table_value_su, which the report uses too.
 QtObject {
     function renderedWidth(text, metrics) {
         return Math.max(metrics.advanceWidth(text), metrics.tightBoundingRect(text).width);
     }
 
+    // The font size at which `text`, as it is, fits `room`: a narrow cell makes a number smaller and never rewrites it.
+    // `metrics` has the full size.
     function fittedPixelSize(text, room, metrics) {
         const pixels = metrics.font.pixelSize;
         const width = renderedWidth(text, metrics);
         return room > 0 && width > room ? Math.max(1, Math.floor(pixels * room / (width + 1))) : pixels;
+    }
+
+    // Whether `text` is a number as a cell shows it, with an s.u. in brackets, a power of ten or a degree or percent sign.
+    function isNumber(text) {
+        return /^[-−+]?[0-9]*\.?[0-9]+(\([0-9.]+\))?(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?( ?[%°])?$/.test(text);
     }
 
     // Whether `value` is written in scientific notation.
@@ -91,9 +98,9 @@ QtObject {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberPlain, value, width, undefined, undefined);
     }
 
-    // How an axis writes its ticks, each on its own by the rule above: a decimal when 0.001 <= |x| < 1000, else three
-    // significant digits times a power of ten, trailing zeros dropped (500, 1×10³, 1.5×10³), with the fewest digits
-    // that write every tick exactly, or else tell neighbours apart. `shared` is not used.
+    // How an axis writes its ticks: all plainly, or all with a power of ten when that makes the longest label shorter
+    // (25000 to 100000, 1×10⁸ to 3×10⁸), trailing zeros dropped, with the fewest digits that write every tick exactly, or
+    // else tell neighbours apart. `shared` is not used.
     function axisFormat(ticks, shared) {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberAxisFormat, ticks, shared, undefined, undefined);
     }
@@ -115,8 +122,7 @@ QtObject {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberDecimal, text, undefined, undefined, undefined);
     }
 
-    // A number's text by the rule for numbers: a decimal when 0.001 <= |x| < 1000, else three significant digits times
-    // a power of ten (`8.40×10⁻⁵`; the owner, 2026-11-09 and 2026-11-11). A text that is not a number is returned as
+    // A number's text by the rule for numbers, without an uncertainty (`4680`, `8.40×10⁻⁶`). A text that is not a number is returned as
     // it is; `significant` is not used.
     function compact(text, significant) {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberCompact, text, significant, undefined, undefined);
@@ -144,12 +150,6 @@ QtObject {
     // The same text as parameter: a cell's width never changes how a number is written.
     function narrowParameter(value, error, digits) {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberNarrowParameter, value, error, digits, undefined);
-    }
-
-    // The text as it is: a number is written the same whatever the cell's width (the owner, 2026-11-11). Kept for the
-    // cells that call it.
-    function fitted(text, room, metrics, narrow) {
-        return ApplicationInfo.numberPresentation(ApplicationInfo.NumberFitted, text, room, metrics, narrow);
     }
 
     // An uncertainty's own exponent can provide a shorter fitting hint than its value's exponent.

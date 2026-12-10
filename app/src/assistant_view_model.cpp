@@ -994,7 +994,7 @@ struct AssistantViewModel::State {
         scope["input_generation"]=work_report_observed(QString::number(file_epoch));
         bool settled=false;
 #ifndef __EMSCRIPTEN__
-        settled=generic_mode && !native_call && !native_worker_admitted() && (!native_fit || !native_fit->nativeRunning());
+        settled=generic_mode && !native_call && !native_worker_admitted() && (!native_fit || !native_fit->nativeActive());
 #endif
         scope["lifecycle"]=work_terminal.isEmpty()?"in_progress":settled?"settled":"settlement_unknown";
         QJsonArray turns;
@@ -1229,7 +1229,7 @@ struct AssistantViewModel::State {
                 const auto turnId=terminalIdentity.contains("turn_id")?terminalIdentity.value("turn_id").toString():generic_turn;
                 if(!thread.isEmpty())turn["thread_id"]=work_report_observed(thread);
                 if(!turnId.isEmpty())turn["turn_id"]=work_report_observed(turnId);
-                if(generic_mode && !terminalIdentity.value("native_pending").toBool() && !native_call && !native_worker_admitted() && (!native_fit || !native_fit->nativeRunning()))turn["native_settlement"]="settled";
+                if(generic_mode && !terminalIdentity.value("native_pending").toBool() && !native_call && !native_worker_admitted() && (!native_fit || !native_fit->nativeActive()))turn["native_settlement"]="settled";
                 if(terminalIdentity.contains("provider_error_presence"))turn["provider_error_presence"]=terminalIdentity.value("provider_error_presence");
                 if(!generic_mode && terminalIdentity.value("turn_id").isString())turn["turn_id"]=work_report_observed(terminalIdentity.value("turn_id"));
 #endif
@@ -1667,7 +1667,7 @@ struct AssistantViewModel::State {
         if(generic_busy || generic_connecting || generic_retiring || generic_revoke_pending || generic_clear_pending ||
             generic_context_pending || generic_held_row || !generic_rpc_rows.isEmpty() || !generic_rpc_turns.isEmpty() ||
             !generic_question_id.isEmpty() || file_selection || file_staging || native_worker_admitted() ||
-            (native_fit && native_fit->nativeRunning()) || (native_call && (!native_call->resolved || !native_call->record->answered)))
+            (native_fit && native_fit->nativeActive()) || (native_call && (!native_call->resolved || !native_call->record->answered)))
             throw std::runtime_error("Finish the current operation before clearing cached chat history");
 #else
         if(owner.canCancel())throw std::runtime_error("Finish the current operation before clearing cached chat history");
@@ -2979,7 +2979,7 @@ struct AssistantViewModel::State {
             !generic_revoke_pending && !generic_clear_pending && !generic_context_pending &&
             !generic_held_row && generic_rpc_rows.isEmpty() && generic_rpc_turns.isEmpty() &&
             generic_question_id.isEmpty() && !file_selection && !file_staging && !native_worker_admitted() &&
-            (!native_fit || !native_fit->nativeRunning()) &&
+            (!native_fit || !native_fit->nativeActive()) &&
             (!native_call || (native_call->resolved && native_call->record->answered));
     }
     bool session_idle() const {
@@ -3769,10 +3769,11 @@ struct AssistantViewModel::State {
         result->metadata = QCryptographicHash::hash(QJsonDocument(identity).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256);
         return result;
     }
-    static bool same_disclosure(const std::shared_ptr<const DisclosureScope>& a, const std::shared_ptr<const DisclosureScope>& b) {
+    static bool same_disclosure(const std::shared_ptr<const DisclosureScope>& a, const std::shared_ptr<const DisclosureScope>& b,
+                                bool compare_inputs = true) {
         return a && b && a->has_project == b->has_project && (!a->has_project || (a->project && b->project)) &&
             a->project == b->project && a->model == b->model && a->account == b->account &&
-            a->inputs == b->inputs && a->selected == b->selected && a->capabilities == b->capabilities && a->metadata == b->metadata && a->skill_configuration == b->skill_configuration &&
+            (!compare_inputs || a->inputs == b->inputs) && a->selected == b->selected && a->capabilities == b->capabilities && a->metadata == b->metadata && a->skill_configuration == b->skill_configuration &&
             a->skills && b->skills && a->skills->fingerprint == b->skills->fingerprint;
     }
     std::shared_ptr<const DisclosureScope> current_disclosure(const Object* supplied = nullptr) {
@@ -4472,6 +4473,7 @@ struct AssistantViewModel::State {
         bool may_have_written = false, resolved = false, retiring = false, finishing = false;
         std::uint64_t fit_attempt = 0;
         std::shared_ptr<NativeReceipt> inspection; // Only a settled read may transfer this new authority.
+        bool fit_data_projection = false;
     };
     QMap<QString, std::shared_ptr<NativeReceipt>> native_pending;
     std::shared_ptr<NativeReceipt> native_receipt;
@@ -5203,7 +5205,7 @@ struct AssistantViewModel::State {
                 target->finishFitUndo(run->call.record->fit_undo->input);
         }
         if (run->edit_scope) end_own_edit(run->edit_scope);
-        if (original_cleanup() && run->fit_token && run->project && native_fit == run->project->fit() && !native_fit->nativeRunning()) {
+        if (original_cleanup() && run->fit_token && run->project && native_fit == run->project->fit() && !native_fit->nativeActive()) {
             const auto fit = native_fit;
             fit->discardNativePreparation(run->fit_token);
             if (original_cleanup() && native_fit == fit) native_fit.clear();
@@ -5797,7 +5799,7 @@ struct AssistantViewModel::State {
                     return {};
                 },[this,run] {native_finish(true,{{"status","completed"},{"applied",true},{"published",run->call.record->estimate_receipt->published},{"complete",true},{"steps_completed",1}});});
             if(run->tool=="run_fit")
-                return step_fail(message,[this] {return native_fit && native_fit->nativeRunning();},[this,run]() -> QString {
+                return step_fail(message,[this] {return native_fit && native_fit->nativeActive();},[this,run]() -> QString {
                     if (const auto* control = widget_fit_control(*run); control && !widget_fit_enabled(*control))
                         return QObject::tr("The current status-bar Fit button is disabled.");
                     const auto receiver=run->receiver;const auto record=run->call.record;
@@ -6111,7 +6113,7 @@ struct AssistantViewModel::State {
                 return;
             }
             // Real admitted work retains its original final-report/RPC owner.
-            if (run->tool == "run_fit" && native_fit && native_fit->nativeRunning()) {
+            if (run->tool == "run_fit" && native_fit && native_fit->nativeActive()) {
                 try { native_fit->cancel(); } catch (...) { if (receiver && widget_owned(run)) native_fence(); }
                 if (receiver && widget_owned(run)) widget_end(run);
                 return;
@@ -6205,7 +6207,7 @@ struct AssistantViewModel::State {
                 return;
             }
             if (run->tool == "run_fit") {
-                if (native_fit && native_fit->nativeRunning()) {
+                if (native_fit && native_fit->nativeActive()) {
                     if (!delivered) {
                         const QPointer<AssistantViewModel> receiver(&owner);
                         try { native_fit->cancel(); }
@@ -9712,7 +9714,7 @@ struct AssistantViewModel::State {
         return edi::unchanged_since(*project->assistantProject(),*input->proof.after);
     }
     void native_complete_discard() noexcept {
-        if (!native_discard_pending || native_worker_admitted() || (native_fit && native_fit->nativeRunning())) return;
+        if (!native_discard_pending || native_worker_admitted() || (native_fit && native_fit->nativeActive())) return;
         if (native_call && !native_call->resolved && !native_call->record->answered) return; // A live original response is still owed.
         native_call.reset(); native_fit.clear(); native_blocked = false; native_records.clear(); native_discard_pending = false; native_first_failure = {};
 
@@ -9979,6 +9981,13 @@ struct AssistantViewModel::State {
             stage = "REFRESH_DISCLOSURE";
             const auto refreshed_scope = current_disclosure(&context);
             if(!current())return;
+            // A fit can publish another dataset. Its result can settle, but later reads need approval for those inputs.
+            if (call.fit_data_projection && call.receipt->disclosure->inputs != refreshed_scope->inputs &&
+                same_disclosure(call.receipt->disclosure, refreshed_scope, false)) {
+                call.receipt->stale = true;
+                consented_context.clear();
+                return;
+            }
             const bool individual_transition = individual_disclosure_transition(call,refreshed_scope);
             if (call.record->tool != "create_cwl_project" && call.record->tool != "create_project" && !individual_transition && !same_disclosure(call.receipt->disclosure, refreshed_scope))
                 throw std::runtime_error("The native result changed its original input disclosure");
@@ -10387,7 +10396,14 @@ struct AssistantViewModel::State {
             }
             Object result{{"status", status}, {"adopted", report.adopted()}, {"converged", report.result && report.result->converged},
                 {"presentation_complete", presented}};
-            if (report.result) {
+            if (report.scan && completed_fit) {
+                const auto& counts = completed_fit->scanCounts();
+                result["scan"] = Object{{"outcome", counts.outcome}, {"files", counts.files}, {"fitted", counts.fitted},
+                    {"converged", counts.ok}, {"failed", counts.failed}, {"skipped", counts.skipped}};
+                result["converged"] = presented && counts.fitted > 0 && counts.processed() == counts.files && counts.failed == 0;
+                result["report_table"] = QObject::tr("Scan: %1 of %2 files fitted\nConverged: %3  Failed: %4  Skipped: %5")
+                    .arg(counts.fitted).arg(counts.files).arg(counts.ok).arg(counts.failed).arg(counts.skipped);
+            } else if (!report.scan && report.result) {
                 if (std::isfinite(report.result->reduced_chi_square)) result["reduced_chi_square"] = report.result->reduced_chi_square;
                 else result["objective_unavailable"] = true;
                 result["iterations"] = report.result->iterations;
@@ -10402,7 +10418,7 @@ struct AssistantViewModel::State {
                 result["report_table"] = QString::fromStdString(edi::fit_sequence_report_text(*report.sequence));
             }
             // A stopped fit's partial result is not accepted, so no fit details describe it.
-            if(!report.sequence && presented && report.adopted() && report.result && report.status!=edi::FitStatus::CANCELLED)
+            if(!report.scan && !report.sequence && presented && report.adopted() && report.result && report.status!=edi::FitStatus::CANCELLED)
                 native_fit_diagnostics(result,original,completed_fit,*report.result);
 
             native_finish(presented && report.adopted() && report.status != edi::FitStatus::CANCELLED, result);
@@ -10525,7 +10541,7 @@ struct AssistantViewModel::State {
             const qint64 passed=step->looked.restart();
             // A calculation behind a create or a load, a fit, a worker and the session's own Create are not the window's wait.
             if((create && ((create->project && create->project->calculating()) || create->confirmation_accepted)) ||
-                (native_fit && native_fit->nativeRunning()) || (creation && creation->ticket) || (save && (save->submitting || save->ticket)))return;
+                (native_fit && native_fit->nativeActive()) || (creation && creation->ticket) || (save && (save->submitting || save->ticket)))return;
             step->total+=passed;
             // A change since the last look is as old as that look, or as a look is long.
             step->still=step_look(*step)?std::min(passed,qint64{step_look_ms}):step->still+std::min(passed,qint64{2}*step_look_ms);
@@ -11005,7 +11021,9 @@ struct AssistantViewModel::State {
         const bool compact=args.value("view")=="summary";
         const auto partitions=compact?assistant_data::index(args.value("partitions")):std::size_t{};
         Object data;
-        if(source=="bragg") {
+        if(source=="background") {
+            data=assistant_data::background(*member,start,count);
+        } else if(source=="bragg") {
             const auto pattern=edi::capture_pattern(*projectModel,index);
             data=compact?assistant_data::bragg_summary(pattern,start,count,partitions):assistant_data::bragg(pattern,start,count);
         }
@@ -11065,16 +11083,26 @@ struct AssistantViewModel::State {
         for(const auto& member:target->assistantProject()->experiments)if(member.get()==inspection->data_member)return true;
         return false;
     }
-    // A single or joint fit as normal mode starts it: the fit's own report answers the call.
-    // run_fit_sequence starts the same native fit in its sequence mode.
+    // Scans use the app's scan worker and template, including Continue and Refit.
     void native_start_fit_normal(std::optional<edi::FitSequenceOptions> sequence = std::nullopt) {
-        if (!project->fit()->available() || edi::fits_a_scan(*project->assistantProject())) {
-            native_finish(false, {{"status", "unavailable"}, {"message", "This native action supports an available single/joint fit only."}}); return;
+        const auto& fit_project = *project->assistantProject();
+        const bool scan = edi::fits_a_scan(fit_project);
+        if ((!project->fit()->available() && !project->needsCollectionData()) ||
+            (scan && edi::fit_kind(fit_project) != "sequential")) {
+            native_finish(false, {{"status", "unavailable"}, {"message", "This action requires an available single, joint or sequential fit."}}); return;
+        }
+        if (scan && sequence) {
+            if (!sequence->experiments.empty() || !sequence->fixed.empty() || !sequence->subset.empty() ||
+                !sequence->anchors.empty() || sequence->keep_distinct_adp) {
+                native_finish(false, {{"status", "refused"}, {"message", "The sequential fit uses the scan template. Sequence scope and givens apply to single and joint fits."}}); return;
+            }
+            sequence.reset();
         }
         auto* handle = project->fit();
         QPointer<FitViewModel> captured = handle;
         native_fit = handle;
         if (!native_call) return;
+        native_call->fit_data_projection = scan || project->hasOnlineLinks();
         const auto original_call = *native_call;
         const auto receipt = original_call.receipt;
         const auto original_scope = native_settlement_scope(original_call);
@@ -11083,7 +11111,7 @@ struct AssistantViewModel::State {
             if (sequence) handle->startNativeSequence(std::move(*sequence), native_fit_callback(captured, original_call), original_call.fit_attempt);
             else handle->startNative(native_fit_callback(captured, original_call), original_call.fit_attempt);
         } catch (...) {
-            if (captured && captured->nativeRunning()) {
+            if (captured && captured->nativeActive()) {
                 if (native_call && native_call->record == original_call.record && native_call->receipt == receipt && native_call->rpc == original_call.rpc)
                     native_call->may_have_written = true;
                 captured->cancel();
@@ -11097,7 +11125,7 @@ struct AssistantViewModel::State {
         }
         if (!captured || native_fit != captured || !native_call || native_call->record != original_call.record ||
             native_call->receipt != receipt || native_call->rpc != original_call.rpc) return;
-        if (!captured->nativeRunning()) {
+        if (!captured->nativeActive()) {
             native_fit.clear(); native_call->may_have_written = false;
             native_finish(false, {{"status", "refused"}, {"message", "The native fit did not start."}});
         } else native_call->may_have_written = true;
@@ -11308,12 +11336,16 @@ struct AssistantViewModel::State {
             if(!native_call->record->estimate_member)throw std::runtime_error("The requested Estimate member is no longer owned by this project");
             native_call->record->estimate_id=args.value("experiment").toString();
         }
-        if ((name == "run_fit" || name == "run_fit_sequence") && native_call) native_call->fit_attempt = fit_attempt;
+        if ((name == "run_fit" || name == "run_fit_sequence") && native_call) {
+            native_call->fit_attempt = fit_attempt;
+            native_call->fit_data_projection = project->hasOnlineLinks();
+        }
         if (name == "run_fit_sequence") { native_start_fit_normal(assistant_fit_sequence_options(args)); return; }
+        if (name == "run_fit" && edi::fits_a_scan(*project->assistantProject())) { native_start_fit_normal(); return; }
         if (!native_follow_page(name, args)) return;
         if (show_actions) {
             edit.reset(); // Actual visible controls own their corresponding native edits.
-            if (name == "run_fit" && (!project->fit()->available() || edi::fits_a_scan(*project->assistantProject()))) {
+            if (name == "run_fit" && !project->fit()->available()) {
                 native_finish(false, {{"status", "unavailable"}, {"message", "Only an available single/joint fit has a visible native route"}}); return;
             }
             if (!native_call) return;
@@ -13547,13 +13579,20 @@ struct AssistantViewModel::State {
                 add({Kind::Navigate,QString("experiments.loadData.%1").arg(individual_member_index(run))});
                 add({Kind::Navigate,"experiments.load.dataFile"});
             }
-            else if(name=="create_experiment")add({Kind::Navigate,"experiments.create"});
+            else if(name=="create_experiment") {
+                // Create experiment opens its dialog; the experiment is made by the dialog's Create.
+                add({Kind::Navigate,"experiments.create"});
+                add({Kind::Navigate,"experiments.createDialog.create"});
+            }
             else {
                 const auto axis=args.value("axis").toString(),token=args.value("token").toString();
                 auto* options=axis=="sampleForm"?run->operation_view->sampleFormOptions():axis=="beamMode"?run->operation_view->beamModeOptions():run->operation_view->radiationProbeOptions();
                 const int option=options->indexOf(token);
                 if(option<0)throw ActionRefusal("unsupported_type","token");
-                add({Kind::Choose,"experimentType."+axis,{},option});
+                // An experiment's type is changed in the dialog its Type cell opens.
+                add({Kind::Navigate,QString("experiments.type.%1").arg(individual_member_index(run))});
+                add({Kind::Choose,"experiments.typeDialog.type."+axis,{},option});
+                add({Kind::Navigate,"experiments.typeDialog.ok"});
             }
             if(!create_widget_current(run))throw ActionRefusal("operation_superseded","project");
             widget_showing(true);if(create_widget_current(run))create_widget_next(run);
@@ -14315,7 +14354,10 @@ struct AssistantViewModel::State {
             if(!individual_member_current(run))return false;
             if(step.target.startsWith("structures.row.") && target->property("structure").value<QObject*>()!=run->structure_view)return false;
             if(step.target.startsWith("experiments.row.") && target->property("experiment").value<QObject*>()!=run->operation_view)return false;
-            if(step.target.startsWith("experimentType.") && run->project->currentExperiment()!=run->operation_view)return false;
+            if(step.target.startsWith("experiments.typeDialog.type.")) {
+                auto* group=create_widget_named(run,"experiments.typeDialog.type");
+                if(!group || group->property("experiment").value<QObject*>()!=run->operation_view)return false;
+            }
         }
         if(step.target=="project.create" || step.target=="createProject.accept") {
             if(!target->property("pressed").toBool())return false;
@@ -14331,10 +14373,10 @@ struct AssistantViewModel::State {
             action=create_text_action(experiment,step);
             if (!action) return false;
         }
-        else if (step.target == "experiments.create") action = Action{Action::Kind::ExperimentAppend};
-        else if (step.target == "experimentType.sampleForm") action = Action{Action::Kind::ExperimentType, experiment, "sampleForm", run->arguments.value("token").toString()};
-        else if (step.target == "experimentType.beamMode") action = Action{Action::Kind::ExperimentType, experiment, "beamMode", run->individual_tool.isEmpty()?QStringLiteral("constant wavelength"):run->arguments.value("token").toString()};
-        else if (step.target == "experimentType.radiationProbe") action = Action{Action::Kind::ExperimentType, experiment, "radiationProbe", run->individual_tool.isEmpty()?QStringLiteral("neutron"):run->arguments.value("token").toString()};
+        else if (step.target == "experiments.createDialog.create") action = Action{Action::Kind::ExperimentAppend};
+        else if (step.target == "experiments.typeDialog.type.sampleForm") action = Action{Action::Kind::ExperimentType, experiment, "sampleForm", run->arguments.value("token").toString()};
+        else if (step.target == "experiments.typeDialog.type.beamMode") action = Action{Action::Kind::ExperimentType, experiment, "beamMode", run->individual_tool.isEmpty()?QStringLiteral("constant wavelength"):run->arguments.value("token").toString()};
+        else if (step.target == "experiments.typeDialog.type.radiationProbe") action = Action{Action::Kind::ExperimentType, experiment, "radiationProbe", run->individual_tool.isEmpty()?QStringLiteral("neutron"):run->arguments.value("token").toString()};
         else if (step.target == "peak.type") action = Action{Action::Kind::PeakProfile, experiment, {}, step.text};
         else if (step.target == "excludedRegions.append") action = Action{Action::Kind::ExclusionAppend, experiment};
         if (action) {
@@ -14451,8 +14493,8 @@ struct AssistantViewModel::State {
             }
         }
         if ((step.target.startsWith("appBar.tab.") || side_step(step)) && target->property("checked").toBool()) { create_widget_advance(run); return; }
-        if (!run->individual_tool.isEmpty() && step.target.startsWith("experimentType.")) {
-            auto* group=create_widget_named(run,"experimentType");
+        if (!run->individual_tool.isEmpty() && step.target.startsWith("experiments.typeDialog.type.")) {
+            auto* group=create_widget_named(run,"experiments.typeDialog.type");
             if(!group || group->property("project").value<ProjectViewModel*>()!=run->project ||
                 group->property("experiment").value<QObject*>()!=run->operation_view || !individual_member_current(run))
                 throw ActionRefusal("target_unavailable","experiment");
@@ -14699,8 +14741,10 @@ struct AssistantViewModel::State {
                     }
                 }
             }
-            add(Kind::Navigate,"experiments.create");
-            add(Kind::Choose,"experimentType.beamMode");add(Kind::Choose,"experimentType.radiationProbe");
+            add(Kind::Navigate,"experiments.create");add(Kind::Navigate,"experiments.createDialog.create");
+            add(Kind::Navigate,"experiments.type.0");
+            add(Kind::Choose,"experiments.typeDialog.type.beamMode");add(Kind::Choose,"experiments.typeDialog.type.radiationProbe");
+            add(Kind::Navigate,"experiments.typeDialog.ok");
             add(Kind::Navigate,"experiments.loadData.0");add(Kind::Navigate,"experiments.load.dataFile");add(Kind::Text,"experiments.name.0",QString::fromStdString(experiment.name.value()));
             for(const auto tier:{CategoryListModel::Basic,CategoryListModel::Extras})for(const auto* category:experiment_order) {
                 if(category_presentation(QString::fromStdString(category->id)).tier!=tier)continue;
@@ -17394,7 +17438,7 @@ struct AssistantViewModel::State {
                     if (native_call->rpc != id || native_call->record->thread != thread || native_call->record->turn != turn) return;
                     const auto original_call = *native_call;
                     const auto original_scope = native_settlement_scope(original_call);
-                    if (native_worker_admitted() || (native_fit && native_fit->nativeRunning())) {
+                    if (native_worker_admitted() || (native_fit && native_fit->nativeActive())) {
                         diagnostic.stage = "NATIVE_CANCEL";
                         native_cancel_creation();
         native_cancel_save();
@@ -18053,15 +18097,12 @@ struct AssistantViewModel::State {
     }
     Object file_context() const {
         if (!controller) throw std::runtime_error("The assistant owner is unavailable");
-        const auto text = controller->context();
+        const auto text = controller->selected_file_context();
         if (text.size() > edi::assistant::Limits::context_bytes) throw std::length_error("Selected-file context exceeds limit");
         QJsonParseError parsing;
         const auto document = QJsonDocument::fromJson(QByteArray::fromStdString(text), &parsing);
         if (parsing.error != QJsonParseError::NoError || !document.isObject()) throw std::runtime_error("Selected-file context is unavailable");
-        const auto context = document.object();
-        if (context.contains("error") || !context.value("selected_files").isObject())
-            throw std::length_error("Selected-file context is unavailable within its limit");
-        return context.value("selected_files").toObject();
+        return document.object();
     }
     static std::uint64_t file_generation(const Object& descriptor) {
         bool valid = false;
@@ -19544,6 +19585,9 @@ struct AssistantViewModel::State {
             QObject::connect(target, &ProjectViewModel::projectEdited, &owner, [this, receiver, binding, bound_project, active] {
                 if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
 #ifndef __EMSCRIPTEN__
+                // Following and showing the completed dataset belong to the scan that owns this call.
+                if (generic_mode && native_fit && native_fit == bound_project->fit() &&
+                    native_fit->scanning() && bound_project->applying_view_) return;
                 // What the app does of itself after the assistant's own edit (a second experiment's fitting mode) belongs to
                 // that edit: the call goes on, with the project as it now is.
                 if (bound_project->followUpEdit() && !applying_own_edit() && generic_mode && native_call && !native_call->record->answered) {
@@ -20544,7 +20588,7 @@ bool AssistantViewModel::requestAssistantPane(QObject* originalToggle) {
     const QPointer<AssistantWidgetInput> helper(original->widget_input.get());
     const bool active=helper && helper->active();
     const bool backgroundFit=!active && original->native_widget && original->native_widget->tool==QStringLiteral("run_fit") &&
-        original->native_fit && original->native_fit->nativeRunning();
+        original->native_fit && original->native_fit->nativeActive();
     const bool retireSequence=active || (!backgroundFit && (original->native_widget || original->native_create_widget));
     const QPointer<QQuickItem> toggle(qobject_cast<QQuickItem*>(originalToggle));
     if(!toggle || toggle->window()!=original->action_window || original->widget_named(QStringLiteral("assistant.toggle"))!=toggle)return false;
@@ -22689,7 +22733,7 @@ bool AssistantViewModel::clearHistoryNow(bool* logicalDiscarded) {
         if (!publication.input_current()) return discarded;
         state_->auth_pending = false;
 #ifndef __EMSCRIPTEN__
-        const bool nativeSettling = state_->generic_mode && (state_->native_worker_admitted() || (state_->native_fit && state_->native_fit->nativeRunning()));
+        const bool nativeSettling = state_->generic_mode && (state_->native_worker_admitted() || (state_->native_fit && state_->native_fit->nativeActive()));
 #endif
         const bool was_refused = state_->archive_refused;
         state_->archive_refused = false;

@@ -75,7 +75,7 @@ EaElements.MenuItem {
         EaElements.Label {
             Accessible.ignored: true
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(0, item.availableWidth - EaStyle.Sizes.fontPixelSize * 2.25 - item.labelWidth)
+            width: Math.max(0, item.availableWidth - EaStyle.Sizes.mediumIconPixelSize - 2 * parent.spacing - item.labelWidth)
             leftPadding: EaStyle.Sizes.fontPixelSize * 0.75
             horizontalAlignment: item.hintRight ? Text.AlignRight : Text.AlignLeft
             elide: Text.ElideRight

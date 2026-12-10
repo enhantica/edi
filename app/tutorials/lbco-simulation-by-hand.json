@@ -227,18 +227,26 @@
     },
     {
       "title": "New experiment",
-      "text": "Open the Experiment page and create an experiment.",
+      "text": "Open the Experiment page and click Create experiment.",
       "page": "experiment",
       "target": "experiments.create",
-      "expected": "The new experiment is in the list.",
-      "check": "experiment"
+      "expected": "The Create experiment dialog is open.",
+      "check": "shown:experiments.createDialog"
     },
     {
       "title": "Experiment type",
       "text": "Powder, constant wavelength and neutrons are selected by default. For your own data you can change them here; in this tutorial keep the defaults.",
       "page": "experiment",
-      "target": "experimentType",
+      "target": "experiments.createDialog.type",
       "expected": "The experiment type is powder, constant wavelength, neutron."
+    },
+    {
+      "title": "Create the experiment",
+      "text": "Click Create.",
+      "page": "experiment",
+      "target": "experiments.createDialog.create",
+      "expected": "The new experiment is in the list.",
+      "check": "experiment"
     },
     {
       "title": "Open Instrument",

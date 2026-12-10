@@ -21,10 +21,12 @@ Grid {
     property ProjectViewModel project: null
     property ExperimentViewModel experiment: null
     property int experimentIndex: -1
+    // Create experiment's selectors: the type the new experiment will take (ProjectViewModel.setNewExperimentType).
+    property bool creating: false
     // The type axes may change while nothing measured is held: a calculation grid, or a single crystal with no
     // reflections loaded yet.
-    readonly property bool editable: experiment !== null && experiment.calculationOnly
-    readonly property string fixedReason: experiment === null ? qsTr("Add an experiment first") : qsTr("Fixed by the measured data: an experiment without data can change its type")
+    readonly property bool editable: creating ? project !== null : experiment !== null && experiment.calculationOnly
+    readonly property string fixedReason: experiment === null && !creating ? qsTr("Add an experiment first") : qsTr("Fixed by the measured data: an experiment without data can change its type")
     readonly property string noAlternativeReason: qsTr("No other value is available for this experiment type")
     readonly property real cellWidth: (EaStyle.Sizes.sideBarContentWidth - (row.columns - 1) * row.columnSpacing) / row.columns
 
@@ -42,7 +44,10 @@ Grid {
 
     // A choice on one axis makes the experiment anew; the selector returns to the stored value otherwise.
     function choose(axis, token) {
-        ApplicationInfo.chooseExperimentType(axis, token);
+        if (creating)
+            project.setNewExperimentType(axis, token);
+        else
+            ApplicationInfo.chooseExperimentType(axis, token);
     }
 
     objectName: "experimentType"
@@ -52,44 +57,48 @@ Grid {
 
     SelectorField {
         id: sampleForm
-        objectName: "experimentType.sampleForm"
+        objectName: `${row.objectName}.sampleForm`
+        tagFamily: "sampleForm"
         width: row.cellWidth
         uid: "experiment_type.sample_form"
-        options: row.experiment ? row.experiment.sampleFormOptions : null
-        token: row.experiment ? row.experiment.sampleFormToken : ""
+        options: row.creating ? (row.project ? row.project.newExperimentSampleFormOptions : null) : row.experiment ? row.experiment.sampleFormOptions : null
+        token: row.creating ? (row.project ? row.project.newExperimentSampleFormToken : "") : row.experiment ? row.experiment.sampleFormToken : ""
         enabled: row.canChoose(options, token)
         disabledReason: row.editable ? row.noAlternativeReason : row.fixedReason
         onSelected: token => row.choose("sampleForm", token)
     }
     SelectorField {
         id: beamMode
-        objectName: "experimentType.beamMode"
+        objectName: `${row.objectName}.beamMode`
+        tagFamily: "beamMode"
         width: row.cellWidth
         uid: "experiment_type.beam_mode"
-        options: row.experiment ? row.experiment.beamModeOptions : null
-        token: row.experiment ? row.experiment.beamModeToken : ""
+        options: row.creating ? (row.project ? row.project.newExperimentBeamModeOptions : null) : row.experiment ? row.experiment.beamModeOptions : null
+        token: row.creating ? (row.project ? row.project.newExperimentBeamModeToken : "") : row.experiment ? row.experiment.beamModeToken : ""
         enabled: row.canChoose(options, token)
         disabledReason: row.editable ? row.noAlternativeReason : row.fixedReason
         onSelected: token => row.choose("beamMode", token)
     }
     SelectorField {
         id: radiationProbe
-        objectName: "experimentType.radiationProbe"
+        objectName: `${row.objectName}.radiationProbe`
+        tagFamily: "probe"
         width: row.cellWidth
         uid: "experiment_type.radiation_probe"
-        options: row.experiment ? row.experiment.radiationProbeOptions : null
-        token: row.experiment ? row.experiment.radiationProbeToken : ""
+        options: row.creating ? (row.project ? row.project.newExperimentRadiationProbeOptions : null) : row.experiment ? row.experiment.radiationProbeOptions : null
+        token: row.creating ? (row.project ? row.project.newExperimentRadiationProbeToken : "") : row.experiment ? row.experiment.radiationProbeToken : ""
         enabled: row.canChoose(options, token)
         disabledReason: row.editable ? row.noAlternativeReason : row.fixedReason
         onSelected: token => row.choose("radiationProbe", token)
     }
     SelectorField {
         id: scatteringType
-        objectName: "experimentType.scatteringType"
+        objectName: `${row.objectName}.scatteringType`
+        tagFamily: "scatteringType"
         width: row.cellWidth
         uid: "experiment_type.scattering_type"
-        options: row.experiment ? row.experiment.scatteringTypeOptions : null
-        token: row.experiment ? row.experiment.scatteringTypeToken : ""
+        options: row.creating ? (row.project ? row.project.newExperimentScatteringTypeOptions : null) : row.experiment ? row.experiment.scatteringTypeOptions : null
+        token: row.creating ? (row.project ? row.project.newExperimentScatteringTypeToken : "") : row.experiment ? row.experiment.scatteringTypeToken : ""
         enabled: row.canChoose(options, token)
         disabledReason: row.editable ? row.noAlternativeReason : row.fixedReason
         onSelected: token => row.choose("scatteringType", token)
@@ -98,19 +107,21 @@ Grid {
     // the probe (ADR-0054).
     SelectorField {
         id: dimensionality
-        objectName: "experimentType.dimensionality"
+        objectName: `${row.objectName}.dimensionality`
+        tagFamily: "dimensionality"
         width: row.cellWidth
         uid: "experiment_type.dimensionality"
-        options: row.experiment ? row.experiment.dimensionalityOptions : null
-        token: row.experiment ? row.experiment.dimensionalityToken : ""
+        options: row.creating ? (row.project ? row.project.newExperimentDimensionalityOptions : null) : row.experiment ? row.experiment.dimensionalityOptions : null
+        token: row.creating ? (row.project ? row.project.newExperimentDimensionalityToken : "") : row.experiment ? row.experiment.dimensionalityToken : ""
         enabled: false
         disabledReason: qsTr("Only one value is supported for now")
     }
     // The neutron's polarisation, so hidden for X-rays (the owner, 2026-11-16).
     SelectorField {
         id: polarisation
-        objectName: "experimentType.polarisation"
-        visible: row.experiment !== null && row.experiment.radiationProbeToken !== "xray"
+        objectName: `${row.objectName}.polarisation`
+        tagFamily: "polarisation"
+        visible: row.creating ? row.project !== null && row.project.newExperimentRadiationProbeToken !== "xray" : row.experiment !== null && row.experiment.radiationProbeToken !== "xray"
         width: row.cellWidth
         // "Polarisation" where the whole title does not fit beside its two neighbours (the owner, 2026-11-23).
         label: titleMetrics.advanceWidth + EaStyle.Sizes.fontPixelSize * 2 <= width ? qsTr("Neutron polarisation") : qsTr("Polarisation")
@@ -121,8 +132,8 @@ Grid {
             text: qsTr("Neutron polarisation")
         }
         uid: "experiment_type.polarisation"
-        options: row.experiment ? row.experiment.polarisationOptions : null
-        token: row.experiment ? row.experiment.polarisationToken : ""
+        options: row.creating ? (row.project ? row.project.newExperimentPolarisationOptions : null) : row.experiment ? row.experiment.polarisationOptions : null
+        token: row.creating ? (row.project ? row.project.newExperimentPolarisationToken : "") : row.experiment ? row.experiment.polarisationToken : ""
         enabled: false
         disabledReason: qsTr("Only one value is supported for now")
     }

@@ -1,18 +1,26 @@
 import assert from 'node:assert/strict';
 
-export function isLiveFitProgress(state) {
-  return state?.running === true && state?.visible === true && typeof state?.text === 'string' &&
-    /^fitting\s*·\s*it\s+[1-9]\d*$/i.test(state.text);
+export const JOINT_PROGRESS =
+  /^it\s+(\d+)\s*·\s*(?:Background|Auto probes|Jacobian|Fit step|Polish|Final statistics)(?:\s+\d+\/\d+)?$/i;
+const SINGLE_PROGRESS = /^fitting\s*·\s*it\s+(\d+)$/i;
+
+function liveIteration(state, joint) {
+  if (state?.running === true && state?.visible === true && typeof state.text === 'string') {
+    return state.text.match(joint ? JOINT_PROGRESS : SINGLE_PROGRESS)?.[1];
+  }
 }
 
-export function observesOrderedFitProgress(states, finalIteration) {
+export function isLiveFitProgress(state, joint = false) {
+  return /^[1-9]/.test(liveIteration(state, joint) ?? '');
+}
+
+export function observesOrderedFitProgress(states, finalIteration, joint = false) {
   if (!Array.isArray(states) || !Number.isSafeInteger(finalIteration) || finalIteration < 1) return false;
   let previous = -1;
   for (const state of states) {
-    if (state?.running !== true || state?.visible !== true || typeof state.text !== 'string') continue;
-    const match = state.text.match(/^fitting\s*·\s*it\s+(\d+)$/i);
-    if (!match) continue;
-    const iteration = Number(match[1]);
+    const digits = liveIteration(state, joint);
+    if (digits === undefined) continue;
+    const iteration = Number(digits);
     if (!Number.isSafeInteger(iteration) || iteration > finalIteration || iteration < previous) return false;
     previous = iteration;
   }
@@ -27,14 +35,14 @@ export function observesShortFitProgress(states, finalIteration) {
   return live.length > 0 && live.every(state => typeof state.text === 'string' && /^fitting$/i.test(state.text));
 }
 
-export function advancesLiveFitProgress(states, finalIteration) {
-  if (!observesOrderedFitProgress(states, finalIteration) || finalIteration < 3) return false;
+export function advancesLiveFitProgress(states, finalIteration, joint = false) {
+  if (!observesOrderedFitProgress(states, finalIteration, joint) || finalIteration < 3) return false;
   let previous = 0;
   let advances = 0;
   for (const state of states) {
-    if (!isLiveFitProgress(state)) continue;
-    const iteration = Number(state.text.match(/it\s+(\d+)$/i)[1]);
-    if (iteration > finalIteration || iteration < previous) return false;
+    const digits = liveIteration(state, joint);
+    if (!digits || digits.startsWith('0')) continue;
+    const iteration = Number(digits);
     if (iteration < finalIteration && iteration > previous) ++advances;
     previous = iteration;
   }

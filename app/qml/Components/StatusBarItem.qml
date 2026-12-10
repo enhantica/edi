@@ -18,6 +18,7 @@ Control {
     id: control
 
     property string keyIcon: ""
+    property color keyIconColor: EaStyle.Colors.statusBarIconForeground
     property string keyText: ""
     property string valueText: ""
     property bool flashing: false
@@ -54,16 +55,28 @@ Control {
         id: contentRow
         spacing: control.font.pixelSize * 0.5
 
+        // Medium, as before the inline sizes were reduced, its ink centred on the capital height of the value beside it,
+        // as a tag chip centres its icon (the owner, 2026-12-08).
         EaElements.Label {
             id: iconLabel
-            anchors.verticalCenter: parent.verticalCenter
-            height: font.pixelSize
-            verticalAlignment: Text.AlignVCenter
+            y: Math.ceil(valueLabel.y + valueLabel.baselineOffset - capital.tightBoundingRect.height / 2 - (baselineOffset + glyphShape.tightBoundingRect.y + glyphShape.tightBoundingRect.height / 2) - 0.5)
+            topPadding: 0
+            bottomPadding: 0
             readonly property var resolvedIcon: EaStyle.Fonts.icon(control.keyIcon)
             font.family: resolvedIcon.family
             font.styleName: resolvedIcon.style
-            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
-            color: EaStyle.Colors.statusBarIconForeground
+            font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+            TextMetrics {
+                id: glyphShape
+                font: iconLabel.font
+                text: iconLabel.text
+            }
+            TextMetrics {
+                id: capital
+                font: valueLabel.font
+                text: "H"
+            }
+            color: control.keyIconColor
             Behavior on color {
                 EaAnimations.ThemeChange {}
             }

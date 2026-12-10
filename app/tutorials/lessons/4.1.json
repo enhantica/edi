@@ -33,9 +33,9 @@
         },
         {
           "title": "Check the single-crystal type",
-          "text": "The experiment **heidi** is already set up for single-crystal data: **Sample form** reads **Single crystal**, with **Constant wavelength**, **Neutron** and **Bragg** in the boxes next to it.",
+          "text": "The experiment **heidi** is already set up for single-crystal data: its **Type** cell shows **sc** (single crystal), **neut** (neutron), **cwl** (constant wavelength) and **Bragg**.",
           "page": "experiment",
-          "target": "experimentType.sampleForm",
+          "target": "experiments.type.0",
           "tab": "basic"
         },
         {

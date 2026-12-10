@@ -269,7 +269,7 @@ steps:
   callouts:
   - title: Compare with the hand-built pattern
     text: 'Compare it with the numbers lesson 2.1 ended on; you need no project saved from that lesson. The tallest peak,
-      (1 1 1) near 2θ = 39°, reaches about 4.1×10³, on the same 10° to 160° grid. The CIF holds the same model you built by
+      (1 1 1) near 2θ = 39°, reaches about 4100, on the same 10° to 160° grid. The CIF holds the same model you built by
       hand. Next: lesson **2.3. Atom positions and occupancies** in **Home › Tutorials**.'
     page: experiment
     target: chart.view.main

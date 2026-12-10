@@ -498,8 +498,15 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     follow_timer_.setSingleShot(true);
     connect(&follow_timer_, &QTimer::timeout, this, &FitViewModel::followLatest);
     clock_timer_.setInterval(1000);
-    connect(&clock_timer_, &QTimer::timeout, this,
-            [this] { setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0)); });
+    connect(&clock_timer_, &QTimer::timeout, this, [this] {
+        if (scanning_) {
+            setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
+        } else if (job_) {
+            if (const auto elapsed = job_->solver_elapsed_ms()) {
+                setElapsed(duration(*elapsed / 1000.0));
+            }
+        }
+    });
     edi::FitJob::Hooks hooks;
     hooks.started = [this](const edi::FitPreamble& preamble) { started(preamble); };
     hooks.iterated = [this](const edi::IterationRecord& record) { iterated(record); };
@@ -512,10 +519,14 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
             emit roundDoneChanged();
         }
     };
-    hooks.file_completed = [this](const edi::ScanFileRecord& record) { fileCompleted(record); };
+    hooks.files_completed = [this](const std::vector<edi::ScanFileRecord>& records) { filesCompleted(records); };
     hooks.file_frame = [this](const std::string& file, const edi::FitFrame& shown) { scanFrame(file, shown); };
     // ADR-0116: a parametric fit redraws from its latest iterate (the job sends at most four a second, and the last).
     hooks.parametric_iterate = [this](const edi::ParametricIterate& iterate) { owner_.showParametricIterate(iterate); };
+    hooks.work_progress = [this](const edi::FitWorkProgress& progress) {
+        const ProjectViewModel::PublicationScope publication(owner_);
+        if (!owner_.retired_) setWorkProgress(progress);
+    };
     job_ = std::make_unique<edi::FitJob>(project_, worker, std::move(hooks));
     job_->wait_for_patterns(waitsForView(pattern_updates_));
     job_->send_every_pattern(pattern_updates_ == kCatchUp);
@@ -607,6 +618,7 @@ void FitViewModel::close() {
     clock_timer_.stop();
     pending_frame_.reset();
     job_.reset();
+    setWorkProgress(std::nullopt);
 }
 
 std::uint64_t FitViewModel::beginAttempt() noexcept {
@@ -616,94 +628,124 @@ std::uint64_t FitViewModel::beginAttempt() noexcept {
 }
 std::uint64_t FitViewModel::prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
     if (!attempt || attempt != latest_attempt_) throw std::runtime_error("The original fit attempt is no longer current");
-    if (nativeRunning() || native_completion_ || native_completion_serial_ == UINT64_MAX)
+    if (nativeRunning() || waiting_for_data_ || scan_ending_ || native_completion_ || native_completion_serial_ == UINT64_MAX)
         throw std::runtime_error("A native fit is already owned or its completion identity is exhausted");
     native_attempt_ = attempt;
     native_completion_ = std::move(completion); // Callback ownership precedes either real start entrance.
     return ++native_completion_serial_;
 }
 void FitViewModel::discardNativePreparation(std::uint64_t token) noexcept {
-    if (native_completion_serial_ == token && !nativeRunning()) native_completion_ = {};
+    if (native_completion_serial_ == token && !nativeActive()) native_completion_ = {};
 }
 void FitViewModel::startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
-    // This entrance starts at once and cannot wait for a download: a project whose linked data is not here refuses.
-    // It fits single and joint fits only, whose data was checked when it was read into the project.
-    if (owner_.needsCollectionData()) {
-        emit refused(tr("Download the project's linked data before this fit"));
-        return;
-    }
-    if (!attempt) attempt = beginAttempt();
-    const auto token = prepareNativeCompletion(std::move(completion), attempt);
-    const QPointer<FitViewModel> self(this);
-    try { startImpl(attempt); }
-    catch (...) { if (self) self->discardNativePreparation(token); throw; }
-    if (self) self->discardNativePreparation(token); // A submitted worker keeps its actual completion.
+    startNativeFit(std::nullopt, std::move(completion), attempt);
 }
 
 void FitViewModel::startNativeSequence(edi::FitSequenceOptions options,
                                        std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
-    sequence_options_ = std::move(options);
-    const auto clear = qScopeGuard([this] { sequence_options_.reset(); });
-    startNative(std::move(completion), attempt);
+    startNativeFit(std::move(options), std::move(completion), attempt);
+}
+
+void FitViewModel::startNativeFit(std::optional<edi::FitSequenceOptions> sequence,
+                                  std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
+    if (!attempt) attempt = beginAttempt();
+    const auto token = prepareNativeCompletion(std::move(completion), attempt);
+    const QPointer<FitViewModel> self(this);
+    try { startWithData(attempt, std::move(sequence)); }
+    catch (...) {
+        if (self) self->discardNativePreparation(token);
+        throw;
+    }
+    if (self) self->discardNativePreparation(token);
 }
 
 void FitViewModel::start() {
-    const QPointer<FitViewModel> self(this);
-    // Set only by the preparation this start asked for, and taken here, so every other start prepares again.
-    const bool prepared = std::exchange(data_prepared_, false);
     // With nothing free there is nothing to fit: refused before it starts, so it never reports Failed.
     if (!native_completion_ && !running_ && !project_.anything_to_fit()) {
         emit refused(tr("Select at least one free parameter"));
         return;
     }
-    // Linked data is prepared first, every time (edi ADR-0069, ADR-0130): downloaded when it is not here, and checked
-    // again when it is, so a file changed in the cache since never reaches the fit. The fit starts once that is
-    // done, unless something else started or the project changed meanwhile (the fetch's own operation).
-    if (!native_completion_ && !prepared && owner_.hasOnlineLinks()) {
-        if (waiting_for_data_) return;  // one wait at a time
-        const auto waiting = ++collection_wait_;
-        const quint64 revision = owner_.revision();
-        qCInfo(lcApp, "fit waits for collection data to download");
-        setWaitingForData(true);
-        // A listener of the waiting state may close or replace the project: this fit then asks for nothing.
-        if (!self || owner_.retired_) return;
-        owner_.fetchCollectionData([self, waiting, revision](const QString& error) {
-            if (!self || self->collection_wait_ != waiting) return;  // stopped, or another fit asked meanwhile
-            self->setWaitingForData(false);
-            if (!self || self->owner_.retired_) return;
-            if (!error.isEmpty()) {
-                emit self->refused(error);
-                return;
-            }
-            // The fit was asked for the project as it was then: edited since, it is not started on another setup.
-            if (self->owner_.revision() != revision) {
-                emit self->refused(tr("The project changed while its data was downloaded: start the fit again"));
-                return;
-            }
-            if (self->owner_.needsCollectionData()) return;
-            self->data_prepared_ = true;
-            self->start();
-        });
-        return;
-    }
-    if (!native_completion_) {
-        if (const QString why = owner_.scanFitNeedsDownload(); !why.isEmpty()) {
-            emit refused(why);
-            return;
-        }
-    }
-    const auto attempt = native_completion_ ? native_attempt_ : beginAttempt();
-    try { startImpl(attempt); }
+    const QPointer<FitViewModel> self(this);
+    try { startWithData(native_completion_ ? native_attempt_ : 0); }
     catch (...) {
         if (!self) return;
-        // Cancellation can throw from Worker tracing after setting its actual
-        // flag. Neither that nor a diagnostic observer may escape this QML door.
         try { if (nativeRunning()) cancel(); } catch (...) {}
         if (self) try { emit refused(tr("Fitting could not be started or presented; any admitted worker is being stopped")); } catch (...) {}
-        // An admitted worker still owns its original real FitReport callback.
     }
 }
-void FitViewModel::startImpl(std::uint64_t attempt) {
+
+void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
+    if (waiting_for_data_ || nativeRunning()) return;
+    if (!owner_.hasOnlineLinks()) {
+        startPrepared(attempt, std::move(sequence));
+        return;
+    }
+    // Recheck the cache even when a linked file has already been read (ADR-0130).
+    const QPointer<FitViewModel> self(this);
+    const auto waiting = ++collection_wait_;
+    const quint64 revision = owner_.revision();
+    qCInfo(lcApp, "fit waits for collection data to download");
+    auto ready = [self, waiting, revision, attempt, sequence = std::move(sequence)](const QString& error) mutable {
+        if (!self || self->collection_wait_ != waiting) return;
+        if (self->owner_.retired_) return;
+        QString refusal = error;
+        if (refusal.isEmpty() && (self->owner_.revision() != revision || (attempt && attempt != self->latest_attempt_)))
+            refusal = tr("The project changed while its data was downloaded: start the fit again");
+        if (refusal.isEmpty() && self->owner_.needsCollectionData())
+            refusal = tr("The project's linked data could not be prepared");
+        // What the downloaded files showed: a scan that cannot run says why.
+        if (refusal.isEmpty()) refusal = self->owner_.scanFitNeedsDownload();
+        if (refusal.isEmpty() && !self->available_) refusal = self->unavailable_reason_;
+        const auto token = self->native_completion_serial_;
+        self->setWaitingForData(false);
+        if (!self || self->owner_.retired_ || self->collection_wait_ != waiting) return;
+        if (refusal.isEmpty()) {
+            try {
+                self->startPrepared(attempt, std::move(sequence));
+                if (!self || self->owner_.retired_ || self->nativeRunning()) return;
+                refusal = tr("The native fit did not start");
+            } catch (...) {
+                if (!self) return;
+                if (self->nativeRunning()) {
+                    try { self->cancel(); } catch (...) {}
+                    return;  // The worker still owns its report.
+                }
+                refusal = tr("Fitting could not be started");
+                emit self->refused(refusal);
+            }
+        } else {
+            emit self->refused(refusal);
+        }
+        if (self && self->native_completion_serial_ == token)
+            self->finishDataWait(edi::FitStatus::ERROR, refusal);
+    };
+    try {
+        setWaitingForData(true);
+        if (self && !owner_.retired_ && collection_wait_ == waiting) owner_.fetchCollectionData(std::move(ready));
+    } catch (...) {
+        if (self && collection_wait_ == waiting) setWaitingForData(false);
+        throw;
+    }
+}
+
+void FitViewModel::finishDataWait(edi::FitStatus status, const QString& reason) {
+    if (auto completion = std::exchange(native_completion_, {})) {
+        edi::FitReport report;
+        report.status = status;
+        report.refusal = reason.toStdString();
+        try { completion(report, false); } catch (...) {}
+    }
+}
+
+void FitViewModel::startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
+    if (const QString why = owner_.scanFitNeedsDownload(); !why.isEmpty()) {
+        emit refused(why);
+        return;
+    }
+    startImpl(attempt ? attempt : beginAttempt(), std::move(sequence));
+}
+
+void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     const ProjectViewModel::PublicationScope publication(owner_);
     const QPointer<FitViewModel> writing(this);
     if (native_completion_) ++fit_writing_;
@@ -763,13 +805,12 @@ void FitViewModel::startImpl(std::uint64_t attempt) {
     if (!scan) starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
                             accepted_history_depth_};
     bool admitted = false;
-    if (sequence_options_) {
+    if (sequence) {
         if (scan) {
             emit refused(tr("The standard fitting sequence does not fit a scan"));
             return;
         }
-        admitted = job_->start_sequence(std::move(*sequence_options_));
-        sequence_options_.reset();
+        admitted = job_->start_sequence(std::move(*sequence));
     } else {
         admitted = job_->start(scan ? owner_.scanTemplate() : nullptr);
     }
@@ -813,7 +854,11 @@ void FitViewModel::startImpl(std::uint64_t attempt) {
 void FitViewModel::cancel() {
     if (waiting_for_data_) {
         ++collection_wait_;  // the download may go on, but this fit no longer starts after it
+        const QPointer<FitViewModel> self(this);
+        const auto token = native_completion_serial_;
         setWaitingForData(false);
+        if (self && native_completion_serial_ == token)
+            finishDataWait(edi::FitStatus::CANCELLED, tr("The fit was stopped while waiting for linked data"));
         return;
     }
     if (job_ && job_->running()) {
@@ -1022,8 +1067,12 @@ void FitViewModel::sync() {
         reason = tr("A fit needs measured data: no experiment in this project has any");
     } else if (!project_.anything_to_fit()) {
         reason = tr("Select at least one free parameter");
+    } else if (scan && owner_.linkedScanPending()) {
+        // A linked scan not prepared yet: Fit prepares it first (on the desktop its list, joining a preparation already
+        // under way; in the browser every file), and the scan is checked again before the fit starts.
     } else if (scan) {
-        reason = owner_.scanRefusal();
+        // A linked scan lists its files once they are downloaded, which start() does first.
+        if (!owner_.needsCollectionData()) reason = owner_.scanRefusal();
         // A complete scan is fitted again from each dataset's own latest result.
     } else if (mode == QLatin1String("joint") && declared) {
         reason = tr("This project declares a scan (_sequential_fit): its datasets are fitted in the sequential or "
@@ -1055,6 +1104,7 @@ void FitViewModel::started(const edi::FitPreamble& preamble) {
     for (const std::string& message : preamble.zero_starts) {
         qCInfo(lcCrysta, "%s", message.c_str());  // a free parameter the fit starts away from 0, in the run log
     }
+    if (preamble.joint && !scanning_) clock_timer_.start();
     chi_before_ = preamble.pre_fit.reduced_chi_square;
     setProgress(QStringLiteral("0"), chi(chi_before_), tr("Running"));
 }
@@ -1062,7 +1112,10 @@ void FitViewModel::started(const edi::FitPreamble& preamble) {
 void FitViewModel::iterated(const edi::IterationRecord& record) {
     const ProjectViewModel::PublicationScope publication(owner_);
     if (owner_.retired_) return;
-    if (!scanning_) setElapsed(duration(record.elapsed_ms / 1000.0));
+    if (!scanning_) {
+        const auto elapsed = job_ ? job_->solver_elapsed_ms() : std::nullopt;
+        setElapsed(duration(elapsed.value_or(record.elapsed_ms) / 1000.0));
+    }
     if (owner_.retired_) return;
     // A parametric fit shows its joint χ² (it has no pre-fit record to start the arrow from).
     setProgress(QString::number(record.iteration),
@@ -1133,6 +1186,24 @@ ScanSummary FitViewModel::jointView(const ScanSummary& summary) const {
 }
 
 void FitViewModel::fileCompleted(const edi::ScanFileRecord& record) {
+    filesCompleted({record});
+}
+
+void FitViewModel::filesCompleted(const std::vector<edi::ScanFileRecord>& records) {
+    // A fast scan fits files faster than the window can show each: every row is taken, and what the window shows of
+    // them (counts, progress, the followed file) once, for the last.
+    ScanSummary counts = scan_;
+    const edi::ScanFileRecord* last = nullptr;
+    owner_.beginScanResults();
+    for (const edi::ScanFileRecord& record : records) {
+        if (!takeFile(record, counts)) break;
+        last = &record;
+    }
+    owner_.endScanResults();
+    if (last != nullptr) showFileTaken(*last, counts);
+}
+
+bool FitViewModel::takeFile(const edi::ScanFileRecord& record, ScanSummary& counts) {
     // The index holds this file's row and the notes of the files skipped before it (a skipped file sends no event
     // of its own), retained rows of an earlier run included: fitted and skipped are its counts.
     const int dataset = owner_.scanFileFitted(record);
@@ -1145,9 +1216,8 @@ void FitViewModel::fileCompleted(const edi::ScanFileRecord& record) {
             emit resultsUnreadable(session->index().error.empty() ? tr("The row just written could not be indexed")
                                                                    : QString::fromStdString(session->index().error));
         }
-        return;
+        return false;
     }
-    ScanSummary counts = scan_;
     ++(record.converged ? counts.ok : counts.failed);
     if (session != nullptr) {
         counts.fitted = static_cast<int>(session->index().fitted);
@@ -1155,6 +1225,10 @@ void FitViewModel::fileCompleted(const edi::ScanFileRecord& record) {
     } else {
         ++counts.fitted;
     }
+    return true;
+}
+
+void FitViewModel::showFileTaken(const edi::ScanFileRecord& record, const ScanSummary& counts) {
     setScanCounts(counts, QString::fromStdString(record.file_name));
     // A parametric fit writes every file's row at its end: its progress stays the fit's last iteration and the
     // selection stays where the user put it (ADR-0116).
@@ -1497,6 +1571,10 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     });
     // The scan's summary and counts describe the same run when the progress bar closes.
     bool shown = false;
+    bool presented = false;
+    const auto complete = qScopeGuard([&] {
+        if (ending.completion) try { ending.completion(presented); } catch (...) {}
+    });
     std::exception_ptr summary_failure;
     try { shown = owner_.scanEnded(ending.status, ending.seconds, projection_refusal); }
     catch (...) { summary_failure = std::current_exception(); }
@@ -1540,6 +1618,7 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     emit scanFinished();
     if (owner_.retired_) return;
     if (ending.automatic_results) emit automaticResultsRequested();
+    presented = !owner_.retired_;
 }
 
 void FitViewModel::ended(const edi::FitReport& report) {
@@ -1579,10 +1658,14 @@ void FitViewModel::ended(const edi::FitReport& report) {
     presenting_ = previous_presentation;
     if (scan_completion && visible && !owner_.retired_ && !failure) {
         ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(clock_.elapsed()) / 1000.0,
-                          automatic_results, -1, attempt};
+                          automatic_results, -1, attempt, 0, {}};
         const ScanSession* session = owner_.scanSession();
         const auto cannot_show = [] { return tr("The scan ended but its final dataset could not be shown"); };
         try {
+            if (completion) {
+                ending.completion = [callback = completion, report](bool presented) { callback(report, presented); };
+                completion = {};
+            }
             if (catchingUp() || report.status == edi::FitStatus::ERROR || (session && !session->index().error.empty())) {
                 scanEnded(ending);
             } else if (presenting_) {
@@ -1648,6 +1731,8 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         if (owner_.retired_) return;
         return;
     }
+    setWorkProgress(std::nullopt);
+    if (owner_.retired_) return;
     setRunning(false);
     if (owner_.retired_) return;
     if (report.adopted()) {
@@ -1685,7 +1770,8 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     if (owner_.retired_) return;
     setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
     if (owner_.retired_) return;
-    setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
+    const auto elapsed = job_ ? job_->solver_elapsed_ms() : std::nullopt;
+    setElapsed(duration(elapsed.value_or(static_cast<double>(clock_.elapsed())) / 1000.0));
     if (owner_.retired_) return;
     sync();
     if (owner_.retired_) return;
@@ -1763,6 +1849,41 @@ void FitViewModel::setPatternUpdates(int mode) {
             followLatest();
         }
     }
+}
+
+QString FitViewModel::workStage() const {
+    if (!work_progress_) return {};
+    switch (work_progress_->stage) {
+        case edi::FitWorkStage::Background:
+            return QString::fromStdString(edi::category_label("background"));
+        case edi::FitWorkStage::AutoProbes:
+            return tr("Auto probes");
+        case edi::FitWorkStage::Jacobian:
+            return tr("Jacobian");
+        case edi::FitWorkStage::Step:
+            return tr("Fit step");
+        case edi::FitWorkStage::Polish:
+            return tr("Polish");
+        case edi::FitWorkStage::Statistics:
+            return tr("Final statistics");
+    }
+    return {};
+}
+
+void FitViewModel::setWorkProgress(std::optional<edi::FitWorkProgress> progress) {
+    const QString stage = workStage();
+    const int done = workDone();
+    const int total = workTotal();
+    work_progress_ = progress;
+    if (stage != workStage()) {
+        emit workStageChanged();
+        if (owner_.retired_) return;
+    }
+    if (done != workDone()) {
+        emit workDoneChanged();
+        if (owner_.retired_) return;
+    }
+    if (total != workTotal()) emit workTotalChanged();
 }
 
 void FitViewModel::setElapsed(const QString& elapsed) {

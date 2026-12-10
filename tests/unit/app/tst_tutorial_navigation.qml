@@ -2785,8 +2785,9 @@ TestCase {
         AppState.open(AppState.Page.Experiment);
         finishPages();
         Ui.expandGroup(test, Probe, app, "group.experiments");
-        compare(requiredTargetItems("experiments.load.dataFile").length, 0, "The closed experiment Load menu contributes no visible From file action");
-        press(Ui.control(Probe, app, "experiments.load"), "The ordinary experiment Load menu");
+        compare(requiredTargetItems("experiments.load.dataFile").length, 0, "The closed measured-data menu contributes no visible From file action");
+        const row = Session.project.currentExperimentGroup;
+        press(Ui.control(Probe, app, "experiments.loadData." + row), "The experiment row's measured-data menu");
         tryVerify(() => requiredTargetItems("experiments.load.dataFile").length === 1, 2000, "The actual open menu offers From file before measured data exists");
         const action = requiredTargetItems("experiments.load.dataFile")[0];
         const menus = Array.from(Probe.visiblePopups(app)).filter(menu => Render.descendants(menu.contentItem).includes(action));

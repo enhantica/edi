@@ -603,6 +603,12 @@ class Edit {
     static Edit assign(detail::Written<bool>& field, bool value) {
         return Edit([&field, value] { field = value; });
     }
+    // One linked structure of an experiment enabled and every other one disabled, in one edit.
+    static Edit solo_link(ExperimentBase& experiment, const LinkedStructure* kept) {
+        return Edit([&experiment, kept] {
+            for (const auto& link : experiment.linked_structures) link->enabled = link.get() == kept;
+        });
+    }
     // Free or fix several parameters, by unique name, all or none (the parameter table's "free" header; the owner,
     // 2026-10-11): every name is resolved before any flag is written. A shared parameter's group takes the flag
     // whole, its hidden copies included (ADR-0116). Its undo is the same edit with the flags as they were.
@@ -2274,12 +2280,37 @@ class Edit {
         });
     }
 
+    // ADR-0134: an experiment of several datasets is saved under its name, so a dataset may take that name only as one of
+    // its own datasets (the first after an append keeps it). `self` is the dataset being replaced, if any; `extra` the
+    // rows a batch brings.
+    static void require_free_group_name(const Project& project, const std::string& name, const ExperimentBase* self,
+                                        const std::vector<ExperimentDataset>& extra = {}) {
+        const std::string key = KeyTraits<BraggPdExperiment>::canonical(name);
+        const std::string own = self ? KeyTraits<BraggPdExperiment>::canonical(self->name) : key;
+        bool grouped = false;
+        bool member = false;
+        const auto note = [&](const ExperimentDataset& row) {
+            if (KeyTraits<BraggPdExperiment>::canonical(row.experiment_id.value()) != key) return;
+            grouped = true;
+            const std::string dataset = KeyTraits<BraggPdExperiment>::canonical(row.dataset_id.value());
+            member = member || dataset == own || dataset == key;
+        };
+        for (const auto& row : project.experiment_datasets) note(*row);
+        for (const ExperimentDataset& row : extra) note(row);
+        if (grouped && !member) {
+            throw IoError("an experiment of several datasets named '" + detail::printable_id(name) +
+                          "' is already in the project");
+        }
+    }
+
     // Loaded experiments added, all or none: every name is checked against the project and against
     // the others, and every linked structure against the project's (add_loaded_experiment's rules
     // and messages), then the collection takes them in one mutation.
-    static Edit add_experiments(Project& project, std::vector<BraggPdExperiment> experiments) {
+    // With `members`: the membership rows of the experiments of several datasets the batch brings (ADR-0134).
+    static Edit add_experiments(Project& project, std::vector<BraggPdExperiment> experiments,
+                                std::vector<ExperimentDataset> members = {}) {
         auto batch = std::make_shared<std::vector<BraggPdExperiment>>(std::move(experiments));
-        return Edit([&project, batch] {
+        return Edit([&project, batch, members = std::move(members)] {
             require_scan_template(project, project.experiments.size() + batch->size());
             std::vector<ItemVec<BraggPdExperiment>::Ptr> all(project.experiments.begin(), project.experiments.end());
             for (const BraggPdExperiment& experiment : *batch) {
@@ -2291,9 +2322,11 @@ class Edit {
                                       "' is already in the project");
                     }
                 }
+                require_free_group_name(project, experiment.name, nullptr, members);
                 all.push_back(std::make_shared<BraggPdExperiment>(experiment));
             }
             project.experiments.assign(std::move(all));
+            for (const ExperimentDataset& member : members) project.experiment_datasets.push_back(member);
         });
     }
 
@@ -2310,6 +2343,7 @@ class Edit {
                                   "' is already in the project");
                 }
             }
+            require_free_group_name(project, created->name, nullptr);
             auto inserted = std::make_shared<BraggPdExperiment>(*created);
             project.experiments.push_back(inserted);
             return AppliedResult{nullptr, inserted.get()};
@@ -2357,9 +2391,17 @@ class Edit {
                                   "' is already in the project");
                 }
             }
+            require_free_group_name(project, next->name, &experiment);
             auto inserted = std::make_shared<BraggPdExperiment>(*next);
+            // The replacement stays in its experiment under its own name (ADR-0134).
+            const std::string before = KeyTraits<BraggPdExperiment>::canonical(experiment.name);
             *found = inserted;
             project.experiments.assign(std::move(all));
+            for (const auto& member : project.experiment_datasets) {
+                if (KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()) == before) {
+                    member->dataset_id = inserted->name.value();
+                }
+            }
             return AppliedResult{nullptr, inserted.get()};
         });
     }
@@ -2415,6 +2457,7 @@ class Edit {
             }
             require_scan_template(project, project.experiments.size() - 1);
             project.experiments.erase_at(index);
+            settle_experiment_datasets(project);
         });
     }
     // Experiments removed, all or none (an undo of their addition): each is found by identity first, so one
@@ -2432,6 +2475,7 @@ class Edit {
             }
             require_scan_template(project, kept.size());
             project.experiments.assign(std::move(kept));
+            settle_experiment_datasets(project);
         });
     }
 

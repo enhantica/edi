@@ -133,6 +133,12 @@ static int assistantToolPeer() {
             if (request.value("id") != rpc) continue;
             item["status"] = "completed";
             const auto result = request.value("result").toObject();
+            // EDI_UI_RECORD_RESULTS: what each tool call answered, one JSON line each, as the provider receives it.
+            if (qEnvironmentVariableIsSet("EDI_UI_RECORD_RESULTS")) {
+                QFile results(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".results");
+                if (!results.open(QIODevice::Append)) return 1;
+                results.write(result.value("contentItems").toArray().at(0).toObject().value("text").toString().toUtf8() + '\n');
+            }
             if (item.value("tool") == "request_user_input") {
                 QFile answer(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".answer");
                 if (!answer.open(QIODevice::WriteOnly | QIODevice::Truncate)) return 1;
@@ -206,6 +212,11 @@ static int assistantToolPeer() {
                 {"approvalPolicy", "never"}, {"approvalsReviewer", "user"},
                 {"sandbox", Object{{"type", "readOnly"}, {"networkAccess", false}}}, {"ediPolicy", policy}};
         } else if (method == "turn/start") {
+            if (qEnvironmentVariableIsSet("EDI_UI_RECORD_RESULTS")) {
+                QFile turn(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".turn");
+                if (!turn.open(QIODevice::WriteOnly)) return 1;
+                turn.write(QJsonDocument(params).toJson(QJsonDocument::Compact));
+            }
             policy["turnId"] = "load-turn";
             result = {{"turn", Object{{"id", "load-turn"}, {"status", "inProgress"}}}, {"ediPolicy", policy}};
         } else if (method == "thread/list") result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
@@ -2783,7 +2794,13 @@ private slots:
         QVERIFY(dataFile);
         QCOMPARE(dataFile->property("text").toString(), QString("From file…"));
         QVERIFY2(click("experiments.create"), qPrintable(diagnostic));
+        QTRY_VERIFY(findItem("experiments.createDialog.create"));
+        QVERIFY2(click("experiments.createDialog.create"), qPrintable(diagnostic));
         QTRY_VERIFY(project.currentExperiment());
+        // The dialog's modal overlay takes clicks until it has closed.
+        auto* createDialog = root->findChild<QObject*>("experiments.createDialog");
+        QVERIFY(createDialog);
+        QTRY_VERIFY(!createDialog->property("visible").toBool());
         auto* group = root->findChild<QQuickItem*>("group.experiments");
         QVERIFY(group);
         group->setProperty("collapsed", true);
@@ -3405,6 +3422,117 @@ private slots:
         QCOMPARE(original.readAll(), originalBytes);
         QVERIFY(QDir(working).removeRecursively());
     }
+#ifndef __EMSCRIPTEN__
+    // What the provider receives, read at its end of the transport: the scan's counts with a skipped file, how many
+    // held background anchors the context leaves out, and an exact page of them.
+    void providerReceivesScanCountsAndBackgroundAnchors_data() {
+        QTest::addColumn<bool>("shown");
+        QTest::newRow("normal") << false;
+        QTest::newRow("shown") << true;
+    }
+    void providerReceivesScanCountsAndBackgroundAnchors() {
+        QFETCH(bool, shown);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        // Each of the tools' answers, after `project` was opened and one message sent.
+        const auto answers = [&](const QString& project, const QString& receipt, const QJsonArray& tools, QList<QJsonObject>& out) {
+            const auto restore = offlinePeer(tools, receipt);
+            QQmlApplicationEngine engine;
+            edi_app::configure_engine(engine);
+            edi_app::test::assistant_defaults();
+            QQmlComponent component(&engine);
+            component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+            QScopedPointer<QObject> root(component.create());
+            QVERIFY2(root, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(root.data());
+            QVERIFY(window);
+            window->requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(window));
+            auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+            QVERIFY2(session && session->openProject(QUrl::fromLocalFile(project)), session ? qPrintable(session->lastError()) : "no session");
+            QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating() && session->project()->viewSettled(), 30000);
+            auto* assistant = session->assistant();
+            assistant->setActionWindow(window);
+            assistant->setShowActions(shown);
+            assistant->signIn();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+            assistant->send("Read and fit this project.");
+            const auto lines = [&] { return fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts); };
+            QTRY_COMPARE_WITH_TIMEOUT(lines().size(), tools.size(), 90000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            for (const auto& line : lines()) out.append(QJsonDocument::fromJson(line.toUtf8()).object());
+        };
+
+        const QString dense = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
+        const edi::Project reference = edi::load_project(dense.toStdString());
+        const auto& anchors = reference.experiment().background;
+        const QString dataset = QString::fromStdString(reference.experiment().name.value());
+        QList<QJsonObject> read;
+        answers(dense, storage.filePath("dense"),
+                {QJsonObject{{"tool", "inspect_project"}, {"arguments", QJsonObject{}}},
+                 QJsonObject{{"tool", "inspect_data"}, {"arguments", QJsonObject{{"dataset_id", dataset}, {"source", "background"},
+                                                                                 {"view", "rows"}, {"start", 3192}, {"count", 2}}}}}, read);
+        if (QTest::currentTestFailed()) return;
+        const auto omitted = [](const QJsonObject& context) {
+            return context.value("datasets").toArray().at(0).toObject().value("background").toObject().value("fixed_anchors_omitted").toInt(-1);
+        };
+        QCOMPARE(omitted(read.at(0)), 3194);
+        bool sent = false;  // the first message's own context
+        const auto turn = QJsonDocument::fromJson(fileText(storage.filePath("dense.turn")).toUtf8()).object();
+        for (const auto& input : turn.value("input").toArray())
+            sent = sent || input.toObject().value("text").toString().contains("\"fixed_anchors_omitted\":3194");
+        for (const auto& value : turn.value("additionalContext").toObject())
+            sent = sent || value.toObject().value("value").toString().contains("\"fixed_anchors_omitted\":3194");
+        QVERIFY2(sent, qPrintable(turn.keys().join(", ")));
+        const auto page = read.at(1).value("data").toObject();
+        QCOMPARE(page.value("total").toInt(), 3194);
+        const auto rows = page.value("rows").toArray();
+        QCOMPARE(rows.size(), 2);
+        for (int i = 0; i < 2; ++i) {
+            const auto row = rows.at(i).toObject();
+            const auto& anchor = *anchors[static_cast<std::size_t>(3192 + i)];
+            QCOMPARE(row.value("id").toString(), QString::fromStdString(anchor.id.value()));
+            QCOMPARE(row.value("position").toDouble(), anchor.position.get());
+            QCOMPARE(row.value("intensity").toDouble(), anchor.intensity.value.get());
+            QVERIFY(row.contains("uncertainty"));
+            QCOMPARE(row.value("free"), QJsonValue(false));
+        }
+
+        // Three files, the second with no intensity above zero: the scan skips it.
+        const edi::Project archived = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/project_archive/pd-neut-cwl_cosio-d20_scan-3f.zip");
+        const QString scan = QString::fromStdString(archived.scan_data_root);
+        const auto removeScan = qScopeGuard([&] { QDir(scan).removeRecursively(); });
+        QFile empty(scan + "/experiments/d20_scan/all594791.dat");
+        QVERIFY(empty.open(QIODevice::ReadOnly));
+        QStringList text = QString::fromLatin1(empty.readAll()).split('\n');
+        empty.close();
+        int zeroed = 0;
+        for (QString& line : text) {
+            const QStringList cells = line.simplified().split(' ');
+            bool number = false;
+            if (cells.size() == 3) (void)cells.at(0).toDouble(&number);
+            if (!number) continue;
+            line = cells.at(0) + " 0.0 " + cells.at(2);
+            ++zeroed;
+        }
+        QVERIFY(zeroed > 1000);
+        QVERIFY(empty.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        empty.write(text.join('\n').toLatin1());
+        empty.close();
+        QList<QJsonObject> fitted;
+        answers(scan, storage.filePath("scan"), {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{}}}}, fitted);
+        if (QTest::currentTestFailed()) return;
+        const auto counts = fitted.at(0).value("scan").toObject();
+        QVERIFY2(!counts.isEmpty(), QJsonDocument(fitted.at(0)).toJson().constData());
+        QCOMPARE(counts.value("files").toInt(), 3);
+        QCOMPARE(counts.value("fitted").toInt(), 2);
+        QCOMPARE(counts.value("skipped").toInt(), 1);
+        QCOMPARE(counts.value("converged").toInt() + counts.value("failed").toInt(), 2);
+        QVERIFY(!counts.value("outcome").toString().isEmpty());
+    }
+#endif
     void sessionTitlesUseAvailableColumnWidth() {
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);

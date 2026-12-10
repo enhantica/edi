@@ -1540,6 +1540,10 @@ void after_change(const AtomSitesView& view) { sync_atom_site_aniso(*view.owner)
 void after_change(const AtomSiteAnisoView& view) { sync_atom_site_aniso(*view.owner); }
 // A moment added or replaced takes its symmetry form and tied components as a loaded one does.
 void after_change(const AtomSiteMomentView& view) { complete_atom_site_moments(*view.owner); }
+void after_change(const ExperimentsView& view) {
+    settle_experiment_datasets(*view.owner);
+    require_distinct_experiment_files(*view.owner);
+}
 }  // namespace edi::views
 
 // The text either side of a constraint's first '=' (diffraction-lib Constraint._split_expression).
@@ -1580,8 +1584,28 @@ static void change_collection_membership(View& view, const Change& change) {
             after_change(candidate);
         }
     }
+    // A dataset change is proven on a copy of the project's rows first: a refused name changes nothing.
+    if constexpr (std::is_same_v<View, edi::views::ExperimentsView>) {
+        edi::Project trial = *view.owner;
+        View candidate{&trial, view.member, view.key};
+        change(candidate, std::true_type{});
+        after_change(candidate);
+    }
     change(view, std::false_type{});
     after_change(view);
+}
+
+// An experiment added from Python: proven on a copy of the project first, then its membership rows settled and the
+// experiment files kept distinct (ADR-0134), as every other change of the collection.
+static void add_experiment_checked(edi::views::ExperimentsView& view, const std::string& key,
+                                   std::shared_ptr<edi::BraggPdExperiment> item) {
+    change_collection_membership(view, [&](edi::views::ExperimentsView& target, auto trial) {
+        if constexpr (decltype(trial)::value) {
+            target.set_item(key, std::make_shared<edi::BraggPdExperiment>(*item));
+        } else {
+            target.set_item(key, std::move(item));
+        }
+    });
 }
 
 template <typename View, typename Iter, typename ItemT>
@@ -1849,7 +1873,7 @@ static void def_collection_views(nb::module_& m) {
                 "beam_mode"_a = beam_mode.value_or(""),
                 "radiation_probe"_a = radiation_probe.value_or(""),
                 "scattering_type"_a = scattering_type.value_or(""));
-            self.set_item(name, nb::cast<std::shared_ptr<edi::BraggPdExperiment>>(built));
+            add_experiment_checked(self, name, nb::cast<std::shared_ptr<edi::BraggPdExperiment>>(built));
         },
         nb::kw_only(), "name"_a, "sample_form"_a = nb::none(), "beam_mode"_a = nb::none(),
         "radiation_probe"_a = nb::none(), "scattering_type"_a = nb::none(),
@@ -1866,7 +1890,7 @@ static void def_collection_views(nb::module_& m) {
             // An import into the project: its links are checked before anything changes.
             edi::require_held_links(*self.owner, *item);
             const std::string key = self.key_of(*item);
-            self.set_item(key, std::move(item));
+            add_experiment_checked(self, key, std::move(item));
         },
         "cif_str"_a,
         "Add an experiment from a CIF string (upstream Experiments.add_from_cif_str).");
@@ -1879,20 +1903,34 @@ static void def_collection_views(nb::module_& m) {
             // An import into the project: its links are checked before anything changes.
             edi::require_held_links(*self.owner, *item);
             const std::string key = self.key_of(*item);
-            self.set_item(key, std::move(item));
+            add_experiment_checked(self, key, std::move(item));
         },
         "cif_path"_a,
         "Add an experiment from a CIF file path (upstream Experiments.add_from_cif_path).");
     experiments_view.def(
         "add_from_edi_path",
         [](ExperimentsView& self, const std::filesystem::path& edi_path) {
+            // A file of several datasets adds them all, as one experiment named by the file (ADR-0134); a file of one
+            // keeps the single experiment's route, which replaces one of the same name.
+            if (edi::experiment_edi_is_grouped(edi_path.string())) {
+                std::vector<edi::ExperimentDataset> members;
+                auto several = edi::load_experiment_edi_files(*self.owner, {edi_path.string()}, {}, &members);
+                // All of them and their membership rows as one change, proven on a copy first.
+                change_collection_membership(self, [&](ExperimentsView& target, auto) {
+                    for (const edi::BraggPdExperiment& dataset : several) {
+                        target.set_item(dataset.name.value(), std::make_shared<edi::BraggPdExperiment>(dataset));
+                    }
+                    for (const edi::ExperimentDataset& member : members) target.owner->experiment_datasets.push_back(member);
+                });
+                return;
+            }
             nb::object built = nb::module_::import_("edi").attr("ExperimentFactory").attr(
                 "from_cif_path")(edi_path);
             auto item = nb::cast<std::shared_ptr<edi::BraggPdExperiment>>(built);
             // An import into the project: its links are checked before anything changes.
             edi::require_held_links(*self.owner, *item);
             const std::string key = self.key_of(*item);
-            self.set_item(key, std::move(item));
+            add_experiment_checked(self, key, std::move(item));
         },
         "edi_path"_a,
         "Add an experiment from an .edi file (upstream Experiments.add_from_edi_path).");
@@ -1910,7 +1948,7 @@ static void def_collection_views(nb::module_& m) {
                     "radiation_probe"_a = radiation_probe.value_or(""),
                     "scattering_type"_a = scattering_type.value_or(""));
             auto item = nb::cast<std::shared_ptr<edi::BraggPdExperiment>>(built);
-            self.set_item(name, std::move(item));
+            add_experiment_checked(self, name, std::move(item));
         },
         nb::kw_only(), "name"_a, "data_path"_a, "sample_form"_a = nb::none(),
         "beam_mode"_a = nb::none(), "radiation_probe"_a = nb::none(),
@@ -3514,6 +3552,14 @@ NB_MODULE(_edi, m) {
             "calc_method", [](const edi::Structure& self) { return edi::calc_method_token(self); },
             [](edi::Structure& self, const std::string& value) { edi::select_calc_method(self, value); },
             "How the structure's reflection intensities are calculated: 'rietveld', 'le_bail' or 'pawley'.")
+        .def_prop_rw(
+            "mode_families", [](const edi::Structure& self) { return self.mode_families; },
+            [](edi::Structure& self, const std::vector<std::string>& families) {
+                edi::set_structure_mode_families(self, families);
+            },
+            "The selected symmetry-mode families in file order: 'displ', 'occ', 'strain', "
+            "'mag'. An empty list selects none. A crystal cannot select 'mag'. Selecting a "
+            "family converts the structure to its modes; clearing one keeps the values they gave.")
         // The bond cutoffs (an input), and crysta's computed structure categories — the
         // stored unit-cell result, each property read calculating through crysta when it is
         // not current and returning an object that holds what it read. edi computes none of
@@ -5858,6 +5904,24 @@ NB_MODULE(_edi, m) {
                                                    &edi::ExperimentBase::name};
             },
             nb::keep_alive<0, 1>())
+        // ADR-0134: the experiments as groups of datasets, for the Python experiments view (edi/__init__.py).
+        .def("_experiment_groups",
+             [](const edi::Project& p) {
+                 nb::list out;
+                 for (const edi::ExperimentGroup& group : edi::experiment_groups(p)) {
+                     nb::list datasets;
+                     for (const edi::DatasetGroup& dataset : group.datasets) {
+                         datasets.append(nb::make_tuple(dataset.name, dataset.blocks, dataset.banked));
+                     }
+                     out.append(nb::make_tuple(group.name, datasets, group.blocks.front()));
+                 }
+                 return out;
+             })
+        .def("_set_experiment_datasets",
+             [](edi::Project& p, const std::string& name, const std::vector<std::string>& datasets) {
+                 edi::set_experiment_datasets(p, name, datasets);
+             },
+             "name"_a, "datasets"_a)
         .def_prop_rw(
             "structure",
             [](edi::Project& p) -> edi::Structure& {

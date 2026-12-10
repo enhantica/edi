@@ -22,6 +22,7 @@
 #include "edi/online_location.hpp"
 #include "edi/safe_names.hpp"
 #include "edi/scan.hpp"
+#include "edi/scan_demand.hpp"
 
 namespace edi::online {
 
@@ -254,21 +255,33 @@ std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, con
 // A scan linked by a folder's web address (P4, P5: a GitHub folder at its commit, or a folder an HTTP server lists):
 // from the cache when it holds exactly the linked files, else listed again from the address and each file read from
 // where the listing says, every file checked through the saved file list.
-void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Transport& transport) {
+void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Transport& transport,
+                      const std::function<void(const std::shared_ptr<edi::ScanDemand>&)>& listed,
+                      const PreviousScanDemand& previous) {
     const std::string url = scan.data_url;
     const bool held_before = cache_has_entry(scan.data_digest);
-    std::optional<Location> located;
-    // A folder whose listing gives no SHA-256 (an HTTP server's) has its files read first, to hash them: the saved
-    // file list's digest then checks what was read, as it checks a listed digest.
-    std::map<std::string, std::string> read;
-    const auto location = [&]() -> const Location& {
-        if (!located) located = resolve_location(url, transport);
-        if (!located->folder) throw std::invalid_argument(url + " is no longer a folder");
-        return *located;
+    // A scan read on demand keeps the member fetch after this returns, so what it reads from is its own.
+    struct Source {
+        std::string url;
+        Transport transport;
+        std::mutex lock;
+        std::optional<Location> located;
+        // A folder whose listing gives no SHA-256 (an HTTP server's) has its files read first, to hash them: the saved
+        // file list's digest then checks what was read, as it checks a listed digest.
+        std::map<std::string, std::string> read;
     };
-    const auto read_file = [&](const LocatedFile& file) {
+    auto source = std::make_shared<Source>();
+    source->url = url;
+    source->transport = transport;
+    const auto location = [](Source& from) -> Location {
+        const std::lock_guard held(from.lock);
+        if (!from.located) from.located = resolve_location(from.url, from.transport);
+        if (!from.located->folder) throw std::invalid_argument(from.url + " is no longer a folder");
+        return *from.located;
+    };
+    const auto read_file = [](const Source& from, const LocatedFile& file) {
         MemberReply reply;
-        const Reply answer = transport(file.url, body_bound(file.bytes));
+        const Reply answer = from.transport(file.url, body_bound(file.bytes));
         reply.ok = answer.ok;
         reply.bytes = answer.bytes;
         reply.error = answer.error;
@@ -278,41 +291,46 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
     try {
         prepare_scan(
             project,
-            [&] {
+            [source, location, read_file] {
                 std::vector<ListedFile> members;
-                for (const LocatedFile& file : location().files) {
+                for (const LocatedFile& file : location(*source).files) {
                     ListedFile member{file.name, file.sha256, file.bytes};
                     if (member.sha256.empty()) {
-                        const MemberReply reply = read_file(file);
+                        const MemberReply reply = read_file(*source, file);
                         if (!reply.ok) {
                             if (reply.outage) throw Unreachable(file.name + ": " + reply.error);
                             throw std::invalid_argument(file.name + ": " + reply.error);
                         }
                         member.sha256 = sha256_hex(reply.bytes);
                         member.bytes = static_cast<long long>(reply.bytes.size());
-                        read[file.name] = reply.bytes;
+                        const std::lock_guard held(source->lock);
+                        source->read[file.name] = reply.bytes;
                     }
                     members.push_back(std::move(member));
                 }
                 return members;
             },
-            [&](const ListedFile& member) {
-                if (const auto held = read.find(member.name); held != read.end()) {
-                    MemberReply reply;
-                    reply.ok = true;
-                    reply.bytes = held->second;
-                    return reply;
+            [source, location, read_file](const ListedFile& member) {
+                {
+                    const std::lock_guard held(source->lock);
+                    if (const auto kept = source->read.find(member.name); kept != source->read.end()) {
+                        MemberReply reply;
+                        reply.ok = true;
+                        reply.bytes = kept->second;
+                        return reply;
+                    }
                 }
-                const std::vector<LocatedFile>& files = location().files;
-                const auto file = std::find_if(files.begin(), files.end(),
+                const Location located = location(*source);
+                const auto file = std::find_if(located.files.begin(), located.files.end(),
                                                [&](const LocatedFile& f) { return f.name == member.name; });
-                if (file == files.end()) {
+                if (file == located.files.end()) {
                     MemberReply reply;
                     reply.error = "the folder no longer lists it";
                     return reply;
                 }
-                return read_file(*file);
-            });
+                return read_file(*source, *file);
+            },
+            listed, previous);
     } catch (const Unreachable& error) {
         throw Unreachable("linked data not available offline: " + url + ": " +
                           (held_before ? std::string(kDamaged) : std::string()) + error.what());
@@ -673,17 +691,22 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
     // folder's file list, each checked against its digest and the list against the link's. Checked again every time,
     // so a file changed or added in the folder since never reaches the fit.
     if (const BraggPdExperiment* scan = linked_scan_experiment(project)) {
+        // A demand this project already reads through is carried on when the list checks the same (prepare_scan).
+        const PreviousScanDemand previous{project.linked_scan_demand, project.linked_scan_folder_hold};
         project.linked_scan_folder.clear();
         project.linked_scan_folder_hold.reset();
+        project.linked_scan_demand.reset();
         if (scan->collection_id.empty()) {
-            prepare_web_scan(project, *scan, transport);
+            prepare_web_scan(project, *scan, transport, files.listed, previous);
         } else {
             const std::string id = scan->collection_id;
             const bool held_before = cache_has_entry(scan->data_digest);
             try {
+                // The fetch is kept for a scan read on demand, so it holds its own copy of the reader.
                 prepare_scan(
                     project, [&] { return files.members(id); },
-                    [&](const ListedFile& member) { return files.member(id, member); });
+                    [files, id](const ListedFile& member) { return files.member(id, member); }, files.listed,
+                    previous);
             } catch (const std::invalid_argument& error) {
                 const std::string text = error.what();
                 if (!text.starts_with("which ")) throw;
@@ -703,6 +726,7 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
         }
         prepared.scan_folder = project.linked_scan_folder;
         prepared.scan_folder_hold = project.linked_scan_folder_hold;
+        prepared.scan_demand = project.linked_scan_demand;
     }
     // An HDF5 series' template point, from the file the project links.
     prepare_hdf5_series(project);

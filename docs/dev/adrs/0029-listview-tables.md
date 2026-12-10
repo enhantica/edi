@@ -149,9 +149,10 @@ The row-number column fits its digits, and every text or value column fits its h
 model, measured when the content changes and never by scrolling, each with one margin (three table spacings), so neighbouring columns sit equally far apart and every header stands
 over its values. A number cell is measured by the number it would show, a label by its natural width, an editor by
 its text, and a cell holding a combo box by the box: its widest option, a small gap and the arrow, its icon
-included. The last data column, aligned left, takes the rest of the row: a text there stretches, a number leaves the
-space after it empty; no column before another data column takes spare width. Button columns keep their widths at
-the right edge. A row too narrow for its texts first gives up the last column's room, then the margins, and only
+included. In a table that declares column kinds, a final name column uses the rest of the row, as in Examples.
+Other kinds stay at their content widths when the row ends in data. When the row ends in controls, the last data
+column holds the spare width and the controls keep their widths at the right edge. No column before another data
+column takes spare width. A row too narrow for its texts first gives up the last column's room, then the margins, and only
 then narrows the texts, where a number shows its short form. Every row has the same cells as its header (a column
 per structure is an empty cell on a row without a curve), and a row or header whose cells change is sized again,
 since the base centres each row. Atom sites, atomic displacements and the Analysis parameters keep layouts of their

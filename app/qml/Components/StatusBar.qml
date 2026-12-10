@@ -132,8 +132,10 @@ EaElements.StatusBar {
         room: !bar.onHome && bar.items.indexOf(experimentsItem) < bar.roomFor
         shown: bar.project !== null && valueText !== ""
         keyIcon: "ed:experiment"
+        keyIconColor: AppColors.experimentGroupIcon
         keyText: qsTr("Experiments")
-        valueText: bar.project ? bar.project.experiments.count : ""
+        // Experiments, as the Project page and the Experiments table count them: a scan's datasets are one experiment's.
+        valueText: bar.project ? bar.project.experimentGroups.count : ""
         ToolTip.text: bar.project && bar.project.scan ? qsTr("1 template experiment, %1 datasets").arg(bar.project.experiments.count) : qsTr("Number of experiments")
     }
     StatusBarItem {
@@ -315,8 +317,8 @@ EaElements.StatusBar {
         anchors.verticalCenter: parent.verticalCenter
         spacing: Math.round(EaStyle.Sizes.fontPixelSize * 1.2)
         // Shown whenever the Analysis page is, for its Fit button, and while a fit runs or after one; hidden while a
-        // project opens.
-        visible: !bar.onHome && !bar.opening && bar.fit !== null && (AppState.analysisPageEnabled || running || bar.fit.outcome !== "")
+        // project opens. The download buffer can show before Analysis is available.
+        visible: !bar.onHome && !bar.opening && (progress.buffering || (bar.fit !== null && (AppState.analysisPageEnabled || running || bar.fit.outcome !== "")))
 
         readonly property bool running: bar.fit !== null && bar.fit.running
         // A Joint fit of a scan runs as one fit of every pattern, so it shows iterations and χ² as a joint fit does.
@@ -463,19 +465,23 @@ EaElements.StatusBar {
         FitProgressBar {
             id: progress
             objectName: "statusBar.fit.progress"
-            visible: fitArea.running
+            // A Fit that waits for the scan's list counts as fitting; fitted counts only the files that were fitted, never
+            // ones skipped.
+            fitting: fitArea.running || (bar.fit !== null && bar.fit.waitingForData)
+            fittedCount: !fitArea.running || bar.fit.parametric ? 0 : fitArea.scanning ? bar.fit.scanFitted : 0
+            downloadLocal: bar.project ? bar.project.downloadLocal : 0
+            downloadTotal: bar.project ? bar.project.downloadTotal : 0
             width: EaStyle.Sizes.fontPixelSize * 20
             // As tall as the status item's hover frame (the owner, 2026-10-13).
             height: statusItem.frameHeight
             anchors.verticalCenter: parent.verticalCenter
-            // A scan fills the bar by its files (S3); a single fit, whose length is unknown, with stripes.
-            indeterminate: !fitArea.scanning
-            fraction: fitArea.scanning && bar.fit.scanTotal > 0 ? bar.fit.scanProcessed / bar.fit.scanTotal : 0
+            indeterminate: !fitArea.scanning && !(bar.fit && bar.fit.workTotal > 0)
+            fraction: fitArea.scanning ? (bar.fit.scanTotal > 0 ? bar.fit.scanProcessed / bar.fit.scanTotal : 0) : (bar.fit && bar.fit.workTotal > 0 ? bar.fit.workDone / bar.fit.workTotal : 0)
             fontFamily: EaStyle.Fonts.ptMono.name
             text: ApplicationInfo.statusProgressText()
 
             // A Joint fit's first round in full; the bar says it short.
-            readonly property bool firstRound: bar.fit !== null && bar.fit.parametric && bar.fit.iterations === ""
+            readonly property bool firstRound: progress.fitting && bar.fit.parametric && bar.fit.iterations === ""
             toolTipHelp: firstRound ? qsTr("Fitting each pattern's own parameters, shared values held") : ""
         }
         // Last, at the bar's right end whatever the area's width (the owner, 2026-10-26): Reset and Follow in a scan

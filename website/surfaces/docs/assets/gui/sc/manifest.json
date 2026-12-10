@@ -89,7 +89,7 @@
             "scene": "group-refine-ls"
         }
     ],
-    "binary_sha256": "6b270a81225af60207e9664a9d77ce7e7a96c47e78c931c73331f97a7c9b9ce5",
+    "binary_sha256": "35a8baeebb1e6a7e3b79a627732c0c87deb714e6a5fcba8b37634c5749bedeca",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
@@ -99,7 +99,7 @@
     "error": "",
     "example": "sc-neut-cwl_tb2ti2o7-heidi",
     "fixture": {
-        "detail": "Single crystal · Anisotropic displacements and extinction from a rough start",
+        "detail": "Terbium titanate crystal · Neutron data · Atom motion and extinction",
         "id": "sc-neut-cwl_tb2ti2o7-heidi",
         "origin": "HEiDi @ MLZ (FRM II)",
         "samples": [
@@ -108,7 +108,7 @@
         "searchAliases": [
             "sc-neut-cwl_tb2ti2o7-heidi",
             "Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)",
-            "Single crystal · Anisotropic displacements and extinction from a rough start"
+            "Terbium titanate crystal · Neutron data · Atom motion and extinction"
         ],
         "sources": [
             "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project/project.edi",
@@ -216,7 +216,7 @@
     ],
     "schema": 1,
     "script_sha256": "d5122f9a30b820ddb8e950bd218add712484af4ed386761370e29f6deabec864",
-    "source_revision": "66250b0826244790ae402c00384ea8fca62ae552",
+    "source_revision": "3a5d8dcb69ca1f0a7952f7ccd42d3bfbfbf7ba6a",
     "status": "complete",
     "workflow": "reference"
 }

@@ -241,7 +241,7 @@ steps:
     page: analysis
     target: fit.results.list
   - title: Judge the template fit
-    text: 'In the **bm01** row, **Rexp**, the best Rwp the uncertainties allow, is about 4×10⁻⁴ %: the uncertainties are tiny,
+    text: 'In the **bm01** row, **Rexp**, the best Rwp the uncertainties allow, is about 0.0004 %: the uncertainties are tiny,
       so the reduced χ² is huge even for a close fit. Judge the fit by **Rwp**, the weighted misfit, about 4.5 %, which one
       common factor on every uncertainty leaves unchanged, and by **Rp**, about 3.9 %.'
     page: analysis
@@ -252,8 +252,8 @@ steps:
     target: fit.results.ok
     check: results-closed
   explain: 'The template fits 3114 of the 3163 points it loads: the others are in the excluded regions, 0° to 3.8° and 62.3°
-    to 180°. The s.u. in these files are tiny, about 1.8×10³ on an intensity near 10⁹. The reduced χ², about 1.42×10⁸, compares
-    the misfit with the s.u.: the typical misfit is about 1.2×10⁴ times the s.u., the square root of 1.42×10⁸. It grows as
+    to 180°. The s.u. in these files are tiny, about 1800 on an intensity near 10⁹. The reduced χ², about 1.42×10⁸, compares
+    the misfit with the s.u.: the typical misfit is about 12000 times the s.u., the square root of 1.42×10⁸. It grows as
     the s.u. shrink, so here it says that the s.u. are much smaller than the misfit, not how good the model is. Rwp, about
     4.5 %, also weighs each point by its s.u., but one common factor on every s.u. cancels in its ratio: it depends only on
     how the s.u. compare from point to point. Rp, about 3.9 %, does not use the s.u.: it is the sum of |measured − calculated|

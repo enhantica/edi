@@ -4,8 +4,11 @@ import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import EdiOnlineHttpFixture 1.0
 import ReportAcceptance 1.0
+import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 
 DatasetLoadSession {
     function check_online_copy_default() {
@@ -36,19 +39,161 @@ DatasetLoadSession {
         verify(Session.openProject(expected.project),
                "The app opens an unavailable linked scan with a saved nondefault template");
         openPage({page: AppState.Page.Experiment, group: "experiments"});
-        verifyDownloadPending(expected.collectionId);
+        verifyNoDownloadAction();
         verify(Session.save(),
                "The app can save a cold linked scan without downloading its data: " + Session.lastError);
-        verifyDownloadPending(expected.collectionId);
+        verifyNoDownloadAction();
     }
 
-    function verifyDownloadPending(collectionId) {
-        const status = pageControl("experiments.collectionDataPending");
-        const labels = Render.descendants(status).filter(item => item.visible && typeof item.text === "string");
-        verify(labels.some(item => item.text.includes(collectionId) && /Data not found|Not downloaded yet/.test(item.text)),
-               "The Experiment page names the linked scan whose measured data is unavailable");
-        const download = pageControl("experiments.downloadData");
-        verify(download.enabled && download.text === "Download", "The missing online data is available through Download");
+    function verifyNoDownloadAction() {
+        const page = pageItem();
+        verify(!Ui.find(page, "experiments.collectionDataPending", true) &&
+               !Render.texts(page).some(item => /Not downloaded yet/i.test(item.text)),
+               "The Experiment page has no Not downloaded yet row");
+        verify(!Ui.find(page, "experiments.downloadData", true) &&
+               !Render.texts(page).some(item => item.text === "Download"),
+               "Linked data has no bulk Download action");
+    }
+
+    function check_linked_read_ahead() {
+        const input = JSON.parse(SettingsProof.fileObservation(mailbox, "online-link.json").text);
+        const index = JSON.stringify(input.index);
+        const id = input.index.entries[0].id;
+        Session.closeProject();
+        verify(OnlineHttpFixture.attachExamples(Session), "The production collection uses the existing socket-free transport");
+        OnlineHttpFixture.clearExamples();
+        OnlineHttpFixture.exampleText(200, index);
+        OnlineHttpFixture.exampleLocations(Session, fixture({file: "easydiffraction/"}));
+        tryVerify(() => OnlineHttpFixture.exampleKnown(Session, id), 5000,
+                  "The production collection accepts the complete independently hashed listing");
+        if (input.archive) {
+            OnlineHttpFixture.exampleText(200, index);
+            verify(OnlineHttpFixture.exampleFile(200, input.archive), "The linked project archive can be served as an example");
+        }
+        OnlineHttpFixture.exampleText(200, index);
+        const pointWidth = input.banks.length || 1;
+        const window = 5 * pointWidth;
+        for (let request = 0; request < 3 * window + 1; ++request)
+            verify(OnlineHttpFixture.exampleFile(200, input.pattern, true), "The transport holds each measured body until released");
+
+        if (input.archive)
+            verify(Session.openExample("pd-neut-cwl_cosio-d20_scan-linked"),
+                   "The linked example opens through its published Examples entry: " + Session.lastError);
+        else
+            verify(Session.openProject(input.project), "The linked scan opens through the ordinary Project entry point");
+        const requests = () => Array.from(OnlineHttpFixture.exampleRequests())
+            .filter(url => url.includes("/data/")).map(url => decodeURIComponent(url.split("/").pop()));
+        tryVerify(() => {
+            settle();
+            return Session.project !== null && requests().length > 0;
+        }, 5000, "Opening starts measured-member read-ahead before any view or fit requests it");
+        verify(input.first.includes(requests()[0]), "The background read begins at the scan's first point");
+        verify(requests().length <= window, "Opening keeps at most the current point and four points ahead in flight");
+        const project = Session.project;
+        tryVerify(() => {
+            settle();
+            return app.pagesWanted > 0 && app.pagesBuilt === app.pagesWanted;
+        }, 5000, "The linked project's real pages finish opening with transport held");
+        openPage({page: AppState.Page.Experiment, group: "experiments"});
+        verifyNoDownloadAction();
+        AppState.open(AppState.Page.Analysis);
+        settle();
+        const fitButton = Ui.find(Ui.windowRoot(app), "statusBar.fit.button", true);
+        verify(fitButton && fitButton.clickable && project.fit.available,
+               "Fit is enabled before any measured file has arrived");
+        if (pointWidth === 1) {
+            const progress = () => Ui.find(Ui.windowRoot(app), "statusBar.fit.progress", true);
+            const icon = Style.Fonts.icon("ed:download").text;
+            const words = bar => [bar.text || "", ...Render.texts(bar).map(item => item.text)].join(" ");
+            tryVerify(() => {
+                settle();
+                const bar = progress();
+                return bar && bar.fontFamily === Style.Fonts.ptMono.name &&
+                    words(bar).indexOf(icon) >= 0 && words(bar).indexOf("0/" + input.count) > words(bar).indexOf(icon);
+            }, 2000, "The idle status bar shows its download icon and zero verified members");
+            if (input.progress) {
+                click(fitButton);
+                const minimizer = Style.Fonts.icon("ed:minimizer").text;
+                tryVerify(() => {
+                    settle();
+                    const bar = progress();
+                    if (!bar || !project.fit.running) return false;
+                    const label = words(bar);
+                    const start = label.indexOf(minimizer);
+                    const fitted = label.indexOf("0/" + input.count, start);
+                    const percent = label.indexOf("0%", fitted);
+                    const download = label.indexOf(icon, percent);
+                    return start >= 0 && fitted > start && percent > fitted && download > percent &&
+                        label.indexOf("0/" + input.count, download) > download && !/\.xye\b/.test(label);
+                }, 3000, "The running fit shows its icon, fit count, percent and download count without a file name");
+                for (let held = 0; held < 2; ++held) {
+                    tryVerify(() => {
+                        settle();
+                        return requests().length > held && OnlineHttpFixture.releaseExample(held);
+                    }, 5000, "The operating fit uses the same held member transport as read-ahead");
+                }
+                tryVerify(() => {
+                    settle();
+                    const bar = progress();
+                    if (!bar || project.fit.scanProcessed < 2) return false;
+                    const count = project.fit.scanProcessed;
+                    const percent = Math.round(100 * count / input.count);
+                    const label = words(bar);
+                    return label.indexOf(count + "/" + input.count) >= 0 && label.includes(percent + "%") &&
+                        label.indexOf("2/" + input.count, label.indexOf(icon)) > label.indexOf(icon);
+                }, 10000, "Releasing two real files advances the fit percentage and the verified download count");
+                click(fitButton);
+                return;
+            }
+        }
+
+        const before = requests().length;
+        const focusIndex = Math.floor(input.count / 2);
+        openPage({page: AppState.Page.Experiment, group: "experiments"});
+        project.currentExperimentIndex = focusIndex;
+        let released = 0;
+        tryVerify(() => {
+            settle();
+            if (requests().length > before) return true;
+            if (released < before && OnlineHttpFixture.releaseExample(released)) released++;
+            return false;
+        }, 5000, "A view request is dispatched even while an earlier read-ahead window is held");
+        verify(input.focus.includes(requests()[before]), "The requested point takes priority over unstarted read-ahead");
+        tryVerify(() => {
+            settle();
+            const observed = requests();
+            if (input.focus.every(name => observed.includes(name))) return true;
+            if (released < observed.length && OnlineHttpFixture.releaseExample(released)) released++;
+            return false;
+        }, 5000, "Every bank at the requested point is fetched together");
+        const ordered = requests().slice(before);
+        compare(ordered.slice(0, pointWidth).sort(), input.focus.slice().sort(),
+                "A point's banks are requested before any new read-ahead point");
+        verify(ordered.length <= window, "A view requests a bounded number of points at either listing size");
+        const wanted = requests().indexOf(input.focus[0]);
+        if (wanted >= released)
+            verify(OnlineHttpFixture.releaseExample(wanted), "The requested member's bytes enter the real download callback");
+        tryVerify(() => SettingsProof.fileObservation(input.cache, input.focus[0]).exists, 5000,
+                  "The authenticated requested member is published by name to the cache");
+        if (input.bad) {
+            project.currentExperimentIndex = input.count - 1;
+            let bad = -1;
+            tryVerify(() => {
+                settle();
+                const observed = requests();
+                bad = observed.indexOf(input.bad);
+                if (bad >= 0) return true;
+                if (released < observed.length && OnlineHttpFixture.releaseExample(released)) released++;
+                return false;
+            }, 5000, "A later out-of-window member also reaches the transport");
+            verify(OnlineHttpFixture.releaseExample(bad), "The wrong equal-length body is delivered for its recorded digest");
+            tryVerify(() => {
+                settle();
+                return /digest|checksum|SHA/i.test(project.lastError + " " + Session.lastError);
+            }, 5000, "The app refuses an equal-size body with the wrong SHA-256");
+            verify(!SettingsProof.fileObservation(input.cache, input.bad).exists,
+                   "A rejected member is never published in the verified cache");
+        }
     }
 
     function check_embed_scan() {
@@ -56,11 +201,10 @@ DatasetLoadSession {
         Session.closeProject();
         verify(Session.openProject(fixture.project), "The recorded linked scan opens before its members are fetched");
         const project = Session.project;
-        project.downloadCollectionData();
         tryVerify(() => {
             settle();
-            return project.pendingCollectionData === "" && project.templateIndex === 1;
-        }, 5000, "Downloading the verified scan restores its saved second template");
+            return Probe.datasetReady(project) && project.templateIndex === 1;
+        }, 5000, "Automatic read-ahead restores the saved second template before embedding");
         Session.setNextSaveData("copy");
         verify(Session.saveProjectAs(fixture.target, fixture.zip, true),
                "The ordinary Save as operation includes the verified scan inputs: " + Session.lastError);

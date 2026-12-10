@@ -12,6 +12,7 @@
 #include <QtQml/qqmlregistration.h>
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -210,7 +211,7 @@ class ExperimentViewModel : public QObject {
     enum ScatteringType { Bragg, Total };
     Q_ENUM(ScatteringType)
 
-    ExperimentViewModel(const SavedFile& saved, edi::Project& project, edi::ExperimentBase& experiment,
+    ExperimentViewModel(const SavedFile& saved, edi::Project& project, std::shared_ptr<edi::ExperimentBase> held,
                         ProjectEditor& editor, ParameterRegistry& registry, QObject* parent);
 
     QString name() const { return name_; }
@@ -513,6 +514,8 @@ class ExperimentViewModel : public QObject {
     std::size_t place() const;
 
     edi::Project& project_;
+    // Held while this exists, as StructureViewModel holds its structure.
+    std::shared_ptr<edi::ExperimentBase> held_;
     edi::ExperimentBase& experiment_;
     bool calculation_only_ = experiment_.calculation_only;
     const edi::ExperimentType made_for_;

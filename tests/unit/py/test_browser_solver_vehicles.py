@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.e04_t11_wasm import iteration_domains, solver_vehicles, written
 from tests.fixtures.e04_t11_wasm.cli_domains import fields
 from tests.system.py import test_e04_t11_wasm_fit as wasm_fit
@@ -48,6 +49,7 @@ def _immutable_sources():
     )
     admitted = real.inputs(ROOT, 'ncaf')
     fixture, old, source, names, banks = admitted
+    packed = experiment_blocks.packed_experiment(source)
     source_bytes = tree_bytes(source)
     dependencies = [
         *sorted((ROOT / 'tests/fixtures/e04_t11_wasm/catalogue_scientific').glob('ncaf-*')),
@@ -102,10 +104,14 @@ def _immutable_sources():
     def document(path, name):
         if path.parent != source and source not in path.parents:
             return real.document(path, name)
-        key = path, name, path.read_bytes()
-        if key not in cache.documents:
-            cache.documents[key] = real.document(path, name)
-        return cache.documents[key]
+        backing_file = packed if path.parent == packed.parent else path
+        data = backing_file.read_bytes()
+        key = path, name
+        previous = cache.documents.get(key)
+        if previous is None or previous[0] != data:
+            previous = data, real.document(path, name)
+            cache.documents[key] = previous
+        return previous[1]
 
     def raw_candidates(actual_fixture, actual_old, actual_names, actual_banks, actual_source):
         same_objects = all(

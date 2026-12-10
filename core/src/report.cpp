@@ -285,20 +285,45 @@ std::optional<int> whole_su_place(const std::string& su) {
     return place;
 }
 
-// An s.u. shown alone: a decimal inside the range, else in its own power of ten with its own digits ("0.00025" is
-// "2.5×10⁻⁴", "1600" is "1.6×10³").
-[[maybe_unused]] std::string su_alone(const std::string& su, bool display) {
-    if (su.empty()) return su;
-    char* end = nullptr;
-    const double number = std::strtod(su.c_str(), &end);
-    if (end == su.c_str() || *end != '\0' || number == 0.0 || in_decimal_range(number)) return su;
-    const int power = power_of(number);
-    std::string mantissa = shifted(su, power);
-    if (const std::optional<int> place = whole_su_place(su); place.has_value()) mantissa = cut(mantissa, power - *place);
-    return mantissa + exponent_text(power, display);
+// How many zeros end a whole number's text: a cut at that place never changes the number.
+int ending_zeros(const std::string& text) {
+    const std::size_t last = text.find_last_not_of('0');
+    return text.find('.') != std::string::npos || last == std::string::npos ? 0 : static_cast<int>(text.size() - 1 - last);
+}
+
+// The power of ten of the last digit `su_rule` keeps of a whole-number s.u. text: two digits under iucr_99, and under
+// iucr_19 for an s.u. starting with 1, else one. The text alone cannot say (80 is one digit or two).
+int ruled_su_place(const std::string& su, const std::string& su_rule) {
+    const std::size_t first = su.find_first_of("123456789");
+    if (first == std::string::npos || su.find('.') != std::string::npos) return 0;
+    const int digits = su_rule == "iucr_19" && su[first] != '1' ? 1 : 2;
+    return std::max(0, static_cast<int>(su.size() - first) - digits);
+}
+
+// A plain decimal text in its shown form (shorter_form). Its digits stay as given; only the zeros of a whole number below
+// the power of ten `place`, which the rounding left there, are not significant and may go. A zero or a text that is not a plain decimal is returned as it is.
+std::string shown_decimal(const std::string& text, int place) {
+    const std::size_t start = !text.empty() && (text[0] == '-' || text[0] == '+') ? 1 : 0;
+    const std::size_t first = text.find_first_of("123456789", start);
+    if (first == std::string::npos || text.find_first_not_of("0123456789.", start) != std::string::npos) return text;
+    const std::size_t dot = std::min(text.find('.'), text.size());
+    const int power = first < dot ? static_cast<int>(dot - first) - 1 : -static_cast<int>(first - dot);
+    std::string mantissa = shifted(text, power);
+    if (dot == text.size()) mantissa = cut(mantissa, power - std::min(place, ending_zeros(text)));
+    return shorter_form(mantissa, power);
 }
 
 }  // namespace
+
+std::string plain_form(const std::string& mantissa, int power) { return shifted(mantissa, -power); }
+
+std::string power_form(const std::string& mantissa, int power) { return mantissa + exponent_text(power, true); }
+
+std::string shorter_form(const std::string& mantissa, int power) {
+    const std::string plain = plain_form(mantissa, power);
+    const std::string scientific = power_form(mantissa, power);
+    return shown_width(scientific) < shown_width(plain) ? scientific : plain;
+}
 
 std::string table_number(double value, const std::string& decimal, bool display) {
     if (!std::isfinite(value)) return decimal;
@@ -315,6 +340,13 @@ std::string table_number(double value, const std::string& decimal, bool display)
         }
         return text;
     }
+    if (display) {
+        char digits[32];
+        std::snprintf(digits, sizeof(digits), "%.2e", value);
+        const std::string text = digits;
+        const std::size_t e = text.find('e');
+        return shorter_form(text.substr(0, e), std::stoi(text.substr(e + 1)));
+    }
     const int power = power_of(value);
     char mantissa[32];
     std::snprintf(mantissa, sizeof(mantissa), "%.2f", value / std::pow(10.0, power));
@@ -326,9 +358,14 @@ std::string table_number(double value, const std::string& decimal, bool display)
 }
 
 std::pair<std::string, std::string> table_value_su(double value, const std::string& value_text,
-                                                   const std::string& su_text, bool display) {
+                                                   const std::string& su_text, bool display,
+                                                   const std::string& su_rule) {
     if (!std::isfinite(value)) return {value_text, su_text};
     const std::string number = expanded(value_text), su = expanded(su_text);
+    if (display) {
+        const int place = ruled_su_place(su, su_rule);
+        return {shown_decimal(number, place), shown_decimal(su, place)};
+    }
     if (in_decimal_range(value)) return {number, su};
     const int power = power_of(value);
     const std::string exponent = exponent_text(power, display);
@@ -347,11 +384,12 @@ std::string table_text(double value, const std::string& text, bool display) {
     const std::size_t bracket = text.find('(');
     const std::string number = expanded(text.substr(0, bracket));
     const std::string rest = bracket == std::string::npos ? std::string() : text.substr(bracket);
-    if (in_decimal_range(value)) return bracket == std::string::npos ? table_number(value, text, display) : number + rest;
     // Without an s.u. the value alone decides, whatever notation the text came in ("1.8652e-10").
     if (bracket == std::string::npos) return table_number(value, text, display);
+    if (in_decimal_range(value)) return number + rest;
     const int power = power_of(value);
-    return shifted(number, power) + rest + exponent_text(power, display);
+    const std::string scientific = shifted(number, power) + rest + exponent_text(power, display);
+    return display && shown_width(scientific) >= shown_width(number + rest) ? number + rest : scientific;
 }
 
 std::string display_exponents(const std::string& text) {
@@ -361,7 +399,7 @@ std::string display_exponents(const std::string& text) {
         const std::size_t e = text.find('e', at);
         if (e == std::string::npos) break;
         std::size_t end = e + 1;
-        if (end < text.size() && text[end] == '-') ++end;
+        if (end < text.size() && (text[end] == '-' || text[end] == '+')) ++end;
         const std::size_t digits = end;
         while (end < text.size() && std::isdigit(static_cast<unsigned char>(text[end]))) ++end;
         const bool number_before = e > 0 && std::isdigit(static_cast<unsigned char>(text[e - 1]));
@@ -370,7 +408,9 @@ std::string display_exponents(const std::string& text) {
             at = e + 1;
             continue;
         }
-        out += text.substr(at, e - at) + exponent_text(std::stoi(text.substr(e + 1, end - e - 1)), true);
+        std::size_t start = e;
+        while (start > at && (std::isdigit(static_cast<unsigned char>(text[start - 1])) || text[start - 1] == '.')) --start;
+        out += text.substr(at, start - at) + shorter_form(text.substr(start, e - start), std::stoi(text.substr(e + 1, end - e - 1)));
         at = end;
     }
     return out + text.substr(at);

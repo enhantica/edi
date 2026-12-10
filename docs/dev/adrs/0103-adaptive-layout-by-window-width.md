@@ -117,8 +117,8 @@ built from it was accepted on 2026-11-21.
      rule for every sidebar table (`DataTable.placeRoom`); no table sets its own row count. A table is drawn from its
      first frame at that height and does not change while nothing around it opens, closes or
      resizes.
-   - **T8** Numbers show at most six significant digits, fewer only when the column is at its narrowest; data tables
-     (not the Analysis parameter table) go down to two significant digits ×10ⁿ (ADR-0051); a number is never cut.
+   - **T8** Numbers show at most six significant digits. A number wider than its column keeps its text and is drawn
+     smaller ([ADR-0017](0017-app-gui-design.md) §21); it is never cut and never loses digits.
    - **T9** Headers show their whole text, start with a capital letter and align as their content (numbers right, text
      left, controls centred) ± 1 px.
    - **T10** Text a user gave elides in its middle only when its column is at its minimum, keeping at least 10
@@ -127,7 +127,7 @@ built from it was accepted on 2026-11-21.
    - **T12** The vertical scroll bar shows exactly when the content is taller than the view.
 
    Only the Analysis parameter table drops columns, whole ones by its priority (Change, Max, Min, Start, then the
-   unit); every other table keeps its columns and its numbers lose digits. A table never scrolls sideways, with two
+   unit); every other table keeps its columns and draws its numbers smaller. A table never scrolls sideways, with two
    exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
@@ -238,7 +238,7 @@ built from it was accepted on 2026-11-21.
      documentation; Value, the value input with its unit inside; s.u.; Min and Max; and Free. The s.u., Min and Max are
      disabled inputs, there before a fit too (Min and Max for now). The gaps between neighbouring cells are equal, 1 em,
      and the s.u., Min and Max inputs have one width, a whole s.u.'s in either form it is written in (0.00021,
-     1.9×10⁻⁸⁸): an s.u. is never cropped, and a longer number is fitted as in a table's cell, in full on hover (the
+     1.9×10⁻⁸⁸): an s.u. is never cropped, and a longer number is drawn smaller as in a table's cell, in full on hover (the
      owner, 2026-11-24). Every cell's vertical centre is equal ± 1 px. The popup's layout and width are the same before
      and after a fit, to the pixel (the owner, 2026-11-23). Editing happens in the popup; Enter commits, Escape closes.
    - **F3a** A derived value in a table (|M|, θ, ϕ, a weight fraction and any other computed, not fittable, quantity)

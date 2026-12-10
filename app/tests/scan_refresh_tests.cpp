@@ -1,16 +1,112 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "crysta/analysis.hpp"
+
+// Qt defines slots as a macro.
 #include <QCoreApplication>
+#include <QTemporaryDir>
 #include <QtTest/QtTest>
+#include <atomic>
+#include <chrono>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
 #include "edi/io.hpp"
+#include "edi/scan.hpp"
+#include "edi/scan_demand.hpp"
 #include "scan_session.hpp"
 #include "scan_view_model.hpp"
 
 class ScanRefreshTests : public QObject {
     Q_OBJECT
-private slots:
+   private slots:
+    void fitReadyReportsUnreachableFileAsARefusal() {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        auto project =
+            edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential",
+                              edi::ProjectLoadMode::Construction);
+        edi::online::DataLink link;
+        link.digest = std::string(64, '0');
+        int requests = 0;
+        project.linked_scan_demand = std::make_shared<edi::ScanDemand>(
+            link,
+            std::vector<edi::online::ListedFile>{
+                {"unreachable-test.xy", std::string(64, '1'), 10}},
+            [&](const edi::online::ListedFile&) {
+                ++requests;
+                return edi::online::MemberReply{false, {}, {}, true};
+            },
+            folder.path().toStdString());
+
+        const auto source = edi::demand_scan_points(project);
+        QVERIFY(source);
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            try {
+                source->ready("unreachable-test.xy");
+                QFAIL("An unreachable scan member should give the fit a refusal");
+            } catch (const std::invalid_argument& error) {
+                QVERIFY(QString::fromUtf8(error.what())
+                            .contains(QStringLiteral("unreachable-test.xy")));
+            }
+        }
+        QCOMPARE(requests, 2);
+        QCOMPARE(project.linked_scan_demand->local_count(), std::size_t(0));
+    }
+
+    // A request its fetcher gave up on (a Stop, a close or a time limit) still holds its slot and its member until its
+    // reply comes: no second request for that member and no third download start meanwhile.
+    void givenUpRequestHoldsItsSlotUntilItsReplyComes() {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        edi::online::DataLink link;
+        link.digest = std::string(64, '0');
+        std::function<void()> settle;
+        std::atomic<int> requests{0};
+        const auto demand = std::make_shared<edi::ScanDemand>(
+            link,
+            std::vector<edi::online::ListedFile>{{"a.xy", std::string(64, '1'), 10}, {"b.xy", std::string(64, '2'), 10}},
+            [&](const edi::online::ListedFile&) {
+                ++requests;
+                if (!settle) settle = edi::defer_scan_request();
+                return edi::online::MemberReply{false, {}, "no answer in time", true};
+            },
+            folder.path().toStdString());
+        try {
+            demand->ensure("a.xy");
+            QFAIL("a request given up on gives the reader no file");
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the refusal is what is asked for
+        }
+        QVERIFY(settle);
+        QCOMPARE(requests.load(), 1);
+        // While the reply is still out, a reader of either file in that slot waits instead of asking again.
+        for (const char* name : {"a.xy", "b.xy"}) {
+            const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+            const edi::ScanWaitCancel cancel([until] { return std::chrono::steady_clock::now() > until; });
+            QVERIFY_THROWS_EXCEPTION(edi::ScanClosed, demand->ensure(name));
+        }
+        QCOMPARE(requests.load(), 1);
+        // The other slot is free all along.
+        try {
+            demand->ensure("b.xy", edi::ScanDemand::Slot::ahead);
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): it asks, and is refused
+        }
+        QCOMPARE(requests.load(), 2);
+        // Its reply come, the slot asks again.
+        settle();
+        try {
+            demand->ensure("a.xy");
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): it asks, and is refused
+        }
+        QCOMPARE(requests.load(), 3);
+    }
+
     void resultsRefreshKeepsMeasuredPatterns() {
-        auto project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential",
-                                         edi::ProjectLoadMode::Construction);
+        auto project =
+            edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential",
+                              edi::ProjectLoadMode::Construction);
         edi_app::ScanSession session(nullptr);
         QVERIFY2(session.load(project).isEmpty(), "the scan fixture must load");
         edi_app::ScanViewModel model(nullptr);

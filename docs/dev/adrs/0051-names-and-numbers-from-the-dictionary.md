@@ -45,8 +45,8 @@ value as the file and the Text tab spell it (2026-10-24).
 4. **What a number shows.**
    1. An input field, an editable cell, the slider and the Analysis table show the value exactly as a project save
       writes it under the project's s.u. rule, the s.u. in its own column, so they read as the Text tab does, exactly
-      where the save writes a value exactly (crysta's save spelling), and a cell too narrow for the token shows the
-      token's own digits in scientific notation. When editing a mode amplitude, the field starts with the stored
+      where the save writes a value exactly (crysta's save spelling), and a cell too narrow for the token draws it smaller
+      ([ADR-0017](0017-app-gui-design.md) §21). When editing a mode amplitude, the field starts with the stored
       coefficient at round-trip precision. A field left as it was writes nothing.
    2. A read-only table, a readout, the report and the CLI show a value the space group fixes as its exact fraction, a
       value with an s.u. as `value(su)` by the project's rule, and any other value in its item's display format. The
@@ -56,7 +56,7 @@ value as the file and the Text tab spell it (2026-10-24).
       [ADR-0037](0037-exact-fractions-and-constrained-values-on-screen.md), except that a constrained value without an
       s.u. takes its own item's format (amending its §2).
    3. A number with no dictionary item (a duration, a chart tick) keeps the app's own rule,
-      and a value too wide for its cell still shows in scientific notation (owner, 2026-10-22).
+      and a value too wide for its cell is drawn smaller (owner, 2026-12-10).
    4. The report's Data table keeps one number of decimals for every row of an intensity column, chosen from the
       largest measured value, with no exponent (owner, 2026-10-13); its axis column, like the reflections table, takes
       its item's fixed format.
