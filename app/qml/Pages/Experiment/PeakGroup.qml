@@ -10,8 +10,8 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// `peak` with `microstructure`, the one Peak profile group (owner, 2026-12-06): untitled at its top the profile, its
-// cutoff and its mixing (η, when the profile has it); then Instrument, the instrument's widths and asymmetry in a
+// `peak` with `microstructure`, the one Peak profile group (owner, 2026-12-06): untitled at its top the profile and its
+// mixing (η, when the profile has it); then Instrument, the instrument's widths and asymmetry in a
 // six-column grid, one row per family (CW U V W X Y, then the asymmetry; TOF σ, then γ, then α β); then Microstructure,
 // a table of the phases and their models, and below it the selected phase's size and strain fields.
 Column {
@@ -43,13 +43,6 @@ Column {
             onSelected: token => group.experiment.peakType = token
             writable: group.experiment === null || (group.experiment.instrumentFile === "" && !group.table)
             disabledReason: qsTr("The calibrated instrument fixes the peak profile")
-        }
-        ValueField {
-            objectName: "peak_profile.cutoff_widths"
-            uid: "peak_profile.cutoff_widths"
-            fieldValue: group.experiment ? group.experiment.cutoffFwhm : ""
-            accepts: "number"
-            onCommitted: text => group.experiment.cutoffFwhm = Number(text)
         }
     }
     // The instrument file the resolution came from, half the row as the Instrument group's paired selectors (ADR-0129).
