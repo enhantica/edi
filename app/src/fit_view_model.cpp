@@ -501,12 +501,21 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     connect(&clock_timer_, &QTimer::timeout, this, [this] {
         if (scanning_) {
             setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
+            showTimeLeft();
         } else if (job_) {
             if (const auto elapsed = job_->solver_elapsed_ms()) {
                 setElapsed(duration(*elapsed / 1000.0));
             }
         }
     });
+    stage_timer_.setSingleShot(true);
+    stage_timer_.setInterval(2000);
+    connect(&stage_timer_, &QTimer::timeout, this, [this] { setLongStage(true); });
+    connect(this, &FitViewModel::iterationsChanged, this, &FitViewModel::syncStepText);
+    connect(this, &FitViewModel::workStageChanged, this, &FitViewModel::syncStepText);
+    connect(this, &FitViewModel::workDoneChanged, this, &FitViewModel::syncStepText);
+    connect(this, &FitViewModel::workTotalChanged, this, &FitViewModel::syncStepText);
+    connect(this, &FitViewModel::roundDoneChanged, this, &FitViewModel::syncStepText);
     edi::FitJob::Hooks hooks;
     hooks.started = [this](const edi::FitPreamble& preamble) { started(preamble); };
     hooks.iterated = [this](const edi::IterationRecord& record) { iterated(record); };
@@ -824,7 +833,6 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
             if (owner_.retired_) return;
         }
         if (scan) {
-            scan_resumed_ = 0;
             scan_index_refused_ = false;
             // The job sends the first file's pattern unasked.
             frame_requested_ = true;
@@ -838,6 +846,9 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
             if (owner_.retired_) return;
         }
         results_->clear();
+        if (owner_.retired_) return;
+        fit_step_ = FitStep::Preparing;
+        syncStepText();
         if (owner_.retired_) return;
         clock_.start();
         if (scan) clock_timer_.start();
@@ -1105,6 +1116,7 @@ void FitViewModel::started(const edi::FitPreamble& preamble) {
         qCInfo(lcCrysta, "%s", message.c_str());  // a free parameter the fit starts away from 0, in the run log
     }
     if (preamble.joint && !scanning_) clock_timer_.start();
+    fit_step_ = FitStep::Fitting;
     chi_before_ = preamble.pre_fit.reduced_chi_square;
     setProgress(QStringLiteral("0"), chi(chi_before_), tr("Running"));
 }
@@ -1154,7 +1166,8 @@ void FitViewModel::scanStarted(const edi::ScanPreamble& preamble) {
     if (const ScanSession* session = owner_.scanSession(); session != nullptr && session->index().error.empty()) {
         counts.skipped = static_cast<int>(session->index().skipped);
     }
-    scan_resumed_ = counts.processed();
+    clearTimeLeft();
+    time_left_.start(static_cast<double>(clock_.elapsed()) / 1000.0, counts.processed());
     latest_file_.clear();
     followed_file_.clear();
     follow_clock_.invalidate();
@@ -1451,15 +1464,22 @@ void FitViewModel::setScanCounts(const ScanSummary& counts, const QString& file)
         scan_text_ = text;
         emit scanTextChanged();
     }
-    // The time left at this run's pace: the files it fitted so far over the time they took.
-    const int done = scan_.processed() - scan_resumed_;
-    QString eta;
-    if (scanning_ && done > 0 && scan_.files > scan_.processed()) {
-        const double seconds = static_cast<double>(clock_.elapsed()) / 1000.0;
-        eta = duration(seconds / done * (scan_.files - scan_.processed()));
-    }
+}
+
+void FitViewModel::showTimeLeft() {
+    const auto seconds =
+        time_left_.tick(static_cast<double>(clock_.elapsed()) / 1000.0, scan_.processed(), scan_.files);
+    const QString eta = seconds ? duration(*seconds) : QString();
     if (eta != eta_) {
         eta_ = eta;
+        emit etaChanged();
+    }
+}
+
+void FitViewModel::clearTimeLeft() {
+    time_left_ = {};
+    if (!eta_.isEmpty()) {
+        eta_.clear();
         emit etaChanged();
     }
 }
@@ -1474,6 +1494,7 @@ void FitViewModel::setScanRefused(bool refused) {
 void FitViewModel::setScanning(bool scanning) {
     if (scanning != scanning_) {
         scanning_ = scanning;
+        clearTimeLeft();
         emit scanningChanged();
         emit followingChanged();
     }
@@ -1857,15 +1878,15 @@ QString FitViewModel::workStage() const {
         case edi::FitWorkStage::Background:
             return QString::fromStdString(edi::category_label("background"));
         case edi::FitWorkStage::AutoProbes:
-            return tr("Auto probes");
+            return tr("Trying settings");
         case edi::FitWorkStage::Jacobian:
-            return tr("Jacobian");
+            return tr("Derivatives");
         case edi::FitWorkStage::Step:
-            return tr("Fit step");
+            return tr("Trying a step");
         case edi::FitWorkStage::Polish:
-            return tr("Polish");
+            return tr("Final scaling");
         case edi::FitWorkStage::Statistics:
-            return tr("Final statistics");
+            return tr("Uncertainties");
     }
     return {};
 }
@@ -1875,6 +1896,15 @@ void FitViewModel::setWorkProgress(std::optional<edi::FitWorkProgress> progress)
     const int done = workDone();
     const int total = workTotal();
     work_progress_ = progress;
+    if (stage != workStage() || workDone() < done) {
+        // Another stage, or the same one again: its own two seconds.
+        setLongStage(false);
+        if (progress) stage_timer_.start();
+        else stage_timer_.stop();
+        if (progress && (progress->stage == edi::FitWorkStage::Polish || progress->stage == edi::FitWorkStage::Statistics))
+            fit_step_ = FitStep::Finishing;
+        if (owner_.retired_) return;
+    }
     if (stage != workStage()) {
         emit workStageChanged();
         if (owner_.retired_) return;
@@ -1884,6 +1914,47 @@ void FitViewModel::setWorkProgress(std::optional<edi::FitWorkProgress> progress)
         if (owner_.retired_) return;
     }
     if (total != workTotal()) emit workTotalChanged();
+}
+
+void FitViewModel::setLongStage(bool shown) {
+    if (shown != long_stage_) {
+        long_stage_ = shown;
+        emit longStageChanged();
+        if (owner_.retired_) return;
+        syncStepText();
+    }
+}
+
+void FitViewModel::syncStepText() {
+    QString text;
+    if (parametric_ && iterations_.isEmpty()) {
+        // What runs: the first round fits each pattern's own parameters, the shared values held, before the Joint
+        // iterations (ADR-0116); the bar says it short and its tooltip in full.
+        text = tr("Own parameters · %1/%2").arg(round_done_).arg(scan_.files);
+    } else {
+        if (fit_step_ == FitStep::Preparing && !iterations_.isEmpty()) fit_step_ = FitStep::Fitting;
+        switch (fit_step_) {
+            case FitStep::Preparing:
+                text = tr("Preparing");
+                break;
+            case FitStep::Fitting:
+                text = iterations_ == QLatin1String("0") ? tr("Fitting")
+                       : parametric_                     ? tr("Joint iteration %1").arg(iterations_)
+                                                         : tr("Iteration %1").arg(iterations_);
+                break;
+            case FitStep::Finishing:
+                text = tr("Finishing");
+                break;
+        }
+        if (long_stage_) {
+            text += QStringLiteral(" · ") + workStage();
+            if (workTotal() > 0) text += QStringLiteral(" %1/%2").arg(workDone()).arg(workTotal());
+        }
+    }
+    if (text != step_text_) {
+        step_text_ = text;
+        emit stepTextChanged();
+    }
 }
 
 void FitViewModel::setElapsed(const QString& elapsed) {

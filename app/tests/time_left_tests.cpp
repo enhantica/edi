@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// The time left of a sequential fit, with given progress and a clock of the test's own: one value a second at most,
+// counting down, against the time the fit really had left.
+#include <cmath>
+#include <functional>
+#include <vector>
+#include <QtTest/QtTest>
+#include "time_left.hpp"
+
+namespace {
+
+// The files done at each second of a fit.
+using Progress = std::function<int(double)>;
+constexpr int kNone = -1;
+
+std::vector<int> shown(const Progress& done, int total, int seconds, int resumed = 0) {
+    edi_app::TimeLeft left;
+    left.start(0.0, resumed);
+    std::vector<int> out{kNone};
+    for (int t = 1; t <= seconds; ++t) out.push_back(left.tick(t, done(t), total).value_or(kNone));
+    return out;
+}
+
+// Never more than one second of growth or `drop` of fall from one second to the next.
+bool calm(const std::vector<int>& values, int rise, int drop) {
+    for (std::size_t t = 1; t < values.size(); ++t) {
+        if (values[t - 1] == kNone) continue;
+        if (values[t] == kNone || values[t] - values[t - 1] > rise || values[t - 1] - values[t] > drop) return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+class TimeLeftTests : public QObject {
+    Q_OBJECT
+   private slots:
+    void steadyPaceCountsDown() {
+        // 200 files, two a second.
+        const auto values = shown([](double t) { return static_cast<int>(2 * t); }, 200, 99);
+        QCOMPARE(values[1], kNone);
+        QVERIFY(values[2] != kNone);
+        QVERIFY(calm(values, 0, 2));
+        for (int t = 3; t < 95; ++t) QVERIFY2(std::abs(values[t] - (100 - t)) <= 2, qPrintable(QString::number(t)));
+    }
+    void slowFilesCountDownBetweenThem() {
+        // 20 files of 8 s each: between two of them the count goes on.
+        const auto values = shown([](double t) { return static_cast<int>(t / 8); }, 20, 159);
+        QCOMPARE(values[7], kNone);
+        QVERIFY(values[8] != kNone);
+        QVERIFY(calm(values, 0, 2));
+        for (int t = 20; t < 150; ++t) QVERIFY2(std::abs(values[t] - (160 - t)) <= 8, qPrintable(QString::number(t)));
+    }
+    void twiceAsFastFallsSooner() {
+        // One file a second to 60 s, then two: 60 + 70 s for 200.
+        const auto values = shown([](double t) { return static_cast<int>(t < 60 ? t : 60 + 2 * (t - 60)); }, 200, 129);
+        QVERIFY(calm(values, 0, 7));
+        QVERIFY(std::abs(values[110] - 20) <= 5);
+    }
+    void twiceAsSlowGrowsGently() {
+        // Two files a second to 40 s, then one: 40 + 120 s for 200.
+        const auto values = shown([](double t) { return static_cast<int>(t < 40 ? 2 * t : 80 + (t - 40)); }, 200, 159);
+        QVERIFY(calm(values, 8, 2));
+        int grew = 0;
+        for (int t = 41; t < 160; ++t) grew += values[t] > values[t - 1] ? 1 : 0;
+        QVERIFY(grew > 0);
+        QVERIFY(std::abs(values[130] - 30) <= 8);
+    }
+    void aPauseOfTenSecondsNeverGrows() {
+        const auto done = [](double t) { return static_cast<int>(2 * (t < 40 ? t : t < 50 ? 40 : t - 10)); };
+        QVERIFY(calm(shown(done, 200, 109), 0, 3));
+    }
+    void aResumedScanUsesItsOwnPace() {
+        // 150 of 200 done before; one a second since.
+        const auto values = shown([](double t) { return 150 + static_cast<int>(t); }, 200, 49, 150);
+        QVERIFY(std::abs(values[5] - 45) <= 2);
+        QVERIFY(calm(values, 0, 2));
+    }
+    void aShortScanShowsNothing() {
+        for (int value : shown([](double t) { return static_cast<int>(50 * t); }, 50, 1)) QCOMPARE(value, kNone);
+        // Four seconds in all: less than three are left when it could first show.
+        for (int value : shown([](double t) { return static_cast<int>(10 * t); }, 40, 3)) QCOMPARE(value, kNone);
+    }
+    void onceShownItStays() {
+        const auto values = shown([](double t) { return static_cast<int>(4 * t); }, 60, 14);
+        QVERIFY(values[2] != kNone);
+        for (std::size_t t = 2; t < values.size(); ++t) QVERIFY(values[t] >= 1);
+    }
+    void twoTicksInOneMomentChangeNothing() {
+        edi_app::TimeLeft left;
+        left.start(0.0, 0);
+        for (int t = 1; t <= 5; ++t) left.tick(t, t, 100);
+        QCOMPARE(left.tick(5.0, 50, 100), left.tick(5.0, 51, 100));
+    }
+};
+
+QTEST_APPLESS_MAIN(TimeLeftTests)
+#include "time_left_tests.moc"

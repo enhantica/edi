@@ -27,6 +27,7 @@
 #include "edi/scan.hpp"
 #include "edi/worker.hpp"
 #include "row_table_model.hpp"
+#include "time_left.hpp"
 
 namespace edi_app {
 
@@ -181,12 +182,17 @@ class FitViewModel : public QObject {
     Q_PROPERTY(QString workStage READ workStage NOTIFY workStageChanged)
     Q_PROPERTY(int workDone READ workDone NOTIFY workDoneChanged)
     Q_PROPERTY(int workTotal READ workTotal NOTIFY workTotalChanged)
+    // What the status bar says of a running fit: Preparing, Fitting with its iteration, Finishing, each once and in
+    // order. A stage inside one of them is named, with its count, only while it has run for over two seconds
+    // (longStage).
+    Q_PROPERTY(QString stepText READ stepText NOTIFY stepTextChanged)
+    Q_PROPERTY(bool longStage READ longStage NOTIFY longStageChanged)
     Q_PROPERTY(QString goodnessOfFit READ goodnessOfFit NOTIFY goodnessOfFitChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString outcome READ outcome NOTIFY outcomeChanged)
     Q_PROPERTY(edi_app::FitResultListModel* results READ results CONSTANT)
     // A running scan (S3): the share of its files processed (fitted or skipped), the bar's text (count, percent, the
-    // file just fitted) and the time left at the pace so far.
+    // file just fitted) and the time left at its recent pace.
     Q_PROPERTY(double scanProgress READ scanProgress NOTIFY scanProgressChanged)
     Q_PROPERTY(int scanProcessed READ scanProcessed NOTIFY scanProcessedChanged)
     Q_PROPERTY(int scanFitted READ scanFitted NOTIFY scanFittedChanged)
@@ -278,6 +284,8 @@ class FitViewModel : public QObject {
     QString workStage() const;
     int workDone() const { return work_progress_ ? static_cast<int>(work_progress_->done) : 0; }
     int workTotal() const { return work_progress_ ? static_cast<int>(work_progress_->total) : 0; }
+    QString stepText() const { return step_text_; }
+    bool longStage() const { return long_stage_; }
     QString goodnessOfFit() const { return goodness_of_fit_; }
     QString status() const { return status_; }
     QString outcome() const { return outcome_; }
@@ -383,6 +391,8 @@ class FitViewModel : public QObject {
     void workStageChanged();
     void workDoneChanged();
     void workTotalChanged();
+    void stepTextChanged();
+    void longStageChanged();
     void goodnessOfFitChanged();
     void statusChanged();
     void outcomeChanged();
@@ -565,6 +575,18 @@ class FitViewModel : public QObject {
     QElapsedTimer clock_;
     QTimer clock_timer_;
     std::optional<edi::FitWorkProgress> work_progress_;
+    // The fit's step as the status bar names it, and the two seconds a stage takes to be named in it.
+    enum class FitStep { Preparing, Fitting, Finishing };
+    void setLongStage(bool shown);
+    void syncStepText();
+    FitStep fit_step_ = FitStep::Preparing;
+    QTimer stage_timer_;
+    bool long_stage_ = false;
+    QString step_text_;
+    // The running scan's time left, told once a second.
+    void showTimeLeft();
+    void clearTimeLeft();
+    TimeLeft time_left_;
     bool running_ = false, available_ = false, can_undo_ = false, following_ = true, measured_ = false;
     bool can_reset_ = false;
     bool scan_mode_ = false;
@@ -572,8 +594,6 @@ class FitViewModel : public QObject {
     bool parametric_ = false;
     int round_done_ = 0;
     bool any_undefined_su_ = false;
-    // The running scan: the files already fitted when it started (a continued scan), for its pace.
-    int scan_resumed_ = 0;
     bool scan_index_refused_ = false;  // this run's index refused and the refusal was shown
     bool scan_refused_ = false;        // the results shown are the last accepted, the read after them refused
     QString scan_text_, eta_;
