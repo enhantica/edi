@@ -462,8 +462,7 @@ AppDialog {
             text: dialog.countText()
         }
 
-        // The results, this kind only. Every column fits its content after each answer; the one named in
-        // spreadColumns takes what is left and elides (Reference for structures, Description otherwise).
+        // The result columns share the dialog's width. A direct URL supplies an ID and a file name.
         DataTable {
             id: results
             objectName: "onlineLoad.results"
@@ -477,13 +476,10 @@ AppDialog {
             sourceModel: dialog.search.results
             defaultInfoText: dialog.search.searched ? qsTr("No entries") : qsTr("Search to list entries")
             readonly property bool structures: dialog.kind === "structure"
-            // Eight columns for every kind, so header and cells pair up; structures show no Description (a column the
-            // width of nothing, as the Experiments table hides one) and give Reference what is left, the other kinds
-            // give it to Description. Never wider than the popup: a row too narrow narrows its texts.
-            columns: structures ? [numberColumnWidth, -1, -1, 0.001, -1, -1, -1, -1] : [numberColumnWidth, -1, -1, -1, -1, -1, -1, -1]
-            spreadColumns: structures ? [7] : [3]
-            // Widths from column types, not rows (ADR-0103 rule 4): an id, then texts.
-            columnTypes: ["", "short", "text", "text", "text", "text", "text", "text"]
+            columns: dialog.webAddress ? [numberColumnWidth, -1, -1, 0.001, 0.001, 0.001, 0.001, 0.001] :
+                [numberColumnWidth, -1, -1, structures ? 0.001 : -1, -1, -1, -1, -1]
+            spreadColumns: dialog.webAddress ? [1, 2] : structures ? [1, 6, 7] : [1, 3, 6]
+            columnTypes: ["", "text", "text", "text", "text", "short", "text", structures ? "text" : "short"]
             clip: true
             // A long COD answer loads 100 at a time: the next chunk is asked for one chunk ahead of the end.
             onContentYChanged: {
@@ -585,7 +581,7 @@ AppDialog {
                 EaComponents.ListViewLabel {
                     objectName: `onlineLoad.id.${row.index}`
                     horizontalAlignment: Text.AlignLeft
-                    elide: Text.ElideRight  // A long text ends with an ellipsis, the whole in its tooltip (the owner, 2026-11-10)
+                    elide: Text.ElideMiddle
                     text: row.model.id
                     ToolTip.text: row.source
                 }
@@ -626,7 +622,7 @@ AppDialog {
                     text: results.structures ? row.referenceStyled : row.instrument
                     color: linked && referenceHover.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
                     font.underline: linked && referenceHover.hovered
-                    ToolTip.text: results.structures ? row.reference : row.instrument
+                    fullText: results.structures ? row.reference : row.instrument
                     HoverHandler {
                         id: referenceHover
                         cursorShape: referenceCell.linked ? Qt.PointingHandCursor : Qt.ArrowCursor

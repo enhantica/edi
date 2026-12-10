@@ -883,6 +883,9 @@ AppDialog {
                     label: qsTr("Status")
                     ReadOnlyField {
                         objectName: "preferences.updateStatus"
+                        height: Math.max(dialog.rowHeight, implicitHeight)
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
                         text: DesktopUpdates.status
                     }
                 }

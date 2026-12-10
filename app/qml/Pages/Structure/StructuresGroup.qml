@@ -294,13 +294,14 @@ SideBarGroup {
                     y: loadButton.height
                     // Nothing below the last item (the owner, 2026-11-04).
                     bottomPadding: 0
-                    width: Math.max(loadButton.width, EaStyle.Sizes.fontPixelSize * 20)
+                    width: Math.ceil(Math.max(loadButton.width, fileEntry.implicitWidth, webEntry.implicitWidth)) + leftPadding + rightPadding
 
                     LoadMenuHeader {
                         first: true
                         text: qsTr("Structure")
                     }
                     LoadMenuItem {
+                        id: fileEntry
                         objectName: "structures.load.file"
                         fontIcon: "ed:settings-file"
                         text: qsTr("From file…")
@@ -310,6 +311,7 @@ SideBarGroup {
                         onTriggered: ApplicationInfo.loadFormFiles(false)
                     }
                     LoadMenuItem {
+                        id: webEntry
                         objectName: "structures.load.web"
                         fontIcon: "ed:online-sources"
                         text: qsTr("From web…")
