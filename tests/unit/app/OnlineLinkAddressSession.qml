@@ -21,6 +21,9 @@ OnlineLoadSession {
     }
 
     function check_address(data) {
+        const server = SettingsProof.fileObservation(mailbox, "custom-address.json");
+        verify(server.exists, "The selected payload is served to the worker over loopback HTTP");
+        const origin = JSON.parse(server.text).base;
         if (data.structure)
             resetProject(false);
         else
@@ -43,9 +46,8 @@ OnlineLoadSession {
             item => item.visible && typeof item.selectAll === "function" && item.readOnly === false);
         compare(fields.length, 1, "The custom address source has one editable input");
         const filename = data.structure ? "lbco.cif" : "lbco_hrpt.edi";
-        const relative = (data.structure ? "structures/" : "experiments/") + filename;
         const commit = "7e21c52fdc7c25f68247244351f775b980ea35ba";
-        const base = "https://fixture.invalid/d/";
+        const base = origin + "/d/";
         const raw = "https://raw.githubusercontent.com/o/r/" + commit + "/d/" + filename;
         let address = base + (data.folder ? "" : filename);
         if (data.github) {
@@ -65,18 +67,22 @@ OnlineLoadSession {
             verify(original.exists, "The folder serves the existing offline collection fixture");
             OnlineHttpFixture.enqueue(200, original.text);
         }
-        verify(OnlineHttpFixture.enqueueFile(200, fixture({file: "easydiffraction/" + relative})),
-               "The served file is the retained structure or experiment input");
         fields[0].forceActiveFocus();
         verify(SettingsProof.type(fields[0], address), "The address is entered into the ordinary input");
         click(onlineControl("search"));
         const model = data.structure ? Session.project.structures : Session.project.experiments;
         tryVerify(() => {
             settle();
-            return onlineDialog.opened && search.results.count > 0;
+            return onlineDialog.opened && !search.busy && search.results.count > 0;
         }, 5000, "The custom address returns a selectable result in the From web table");
+        if (data.github) {
+            if (data.folder)
+                compare(search.results.count, 1, "A GitHub folder exposes only its direct files");
+            verify(OnlineHttpFixture.routeGitHubPayload(search, 0, raw, origin),
+                   "The selected payload URL names the resolved GitHub commit before routing to loopback");
+        }
         loadResult(0);
-        tryCompare(model, "count", 1, 5000, "The selected file reaches the existing model parser");
+        tryCompare(model, "count", 1, 5000, "The selected file reaches the existing model parser: " + search.message);
         if (data.structure)
             compare(Session.project.currentStructure.cell.lengthA.value, 3.88,
                     "The loaded CIF keeps its independently recorded lattice parameter");
@@ -84,16 +90,13 @@ OnlineLoadSession {
             compare(Session.project.currentExperiment.instrument.parameterNamed("setup_wavelength").value, 1.494,
                     "The loaded experiment keeps its independently recorded wavelength");
         const requests = Array.from(OnlineHttpFixture.requests());
-        if (data.github) {
-            verify(requests.includes(raw), "The payload request names the resolved GitHub commit");
-            if (data.folder) {
-                const listing = requests.find(url => url.startsWith("https://api.github.com/repos/o/r/contents/d?"));
-                verify(listing !== undefined, "A GitHub folder uses the contents API");
-                compare(OnlineHttpFixture.query(listing).ref, commit, "The folder listing is pinned to the same commit");
-                verify(requests.every(url => !url.includes("/nested")), "A folder loads direct members only");
-            }
-        } else {
-            verify(requests.some(url => url.startsWith(base)), "The supplied direct location is read");
+        if (data.github && data.folder) {
+            const listing = requests.find(url => url.startsWith("https://api.github.com/repos/o/r/contents/d?"));
+            verify(listing !== undefined, "A GitHub folder uses the contents API");
+            compare(OnlineHttpFixture.query(listing).ref, commit, "The folder listing is pinned to the same commit");
+            verify(requests.every(url => !url.includes("/nested")), "A folder loads direct members only");
+        } else if (data.folder) {
+            verify(requests.includes(base + "index.json"), "The supplied direct folder's index is read");
         }
     }
 
