@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T18:14:11Z
+# measured_utc = 2026-12-10T18:19:22Z
 #
-# Recorded from: merged GSAS and instrument runtime records by node identity
-# Collected tests: 315884; with a reported duration: 116889
+# Recorded from: Review 5 measured-data options collection
+# Collected tests: 315887; with a reported duration: 116889
 # Module-scoped fixture costs recorded: 252
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315816
+# inventory_python = 315819
 # inventory_cpp = 68
 # inventory_measured = 222218
-# inventory_unmeasured = 93666
+# inventory_unmeasured = 93669
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119748
+# inventory_pr_python = 119751
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -506,6 +506,7 @@ UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.p
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_automatic_exclusions_stay_with_the_detector_in_the_fit[nexus]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_batch_calibration_answers_keep_their_source_and_detector[two-gsas]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_batch_calibration_answers_keep_their_source_and_detector[with-text]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_copied_gsas_joint_series_keeps_each_groups_entered_difc
 UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[bad_middle]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[banked_replacement]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[calibrated]
@@ -519,6 +520,8 @@ UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.p
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[temperature_scan]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[two_banks]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[uncalibrated]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_large_gsas_calibration_list_checks_and_publishes_each_file[160]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_large_gsas_calibration_list_checks_and_publishes_each_file[24]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_large_selection_checks_files_off_the_window_thread[gsas-last]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_large_selection_checks_files_off_the_window_thread[plain]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_large_selection_checks_files_off_the_window_thread[removed-target]
