@@ -57,6 +57,8 @@ struct MagneticCandidateNode {
     /// (crysta's `needs`): what a greyed card says it would need, e.g. two irreps together.
     std::vector<std::string> needs;
 };
+/// What an added magnetic structure is described by: the moments its group allows at each site, or symmetry modes.
+enum class MagneticParameters { Moments, SymmetryModes };
 struct MagneticEngineGraph;  // crysta's graph and the parent it was built from (adapter.cpp)
 struct MagneticCandidateGraph {
     std::vector<std::string> members;  ///< the propagation vectors searched, in the toolbar's order
@@ -68,6 +70,8 @@ struct MagneticCandidateGraph {
     std::string parent_key;  ///< magnetic_parent_key of the parent it was built from
     /// The parent's grey group G1' (crysta's parent_grey), above every maximal group; empty when not identified.
     MagneticCandidateNode parent;
+    /// Whether the irreps were asked for (find_magnetic_irreps). Until then every node's `isotropy` and `needs` are empty.
+    bool irreps_found = false;
     /// crysta's reason when the irreps could not be computed; empty when every node's `isotropy` is set.
     std::string isotropy_refusal;
     /// The k point's ISODISTORT letter (`GM`, `X`; crysta's k_label) and the largest real dimension of its
@@ -90,7 +94,10 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
 /// a cell over 48 parent cells).
 MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const std::vector<std::string>& ks,
                                                 const std::vector<std::string>& sites,
-                                                bool with_zero_moment_groups);
+                                                bool with_zero_moment_groups, bool with_irreps = true);
+/// The irreps of `graph` and each node's order parameters, which only symmetry modes need. A refusal is kept in
+/// `isotropy_refusal` and leaves the groups as they are. Does nothing when they were found already.
+void find_magnetic_irreps(MagneticCandidateGraph& graph);
 
 /// The arms of k's star in `parent`, one per ±k, k first (crysta's star_of): what `arms:` chooses from.
 /// Throws std::invalid_argument with crysta's message for a k it does not read.
@@ -230,6 +237,9 @@ std::vector<std::string> magnetic_candidates_without_intensity(const Project& pr
 /// with its axis in the child's basis. Throws std::invalid_argument, naming the reason, when the
 /// parent is linked to a single-crystal experiment, a texture axis cannot be carried, or a child
 /// cannot be built. Nothing in `project` changes.
+/// With `MagneticParameters::Moments` the children are atom-based: no mode family, no irreps and no order
+/// parameter, so `chosen_order_only` and `primary_choices` are not read. The rest is for `SymmetryModes`,
+/// which refuses with crysta's reason when the irreps cannot be computed.
 /// A class with a single-irrep order parameter records it: its own alternative
 /// `primary_choices[i]` (the first when `primary_choices` is empty), its blocks as primary order
 /// rows (crysta's OrderChoice), when the class has several alternatives or `chosen_order_only` is
@@ -240,7 +250,8 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent, const MagneticCandidateGraph& graph,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only = false,
     const std::vector<std::size_t>& primary_choices = {}, std::stop_token stop = {},
-    const std::function<void(std::size_t)>& progress = {});
+    const std::function<void(std::size_t)>& progress = {},
+    MagneticParameters parameters = MagneticParameters::Moments);
 
 /// Reduce a disposable project to the named command's bank and its phases, then try the forward
 /// calculation there. Apply declared relations before dropping the banks they reference. With

@@ -436,7 +436,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                           {"magnetic.node.0.pin", "magnetic.node.0.card", "hover:magnetic.node.1.card"}});
         steps_.push_back(
             {"magnetic-multik-ho-06-child",
-             {"magnetic.startMoments", "choose:chosen order only", "magnetic.add",
+             {"magnetic.parameters", "choose:Symmetry modes", "wait-enabled:magnetic.add",
+              "magnetic.startMoments", "choose:chosen order only", "magnetic.add",
               "wait-hidden:magnetic.add", structure, basic, "wait:group.parent_propagation_vector",
               "reveal:group.parent_propagation_vector", "expand:group.parent_propagation_vector",
               "wait:propagationVectors.list", "assert-table:propagationVectors.list"}});

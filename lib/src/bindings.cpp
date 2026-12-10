@@ -2876,10 +2876,10 @@ void def_magnetic_analysis(nb::module_& m) {
                 if (arms->empty()) {
                     throw std::invalid_argument("give at least one propagation vector");
                 }
-                return edi::magnetic_candidate_graph(structure, *arms, selected, with_zero_moment_groups);
+                return edi::magnetic_candidate_graph(structure, *arms, selected, with_zero_moment_groups, false);
             }
-            return edi::magnetic_candidate_graph(structure, std::get<std::string>(k), selected,
-                                                 with_zero_moment_groups);
+            return edi::magnetic_candidate_graph(structure, std::vector<std::string>{std::get<std::string>(k)}, selected,
+                                                 with_zero_moment_groups, false);
         },
         "project"_a, "parent"_a, "k"_a, "sites"_a = nb::none(), "with_zero_moment_groups"_a = false,
         "Find the magnetic subgroups for k and the selected sites. k is one propagation vector or a list of "
@@ -2890,7 +2890,10 @@ void def_magnetic_analysis(nb::module_& m) {
     m.def(
         "add_magnetic_candidates",
         [](edi::Project& project, const std::string& parent, const edi::MagneticCandidateGraph& graph,
-           const std::vector<std::size_t>& nodes, bool start_moments) {
+           const std::vector<std::size_t>& nodes, bool start_moments, const std::string& parameters) {
+            if (parameters != "moments" && parameters != "modes") {
+                throw std::invalid_argument("parameters is 'moments' or 'modes', not '" + parameters + "'");
+            }
             if (std::set<std::size_t>(nodes.begin(), nodes.end()).size() != nodes.size()) {
                 throw std::invalid_argument("select each magnetic candidate only once");
             }
@@ -2901,7 +2904,9 @@ void def_magnetic_analysis(nb::module_& m) {
                 }
             }
             const auto index = magnetic_parent_index(project, parent);
-            auto prepared = edi::prepare_magnetic_candidates(project, index, graph, nodes, start_moments);
+            auto prepared = edi::prepare_magnetic_candidates(
+                project, index, graph, nodes, start_moments, false, {}, {}, {},
+                parameters == "modes" ? edi::MagneticParameters::SymmetryModes : edi::MagneticParameters::Moments);
             std::vector<std::string> names;
             names.reserve(prepared->size());
             for (std::size_t i = 0; i < prepared->size(); ++i) names.push_back(prepared->name(i));
@@ -2914,7 +2919,9 @@ void def_magnetic_analysis(nb::module_& m) {
             return result;
         },
         "project"_a, "parent"_a, "graph"_a, "nodes"_a, "start_moments"_a = true,
-        "Add the selected graph nodes as magnetic structures in one edit. The first is enabled in the parent "
+        "parameters"_a = "moments",
+        "Add the selected graph nodes as magnetic structures in one edit. Each is described by its sites' moments, or "
+        "by symmetry modes with parameters='modes', which needs the irreps of k. The first is enabled in the parent "
         "structure's powder experiments. Raises ValueError if the parent changed since the graph was built.");
 }
 

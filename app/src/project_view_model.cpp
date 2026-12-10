@@ -6559,8 +6559,41 @@ QStringList ProjectViewModel::magneticArms(int index, const QString& k) const {
     return out;
 }
 
+static MagneticGraph magneticGraphValue(const edi::MagneticCandidateGraph& found, int id, qint64 snapshot, int row) {
+    MagneticGraph graph;
+    graph.graphId = id;
+    graph.snapshot = snapshot;
+    graph.row = row;
+    for (const std::string& member : found.members) graph.members.push_back(QString::fromStdString(member));
+    graph.cell = QString::fromStdString(found.cell);
+    graph.parentCells = static_cast<int>(found.parent_cells);
+    graph.parent = {QString::fromStdString(found.parent.bns), QString::fromStdString(found.parent.name), found.parent.type};
+    for (const edi::MagneticCandidateNode& n : found.nodes) {
+        MagneticNode node;
+        node.bns = QString::fromStdString(n.bns);
+        node.name = QString::fromStdString(n.name);
+        node.type = n.type;
+        node.row = n.row;
+        node.embedding = static_cast<int>(n.embedding);
+        node.domains = static_cast<int>(n.domains);
+        node.netMoment = n.net_moment;
+        node.momentAllowed = n.moment_allowed;
+        node.transform = QString::fromStdString(n.transform_to_bns);
+        node.moments = QString::fromStdString(n.moments);
+        for (const std::size_t s : n.subgroups) node.subgroups.push_back(static_cast<int>(s));
+        for (const std::string& label : n.isotropy) node.isotropy.push_back(QString::fromStdString(label));
+        for (const std::string& label : n.needs) node.needs.push_back(QString::fromStdString(label));
+        graph.nodes.push_back(std::move(node));
+    }
+    graph.irrepsFound = found.irreps_found;
+    graph.isotropyRefusal = QString::fromStdString(found.isotropy_refusal);
+    graph.irrepPoint = QString::fromStdString(found.irrep_point);
+    graph.irrepDimension = found.irrep_real_dimension;
+    return graph;
+}
+
 int ProjectViewModel::findMagneticGroups(int index, const QStringList& members, const QStringList& sites,
-                                          bool withZeroMomentGroups, qint64 snapshot, int row) {
+                                          bool withZeroMomentGroups, qint64 snapshot, int row, bool withIrreps) {
     const unsigned search = ++magnetic_search_;
     magnetic_graph_.reset();
     magnetic_graph_id_ = 0;
@@ -6613,47 +6646,34 @@ int ProjectViewModel::findMagneticGroups(int index, const QStringList& members, 
         magnetic_graph_id_ = static_cast<int>(search);
         magnetic_graph_snapshot_ = snapshot;
         magnetic_graph_row_ = row;
-        MagneticGraph graph;
-        graph.graphId = static_cast<int>(search);
-        graph.snapshot = snapshot;
-        graph.row = row;
-        for (const std::string& member : magnetic_graph_->members) graph.members.push_back(QString::fromStdString(member));
-        graph.cell = QString::fromStdString(magnetic_graph_->cell);
-        graph.parentCells = static_cast<int>(magnetic_graph_->parent_cells);
-        graph.parent = {QString::fromStdString(magnetic_graph_->parent.bns), QString::fromStdString(magnetic_graph_->parent.name),
-                        magnetic_graph_->parent.type};
-        for (const edi::MagneticCandidateNode& n : magnetic_graph_->nodes) {
-            MagneticNode node;
-            node.bns = QString::fromStdString(n.bns);
-            node.name = QString::fromStdString(n.name);
-            node.type = n.type;
-            node.row = n.row;
-            node.embedding = static_cast<int>(n.embedding);
-            node.domains = static_cast<int>(n.domains);
-            node.netMoment = n.net_moment;
-            node.momentAllowed = n.moment_allowed;
-            node.transform = QString::fromStdString(n.transform_to_bns);
-            node.moments = QString::fromStdString(n.moments);
-            for (const std::size_t s : n.subgroups) node.subgroups.push_back(static_cast<int>(s));
-            for (const std::string& label : n.isotropy) node.isotropy.push_back(QString::fromStdString(label));
-            for (const std::string& label : n.needs) node.needs.push_back(QString::fromStdString(label));
-            graph.nodes.push_back(std::move(node));
-        }
-        graph.isotropyRefusal = QString::fromStdString(magnetic_graph_->isotropy_refusal);
-        graph.irrepPoint = QString::fromStdString(magnetic_graph_->irrep_point);
-        graph.irrepDimension = magnetic_graph_->irrep_real_dimension;
-        emit magneticGroupsFound(graph);
+        emit magneticGroupsFound(magneticGraphValue(*magnetic_graph_, magnetic_graph_id_, snapshot, row));
     });
     std::vector<std::string> ks;
     for (const QString& member : searched) ks.push_back(member.toStdString());
-    watcher->setFuture(QtConcurrent::run(magneticPool(), [parent, ks, ticked, withZeroMomentGroups]() -> Result {
+    watcher->setFuture(QtConcurrent::run(magneticPool(), [parent, ks, ticked, withZeroMomentGroups, withIrreps]() -> Result {
         try {
-            return edi::magnetic_candidate_graph(*parent, ks, ticked, withZeroMomentGroups);
+            return edi::magnetic_candidate_graph(*parent, ks, ticked, withZeroMomentGroups, withIrreps);
         } catch (const std::exception& refusal) {
             return QString::fromUtf8(refusal.what());
         }
     }));
     return static_cast<int>(search);  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented to this and deleteLater on finished
+}
+
+bool ProjectViewModel::findMagneticIrreps(int graph) {
+    if (!magnetic_graph_ || graph <= 0 || graph != magnetic_graph_id_) return false;
+    auto* watcher = new QFutureWatcher<edi::MagneticCandidateGraph>(this);
+    connect(watcher, &QFutureWatcher<edi::MagneticCandidateGraph>::finished, this, [this, watcher, graph] {
+        watcher->deleteLater();
+        if (!magnetic_graph_ || graph != magnetic_graph_id_) return;
+        magnetic_graph_ = watcher->result();
+        emit magneticIrrepsFound(magneticGraphValue(*magnetic_graph_, graph, magnetic_graph_snapshot_, magnetic_graph_row_));
+    });
+    watcher->setFuture(QtConcurrent::run(magneticPool(), [found = *magnetic_graph_]() mutable {
+        edi::find_magnetic_irreps(found);
+        return found;
+    }));
+    return true;  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented to this and deleteLater on finished
 }
 
 QString ProjectViewModel::magneticGroupMoments(int node) {
@@ -6674,11 +6694,11 @@ struct MagneticAddPreparation {
 
 MagneticAddPreparation prepareMagneticAdd(
     const edi::Project& project, int index, const edi::MagneticCandidateGraph& graph, const QList<int>& nodes,
-    bool startMoments, bool chosenOrderOnly, const QList<int>& primaryChoices, std::stop_token stop = {},
+    bool startMoments, bool chosenOrderOnly, const QList<int>& primaryChoices, bool symmetryModes, std::stop_token stop = {},
     const std::function<void(std::size_t)>& progress = {}) {
     std::vector<std::size_t> picked;
     for (const int n : nodes) picked.push_back(static_cast<std::size_t>(n));
-    if (!primaryChoices.isEmpty() && primaryChoices.size() != nodes.size())
+    if (symmetryModes && !primaryChoices.isEmpty() && primaryChoices.size() != nodes.size())
         throw std::invalid_argument("each added magnetic group needs its own order-parameter choice");
     std::vector<std::size_t> choices;
     for (const int c : primaryChoices) {
@@ -6687,7 +6707,9 @@ MagneticAddPreparation prepareMagneticAdd(
     }
     MagneticAddPreparation result;
     result.prepared = edi::prepare_magnetic_candidates(project, static_cast<std::size_t>(index), graph, picked,
-                                                       startMoments, chosenOrderOnly, choices, stop, progress);
+                                                       startMoments, chosenOrderOnly, choices, stop, progress,
+                                                       symmetryModes ? edi::MagneticParameters::SymmetryModes
+                                                                     : edi::MagneticParameters::Moments);
     if (startMoments)
         result.withoutIntensity = edi::magnetic_candidates_without_intensity(project, *result.prepared, stop);
     return result;
@@ -6751,11 +6773,11 @@ bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes,
 }
 
 bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
-                                             const QList<int>& primaryChoices, bool select) {
+                                             const QList<int>& primaryChoices, bool select, bool symmetryModes) {
     try {
         validateMagneticAdd(graph);
         const auto result = prepareMagneticAdd(*project_, magnetic_graph_structure_, *magnetic_graph_, nodes,
-                                               startMoments, chosenOrderOnly, primaryChoices);
+                                               startMoments, chosenOrderOnly, primaryChoices, symmetryModes);
         return publishMagneticAdd(magnetic_graph_snapshot_, result.prepared, result.withoutIntensity, select,
                                   edi::Edit::add_magnetic_candidates(*project_, result.prepared));
     } catch (const std::exception& refusal) {
@@ -6767,7 +6789,7 @@ bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes,
 }
 
 int ProjectViewModel::startMagneticAdd(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
-                                       const QList<int>& primaryChoices, bool select) {
+                                       const QList<int>& primaryChoices, bool select, bool symmetryModes) {
     if (magnetic_add_job_) cancelMagneticAdd(magnetic_add_job_->request);
     const int request = ++magnetic_add_request_;
     try {
@@ -6814,10 +6836,10 @@ int ProjectViewModel::startMagneticAdd(int graph, const QList<int>& nodes, bool 
             emit magneticCandidatesRefused(job->request, error);
         });
         watcher->setFuture(QtConcurrent::run(magneticPool(),
-            [source, candidates, job, index, nodes, startMoments, chosenOrderOnly, primaryChoices]() -> Result {
+            [source, candidates, job, index, nodes, startMoments, chosenOrderOnly, primaryChoices, symmetryModes]() -> Result {
                 try {
                     auto prepared = prepareMagneticAdd(source->project, index, *candidates, nodes, startMoments,
-                                                       chosenOrderOnly, primaryChoices, job->stop.get_token(),
+                                                       chosenOrderOnly, primaryChoices, symmetryModes, job->stop.get_token(),
                                                        [&job](std::size_t count) { job->completed.store(count); });
                     if (job->stop.stop_requested()) return QString();
                     job->validating.store(true);

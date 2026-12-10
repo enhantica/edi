@@ -686,7 +686,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // for: the graph is then searched for that row's k (the `k` text is not read) and carries both, and Add accepts it
     // only while that snapshot is current.
     Q_INVOKABLE int findMagneticGroups(int index, const QStringList& members, const QStringList& sites, bool withZeroMomentGroups,
-                                       qint64 snapshot = 0, int row = -1);
+                                       qint64 snapshot = 0, int row = -1, bool withIrreps = true);
+    // Finds the irreps of graph `graph` off the GUI thread, which only symmetry modes need; magneticIrrepsFound answers
+    // with the same graph, its refusal in `isotropyRefusal`. A newer group search drops the answer. False when the
+    // graph is no longer the one held.
+    Q_INVOKABLE bool findMagneticIrreps(int graph);
     // The allowed moment components of found group `node`, per magnetic site.
     Q_INVOKABLE QString magneticGroupMoments(int node);
     // Adds found groups `nodes` as structures, one undoable step; false and `refused` on a refusal, nothing changed.
@@ -698,10 +702,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The same, recording the order parameter: `chosenOrderOnly` restricts each class with a primary to its own
     // alternative `primaryChoices[i]`, one per node (start: chosen order only); a class with several alternatives records
     // its chosen one either way. A choice that is not one of its class's alternatives refuses.
+    // Both choices are read with `symmetryModes` only; without it the structures are atom-based (ADR-0078).
     Q_INVOKABLE bool addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
-                                           const QList<int>& primaryChoices, bool select);
-    Q_INVOKABLE int startMagneticAdd(int graph, const QList<int>& nodes, bool startMoments,
-                                     bool chosenOrderOnly, const QList<int>& primaryChoices, bool select);
+                                           const QList<int>& primaryChoices, bool select, bool symmetryModes = false);
+    Q_INVOKABLE int startMagneticAdd(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
+                                     const QList<int>& primaryChoices, bool select, bool symmetryModes = false);
     Q_INVOKABLE void cancelMagneticAdd(int request);
     Q_INVOKABLE QString magneticAddProgress(int request) const;
     edi_app::KSearchState kSearch() const;
@@ -1193,6 +1198,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void edited();
     void refused(const QString& message);
     void magneticGroupsFound(const edi_app::MagneticGraph& graph);
+    void magneticIrrepsFound(const edi_app::MagneticGraph& graph);
     void magneticCandidatesAdded(int request, int count);
     void magneticCandidatesRefused(int request, const QString& message);
     void magneticGroupsRefused(const QString& message, int request);
