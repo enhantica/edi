@@ -5,6 +5,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import TooltipAcceptance 1.0
 import "NativeTurn.js" as Turn
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
@@ -483,6 +484,36 @@ TestCase {
         verify(parameters && table && table.sourceModel, "Analysis exposes its production parameter table");
         for (const witness of witnesses)
             exerciseAnalysisAmplitude(parameters, table, ...witness);
+    }
+
+    function test_displacive_amplitude_shows_slider_and_table_precision() {
+        openInput("mixed");
+        selectStructure(mixedChild);
+        const row = modeRows().find(candidate => candidate.category === "iso_displacivemode" &&
+                                    candidate.path.endsWith("[3].value"));
+        verify(row && row.parameter.fittable, "The authored witness addresses a live displacive mode");
+        const item = row.parameter;
+        item.value = 0.0123456789;
+        tryVerify(() => item.value === 0.0123456789 && item.uncertainty === 0, 3000,
+                  "The mode holds the authored value with no positive uncertainty");
+        Ui.click(test, Probe, app, "appBar.tab.analysis", true);
+        Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        Ui.expandGroup(test, Probe, app, "group.parameters");
+        const parameters = Ui.control(Probe, app, "group.parameters");
+        const table = Ui.control(Probe, app, "parameters.list");
+        press(analysisCell(table, row.path, "name"), false);
+        tryCompare(parameters, "selected", item, 3000, "The Analysis slider selects the same mode as the table");
+        const slider = Ui.control(Probe, app, "parameters.slider");
+        verify(slider && slider.enabled, "The selected amplitude has a live Analysis slider");
+        tryCompare(analysisCell(table, row.path, "value"), "text", "0.01235", 3000,
+                   "The mode's table keeps its independent five-decimal rule");
+        Ui.scrollIntoView(slider);
+        const point = Ui.clickPoint(slider);
+        verify(point && TooltipClock.movePointer(slider, point.x, point.y),
+               "The native pointer reaches the visible Analysis slider");
+        tryVerify(() => SettingsProof.tooltipObjects(slider).some(tip =>
+            TooltipClock.isTooltip(tip) && tip.visible && tip.opacity > 0 && tip.text === "0.0123457"),
+            3000, "The visible slider tooltip shows the independently expected six significant digits");
     }
 
     function saveHeldRotations() {

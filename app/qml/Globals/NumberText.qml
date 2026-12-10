@@ -71,7 +71,10 @@ QtObject {
         if (item === null || item.hasUncertainty && item.uncertainty > 0 || !/[0-9]/.test(text) || text.indexOf("/") >= 0)
             return text;
         const size = Math.abs(item.value);
-        return size === 0 || size >= 0.001 && size < 1000 || !isFinite(size) ? text : ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, item.value, undefined, undefined, undefined);
+        // A table writes some items with fewer digits, a mode amplitude with five decimals; a field does not.
+        if (size >= 0.001 && size < 1000)
+            return hidesDigits(item, text) && significantDigitsOf(text) < 6 ? parameter(item.value, 0, 6) : text;
+        return size === 0 || !isFinite(size) ? text : ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, item.value, undefined, undefined, undefined);
     }
 
     // The number a shown text stands for: without its s.u. and its unit sign, its power of ten read.

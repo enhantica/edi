@@ -2,12 +2,22 @@
 
 import json
 import shutil
+import threading
 
 import pytest
 
 from tests.fixtures.online_links.http import serve_online_files
-from tests.fixtures.online_links.project import digest, file_list_digest, tag_value
+from tests.fixtures.online_links.project import (
+    FIXTURE,
+    cubic_lbco,
+    digest,
+    file_list_digest,
+    link_experiment,
+    scan_project,
+    tag_value,
+)
 from tests.integration.app.online_load_host import ROOT, run_online_host
+from tests.system.app.test_gsas_measured_refusal import bank_file
 
 PATTERNS = {
     'run01.xye': b'20 25 5\n35 36 6\n50 49 7\n',
@@ -47,6 +57,7 @@ def web_fixture(tmp_path, monkeypatch):
         for folder, contents in {
             'repeat': PATTERNS,
             'mixed': {**PATTERNS, **extra},
+            'legacy-mixed': {**PATTERNS, 'extra.nxs': (FIXTURE / 'centres.h5').read_bytes()},
             'other': {'lbco.cif': (COLLECTION / 'structures/lbco.cif').read_bytes()},
         }.items():
             payloads[f'/{folder}/'] = ''.join(
@@ -65,8 +76,8 @@ def web_fixture(tmp_path, monkeypatch):
         yield base, payloads, requests, cache
 
 
-def folder_host(mailbox, base, project):
-    mailbox.mkdir()
+def folder_host(mailbox, base, project, *, collection=None):
+    mailbox.mkdir(exist_ok=True)
     (mailbox / 'web-address-origin').write_text(base, encoding='utf-8')
     (mailbox / 'saved-project-url').write_text(project.as_uri(), encoding='utf-8')
     return run_online_host(
@@ -74,6 +85,7 @@ def folder_host(mailbox, base, project):
         load_groups_only=True,
         session_type='WebFolderReopenSession',
         failure_entries=False,
+        collection_root=collection,
     )
 
 
@@ -140,6 +152,95 @@ def test_remembered_web_folder_keeps_its_own_saved_address(tmp_path, web_fixture
     )
 
 
+@pytest.mark.parametrize(
+    'scenario', ['original', 'changed-text', 'gsas-neighbour', 'unreadable-group', 'no-match']
+)
+def test_legacy_mixed_folder_checks_the_saved_text_selection(tmp_path, web_fixture, scenario):
+    base, payloads, requests, cache = web_fixture
+    project = tmp_path / 'legacy-link'
+    url = '/legacy-mixed/'
+    patterns = PATTERNS.copy()
+    pattern = '*.xye'
+    unavailable = scenario in {'unreadable-group', 'no-match'}
+    if scenario == 'gsas-neighbour':
+        patterns['run02.dat'] = patterns.pop('run02.xye')
+        payloads.pop(url + 'run02.xye')
+        payloads[url + 'run02.dat'] = patterns['run02.dat']
+        payloads[url + 'run.gss'] = bank_file(2).encode()
+        names = [*patterns, 'run.gss', 'extra.nxs']
+        payloads[url] = ''.join(f'<a href="{name}">{name}</a>' for name in names).encode()
+        pattern = '*'
+    if unavailable:
+        # A note gives the all-text group the wrong count. Both listed HDF5 downloads return 404.
+        payloads[url + 'note.txt'] = b'Background notes\n'
+        names = [*patterns, 'note.txt', '00-missing.h5', '01-missing.h5']
+        payloads[url] = ''.join(f'<a href="{name}">{name}</a>' for name in names).encode()
+    scan_project(project, template='run01.xye', pattern=pattern)
+    link_experiment(
+        project,
+        url=base + url,
+        digest=file_list_digest(patterns),
+        bytes=sum(map(len, patterns.values())),
+        file_count=len(patterns),
+    )
+    if scenario in {'changed-text', 'no-match'}:
+        # Preserve the filenames and lengths so the stored checksums must distinguish the inputs.
+        payloads[url + 'run02.xye'] = patterns['run02.xye'].replace(b'25 9 3', b'25 8 3')
+    assert not cache.exists(), 'The older saved scan starts without a verified cache'
+    with folder_host(tmp_path / 'legacy-reopen', base, project) as qt:
+        if scenario == 'no-match':
+            qt.check('refuse_changed_legacy_scan', 'unreadable')
+        elif scenario == 'changed-text':
+            qt.check('refuse_changed_legacy_scan', 'checksum')
+        elif scenario == 'gsas-neighbour':
+            qt.check('reopen_web_scan', 'mixed-text')
+        else:
+            qt.check('reopen_web_scan')
+    paths = {path for path, _ in requests}
+    assert {url, *(url + leaf for leaf in patterns)} <= paths, (
+        'The cold attempt checks both text files in the original mixed folder'
+    )
+    if scenario == 'no-match':
+        assert {url + '00-missing.h5', url + '01-missing.h5'} & paths, (
+            'With no matching scan, the same-count HDF5 candidate reaches a real 404'
+        )
+    assert tag_value(project, '_data_source.digest') == file_list_digest(patterns), (
+        'An open or refused legacy link preserves the saved selection checksum'
+    )
+
+
+@pytest.mark.parametrize('route', ['address', 'database'])
+@pytest.mark.parametrize('content', ['same', 'different'])
+def test_import_experiment_keeps_and_discloses_the_existing_structure(
+    tmp_path, web_fixture, route, content
+):
+    base, payloads, requests, _ = web_fixture
+    own = cubic_lbco(3.880001)
+    listed_length = 3.880001 if content == 'same' else 3.880002
+    listed = cubic_lbco(listed_length)
+    collection = tmp_path / 'precision-collection'
+    shutil.copytree(COLLECTION, collection)
+    path = 'structures/lbco.cif'
+    (collection / path).write_bytes(listed)
+    index_path = collection / 'index.json'
+    index = json.loads(index_path.read_bytes())
+    entry = next(entry for entry in index['entries'] if entry['id'] == 'lbco')
+    entry['cell'][:3] = [listed_length] * 3
+    entry['files'][0].update(sha256=digest(listed), bytes=len(listed))
+    index_path.write_bytes(json.dumps(index).encode())
+    payloads[f'/experiment-index/{path}'] = listed
+    payloads['/experiment-index/index.json'] = index_path.read_bytes()
+    mailbox = tmp_path / 'existing-structure'
+    mailbox.mkdir()
+    (mailbox / 'held-structure.cif').write_bytes(own)
+    with folder_host(mailbox, base, tmp_path / 'unused-save', collection=collection) as qt:
+        qt.check('existing_structure', f'{route}-{content}')
+    if route == 'address':
+        assert '/experiment-index/structures/lbco.cif' in {path for path, _ in requests}, (
+            'The web route compares against the structure listed in the served index'
+        )
+
+
 def test_experiment_index_address_imports_its_listed_structure(tmp_path, web_fixture):
     base, _, requests, _ = web_fixture
     with folder_host(tmp_path / 'experiment-host', base, tmp_path / 'unused-save') as qt:
@@ -151,3 +252,48 @@ def test_experiment_index_address_imports_its_listed_structure(tmp_path, web_fix
     } <= {path for path, _ in requests}, (
         'The index address fetches the experiment and the structure that its entry declares'
     )
+
+
+@pytest.mark.parametrize('shape', ['file', 'folder'])
+@pytest.mark.parametrize('outcome', ['finished', 'refused', 'cancelled'])
+def test_web_download_removes_its_staging_directory(tmp_path, monkeypatch, shape, outcome):
+    entered, release = threading.Event(), threading.Event()
+    final = '/cleanup/02-last.cif'
+    mailbox = tmp_path / 'cleanup-host'
+    monkeypatch.setenv('EDI_CACHE_DIR', str(tmp_path / 'cache'))
+    monkeypatch.setenv('NO_PROXY', '127.0.0.1')
+    monkeypatch.setenv('no_proxy', '127.0.0.1')
+    with serve_online_files(held_responses={final: (entered, release)}) as (
+        base,
+        payloads,
+        requests,
+        _,
+        _,
+    ):
+        structure = (COLLECTION / 'structures/lbco.cif').read_bytes()
+        if shape == 'folder':
+            payloads['/cleanup/'] = (
+                b'<a href="01-first.cif">First</a><a href="02-last.cif">Last</a>'
+            )
+            payloads['/cleanup/01-first.cif'] = structure
+        if outcome != 'refused':
+            payloads[final] = structure.replace(b'data_lbco', b'data_last', 1)
+        with folder_host(mailbox, base, tmp_path / 'unused-save') as qt:
+            try:
+                qt.check('observe_staged_download', f'{shape}-{outcome}')
+                assert entered.wait(5), (
+                    'The native worker reaches the deliberately held final response'
+                )
+                if shape == 'folder':
+                    assert ('/cleanup/01-first.cif', None) in requests, (
+                        'The folder download has already read its first structure'
+                    )
+                if outcome == 'cancelled':
+                    qt.check('cancel_staged_download')
+            finally:
+                release.set()
+            qt.check('finish_staged_download')
+        directories = json.loads((mailbox / 'download-dirs.json').read_text(encoding='utf-8'))
+        assert directories and all(
+            not (mailbox / 'tmp' / name).exists() for name in directories
+        ), 'The host exits cleanly and every observed staging folder is gone'

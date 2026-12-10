@@ -5437,6 +5437,68 @@ void add_loaded_structure(Project& project, Structure structure) {
     project.structures.push_back(structure);
 }
 
+bool same_structure_content(const Structure& one, const Structure& other) {
+    Project first;
+    Project second;
+    first.structures.push_back(one);
+    second.structures.push_back(other);
+    (void)apply_relations(first);
+    (void)apply_relations(second);
+    Structure& a = *first.structures.back();
+    Structure& b = *second.structures.back();
+    // An anisotropic site's isotropic value only follows its tensor.
+    for (Structure* structure : {&a, &b})
+        for (const auto& site : structure->atom_sites)
+            if (is_anisotropic_adp_type(site->adp_type.value())) site->adp_iso.value = 0.0;
+    // Completing a structure twice can move a tied value in its last digit; nothing larger is let through.
+    const auto near = [](double x, double y) {
+        return x == y || (std::isnan(x) && std::isnan(y)) ||
+               std::abs(x - y) <= 1e-15 + 1e-12 * std::max(std::abs(x), std::abs(y));
+    };
+    const auto same_numbers = [&near](auto& x, auto& y) {
+        const std::vector<Parameter*> left = x.parameters();
+        const std::vector<Parameter*> right = y.parameters();
+        return std::ranges::equal(left, right, [&near](const Parameter* p, const Parameter* q) {
+            return near(p->value.get(), q->value.get());
+        });
+    };
+    // Rows in the same order, with the same ids, numbers and the given texts.
+    const auto same_rows = [&same_numbers](auto& x, auto& y, auto... text) {
+        return std::ranges::equal(x, y, [&](const auto& p, const auto& q) {
+            return p->id.value() == q->id.value() && (((*p).*text == (*q).*text) && ...) && same_numbers(*p, *q);
+        });
+    };
+    // The mode basis' matrix and cell are worked out from the rest.
+    const auto magnetic = [](const Structure& structure) {
+        MagneticDescription description = structure.magnetic.get();
+        description.mode_family_refused = false;
+        description.mode_family_matrix.clear();
+        description.mode_family_cell.clear();
+        return description;
+    };
+    return a.space_group.name_h_m == b.space_group.name_h_m &&
+           a.space_group.coord_system_code == b.space_group.coord_system_code &&
+           a.space_group.it_number == b.space_group.it_number && a.calc_method == b.calc_method &&
+           a.mode_families == b.mode_families && magnetic(a) == magnetic(b) &&
+           std::ranges::equal(a.scattering_lengths_fm.get(), b.scattering_lengths_fm.get(),
+                              [&near](const auto& p, const auto& q) { return p.first == q.first && near(p.second, q.second); }) &&
+           same_numbers(a.cell, b.cell) &&
+           same_rows(a.atom_sites, b.atom_sites, &AtomSite::type_symbol, &AtomSite::wyckoff_letter,
+                     &AtomSite::signed_site_symmetry, &AtomSite::adp_type) &&
+           same_rows(a.atom_site_aniso, b.atom_site_aniso) &&
+           same_rows(a.atom_site_moment, b.atom_site_moment, &AtomSiteMoment::symmform) &&
+           std::ranges::equal(a.atom_site_moment, b.atom_site_moment, [&near](const auto& p, const auto& q) {
+               // A spherical form has its own numbers; the components follow them.
+               if (!p->spherical_form.get() || !q->spherical_form.get()) return true;
+               return near(p->spherical_modulus.value.get(), q->spherical_modulus.value.get()) &&
+                      near(p->spherical_polar.value.get(), q->spherical_polar.value.get()) &&
+                      near(p->spherical_azimuthal.value.get(), q->spherical_azimuthal.value.get());
+           }) &&
+           same_rows(a.magnetic_form_factors, b.magnetic_form_factors, &MagneticFormFactor::ion,
+                     &MagneticFormFactor::approximation) &&
+           same_rows(a.mode_amplitudes, b.mode_amplitudes);
+}
+
 void require_held_links(const Project& project, const BraggPdExperiment& experiment, const std::string& where,
                         const std::string& source) {
     // An empty id spells `structure`, as crysta's loader reads it.

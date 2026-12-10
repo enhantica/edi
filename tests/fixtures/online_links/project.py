@@ -22,6 +22,11 @@ def file_list_digest(files):
     )
 
 
+def cubic_lbco(length):
+    source = FIXTURE.parent / 'online_sources/easydiffraction/structures/lbco.cif'
+    return source.read_bytes().replace(b'3.88\n', str(length).encode() + b'\n')
+
+
 def scan_project(destination, *, template=NAMES[1], pattern='*', reverse=False):
     prepare(destination, 3)
     source = destination / 'experiments/d20_scan'

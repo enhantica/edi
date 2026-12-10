@@ -5309,8 +5309,17 @@ crysta::SequentialScanFiles listed_scan_files(
     return files.names.empty() ? list(config) : files;
 }
 
+// Two files of a series of joint fits that would be one point's file.
+struct SameSeriesFile : std::invalid_argument {
+    SameSeriesFile(const std::string& one, const std::string& other)
+        : std::invalid_argument(one + " and " + other +
+                                " differ only in the capitals of their extension, so a series cannot tell which of them is "
+                                "the point's file. Rename one of them or take it out of the folder.") {}
+};
+
 // The points of a series of joint fits, with the same rule: crysta gets the names spelled as the patterns are, and each
-// point then names its files as they are on disk. A name a pattern selects as it is stays with that pattern.
+// point then names its files as they are on disk. A name a pattern selects as it is stays with that pattern, and two names
+// that become one are refused.
 crysta::SequentialScanPoints listed_scan_points(const crysta::SequentialFitConfig& config,
                                                 const std::vector<std::string>& experiments, const std::string& directory,
                                                 const std::vector<std::string>& names) {
@@ -5324,7 +5333,9 @@ crysta::SequentialScanPoints listed_scan_points(const crysta::SequentialFitConfi
         if (std::ranges::none_of(patterns, [&name](const std::string& pattern) { return crysta_glob_match(pattern, name); })) {
             for (const std::string& pattern : patterns) {
                 const std::string other = spelled_as_pattern(pattern, name);
-                if (!crysta_glob_match(pattern, other) || held.contains(other) || on_disk.contains(other)) continue;
+                if (!crysta_glob_match(pattern, other)) continue;
+                if (held.contains(other)) throw SameSeriesFile(other, name);
+                if (const auto taken = on_disk.find(other); taken != on_disk.end()) throw SameSeriesFile(taken->second, name);
                 as = other;
                 on_disk.emplace(other, name);
                 break;
@@ -5471,6 +5482,8 @@ std::shared_ptr<const crysta::ScanPoints> respelled_scan_points(const Project& p
     ScanDatasets datasets;
     try {
         datasets = listed_datasets(project, nullptr);
+    } catch (const SameSeriesFile&) {
+        throw;
     } catch (const std::exception&) {
         return nullptr;  // crysta refuses the same folder with its own reason
     }
@@ -5564,6 +5577,8 @@ void check_files_of_scan(const Project& project, const std::function<bool()>& st
     std::optional<ScanDatasets> datasets;
     try {
         datasets = listed_datasets(project, nullptr, unsaved ? scan_runtime_config(project).data_dir : std::string());
+    } catch (const SameSeriesFile&) {
+        throw;
     } catch (const std::exception&) {
         return;  // nothing can be read from it, and the scan's list and its fit say why
     }

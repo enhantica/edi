@@ -471,9 +471,12 @@ void OnlineSearch::search() {
 void OnlineSearch::searchAddress(const QString& address, int generation) {
     auto resolve = std::make_shared<edi::online::Resolve>(address.toStdString());
     auto step = std::make_shared<std::function<void()>>();
+    // The step holds itself weakly, here and below: only a request under way keeps it, so it is freed once it ends.
+    const std::weak_ptr<std::function<void()>> itself = step;
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-    *step = [this, generation, resolve, step] {
-        if (generation != generation_) return;
+    *step = [this, generation, resolve, itself] {
+        const std::shared_ptr<std::function<void()>> running = itself.lock();
+        if (!running || generation != generation_) return;
         if (resolve->done()) {
             if (!resolve->ok()) {
                 fail(QString::fromStdString(resolve->error()), resolve->unreachable());
@@ -491,13 +494,13 @@ void OnlineSearch::searchAddress(const QString& address, int generation) {
             return;
         }
         fetch(QUrl(QString::fromStdString(resolve->url())),
-              [this, generation, resolve, step](const QByteArray& bytes, const QString& error, bool unreachable) {
+              [this, generation, resolve, running](const QByteArray& bytes, const QString& error, bool unreachable) {
                   if (generation != generation_) return;
                   if (error.isEmpty())
                       resolve->answered(bytes.toStdString());
                   else
                       resolve->failed(error.toStdString(), unreachable);
-                  (*step)();
+                  (*running)();
               });
     };
     (*step)();
@@ -690,9 +693,11 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
         setBusy(true);
         auto files = std::make_shared<QList<QUrl>>();
         auto step = std::make_shared<std::function<void()>>();
-        const auto folder = requestFolder();
-        *step = [this, generation, fields, kind, bases, requestProject, requestTarget, newTarget, wanted, files, step, folder] {
-            if (generation != generation_) return;
+        const std::weak_ptr<std::function<void()>> itself = step;
+        const auto folder = std::make_shared<QTemporaryDir>();
+        *step = [this, generation, fields, kind, bases, requestProject, requestTarget, newTarget, wanted, files, itself, folder] {
+            const std::shared_ptr<std::function<void()>> running = itself.lock();
+            if (!running || generation != generation_) return;
             if (wanted->isEmpty()) {
                 setBusy(false);
                 if (generation != generation_) return;  // a busyChanged listener cancelled or replaced the request
@@ -700,12 +705,13 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
                 delivered.structureFiles = *files;
                 delivered.structureFiles.removeLast();
                 const QUrl own = files->last();
+                delivered_folders_.push_back(folder);
                 emit fileReady(kind, own, delivered, requestProject.data(), requestTarget.data(), newTarget);
                 return;
             }
             const Wanted next = wanted->takeFirst();
             fetchToFile(bases, next.path, next.bytes, next.digest, next.name, folder,
-                        [this, generation, fields, next, files, step](const QString& written, const QString& problem, bool unreachable) {
+                        [this, generation, fields, next, files, running](const QString& written, const QString& problem, bool unreachable) {
                 if (generation != generation_) return;
                 if (!problem.isEmpty()) {
                     if (!next.structure.isEmpty())
@@ -715,7 +721,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
                     return;
                 }
                 files->append(QUrl::fromLocalFile(written));
-                (*step)();
+                (*running)();
             });
         };
         (*step)();
@@ -824,26 +830,29 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
     const int generation = generation_;
     auto files = std::make_shared<QList<QUrl>>();
     auto step = std::make_shared<std::function<void()>>();
-    const auto folder = requestFolder();
+    const std::weak_ptr<std::function<void()>> itself = step;
+    const auto folder = std::make_shared<QTemporaryDir>();
     setBusy(true);
-    *step = [this, generation, bases, wanted, files, step, requestProject, requestTarget, folder, origins] {
-        if (generation != generation_) return;
+    *step = [this, generation, bases, wanted, files, itself, requestProject, requestTarget, folder, origins] {
+        const std::shared_ptr<std::function<void()>> running = itself.lock();
+        if (!running || generation != generation_) return;
         if (wanted->isEmpty()) {
             setBusy(false);
             if (generation != generation_) return;  // a busyChanged listener cancelled or replaced the request
+            delivered_folders_.push_back(folder);
             emit filesReady(*files, requestProject.data(), requestTarget.data(), origins);
             return;
         }
         const Wanted next = wanted->takeFirst();
         fetchToFile(bases, next.path, next.bytes, next.digest, next.name, folder,
-                    [this, generation, files, step](const QString& written, const QString& problem, bool unreachable) {
+                    [this, generation, files, running](const QString& written, const QString& problem, bool unreachable) {
             if (generation != generation_) return;
             if (!problem.isEmpty()) {
                 fail(problem, unreachable);
                 return;
             }
             files->append(QUrl::fromLocalFile(written));
-            (*step)();
+            (*running)();
         });
     };
     (*step)();
@@ -853,11 +862,6 @@ void OnlineSearch::cancelLoads() {
     // Every request in flight ends here: it neither writes nor reports (edi ADR-0069 operations).
     ++generation_;
     setBusy(false);
-}
-
-std::shared_ptr<QTemporaryDir> OnlineSearch::requestFolder() {
-    request_folders_.push_back(std::make_shared<QTemporaryDir>());
-    return request_folders_.back();
 }
 
 void OnlineSearch::reset() {

@@ -296,10 +296,10 @@ private:
     edi::online::Query chunk_rest_;
     QHash<QString, Remembered> memory_;  // per kind and source, the app session only
     bool journals_requested_ = false;
-    // Each load request downloads into a folder of its own, kept while the app runs: a later request never overwrites
-    // a file an earlier one handed to its loader, which may read it only after a dialog (edi ADR-0069 operations).
-    std::vector<std::shared_ptr<QTemporaryDir>> request_folders_;
-    std::shared_ptr<QTemporaryDir> requestFolder();
+    // Each load request downloads into a folder of its own, which goes with a request that is refused or cancelled. Handed
+    // to a loader, it is kept here while the app runs: the loader may read a file only after a dialog, and a later request
+    // never overwrites it (edi ADR-0069 operations).
+    std::vector<std::shared_ptr<QTemporaryDir>> delivered_folders_;
 };
 
 }  // namespace edi_app

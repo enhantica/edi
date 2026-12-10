@@ -1,12 +1,13 @@
 """Exercise all-or-nothing web loads and partial recovery of saved links on loopback."""
 
+import importlib
 import json
 
 import pytest
 
 from tests.fixtures.joint_series import cases
 from tests.fixtures.online_links.http import serve_online_files
-from tests.fixtures.online_links.project import FIXTURE, digest
+from tests.fixtures.online_links.project import FIXTURE, cubic_lbco, digest
 from tests.integration.app.online_load_host import run_online_host
 from tests.system.app.test_gsas_measured_refusal import bank_file
 
@@ -60,9 +61,7 @@ REVIEW_FOLDERS = {
     'joint-runs': JOINT_FILES,
     'joint-header-only': {**JOINT_FILES, 'run02.bank2.xye': HEADER_ONLY},
     'partial-structures': {
-        '01-good.cif': (
-            FIXTURE.parent / 'online_sources/easydiffraction/structures/lbco.cif'
-        ).read_bytes(),
+        '01-good.cif': cubic_lbco(3.880001),
         '02-truncated.cif': b'data_truncated\n_cell_length_a\n',
     },
 }
@@ -142,12 +141,12 @@ def online_project(tmp_path, monkeypatch):
             session_type='OnlineLoadRefusalSession',
             failure_entries=False,
         ) as qt:
-            yield qt, requests
+            yield qt, requests, payloads
 
 
 @pytest.mark.parametrize('storage', ['linked', 'copied', 'copied-separate'])
 def test_downloaded_folder_refuses_the_later_gsas_member(online_project, storage):
-    qt, requests = online_project
+    qt, requests, _ = online_project
     qt.check('folder_refusal', storage)
     paths = [path for path, _ in requests]
     assert {'/folder/01-good.dat', '/folder/02-gsas.dat'} <= set(paths), (
@@ -160,7 +159,7 @@ def test_downloaded_folder_refuses_the_later_gsas_member(online_project, storage
 
 @pytest.mark.parametrize('storage', ['nexus-linked', 'nexus-copied'])
 def test_downloaded_folder_refuses_a_scan_of_separate_nexus_files(online_project, storage):
-    qt, requests = online_project
+    qt, requests, _ = online_project
     qt.check('folder_refusal', storage)
     assert '/nexus-folder/' in {path for path, _ in requests}, (
         'The refused scan comes from the actual loopback listing of separate NeXus files'
@@ -173,7 +172,7 @@ def test_downloaded_folder_refuses_a_scan_of_separate_nexus_files(online_project
     'case', tuple(case for case in FOLDER_CASES if case != 'series-among-files')
 )
 def test_mixed_folder_accounts_for_every_measurement(online_project, location, organization, case):
-    qt, requests = online_project
+    qt, requests, _ = online_project
     qt.check('mixed_folder', f'{location}-{organization}-{case}')
     if location == 'web':
         paths = {path for path, _ in requests}
@@ -189,7 +188,7 @@ def test_mixed_folder_accounts_for_every_measurement(online_project, location, o
 
 @pytest.mark.parametrize('location', ['local', 'web'])
 def test_series_among_files_explains_how_to_load_it(online_project, location):
-    qt, requests = online_project
+    qt, requests, _ = online_project
     qt.check('series_among_files', location)
     if location == 'web':
         assert '/series-among-files/03-series.h5' in {path for path, _ in requests}, (
@@ -199,7 +198,7 @@ def test_series_among_files_explains_how_to_load_it(online_project, location):
 
 @pytest.mark.parametrize('route', ['local-copied', 'local-linked', 'web-linked', 'joint-local'])
 def test_header_only_later_pattern_refuses_without_publication(online_project, route):
-    qt, requests = online_project
+    qt, requests, _ = online_project
     qt.check('header_only_pattern', route)
     if route == 'web-linked':
         assert {'/header-only/run01.xye', '/header-only/run02.xye'} <= {
@@ -209,13 +208,13 @@ def test_header_only_later_pattern_refuses_without_publication(online_project, r
 
 @pytest.mark.parametrize('storage', ['copied', 'linked'])
 def test_mixed_case_powder_scan_round_trips_with_reflection_lists(online_project, storage):
-    qt, _ = online_project
+    qt, _, _ = online_project
     qt.check('mixed_case_reopen', storage)
 
 
 @pytest.mark.parametrize('variant', ['good', 'late-refusal'])
 def test_web_folder_as_joint_series(online_project, variant):
-    qt, requests = online_project
+    qt, requests, _ = online_project
     qt.check('web_joint_series', variant)
     folder = 'joint-runs' if variant == 'good' else 'joint-header-only'
     assert {f'/{folder}/{file}' for file in JOINT_FILES} <= {path for path, _ in requests}, (
@@ -223,16 +222,67 @@ def test_web_folder_as_joint_series(online_project, variant):
     )
 
 
-def test_partly_refused_web_structure_folder_keeps_address(online_project):
-    qt, requests = online_project
+@pytest.mark.parametrize('retry', ['identical', 'different-cell'])
+def test_partly_refused_web_structure_folder_keeps_address(online_project, retry):
+    qt, requests, payloads = online_project
     qt.check('partial_structure_folder')
     assert {f'/partial-structures/{file}' for file in REVIEW_FOLDERS['partial-structures']} <= {
         path for path, _ in requests
     }, 'The actual structure folder delivery attempts both the readable and truncated CIF'
+    second = REVIEW_FOLDERS['partial-structures']['01-good.cif'].replace(
+        b'data_lbco', b'data_repaired', 1
+    )
+    payloads['/partial-structures/02-truncated.cif'] = second
+    if retry == 'different-cell':
+        payloads['/partial-structures/01-good.cif'] = cubic_lbco(3.880002)
+    first_attempt = len(requests)
+    qt.check('repaired_structure_folder', retry)
+    assert {f'/partial-structures/{file}' for file in REVIEW_FOLDERS['partial-structures']} <= {
+        path for path, _ in requests[first_attempt:]
+    }, 'Retrying the same address reads both members of the repaired folder'
+
+
+def test_linked_series_refuses_both_spellings_of_one_file(tmp_path, online_project):
+    qt, _, _ = online_project
+    folder = tmp_path / 'duplicate-bank'
+    folder.mkdir()
+    for leaf, content in JOINT_FILES.items():
+        (folder / leaf).write_bytes(content)
+    duplicate = folder / 'run02.bank1.XYE'
+    if duplicate.exists():
+        pytest.skip('The fixture needs a filesystem that can hold both extension spellings')
+    duplicate.write_bytes(TEXT_PATTERNS['02-second.dat'])
+    (qt.mailbox / 'duplicate-bank-url').write_text(folder.as_uri(), encoding='utf-8')
+    qt.check('linked_duplicate_spellings')
+
+
+def test_joint_fit_of_all_linked_mixed_case_points_retains_its_refusal(tmp_path):
+    library = importlib.import_module('edi')
+    root = cases.base_project(tmp_path / 'project')
+    data = tmp_path / 'linked-patterns'
+    data.mkdir()
+    for leaf, content in JOINT_FILES.items():
+        name = 'run02.bank1.XYE' if leaf == 'run02.bank1.xye' else leaf
+        (data / name).write_bytes(content)
+    cases.declare_series(root, mode='joint')
+    analysis = root / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis
+        .read_text()
+        .replace('_sequential_fit.data_dir scan', '_sequential_fit.data_dir ../linked-patterns')
+        .replace('"*_b5.xy"', '"run*.bank1.xye"')
+        .replace('"*_b1.xy"', '"run*.bank2.xye"')
+    )
+    project = library.Project.load(root)
+    with pytest.raises(
+        (ValueError, RuntimeError),
+        match=r'(?is)(?=.*run02\.bank1\.XYE)(?=.*Joint fit)(?=.*Copy data into the project)',
+    ):
+        project.analysis.fit(verbosity='off')
 
 
 def test_legacy_online_refusal_preserves_the_usable_link(online_project):
-    qt, requests = online_project
+    qt, requests, _ = online_project
     qt.check('partial_recovery')
     assert {'/01-q.h5', '/02-good.dat'} <= {path for path, _ in requests}, (
         'Both legacy links are requested even though the earlier one cannot be read'

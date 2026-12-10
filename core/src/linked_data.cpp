@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -30,9 +31,9 @@ namespace {
 // Said before why the source could not be reached when the cache held a copy that failed its check (I3).
 constexpr std::string_view kDamaged = "the data cache's copy does not match its SHA-256 checksum, and ";
 
-std::string lower_digest(std::string digest) {
-    for (char& c : digest) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-    return digest;
+std::string lower_ascii(std::string text) {
+    for (char& c : text) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    return text;
 }
 
 std::string file_bytes(const std::string& path, std::uint64_t first, std::uint64_t count) {
@@ -257,7 +258,7 @@ std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, con
 std::vector<LocatedFile> indexed_files(const Location& located, const DataLink& link) {
     for (const Entry& entry : located.index->entries) {
         if (static_cast<long long>(entry.files.size()) != link.file_count || !link.several()) continue;
-        if (file_list_digest(entry_members(entry)) != lower_digest(link.digest)) continue;
+        if (file_list_digest(entry_members(entry)) != lower_ascii(link.digest)) continue;
         std::vector<LocatedFile> files;
         for (const File& file : entry.files)
             files.push_back({file_name(file), location_url(located.index_base, file.path), file.sha256, file.bytes});
@@ -309,25 +310,74 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
         prepare_scan(
             project,
             [source, location, read_file, sample = scan.experiment_type.effective_sample_form()] {
-                std::vector<ListedFile> members;
                 const Location located = location(*source);
-                for (const LocatedFile& file : located.files) {
-                    // The files the load took: all of an index's entry, and of a folder without one its measurements.
-                    if (!located.index && !is_folder_measurement(file.name, sample)) continue;
-                    ListedFile member{file.name, file.sha256, file.bytes};
-                    if (member.sha256.empty()) {
-                        const MemberReply reply = read_file(*source, file);
-                        if (!reply.ok) {
-                            if (reply.outage) throw Unreachable(file.name + ": " + reply.error);
-                            throw std::invalid_argument(file.name + ": " + reply.error);
+                // The files the load took: all of an index's entry, and of a folder without one its measurements.
+                std::vector<LocatedFile> files;
+                for (const LocatedFile& file : located.files)
+                    if (located.index || is_folder_measurement(file.name, sample)) files.push_back(file);
+                const auto listed_as = [&](const std::vector<LocatedFile>& chosen) {
+                    std::vector<ListedFile> members;
+                    for (const LocatedFile& file : chosen) {
+                        ListedFile member{file.name, file.sha256, file.bytes};
+                        if (member.sha256.empty()) {
+                            std::unique_lock held(source->lock);
+                            auto kept = source->read.find(file.name);
+                            if (kept == source->read.end()) {
+                                held.unlock();
+                                const MemberReply reply = read_file(*source, file);
+                                if (!reply.ok) {
+                                    if (reply.outage) throw Unreachable(file.name + ": " + reply.error);
+                                    throw std::invalid_argument(file.name + ": " + reply.error);
+                                }
+                                held.lock();
+                                kept = source->read.insert_or_assign(file.name, reply.bytes).first;
+                            }
+                            member.sha256 = sha256_hex(kept->second);
+                            member.bytes = static_cast<long long>(kept->second.size());
                         }
-                        member.sha256 = sha256_hex(reply.bytes);
-                        member.bytes = static_cast<long long>(reply.bytes.size());
-                        const std::lock_guard held(source->lock);
-                        source->read[file.name] = reply.bytes;
+                        members.push_back(std::move(member));
                     }
-                    members.push_back(std::move(member));
+                    sort_file_list(members);
+                    return members;
+                };
+                // A link saved before a scan took every measurement of its folder has the text files only, beside a NeXus
+                // file: then those, or the files of one extension, if they are exactly the saved ones. A choice of another
+                // size is not read at all.
+                std::vector<std::vector<LocatedFile>> choices{files};
+                if (!located.index) {
+                    std::map<std::string, std::vector<LocatedFile>> by_extension;
+                    // The earlier versions' text types: those of patterns and reflections, not GSAS.
+                    std::vector<LocatedFile> text;
+                    std::vector<LocatedFile> patterns;
+                    for (const LocatedFile& file : located.files) {
+                        const MeasuredFileType type = measured_file_type(file.name);
+                        if (type == MeasuredFileType::Text || type == MeasuredFileType::Reflections) text.push_back(file);
+                        if (type == MeasuredFileType::Text) patterns.push_back(file);
+                    }
+                    for (const LocatedFile& file : files)
+                        by_extension[lower_ascii(std::filesystem::path(file.name).extension().string())].push_back(file);
+                    if (text.size() != patterns.size()) choices.push_back(std::move(text));
+                    choices.push_back(std::move(patterns));
+                    for (auto& [extension, alike] : by_extension) choices.push_back(std::move(alike));
                 }
+                std::optional<std::vector<ListedFile>> other;
+                std::exception_ptr unread;  // a choice with a file that cannot be read says nothing of the next one
+                for (const std::vector<LocatedFile>& choice : choices) {
+                    if (static_cast<long long>(choice.size()) != source->link.file_count) continue;
+                    std::vector<ListedFile> members;
+                    try {
+                        members = listed_as(choice);
+                    } catch (const std::exception&) {
+                        if (!unread) unread = std::current_exception();
+                        continue;
+                    }
+                    if (file_list_digest(members) == lower_ascii(source->link.digest)) return members;
+                    if (!other) other = std::move(members);
+                }
+                if (unread) std::rethrow_exception(unread);
+                if (other) return *other;  // its checksum is refused by the caller
+                std::vector<ListedFile> members;  // and here the number of files
+                for (const LocatedFile& file : files) members.push_back({file.name, file.sha256, file.bytes});
                 return members;
             },
             [source, location, read_file](const ListedFile& member) {
@@ -686,7 +736,7 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
                 note(what + ": " + (held_before ? std::string(kDamaged) : std::string()) + reply.error);
                 continue;
             }
-            if (sha256_hex(reply.bytes) != lower_digest(experiment.data_digest))
+            if (sha256_hex(reply.bytes) != lower_ascii(experiment.data_digest))
                 throw std::invalid_argument("experiment '" + experiment.name + "': the data at " + what +
                                             " no longer matches the SHA-256 checksum the project saved");
             path = publish_file(experiment.data_digest, keep, experiment.data_digest, reply.bytes);

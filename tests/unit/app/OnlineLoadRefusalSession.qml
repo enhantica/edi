@@ -8,6 +8,7 @@ import ReportAcceptance 1.0
 import "MeasuredLoad.js" as MeasuredLoad
 
 WebAddressSession {
+    property var partiallyLoadedAddress: null
     function check_folder_refusal_data() {
         return [{tag: "linked", copy: false}, {tag: "copied", copy: true},
                 {tag: "copied-separate", copy: true, separate: true},
@@ -227,6 +228,7 @@ WebAddressSession {
             "01-first.dat": [[20, 25, 5], [35, 36, 6], [50, 49, 7]],
             "02-second.dat": [[25, 9, 3], [40, 16, 4], [55, 25, 5]],
             "run01.xye": [[20, 25, 5], [35, 36, 6], [50, 49, 7]],
+            "run02.dat": [[25, 9, 3], [40, 16, 4], [55, 25, 5]],
             "run02.xye": [[25, 9, 3], [40, 16, 4], [55, 25, 5]],
             "run02.XYE": [[25, 9, 3], [40, 16, 4], [55, 25, 5]],
             "03-different.xy": [[30, 100, 10], [45, 121, 11], [60, 144, 12]]
@@ -362,6 +364,27 @@ WebAddressSession {
         checkLoadedFolder(Session.project, 0, files, true);
     }
 
+    function check_linked_duplicate_spellings() {
+        prepareMeasured();
+        const project = Session.project;
+        const before = snapshot(project);
+        const folder = SettingsProof.fileObservation(mailbox, "duplicate-bank-url").text.trim();
+        const files = jointFiles(folder).concat(SettingsProof.childUrl(folder, "run02.bank1.XYE"));
+        let refusal = "";
+        const record = reason => refusal = reason;
+        project.refused.connect(record);
+        try {
+            project.loadSeriesOfJointFits(project.currentExperiment, files, false);
+            finishOptionsIfOffered(() => refusal !== "");
+            verify(refusal.includes("run02.bank1.xye") && refusal.includes("run02.bank1.XYE") &&
+                   /capital|case/i.test(refusal),
+                   "A linked series names both different files claiming the same run and bank");
+            compare(snapshot(project), before, "Refusing ambiguous inputs preserves the project and Undo");
+        } finally {
+            project.refused.disconnect(record);
+        }
+    }
+
     function check_web_joint_series_data() {
         return [{tag: "good"}, {tag: "late-refusal", refuses: true}];
     }
@@ -427,13 +450,43 @@ WebAddressSession {
             addressRefusal(address, url, text => text.includes("02-truncated.cif"));
             verify(!hidden, "A partial structure load keeps the address window open continuously");
             compare(project.structures.count, 1, "The valid CIF is the only structure admitted");
-            compare(project.currentStructure.cell.lengthA.value, 3.88,
+            compare(project.currentStructure.cell.lengthA.value, 3.880001,
                     "The imported structure keeps the independently recorded cell length");
+            partiallyLoadedAddress = address;
         } finally {
             address.aboutToHide.disconnect(record);
-            if (address.opened)
+            if (address.opened && partiallyLoadedAddress === null)
                 address.reject();
         }
+    }
+
+    function check_repaired_structure_folder_data() {
+        return [{tag: "identical"}, {tag: "different-cell", changed: true}];
+    }
+
+    function check_repaired_structure_folder(data) {
+        const dialog = partiallyLoadedAddress;
+        verify(dialog && dialog.opened, "The partially loaded folder still owns its original address window");
+        compare(addressField(dialog).text, origin() + "/partial-structures/",
+                "The retry starts with the unchanged folder address");
+        const project = Session.project;
+        click(dialog.standardButton(Dialog.Ok));
+        if (data.changed) {
+            addressRefusal(dialog, origin() + "/partial-structures/", text =>
+                text.includes("01-good.cif") && /already|exists|same name/i.test(text));
+        } else {
+            tryCompare(dialog, "opened", false, 8000,
+                       "Retrying with the identical first structure closes the address window");
+        }
+        tryCompare(project.structures, "count", 2, 5000, "The repaired member loads on either retry");
+        const rows = Probe.rows(project.structures);
+        compare(rows.map(row => row.name).sort(), ["lbco", "repaired"],
+                "The first and repaired structures each occur once");
+        compare(rows.find(row => row.name === "lbco").structure.cell.lengthA.value, 3.880001,
+                "The first structure keeps its stored cell length after the retry");
+        if (data.changed)
+            dialog.reject();
+        partiallyLoadedAddress = null;
     }
 
     function measured() {
