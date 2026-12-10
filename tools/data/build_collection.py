@@ -64,24 +64,6 @@ FORMATS = {
     '.zip': 'zip',
 }
 ELEMENT = re.compile(r'^[A-Z][a-z]?')
-# The onboarding tutorials' measured pattern, and the instrument file lesson 3.17 starts from,
-# lesson 3.15's export.
-TUTORIAL_PATTERN = {
-    'radiation': 'neutron',
-    'technique': 'powder constant wavelength',
-    'instrument': 'HRPT',
-    'facility': 'PSI',
-}
-TUTORIAL_DATA = {
-    '.irf': {
-        'elements': ['Ce', 'O'],
-        'formula': 'Ce O',
-        'name': 'Le Mans instrument file',
-        'description': 'Size-strain round robin · the instrument fitted on the CeO₂ standard',
-        'radiation': 'xray',
-        'technique': 'powder constant wavelength',
-    },
-}
 
 
 def sha256_of(path: Path) -> str:
@@ -326,6 +308,17 @@ def export_scan(project: Path, output: Path, case: str, common: dict) -> int:
     return 2
 
 
+def export_instruments(folder: Path, output: Path, case: str, common: dict) -> int:
+    """Publish the instrument files a case's tutorial loads, each under the case's own id."""
+    count = 0
+    for file in sorted((folder / 'data').glob('*.irf')):
+        target = output / 'data' / f'{case}-{file.stem}{file.suffix}'
+        shutil.copyfile(file, target)
+        write_sidecar(target, {**common, 'id': f'{case}-{file.stem}', 'name': file.name})
+        count += 1
+    return count
+
+
 def write_sidecar(path: Path, meta: dict) -> None:
     meta = {k: v for k, v in meta.items() if v not in ('', None, [])}
     path.with_name(path.name + '.meta.json').write_text(
@@ -453,8 +446,8 @@ def populate(output: Path) -> int:
             count += 1
             count += export_measured_data(experiment, output, example, common)
         count += export_scan(project, output, example, common)
-    # The tutorials' inputs: a structure CIF and a measured pattern, both of the CIF's sample, and
-    # the instrument file lesson 3.17 starts from.
+        count += export_instruments(project.parent, output, example, common)
+    # The tutorials' inputs: a structure CIF and a measured pattern, both of the CIF's sample.
     tutorial_sample = sample_facts([
         f.read_text(errors='replace') for f in sorted(TUTORIAL_FILES.glob('*.cif'))
     ])
@@ -470,7 +463,12 @@ def populate(output: Path) -> int:
             'source': 'EasyDiffraction',
         }
         if kind == 'data':
-            meta.update(TUTORIAL_DATA.get(file.suffix, TUTORIAL_PATTERN))
+            meta.update({
+                'radiation': 'neutron',
+                'technique': 'powder constant wavelength',
+                'instrument': 'HRPT',
+                'facility': 'PSI',
+            })
         write_sidecar(target, meta)
         count += 1
     # Structures published on their own, each with its sidecar (a citation where it has one):

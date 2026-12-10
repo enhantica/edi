@@ -1836,7 +1836,7 @@ namespace {
 // for the ones it reads, so a lesson's own file never holds up another tutorial's download.
 const QList<QPair<QString, QString>> kTutorialFiles{{QStringLiteral("tutorial-lbco"), QStringLiteral("lbco.cif")},
                                                     {QStringLiteral("tutorial-hrpt"), QStringLiteral("hrpt.xye")},
-                                                    {QStringLiteral("tutorial-lemans"), QStringLiteral("lemans.irf")}};
+                                                    {QStringLiteral("pd-xray-cwl_ceo2-round-robin_sample-lemans"), QStringLiteral("lemans.irf")}};
 // What a request without names gets: the onboarding tutorials' structure and pattern.
 const QStringList kOnboardingFiles{QStringLiteral("lbco.cif"), QStringLiteral("hrpt.xye")};
 }  // namespace

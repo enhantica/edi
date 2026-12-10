@@ -30,8 +30,9 @@ learn:
 start:
   note: 'Start from a new empty project. The nanocrystalline CeO₂ of the size-strain round robin measured in Le Mans with
     the Cu Kα doublet, whose small crystallites broaden its lines. The instrument file `lemans.irf` is the one lesson 3.15
-    exports from the standard, provided with the tutorial files as `tutorial-lemans`. Downloads from the collection:
-    tutorial-lemans, pd-xray-cwl_ceo2-round-robin_sample-broadened and pd-xray-cwl_ceo2-round-robin_sample-sample-data.'
+    exports from the standard, published with the sample case as `pd-xray-cwl_ceo2-round-robin_sample-lemans`. Downloads from the
+    collection: pd-xray-cwl_ceo2-round-robin_sample-lemans, pd-xray-cwl_ceo2-round-robin_sample-broadened and
+    pd-xray-cwl_ceo2-round-robin_sample-sample-data.'
 steps:
 - id: step-01
   action: 'Part 2, for users: start a sample from the provided instrument file.'
@@ -43,7 +44,7 @@ steps:
     import shutil
 
     # The provided instrument file, saved under the name Part 1 of lesson 3.15 exports.
-    irf = shutil.copy(edi.download_data('tutorial-lemans', destination='data'), 'lemans.irf')
+    irf = shutil.copy(edi.download_data('pd-xray-cwl_ceo2-round-robin_sample-lemans', destination='data'), 'lemans.irf')
     project = edi.Project(name='ceo2_sample')
     path = edi.download_data('pd-xray-cwl_ceo2-round-robin_sample-broadened', destination='data')
     project.structures.add_from_edi_path(path)
@@ -72,8 +73,8 @@ steps:
   cli: |
     # Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
     # The provided instrument file, saved under the name Part 1 of lesson 3.15 exports.
-    python -m edi download-data tutorial-lemans -d downloads
-    cp downloads/tutorial-lemans.irf lemans.irf
+    python -m edi download-data pd-xray-cwl_ceo2-round-robin_sample-lemans -d downloads
+    cp downloads/pd-xray-cwl_ceo2-round-robin_sample-lemans.irf lemans.irf
     python - <<'PY'
     import easydiffraction as edi
 
@@ -412,7 +413,7 @@ results:
   and Size G 0.0415°², volume-weighted size 228 Å.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters and points match exactly.
 data:
-- The instrument file `tutorial-lemans`, the sample's structure `pd-xray-cwl_ceo2-round-robin_sample-broadened` and its
+- The instrument file `pd-xray-cwl_ceo2-round-robin_sample-lemans`, the sample's structure `pd-xray-cwl_ceo2-round-robin_sample-broadened` and its
   data `pd-xray-cwl_ceo2-round-robin_sample-sample-data`. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '4.1'

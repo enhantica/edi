@@ -1,12 +1,14 @@
 # pd-xray-cwl_ceo2-round-robin_sample — provenance
 
-**Built, not copied**, by `tools/cli_projects/build_ceo2_round_robin.py` from one file of the round robin.
+**Built, not copied**, by `tools/cli_projects/build_ceo2_round_robin.py` from one file of the round robin and
+the instrument file it fits on the standard.
 
 ## Sources
 
 | file | what | sha256 |
 | --- | --- | --- |
 | `lebailbr.xy` | the broadened sample measured in Le Mans: 13 001 points, 20° to 150° in steps of 0.01° | `60f6d32786d79b27600699619b2f98e80596a679bcdfab1bdf6c399d71b4b3e3` |
+| `data/lemans.irf` | the instrument the builder fits on the standard and saves, which the tutorial loads | `7338b95e6e297cc8508c6b3f0505ed37f22a79e70c3fffb4dd93666c558eff06` |
 
 The file is one of the round robin's "representative" patterns, published with D. Balzar et al., J. Appl. Cryst. 37,
 911 (2004). Each uncertainty is the square root of its count.
@@ -15,7 +17,8 @@ The file is one of the round robin's "representative" patterns, published with D
 
 The builder fits a
 copy of [the standard's case](../pd-xray-cwl_ceo2-round-robin/PROVENANCE.md) and saves its instrument as `lemans.irf`
-(`app/tutorials/files/lemans.irf`, published as `tutorial-lemans`), then loads that file into this new experiment
+(this case's `data/lemans.irf`, published as `pd-xray-cwl_ceo2-round-robin_sample-lemans`), then loads that file
+into this new experiment
 before its data, locked: U, V, W, X, Y, the asymmetry S/L and D/L, the wavelengths, their ratio and the monochromator
 are the file's (the `_instrument_file` record lists them). The zero shift and the displacement are not in the file;
 this experiment declares no displacement, as the App offers none for a new experiment, and fits its own zero. The

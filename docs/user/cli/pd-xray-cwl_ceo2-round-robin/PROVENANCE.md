@@ -27,7 +27,7 @@ background a 6-term Chebyshev polynomial.
 The zero shift, the sample displacement, U, V, W, X, Y, the asymmetry S/L and D/L, the scale and the background are
 free: 16 parameters. With the wavelengths known and the cell fixed, the zero and the displacement carry the angle
 calibration against that assumed cell. The builder fits a copy of this project and saves its instrument as `lemans.irf`
-(`app/tutorials/files/lemans.irf`, published as `tutorial-lemans`), the file
+(the sample case's `data/lemans.irf`, published as `pd-xray-cwl_ceo2-round-robin_sample-lemans`), the file
 [the sample case](../pd-xray-cwl_ceo2-round-robin_sample/PROVENANCE.md) loads.
 
 ## Expected values

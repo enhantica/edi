@@ -6,7 +6,8 @@
 # sets the instrument, locked, and only the sample's own terms are fitted. This tutorial starts
 # from `lemans.irf`, the file the first part,
 # [pd-xray-cwl_ceo2-round-robin](pd-xray-cwl_ceo2-round-robin.ipynb), exports. It runs on its own:
-# the collection holds that file as `tutorial-lemans`.
+# the collection holds that file with this case's entries, as
+# `pd-xray-cwl_ceo2-round-robin_sample-lemans`.
 #
 # The sample is the nanocrystalline CeO₂ of the size-strain round robin (D. Balzar et al.,
 # J. Appl. Cryst. 37, 911 (2004)), measured in Le Mans with the Cu K-alpha doublet. Its small
@@ -26,7 +27,10 @@ import easydiffraction as edi
 
 # %%
 # The collection's copy of lemans.irf, kept under the name the first part saves.
-irf = shutil.copy(edi.download_data('tutorial-lemans', destination='data'), 'lemans.irf')
+irf = shutil.copy(
+    edi.download_data('pd-xray-cwl_ceo2-round-robin_sample-lemans', destination='data'),
+    'lemans.irf',
+)
 
 # %% [markdown]
 # ## Define the project and the structure

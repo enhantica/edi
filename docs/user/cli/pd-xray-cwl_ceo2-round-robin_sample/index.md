@@ -10,7 +10,8 @@ description: >-
 Lesson 3.17, the second part of the round robin's lessons, what a user does with the instrument file: the broadened CeO₂ powder of the
 size-strain round robin (D. Balzar et al., J. Appl. Cryst. 37, 911 (2004)) measured in Le Mans, with the instrument
 from `lemans.irf`. The file is the one [the standard's case](../pd-xray-cwl_ceo2-round-robin/index.md) exports; it
-runs on its own, as the collection holds that file as `tutorial-lemans`. The instrument is locked: a fit leaves it as
+runs on its own, as the collection holds that file with this case, as `pd-xray-cwl_ceo2-round-robin_sample-lemans`.
+The instrument is locked: a fit leaves it as
 the file gives it. Size L and Size G are free with the scale, the zero, the cell and the background,
 **11 parameters**.
 

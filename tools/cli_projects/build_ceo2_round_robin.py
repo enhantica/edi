@@ -11,8 +11,8 @@ first: the standard alone, its cell fixed at an assumed reference value and the 
 free (zero, sample displacement, U, V, W, X, Y and the FCJ asymmetry) with its scale and
 background. ``pd-xray-cwl_ceo2-round-robin_sample`` is the end of the second: the sample with
 ``lemans.irf``, the standard's fitted instrument, loaded and locked, and only its own terms free.
-The builder also writes that ``lemans.irf`` to ``app/tutorials/files``, the file a user is given
-to start the second part without the first.
+The builder also writes that ``lemans.irf`` to the sample case's ``data`` folder, published with
+the case's entries, the file a user is given to start the second part without the first.
 
 The patterns are the round robin's ``.xy`` files, checked by their SHA-256; each uncertainty is the
 square root of the count.
@@ -45,7 +45,6 @@ CHEBYSHEV_TERMS = 6
 # borrows the certified value of another ceria, NIST SRM 674b (5.41153(30) A, certificate Table 3),
 # as an assumed reference: fixed, so the zero and the displacement carry the angle calibration.
 REFERENCE_A = 5.41153
-TUTORIAL_FILES = ROOT / 'app' / 'tutorials' / 'files'
 
 
 def read_pattern(path: Path) -> edi.PdCwlData:
@@ -223,7 +222,7 @@ def main(argv: list[str]) -> int:
     build_standard(standard_data).save_as(str(targets[CASE_ID]))
     # The reference fit of the first part, on a copy so the example keeps its start, and the
     # instrument file it exports.
-    irf = TUTORIAL_FILES / 'lemans.irf'
+    irf = cli / SAMPLE_ID / 'data' / 'lemans.irf'
     with tempfile.TemporaryDirectory() as folder:
         copy = Path(folder) / CASE_ID
         shutil.copytree(targets[CASE_ID], copy)
