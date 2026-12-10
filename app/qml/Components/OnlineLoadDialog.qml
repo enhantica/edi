@@ -482,8 +482,8 @@ AppDialog {
                     width: parent.width
                     visible: text !== "" && !alternative.visible
                     elide: Text.ElideRight
-                    color: dialog.search.message !== "" || dialog.deliveryMessage !== "" ? EaStyle.Colors.themeForegroundHighlight : EaStyle.Colors.themeForegroundMinor
-                    text: dialog.search.message !== "" ? dialog.search.message : dialog.deliveryMessage !== "" ? dialog.deliveryMessage : dialog.search.searched && dialog.search.results.count === 0 && dialog.search.total <= 0 ? qsTr("Nothing found") : ""
+                    color: dialog.search.progress === "" && (dialog.search.message !== "" || dialog.deliveryMessage !== "") ? EaStyle.Colors.themeForegroundHighlight : EaStyle.Colors.themeForegroundMinor
+                    text: dialog.search.progress !== "" ? dialog.search.progress : dialog.search.message !== "" ? dialog.search.message : dialog.deliveryMessage !== "" ? dialog.deliveryMessage : dialog.search.searched && dialog.search.results.count === 0 && dialog.search.total <= 0 ? qsTr("Nothing found") : ""
                     HoverHandler {
                         id: messageHover
                     }

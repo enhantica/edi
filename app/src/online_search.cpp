@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QLoggingCategory>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -15,6 +16,8 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <stdexcept>
@@ -930,7 +933,21 @@ void OnlineSearch::fail(const QString& message, bool unreachable) {
 void OnlineSearch::setBusy(bool busy) {
     if (busy_ == busy) return;
     busy_ = busy;
+    if (!busy && !progress_.isEmpty()) {
+        progress_.clear();
+        emit progressChanged();
+    }
     emit busyChanged();
+}
+
+void OnlineSearch::showProgress(int generation, const QString& name, qint64 received, qint64 total) {
+    if (generation != generation_ || !busy_) return;
+    const auto megabytes = [](qint64 bytes) { return QLocale().toString(static_cast<double>(bytes) / 1e6, 'f', 1); };
+    const QString text = total > 0 ? tr("Downloading %1: %2 of %3 MB").arg(name, megabytes(received), megabytes(total))
+                                   : tr("Downloading %1: %2 MB").arg(name, megabytes(received));
+    if (text == progress_) return;
+    progress_ = text;
+    emit progressChanged();
 }
 
 QUrl OnlineSearch::fileUrl(const QString& base, const QString& path) const { return joined_url(base, path); }
@@ -960,8 +977,9 @@ void OnlineSearch::withIndex(const QStringList& bases, const std::function<void(
 void OnlineSearch::fetch(const QUrl& url, const Bytes& done, std::uint64_t limit) {
     fetch_url(this, network_, url, limit, done);
 }
-void OnlineSearch::fetchFrom(const QStringList& bases, const QString& path, const Bytes& done, std::uint64_t limit) {
-    fetch_from(this, network_, bases, path, limit, done);
+void OnlineSearch::fetchFrom(const QStringList& bases, const QString& path, const Bytes& done, std::uint64_t limit,
+                             const std::function<void(qint64, qint64)>& progress) {
+    fetch_from(this, network_, bases, path, limit, done, progress);
 }
 
 // A file checked against the size and digest its index records. One that disagrees may come from a collection
@@ -978,8 +996,22 @@ void OnlineSearch::fetchToFile(const QStringList& bases, const QString& path, lo
     if (bases.size() == 1 && bases.front().isEmpty()) {
         const std::string into = download_path(*folder, name).toStdString();
         const QPointer<OnlineSearch> self(this);
-        run_in_background([self, path, bytes, digest, name, into, done] {
-            const edi::online::FileReply reply = download_to_file(path.toStdString(), into, edi::online::body_bound(bytes));
+        // Told a few times a second; a closed window or a newer request stops the download.
+        const auto wanted = std::make_shared<std::atomic<bool>>(true);
+        const DownloadGoing going = [self, wanted, name, generation = generation_,
+                                     told = std::chrono::steady_clock::time_point{}](qint64 received, qint64 total) mutable {
+            const auto now = std::chrono::steady_clock::now();
+            if (now - told >= std::chrono::milliseconds(200)) {
+                told = now;
+                QMetaObject::invokeMethod(QCoreApplication::instance(), [self, wanted, name, generation, received, total] {
+                    if (!self || self->generation_ != generation) *wanted = false;
+                    else self->showProgress(generation, name, received, total);
+                }, Qt::QueuedConnection);
+            }
+            return wanted->load();
+        };
+        run_in_background([self, path, bytes, digest, name, into, done, going] {
+            const edi::online::FileReply reply = download_watched(path.toStdString(), into, edi::online::body_bound(bytes), going);
             QString problem;
             bool unreachable = false;
             if (!reply.ok) {
@@ -1046,7 +1078,8 @@ void OnlineSearch::fetchChecked(const QStringList& bases, const QString& path, l
                 else done({}, again, false);
             }, edi::online::body_bound(file.bytes));
         });
-    }, edi::online::body_bound(bytes));
+    }, edi::online::body_bound(bytes),
+              [this, generation = generation_, name](qint64 received, qint64 total) { showProgress(generation, name, received, total); });
 }
 
 }  // namespace edi_app
