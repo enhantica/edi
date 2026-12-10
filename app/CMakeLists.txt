@@ -380,7 +380,6 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Experiment/PeakExtrasGroup.qml
         qml/Pages/Experiment/BackgroundExtrasGroup.qml
         qml/Pages/Experiment/PeakGroup.qml
-        qml/Pages/Experiment/PeakSampleGroup.qml
         qml/Pages/Experiment/MicrostructureTable.qml
         qml/Pages/Experiment/PreferredOrientationGroup.qml
         qml/Pages/Experiment/ReflectionColumnsGroup.qml
