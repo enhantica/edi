@@ -108,8 +108,7 @@ private slots:
         };
         const auto pattern = [](edi::Project& project) {
             project.calculate();
-            const auto& calc = project.experiment().data->intensity_calc.get();
-            return std::vector<double>(calc.begin(), calc.end());
+            return project.experiment().data->intensity_calc.values();
         };
         const auto same = [](const std::vector<double>& a, const std::vector<double>& b) {
             if (a.empty() || a.size() != b.size()) return false;
