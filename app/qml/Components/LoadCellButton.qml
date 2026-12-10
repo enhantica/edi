@@ -20,6 +20,9 @@ Item {
     property int elide: Text.ElideNone
     readonly property real buttonWidth: button.implicitWidth
     signal clicked(Item anchor)
+    function click() {
+        button.click();
+    }
 
     height: parent ? parent.height : EaStyle.Sizes.tableRowHeight
 
