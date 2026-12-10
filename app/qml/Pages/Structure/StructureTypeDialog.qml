@@ -112,7 +112,8 @@ AppDialog {
     }
 
     title: qsTr("Create structure")
-    modal: true
+    // Modeless in a tutorial, whose card and Next are outside it.
+    modal: !AppState.tutorialRunning
     standardButtons: Dialog.Ok | Dialog.Cancel
     onAboutToShow: {
         const ok = standardButton(Dialog.Ok);
