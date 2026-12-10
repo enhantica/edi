@@ -974,7 +974,9 @@ Popup {
                 const equals = argument.indexOf("=");
                 const selector = panel.locate(argument.slice(0, equals));
                 const token = argument.slice(equals + 1);
-                if (selector !== null && selector.token !== token)
+                if (selector instanceof ChipMenuCell && selector.token !== token)
+                    selector.chosen(token);
+                else if (selector !== null && selector.token !== token)
                     selector.selected(token);
                 return;
             }
@@ -2248,7 +2250,10 @@ Popup {
     }
 
     function optionLabel(name, value) {
-        const selector = panel.locate(name, false) as SelectorField;
+        const control = panel.locate(name, false);
+        if (control instanceof ChipMenuCell && control.options)
+            return control.options.labelOf(value) || value;
+        const selector = control as SelectorField;
         const index = selector ? selector.indexOfValue(value) : -1;
         if (index >= 0)
             return selector.textAt(index);
