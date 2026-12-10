@@ -5536,8 +5536,9 @@ PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, co
                                 take_file_name, banks);
 }
 
-DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& experiment, bool copies) {
+DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& experiment, bool separate) {
     DatasetBanks banks;
+    banks.separate = separate;
     for (const ExperimentGroup& group : experiment_groups(project)) {
         for (const DatasetGroup& dataset : group.datasets) {
             const auto selected = [&](std::size_t block) { return project.experiments[block]->name.value() == experiment.name.value(); };
@@ -5548,8 +5549,8 @@ DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& expe
                 std::smatch found;
                 const std::string& name = project.experiments[block]->name.value();
                 if (!std::regex_search(name, found, suffix)) continue;
-                if (copies) banks.try_emplace(found[1].str(), std::make_shared<BraggPdExperiment>(experiment_copy(project, *project.experiments[block])));
-                else banks.try_emplace(found[1].str(), project.experiments[block]);
+                if (separate) banks.blocks.try_emplace(found[1].str(), std::make_shared<BraggPdExperiment>(experiment_copy(project, *project.experiments[block])));
+                else banks.blocks.try_emplace(found[1].str(), project.experiments[block]);
             }
         }
     }
@@ -5836,6 +5837,28 @@ bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment) {
     return (!now.reflections && !read.gsas) || read.kind.beam_mode == now.beam_mode;
 }
 
+namespace {
+// Takes a detector's calibration, corrections and profile out of a time-of-flight experiment, so another detector starts
+// from the values of a new experiment, its DIFC one to ask for. The sample's terms stay.
+void clear_detector(BraggPdExperiment& experiment) {
+    const BraggPdExperiment fresh = simulation_experiment("fresh", {"powder", "time-of-flight", "neutron", "bragg"}, std::vector<std::string>{});
+    // Lorentzian terms stay possible, because the size and strain of a phase can need them.
+    const bool lorentzian = experiment.peak.type && *experiment.peak.type != "tof_jorgensen";
+    experiment.peak = fresh.peak;
+    experiment.instrument = fresh.instrument;
+    experiment.peak_table.assign({});
+    experiment.instrument_file_name.clear();
+    experiment.instrument_file_format.clear();
+    experiment.instrument_file_bank.clear();
+    experiment.instrument_file_note.clear();
+    experiment.instrument_file_locked.clear();
+    experiment.instrument_file_items.assign({});
+    experiment.special_reflections.assign({});
+    for (const auto& link : experiment.linked_structures) link->fixed_peak_profile = std::string{};
+    if (lorentzian) select_peak_profile(experiment, "tof_jorgensen_von_dreele");
+}
+}  // namespace
+
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
                                    const DatasetBanks& banks) {
     if (!read_fits(read, experiment) || (read.kind.reflections && read.reflection == nullptr))
@@ -5935,42 +5958,43 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     const BraggPdExperiment blank(load.experiment);
     // The angle and DIFC in a GSAS file can be the plain geometry, so they never replace a calibration: a bank the dataset
     // already has keeps its own, with its profile, and a new bank takes the file's.
-    // Without bank numbers to go by, the experiment's calibration belongs to the bank with the nearest DIFC within 5 %, and
-    // to the first one when the file gives none.
-    const PlainDataRows* nearest = nullptr;
+    // Without bank numbers to go by, the experiment's calibration belongs to a bank only when no other has a DIFC that near:
+    // the two sides of an instrument can have almost the same one.
+    const PlainDataRows* matched = nullptr;
     const std::optional<double> known = experiment_calibration(experiment).d_to_tof_linear;
-    if (read.gsas && !cw && known && banks.empty() && !rows.banks.empty()) {
-        double distance = 0.05 * *known;
-        bool given = false;
+    if (read.gsas && !cw && known && banks.blocks.empty() && !rows.banks.empty()) {
+        std::size_t given = 0, near = 0;
         const auto compare = [&](const PlainDataRows& pattern) {
             if (!pattern.preset.d_to_tof_linear) return;
-            given = true;
-            const double apart = std::abs(*pattern.preset.d_to_tof_linear - *known);
-            if (nearest == nullptr ? apart > distance : apart >= distance) return;
-            nearest = &pattern;
-            distance = apart;
+            ++given;
+            if (std::abs(*pattern.preset.d_to_tof_linear - *known) > 0.05 * *known) return;
+            ++near;
+            matched = &pattern;
         };
         compare(rows);
         for (const PlainDataRows& bank : rows.banks) compare(bank);
-        if (!given) nearest = &rows;
-        load.calibration_left_out = nearest == nullptr;
+        if (near != 1) matched = nullptr;
+        if (!banks.separate && (given == 0 || near > 1))
+            throw IoError(load.file_name + " has " + std::to_string(rows.banks.size() + 1) + " detector banks, and " +
+                          (given == 0 ? "gives no DIFC" : "more than one has a DIFC within 5 % of the experiment's") +
+                          ", so it does not show which bank the calibration of '" + experiment.name.value() +
+                          "' is for. Nothing was changed. Create a new experiment and load the file there.");
+        load.calibration_left_out = matched == nullptr;
     }
     const auto keep_calibration = [&](BraggPdExperiment& into, PlainDataRows& pattern) {
         if (!read.gsas) return;
-        const auto own = pattern.bank.empty() ? banks.end() : banks.find(pattern.bank);
-        if (own != banks.end()) {
+        const auto own = pattern.bank.empty() ? banks.blocks.end() : banks.blocks.find(pattern.bank);
+        if (own != banks.blocks.end()) {
             into = BraggPdExperiment(*own->second);
             for_new_data(into);
         }
-        if (cw) pattern.preset = {};
-        if (cw || !experiment_calibration(into).d_to_tof_linear) return;
-        if (own != banks.end() || pattern.bank.empty() || &pattern == nearest) {
+        if (cw) {
             pattern.preset = {};
-            return;
+        } else if (own != banks.blocks.end() || pattern.bank.empty() || &pattern == matched) {
+            if (experiment_calibration(into).d_to_tof_linear) pattern.preset = {};
+        } else if (known || !banks.blocks.empty() || !into.instrument_file_name.empty()) {
+            clear_detector(into);
         }
-        // Another bank's, so nobody has set this one's: the load asks for a DIFC the file does not give.
-        into.instrument.calib_d_to_tof_linear.placeholder = true;
-        pattern.preset.d_to_tof_offset = pattern.preset.d_to_tof_quadratic = pattern.preset.d_to_tof_reciprocal = 0.0;
     };
     keep_calibration(load.experiment, rows);
     load.experiment.name = blank.name.value();

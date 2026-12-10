@@ -715,13 +715,16 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     std::vector<std::size_t> skipped_lines{};  // a plain reflection file's lines that are not reflections
     std::vector<std::int32_t> dataset_codes{};  // reflection dataset codes, in returned experiment order
     std::optional<std::string> banked_dataset{};  // the dataset name before adding bank suffixes
-    bool calibration_left_out = false;  // none of a GSAS file's banks has a DIFC near the experiment's calibration
+    bool calibration_left_out = false;  // a GSAS file's banks took none of the experiment's calibration
 };
-/// A dataset's detector banks by their names in the file (`bank1`).
-using DatasetBanks = std::map<std::string, std::shared_ptr<const BraggPdExperiment>>;
+/// A dataset's detector banks by their names in the file (`bank1`), and whether the file becomes a new experiment beside it.
+struct DatasetBanks {
+    std::map<std::string, std::shared_ptr<const BraggPdExperiment>> blocks{};
+    bool separate = false;
+};
 /// The banks of the dataset `experiment` is a block of, as their blocks are named (`<dataset>_bank1`): empty when it is no
-/// dataset of several banks. With `copies`, as a new experiment starts from them (experiment_copy).
-DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& experiment, bool copies = false);
+/// dataset of several banks. With `separate`, as a new experiment starts from them (experiment_copy).
+DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& experiment, bool separate = false);
 /// Whether a datablock name can name its saved file (crysta's rule: ASCII letters, digits, `_` and `-`, and not
 /// a Windows reserved device name).
 bool persistable_name(const std::string& name);
@@ -735,6 +738,8 @@ PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, co
 /// for file identity/naming. A reflection capture must preserve the source's case-insensitive
 /// .int/plain suffix class; mismatch refuses before reading. No second parser or input authority is introduced.
 /// `banks` are the detector banks whose calibration and profile a GSAS file of several banks keeps (dataset_banks).
+/// Throws when it has none, the experiment is calibrated, and the file does not show which bank that is for; a new
+/// experiment (DatasetBanks::separate) takes the file's values instead.
 PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, const std::string& reader_path,
                                          const std::string& source_path, bool take_file_name, const DatasetBanks& banks = {});
 /// The same in two steps, so Load data can parse off the GUI thread and assemble on it (edi ADR-0089 point 7):

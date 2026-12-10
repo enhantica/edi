@@ -1000,25 +1000,26 @@ private slots:
             QCOMPARE(block->instrument.calib_d_to_tof_offset.value, QString::fromStdString(block->name.value()).endsWith(QStringLiteral("_bank3")) ? 0.0 : 7.0);
     }
 
-    // A calibrated experiment without bank numbers gives its calibration to the bank with the nearest DIFC within 5 %, to the
-    // first bank of a file without any, and to none when all are further away, which a message says.
-    void anUnnumberedCalibrationGoesToTheNearestBank() {
+    // A calibrated experiment without bank numbers gives its calibration to the one bank with a DIFC within 5 %. With several
+    // that near, or no DIFC in the file, its data is not replaced; with none that near, a message says it was not used.
+    void anUnnumberedCalibrationNeedsOneBank() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
         struct Case {
             const char* file;
             double calibrated;
-            bool given;
-            std::vector<double> difc;
+            std::vector<int> given;     // the file's DIFC, 0 for none
+            std::vector<double> difc;   // after the load; empty when it is refused
             std::vector<double> offset;
         };
-        // The file's DIFC are 1000, 2000 and 3000.
-        for (const Case& at : {Case{"near", 2950, true, {1000, 2000, 2950}, {0, 0, 7}}, Case{"edge", 2100, true, {1000, 2100, 3000}, {0, 7, 0}},
-                               Case{"none", 2950, false, {2950}, {7}}, Case{"far", 2500, true, {1000, 2000, 3000}, {0, 0, 0}}}) {
+        for (const Case& at : {Case{"near", 2950, {1000, 2000, 3000}, {1000, 2000, 2950}, {0, 0, 7}},
+                               Case{"edge", 2100, {1000, 2000, 3000}, {1000, 2100, 3000}, {0, 7, 0}},
+                               Case{"far", 2500, {1000, 2000, 3000}, {1000, 2000, 3000}, {0, 0, 0}},
+                               Case{"pair", 2010, {1000, 2000, 2040}, {}, {}}, Case{"none", 2950, {0, 0, 0}, {}, {}}}) {
             QByteArray text = "title\n";
-            for (int bank = 1; bank <= 3; ++bank) {
-                if (at.given) text += "# Total flight path 42.0m, tth 90.0deg, DIFC " + QByteArray::number(1000 * bank) + ".0\n";
-                text += "BANK " + QByteArray::number(bank) + " 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n";
+            for (std::size_t bank = 0; bank < at.given.size(); ++bank) {
+                if (at.given[bank] != 0) text += "# Total flight path 42.0m, tth 30.0deg, DIFC " + QByteArray::number(at.given[bank]) + ".0\n";
+                text += "BANK " + QByteArray::number(static_cast<int>(bank) + 1) + " 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n";
             }
             const QString path = root.filePath(QString::fromLatin1(at.file) + QStringLiteral(".gsa"));
             QVERIFY(write(path, text));
@@ -1031,28 +1032,80 @@ private slots:
             instrument.calib_d_to_tof_linear.value = at.calibrated;
             instrument.calib_d_to_tof_linear.placeholder = false;
             instrument.calib_d_to_tof_offset.value = 7;
-            if (!at.given) {
-                // The other banks' DIFC is asked for, so only what the read makes is compared.
-                const edi::PlainDataLoad load = edi::experiment_with_plain_data(*project->project().experiments.front(), path.toStdString(), true);
-                QCOMPARE(load.experiment.instrument.calib_d_to_tof_linear.value, at.difc.front());
-                QCOMPARE(load.experiment.instrument.calib_d_to_tof_offset.value, at.offset.front());
-                QVERIFY(!load.experiment.instrument.calib_d_to_tof_linear.placeholder && !load.calibration_left_out);
+            QSignalSpy information(project, &ProjectViewModel::information);
+            const bool loaded = wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(path)));
+            const auto& blocks = project->project().experiments;
+            if (at.difc.empty()) {
+                QVERIFY(!loaded);
+                QVERIFY2(project->lastError().contains(QStringLiteral("Create a new experiment")), qPrintable(project->lastError()));
+                QCOMPARE(blocks.size(), std::size_t{1});
+                QCOMPARE(blocks.front()->instrument.calib_d_to_tof_linear.value, at.calibrated);
+                QCOMPARE(blocks.front()->instrument.calib_d_to_tof_offset.value, 7.0);
+                // As a new experiment beside it, every bank takes the file's values, and a DIFC it does not give is asked for.
+                const edi::DatasetBanks banks = edi::dataset_banks(project->project(), *blocks.front(), true);
+                const edi::PlainDataLoad load = edi::experiment_with_plain_data(*blocks.front(), path.toStdString(), path.toStdString(), true, banks);
+                QVERIFY(load.calibration_left_out);
                 QCOMPARE(load.more.size(), std::size_t{2});
-                for (const auto& bank : load.more) QVERIFY(bank.instrument.calib_d_to_tof_linear.placeholder);
+                for (std::size_t i = 0; i < at.given.size(); ++i) {
+                    const edi::InstrumentBase& made = i == 0 ? load.experiment.instrument : load.more[i - 1].instrument;
+                    QCOMPARE(made.calib_d_to_tof_linear.placeholder, at.given[i] == 0);
+                    if (at.given[i] != 0) QCOMPARE(made.calib_d_to_tof_linear.value, static_cast<double>(at.given[i]));
+                    QCOMPARE(made.calib_d_to_tof_offset.value, 0.0);
+                }
                 continue;
             }
-            QSignalSpy information(project, &ProjectViewModel::information);
-            QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(path))),
-                     qPrintable(project->lastError()));
-            const auto& blocks = project->project().experiments;
+            QVERIFY2(loaded, qPrintable(project->lastError()));
             QCOMPARE(blocks.size(), std::size_t{3});
             for (std::size_t i = 0; i < blocks.size(); ++i) {
                 QCOMPARE(blocks[i]->instrument.calib_d_to_tof_linear.value, at.difc[i]);
                 QCOMPARE(blocks[i]->instrument.calib_d_to_tof_offset.value, at.offset[i]);
             }
-            const auto told = std::ranges::count_if(information, [](const QList<QVariant>& said) { return said.front().toString().contains(QStringLiteral("within 5 %")); });
+            const auto told = std::ranges::count_if(information, [](const QList<QVariant>& said) { return said.front().toString().contains(QStringLiteral("5 % of it")); });
             QCOMPARE(told, qstrcmp(at.file, "far") == 0 ? 1 : 0);
         }
+    }
+
+    // A bank without a match starts as a new detector: nothing of another one's calibration, corrections or profile stays.
+    void anUnmatchedBankTakesNothingOfAnotherDetector() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = root.filePath(QStringLiteral("two.gsa"));
+        QVERIFY(write(path, "title\n# Total flight path 42.0m, tth 30.0deg, DIFC 1000.0\n"
+                            "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"
+                            "# Total flight path 42.0m, tth 60.0deg, DIFC 2000.0\n"
+                            "BANK 2 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+        const edi::BraggPdExperiment fresh = edi::simulation_experiment("run", {"powder", "time-of-flight", "neutron", "bragg"}, std::vector<std::string>{});
+        edi::BraggPdExperiment calibrated(fresh);
+        edi::InstrumentBase& instrument = calibrated.instrument;
+        instrument.calib_d_to_tof_linear.value = 2010;
+        instrument.calib_d_to_tof_linear.placeholder = false;
+        instrument.calib_d_to_tof_quadratic.value = 3;
+        instrument.setup_twotheta_bank.value = 61;
+        instrument.correction_calib_d_to_tof_linear = edi::Parameter(4.0);
+        instrument.correction_calib_d_to_tof_quadratic = edi::Parameter(5.0);
+        calibrated.peak.broad_gauss_sigma_1.value = 999;
+        calibrated.peak.correction_broad_gauss_sigma_1 = edi::Parameter(6.0);
+        calibrated.peak_table.push_back(std::make_shared<edi::PeakTableRow>());
+        calibrated.special_reflections.push_back(std::make_shared<edi::SpecialReflection>());
+        calibrated.instrument_file_name = "detector";
+        calibrated.instrument_file_locked = "yes";
+        const edi::PlainDataLoad load = edi::experiment_with_plain_data(calibrated, path.toStdString(), false);
+        QCOMPARE(load.more.size(), std::size_t{1});
+        const edi::BraggPdExperiment& other = load.experiment;
+        QCOMPARE(other.instrument.calib_d_to_tof_linear.value, 1000.0);
+        QCOMPARE(other.instrument.calib_d_to_tof_quadratic.value, 0.0);
+        QCOMPARE(other.instrument.setup_twotheta_bank.value, 30.0);
+        QVERIFY(!other.instrument.correction_calib_d_to_tof_linear && !other.instrument.correction_calib_d_to_tof_quadratic);
+        QCOMPARE(other.peak.broad_gauss_sigma_1.value, fresh.peak.broad_gauss_sigma_1.value);
+        QVERIFY(!other.peak.correction_broad_gauss_sigma_1);
+        QVERIFY(other.peak_table.empty() && other.special_reflections.empty());
+        QVERIFY(other.instrument_file_name.empty() && other.instrument_file_locked.empty());
+        const edi::BraggPdExperiment& own = load.more.front();
+        QCOMPARE(own.instrument.calib_d_to_tof_linear.value, 2010.0);
+        QCOMPARE(own.instrument.setup_twotheta_bank.value, 61.0);
+        QVERIFY(own.instrument.correction_calib_d_to_tof_linear && own.peak.correction_broad_gauss_sigma_1);
+        QCOMPARE(own.peak.broad_gauss_sigma_1.value, 999.0);
+        QCOMPARE(own.instrument_file_name, std::string("detector"));
     }
 
     // Starts of the bins are taken as written, whole numbers too, and a first bin the BANK record contradicts is refused.

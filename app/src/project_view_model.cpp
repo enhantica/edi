@@ -3690,8 +3690,8 @@ void ProjectViewModel::noteFirstPattern(const QString& file, std::size_t pattern
 void ProjectViewModel::noteCalibrationLeftOut(const QStringList& files, const QString& experiment) {
     if (files.isEmpty()) return;
     const QString named = files.size() == 1 ? files.front() : tr("%1 and %2 more").arg(files.front()).arg(files.size() - 1);
-    emit information(tr("The calibration of '%1' was not used for %2: no detector bank there has a DIFC within 5 % of it. Each bank "
-                        "has the values its file gives.").arg(experiment, named));
+    emit information(tr("The calibration of '%1' was not used for %2: it needs one detector bank, and only one, with a DIFC within "
+                        "5 % of it. Each bank has the values its file gives.").arg(experiment, named));
 }
 
 int ProjectViewModel::previewSeriesGroups(const QList<QUrl>& files) {
