@@ -88,6 +88,8 @@ def test_public_python_experiment_edit_inventory(tof):
         'The singular project experiment setter is the project-level replacement entry to exercise'
     )
     assert commands(bank) == {
+        'apparent_sizes',
+        'crystallite',
         'essential_values',
         'load_instrument_file',
         'save_instrument_file',
@@ -413,7 +415,7 @@ def test_public_python_cannot_clear_calibration(tmp_path, state, route):
 
     def calibration():
         wavelength = bank.instrument.setup_wavelength
-        width = bank.peak.broad_gauss_w
+        width = bank.instrument_profile.broad_gauss_w
         return (
             bank.instrument_file,
             bank.instrument_locked,
@@ -423,7 +425,7 @@ def test_public_python_cannot_clear_calibration(tmp_path, state, route):
 
     before = calibration()
     wavelength = bank.instrument.setup_wavelength
-    width = bank.peak.broad_gauss_w
+    width = bank.instrument_profile.broad_gauss_w
     other = edi.ExperimentFactory.from_scratch(
         name='other',
         sample_form='powder',
@@ -432,7 +434,7 @@ def test_public_python_cannot_clear_calibration(tmp_path, state, route):
     )
     operations = {
         'instrument-slot': (bank.instrument, 'setup_wavelength', None),
-        'peak-slot': (bank.peak, 'broad_gauss_w', None),
+        'peak-slot': (bank.instrument_profile, 'broad_gauss_w', None),
         'instrument-value': (wavelength, 'value', wavelength.value + 0.02),
         'peak-value': (width, 'value', width.value + 0.02),
         'instrument-free': (wavelength, 'free', True),

@@ -15,6 +15,12 @@ FIXTURES = Path(__file__).resolve().parents[2] / 'fixtures' / 'instrument_resolu
 REFERENCE = FIXTURES / 'fullprof'
 ORACLE = json.loads((REFERENCE / 'oracle.json').read_text(encoding='utf-8'))
 GENERATOR = runpy.run_path(str(FIXTURES / 'generate_fullprof_references.py'))
+PHASE_WIDTHS = {
+    'broad_gauss_size': 'size_gauss',
+    'broad_gauss_strain': 'strain_gauss',
+    'broad_lorentz_size': 'size_lorentz',
+    'broad_lorentz_strain': 'strain_lorentz',
+}
 
 
 @pytest.mark.parametrize('case', ORACLE['cases'])
@@ -38,10 +44,16 @@ def test_fullprof_resolution_and_sample_match_direct_calculation(tmp_path, case)
 
     project = edi.Project.load(tmp_path / 'case.pcr')
     experiment = project.experiments[0]
-    for parameter, contribution in inputs.get('sample_parameters', {}).items():
-        assert getattr(experiment.peak, parameter).value == contribution, (
-            f'{case} must import the labelled {parameter} as a distinct nonzero sample term.'
+    sample_parameters = inputs.get('sample_parameters', {})
+    if sample_parameters:
+        assert len(experiment.linked_structures) == 1, (
+            f'{case} assigns the authored sample widths to exactly one phase.'
         )
+        microstructure = experiment.microstructure[experiment.linked_structures[0].structure_id]
+        for parameter, contribution in sample_parameters.items():
+            assert getattr(microstructure, PHASE_WIDTHS[parameter]).value == contribution, (
+                f'{case} must import the labelled {parameter} on its linked phase.'
+            )
     values = np.full_like(axis, 100)
     sigma = np.full_like(axis, 10)
     if case.startswith('cw'):
