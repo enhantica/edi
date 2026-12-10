@@ -3681,6 +3681,7 @@ void Session::reportRefusal(const QString& message) {
         return;
     }
     warnings_->post(QStringLiteral("refusal:%1").arg(++project_messages_), message, QStringLiteral("error"));
+    qCInfo(lcApp, "refused: %s", qPrintable(message));
     if (project_ != nullptr) project_->forgetLastError();
     emit refused(message);
 }
