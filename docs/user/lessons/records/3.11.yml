@@ -96,8 +96,8 @@ steps:
     text: 'The example opens with **Calculation** set to **Rietveld**: peak intensities computed from the atoms. Choose **Le
       Bail** in the **Calculation** column of the **Structures** table.'
     page: structure
-    target: structures.calcMethod.0
-    check: pick:structures.calcMethod.0=Le Bail
+    target: structures.calculation.0
+    check: token:structures.calculation.0=le_bail
     tab: basic
   explain: 'Use a source build for Python and the command line. In a checkout of the [EasyDiffraction source](https://github.com/enhantica/edi)
     that includes Le Bail and Pawley extraction, run `pixi run core-build`. Start JupyterLab with `pixi run jupyter lab` from
@@ -116,7 +116,7 @@ steps:
   - title: Check the calculation method
     text: '**Calculation** reads **Le Bail**: the peak intensities now come from the measured pattern, not from the atoms.'
     page: structure
-    target: structures.calcMethod.0
+    target: structures.calculation.0
     tab: basic
 - id: step-03
   action: Run the Le Bail fit.
@@ -252,8 +252,8 @@ steps:
   - title: Switch pbso4 to Pawley
     text: This example also opens in **Rietveld**. Choose **Pawley** in the **Calculation** column of the **Structures** table.
     page: structure
-    target: structures.calcMethod.0
-    check: pick:structures.calcMethod.0=Pawley
+    target: structures.calculation.0
+    check: token:structures.calculation.0=pawley
     tab: basic
   explain: Pawley fits each intensity as a parameter of the fit, so each one that stays free gets an s.u. This example is
     a different sample measured with X-rays, so compare what each method gives, not the two fit scores.
@@ -269,7 +269,7 @@ steps:
   - title: Check the calculation method
     text: '**Calculation** reads **Pawley**: each peak intensity becomes a parameter of the fit.'
     page: structure
-    target: structures.calcMethod.0
+    target: structures.calculation.0
     tab: basic
 - id: step-07
   action: Run the Pawley fit.
