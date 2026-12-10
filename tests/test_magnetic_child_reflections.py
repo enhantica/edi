@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import itertools
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import edi
@@ -323,3 +325,72 @@ def test_a_child_has_the_size_broadening_of_its_parent(tmp_path: Path) -> None:
         assert all(row.size_lorentz.value == 0.1 for row in rows.values())
         # As for texture, the children are free and the parent, which leaves the fit, is fixed.
         assert [row.size_lorentz.free for row in rows.values()] == [False] + [True] * len(added)
+
+
+# Every row that names the structure: texture, aliases and constraints, beside its size and strain.
+TEXTURE = """
+loop_
+_preferred_orientation.structure_id
+_preferred_orientation.march_r
+_preferred_orientation.march_random_fract
+_preferred_orientation.index_h
+_preferred_orientation.index_k
+_preferred_orientation.index_l
+nio 0.8 0.1() 0 0 1
+"""
+RELATIONS = """
+loop_
+_alias.id
+_alias.parameter_unique_name
+r scan.preferred_orientation.nio.march_r
+f scan.preferred_orientation.nio.march_random_fract
+gauss scan.microstructure.nio.size_gauss
+lorentz scan.microstructure.nio.size_lorentz
+
+loop_
+_constraint.id
+_constraint.expression
+texture "r = 0.7 + f"
+size "gauss = 0.5*lorentz"
+"""
+
+
+def test_a_textured_parent_gives_each_child_its_rows(tmp_path: Path) -> None:
+    source = _write(tmp_path / 'nio', 'nio')
+    for name, text in (('experiments/scan.edi', TEXTURE), ('analysis/analysis.edi', RELATIONS)):
+        with (source / name).open('a') as file:
+            file.write(text)
+    project = edi.Project.load(str(source))
+    graph = edi.magnetic_candidate_graph(project, 'nio', '0,0,0')
+    maximal = [i for i, node in enumerate(graph.nodes) if node['level'] == 1 and node['bns']]
+    added = edi.add_magnetic_candidates(project, 'nio', graph, maximal, start_moments=True)[
+        'added'
+    ]
+    project.save_as(str(tmp_path / 'python'))
+    subprocess.run(
+        [sys.executable, '-m', 'edi', 'magnetic', 'add', str(source), '--parent', 'nio', '--k']
+        + [
+            '0,0,0',
+            *(f'--node={node}' for node in maximal),
+            '--output',
+            str(tmp_path / 'command'),
+        ],
+        check=True,
+        timeout=120,
+    )
+    for saved in ('python', 'command'):
+        held = edi.Project.load(str(tmp_path / saved))
+        scan = held.experiments['scan']
+        names = ['nio', *added]
+        assert [link.structure_id for link in scan.linked_structures] == names
+        assert [row.structure_id for row in scan.preferred_orientation] == names
+        assert list(_rows(held)) == names
+        # The children's own constraints set their values.
+        for child in added:
+            scan.preferred_orientation[child].march_random_fract.value = 0.2
+            _rows(held)[child].size_lorentz.value = 0.3
+        held.calculate()
+        for child in added:
+            assert scan.preferred_orientation[child].march_r.value == pytest.approx(0.9)
+            assert _rows(held)[child].size_gauss.value == pytest.approx(0.15)
+        assert scan.preferred_orientation['nio'].march_r.value == pytest.approx(0.8)

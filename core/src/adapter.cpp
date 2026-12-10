@@ -17125,10 +17125,24 @@ std::vector<std::string> magnetic_candidates_without_intensity(const Project& pr
     }
     std::vector<std::string> out;
     if (experiments.empty()) return out;
-    const KEngine k(project, prepared.parent);  // bound to the phase
+    // Each candidate is read in the bank Add makes for it: every row naming the parent there names the candidate. Its
+    // texture weighs reflections and removes none, so it is left out, as are the rows Add does not carry.
+    Project bound = participating(project, prepared.parent);
+    for (const auto& experiment : bound.experiments) {
+        experiment->preferred_orientation.assign(std::vector<ItemVec<PrefOrient>::Ptr>{});
+        experiment->extracted_intensities.assign(std::vector<ItemVec<ExtractedIntensity>::Ptr>{});
+        experiment->special_reflections.assign(std::vector<ItemVec<SpecialReflection>::Ptr>{});
+    }
     for (const auto& candidate : children) {
         check_magnetic_add_stop(stop);
-        const crysta::Structure engine = to_crysta_structure(*candidate);
+        const std::string name = candidate->name.value();
+        bound.structures.assign({std::make_shared<Structure>(*candidate)});
+        for (const auto& experiment : bound.experiments) {
+            for (const auto& link : experiment->linked_structures) link->structure_id = name;
+            for (const auto& row : experiment->sample_broadening) row->structure_id = name;
+        }
+        const KEngine k(bound, name);
+        const crysta::Structure& engine = engine_structure(k.engine, name);
         bool none = true;
         for (const std::size_t e : experiments) {
             const auto& data = project.experiments[e]->data;
