@@ -252,6 +252,8 @@ Powder observations can be supplied as plain text columns for `x`, intensity, an
 - For time-of-flight data, `x` is time of flight in microseconds.
 - A supplied uncertainty is used as the observation's standard uncertainty. Check it as carefully as the intensity.
 
+GSAS data files, which have a `BANK` record, are not read as measured data yet. Export each bank to its own text file with the columns `x`, intensity and standard uncertainty; for time of flight, the intensity per microsecond.
+
 After loading, the measured data are stored in the experiment's `.edi` file. The project keeps the source filename as context but does not depend on that original text file to reopen the stored measurement. In the desktop app you can instead link the file, so the project reads it where it is (see the documentation's guide *Copy or link online data*).
 
 ## NeXus pattern files {#nexus}

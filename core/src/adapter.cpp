@@ -4528,6 +4528,27 @@ bool holds_measured_data(const BraggPdExperiment& experiment) {
            (experiment.reflections.has_value() && experiment.reflections->size() > 0);
 }
 
+std::string gsas_data_refusal(const std::string& path) {
+    if (nexus::has_hdf5_extension(path)) return {};
+    // BANK, the bank, channel and record numbers, then the kind of bins (RALF, CONST, SLOG…): never a sentence.
+    static const std::regex record("[ \t]*BANK[ \t]*[0-9]+[ \t]+[0-9]+[ \t]+[0-9]+[ \t]+[A-Z][A-Z0-9_]{2}");
+    std::ifstream input(path);
+    std::string line;
+    // A bank's record stands before its rows, so the search ends with the header: at three lines of numbers together.
+    for (int rows = 0; rows < 3 && std::getline(input, line);) {
+        const std::string start = line.substr(0, 200);
+        if (std::regex_search(start, record, std::regex_constants::match_continuous))
+            return std::filesystem::path(path).filename().string() +
+                   " is a GSAS data file (it has a BANK record), which edi does not read as measured data yet: its "
+                   "intensities can be multiplied by the bin width, and it can hold several banks. Export each bank to "
+                   "its own text file with the columns x, y and s.u., for time of flight with the intensity per "
+                   "microsecond, and load that file.";
+        if (start.find_first_not_of(" \t\r") == std::string::npos) continue;
+        rows = start.find_first_not_of("0123456789+-.eE, \t\r") == std::string::npos ? rows + 1 : 0;
+    }
+    return {};
+}
+
 std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::string& path) {
     if (experiment.reflections.has_value() || !nexus::has_hdf5_extension(path)) return {};
     const bool cw = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
@@ -4827,6 +4848,8 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
             throw;
         }
         check_stop();
+        const std::string member = (std::filesystem::path(demand->folder()) / file).string();
+        if (const std::string refusal = gsas_data_refusal(member); !refusal.empty()) throw std::invalid_argument(refusal);
     };
     if (datasets.joint()) {
         auto series = std::make_shared<crysta::SequentialScanPoints>();
@@ -4847,6 +4870,23 @@ std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& proj
         points->ready = ready_file;
     }
     return points;
+}
+
+// crysta reads a local scan's files itself while it fits, so they are checked before the fit starts.
+static void refuse_gsas_scan(const Project& project) {
+    if (hdf5_series_experiment(project) != nullptr) return;
+    std::optional<ScanDatasets> datasets;
+    try {
+        datasets = scan_datasets(project);
+    } catch (const std::exception&) {
+        return;  // the fit says why the files cannot be listed
+    }
+    const auto check = [&datasets](const std::string& file) {
+        const std::string refusal = gsas_data_refusal((std::filesystem::path(datasets->directory) / file).string());
+        if (!refusal.empty()) throw std::invalid_argument(refusal);
+    };
+    if (!datasets->joint()) std::for_each(datasets->files.begin(), datasets->files.end(), check);
+    for (const std::vector<std::string>& point : datasets->point_files) std::for_each(point.begin(), point.end(), check);
 }
 
 ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand) {
@@ -4897,6 +4937,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
                     throw std::invalid_argument(file + " changed since it was downloaded: download the project's "
                                                 "linked data again");
             }
+            if (const std::string refusal = gsas_data_refusal(member); !refusal.empty()) throw std::invalid_argument(refusal);
             return crysta::read_sequential_scan_data(member);
         }
         // A point of an HDF5 series: `directory` is its file and `file` the point's key, read as the fit reads it.
@@ -4918,6 +4959,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
 bool persistable_name(const std::string& name) { return crysta::is_persistable_name(name); }
 
 PlainDataRows read_plain_data(const std::string& path) {
+    if (const std::string refusal = gsas_data_refusal(path); !refusal.empty()) throw IoError(refusal);
     crysta::PlainData read;
     try {
         read = crysta::read_plain_data(path, true);
@@ -12482,6 +12524,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             "sequential fit needs the scan directory");
     }
     validate_descent(descent, "edi fit_sequential");
+    if (!linked_scan_demand) refuse_gsas_scan(*this);  // one read on demand is checked file by file as it arrives
     try {
         // Stateless rebuild-per-fit, the single-bank shape: one crysta Project over the
         // structures and the template experiment, with the identity and declarations the

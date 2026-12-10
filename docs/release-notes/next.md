@@ -43,6 +43,7 @@
 
 ## Fixed
 
+- A GSAS data file (one with a BANK record) is refused as measured data, with what to export instead. It was read as plain columns, with the intensities still multiplied by the bin width and several banks mixed into one pattern `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Edits during a scan no longer refresh every dataset at once, and the pattern axes stay put when the shown dataset changes `desktop` `web` <!-- interfaces: desktop,web -->
 - Appending a constraint keeps free parameters free `desktop` `web` <!-- interfaces: desktop,web -->
 - The standard fit sequence's result table shows an em dash for a parameter without an uncertainty `desktop` `py` <!-- interfaces: desktop,python -->
