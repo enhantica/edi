@@ -377,7 +377,9 @@ private slots:
 
     void nativeFitPreparesDeclaredWebData() {
         QTemporaryDir cache;
+        QTemporaryDir project_dir;
         QVERIFY(cache.isValid());
+        QVERIFY(project_dir.isValid());
         edi::online::set_cache_root(cache.path().toStdString());
         const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
         const auto input = bytes(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_sources/easydiffraction/data/lbco_hrpt.xye"));
@@ -385,6 +387,8 @@ private slots:
         RangeServer host(input);
         host.serves_whole = true;
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project");
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
         auto& experiment = project.experiment();
         experiment.data_url = host.url(QStringLiteral("pattern.xye")).toStdString();
         experiment.data_digest = QCryptographicHash::hash(input, QCryptographicHash::Sha256).toHex().toStdString();

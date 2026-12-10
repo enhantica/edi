@@ -209,7 +209,11 @@ private slots:
     }
 
     void jointSequenceKeepsAliasesOutsideTheCellAnchor() {
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project");
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
         bool scale_accepted = false;
         const auto before = project.aliases.size();
         const auto banks = project.experiments.size();
