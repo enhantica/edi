@@ -12815,10 +12815,14 @@ void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QStrin
         [self, edit, reason, revision] {
             if (!self || self->retired_ || self->revision_ != revision) return;
             if (self->undo_history_.size() != edit.undo_base + 1) return;
+            const bool loaded = std::holds_alternative<LoadedData>(self->undo_history_.back());
             self->undo();
             if (!self || self->retired_ || self->undo_history_.size() != edit.undo_base) return;
             self->announceRefused(
-                ProjectViewModel::tr("The change was undone, as the pattern cannot be calculated with it: %1").arg(reason));
+                loaded ? ProjectViewModel::tr("The data were not loaded, as the pattern cannot be calculated with them: %1")
+                             .arg(reason)
+                       : ProjectViewModel::tr("The change was undone, as the pattern cannot be calculated with it: %1")
+                             .arg(reason));
         },
         Qt::QueuedConnection);
 }
