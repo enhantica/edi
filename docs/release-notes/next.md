@@ -32,6 +32,7 @@
 
 ## Changed
 
+- The status bar shows a fit's main steps instead of flickering between inner ones, a steady countdown of a sequential fit's time left, and a data load's progress with Stop where a fit shows its own `desktop` `web` <!-- interfaces: desktop,web -->
 - Standard assistant fits follow the same steps whichever provider and model you use, ChatGPT, Claude or GitHub Copilot `desktop` <!-- interfaces: desktop -->
 - Imported FullProf projects keep each powder phase's own peak widths, and a phase with fixed reflection intensities stays fixed, with its scale fitted instead; python -m edi and the standalone edi fit such projects the same way `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Share phase ratios, which makes the experiments of a set use the template experiment's phase ratios, moved to the Experiment page's Extra tab `desktop` `web` <!-- interfaces: desktop,web -->

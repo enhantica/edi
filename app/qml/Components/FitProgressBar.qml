@@ -9,8 +9,8 @@ import EasyApplication.Gui.Elements as EaElements
 
 // The status bar's fit progress (edi ADR-0017 §17): a rounded bar with its text inside. A scan fills it by
 // file count (`fraction`); a single fit, whose length is not known, fills it with moving stripes
-// (`indeterminate`). The text is drawn twice, in the bar's ink over the track and in the accent's
-// contrast colour over the fill, so it reads on both.
+// (`indeterminate`). The text is drawn twice, in the bar's ink over the track and in black
+// over the fill, whose blue and lighter stripes it reads best on in both themes.
 Item {
     id: bar
 
@@ -65,6 +65,7 @@ Item {
 
     readonly property real fillWidth: striped ? width : width * (buffering ? fittedFraction : Math.max(0, Math.min(1, fraction)))
     readonly property color accent: EaStyle.Colors.themeAccent
+    readonly property color fillInk: "black"
     readonly property color stripe: Qt.tint(EaStyle.Colors.themeAccent, Qt.rgba(1, 1, 1, 0.38))
     // The text's baseline, so that its digits sit in the bar's middle: the font's line box, with its taller ascent,
     // would set them high (the owner, 2026-10-13).
@@ -207,12 +208,26 @@ Item {
             color: caption.ink
         }
     }
-    PlainCaption {
-        color: EaStyle.Colors.themeForeground
-    }
-    BufferCaption {
-        objectName: "downloadCaption"
-        ink: EaStyle.Colors.themeForeground
+    // Each text only over its own part: one over the other would blur its edges.
+    Item {
+        x: bar.fillWidth
+        width: bar.width - x
+        height: bar.height
+        clip: true
+
+        Item {
+            x: -parent.x
+            width: bar.width
+            height: bar.height
+
+            PlainCaption {
+                color: EaStyle.Colors.themeForeground
+            }
+            BufferCaption {
+                objectName: "downloadCaption"
+                ink: EaStyle.Colors.themeForeground
+            }
+        }
     }
     Item {
         width: bar.fillWidth
@@ -220,10 +235,10 @@ Item {
         clip: true
 
         PlainCaption {
-            color: EaStyle.Colors.mainContentBackground
+            color: bar.fillInk
         }
         BufferCaption {
-            ink: EaStyle.Colors.mainContentBackground
+            ink: bar.fillInk
         }
     }
 }

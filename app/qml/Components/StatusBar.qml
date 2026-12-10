@@ -318,9 +318,11 @@ EaElements.StatusBar {
         spacing: Math.round(EaStyle.Sizes.fontPixelSize * 1.2)
         // Shown whenever the Analysis page is, for its Fit button, and while a fit runs or after one; hidden while a
         // project opens. The download buffer can show before Analysis is available.
-        visible: !bar.onHome && !bar.opening && (progress.buffering || (bar.fit !== null && (AppState.analysisPageEnabled || running || bar.fit.outcome !== "")))
+        visible: !bar.onHome && !bar.opening && (progress.buffering || loading || (bar.fit !== null && (AppState.analysisPageEnabled || running || bar.fit.outcome !== "")))
 
         readonly property bool running: bar.fit !== null && bar.fit.running
+        // A data load that takes over a second stands where a fit's progress does, with the fit's Stop.
+        readonly property bool loading: !running && bar.project !== null && bar.project.readingData !== ""
         // A Joint fit of a scan runs as one fit of every pattern, so it shows iterations and χ² as a joint fit does.
         readonly property bool scanning: bar.fit !== null && bar.fit.scanning && !bar.fit.parametric
         readonly property bool summary: bar.fit !== null && !running
@@ -467,7 +469,7 @@ EaElements.StatusBar {
             objectName: "statusBar.fit.progress"
             // A Fit that waits for the scan's list counts as fitting; fitted counts only the files that were fitted, never
             // ones skipped.
-            fitting: fitArea.running || (bar.fit !== null && bar.fit.waitingForData)
+            fitting: fitArea.running || fitArea.loading || (bar.fit !== null && bar.fit.waitingForData)
             fittedCount: !fitArea.running || bar.fit.parametric ? 0 : fitArea.scanning ? bar.fit.scanFitted : 0
             downloadLocal: bar.project ? bar.project.downloadLocal : 0
             downloadTotal: bar.project ? bar.project.downloadTotal : 0
@@ -475,13 +477,15 @@ EaElements.StatusBar {
             // As tall as the status item's hover frame (the owner, 2026-10-13).
             height: statusItem.frameHeight
             anchors.verticalCenter: parent.verticalCenter
-            indeterminate: !fitArea.scanning && !(bar.fit && bar.fit.workTotal > 0)
-            fraction: fitArea.scanning ? (bar.fit.scanTotal > 0 ? bar.fit.scanProcessed / bar.fit.scanTotal : 0) : (bar.fit && bar.fit.workTotal > 0 ? bar.fit.workDone / bar.fit.workTotal : 0)
+            // Filled only by a scan's files or the count of one long stage; else it works steadily.
+            readonly property bool counted: fitArea.running && bar.fit.longStage && bar.fit.workTotal > 0
+            indeterminate: !fitArea.scanning && !counted
+            fraction: fitArea.scanning ? (bar.fit.scanTotal > 0 ? bar.fit.scanProcessed / bar.fit.scanTotal : 0) : counted ? bar.fit.workDone / bar.fit.workTotal : 0
             fontFamily: EaStyle.Fonts.ptMono.name
-            text: ApplicationInfo.statusProgressText()
+            text: fitArea.loading ? bar.project.readingData : ApplicationInfo.statusProgressText()
 
             // A Joint fit's first round in full; the bar says it short.
-            readonly property bool firstRound: progress.fitting && bar.fit.parametric && bar.fit.iterations === ""
+            readonly property bool firstRound: fitArea.running && bar.fit.parametric && bar.fit.iterations === ""
             toolTipHelp: firstRound ? qsTr("Fitting each pattern's own parameters, shared values held") : ""
         }
         // Last, at the bar's right end whatever the area's width (the owner, 2026-10-26): Reset and Follow in a scan
@@ -498,7 +502,7 @@ EaElements.StatusBar {
             }
 
             objectName: "statusBar.fit.buttons"
-            visible: AppState.analysisPageEnabled
+            visible: AppState.analysisPageEnabled || fitArea.loading
             anchors.verticalCenter: parent.verticalCenter
             spacing: Math.round(EaStyle.Sizes.fontPixelSize * 0.5)
 
@@ -533,8 +537,10 @@ EaElements.StatusBar {
             StatusBarFitButton {
                 id: fitButton
                 objectName: "statusBar.fit.button"
-                shown: AppState.analysisPageEnabled
+                shown: AppState.analysisPageEnabled || fitArea.loading
                 fit: bar.fit
+                loading: fitArea.loading
+                onStopLoad: bar.project.cancelDataLoad()
             }
         }
     }

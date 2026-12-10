@@ -344,8 +344,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(int seriesRevision READ seriesRevision NOTIFY seriesChanged)
     Q_PROPERTY(QString missingDataFolder READ missingDataFolder NOTIFY missingDataFolderChanged)
     Q_PROPERTY(QString missingDataFile READ missingDataFile NOTIFY missingDataFileChanged)
-    // A Load data whose files are being read off the GUI thread, and what the Experiments group shows for it: "Reading
-    // <file>, <size> MB, <n> s", empty while none runs.
+    // A Load data whose files are being read off the GUI thread, and what the status bar says of it once it has worked a
+    // second: "Reading <file>, <size> MB", then "Preparing <file>"; empty otherwise.
     Q_PROPERTY(bool loadingData READ loadingData NOTIFY loadingDataChanged)
     Q_PROPERTY(QString readingData READ readingData NOTIFY readingDataChanged)
     // The load options popup (edi ADR-0126): after a load's reads and before its data is applied, what the popup shows;
@@ -816,7 +816,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Stops the running load: its result is dropped, nothing changes, and it settles as not loaded.
     Q_INVOKABLE void cancelDataLoad();
     bool loadingData() const { return pending_load_.has_value(); }
-    QString readingData() const;
+    QString readingData() const { return load_text_; }
     // Apply the popup's answers and selected steps in one undo step (ADR-0126).
     // `copy` false links a file from a data collection or a web address instead of copying it (ADR-0130).
     Q_INVOKABLE bool applyDataLoad(const QList<edi_app::DataLoadAnswer>& essentials, bool excludedRegions,
@@ -1992,7 +1992,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct PendingLoad {
         int id = 0;
         QString text;
-        qint64 started_ms = 0;
+        QString preparing_text;
         ScanCopy copy;
         std::function<bool()> second;
         std::shared_ptr<std::atomic<bool>> cancelled;
@@ -2098,7 +2098,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     }
     int load_serial_ = 0;
     int started_load_ = 0;  // the load the latest route call started, 0 when it started none
-    QTimer load_clock_;  // the reading text's seconds
+    // The status bar shows a load once it has worked a second, the time its popup asks not counted, and names its
+    // preparation only once that has taken a second too.
+    void showLoadWork();
+    void endLoadWork();
+    QTimer load_timer_;
+    QString load_text_;
     std::map<std::string, ReadOutcome> preread_;
     bool second_phase_ = false;
     std::optional<PreparedScan> prepared_scan_;
