@@ -1176,7 +1176,8 @@ void FitViewModel::scanStarted(const edi::ScanPreamble& preamble) {
         counts.skipped = static_cast<int>(session->index().skipped);
     }
     clearTimeLeft();
-    time_left_.start(sinceScanBegan(std::chrono::steady_clock::now()));
+    // The first file's work can begin before this is told.
+    time_left_.start(std::max(0.0, sinceScanBegan(std::chrono::steady_clock::now()) - 1.0));
     if (parametric_) {
         startFitStep(FitStep::Fitting);
         if (owner_.retired_) return;
