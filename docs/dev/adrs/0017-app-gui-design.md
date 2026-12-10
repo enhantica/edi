@@ -784,11 +784,12 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   tick labels. The Bragg rows are their ticks over that grid, inside their border, and nothing else: no line across,
   no tick mark and no band behind them. Qt Graphs draws those marks with shader effects, which the offscreen
   platform's software renderer skips, so a look is checked on a capture from an OpenGL platform (the UI test's).
-- **Ranges and ticks.** Tick labels are round values. A fitted main y range is what is drawn and a tenth of
-  its span beyond each end (easydiffractionbeta's rule), with about five round ticks inside it; the x axis has about
-  five. The measured s.u. counts where the style draws it, as a band or as error bars, and not in the line style. On the
-  linear scale a powder pattern has the same padding above and below whatever its values are, also when all are positive
-  (the owner, 2026-12-10); a single crystal's non-negative intensities start at 0. A range the user chose keeps its bounds and takes round ticks inside them. **While a parameter's slider is
+- **Ranges and ticks.** Tick labels are round values. A fitted main y range is the values drawn and a tenth of
+  their span beyond each end (easydiffractionbeta's rule), with about five round ticks inside it; the x axis has about
+  five. A powder pattern's range comes from its measured, calculated and background values in every style, never from
+  the measured s.u., so on the linear scale the padding is the same above and below whatever the values are (the owner,
+  2026-12-10). A band or an error bar that reaches further is cut at the frame. A single crystal's range holds its error
+  bars too, and its non-negative intensities start at 0. A range the user chose keeps its bounds and takes round ticks inside them. **While a parameter's slider is
   held** (the owner, 2026-10-25), a fitted main range holds while the calculated curve stays inside it and grows
   only when the curve leaves it, so dragging a slider does not lay the axis, the grid and every series out again on
   each step. Letting the slider go fits the range once to the measured and calculated curves, shrinking as well as
