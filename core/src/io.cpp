@@ -3427,7 +3427,13 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         // without them holds crysta's default 0, fixed, which its writer leaves out again. An instrument file states
         // only the shifts it names: one read as 0 would replace the experiment's own (ADR-0129).
         const auto line_shift = [&](const ParameterSpec& spec) {
-            return instrument_check_deferred == nullptr ? optional_zero(spec) : find_spec_parameter(block, spec, where);
+            std::optional<Parameter> found = find_spec_parameter(block, spec, where);
+            if (!found && instrument_check_deferred == nullptr) {
+                found = Parameter{};
+                found->uncertainty = std::nullopt;  // the writer keeps a zero with an uncertainty
+                found->spec = &spec;
+            }
+            return found;
         };
         experiment.instrument.calib_sample_displacement = line_shift(spec::instrument_sample_displacement);
         experiment.instrument.calib_sample_transparency = line_shift(spec::instrument_sample_transparency);
