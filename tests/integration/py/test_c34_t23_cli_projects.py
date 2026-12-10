@@ -25,6 +25,7 @@ import pytest
 import yaml
 from mkdocs.config import load_config
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.c06_t8.variant_name_projection import restore_variant_name
 from tests.fixtures.c34_t23_cli_projects.retaken_pins import SEEDS as RETAKEN_SEEDS
 from tests.fixtures.c34_t23_cli_projects.retaken_pins import retained_pin_bytes
@@ -36,7 +37,7 @@ from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
 from tests.fixtures.metadata_transition import retired_source_fields, schema_six_inputs
 from tests.fixtures.online_links.hdf5 import committed_project_source
-from tests.fixtures.table_display.metadata_bytes import restore
+from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes, restore
 from tests.integration.py.ci_runner_contract import self_hosted_runners
 from tests.integration.py.test_e04_t1_app_contract import (
     CADENCE_ROUTES,
@@ -149,8 +150,8 @@ def restore_seed_pin(project_id, live_directory, path):
     assert path.is_file() and not path.is_symlink(), (
         'Expected regression pins must remain materialized regular files'
     )
-    raw = path.read_bytes()
     relative = (live_directory / 'expected.json').relative_to(ROOT)
+    raw = experiment_blocks.historical_pin_bytes(relative, path.read_bytes())
     projected = restore_variant_name(relative, raw)
     retained = retained_bytes(relative, raw)
     if retained != projected:
@@ -199,16 +200,30 @@ def _assert_historical_stop_rule(live_directory, name):
     )
 
 
+def restore_seed_tree(live_directory, destination):
+    directory = restore(live_directory, destination)
+    packed = experiment_blocks.packed_experiment(live_directory / 'project', root=ROOT)
+    if packed is not None:
+        retained = directory / packed.relative_to(live_directory)
+        for bank in experiment_blocks.unpack(packed.read_bytes()):
+            path = retained.with_name(bank + '.edi')
+            assert not path.exists(), 'A packed bank may not shadow a separate seed input'
+            path.write_bytes(pre_catalogue_bytes(packed.with_name(path.name)))
+        retained.unlink()
+    return directory
+
+
 @pytest.mark.parametrize('project_id', sorted(SOURCE['projects']))
 def test_seed_regression_pin_tree_is_byte_identical_to_crysta_main(project_id, tmp_path):
     expected = SOURCE['projects'][project_id]
-    directory = CLI / PROJECT_IDS[project_id]
-    assert (directory / 'project').is_dir(), ' must seed every existing crysta fitting project'
+    live_directory = CLI / PROJECT_IDS[project_id]
+    assert (live_directory / 'project').is_dir(), (
+        'Every existing crysta fitting project must have a seed'
+    )
     assert not (CLI / project_id).exists(), (
         ' renamed seeds must not leave obsolete kebab-only project directories'
     )
-    live_directory = directory
-    directory = restore(directory, tmp_path / 'retained-seed')
+    directory = restore_seed_tree(live_directory, tmp_path / 'retained-seed')
     paths = {
         path.relative_to(directory).as_posix(): path
         for path in (directory / 'project').rglob('*')

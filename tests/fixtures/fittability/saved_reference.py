@@ -10,15 +10,19 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import warnings
 from pathlib import Path
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.metadata_transition.retired_source_fields import saved_absorption
+from tests.fixtures.metadata_transition.source_bytes import previous_example_description
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis, saved_experiment
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, prior_digest
 from tests.fixtures.project_categories.profile_spelling import historical_fit_profile
 from tests.fixtures.stop_defaults import example_inputs
+from tests.fixtures.table_display.metadata_bytes import record_spans, records
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -81,13 +85,72 @@ def historical_project_title(data, expected, source):
     return re.sub(unspecified, rb'\1"Untitled Project"', data, count=1)
 
 
+def description_record(tag, value):
+    """Render the immutable single-paragraph example text with ADR-0102 folding."""
+    value_bytes = value.encode()
+    if len(tag) + 3 + len(value_bytes) <= 80:
+        return tag.ljust(26) + b' "' + value_bytes + b'"\n'
+    # The column limit applies to the UTF-8 bytes.
+    folded = textwrap.fill(value_bytes.decode('latin1'), width=80).encode('latin1')
+    return tag + b'\n;\n' + folded + b'\n;\n'
+
+
+def historical_saved_description(data, source):
+    path = Path(source) / 'project.edi'
+    if not path.is_file():
+        return data
+    current = path.read_bytes()
+    previous = previous_example_description(current)
+    if current == previous:
+        return data
+    field = '_metadata.description'
+    (span,) = tuple(record_spans(data, {field}))
+    _, actual, start, end = span
+    expected = records(current, {field})[field]
+    lines = data.splitlines(keepends=True)
+    tag = field.encode()
+    written = b''.join(lines[start:end])
+    assert actual == expected and written == description_record(tag, expected), (
+        'Save must keep the exact authorized example description with its canonical spelling'
+    )
+    old = records(previous, {field})[field]
+    return b''.join([*lines[:start], description_record(tag, old), *lines[end:]])
+
+
+def saved_files(root, source, order_reference):
+    """Check grouped output layout before observing its historical per-bank payloads."""
+    source = Path(source) if source is not None else None
+    packed = experiment_blocks.packed_experiment(source) if source is not None else None
+    if packed is None or order_reference is None:
+        for path in sorted(root.rglob('*')):
+            if path.is_file():
+                yield path.relative_to(root).as_posix(), path.read_bytes()
+        return
+    relative_pack = packed.relative_to(source)
+    current = root / relative_pack
+    assert current.is_file() and not current.is_symlink(), (
+        'Save must retain the grouped experiment as one physical file'
+    )
+    source_banks = experiment_blocks.unpack(packed.read_bytes())
+    saved_banks = experiment_blocks.unpack(native_edi_bytes(current.read_bytes()))
+    assert tuple(saved_banks) == tuple(source_banks), (
+        'Save retains every bank identity in source order'
+    )
+    for name, block in saved_banks.items():
+        relative_bank = relative_pack.with_name(name + '.edi')
+        assert not (root / relative_bank).exists(), (
+            'Save must not emit a separate copy of a grouped bank'
+        )
+        yield relative_bank.as_posix(), experiment_blocks.historical_bank_bytes(block, packed.stem)
+    for path in sorted(root.rglob('*')):
+        if path.is_file() and path != current:
+            yield path.relative_to(root).as_posix(), path.read_bytes()
+
+
 def fingerprints(root, *, order_reference=None, source=None):
     result = {}
-    for path in sorted(root.rglob('*')):
-        if not path.is_file():
-            continue
-        relative = path.relative_to(root).as_posix()
-        content = path.read_bytes()
+    for relative, raw in saved_files(root, source, order_reference):
+        content = raw
         if relative.endswith('.edi'):
             content = native_edi_bytes(content)
         if relative == 'project.edi':
@@ -98,6 +161,7 @@ def fingerprints(root, *, order_reference=None, source=None):
             )
             if order_reference is not None and source is not None:
                 content = historical_project_title(content, order_reference[relative], source)
+                content = historical_saved_description(content, source)
         if relative == 'analysis/analysis.edi':
             if order_reference is not None:
                 assert source is not None, 'Saved-byte stop-rule checks require the original input'

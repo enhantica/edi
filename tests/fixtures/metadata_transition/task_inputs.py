@@ -8,6 +8,7 @@ import shlex
 import zipfile
 from pathlib import Path
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.metadata_transition.generate_task_inputs import BEER_N2
 from tests.fixtures.path_keys import repository_key
@@ -114,7 +115,9 @@ def saved_analysis(data, source):
 
 def saved_beer_exclusion(data, source):
     """Verify the new persisted exclusion before comparing with the original saved bytes."""
-    current = schema_six_inputs.previous_profile_bytes(BEER_N2, source.read_bytes())
+    current = schema_six_inputs.previous_profile_bytes(
+        BEER_N2, experiment_blocks.read_source(source)
+    )
     if previous_bytes(BEER_N2, current) == current:
         return data
     original = (
