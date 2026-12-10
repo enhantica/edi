@@ -59,7 +59,7 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
    the number of an existing one keeps that bank's calibration and profile. Every other bank starts as a new experiment does, without
    the calibration, instrument file, corrections, profile or special reflections of another detector, and takes the file's
    values. At constant wavelength it keeps the beam: the wavelength, its second line and the polarisation. A message says
-   when settings were left out this way. The load asks for each DIFC the file does not give, one field per bank, and says
+   when settings were left out this way. The load asks for each DIFC the file does not give, one field per file and bank, and says
    when an angle is missing and starts at 90°. A file of one bank is loaded into the experiment the user chose, whatever
    its number, and keeps that setup. An experiment with a calibration but no bank numbers gives it
    to the one bank with a DIFC within 5 %. If several are that near, as on the two sides of an instrument, or the file

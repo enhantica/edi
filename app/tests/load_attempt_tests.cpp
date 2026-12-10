@@ -13,12 +13,16 @@
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 #include <cmath>
+#include <map>
+#include <set>
 
 #include "edi/assistant.hpp"
 #include "edi/gsas_data.hpp"
@@ -159,6 +163,41 @@ WebAnswer web_answer(Session& session, const QString& kind, const QString& addre
     if (ready.isEmpty()) return {};
     return {ready.constFirst().at(0).value<QList<QUrl>>(), ready.constFirst().at(3).value<QList<CollectionOrigin>>()};
 }
+
+// The window a load's question opens, in an app session of its own.
+struct LoadWindow {
+    LoadWindow() {
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { width: 1000; height: 800; visible: true; DataLoadOptionsDialog {} }", QUrl());
+        root.reset(component.create());
+        error = component.errorString();
+        session = engine.singletonInstance<Session*>("edi.app", "Session");
+        if (root && session) dialog = root->findChild<QObject*>(QStringLiteral("dataLoad.options"));
+    }
+    // Into the field of `item`; false without one.
+    bool type(const QString& item, double value) const {
+        if (!QTest::qWaitFor([this] { return dialog->property("opened").toBool(); }, 5000)) return false;
+        QList<QQuickItem*> items{qobject_cast<QQuickWindow*>(root.data())->contentItem()};
+        if (auto* content = dialog->property("contentItem").value<QQuickItem*>()) items.append(content);
+        while (!items.isEmpty()) {
+            QQuickItem* at = items.takeLast();
+            if (at->objectName() == QStringLiteral("dataLoad.essential.") + item) return at->setProperty("text", QString::number(value));
+            items.append(at->childItems());
+        }
+        return false;
+    }
+    bool accept() const {
+        return QTest::qWaitFor([this] { return dialog->property("opened").toBool(); }, 5000) && dialog->property("acceptable").toBool() &&
+               QMetaObject::invokeMethod(dialog, "accept");
+    }
+    QQmlApplicationEngine engine;
+    QScopedPointer<QObject> root;
+    Session* session = nullptr;
+    QObject* dialog = nullptr;
+    QString error;
+};
 
 QUrl fixture(const QString& relative) { return QUrl::fromLocalFile(kFixtures + u'/' + relative); }
 // A file by name; one that is gone by the time it is checked is marked, as its popup could no longer attach it.
@@ -1258,6 +1297,95 @@ private slots:
         QCOMPARE(experiments[1]->instrument.calib_d_to_tof_linear.value, 2500.0);
         QCOMPARE(experiments[2]->instrument.calib_d_to_tof_linear.value, 2000.0);
         QCOMPARE(std::ranges::count_if(information, [](const QList<QVariant>& one) { return one.front().toString().contains(QStringLiteral("No detector angle")); }), 1);
+    }
+
+    // A DIFC belongs to one file's bank: another file's bank of the same number has its own field, and so has a plain file
+    // whose name ends as a bank's does. Typed in the window the load opens.
+    void aDifcIsForOneFileAndBank() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QByteArray rows = "    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        const QByteArray bank1 = "BANK 1 3 1 CONST 1000 2 0 0 ESD\n" + rows, bank2 = "BANK 2 3 1 CONST 1000 2 0 0 ESD\n" + rows;
+        const auto file = [&root](const char* name) { return root.filePath(QString::fromLatin1(name)); };
+        QVERIFY(write(file("a.gsa"), "title\n" + bank1 + bank2));
+        QVERIFY(write(file("b.gsa"), "title\n" + bank1 + bank2));
+        QVERIFY(write(file("c.gsa"), "title\n" + bank1));
+        QVERIFY(write(file("run_bank1.xye"), "1001 5 1\n1003 10 1\n1005 15 1\n"));
+        LoadWindow window;
+        QVERIFY2(window.dialog, qPrintable(window.error));
+        ProjectViewModel* project = freshProject(*window.session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        const std::size_t before = project->project().experiments.size();
+        QList<QUrl> files;
+        for (const char* name : {"a.gsa", "b.gsa", "c.gsa", "run_bank1.xye"}) files.append(QUrl::fromLocalFile(file(name)));
+        const bool started = project->loadDatasets(project->experimentModels().constFirst(), files, false, true);
+        const int load = project->startedDataLoad();
+        QVERIFY2(wait_for_load_question(*project, started) == LoadWait::asking, qPrintable(project->lastError()));
+        // Each field's DIFC, by the file and bank its title names.
+        const std::map<std::pair<QString, QString>, double> typed{
+            {{QStringLiteral("a.gsa"), QStringLiteral("bank1")}, 1100}, {{QStringLiteral("a.gsa"), QStringLiteral("bank2")}, 1200},
+            {{QStringLiteral("b.gsa"), QStringLiteral("bank1")}, 2100}, {{QStringLiteral("b.gsa"), QStringLiteral("bank2")}, 2200},
+            {{QStringLiteral("c.gsa"), QString()}, 3100},               {{QString(), QString()}, 4100}};
+        std::set<std::pair<QString, QString>> asked;
+        QString second;
+        for (const DataLoadEssential& value : project->dataLoadQuestion().essentials) {
+            if (value.name != QStringLiteral("instrument.calib_d_to_tof_linear")) continue;
+            const std::pair<QString, QString> detector{value.file, value.bank};
+            QVERIFY2(typed.contains(detector) && asked.insert(detector).second, qPrintable(value.item));
+            QVERIFY2(window.type(value.item, typed.at(detector)), qPrintable(value.item));
+            if (value.file == QStringLiteral("b.gsa") && value.bank == QStringLiteral("bank1")) second = value.item;
+        }
+        QCOMPARE(asked.size(), typed.size());
+        const QList<DataLoadRefusal> refused = project->essentialDraftRefusals({project->dataLoadAnswer(second, -1)});
+        QCOMPARE(refused.size(), 1);
+        QCOMPARE(refused.front().item, second);
+        QVERIFY(window.accept());
+        QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+        const auto& experiments = project->project().experiments;
+        QCOMPARE(experiments.size(), before + 6);
+        const double expected[] = {1100, 1200, 2100, 2200, 3100, 4100};
+        for (std::size_t i = 0; i < 6; ++i) QCOMPARE(experiments[before + i]->instrument.calib_d_to_tof_linear.value.get(), expected[i]);
+    }
+
+    // Bank 1 is noisy over its last points and bank 2 over its first: each is fitted without its own noisy end only. The
+    // window's defaults, for a GSAS file and for a NeXus file of the same rows (written with h5py).
+    void eachBankKeepsItsOwnExcludedRegions() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto bank = [](int number) {
+            QByteArray text = "# Total flight path 42.0m, tth 90.0deg, DIFC " + QByteArray::number(4000 + 1000 * number) + ".0\nBANK " +
+                              QByteArray::number(number) + " 100 20 CONST 9995 10 0 0 ESD";
+            for (int i = 0; i < 100; ++i) {
+                const bool noisy = number == 1 ? i >= 80 : i < 20;
+                if (i % 5 == 0) text += '\n';
+                text += QByteArray::number(noisy ? (i % 2 == 1 ? 1900.0 : 100.0) : 1000.0 + 10 * (i % 5), 'f', 1).rightJustified(8) + "    10.0";
+            }
+            return text + '\n';
+        };
+        const QString gsas = root.filePath(QStringLiteral("run.gsa"));
+        QVERIFY(write(gsas, "title\n" + bank(1) + bank(2)));
+        for (const QString& file : {gsas, QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/tof_noisy_banks.h5")}) {
+            LoadWindow window;
+            QVERIFY2(window.dialog, qPrintable(window.error));
+            ProjectViewModel* project = freshProject(*window.session);
+            QVERIFY(project);
+            QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+            QVERIFY(project->createExperiment());
+            const bool started = project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(file));
+            const int load = project->startedDataLoad();
+            QVERIFY2(wait_for_load_question(*project, started) == LoadWait::asking, qPrintable(project->lastError()));
+            QVERIFY(window.accept());
+            QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+            const auto& experiments = project->project().experiments;
+            QCOMPARE(experiments.size(), std::size_t{2});
+            for (const std::size_t i : {std::size_t{0}, std::size_t{1}}) {
+                QCOMPARE(experiments[i]->excluded_regions.size(), std::size_t{1});
+                const edi::ExcludedRegion& region = *experiments[i]->excluded_regions.front();
+                QVERIFY(i == 0 ? region.first.get() > 10700 && region.second.get() >= 10990 : region.first.get() <= 10000 && region.second.get() < 10300);
+            }
+        }
     }
 
     // A worker looks at a downloaded file before it is linked. A new address, or the experiment's removal, comes first: the

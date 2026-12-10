@@ -59,7 +59,8 @@ AppDialog {
         essentialRefusals = refusals;
     }
     function essentialTitle(value) {
-        return value.bank === "" ? Session.label(value.name) : `${Session.label(value.name)}, ${value.bank}`;
+        const detector = value.bank !== "" && value.file !== "" ? qsTr("%1 of %2").arg(value.bank).arg(value.file) : value.bank + value.file;
+        return detector === "" ? Session.label(value.name) : `${Session.label(value.name)}, ${detector}`;
     }
     // The refusals of the typed values, each named by its field's title when there are several fields.
     readonly property string essentialsRefusal: essentials.filter(e => (essentialRefusals[e.item] ?? "") !== "").map(e => essentials.length > 1 ? `${essentialTitle(e)}: ${essentialRefusals[e.item]}` : essentialRefusals[e.item]).join("\n")
@@ -152,51 +153,73 @@ AppDialog {
 
         // The values the files cannot supply, first (ADR-0126 §1), for the experiments that lack them: one row of the
         // sidebar's fields, title above and unit inside, sharing the row equally from the check boxes' left edge, with no
-        // heading above it (the owner, 2026-12-03). The banks of a GSAS file, one field each, can need more rows.
-        Grid {
-            id: essentialRow
-
-            readonly property int boxes: Math.max(1, Math.min(3, dialog.essentials.length))
-            columns: boxes
-            readonly property real boxWidth: (width - (boxes - 1) * spacing) / boxes
+        // heading above it (the owner, 2026-12-03). The banks of GSAS
+        // files, one field each, can need more rows, which then scroll; with several files each title names its file.
+        Flickable {
+            id: essentialArea
 
             // Lined up with the check boxes themselves (the owner, 2026-12-03); the scale box shows for every load.
             x: scaleBox.leftPadding
             width: column.width - x
+            height: Math.min(contentHeight, AppSizes.unit * 20)
+            contentHeight: essentialRow.implicitHeight
             visible: dialog.essentials.length > 0
-            spacing: AppSizes.inputSpacing
+            interactive: contentHeight > height
+            clip: interactive
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: EaElements.ScrollBar {
+                id: essentialBar
+                visible: essentialArea.interactive
+                policy: ScrollBar.AsNeeded
+            }
+            function show(top: real, extent: real) {
+                contentY = Math.max(0, Math.min(top, Math.max(contentY, top + extent - height)));
+            }
 
-            Repeater {
-                model: dialog.essentials
-                delegate: EaElements.ParamTextField {
-                    id: essentialField
-                    required property dataLoadEssential modelData
-                    required property int index
-                    readonly property string item: modelData.item
+            Grid {
+                id: essentialRow
 
-                    objectName: `dataLoad.essential.${item}`
-                    width: essentialRow.boxWidth
-                    parameter: ({
-                            "value": dialog.essentialTexts[essentialField.item] ?? "",
-                            "error": 0,
-                            "enabled": true,
-                            "fittable": false,
-                            "shortPrettyName": dialog.essentialTitle(essentialField.modelData),
-                            "units": Session.units(essentialField.modelData.name)
-                        })
-                    placeholderText: essentialField.modelData.optional === true ? qsTr("optional") : ""
-                    // A value an instrument file supplied is shown for an OK, not typed into (edi ADR-0129).
-                    readOnly: essentialField.modelData.source !== ""
-                    ToolTip.text: readOnly ? qsTr("From the instrument file %1").arg(essentialField.modelData.source) : ""
-                    warned: (dialog.essentialRefusals[item] ?? "") !== ""
-                    onTextChanged: if (text !== (dialog.essentialTexts[item] ?? ""))
-                        dialog.checkEssential(item, text)
-                    onActiveFocusChanged: if (activeFocus)
-                        selectAll()
-                    Component.onCompleted: {
-                        FieldTitles.align(essentialField);
-                        if (index === 0)
-                            forceActiveFocus();
+                readonly property int boxes: dialog.essentials.some(e => e.file !== "") ? 1 : Math.max(1, Math.min(3, dialog.essentials.length))
+                columns: boxes
+                readonly property real boxWidth: (width - (boxes - 1) * spacing) / boxes
+
+                width: essentialArea.width - (essentialArea.interactive ? essentialBar.width : 0)
+                spacing: AppSizes.inputSpacing
+
+                Repeater {
+                    model: dialog.essentials
+                    delegate: EaElements.ParamTextField {
+                        id: essentialField
+                        required property dataLoadEssential modelData
+                        required property int index
+                        readonly property string item: modelData.item
+
+                        objectName: `dataLoad.essential.${item}`
+                        width: essentialRow.boxWidth
+                        parameter: ({
+                                "value": dialog.essentialTexts[essentialField.item] ?? "",
+                                "error": 0,
+                                "enabled": true,
+                                "fittable": false,
+                                "shortPrettyName": dialog.essentialTitle(essentialField.modelData),
+                                "units": Session.units(essentialField.modelData.name)
+                            })
+                        placeholderText: essentialField.modelData.optional === true ? qsTr("optional") : ""
+                        // A value an instrument file supplied is shown for an OK, not typed into (edi ADR-0129).
+                        readOnly: essentialField.modelData.source !== ""
+                        ToolTip.text: readOnly ? qsTr("From the instrument file %1").arg(essentialField.modelData.source) : essentialField.modelData.file !== "" ? dialog.essentialTitle(essentialField.modelData) : ""
+                        warned: (dialog.essentialRefusals[item] ?? "") !== ""
+                        onTextChanged: if (text !== (dialog.essentialTexts[item] ?? ""))
+                            dialog.checkEssential(item, text)
+                        onActiveFocusChanged: if (activeFocus) {
+                            selectAll();
+                            essentialArea.show(essentialField.y, essentialField.height);
+                        }
+                        Component.onCompleted: {
+                            FieldTitles.align(essentialField);
+                            if (index === 0)
+                                forceActiveFocus();
+                        }
                     }
                 }
             }

@@ -1949,15 +1949,25 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool take_file_name = false;
         edi::DatasetBanks banks{};  // the banks whose calibration a file of several banks keeps
     };
+    // One pattern of a load: its file and its place among the file's patterns. Everything the popup carries from a preview to
+    // the experiment goes by it: an experiment's name can end as a bank's does, and two files can have a bank of one number.
+    struct PatternKey {
+        std::string file;  // the reader key
+        std::size_t at = 0;
+        auto operator<=>(const PatternKey&) const = default;
+    };
     // One experiment a read makes, as the popup asks about it (edi ADR-0126): the regions the detector proposes
     // and the essential values it lacks. Made in the read's job.
     struct ReadPreview {
-        std::string file;  // the reader key
+        PatternKey pattern;
         std::shared_ptr<const edi::BraggPdExperiment> experiment;
         std::vector<std::pair<double, double>> regions;
         std::vector<edi::EssentialValue> missing;
         bool copy_only = false;  // a GSAS file's pattern, which a project never links
-        QString bank{};  // its name in a time-of-flight GSAS file of several banks
+        // A time-of-flight GSAS pattern is one detector's, so its DIFC has a field of its own in a load of several patterns:
+        bool own_detector = false;
+        QString bank{};       // its bank, in a file of several
+        QString bank_file{};  // its file, in a load of several
     };
     // What a load of GSAS files says once, however many it has, after all of them are in (edi ADR-0135).
     struct GsasNotes {
@@ -2069,16 +2079,25 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     // The popup's choices, parsed, for the options job.
     struct LoadChoices {
-        std::vector<std::pair<std::string, double>> essentials;
+        struct Pattern {
+            std::vector<std::pair<std::string, double>> essentials;
+            std::vector<std::pair<double, double>> regions;
+        };
+        std::map<PatternKey, Pattern> patterns;
         bool excluded_regions = true;
-        std::map<std::string, std::vector<std::pair<double, double>>> regions;  // by file
         bool background = true;
         bool scale = true;
         // ADR-0130: false links the file to where it came from instead of copying it.
         bool copy = true;
     };
-    // The options the experiment made from `file` takes: the popup's choices while there are any, else the defaults.
-    static edi::DataLoadOptions optionsFor(const std::optional<LoadChoices>& choices, const std::string& file,
+    // The popup's field that holds `item` of this preview: the item, or a bank's own field.
+    static QString essentialKey(const ReadPreview& preview, const std::string& item);
+    // The answers to what this preview lacks, as item and value.
+    static std::vector<std::pair<std::string, double>> answersFor(const ReadPreview& preview, const QList<DataLoadAnswer>& answers);
+    // The pattern each of the plan's `produced` experiments was made from.
+    static std::vector<PatternKey> plannedPatterns(const LoadPlan& plan);
+    // The options the experiment made from `pattern` takes: the popup's choices while there are any, else the defaults.
+    static edi::DataLoadOptions optionsFor(const std::optional<LoadChoices>& choices, PatternKey pattern,
                                            const edi::ExperimentBase& loaded);
     bool startDataLoad(DataLoadOrder order);
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);
