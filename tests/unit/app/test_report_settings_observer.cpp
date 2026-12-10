@@ -74,6 +74,40 @@
 #include "session.hpp"
 #include "time_left.hpp"
 
+namespace edi_app {
+// This app test executable uses the same view-model friend as the trial lock probe.
+class TrialLockTests {
+    template <typename Preamble>
+    static void setWorkerStart(Preamble& preamble, std::chrono::steady_clock::time_point at) {
+        if constexpr (requires { preamble.started_at = at; }) preamble.started_at = at;
+    }
+
+public:
+    static QString scanClockSample(double deliveryLag, bool resumed) {
+        using Clock = std::chrono::steady_clock;
+        using namespace std::chrono_literals;
+        ProjectViewModel project(edi::Project{}, nullptr);
+        auto& fit = *project.fit();
+        const auto delivered = Clock::now();
+        const auto firstEnd = delivered - std::chrono::duration_cast<Clock::duration>(
+                                              std::chrono::duration<double>(deliveryLag));
+        const auto workerStart = firstEnd - 6s;
+        // Keep the GUI's elapsed origin distinct from the scan worker's start.
+        fit.scan_began_ = workerStart - 12s;
+        edi::ScanPreamble preamble;
+        preamble.total_files = resumed ? 11 : 10;
+        if (resumed) preamble.completed_rows.emplace_back();
+        setWorkerStart(preamble, workerStart);
+        fit.scanStarted(preamble);
+        // Replay one worker completion with the same conversion used by the GUI's batched callback.
+        fit.time_left_.fitted(fit.sinceScanBegan(firstEnd));
+        ++fit.scan_.fitted;
+        fit.showTimeLeft();
+        return fit.eta();
+    }
+};
+}  // namespace edi_app
+
 namespace {
 // Only this normal app-test carrier installs this existing process-wide observer.
 // A callback owns its state lease; it never reads a GUI QObject on the worker.
@@ -695,6 +729,10 @@ public:
         });
         const QJSValue result = action.call();
         if (result.isError()) qjsEngine(this)->throwError(result);
+    }
+
+    Q_INVOKABLE QString scanClockSample(double deliveryLag, bool resumed) const {
+        return edi_app::TrialLockTests::scanClockSample(deliveryLag, resumed);
     }
 
     Q_INVOKABLE QVariantList timeLeftSamples(double phase, double delay, const QList<double>& completionTimes,

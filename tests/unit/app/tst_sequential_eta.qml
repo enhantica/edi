@@ -5,6 +5,15 @@ import ReportAcceptance 1.0
 TestCase {
     name: "SequentialEta"
 
+    function test_production_clock_origin() {
+        for (const [deliveryLag, resumed, minimum, maximum] of [[0.25, false, 53, 54], [4, true, 49, 50]]) {
+            const eta = SettingsProof.scanClockSample(deliveryLag, resumed);
+            const seconds = Number(eta.replace(/s$/, ""));
+            verify(seconds >= minimum && seconds <= maximum,
+                   "The GUI ETA starts at the worker's scan preamble on fresh and resumed scans: " + eta);
+        }
+    }
+
     function test_steady_fractional_pace_data() {
         return [{tag: "offset clock", delay: 0}, {tag: "delayed delivery", delay: 0.9}];
     }
