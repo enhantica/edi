@@ -456,7 +456,8 @@ EaElements.StatusBar {
             }
             FitStatusItem {
                 id: etaItem
-                shown: fitArea.scanning && valueText !== ""
+                // From the scan's start, empty until the first estimate, so its arrival moves nothing.
+                shown: fitArea.scanning
                 showKey: bar.keysFit
                 keyIcon: "ed:time-remaining"
                 keyText: qsTr("ETA")
