@@ -7677,15 +7677,27 @@ UnappliedItems unapplied_items(const Project& read, const std::string& relative,
     return refused;
 }
 
-std::string block_edi_text(const Project& project, BlockKind kind, const std::string& name) {
-    const ScratchSave save(project);
+class BlockTexts::Saved : public ScratchSave {
+   public:
+    using ScratchSave::ScratchSave;
+};
+
+BlockTexts::BlockTexts(const Project& project) : project_(project) {}
+BlockTexts::~BlockTexts() = default;
+
+std::string BlockTexts::text(BlockKind kind, const std::string& name) {
+    if (!saved_) saved_ = std::make_unique<Saved>(project_);
     switch (kind) {
-        case BlockKind::PROJECT: return save.text("project.edi");
-        case BlockKind::STRUCTURE: return save.text(entity_path("", "structure", name));
-        case BlockKind::EXPERIMENT: return save.text(experiment_file(project, name));
+        case BlockKind::PROJECT: return saved_->text("project.edi");
+        case BlockKind::STRUCTURE: return saved_->text(entity_path("", "structure", name));
+        case BlockKind::EXPERIMENT: return saved_->text(experiment_file(project_, name));
         case BlockKind::ANALYSIS: break;
     }
-    return save.text("analysis/analysis.edi");
+    return saved_->text("analysis/analysis.edi");
+}
+
+std::string block_edi_text(const Project& project, BlockKind kind, const std::string& name) {
+    return BlockTexts(project).text(kind, name);
 }
 
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,

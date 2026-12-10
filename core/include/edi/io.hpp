@@ -209,6 +209,22 @@ Project empty_project(const std::string& name, const std::string& description);
 enum class BlockKind : std::uint8_t { PROJECT, STRUCTURE, EXPERIMENT, ANALYSIS };
 std::string block_edi_text(const Project& project, BlockKind kind, const std::string& name = {});
 
+// The same texts for a caller that asks for several of one project: the project is saved at the first one and read
+// from there for the rest. It is for one question about an unchanged project, never to keep.
+class BlockTexts {
+   public:
+    explicit BlockTexts(const Project& project);
+    ~BlockTexts();
+    BlockTexts(const BlockTexts&) = delete;
+    BlockTexts& operator=(const BlockTexts&) = delete;
+    std::string text(BlockKind kind, const std::string& name = {});
+
+   private:
+    class Saved;
+    const Project& project_;
+    std::unique_ptr<Saved> saved_;
+};
+
 // ADR-0016: THE composition of an entity document's path from a datablock name — crysta's
 // `datablock_key` (an empty name is `kind`'s default) and `entity_path`, reached through the
 // adapter, so edi has no naming policy of its own. `kind` is "structure" or "experiment"; the
