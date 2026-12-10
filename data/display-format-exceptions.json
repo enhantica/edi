@@ -468,6 +468,11 @@
    "reason": "the column for a bank's detector angle, not the profile x axis item"
   },
   {
+   "file": "app/qml/Pages/Experiment/BanksGroup.qml",
+   "literal": "None",
+   "reason": "the width reserved for the cell of a bank without an instrument file"
+  },
+  {
    "file": "app/qml/Pages/Experiment/InstrumentFileCell.qml",
    "literal": "None",
    "reason": "the cell of an experiment without an instrument file, not a dictionary option"

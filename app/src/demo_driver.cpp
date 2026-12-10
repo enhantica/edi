@@ -924,9 +924,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
                 const QString name = QStringLiteral("banks-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
                 steps_.push_back({name + "1-group", (first ? QStringList{"resize:1480x1100"} + start : QStringList{}) +
-                                                        QStringList{"theme:" + theme, "preference:iconStyle=" + style} +
-                                                        open_cli_project("pd-neut-tof_ncaf-wish") +
-                                                        QStringList{experiment, basic, "expand:group.banks", "wait-settled"}});
+                                                        (first ? open_cli_project("pd-neut-tof_ncaf-wish") : QStringList{}) +
+                                                        QStringList{"theme:" + theme, "preference:iconStyle=" + style, experiment, basic,
+                                                                    "expand:group.experiments", "expand:group.banks", "wait-settled"}});
                 steps_.push_back({name + "2-preview", {"choose-instrument:" + file, "wait-settled"}});
                 steps_.push_back({name + "3-loaded", {"instrumentBanks.ok", "wait-settled", "banks.name.2", "wait-settled"}});
                 steps_.push_back({name + "4-menu", {"banks.loadInstrument.0"}});

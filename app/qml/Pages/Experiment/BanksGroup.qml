@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
+import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
@@ -31,7 +32,17 @@ SideBarGroup {
             marksCurrentRow: true
             currentRow: group.project ? group.project.currentBank : -1
             onRowActivated: row => group.project.currentBank = row
-            columnKinds: ["index", "mark", "name", "number", "text", -1]
+            // An instrument file's name whole, up to a limit, with its ▾ as LoadCellButton draws it.
+            readonly property real instrumentWidth: {
+                let widest = advance(qsTr("Instrument file"));
+                for (let row = 0; group.project && modelRevision >= 0 && row < count; ++row) {
+                    const experiment = group.project.banks.item(row, "experiment") as ExperimentViewModel;
+                    if (experiment !== null && experiment.holdsInstrument)
+                        widest = Math.max(widest, Math.min(advance(experiment.instrumentFile || qsTr("None")), EaStyle.Sizes.fontPixelSize * 14) + EaStyle.Sizes.fontPixelSize * 1.6);
+                }
+                return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
+            }
+            columnKinds: ["index", "mark", "name", "number", "text", instrumentWidth]
             columnTexts: ["", "", "name", "angle", "file", ""]
 
             header: EaComponents.ListViewHeader {
