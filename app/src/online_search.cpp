@@ -5,6 +5,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
@@ -63,8 +64,6 @@ std::string format_of(const std::string& name) {
                        (edi::nexus::available() && hdf5_data_types().contains(type));
     return known ? extension : std::string();
 }
-
-bool hdf5_format(const std::string& format) { return hdf5_data_types().contains(u'.' + QString::fromStdString(format)); }
 
 // Whether a page of `kind` loads a file of `format`: structures from CIF, experiments from .edi or CIF, measured data
 // from the types From file… takes (an instrument file, published beside the tutorials' data, is not one).
@@ -518,8 +517,14 @@ std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Loca
     }
     std::vector<edi::online::File> taken;
     for (const edi::online::LocatedFile& file : location.files) {
-        const std::string format = format_of(file.name);
-        if (!kind_takes(kind, format)) continue;
+        std::string format = format_of(file.name);
+        if (kind == "data") {
+            // Every measurement of the folder, one edi cannot read too: its load names it and says why.
+            if (edi::measured_file_type(file.name) == edi::MeasuredFileType::None) continue;
+            format = QFileInfo(QString::fromStdString(file.name)).suffix().toLower().toStdString();
+        } else if (!kind_takes(kind, format)) {
+            continue;
+        }
         taken.push_back({file.url, format, file.sha256, file.bytes});
         edi::online::Entry entry;
         entry.id = file.name;
@@ -529,9 +534,6 @@ std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Loca
         entry.files = {taken.back()};
         entries.push_back(std::move(entry));
     }
-    // A NeXus file can hold a whole series, which loads on its own: beside text files it stays out of the folder's row.
-    if (std::ranges::any_of(taken, [](const edi::online::File& file) { return !hdf5_format(file.format); }))
-        std::erase_if(taken, [](const edi::online::File& file) { return hdf5_format(file.format); });
     if (location.folder && kind == "data" && taken.size() > 1) {
         // A folder of measured data is also one row of all its files, loaded as a scan or as datasets.
         edi::online::Entry folder;

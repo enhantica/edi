@@ -362,6 +362,18 @@ std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::
 /// Every reader of a pattern or of reflections asks this first; the FullProf import has a GSAS reader of its own. The
 /// text names the file `name`, when the one at `path` is a copy of it.
 std::string gsas_data_refusal(const std::string& path, const std::string& name = {});
+/// The kind of measured data a file's name says it holds, by its extension in either case.
+enum class MeasuredFileType {
+    None,   ///< no measured data: a folder's other files
+    Text,   ///< columns of numbers: patterns and, for .int and .hkl, reflections
+    Hdf5,   ///< NeXus and HDF5 patterns
+    Gsas    ///< .gss, .gsa, .gda, .gsas or .fxye, refused by gsas_data_refusal where it has a BANK record
+};
+/// The extensions of MeasuredFileType::Text, with their dots.
+const std::vector<std::string>& text_data_extensions();
+/// The one rule for which files of a folder are its measurements, for a folder on this computer and at a web address,
+/// when it is loaded and when a linked one is listed again: every file but None.
+MeasuredFileType measured_file_type(const std::string& name);
 /// Either of the two for a file a saved project links, from this computer or downloaded: the project opens without those
 /// data, keeps the link and says why, and its other links are read.
 std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path);

@@ -3568,18 +3568,22 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
     if (!self || retired_ || !target) return;
     run_in_background([self, target, folder, copy] {
         const QDir directory(folder.toLocalFile());
-        const QStringList names = directory.entryList(
-            {"*.xye", "*.xy", "*.dat", "*.txt", "*.csv"}, QDir::Files, QDir::Name);
         QList<QUrl> files;
-        files.reserve(names.size());
-        for (const QString& name : names) files.append(QUrl::fromLocalFile(directory.filePath(name)));
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, files = std::move(files), copy] {
+        std::vector<std::string> paths;
+        for (const QString& name : directory.entryList(QDir::Files, QDir::Name)) {
+            if (edi::measured_file_type(name.toStdString()) == edi::MeasuredFileType::None) continue;
+            files.append(QUrl::fromLocalFile(directory.filePath(name)));
+            paths.push_back(directory.filePath(name).toStdString());
+        }
+        const QString refusal = files.size() < 2 ? tr("The folder must contain at least two dataset files (.xye, .xy, .dat, .txt or .csv)")
+                                                 : QString::fromStdString(edi::scan_folder_refusal(paths));
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, files = std::move(files), refusal, copy] {
             if (!self || self->retired_) return;
             self->listing_dataset_folder_ = false;
             emit self->listingDatasetFolderChanged();
             if (!self || self->retired_ || !target) return;
-            if (files.size() < 2) {
-                self->setLastError(tr("The folder must contain at least two dataset files (.xye, .xy, .dat, .txt or .csv)"));
+            if (!refusal.isEmpty()) {
+                self->setLastError(refusal);
                 if (self && !self->retired_) self->announceRefused(self->last_error_);
                 return;
             }
@@ -3621,8 +3625,8 @@ int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files) {
             try {
                 const std::size_t patterns = edi::nexus::layout(path.toStdString()).points();
                 if (patterns < 2) continue;
-                refusal = tr("%1 holds a series of %2 patterns, which cannot be loaded together with other files. Choose "
-                             "it on its own with From file… to load all its patterns or the first only.")
+                refusal = tr("%1 holds a series of %2 patterns, which cannot be loaded together with other files. Load "
+                             "it on its own, all its patterns or the first only.")
                               .arg(QFileInfo(path).fileName()).arg(patterns);
                 break;
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the load reads the file again and says why
@@ -5486,6 +5490,16 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
     for (const QUrl& file : files)
         if (!file.isLocalFile()) return now();
     if (!editReadinessRefusal(false).isEmpty()) return now();
+    if (asScan && files.size() > 1 && !origins.isEmpty() && !origins.front().folder.isEmpty()) {
+        // A web folder's files, as loadDatasetFolder asks for a folder on this computer.
+        std::vector<std::string> paths;
+        for (const QUrl& file : files) paths.push_back(file.toLocalFile().toStdString());
+        if (const std::string refusal = edi::scan_folder_refusal(paths); !refusal.empty()) {
+            setLastError(QString::fromStdString(refusal));
+            announceRefused(last_error_);
+            return false;
+        }
+    }
     const edi::Project& project = *project_;
     const edi::BraggPdExperiment& source = *project.experiments[static_cast<std::size_t>(index)];
     const edi::DataKind kind = edi::data_kind(source);

@@ -294,6 +294,8 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
             [source, location, read_file] {
                 std::vector<ListedFile> members;
                 for (const LocatedFile& file : location(*source).files) {
+                    // The files the load took: a folder's other files are none of the scan's.
+                    if (measured_file_type(file.name) == MeasuredFileType::None) continue;
                     ListedFile member{file.name, file.sha256, file.bytes};
                     if (member.sha256.empty()) {
                         const MemberReply reply = read_file(*source, file);

@@ -55,6 +55,9 @@ ScanDatasets scan_datasets(const Project& project);
 /// Why a scan of separate files cannot read the one at `path`, or empty: a GSAS data file (gsas_data_refusal), or a NeXus
 /// or HDF5 file, which is read as one pattern of an experiment or as a series in one file (ADR-0130).
 std::string scan_file_refusal(const std::string& path);
+/// Why the measured files of one folder are no scan, or empty: a scan takes one kind of text file. The file that differs
+/// is named, with scan_file_refusal's reason where it has one. Only the files that differ are read.
+std::string scan_folder_refusal(const std::vector<std::string>& paths);
 /// Throws scan_file_refusal's text for the first such file of `project`'s declared scan, every file checked: each way a
 /// project takes a scan asks this before it does, and a fit before it starts. Nothing for a project without a scan, with
 /// an HDF5 series, or whose files cannot be listed, which no reader reaches either. `stop` ends it early.

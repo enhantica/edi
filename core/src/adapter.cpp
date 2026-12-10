@@ -5009,8 +5009,56 @@ std::string gsas_data_refusal(const std::string& path, const std::string& name) 
     return {};
 }
 
+namespace {
+std::string lower_extension(const std::string& name) {
+    std::string extension = std::filesystem::path(name).extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return extension;
+}
+}  // namespace
+
+const std::vector<std::string>& text_data_extensions() {
+    static const std::vector<std::string> extensions{".xye", ".xy", ".dat", ".txt", ".csv", ".int", ".hkl"};
+    return extensions;
+}
+
+MeasuredFileType measured_file_type(const std::string& name) {
+    static const std::set<std::string> gsas{".gss", ".gsa", ".gda", ".gsas", ".fxye"};
+    const std::string extension = lower_extension(name);
+    const std::vector<std::string>& text = text_data_extensions();
+    if (std::find(text.begin(), text.end(), extension) != text.end()) return MeasuredFileType::Text;
+    if (nexus::has_hdf5_extension(name)) return MeasuredFileType::Hdf5;
+    return gsas.count(extension) != 0 ? MeasuredFileType::Gsas : MeasuredFileType::None;
+}
+
+std::string scan_folder_refusal(const std::vector<std::string>& paths) {
+    std::map<std::string, std::size_t> counts;
+    for (const std::string& path : paths)
+        if (measured_file_type(path) == MeasuredFileType::Text) ++counts[lower_extension(path)];
+    // The scan's own kind is the text type most files have; the others are what is in the way.
+    std::string own;
+    for (const auto& [extension, count] : counts)
+        if (own.empty() || count > counts.at(own)) own = extension;
+    std::string other;
+    for (const std::string& path : paths) {
+        const std::string extension = lower_extension(path);
+        const std::string name = std::filesystem::path(path).filename().string();
+        if (extension == ".int" || extension == ".hkl")
+            return name + " is a list of reflections, and a scan of separate files reads powder patterns only.";
+        if (extension == own) continue;
+        if (const std::string refusal = scan_file_refusal(path); !refusal.empty()) return refusal;
+        if (other.empty() && !own.empty())
+            other = name + " is not a " + own + " file like the others, and a scan reads one kind of text file. Move it out "
+                           "of the folder, or load the files as separate experiments.";
+    }
+    return other;
+}
+
 std::string scan_file_refusal(const std::string& path) {
-    if (!nexus::has_hdf5_extension(path)) return gsas_data_refusal(path);
+    // What the file holds comes first: a GSAS file named .h5 is no NeXus file.
+    if (const std::string refusal = gsas_data_refusal(path); !refusal.empty() || !nexus::has_hdf5_extension(path))
+        return refusal;
     return std::filesystem::path(path).filename().string() +
            " is a NeXus or HDF5 file, and a scan of separate files reads text files only. Load the files as separate "
            "experiments, or put the patterns in one NeXus file as a series and load that.";
