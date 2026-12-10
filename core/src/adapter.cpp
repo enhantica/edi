@@ -10138,9 +10138,8 @@ void ExperimentBase::detach_data_source() noexcept {
 
 void ExperimentBase::replace_powder_data(std::optional<PdDataBase> incoming) {
     if (incoming) {
-        if (!incoming->intensity_meas.get().empty()) {
-            calculation_only = false;
-        }
+        // Points without intensities are a calculation grid: they save as one, never as data.
+        calculation_only = incoming->intensity_meas.get().empty();
         incoming->clear_computed();
         incoming->epoch = detail::Epoch();
     }
