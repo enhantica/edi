@@ -17,7 +17,8 @@ EaComponents.ListViewButton {
     background: Item {}
     horizontalAlignment: Text.AlignHCenter
     fontIcon: on ? "ed:enable-an-item" : "ed:disable-an-item"
-    iconColor: !enabled ? EaStyle.Colors.themeForegroundDisabled : on ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForegroundMinor
+    // The base takes its icon colour as a string.
+    iconColor: String(!enabled ? EaStyle.Colors.themeForegroundDisabled : on ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForegroundMinor)
     Accessible.checkable: true
     Accessible.checked: on
 }
