@@ -717,16 +717,17 @@ ReportTable data_table(const BraggPdExperiment& experiment) {
 
 // An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
 // they describe the model; a loop without rows is left out.
-// The experiment's own file in the project, as a save names it; its name alone when a save would refuse it.
-std::string own_file(const BraggPdExperiment& experiment) {
+// The project's file that holds the experiment, as a save names it: the banks of a dataset share one. Its name alone
+// when a save would refuse it.
+std::string own_file(const Project& project, const BraggPdExperiment& experiment) {
     try {
-        return std::filesystem::path(entity_path("", "experiment", experiment.name.value())).generic_string();
+        return experiment_file(project, experiment.name.value());
     } catch (const std::exception&) {
         return experiment.name.value();
     }
 }
 
-ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::string& rule) {
+ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
     auto& walked = const_cast<BraggPdExperiment&>(experiment);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
     ReportExperiment out;
     out.id = experiment.name.value();
@@ -750,7 +751,8 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
             const auto [name, units] = axis_of(data);
             // Where the observations are: their data file, or the experiment's own file that holds them.
             if (listed.id == "data") {
-                next.rows.push_back({"File", experiment.data_file.empty() ? own_file(experiment) : experiment.data_file, ""});
+                next.rows.push_back(
+                    {"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""});
             }
             next.rows.push_back({"Points", std::to_string(axis.size()), ""});
             if (!axis.empty()) {
@@ -854,7 +856,7 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
     if (experiment.reflections.has_value()) {
         const ReflnDataBase& reflections = *experiment.reflections;
         ReportCategory measured{"measured_reflections", "Measured reflections", {}, {}};
-        measured.rows = {{"File", experiment.data_file.empty() ? own_file(experiment) : experiment.data_file, ""},
+        measured.rows = {{"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""},
                          {category_label("refln"), std::to_string(reflections.size()), ""}};
         out.categories.insert(out.categories.empty() ? out.categories.end() : out.categories.begin() + 1,
                               std::move(measured));
@@ -1409,7 +1411,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         model.structures.push_back(std::move(built));
     }
     for (std::size_t index = 0; index < project.experiments.size(); ++index) {
-        ReportExperiment built = experiment_of(*project.experiments[index], rule);
+        ReportExperiment built = experiment_of(project, *project.experiments[index], rule);
         std::erase_if(built.categories, [reflections, data](const ReportCategory& part) {
             return (part.id == "refln" && !reflections) || (part.id == "data" && !data);
         });
