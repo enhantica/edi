@@ -433,8 +433,9 @@ bool adopt_values(Project& project, const Project& saved);
 // pattern and R factors included; a project without results whose values changed is written again too, so what the
 // save derives from those values follows them. Returns whether any value changed. A project still being built is
 // adopted the same way. After a rewrite, verifies parameter values/s.u.s and bank settings from the final
-// original files. Throws IoError when readback fails or disagrees with the adopted scientific inputs.
-bool adopt_saved_project(Project& project, const std::string& directory);
+// original files. Throws IoError when readback fails or disagrees with the adopted scientific inputs. `rewritten`,
+// when given, gains the carried files a second write changed (a scan's run record), as save_project_as reports them.
+bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten = nullptr);
 /// Take what `settled`, a copy of `project` that went through the save sequence (adopt_saved_project), holds: its
 /// values and its calculated columns, records and geometry, assigned field by field so every object of `project`
 /// stays where it is. Reads and writes no file.
