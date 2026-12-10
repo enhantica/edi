@@ -11,7 +11,10 @@ import "MeasuredLoad.js" as MeasuredLoad
 OnlineLoadRefusalSession {
     readonly property var powderFiles: ["run01.xye", "run02.xye"]
     readonly property real editedScanCell: 6.125
+    readonly property real movedScanCell: 6.625
     property real scanCellBeforeEdit
+    property string scanSaveLocation
+    property string scanWorkingFolder
     property var stagedDownload: null
 
     function savedProject() {
@@ -87,19 +90,24 @@ OnlineLoadRefusalSession {
     }
 
     function check_save_linked_scan_as_copy_data() {
-        return ["nexus", "web", "database"].map(tag => ({tag}));
+        return ["nexus", "web", "database", "local"].map(tag => ({tag}));
     }
 
-    function check_save_linked_scan_as_copy(data) {
+    function loadScanForCopy(tag) {
+        if (tag === "local") {
+            Session.closeProject();
+            verify(Session.openProject(savedProject()), "The authored project opens with its relative scan link");
+            return;
+        }
         prepareMeasured();
         const project = Session.project;
-        if (data.tag === "nexus") {
+        if (tag === "nexus") {
             submitFolder(origin() + "/series_two_theta.h5", false);
             const patterns = openChoice("datasets.fileSeries", "Load 3 patterns as");
             click(findChild(patterns.contentItem, "datasets.fileSeries.all"));
             click(patterns.standardButton(Dialog.Ok));
         } else {
-            if (data.tag === "web") {
+            if (tag === "web") {
                 submitFolder(origin() + "/mixed/", false);
             } else {
                 const selector = openOnline(route("data"));
@@ -117,11 +125,36 @@ OnlineLoadRefusalSession {
         }, 10000, "The linked load reaches its options or publishes its scan");
         if (options.opened)
             MeasuredLoad.confirm(this, app, {uncheck: ["excludedRegions", "background", "scale"]});
+    }
+
+    function scanSaveRequest() {
+        const request = SettingsProof.fileObservation(mailbox, "scan-save-locations.json");
+        return request.exists ? JSON.parse(request.text) : {};
+    }
+
+    function rememberScanDestination(url) {
+        compare(Session.projectLocation, SettingsProof.localPath(url),
+                "The moving save adopts the chosen persistent location");
+        scanSaveLocation = Session.projectLocation;
+        scanWorkingFolder = Session.project.path;
+    }
+
+    function checkScanDestination() {
+        compare(Session.projectLocation, scanSaveLocation, "Undo preserves the last chosen save destination");
+        compare(Session.project.path, scanWorkingFolder, "Undo keeps the last save's working folder");
+    }
+
+    function check_save_linked_scan_as_copy(data) {
+        loadScanForCopy(data.tag);
+        const project = Session.project;
+        const request = scanSaveRequest();
         tryVerify(() => project.scan && project.hasLinkedData() && project.readyForEdit(), 8000,
                   "The chosen scan is linked and ready for an ordinary edit");
-        Session.setNextSaveData("linked");
-        verify(Session.saveProjectAs(savedProject(), false, false),
-               "Saving the original link records its complete declaration: " + Session.lastError);
+        if (data.tag !== "local") {
+            Session.setNextSaveData("linked");
+            verify(Session.saveProjectAs(savedProject(), false, false),
+                   "Saving the original link records its complete declaration: " + Session.lastError);
+        }
         tryVerify(() => project.readyForEdit(), 8000, "The saved template can be edited");
 
         const cell = project.currentStructure.cell.lengthA;
@@ -132,27 +165,57 @@ OnlineLoadRefusalSession {
         tryVerify(() => project.readyForEdit(), 8000, "The cell edit has settled before Save As");
         const destination = SettingsProof.fileObservation(mailbox, "copied-project-url").text.trim();
         Session.setNextSaveData("copy");
-        verify(Session.saveProjectAs(destination, false, false),
-               "Save As with Copy includes the scan in the open project: " + Session.lastError);
+        const saved = request.inPlace ? Session.save() :
+                      Session.saveProjectAs(destination, Boolean(request.archive), false);
+        verify(saved, "Saving with Copy includes the scan in the open project: " + Session.lastError);
         tryVerify(() => project.scan && !project.hasLinkedData() && project.readyForEdit(), 8000,
                   "The open project now reads the included scan");
+        rememberScanDestination(destination);
+    }
+
+    function check_move_copied_scan() {
+        const request = scanSaveRequest();
+        const project = Session.project;
+        const cell = project.currentStructure.cell.lengthA;
+        cell.value = movedScanCell;
+        tryCompare(cell, "value", movedScanCell, 5000, "The second edit distinguishes the two saves");
+        tryVerify(() => project.readyForEdit(), 8000, "The later edit settles before the project moves");
+        Session.setNextSaveData("linked");
+        verify(Session.saveProjectAs(request.next, Boolean(request.archive), false),
+               "The second moving Save As carries the local scan: " + Session.lastError);
+        rememberScanDestination(request.next);
+        tryVerify(() => project.scan && !project.hasLinkedData() && project.readyForEdit(), 8000,
+                  "The second save retains the local copy until the copying save is undone");
     }
 
     function check_undo_linked_scan_copy() {
         const project = Session.project;
+        if (scanSaveRequest().next) {
+            verify(project.canUndo, "The edit between saves is available to Undo");
+            project.undo();
+            tryCompare(project.currentStructure.cell.lengthA, "value", editedScanCell, 8000,
+                       "The first Undo removes only the edit between saves");
+            checkScanDestination();
+            tryVerify(() => project.scan && !project.hasLinkedData() && project.readyForEdit(), 8000,
+                      "Undoing the newer edit leaves the scan copied");
+        }
         verify(project.canUndo, "Including the scan is an Undo step above the cell edit");
         project.undo();
         tryVerify(() => project.scan && project.hasLinkedData() && project.readyForEdit(), 8000,
-                  "The first Undo restores the previous link and scan");
+                  "Undoing the copying save restores the previous link and scan");
+        checkScanDestination();
         compare(project.currentStructure.cell.lengthA.value, editedScanCell,
                 "Undoing the copy keeps the earlier cell edit");
         Session.setNextSaveData("linked");
         verify(Session.save(), "Saving again records the link restored by Undo: " + Session.lastError);
+        compare(Session.projectLocation, scanSaveLocation, "Ordinary Save writes to the last chosen destination");
+        scanWorkingFolder = project.path;
         tryVerify(() => project.readyForEdit(), 8000, "The restored scan remains ready after saving");
         verify(project.canUndo, "The earlier cell edit is still available to Undo");
         project.undo();
         tryCompare(project.currentStructure.cell.lengthA, "value", scanCellBeforeEdit, 8000,
                    "The next Undo goes back to the original cell length");
+        checkScanDestination();
         verify(project.scan && project.hasLinkedData(), "Undoing the cell edit keeps the restored scan linked");
     }
 

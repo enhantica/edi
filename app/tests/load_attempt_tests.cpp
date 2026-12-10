@@ -956,6 +956,175 @@ private slots:
         QCOMPARE(links(edi::load_project(saved.toStdString())), linked);
     }
 
+    void undoStaysWhereTheProjectWasSavedLast_data() {
+        QTest::addColumn<QString>("step");
+        QTest::addColumn<bool>("zip");
+        for (const char* step : {"web copy", "local copy", "scan load", "file load"}) {
+            QTest::addRow("%s, folder", step) << QString::fromLatin1(step) << false;
+            if (qstrcmp(step, "file load") != 0) QTest::addRow("%s, archive", step) << QString::fromLatin1(step) << true;
+        }
+    }
+
+    // A change, then two saves to new places. Undo takes the change back and leaves the project in the second place: the
+    // next Save writes there and the first stays as it was written.
+    void undoStaysWhereTheProjectWasSavedLast() {
+        QFETCH(QString, step);
+        QFETCH(bool, zip);
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        // At other depths, so a link relative to one folder names nothing from another.
+        for (const char* folder : {"source", "one", "two/more"}) QVERIFY(QDir(root.path()).mkpath(QString::fromLatin1(folder)));
+        const QDir places(QFileInfo(root.path()).canonicalFilePath());
+        const bool scan = step != QStringLiteral("file load");
+        const bool load = step.endsWith(QStringLiteral("load"));
+        const auto written = [&](const QString& name, int count, const QByteArray& text) {
+            QList<QUrl> files;
+            for (int i = 1; i <= count; ++i) {
+                const QString path = root.filePath(QStringLiteral("source/%1_%2.xye").arg(name).arg(i));
+                if (write(path, text)) files.append(QUrl::fromLocalFile(path));
+            }
+            return files;
+        };
+        const QList<QUrl> first = written(QStringLiteral("a"), scan ? 2 : 1, "10 10 1\n20 20 2\n30 30 3\n40 20 2\n");
+        const QList<QUrl> second = written(QStringLiteral("b"), scan ? 3 : 1, "10 4 1\n20 5 1\n30 6 1\n40 7 1\n");
+        QCOMPARE(first.size() + second.size(), scan ? 5 : 2);
+        QList<CollectionOrigin> origins;
+        if (step == QStringLiteral("web copy")) {
+            for (const QUrl& file : first) {
+                CollectionOrigin origin;
+                origin.url = QStringLiteral("https://example.org/run/") + file.fileName();
+                origin.folder = QStringLiteral("https://example.org/run/");
+                origins.append(origin);
+            }
+        }
+        // Each experiment's link, a file by its full path, then the scan's folder.
+        const auto links = [](const edi::Project& project) {
+            QStringList all;
+            for (const auto& each : project.experiments) {
+                const std::string path = each->data_path.empty() ? std::string() : edi::linked_data_file(project.path, each->data_path);
+                all.append(QStringList{QFileInfo(QString::fromStdString(path)).canonicalFilePath(), QString::fromStdString(each->data_url),
+                                       QString::fromStdString(each->data_digest), QString::number(each->data_file_count.value_or(0))}
+                               .join(u'|'));
+            }
+            if (project.sequential_fit.declared() && edi::linked_scan_experiment(project) == nullptr)
+                all.append(QFileInfo(QString::fromStdString(edi::scan_datasets(project).directory)).canonicalFilePath());
+            return all;
+        };
+        const auto contents = [](const QString& place) {
+            QMap<QString, QByteArray> all;
+            if (QFileInfo(place).isFile()) all.insert(place, bytes(place));
+            QDirIterator files(place, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+            while (files.hasNext()) {
+                const QString file = files.next();
+                all.insert(file, bytes(file));
+            }
+            return all;
+        };
+
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        const auto saveAs = [&](const QString& place, const QString& data) {
+            session.setNextSaveData(data);
+            return session.saveProjectAs(QUrl::fromLocalFile(place), place.endsWith(QStringLiteral(".zip")), false);
+        };
+        QVERIFY2(saveAs(root.filePath(QStringLiteral("linked")), QStringLiteral("linked")), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        // An archive's loads are copied, so what Undo brings back was in a working folder that is gone.
+        const bool copied = load && zip;
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), first, scan, copied, origins)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QStringList linked = links(project->project());
+        if (load) {
+            QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), second, scan, copied)),
+                     qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QVERIFY(links(project->project()) != linked);
+        }
+
+        const QString suffix = zip ? QStringLiteral(".zip") : QString();
+        const QString before = places.filePath(QStringLiteral("one/first") + suffix);
+        const QString last = places.filePath(QStringLiteral("two/more/last") + suffix);
+        QVERIFY2(saveAs(before, load ? QStringLiteral("linked") : QStringLiteral("copy")), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QMap<QString, QByteArray> kept = contents(before);
+        QVERIFY(!kept.isEmpty());
+        project->setTitle(QStringLiteral("Named after the change"));
+        QVERIFY2(saveAs(last, QStringLiteral("linked")), qPrintable(session.lastError()));
+        QCOMPARE(session.project(), project);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QString folder = project->path();
+        const QString modified = project->lastModified();
+        QVERIFY(!project->modified());
+
+        QVERIFY(project->canUndo());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(session.projectLocation(), last);
+        QCOMPARE(project->path(), folder);
+        QCOMPARE(project->title(), QStringLiteral("Named after the change"));
+        QCOMPARE(project->lastModified(), modified);
+        QVERIFY(project->modified());
+        if (!copied) QCOMPARE(links(project->project()), linked);
+        if (scan) QCOMPARE(project->datasets()->rowCount(), 2);
+
+        // An archive is unpacked somewhere else, so its data go into it.
+        session.setNextSaveData(zip ? QStringLiteral("copy") : QStringLiteral("linked"));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QCOMPARE(session.projectLocation(), last);
+        QCOMPARE(contents(before), kept);
+        const QString reopened = zip ? QString::fromStdString(edi::unpack_project_file(last.toStdString(), root.filePath(QStringLiteral("unpacked")).toStdString()))
+                                     : last;
+        const edi::Project read = edi::load_project(reopened.toStdString());
+        QCOMPARE(QString::fromStdString(read.metadata.title), QStringLiteral("Named after the change"));
+        if (!zip) {
+            QCOMPARE(links(read), linked);
+            return;
+        }
+        const edi::ScanDatasets datasets = edi::scan_datasets(read);
+        QVERIFY(QFileInfo(QString::fromStdString(datasets.directory)).canonicalFilePath().startsWith(QFileInfo(reopened).canonicalFilePath() + u'/'));
+        QCOMPARE(datasets.files.size(), std::size_t{2});
+        const edi::PdDataBase data = edi::read_scan_dataset(datasets.directory, datasets.files.back(), edi::BeamModeEnum::CONSTANT_WAVELENGTH);
+        QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas), (std::vector<double>{10, 20, 30, 20}));
+    }
+
+    // The Text tab's change of the project's own record goes back after a save elsewhere; the place and a name given since
+    // stay.
+    void undoOfTheProjectTextKeepsTheSavedPlace() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir places(QFileInfo(root.path()).canonicalFilePath());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        session.project()->setTitle(QStringLiteral("OldTitle"));
+        session.project()->setDescription(QStringLiteral("OldDescription"));
+        const QString first = places.filePath(QStringLiteral("first")), last = places.filePath(QStringLiteral("last"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(first), false, false), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QString text = QString::fromUtf8(bytes(QDir(first).filePath(QStringLiteral("project.edi"))));
+        QVERIFY(text.contains(QStringLiteral("OldTitle")) && text.contains(QStringLiteral("OldDescription")));
+        text.replace(QStringLiteral("OldTitle"), QStringLiteral("TextTitle")).replace(QStringLiteral("OldDescription"), QStringLiteral("TextDescription"));
+        QCOMPARE(project->applyText(QStringLiteral("project.edi"), text), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->title(), QStringLiteral("TextTitle"));
+        project->setDescription(QStringLiteral("LaterDescription"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(last), false, false), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->path(), last);
+        QCOMPARE(project->title(), QStringLiteral("OldTitle"));
+        QCOMPARE(project->description(), QStringLiteral("LaterDescription"));
+    }
+
     // Copy, the preset for a small file, works for a series too: a saved project holds the file under scans/ and
     // reads the series there.
     void seriesLoadCopiesIntoTheProject() {
