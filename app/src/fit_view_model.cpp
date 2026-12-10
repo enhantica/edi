@@ -1788,7 +1788,7 @@ QString FitViewModel::workStage() const {
     if (!work_progress_) return {};
     switch (work_progress_->stage) {
         case edi::FitWorkStage::Background:
-            return tr("Background");
+            return QString::fromStdString(edi::category_label("background"));
         case edi::FitWorkStage::AutoProbes:
             return tr("Auto probes");
         case edi::FitWorkStage::Jacobian:
