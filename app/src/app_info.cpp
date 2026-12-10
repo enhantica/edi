@@ -7605,8 +7605,15 @@ void ApplicationInfo::tableColumnLayoutChanged() const {
     const auto f = panelUsageEngine(this); const auto life = panelUsageContextRead(f, "columnFitLife"); if (!tableAlive(f, life)) return;
     const auto columns = panelUsageContextRead(f, "columns");
     const int count = panelUsageRead(f, columns, "length").toInt();
+    const auto kinds = panelUsageContextRead(f, "columnKinds");
+    const int kindCount = panelUsageRead(f, kinds, "length").toInt();
     QString layout;
     for (int index = 0; panelUsageReady(f) && index < count; ++index) {
+        // A column of controls has no text to measure, shown or not.
+        if (index < kindCount && panelUsageTruth(panelUsageGlobalCall(f, "kindIsControl", {textIndex(f, kinds, QJSValue(index))}))) {
+            layout += QLatin1Char('c');
+            continue;
+        }
         const double width = textIndex(f, columns, QJSValue(index)).toNumber();
         layout += width == -1.0 ? QLatin1Char('f') : width > 0.0 ? QLatin1Char('x') : QLatin1Char('0');
     }
