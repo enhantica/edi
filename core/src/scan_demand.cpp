@@ -71,6 +71,21 @@ ScanWaitCancel::~ScanWaitCancel() { wait_cancelled = std::move(before_); }
 
 bool scan_wait_cancelled() { return wait_cancelled && wait_cancelled(); }
 
+namespace {
+// The request this thread's ensure has out, while its fetch runs: a fetcher that gives up on it takes `settled`.
+struct OutRequest {
+    std::function<void()> settled;
+    bool deferred = false;
+};
+thread_local OutRequest* out_request = nullptr;
+}  // namespace
+
+std::function<void()> defer_scan_request() {
+    if (out_request == nullptr || out_request->deferred || !out_request->settled) return {};
+    out_request->deferred = true;
+    return out_request->settled;
+}
+
 void ensure_scan_file(const std::string& directory, const std::string& file) {
     const std::shared_ptr<ScanDemand> demand = scan_demand_for(directory);
     if (!demand || demand->local(file)) return;
@@ -190,17 +205,39 @@ void ScanDemand::ensure(const std::string& name, Slot slot) {
         state_[i] = State::fetching;
         busy = true;
     }
+    // A request given up on while still out keeps its member fetching and its slot busy until its reply comes, so
+    // neither a second request for the member nor a third download starts meanwhile.
+    const std::weak_ptr<ScanDemand> self = weak_from_this();
+    const auto slot_index = static_cast<std::size_t>(slot);
+    OutRequest out;
+    if (!self.expired())
+        out.settled = [self, i, slot_index] {
+            if (const std::shared_ptr<ScanDemand> demand = self.lock()) {
+                {
+                    const std::lock_guard held(demand->lock_);
+                    if (demand->state_[i] == State::fetching) demand->state_[i] = State::absent;
+                    demand->busy_[slot_index] = false;
+                }
+                demand->changed_.notify_all();
+            }
+        };
+    OutRequest* const outer = std::exchange(out_request, &out);
+    const auto restore = [&] { out_request = outer; };
     try {
         online::demand_member(link_, members_[i], fetch_);
     } catch (...) {
-        {
-            const std::lock_guard held(lock_);
-            state_[i] = State::absent;
-            busy = false;
+        restore();
+        if (!out.deferred) {
+            {
+                const std::lock_guard held(lock_);
+                state_[i] = State::absent;
+                busy = false;
+            }
+            changed_.notify_all();
         }
-        changed_.notify_all();
         throw;
     }
+    restore();
     std::function<void(const std::string&)> observer;
     {
         const std::lock_guard held(lock_);

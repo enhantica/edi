@@ -242,22 +242,41 @@ RangeFetcher::Await RangeFetcher::awaiter() {
         });
         throw RangePending{};
     }
-    // Another thread waits for the GUI thread to ask. An answer arriving after the wait ended is dropped.
-    auto promise = std::make_shared<std::promise<std::shared_ptr<const void>>>();
-    auto once = std::make_shared<std::once_flag>();
-    std::future<std::shared_ptr<const void>> future = promise->get_future();
+    // Another thread waits for the GUI thread to ask. An answer arriving after the wait ended is dropped, and only
+    // then is a scan file's download slot the wait held freed (edi::defer_scan_request).
+    struct Reply {
+        std::promise<std::shared_ptr<const void>> promise;
+        std::mutex lock;
+        bool answered = false;
+        std::function<void()> settled;
+    };
+    auto reply = std::make_shared<Reply>();
+    std::future<std::shared_ptr<const void>> future = reply->promise.get_future();
     const QPointer<RangeFetcher> owner = state->owner;
     if (owner == nullptr) return nullptr;
-    const bool queued = QMetaObject::invokeMethod(owner, [begin, promise, once] {
-        begin([promise, once](std::shared_ptr<const void> answer) {
-            std::call_once(*once, [&] { promise->set_value(std::move(answer)); });
+    const bool queued = QMetaObject::invokeMethod(owner, [begin, reply] {
+        begin([reply](std::shared_ptr<const void> answer) {
+            std::function<void()> settled;
+            {
+                const std::lock_guard held(reply->lock);
+                if (reply->answered) return;
+                reply->answered = true;
+                settled = std::move(reply->settled);
+            }
+            reply->promise.set_value(std::move(answer));
+            if (settled) settled();
         });
     }, Qt::QueuedConnection);
     if (!queued) return nullptr;
     // Waited in slices, so a closed fetcher or a cancelled fit (Stop) ends the wait at once, never only at `wait`.
     const auto until = std::chrono::steady_clock::now() + wait;
     while (future.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready) {
-        if (state->closed.load() || edi::scan_wait_cancelled() || std::chrono::steady_clock::now() >= until) return nullptr;
+        if (state->closed.load() || edi::scan_wait_cancelled() || std::chrono::steady_clock::now() >= until) {
+            const std::lock_guard held(reply->lock);
+            if (reply->answered) break;  // came just now: taken below
+            reply->settled = edi::defer_scan_request();
+            return nullptr;
+        }
     }
     return future.get();
     };
@@ -296,15 +315,38 @@ edi::online::RangeTransport RangeFetcher::transport() {
             throw RangePending{};
         }
         // Another thread waits for the GUI thread to fetch it.
-        auto promise = std::make_shared<std::promise<edi::online::RangeReply>>();
-        std::future<edi::online::RangeReply> future = promise->get_future();
+        // A request given up on frees the scan file slot it held only once its reply comes (edi::defer_scan_request).
+        struct Reply {
+            std::promise<edi::online::RangeReply> promise;
+            std::mutex lock;
+            bool answered = false;
+            std::function<void()> settled;
+        };
+        auto reply = std::make_shared<Reply>();
+        std::future<edi::online::RangeReply> future = reply->promise.get_future();
         const QPointer<RangeFetcher> owner = state->owner;
         if (owner == nullptr) return unreachable(url + ": the project is closed");
-        const bool queued = QMetaObject::invokeMethod(owner, [state, key, promise] {
-            state->request(key, [promise](const edi::online::RangeReply& answer) { promise->set_value(answer); });
+        const bool queued = QMetaObject::invokeMethod(owner, [state, key, reply] {
+            state->request(key, [reply](const edi::online::RangeReply& answer) {
+                std::function<void()> settled;
+                {
+                    const std::lock_guard held(reply->lock);
+                    if (reply->answered) return;
+                    reply->answered = true;
+                    settled = std::move(reply->settled);
+                }
+                reply->promise.set_value(answer);
+                if (settled) settled();
+            });
         }, Qt::QueuedConnection);
         if (!queued) return unreachable(url + ": the project is closed");
-        if (future.wait_for(kWorkerWait) != std::future_status::ready) return unreachable(url + ": no answer in time");
+        if (future.wait_for(kWorkerWait) != std::future_status::ready) {
+            const std::lock_guard held(reply->lock);
+            if (!reply->answered) {
+                reply->settled = edi::defer_scan_request();
+                return unreachable(url + ": no answer in time");
+            }
+        }
         return future.get();
     };
 }

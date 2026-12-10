@@ -19,7 +19,7 @@ namespace edi {
 /// one file at a time read ahead, and one more at a time that a view or the fit asked for, so a slow file in one slot
 /// holds up nothing in the other. It knows the checked file list from the start; `folder` holds the files made local
 /// so far.
-class ScanDemand {
+class ScanDemand : public std::enable_shared_from_this<ScanDemand> {
    public:
     /// Which of the two fetch slots a read takes.
     enum class Slot : unsigned char { ahead, asked };
@@ -97,6 +97,10 @@ class ScanWaitCancel {
 };
 /// Whether this thread's wait for a scan file was cancelled.
 bool scan_wait_cancelled();
+/// For a fetcher that stops waiting for a request it already sent (a Stop, a close, its own time limit): what to call
+/// once that request's reply comes, so the slot it holds is freed only then. Empty when no slot waits for it; taken
+/// at most once per request.
+std::function<void()> defer_scan_request();
 
 /// A scan file a reader that may not wait asked for before it was local: it is being fetched.
 struct ScanFileNotLocal : std::invalid_argument {
