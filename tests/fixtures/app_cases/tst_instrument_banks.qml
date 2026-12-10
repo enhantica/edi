@@ -150,11 +150,11 @@ TestCase {
         id: informed
         signalName: "information"
     }
-    function series_files(banks) {
+    function series_files(banks, folder = "series") {
         const files = [];
         for (const run of [1001, 1002])
             for (const bank of banks)
-                files.push(Qt.resolvedUrl(`../instrument_banks/series/${run}-${bank}.gss`));
+                files.push(Qt.resolvedUrl(`../instrument_banks/${folder}/${run}-${bank}.gss`));
         return files;
     }
     // A series' files go to the banks by detector angle: 1 to 5 are the experiment's, 6 is at 40 degrees.
@@ -220,5 +220,43 @@ TestCase {
         verify(project.fit.running);
         project.fit.cancel();
         tryVerify(() => !project.fit.running, 60000);
+    }
+
+    // Each bank's scale, as files of another intensity unit need it: the data of these are 1000 times less (a
+    // project from FullProf holds its ISIS intensities per ms, the files are per microsecond), or of the same order.
+    function test_scales_follow_the_intensity_unit_data() {
+        return [
+            {
+                "tag": "per microsecond",
+                "folder": "series_per_us",
+                "factor": 1000
+            },
+            {
+                "tag": "same unit",
+                "folder": "series",
+                "factor": 1
+            }
+        ];
+    }
+    function test_scales_follow_the_intensity_unit(data) {
+        const project = Session.project;
+        const read = () => [0, 1, 2, 3, 4].map(bank => {
+                project.currentBank = bank;
+                const experiment = project.currentExperiment;
+                return [experiment.name, experiment.linkedStructures.item(0, "scale").value, experiment.background.item(0, "intensity").value];
+            });
+        const before = read();
+        settled.target = project;
+        settled.clear();
+        verify(project.loadSeriesOfJointFits(project.currentExperiment, series_files([1, 2, 3, 4, 5], data.folder), true), project.lastError);
+        tryVerify(() => settled.count === 1, 60000);
+        tryVerify(() => !project.calculating, 30000);
+        verify(project.series);
+        const after = read();
+        for (let bank = 0; bank < 5; ++bank) {
+            compare(after[bank][0], before[bank][0]);
+            for (const value of [1, 2])
+                fuzzyCompare(after[bank][value] * data.factor, before[bank][value], Math.abs(before[bank][value]) * 1e-9);
+        }
     }
 }

@@ -299,6 +299,9 @@ void declare_series_on_banks(Project& project, const std::string& data_dir, cons
 /// temperature (`TEMP <K>`), and returns that name: the fit of a series reads plain columns.
 std::string copy_gsas_point(const std::string& from, const std::string& directory);
 
+/// The rule that reads each point's temperature from the `TEMP <K>` line of its file, which may be absent.
+SequentialExtractRule temperature_rule(const std::string& id);
+
 /// After measured data replaced `before` in `experiment`: the scales and the background follow when the new intensities
 /// are per µs and the old ones were FullProf's, per ms (ADR-0096). Returns whether they did.
 bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before);

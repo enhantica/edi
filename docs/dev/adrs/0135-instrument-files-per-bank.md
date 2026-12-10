@@ -45,8 +45,8 @@ picking a bank from a menu, once per bank. The numbers do not help: Bank 1 of th
    time-of-flight experiments, each a bank, are grouped by name (ADR-0088) and each group goes to the bank at the
    angle its GSAS headers state. The groups of no bank are named in the dialog, and again after loading, and left out.
    A bank without files, or an unclear match, refuses the load. The experiments keep their model: nothing is
-   estimated again. The GSAS files are converted into the project, per µs with their temperature, as the fit of a
-   series reads plain columns. A FullProf import holds its ISIS intensities per ms (ADR-0096) and other files are per µs,
+   estimated again. The GSAS files are converted into the project, per µs, as the fit of a series reads
+   plain columns; the temperature a file states is read into each point's results. A FullProf import holds its ISIS intensities per ms (ADR-0096) and other files are per µs,
    so then the scales and the background are divided by 1000.
 
 ## Consequences

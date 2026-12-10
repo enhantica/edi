@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <fstream>
 #include <functional>
-#include <limits>
 #include <locale>
 #include <filesystem>
 #include <map>
@@ -209,6 +208,20 @@ void declare_series_on_banks(Project& project, const std::string& data_dir, cons
         throw std::invalid_argument("a series needs one group of files for each experiment");
     }
     set_series_files(project, data_dir, groups, [&project](std::size_t g) { return project.experiments[g]->name.value(); });
+    SequentialExtractRule rule = temperature_rule("temperature");
+    const auto& rules = project.sequential_fit.extract;
+    if (std::none_of(rules.begin(), rules.end(), [&rule](const auto& held) { return held->target.value() == rule.target.value(); })) {
+        project.sequential_fit.extract.push_back(std::make_shared<SequentialExtractRule>(std::move(rule)));
+    }
+}
+
+SequentialExtractRule temperature_rule(const std::string& id) {
+    SequentialExtractRule rule;
+    rule.id = id;
+    rule.target = "diffrn.ambient_temperature";
+    rule.pattern = "^TEMP\\s+([0-9.]+)";
+    rule.required = false;
+    return rule;
 }
 
 std::string copy_gsas_point(const std::string& from, const std::string& directory) {
@@ -226,7 +239,7 @@ std::string copy_gsas_point(const std::string& from, const std::string& director
     text << "# " << file.header.title << '\n';
     for (const std::string& comment : file.comments) text << comment << '\n';
     if (file.header.temperature) text << "TEMP " << *file.header.temperature << '\n';
-    text.precision(std::numeric_limits<double>::max_digits10);
+    text.precision(12);  // a data file states fewer
     const GsasPattern& pattern = file.patterns.front();
     for (std::size_t i = 0; i < pattern.x.size(); ++i)
         text << pattern.x[i] << ' ' << pattern.y[i] << ' ' << pattern.sigma[i] << '\n';
