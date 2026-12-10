@@ -111,8 +111,8 @@
           "target": "background.intensity.4"
         },
         {
-          "title": "Check that the fit still stands",
-          "text": "The fit made at the start still stands: the status bar shows reduced χ² falling from 122.19 to 2.15. So the second estimate subtracts the same fitted peaks the first one ignored.",
+          "title": "Check what the fit describes",
+          "text": "The status bar still shows reduced χ² falling from 122.19 to 2.15. That is the fit made at the start, with the background it had then; this estimate did not run a new fit. Above about 135° the new background now lies too high under the peaks. The second estimate uses the fitted peaks and avoids that.",
           "page": "experiment",
           "target": "statusBar.fit.values"
         },
@@ -254,7 +254,7 @@
         },
         {
           "title": "Read the Chebyshev fit result",
-          "text": "**Overall status** reads **Success**. Reduced χ² falls from about 85.17 to 2.85 and Rwp falls from 11.38 % to 2.08 %.",
+          "text": "**Overall status** reads **Success**. Reduced χ² falls from about 85.17 to 2.85, and Rwp is now 2.08 %.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -267,7 +267,7 @@
         },
         {
           "title": "Read the difference trace",
-          "text": "Read the lower trace on **Pattern**. Near 15,930 µs the strong peak still has a positive residual, about 14,600 counts. The calculated intensity remains below the measured intensity there.",
+          "text": "Read the lower trace on **Pattern**. The strong peak near 15,900 µs still has a positive residual, of more than 14,000 counts at its top. The calculated intensity remains below the measured intensity there.",
           "page": "analysis",
           "target": "chart.view.residual",
           "reads": [

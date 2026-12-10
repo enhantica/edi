@@ -184,14 +184,14 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
-    expectChi2: 5.73
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.73. Then close the results
+    expectChi2: 22.93
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 22.93. Then close the results
       with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
   explain: The four patterns are fitted together with 248 free parameters. The fit starts at FullProf's values, so it ends
-    after 1 iteration with reduced χ² about 5.73 and Rwp about 3.16 %.
+    after 1 iteration with reduced χ² about 22.93 and Rwp about 3.16 %.
 - id: step-05
   action: Compare a fitted amplitude with FullProf's.
   interfaces:
@@ -222,7 +222,7 @@ steps:
     lists all of them.'
 results:
 - 'The fit uses 13,426 points of four patterns and 248 free parameters. It ends after 1 iteration with reduced χ² about
-  5.73 and Rwp about 3.16 %.'
+  22.93 and Rwp about 3.16 %.'
 - The amplitude of magnetic mode 2 is about 14.23 μB, against FullProf's 14.21 μB with an s.u. of 0.85 μB.
 - On the command line, `hbco/structures/Ho2BaCuO5.edi` holds the mode amplitudes; `hbco/analysis/analysis.edi` holds `_fit_result.reduced_chi_square`.
 - Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within

@@ -175,7 +175,7 @@
         },
         {
           "title": "Take Γ to symmetry analysis",
-          "text": "Γ indexes 6 of the 7 peaks with the same cell as the crystal. The first 3 rows indexing every peak need 22 to 24 parent cells. Try Γ first. Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.",
+          "text": "Γ indexes 6 of the 7 peaks with the same cell as the crystal. The first 3 rows indexing every peak need 36 to 40 parent cells. Try Γ first. Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.",
           "page": "experiment",
           "target": "chart.kVectorPopup.analyse",
           "check": "shown:magnetic.toolbar"

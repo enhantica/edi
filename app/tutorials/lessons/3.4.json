@@ -70,10 +70,10 @@
           "check": "results-closed"
         },
         {
-          "title": "Read Rwp",
-          "text": "The line above the chart repeats the fit's **Rwp**, 7.23 %, and **reduced χ²**, 1.30. Rwp, the weighted profile R factor, is lower the closer the calculated pattern follows the measured one.",
+          "title": "Read reduced χ²",
+          "text": "The status bar repeats the fit's **reduced χ²**, 1.30. **Rwp**, the weighted profile R factor, 7.23 % here, is in the fit results and in the report. Both are lower the closer the calculated pattern follows the measured one.",
           "page": "analysis",
-          "target": "mainArea.blocks"
+          "target": "statusBar.fit.values"
         },
         {
           "title": "Show the Atomic displacement parameters",
