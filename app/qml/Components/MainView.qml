@@ -443,9 +443,9 @@ EaComponents.MainContent {
         blocks: view.project ? (experiments ? view.project.experimentGroups : view.project.structures) : null
         blocksTextRole: experiments ? "name" : "label"
         blockKind: experiments ? "experiment" : "structure"
-        // Each experiment's ×N chip after its name, as its Datasets cell shows it.
+        // Each experiment's ×N chip after its name, as its Datasets cell shows it: none without measured data.
         project: view.project
-        chipFor: experiments && view.project ? (index => view.project.experimentGroups.tagsAt(index, "datasetsTag")[0] ?? null) : null
+        chipFor: experiments && view.project ? (index => !view.project.scan && (view.project.experimentGroups.item(index, "experiment") as ExperimentViewModel)?.calculationOnly ? null : view.project.experimentGroups.tagsAt(index, "datasetsTag")[0] ?? null) : null
         outcomeRole: experiments ? "fitOutcome" : ""
         currentOutcome: experiments && view.project && view.project.currentExperiment ? view.project.currentExperiment.fitOutcome : ""
         blockIndex: view.project ? (experiments ? view.project.currentExperimentGroup : view.project.currentStructureIndex) : -1
