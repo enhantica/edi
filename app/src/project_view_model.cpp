@@ -6401,8 +6401,8 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     std::vector<PatternKey> patterns = plannedPatterns(plan);
     pending.plan = std::move(plan);
     pending_load_ = std::move(pending);
-    // Reading already named stays until preparing has taken a second of its own.
-    if (!load_timer_.isActive()) load_timer_.start();
+    // Preparing is named after a second of its own; reading, when named, stays until then.
+    load_timer_.start();
     const QPointer<ProjectViewModel> self(this);
     if (chosen_linked) keepLinkedOnSave();
     if (!self || retired_) return;
