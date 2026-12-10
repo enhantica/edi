@@ -4,6 +4,7 @@ import json
 import shutil
 import threading
 
+import gemmi
 import pytest
 
 from tests.fixtures.online_links.http import serve_online_files
@@ -76,7 +77,7 @@ def web_fixture(tmp_path, monkeypatch):
         yield base, payloads, requests, cache
 
 
-def folder_host(mailbox, base, project, *, collection=None):
+def folder_host(mailbox, base, project, *, collection=None, collection_url=None):
     mailbox.mkdir(exist_ok=True)
     (mailbox / 'web-address-origin').write_text(base, encoding='utf-8')
     (mailbox / 'saved-project-url').write_text(project.as_uri(), encoding='utf-8')
@@ -86,6 +87,7 @@ def folder_host(mailbox, base, project, *, collection=None):
         session_type='WebFolderReopenSession',
         failure_entries=False,
         collection_root=collection,
+        collection_url=collection_url,
     )
 
 
@@ -149,6 +151,98 @@ def test_remembered_web_folder_keeps_its_own_saved_address(tmp_path, web_fixture
         qt.check('recall_web_scan')
     assert tag_value(project, '_data_source.url') == base + '/mixed/', (
         'The recalled scan saves the first folder URL after a later search at another address'
+    )
+
+
+def saved_scan_link(project):
+    files = list((project / 'experiments').glob('*.edi'))
+    assert len(files) == 1, 'A saved scan has one experiment declaration for its template'
+    block = gemmi.cif.read_file(str(files[0])).sole_block()
+    return {key: values[0] for key, values in block.get_mmcif_category('_data_source.').items()}
+
+
+def check_original_scan_link(link, route, base, series):
+    if route == 'nexus':
+        checksum = digest(series)
+        table = f'edi-blocks/1\n{len(series)} {checksum} 4194304\n{checksum}\n'
+        assert (
+            link['url'] == base + '/series_two_theta.h5' and link['member'] == '/entry/data/I'
+        ), 'The original declaration identifies the exact web file and NeXus signal'
+        assert link['digest'] == checksum and link['bytes'] == str(len(series)), (
+            'The original web link records the independently measured file size and digest'
+        )
+        assert link['blocks'].strip().splitlines() == table.splitlines(), (
+            'The saved block table independently matches the single authored block'
+        )
+        assert link['blocks_digest'] == digest(table.encode()), (
+            'The original link binds the exact table bytes'
+        )
+    else:
+        identity = ('url', base + '/mixed/') if route == 'web' else ('collection_id', 'undo-scan')
+        assert link[identity[0]] == identity[1], (
+            'The scan keeps the selected folder or database entry'
+        )
+        assert link['digest'] == file_list_digest(PATTERNS) and link['file_count'] == '2', (
+            'The original link binds the names and bytes of both authored patterns'
+        )
+
+
+@pytest.mark.parametrize('route', ['nexus', 'web', 'database'])
+def test_undo_save_as_copy_restores_the_complete_link(tmp_path, web_fixture, route):
+    base, payloads, requests, cache = web_fixture
+    collection = base + '/undo-database/'
+    series_path = '/series_two_theta.h5'
+    series = (FIXTURE / series_path.lstrip('/')).read_bytes()
+    payloads[series_path] = series
+    payloads['/undo-database/index.json'] = json.dumps({
+        'schema': 'edi-data-index/1',
+        'entries': [powder_entry('undo-scan', 'data', PATTERNS)],
+    }).encode()
+    payloads.update({f'/undo-database/data/{leaf}': body for leaf, body in PATTERNS.items()})
+
+    original = tmp_path / 'original-link'
+    copied = tmp_path / 'saved-as'
+    offline_copy = tmp_path / 'offline-copy'
+    with folder_host(tmp_path / 'editing', base, original, collection_url=collection) as qt:
+        (qt.mailbox / 'copied-project-url').write_text(copied.as_uri(), encoding='utf-8')
+        qt.check('save_linked_scan_as_copy', route)
+        link = saved_scan_link(original)
+        check_original_scan_link(link, route, base, series)
+        assert not {'url', 'collection_id'} & saved_scan_link(copied).keys(), (
+            'Save As with Copy stores a local scan without an online source'
+        )
+        shutil.copytree(copied, offline_copy)
+        qt.check('undo_linked_scan_copy')
+    assert saved_scan_link(copied) == link, (
+        'Saving after Undo records every field of the original link'
+    )
+    for tag in ('_sequential_fit.template_file', '_sequential_fit.file_pattern'):
+        assert tag_value(copied, tag) == tag_value(original, tag), (
+            'Undo preserves the saved scan template and its file selection'
+        )
+
+    shutil.rmtree(cache)
+    if route == 'nexus':
+        members = {series_path}
+    else:
+        directory = '/mixed/' if route == 'web' else '/undo-database/data/'
+        members = {directory + leaf for leaf in PATTERNS}
+    before_open = len(requests)
+    with folder_host(tmp_path / 'cold-link', base, copied, collection_url=collection) as qt:
+        qt.check('reopen_scan_after_copy_undo', route)
+    assert members <= {path for path, _ in requests[before_open:]}, (
+        'Cold opening the restored link reads every original data member from its source'
+    )
+
+    shutil.rmtree(cache)
+    payloads.clear()  # The source cannot supply any data to the saved copy.
+    before_open = len(requests)
+    with folder_host(
+        tmp_path / 'offline-copy-host', base, offline_copy, collection_url=collection
+    ) as qt:
+        qt.check('reopen_scan_after_copy_undo', route)
+    assert not members & {path for path, _ in requests[before_open:]}, (
+        'The copied scan reads every pattern without a request to its data source'
     )
 
 

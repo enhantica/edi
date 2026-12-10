@@ -2749,6 +2749,12 @@ void ProjectViewModel::pointAtIncluded(const edi::Project& written) {
             held->sequential_fit.data_dir = declared_folder(held->path, copies).toStdString();
             held->scan_data_root.clear();
         }
+        if (edi::linked_scan_experiment(*held) != nullptr && edi::linked_scan_experiment(written) == nullptr) {
+            // Its files are the project's now, no longer the data cache's.
+            held->linked_scan_folder.clear();
+            held->linked_scan_folder_hold.reset();
+            held->linked_scan_demand.reset();
+        }
         for (std::size_t i = 0; i < held->experiments.size() && i < written.experiments.size(); ++i) {
             const edi::BraggPdExperiment& saved = *written.experiments[i];
             // A series the save copied in reads its copy, the member kept.
@@ -2784,26 +2790,46 @@ void ProjectViewModel::adoptIncludedData(const edi::Project& linkedState, const 
     const std::string& old_base = linkedState.scan_data_root.empty() ? linkedState.path : linkedState.scan_data_root;
     bool changed = false;
     for (std::size_t i = 0; i < before->experiments.size() && i < linkedState.experiments.size(); ++i) {
-        const edi::BraggPdExperiment& linked = *linkedState.experiments[i];
-        if (!linked.collection_id.empty() && before->experiments[i]->collection_id.empty()) {
-            before->experiments[i]->collection_id = linked.collection_id;
-            before->experiments[i]->data_digest = linked.data_digest;
-            changed = true;
+        // The whole link as it was: a file outside the project by its place seen from the saved folder, one inside it
+        // where the save carried it.
+        edi::BraggPdExperiment linked(*linkedState.experiments[i]);
+        edi::BraggPdExperiment& now = *before->experiments[i];
+        if (!linked.data_path.empty()) {
+            const QString file = QString::fromStdString(edi::linked_data_file(old_base, linked.data_path));
+            if (outside_project(old_base, file)) linked.data_path = declared_folder(project_->path, file).toStdString();
+            // The same file, however its place is written.
+            if (!now.data_path.empty() && edi::linked_data_file(project_->path, linked.data_path) ==
+                                              edi::linked_data_file(project_->path, now.data_path))
+                linked.data_path = now.data_path;
         }
-        const std::string& was = linked.data_path;
-        if (was.empty()) continue;
-        const QString file = QString::fromStdString(edi::linked_data_file(old_base, was));
-        // A series' file was copied in, so its experiment has a path either way: the one outside is put back.
-        const bool copiedSeries = !linked.data_member.empty() && outside_project(old_base, file);
-        if (!copiedSeries && !before->experiments[i]->data_path.empty()) continue;
-        if (copiedSeries) before->experiments[i]->data_digest = linked.data_digest;
-        before->experiments[i]->data_path = declared_folder(project_->path, file).toStdString();
-        changed = true;
+        std::apply(
+            [&](const auto&... field) {
+                if (((now.*field == linked.*field) && ...)) return;
+                ((now.*field = linked.*field), ...);
+                changed = true;
+            },
+            edi::DataSourceCategory::columns);
     }
-    if (!linkedScan.isEmpty()) {
+    if (edi::linked_scan_experiment(linkedState) != nullptr && edi::linked_scan_experiment(*project_) == nullptr) {
+        // A scan linked online names a folder of the project that is not there (check_linked_scan_declaration), and the
+        // copies can now be in the one it named.
+        const std::string& named = linkedState.sequential_fit.data_dir;
+        std::string folder = named;
+        const QDir root(QString::fromStdString(project_->path));
+        for (int n = 2; root.exists(QString::fromStdString(folder)); ++n) folder = named + "_" + std::to_string(n);
+        before->sequential_fit.data_dir = folder;
+        changed = true;
+    } else if (!linkedScan.isEmpty()) {
         before->sequential_fit.data_dir = declared_folder(project_->path, linkedScan).toStdString();
         changed = true;
     }
+    // The downloaded files the links read, which the open project let go of for its copies.
+    before->linked_scan_folder = linkedState.linked_scan_folder;
+    before->linked_scan_folder_hold = linkedState.linked_scan_folder_hold;
+    before->linked_scan_demand = linkedState.linked_scan_demand;
+    before->linked_series_file = linkedState.linked_series_file;
+    before->linked_series_file_hold = linkedState.linked_series_file_hold;
+    before->linked_series_serving = linkedState.linked_series_serving;
     const bool seriesMoved = seriesFile(*project_) != seriesFile(linkedState);
     if (!changed && !seriesMoved) return;
     if (changed) {

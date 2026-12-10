@@ -851,6 +851,111 @@ private slots:
         QVERIFY(!QDir(cache.path()).exists() || QDir(cache.path()).isEmpty());
     }
 
+    void undoOfACopyingSaveRestoresTheLink_data() {
+        QTest::addColumn<QString>("kind");
+        for (const char* kind : {"web series", "web folder", "web file", "database series", "database folder", "database file", "local series",
+                                 "local folder", "local file"})
+            QTest::newRow(kind) << QString::fromLatin1(kind);
+    }
+
+    // A save that copies linked data in is one step: Undo brings back the whole link with the scan it reads, and the edit
+    // made before the save stays until the next Undo.
+    void undoOfACopyingSaveRestoresTheLink() {
+        QFETCH(QString, kind);
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const bool scan = !kind.endsWith(QStringLiteral("file"));
+        QVERIFY(QDir(root.path()).mkpath(QStringLiteral("source")));
+        const QDir source(root.filePath(QStringLiteral("source")));
+        QStringList names;
+        if (kind.endsWith(QStringLiteral("series"))) {
+            names = {QStringLiteral("series.h5")};
+            QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5"), source.filePath(names.constFirst())));
+        } else {
+            names = scan ? QStringList{QStringLiteral("a_1.xye"), QStringLiteral("a_2.xye")} : QStringList{QStringLiteral("a_1.xye")};
+            for (const QString& each : std::as_const(names)) QVERIFY(write(source.filePath(each), "10 10 1\n20 20 2\n30 30 3\n40 20 2\n# " + each.toLatin1() + '\n'));
+        }
+        QList<QUrl> files;
+        QList<CollectionOrigin> origins;
+        for (const QString& each : std::as_const(names)) {
+            files.append(QUrl::fromLocalFile(source.filePath(each)));
+            CollectionOrigin origin;
+            if (kind.startsWith(QStringLiteral("web"))) {
+                origin.url = QStringLiteral("https://example.org/run/") + each;
+                if (kind.endsWith(QStringLiteral("folder"))) origin.folder = QStringLiteral("https://example.org/run/");
+            } else if (kind.startsWith(QStringLiteral("database"))) {
+                origin.id = QStringLiteral("undo-fixture");
+                origin.digest = QString::fromLatin1(QCryptographicHash::hash(bytes(source.filePath(each)), QCryptographicHash::Sha256).toHex());
+            }
+            if (!kind.startsWith(QStringLiteral("local"))) origins.append(origin);
+        }
+        // Every field of each experiment's link, a file by its full path.
+        const auto links = [](const edi::Project& project) {
+            QStringList all;
+            for (const auto& each : project.experiments) {
+                const std::string path = each->data_path.empty() ? std::string() : edi::linked_data_file(project.path, each->data_path);
+                all.append(QStringList{QString::fromStdString(each->data_file), QFileInfo(QString::fromStdString(path)).canonicalFilePath(),
+                                       QString::fromStdString(each->collection_id), QString::fromStdString(each->data_digest),
+                                       QString::fromStdString(each->data_url), QString::number(each->data_bytes.value_or(0)),
+                                       QString::fromStdString(each->data_blocks_digest), QString::fromStdString(each->data_blocks),
+                                       QString::fromStdString(each->data_member), QString::number(each->data_file_count.value_or(0))}
+                               .join(u'|'));
+            }
+            return all;
+        };
+        const auto place = [scan](const edi::Project& project) {
+            return scan ? QFileInfo(QString::fromStdString(edi::scan_datasets(project).directory)).canonicalFilePath() : QString();
+        };
+
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("linked"))), false, false), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, scan, false, origins)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().sequential_fit.declared(), scan);
+        const std::size_t structures = project->project().structures.size();
+        QVERIFY2(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"))),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QStringList linked = links(project->project());
+        const QString read = place(project->project());
+        const int rows = project->datasets()->rowCount();
+
+        const QString saved = root.filePath(QStringLiteral("copied"));
+        session.setNextSaveData(QStringLiteral("copy"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+        QCOMPARE(session.project(), project);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        for (const auto& each : project->project().experiments) QVERIFY(each->collection_id.empty() && each->data_url.empty());
+        if (scan) QVERIFY2(place(project->project()).startsWith(QFileInfo(saved).canonicalFilePath() + u'/'), qPrintable(place(project->project())));
+        if (kind != QStringLiteral("local folder")) QVERIFY(links(project->project()) != linked);
+
+        QVERIFY(project->canUndo());
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(links(project->project()), linked);
+        QCOMPARE(place(project->project()), read);
+        QCOMPARE(project->datasets()->rowCount(), rows);
+        QCOMPARE(project->path(), saved);
+        QVERIFY(!project->needsCollectionData());
+        QCOMPARE(project->project().structures.size(), structures + 1);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().structures.size(), structures);
+        QCOMPARE(links(project->project()), linked);
+        // The link that came back is saved and read again, beside the copies.
+        session.setNextSaveData(QStringLiteral("linked"));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QCOMPARE(links(edi::load_project(saved.toStdString())), linked);
+    }
+
     // Copy, the preset for a small file, works for a series too: a saved project holds the file under scans/ and
     // reads the series there.
     void seriesLoadCopiesIntoTheProject() {
