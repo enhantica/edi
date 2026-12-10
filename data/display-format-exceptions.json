@@ -603,6 +603,11 @@
    "reason": "the stored tooltip level that shows every tooltip (ADR-0076), not a dictionary name"
   },
   {
+   "file": "app/tests/scan_save_tests.cpp",
+   "literal": "All",
+   "reason": "the tooltip level that shows every tooltip (ADR-0076), not a dictionary name"
+  },
+  {
    "file": "app/src/assistant_native_create.cpp",
    "literal": "Uiso",
    "reason": "the ADP type token in the assistant's tool schema, not the expanded-site U iso column name"
