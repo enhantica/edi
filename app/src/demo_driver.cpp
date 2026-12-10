@@ -413,8 +413,124 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"magnetic-09-atoms-in-cell",
                       start + open_example("pd-neut-cwl_cosio-d20_2k")
                           + QStringList{"wait-fit", structure, info, "expand:group.expanded_atom_site"}});
-    // The Analysis page's Extra fit groups of a fitted example: the fit result's flags as titled fields, the start
-    // values as a read-only table, and a generated calculated table without hover tint. Run only when asked
+    if (only.startsWith(QLatin1String("magnetic-multik-"))) {
+        const QString theme = qEnvironmentVariable("EDI_DEMO_MAGNETIC_THEME", "light");
+        const QString platform = qEnvironmentVariable("EDI_DEMO_MAGNETIC_PLATFORM", theme);
+        const QStringList startMagnetic{"resize:1480x800", "platform:" + platform, "theme:" + theme};
+        const auto openMagnetic = [&](const char* variable, const QString& preset) {
+            return startMagnetic + QStringList{"open-project:" + qEnvironmentVariable(variable), structure,
+                                               "sideBar.tab.tools", "expand:group.magnetic_analysis",
+                                               "spaceGroup.magneticAnalysis", "wait-enabled:magnetic.k",
+                                               "magnetic.k", "choose:" + preset, "wait:magnetic.node.0.card"};
+        };
+        steps_.push_back({"magnetic-multik-ho-01-single-arm",
+                          openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2)")});
+        steps_.push_back({"magnetic-multik-ho-02-two-arms",
+                          {"magnetic.arms", "choose:all", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+        steps_.push_back({"magnetic-multik-ho-03-list", {"magnetic.listView", "wait:magnetic.row.0"}});
+        steps_.push_back({"magnetic-multik-ho-04-hover",
+                          {"magnetic.graphView", "wait:magnetic.node.0.card", "hover:magnetic.node.0.card",
+                           "wait:magnetic.node.0.pin"}});
+        steps_.push_back({"magnetic-multik-ho-05-pinned-card",
+                          {"magnetic.node.0.pin", "magnetic.node.0.card", "hover:magnetic.node.1.card"}});
+        steps_.push_back(
+            {"magnetic-multik-ho-06-child",
+             {"magnetic.startMoments", "choose:chosen order only", "magnetic.add",
+              "wait-hidden:magnetic.add", structure, basic, "wait:group.parent_propagation_vector",
+              "reveal:group.parent_propagation_vector", "expand:group.parent_propagation_vector",
+              "wait:propagationVectors.list", "assert-table:propagationVectors.list"}});
+        if (qEnvironmentVariableIsSet("EDI_DEMO_MAGNETIC_MODE_TABLE")) {
+            steps_.push_back({"magnetic-multik-ho-07-mode-support",
+                              {"wait:group.iso_magneticmode", "reveal:group.iso_magneticmode",
+                               "expand:group.iso_magneticmode", "assert-table:symmetryModes.list",
+                               "wait:symmetryMode.k.1", "wait-enabled:symmetryMode.amplitude.1"}});
+        }
+        if (only.startsWith(QLatin1String("magnetic-multik-file-"))) {
+            const QString parentFile = qEnvironmentVariable("EDI_DEMO_MAGNETIC_PARENT_CIF");
+            const QString childFile = qEnvironmentVariable("EDI_DEMO_MAGNETIC_CHILD_CIF");
+            steps_.push_back(
+                {"magnetic-multik-file-01-tools",
+                 startMagnetic +
+                     QStringList{
+                         "open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_FILE_PROJECT"),
+                         structure, "load-structure:" + parentFile, "load-structure:" + childFile,
+                         "sideBar.tab.tools", "expand:group.magnetic_analysis",
+                         "wait-enabled:spaceGroup.magneticAnalysis", "spaceGroup.magneticAnalysis",
+                         "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+            steps_.push_back(
+                {"magnetic-multik-file-02-kind",
+                 {"magnetic.cancel", "wait-hidden:magnetic.cancel", basic, "structures.kind.1",
+                  "choose:Magnetic", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+        }
+        steps_.push_back({"magnetic-multik-nio-01-all-four-arms",
+                          openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_NIO", "L (1/2, 1/2, 1/2)")
+                              + QStringList{"magnetic.arms", "choose:all", "wait:magnetic.kChip.3",
+                                            "wait:magnetic.node.0.card"}});
+        steps_.push_back(
+            {"magnetic-multik-search-01-ranked-arms",
+             startMagnetic +
+                 QStringList{
+                     "open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_PROJECT_SEARCH"),
+                     experiment, "mainArea.tab.pattern", "sideBar.tab.tools",
+                     "expand:group.k_search", "kSearch.mark", "wait:kSearch.x.1", "kSearch.findK",
+                     "wait-enabled:kSearch.mode", "kSearch.mode", "choose:multi",
+                     "wait:chart.kVector.0"}});
+        steps_.push_back({"magnetic-multik-search-02-selected-arms",
+                          {"chart.kVector.0.press", "wait-enabled:chart.kVectorPopup.analyse",
+                           "chart.kVectorPopup.analyse", "wait:magnetic.kChip.1",
+                           "wait:magnetic.node.0.card"}});
+        steps_.push_back({"magnetic-multik-search-03-child",
+                          {"magnetic.selectAll", "magnetic.add", "wait-hidden:magnetic.add", structure, basic,
+                           "wait:group.parent_propagation_vector", "reveal:group.parent_propagation_vector",
+                           "expand:group.parent_propagation_vector", "wait:propagationVectors.list",
+                           "assert-table:propagationVectors.list"}});
+        if (only.startsWith(QLatin1String("magnetic-multik-search-cancel-"))) {
+            steps_.push_back(
+                {"magnetic-multik-search-cancel-01-running",
+                 startMagnetic +
+                     QStringList{
+                         "open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_PROJECT_HO"),
+                         experiment, "mainArea.tab.pattern", "sideBar.tab.tools",
+                         "expand:group.k_search", "kSearch.mark", "wait:kSearch.x.1",
+                         "kSearch.findK", "wait-enabled:kSearch.mode", "kSearch.mode",
+                         "choose:multi", "wait-settled"}});
+            steps_.push_back({"magnetic-multik-search-cancel-02-restarted",
+                              {"chart.kVectorPopup.cancel", "kSearch.findK",
+                               "wait-enabled:kSearch.mode", "chart.kVectorPopup.cancel"}});
+        }
+        if (only.startsWith(QLatin1String("magnetic-multik-order-"))) {
+            steps_.push_back(
+                {"magnetic-multik-order-01-single-arm",
+                 openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2)") +
+                     QStringList{"magnetic.levels", "choose:All"}});
+            steps_.push_back({"magnetic-multik-order-02-two-arms",
+                              {"magnetic.arms", "choose:all", "wait:magnetic.kChip.1",
+                               "wait:magnetic.node.0.card"}});
+        }
+        if (only.startsWith(QLatin1String("magnetic-multik-toolbar-"))) {
+            steps_.push_back({"magnetic-multik-toolbar-one-graph",
+                              openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2)") +
+                                  QStringList{"hover:magnetic.cell"}});
+            steps_.push_back({"magnetic-multik-toolbar-one-list",
+                              {"magnetic.listView", "wait:magnetic.row.0", "hover:magnetic.cell"}});
+            steps_.push_back({"magnetic-multik-toolbar-one-pinned",
+                              {"magnetic.graphView", "wait:magnetic.node.0.card",
+                               "hover:magnetic.node.0.card", "wait:magnetic.node.0.pin",
+                               "magnetic.node.0.pin", "hover:magnetic.cell"}});
+            steps_.push_back({"magnetic-multik-toolbar-two-graph",
+                              {"magnetic.addK", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card",
+                               "hover:magnetic.cell"}});
+            steps_.push_back({"magnetic-multik-toolbar-two-list",
+                              {"magnetic.listView", "wait:magnetic.row.0", "hover:magnetic.cell"}});
+            steps_.push_back({"magnetic-multik-toolbar-two-pinned",
+                              {"magnetic.graphView", "wait:magnetic.node.0.card",
+                               "hover:magnetic.node.0.card", "wait:magnetic.node.0.pin",
+                               "magnetic.node.0.pin", "hover:magnetic.cell"}});
+        }
+    }
+    // The Analysis page's Extra fit groups of a fitted example: the fit result's flags as titled
+    // fields, the start values as a read-only table, and a generated calculated table without
+    // hover tint. Run only when asked
     // (`--demo-only fitgroups-`).
     if (only.startsWith(QLatin1String("fitgroups-"))) {
         const QStringList fitted = start + open_cli_project("pd-neut-tof_ncaf-wish")
@@ -5431,9 +5547,12 @@ void DemoDriver::next_action() {
             wait_fit_then([this] { settle_then([this] { next_action(); }); });
             return;
         }
-        // `wait:<objectName>`: the next action once the named item is shown, for a state a worker brings.
-        if (action.startsWith(QLatin1String("wait:"))) {
-            wait_shown_then(action.mid(5), [this] { settle_then([this] { next_action(); }); });
+        // `wait:<objectName>` waits for the item to appear. `wait-enabled:` also waits for it to accept input.
+        const bool wait_enabled = action.startsWith(QLatin1String("wait-enabled:"));
+        const bool wait_hidden = action.startsWith(QLatin1String("wait-hidden:"));
+        if (wait_enabled || wait_hidden || action.startsWith(QLatin1String("wait:"))) {
+            wait_shown_then(action.section(QLatin1Char(':'), 1), [this] { settle_then([this] { next_action(); }); },
+                            wait_enabled, wait_hidden);
             return;
         }
         if (action.startsWith(QLatin1String("wait-joint-round:")) || action == QLatin1String("wait-joint-iteration")) {
@@ -6150,18 +6269,26 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     });
 }
 
-void DemoDriver::wait_shown_then(const QString& object_name, const std::function<void()>& next, int waited_ms) {
+void DemoDriver::wait_shown_then(const QString& object_name, const std::function<void()>& next,
+                                bool require_enabled, bool wait_hidden, int waited_ms) {
     // Shown, not on screen: a card below the dialog's fold counts, and `reveal:` scrolls to it.
     QQuickItem* item = locate(object_name, false);
-    if (item != nullptr && item->isVisible() && item->width() > 0) {
+    const bool shown = item != nullptr && item->isVisible() && item->width() > 0;
+    if (wait_hidden ? !shown : shown && (!require_enabled || item->isEnabled())) {
         next();
         return;
     }
     if (waited_ms >= kAppearWaitMs) {
-        fail(QStringLiteral("step %1: '%2' did not appear in %3 s").arg(steps_[current_].image, object_name).arg(kAppearWaitMs / 1000));
+        const auto expected = wait_hidden ? QStringLiteral("disappear")
+                                          : require_enabled ? QStringLiteral("enable") : QStringLiteral("appear");
+        fail(QStringLiteral("step %1: '%2' did not %3 in %4 s")
+                 .arg(steps_[current_].image, object_name, expected)
+                 .arg(kAppearWaitMs / 1000));
         return;
     }
-    QTimer::singleShot(200, this, [this, object_name, next, waited_ms] { wait_shown_then(object_name, next, waited_ms + 200); });
+    QTimer::singleShot(200, this, [this, object_name, next, require_enabled, wait_hidden, waited_ms] {
+        wait_shown_then(object_name, next, require_enabled, wait_hidden, waited_ms + 200);
+    });
 }
 
 void DemoDriver::wait_fit_then(const std::function<void()>& next, int waited_ms, int files) {
@@ -6667,6 +6794,18 @@ bool DemoDriver::perform(const QString& action) {
             return false;
         }
         return true;
+    }
+    if (action.startsWith(QLatin1String("load-structure:"))) {
+        QQmlEngine* engine = qmlEngine(window_.contentItem());
+        auto* session =
+            engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+        const QString path = action.mid(QStringLiteral("load-structure:").size());
+        if (session != nullptr && session->project() != nullptr &&
+            session->project()->loadStructure(QUrl::fromLocalFile(path))) {
+            return true;
+        }
+        fail(QStringLiteral("step %1: could not load %2").arg(steps_[current_].image, path));
+        return false;
     }
     if (action.startsWith(QLatin1String("save-as:")) || action.startsWith(QLatin1String("open-project:"))) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());

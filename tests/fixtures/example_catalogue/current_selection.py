@@ -14,6 +14,10 @@ SEPD_IKEDA_CARPENTER = 'pd-neut-tof_si-sepd_ikeda-carpenter'
 D20_LINKED_SCAN = 'pd-neut-cwl_cosio-d20_scan-linked'
 LBCO_WEB = 'pd-neut-cwl_lbco-hrpt_web'
 WISH_MODE_FIT = 'pd-neut-tof_ho2bacuo5-wish'
+CEB6 = 'pd-neut-cwl_ceb6-d20'
+HO_NI = 'pd-neut-cwl_ho2banio5-d1b'
+HEXAFERRITE = 'pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd'
+NEW_PROJECTS = (CEB6, HO_NI)
 
 
 def current_cases():
@@ -37,8 +41,7 @@ def current_cases():
 def public_case_ids():
     result = [row['id'] for row in current_cases()]
     insert = result.index('pd-neut-cwl_cosio-d20_2k') + 1
-    # ADR-0129 adds the CW LaMnO3 tutorial (d451b7a12, aadb1fe35).
-    result[insert:insert] = [NIO_TYPE_IV, LAMN_3T2]
+    result[insert:insert] = [NIO_TYPE_IV, *NEW_PROJECTS, LAMN_3T2]
     result.insert(result.index('pd-neut-tof_si-sepd') + 1, SEPD_IKEDA_CARPENTER)
     result.insert(result.index('pd-neut-cwl_cosio-d20_scan-213f') + 1, D20_LINKED_SCAN)
     result.insert(result.index('pd-neut-tof_ncaf-wish') + 1, WISH_MODE_FIT)

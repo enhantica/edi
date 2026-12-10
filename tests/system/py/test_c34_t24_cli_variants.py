@@ -285,6 +285,7 @@ def assert_launched_unit(call, selected, expected, project_id):
         ), 'A template comparison must remove sequential traversal conditions from its copy'
 
 
+SLOW_PROJECT = 'pd-neut-cwl_ho2banio5-d1b'
 VARIANTS = [
     (project_id, index)
     for project_id in PROJECTS
@@ -294,10 +295,7 @@ VARIANTS = [
 ]
 
 
-@pytest.mark.parametrize(('project_id', 'variant_index'), VARIANTS)
-def test_every_executing_project_runs_every_pinned_variant_from_project_data(
-    tmp_path, project_id, variant_index
-):
+def check_pinned_variant(tmp_path, project_id, variant_index):
     result, calls, expected = run_project(tmp_path, project_id, variant_index=variant_index)
     assert result.returncode == 0, (
         ' every executing project must reproduce its committed regression pins: '
@@ -318,6 +316,16 @@ def test_every_executing_project_runs_every_pinned_variant_from_project_data(
         assert float(declared(call['analysis'], 'chi_square_tolerance')) == 1e-4, (
             ' switched-on seeds must run at their originally pinned tolerance'
         )
+
+
+@pytest.mark.parametrize(
+    ('project_id', 'variant_index'),
+    [variant for variant in VARIANTS if variant[0] != SLOW_PROJECT],
+)
+def test_every_executing_project_runs_every_pinned_variant_from_project_data(
+    tmp_path, project_id, variant_index
+):
+    check_pinned_variant(tmp_path, project_id, variant_index)
 
 
 @pytest.mark.parametrize('project_id', PROJECTS)

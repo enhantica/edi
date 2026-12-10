@@ -1,15 +1,13 @@
 ---
 title: Examples
 description: >-
-  The example catalogue: 26 complete projects, each fitted or calculated from the command line, opened in the app
-  and worked through in a tutorial.
+  Complete projects to fit or calculate from the command line, open in the app, or work through in a tutorial.
 ---
 
 # Examples
 
-Twenty-six complete projects, from a calculation without data to sequential fits of whole scans. Each is one project
-you can use three ways: fit it from the command line, open it in the app from the Examples on the Home page, or work
-through its tutorial, which loads the same files.
+The examples range from a calculation without data to sequential fits of whole scans. Fit a project from the command
+line, open it from Examples on the app Home page, or work through its tutorial using the same files.
 
 ```bash
 python -m edi fit docs/user/cli/<case>/project --dry
@@ -34,6 +32,8 @@ differently and why.
 | [Rietveld fit: Co₂SiO₄, D20](pd-neut-cwl_cosio-d20/index.md) | Co₂SiO₄ [Pnma] · D20 @ ILL | [pd-neut-cwl_cosio-d20](../tutorials/pd-neut-cwl_cosio-d20.ipynb) |
 | [Magnetic structure: Co₂SiO₄, D20, 2.3 K](pd-neut-cwl_cosio-d20_2k/index.md) | Co₂SiO₄ [Pnma.1] · D20 @ ILL | [pd-neut-cwl_cosio-d20_2k](../tutorials/pd-neut-cwl_cosio-d20_2k.ipynb) |
 | [Type IV magnetic structure: NiO, D20, simulated pattern](pd-neut-cwl_nio-d20_synthetic/index.md) | NiO [C_c2/c] · D20 @ ILL, simulated | [pd-neut-cwl_nio-d20_synthetic](../tutorials/pd-neut-cwl_nio-d20_synthetic.ipynb) |
+| [Magnetic structure with two propagation vectors: CeB₆, D20](pd-neut-cwl_ceb6-d20/index.md) | CeB₆ [P_abam] · D20 @ ILL | [pd-neut-cwl_ceb6-d20](../tutorials/pd-neut-cwl_ceb6-d20.ipynb) |
+| [Magnetic symmetry-mode fit: Ho₂BaNiO₅, D1B](pd-neut-cwl_ho2banio5-d1b/index.md) | Ho₂BaNiO₅ [P_a2_1/c] · D1B @ ILL | [pd-neut-cwl_ho2banio5-d1b](../tutorials/pd-neut-cwl_ho2banio5-d1b.ipynb) |
 | [Size and strain fit: LaMnO₃, 3T2](pd-neut-cwl_lamn-3t2/index.md) | LaMnO₃ [Pbnm] · 3T2 @ LLB | [pd-neut-cwl_lamn-3t2](../tutorials/pd-neut-cwl_lamn-3t2.ipynb) |
 | [Rietveld fit: LiNiO₂, ECHIDNA](pd-neut-cwl_lmo-echidna/index.md) | LiNiO₂ [R-3m] · ECHIDNA @ ANSTO | [pd-neut-cwl_lmo-echidna](../tutorials/pd-neut-cwl_lmo-echidna.ipynb) |
 | [Rietveld fit: Y₂O₃, SPODI](pd-neut-cwl_y2o3-spodi/index.md) | Y₂O₃ [Ia-3] · SPODI @ FRM II | [pd-neut-cwl_y2o3-spodi](../tutorials/pd-neut-cwl_y2o3-spodi.ipynb) |
@@ -64,6 +64,9 @@ differently and why.
 | example | app title | tutorial |
 | --- | --- | --- |
 | [Joint fit: PbSO₄, neutron and X-ray](pd-neut-xray-cwl_pbso4-d1a-lab/index.md) | PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray | [pd-neut-xray-cwl_pbso4-d1a-lab](../tutorials/pd-neut-xray-cwl_pbso4-d1a-lab.ipynb) |
+
+[Joint refinement of SrCo₂Fe₁₆O₂₇](../guides/srco2fe16o27-joint-refinement/index.md)
+builds the project from the SuperHRPD and synchrotron patterns in the published supplement.
 
 ## Scans
 

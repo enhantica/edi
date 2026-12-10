@@ -3597,7 +3597,7 @@
     "cell": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D112",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3606,7 +3606,7 @@
     "nodes": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D112",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3615,7 +3615,7 @@
     "parent": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D112",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3624,7 +3624,7 @@
     "parent_cells": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D112",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3633,7 +3633,7 @@
     "sites": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D112",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5717,7 +5717,7 @@
     "fit_sequence": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D111",
       "verdict": "keep"
      },
      "reason": "C",
@@ -8173,7 +8173,7 @@
     "edi_name": "MagneticCandidateGraph",
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D112",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8679,7 +8679,7 @@
    "add_magnetic_candidates": {
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D112",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8787,7 +8787,7 @@
    "magnetic_candidate_graph": {
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D112",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8796,7 +8796,7 @@
    "magnetic_candidate_moments": {
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D112",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8805,7 +8805,7 @@
    "magnetic_k_search": {
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D112",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8814,7 +8814,7 @@
    "magnetic_mark_candidates": {
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D112",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8823,7 +8823,7 @@
    "magnetic_unexplained_peaks": {
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D112",
      "verdict": "keep"
     },
     "reason": "C",

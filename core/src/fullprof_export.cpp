@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/magnetic_cell.hpp"
 #include "edi/fullprof.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -9,6 +10,8 @@
 #include "fullprof_project_io.hpp"
 #include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
+#include "crysta/magnetic.hpp"
+#include "crysta/symmetry.hpp"
 
 #include <algorithm>
 #include <array>
@@ -868,10 +871,16 @@ void require_structure(const Structure& structure, bool atoms_needed = true) {
     }
 }
 
-std::string magnetic_label(const Structure& structure, const AtomSite& site) {
+struct MagneticAtomLabel {
+    std::string pcr;
+    std::string element;
+    detail::FullProfIonDeclaration ion_declaration;
+};
+
+MagneticAtomLabel magnetic_label(const Structure& structure, const AtomSite& site) {
     const auto factor = std::find_if(structure.magnetic_form_factors.begin(), structure.magnetic_form_factors.end(),
                                     [&](const auto& row) { return row->id.value() == site.type_symbol.value(); });
-    std::string ion = site.type_symbol.value();
+    std::string ion = crysta::magnetic_type_ion(site.type_symbol.value());
     if (factor != structure.magnetic_form_factors.end()) {
         if ((*factor)->approximation.value() != "j0") {
             unsupported("non-j0 magnetic form factor for " + site.type_symbol.value());
@@ -880,12 +889,25 @@ std::string magnetic_label(const Structure& structure, const AtomSite& site) {
             ion = (*factor)->ion.value();
         }
     }
-    if (!ion.empty() && ion.back() == '+') {
+    if (ion.empty()) {
+        unsupported("no magnetic form factor for " + site.type_symbol.value());
+    }
+    if (ion.back() == '+') {
         ion.pop_back();
     }
     if (ion.empty() || !std::isdigit(static_cast<unsigned char>(ion.back()))) {
         ion += '0';
     }
+    const std::string element = ion.substr(0, ion.size() - 1);
+    if (element.empty() || element.size() > 2 || !std::ranges::all_of(element, [](unsigned char c) {
+            return std::isalpha(c);
+        })) {
+        unsupported("FullProf cannot write magnetic ion " + ion + " for " + site.type_symbol.value());
+    }
+    const auto declaration = factor == structure.magnetic_form_factors.end()
+                                 ? detail::FullProfIonDeclaration::Omitted
+                                 : (*factor)->ion.empty() ? detail::FullProfIonDeclaration::Defaulted
+                                                          : detail::FullProfIonDeclaration::Explicit;
     for (char& c : ion) {
         c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     }
@@ -893,13 +915,33 @@ std::string magnetic_label(const Structure& structure, const AtomSite& site) {
     const auto held = std::find_if(radial.begin(), radial.end(),
                                    [&](const auto& row) { return row.first == site.type_symbol.value(); });
     if (held == radial.end()) {
-        return "M" + ion;
+        return {"M" + ion, element, declaration};
     }
     const auto expected = detail::fullprof_magnetic_radial("J" + ion);
     if (!expected || expected->values != held->second.values) {
         unsupported("custom magnetic form factor for " + site.type_symbol.value());
     }
-    return "J" + ion;
+    return {"J" + ion, element, declaration};
+}
+
+std::string fullprof_symbol(std::string group, const std::string& code, const std::string& name) {
+    if (group.empty() || group.find_first_of("!#\r\n") != std::string::npos) {
+        unsupported(name + ": missing or invalid Hermann–Mauguin symbol");
+    }
+    if (code == "r") {
+        group += ":R";
+    } else if (code.starts_with('1') || code.starts_with('2')) {
+        const auto standard = detail::fullprof_default_space_group(group);
+        if (!standard || standard->coord_system_code != code) {
+            auto alternate = code;
+            alternate.front() = '2';
+            if (!code.starts_with('1') || !standard || standard->coord_system_code != alternate) {
+                unsupported(name + ": FullProf origin choice " + code + " is unsupported for " + group);
+            }
+            group += ":1";
+        }
+    }
+    return group;
 }
 
 void write_magnetic_group(std::ostream& out, const Structure& structure) {
@@ -918,15 +960,36 @@ void write_magnetic_group(std::ostream& out, const Structure& structure) {
     } else {
         out << group << " number: " << magnetic.group.number_bns << " <--Magnetic Space Group Symbol\n";
     }
-    out << "Transform to standard: " << setting << '\n'
-        << "Parent Space Group: "
-        << (magnetic.parent.name_h_m_alt.empty() && magnetic.parent.it_number.empty()
-                ? structure.space_group.name_h_m.value() : magnetic.parent.name_h_m_alt)
-        << " IT_number: " << (magnetic.parent.it_number.empty() ? std::to_string(space_group_it_number(structure.space_group))
-                                                               : magnetic.parent.it_number)
-        << "\nTransform from Parent: " << (magnetic.parent.child_transform_pp_abc.empty() ? "a,b,c;0,0,0"
-                                                                                         : magnetic.parent.child_transform_pp_abc)
-        << "\n! Nsym Cen N_Clat N_Ant\n" << symmetry.operators.size() << ' '
+    out << "Transform to standard: " << setting << '\n';
+    if (const auto parent = magnetic_parent_setting(structure)) {
+        const auto name = fullprof_symbol(parent->name_h_m, parent->coord_system_code,
+                                         structure.name.value());
+        out << "Parent Space Group: " << name << " IT_number: " << parent->it_number << '\n';
+    }
+    if (!magnetic.parent.child_transform_pp_abc.empty()) {
+        out << "Transform from Parent: " << magnetic.parent.child_transform_pp_abc << '\n';
+    }
+    if (!magnetic.parent.transform_pp_abc.empty()) {
+        out << "! " << detail::fullprof_parent_transform_marker
+            << std::quoted(magnetic.parent.transform_pp_abc) << '\n';
+    }
+    const std::string_view record = magnetic.parent.reference_structure;
+    if (!record.empty()) {
+        for (std::size_t start = 0;;) {
+            const std::size_t end = record.find('\n', start);
+            out << "! " << detail::fullprof_parent_record_marker
+                << std::quoted(record.substr(start, end - start)) << '\n';
+            if (end == record.npos) {
+                break;
+            }
+            start = end + 1;
+        }
+    }
+    // The exported magnetic cell already contains the order. FullProf's Nvk stays zero.
+    for (const auto& [id, wave] : magnetic.propagation_vectors) {
+        out << "! " << detail::fullprof_wave_marker << std::quoted(id) << ' ' << std::quoted(wave) << '\n';
+    }
+    out << "! Nsym Cen N_Clat N_Ant\n" << symmetry.operators.size() << ' '
         << (symmetry.centrosymmetric ? 2 : 1) << ' ' << symmetry.centerings.size() << ' '
         << symmetry.anti_centerings.size() << '\n';
     const auto write_centerings = [&](const auto& centerings, std::string_view heading) {
@@ -950,26 +1013,9 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
         write_magnetic_group(out, structure);
         out << "!Atom Typ Mag Vek X Y Z Biso Occ N_type Spc/Fftype\n";
     } else {
-        std::string group = structure.space_group.name_h_m.value();
-        const auto& setting = structure.space_group.coord_system_code.value();
-        if (group.empty() || group.find_first_of("!#\r\n") != std::string::npos) {
-            unsupported(structure.name.value() + ": missing or invalid Hermann–Mauguin symbol");
-        }
-        if (setting == "r") {
-            group += ":R";
-        } else if (setting.starts_with('1') || setting.starts_with('2')) {
-            const auto default_setting = detail::fullprof_default_space_group(group);
-            if (!default_setting || default_setting->coord_system_code != setting) {
-                auto alternate = setting;
-                alternate.front() = '2';
-                if (setting.starts_with('1') && default_setting && default_setting->coord_system_code == alternate) {
-                    group += ":1";
-                } else {
-                    unsupported(structure.name.value() + ": FullProf origin choice " + setting +
-                                " is unsupported for " + group);
-                }
-            }
-        }
+        const std::string group = fullprof_symbol(structure.space_group.name_h_m.value(),
+                                                  structure.space_group.coord_system_code.value(),
+                                                  structure.name.value());
         out << group << " <--Space group symbol\n!Atom Typ X Y Z Biso Occ In Fin N_t Spc /Codes\n";
     }
     if (!atoms) {
@@ -983,15 +1029,18 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
     }
     for (const auto& site : structure.atom_sites) {
         const auto label = site->id.value();
-        auto type = detail::fullprof_scattering_type(site->type_symbol.value());
+        const std::string& native_type = site->type_symbol.value();
+        auto type = detail::fullprof_scattering_type(native_type);
         const auto adp = site->adp_type.value();
         const auto moment = std::find_if(structure.atom_site_moment.begin(), structure.atom_site_moment.end(),
                                          [&](const auto& row) { return row->id.value() == label; });
         const bool moment_present = magnetic && moment != structure.atom_site_moment.end();
+        std::optional<MagneticAtomLabel> magnetic_type;
         if (moment_present) {
-            type = magnetic_label(structure, *site);
+            magnetic_type = magnetic_label(structure, *site);
+            type = magnetic_type->pcr;
         }
-        if (!token_field(label) || label.size() > 6 || !token_field(type) ||
+        if (!token_field(label) || label.size() > 6 || !token_field(type) || !token_field(native_type) ||
             (adp != "Biso" && adp != "Uiso" && adp != "beta")) {
             unsupported(structure.name.value() + ": unsupported atom label, scattering type or ADP for " + label);
         }
@@ -1024,7 +1073,17 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
         }
         values(out, row);
         if (magnetic) {
-            out << ' ' << static_cast<int>(moment_present) + 2 * static_cast<int>(tensor) << " 0\n";
+            out << ' ' << static_cast<int>(moment_present) + 2 * static_cast<int>(tensor) << " 0";
+            if (magnetic_type && (native_type != magnetic_type->element ||
+                                  magnetic_type->ion_declaration != detail::FullProfIonDeclaration::Explicit)) {
+                out << " ! " << detail::fullprof_native_type_marker << std::quoted(native_type);
+                if (magnetic_type->ion_declaration == detail::FullProfIonDeclaration::Omitted) {
+                    out << " default";
+                } else if (magnetic_type->ion_declaration == detail::FullProfIonDeclaration::Defaulted) {
+                    out << " default-ion";
+                }
+            }
+            out << '\n';
         } else {
             out << " 0 0 " << (tensor ? 2 : 0) << " 0\n";
         }

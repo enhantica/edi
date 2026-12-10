@@ -14,7 +14,9 @@ from defusedxml import ElementTree
 
 from tests.fixtures.example_catalogue.current_selection import (
     D20_LINKED_SCAN,
+    HEXAFERRITE,
     LAMN_3T2,
+    NEW_PROJECTS,
     NIO_TYPE_IV,
     SEPD_IKEDA_CARPENTER,
     WISH_MODE_FIT,
@@ -56,7 +58,15 @@ def canonical(title):
 
 def test_notebook_source_inventory_covers_its_declared_python_cases():
     folder = ROOT / 'docs/user/tutorials'
-    additions = {D20_LINKED_SCAN, LAMN_3T2, NIO_TYPE_IV, SEPD_IKEDA_CARPENTER, WISH_MODE_FIT}
+    additions = {
+        D20_LINKED_SCAN,
+        HEXAFERRITE,
+        LAMN_3T2,
+        *NEW_PROJECTS,
+        NIO_TYPE_IV,
+        SEPD_IKEDA_CARPENTER,
+        WISH_MODE_FIT,
+    }
     for suffix in ['.py', '.ipynb']:
         actual = {path.stem for path in folder.glob('*' + suffix)}
         assert {*CASES, *additions} <= actual <= {*ALL_CASES, *additions}, (

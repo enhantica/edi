@@ -54,6 +54,10 @@ sites:
     why: Owner 4cf15ae54 requires successive visible file edits and actual CLI fits of the declared tutorial catalogue.
     assertion_feed: Labelled regression pins and Python stage order; admission freezes canonical input bytes and the actual measured arrays.
     audit: 2026-11-09; exact registered file only, canonical .edi path set, unchanged measured coordinates, intensities and uncertainties after loading.
+  - file: tests/system/py/test_magnetic_iso_count_persistence.py
+    case: cosio-d20-s1
+    why: A measured window from the pinned CoSiO case exercises result publication with the independent ISO structure.
+    assertion_feed: The four explicit zero mode counts survive an actual fit and subsequent edits and saves.
   - file: tests/system/py/test_catalogue_descent.py
     case: lam7o3-p021
   - file: tests/system/py/test_c11_t43_sequential_surfaces.py
@@ -386,6 +390,15 @@ sites:
         - symmetry_mode_fitting/wish/source/TOF_irf_ShapePar.irf
     why: The FullProf importer fits the four measured WISH banks from a disposable copy of the captured inputs.
     assertion_feed: FullProf magnetic-mode amplitudes and their standard uncertainties.
+
+  - file: tests/system/slow/fullprof_held_pawley.py
+    fullprof:
+      control: symmetry_mode_fitting/d1b/Sequential-Modes/HoBaCuO-HT_y0modes.pcr
+      companions:
+        - symmetry_mode_fitting/d1b/Sequential-Modes/hkl2_1.hkl
+        - symmetry_mode_fitting/d1b/Data-D1B/hog_62.dat
+    why: The D1B control fits a measured pattern with two held vanadium reflections.
+    assertion_feed: The imported FullProf reflection rows retain their values through the fit.
 
   - file: tests/system/py/test_lmo_mode_fullprof.py
     fullprof:

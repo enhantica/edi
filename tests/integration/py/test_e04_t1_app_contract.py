@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e04_t1.project_actor import is_verification
+from tests.fixtures.e04_t1.project_actor import ORACLE, REGISTRY, is_verification
 from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
 from tests.fixtures.metadata_transition import d20_background, schema_six_inputs
 from tests.fixtures.metadata_transition.source_bytes import read_previous
@@ -1253,7 +1253,9 @@ def assert_nio_catalogue_input(nio, case):
 
 def registry_order_with_additions(oracle):
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
+        CEB6,
         D20_LINKED_SCAN,
+        HO_NI,
         LAMN_3T2,
         LBCO_WEB,
         NIO_TYPE_IV,
@@ -1262,7 +1264,9 @@ def registry_order_with_additions(oracle):
     expected_ids = [project['id'] for project in oracle['projects']]
     for predecessor, addition in [
         ('pd-neut-cwl_cosio-d20_2k', NIO_TYPE_IV),
-        (NIO_TYPE_IV, LAMN_3T2),
+        (NIO_TYPE_IV, CEB6),
+        (CEB6, HO_NI),
+        (HO_NI, LAMN_3T2),
         ('pd-neut-tof_ncaf-wish-5bank_start-5', 'pd-neut-tof_lamn-pol-str'),
         ('pd-neut-cwl_lbco-hrpt', LBCO_WEB),
         (LBCO_WEB, 'pd-neut-cwl_lbco-hrpt_nexus'),
@@ -1298,20 +1302,22 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     # all project-block values, other files and the complete registry stay pinned.
     # The Pr2NiO4 deb6c159 -> f46766cc zero-effect extinction normalization is
     # separately bounded by adapt_single_crystal_inputs.py; all other input pins remain.
-    text = (ROOT / 'tests/fixtures/e04_t1/oracle.js').read_text()
-    oracle = json.loads(text.split('var frozen = ', 1)[1].removesuffix(';\n'))
-    registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())
+    oracle = ORACLE
+    registry = REGISTRY
     ids = [p['id'] for p in registry['projects']]
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
         D20_LINKED_SCAN,
         LAMN_3T2,
+        NEW_PROJECTS,
         NIO_TYPE_IV,
         public_case_ids,
     )
 
     expected_app_ids = public_case_ids()
     historic_app_ids = [
-        case for case in expected_app_ids if case not in {NIO_TYPE_IV, LAMN_3T2, D20_LINKED_SCAN}
+        case
+        for case in expected_app_ids
+        if case not in {NIO_TYPE_IV, D20_LINKED_SCAN, LAMN_3T2, *NEW_PROJECTS}
     ]
     app_only_ids = ['pd-neut-tof_ncaf-wish-5bank_synthetic-100p']
     assert oracle['app_only_ids'] == app_only_ids, (

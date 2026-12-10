@@ -17,6 +17,7 @@
 
 namespace crysta {
 struct KeptDeclaration;
+struct ParentSpaceGroup;
 }
 
 namespace edi {
@@ -75,9 +76,9 @@ const std::string& size_coefficient_loop();
 const std::string& strain_coefficient_loop();
 std::string microstructure_category_of(const std::string& term);
 
-// The mode columns the structure's declared order parameters hold at zero.
-std::vector<std::string> held_magnetic_mode_ids(const Structure& structure);
 std::size_t magnetic_coefficients_used(const std::string& approximation);
+// Validates the embedded Crystal document and its agreement with the outer parent declaration.
+void check_magnetic_parent_record(const crysta::ParentSpaceGroup& reference);
 
 // The category a loop column's identity names, or nullptr when `tag` is not an identity column.
 const char* identity_category(const std::string& tag);

@@ -2979,9 +2979,11 @@ struct MagneticDescription {
     std::vector<std::pair<std::string, std::string>> operations;
     std::vector<std::pair<std::string, std::string>> centerings;
     crysta::ParentSpaceGroup parent;
-    crysta::KSelectionRestriction k_selection;
     std::vector<std::pair<std::string, std::string>> propagation_vectors;
+    // The order parameter Add chose: its `_irrep_*` rows and the `_edi_k_selection` restriction,
+    // held as written so a reopen, fit and save keep the order the user picked.
     std::vector<std::pair<std::string, crysta::IrrepRow>> irrep_rows;
+    crysta::KSelectionRestriction k_selection;
     // An imported magCIF's `_iso_*` declarations, read-only: crysta writes them back unchanged.
     std::vector<crysta::KeptDeclaration> kept_iso;
     // Whether the symmetry-mode family in `kept_iso` failed crysta's checks when the file was read.
@@ -3000,7 +3002,7 @@ struct MagneticDescription {
 
     bool empty() const noexcept {
         return group.empty() && transforms.empty() && operations.empty() && centerings.empty() &&
-               parent.empty() && k_selection.empty() && propagation_vectors.empty() && irrep_rows.empty() &&
+               parent.empty() && propagation_vectors.empty() && irrep_rows.empty() && k_selection.empty() &&
                kept_iso.empty() && radial_coefficients.empty();
     }
     friend bool operator==(const MagneticDescription&, const MagneticDescription&) = default;
@@ -3230,6 +3232,8 @@ struct Structure : std::enable_shared_from_this<Structure> {
     // token, empty for Rietveld. Le Bail and Pawley take them from the measured pattern; the atoms are kept and
     // saved under every method. Changed through select_calc_method.
     detail::WrittenText calc_method;
+    // Keep the cell and site values of a Crystal report exact when saving it as native.
+    bool preserve_crystal_identity = false;
     // The enabled mode families, in popup and file order.
     std::vector<std::string> mode_families;
     // The fixed target companion tags the file declared, including blank items.
@@ -3287,6 +3291,7 @@ inline Structure::Structure(const Structure& other)
       scattering_lengths_fm(other.scattering_lengths_fm),
       view(other.view),
       calc_method(other.calc_method),
+      preserve_crystal_identity(other.preserve_crystal_identity),
       mode_families(other.mode_families),
       fixed_target_uncertainty_companions(other.fixed_target_uncertainty_companions),
       epoch(other.epoch),
@@ -6688,6 +6693,14 @@ struct StructureCategory {
 };
 static_assert(detail::one_entry_per_column(StructureCategory::columns, StructureCategory::items));
 
+struct CrystalIdentityCategory {
+    using Owner = Structure;
+    static constexpr const char* name = "_edi_crystal_identity";
+    static constexpr auto columns = std::tuple{&Structure::preserve_crystal_identity};
+    static constexpr std::array items{"preserve"};
+};
+static_assert(detail::one_entry_per_column(CrystalIdentityCategory::columns, CrystalIdentityCategory::items));
+
 // The experiment datablock.
 struct ExperimentTypeCategory {
     using Owner = ExperimentType;
@@ -7115,16 +7128,23 @@ struct ParentPropagationVectorCategory {
     static constexpr const char* name = "_parent_propagation_vector";
     static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
 };
+struct ParentIdentityCategory {
+    static constexpr const char* name = "_edi_parent_identity";
+    static constexpr const char* derived =
+        "the Crystal parent as it was when the magnetic child was derived";
+};
 struct KSelectionCategory {
     static constexpr const char* name = "_edi_k_selection";
-    static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
+    static constexpr const char* derived =
+        "held as written in the structure's magnetic description; crysta checks it";
 };
 struct IrrepCategory {
     static constexpr const char* name = "_irrep";
-    static constexpr const char* derived = "held as written in the structure's magnetic description; crysta checks it";
-    static constexpr std::array cif{"_irrep_id", "_irrep_dimension", "_irrep_small_dimension",
-                                    "_irrep_direction_type", "_irrep_action", "_irrep_modes_number",
-                                    "_irrep_presence", "_irrep_direction"};
+    static constexpr const char* derived =
+        "held as written in the structure's magnetic description; crysta checks it";
+    static constexpr std::array cif{
+        "_irrep_id",     "_irrep_dimension",    "_irrep_small_dimension", "_irrep_direction_type",
+        "_irrep_action", "_irrep_modes_number", "_irrep_presence",        "_irrep_direction"};
 };
 struct AtomTypeScatCategory {
     static constexpr const char* name = "_atom_type_scat";

@@ -80,7 +80,7 @@ TestCase {
         Ui.expandGroup(test, Probe, app, "group." + id);
         return found[0];
     }
-    function press(item) {
+    function press(item, waitForResult = true) {
         Ui.scrollIntoView(item);
         app.update();
         verify(waitForRendering(app.contentItem), "The pointer target finishes its rendered layout");
@@ -91,8 +91,10 @@ TestCase {
             if (typeof parent.pressDelay === "number")
                 inputDelay = Math.max(inputDelay, parent.pressDelay + 1);
         mouseClick(item, point.x, point.y, undefined, undefined, inputDelay);
-        app.update();
-        verify(waitForRendering(app.contentItem), "The real pointer action produces its rendered result");
+        if (waitForResult) {
+            app.update();
+            verify(waitForRendering(app.contentItem), "The real pointer action produces its rendered result");
+        }
     }
     function typeChoice() {
         const table = findChild(Ui.page(app), "structures.list");
@@ -184,6 +186,168 @@ TestCase {
             });
         }
     }
+    function primaryLabelShows(vector) {
+        const label = pcontrol("magnetic.k").displayText;
+        verify(label.replace(/\s/g, "").includes("(" + vector + ")"), "The first chip displays the committed reciprocal coordinates: " + label);
+    }
+
+    function test_custom_label_survives_graph_data() {
+        return [
+            {
+                tag: "admitted",
+                coordinates: "1/3,0,0",
+                refused: false
+            },
+            {
+                tag: "refused",
+                coordinates: "1/49,0,0",
+                refused: true
+            }
+        ];
+    }
+
+    function test_custom_label_survives_graph(data) {
+        const dialog = openPopup("unlinked");
+        enterWave(data.coordinates);
+        compare(dialog.members, [data.coordinates], "The submitted custom vector is the sole committed input");
+        if (!data.refused)
+            verify(dialog.busy, "The committed custom input starts a graph request before its first label is checked");
+        primaryLabelShows(data.coordinates);
+        tryVerify(() => !dialog.busy, 15000, "The custom graph request reaches a terminal state");
+        if (data.refused) {
+            verify(dialog.found === null && dialog.refusal.includes("needs a magnetic cell too large to count"), "The independent 49-cell period exceeds the supported denominator bound: " + dialog.refusal);
+        } else {
+            verify(dialog.found !== null && dialog.refusal === "", "The independent three-cell period admits a graph");
+        }
+        primaryLabelShows(data.coordinates);
+    }
+
+    function draftPrimary(text) {
+        const fields = pcontrol("magnetic.kFields");
+        const field = Render.descendants(fields).find(item => item.placeholderText === "k₁");
+        verify(field && field.visible, "The first custom reciprocal coordinate is an exposed field");
+        keyboardWindow();
+        press(field);
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        for (const character of text)
+            keyClick(character.charCodeAt(0));
+        compare(field.text, text, "The keyboard leaves the requested first coordinate in the draft field");
+        verify(pcontrol("magnetic.k").displayText.includes("Other"), "The first chip visibly marks the value as an uncommitted draft");
+    }
+
+    function test_first_arm_draft_data() {
+        return ["tools", "structure_kind", "find_k"].map(route => ({
+                    tag: route,
+                    route
+                }));
+    }
+
+    function test_first_arm_draft(data) {
+        if (data.route === "find_k") {
+            const chart = openPattern("find-k", directory => {
+                const relative = "structures/parent.edi";
+                const parent = SettingsProof.text(directory, relative);
+                verify(SettingsProof.write(directory, relative, parent.replace(/\s+$/, "") + "\nCo2 Co . .20 .23 .32 .01 .17 Biso\n"), "The ranked control has a second magnetic site without changing its reciprocal lattice");
+            });
+            startMarking(chart);
+            const results = runSearch();
+            const index = results.rows.findIndex(row => row.k === "1/2,0,0");
+            verify(index >= 0, "The measured half-period satellite still supplies the ranked handoff");
+            const list = findChild(results.contentItem, "chart.kVectors");
+            list.positionViewAtIndex(index, ListView.Contain);
+            list.forceLayout();
+            pressChart(list.itemAtIndex(index));
+            pressChart(findChild(results.footer, "chart.kVectorPopup.analyse"));
+            tryVerify(() => popup() && popup().members[0] === "1/2,0,0", 3000, "Find k opens its real analysis toolbar with the ranked selection");
+            primaryLabelShows("1/2,0,0");
+        } else {
+            openFileParent("parents/honio3-parent.cif");
+            loadMagneticChild(Probe.repoUrl(parentFiles + "parents/honio3.mcif"), ["1/2,0,1/2", "0,0,0"]);
+            launchMagneticAnalysis(data.route);
+        }
+        const dialog = popup();
+        tryVerify(() => !dialog.busy && dialog.found !== null, 15000, "The initial committed graph is available before editing another vector");
+        if (data.route === "find_k")
+            primaryLabelShows("1/2,0,0");
+        verify(dialog.chosenSites.length > 1, "The site control can remove one of two selected magnetic sites");
+
+        const escaped = [];
+        for (const action of ["site", "arm count", "add arm", "remove arm", "choose secondary", "commit secondary", "reuse Other", "refused draft"]) {
+            dialog.setK("1/3,1/4,0");
+            if (action !== "reuse Other")
+                draftPrimary(action === "refused draft" ? "1/49" : "1/5");
+            else {
+                const combo = pcontrol("magnetic.k");
+                const gamma = Array.from({
+                    length: combo.count
+                }, (_, i) => combo.textAt(i)).find(text => text.includes("(0, 0, 0)"));
+                verify(gamma !== undefined, "The Γ preset is available before returning to Other");
+                // Activations on the exposed selector exercise the same handlers as its menu items.
+                const gammaIndex = Array.from({
+                    length: combo.count
+                }, (_, i) => combo.textAt(i)).indexOf(gamma);
+                combo.activated(gammaIndex);
+                combo.activated(combo.count - 1);
+                verify(combo.displayText.includes("Other"), "Returning to Other leaves the previous custom text uncommitted");
+            }
+
+            if (action === "site" || action === "reuse Other" || action === "refused draft") {
+                const site = dialog.chosenSites[0];
+                const sites = pcontrol("magnetic.sites");
+                sites.toggled(site, false);
+                if (dialog.chosenSites.length === 1)
+                    sites.toggled(site, true);
+            } else if (action === "arm count") {
+                const arms = pcontrol("magnetic.arms");
+                verify(arms.visible && arms.count > 1, "The authored draft has an equivalent arm for the count control");
+                arms.activated(arms.count - 1);
+            } else if (action === "add arm") {
+                verify(dialog.starArms.length > 1, "An equivalent arm is available for the visible plus control");
+                pcontrol("magnetic.addK").clicked();
+            } else {
+                dialog.extraArms = ["1/2,0,0"];
+                if (action === "remove arm")
+                    pcontrol("magnetic.removeK").clicked();
+                else {
+                    const chip = pcontrol("magnetic.kChip.1");
+                    if (action === "choose secondary") {
+                        const labels = Array.from({
+                            length: chip.count
+                        }, (_, i) => chip.textAt(i));
+                        const gamma = labels.findIndex(text => text.includes("(0, 0, 0)"));
+                        verify(gamma >= 0, "The secondary chip offers an independent Γ choice");
+                        chip.activated(gamma);
+                    } else {
+                        chip.activated(chip.count - 2);
+                        const editor = pcontrol("magnetic.kChipText.1");
+                        verify(editor.visible, "Other opens the editable second propagation vector");
+                        editor.text = "0,0,0";
+                        editor.accepted();
+                    }
+                }
+            }
+
+            const label = pcontrol("magnetic.k").displayText;
+            if (label.includes("Other") && (dialog.graphRequest >= 0 || dialog.found !== null || pcontrol("magnetic.add").enabled))
+                escaped.push(action + " (" + dialog.graphRequest + ")");
+            // Start the next control from the same unselected state, even on a failing build.
+            dialog.editCustomK();
+        }
+        compare(escaped, [], "Toolbar actions must not search or enable Add while the first chip exposes only a draft");
+
+        const late = markingSpy.createObject(test, {
+            target: Session.project,
+            signalName: "magneticGroupsFound"
+        });
+        dialog.setK("1/3,0,0");
+        dialog.find();
+        verify(dialog.busy, "A committed valid custom request is in flight before it is superseded");
+        dialog.editCustomK();
+        tryVerify(() => late.count > 0, 15000, "The superseded request really produces a late response");
+        verify(dialog.found === null && !pcontrol("magnetic.add").enabled, "A late graph cannot publish or enable Add for an uncommitted first arm");
+        late.destroy();
+    }
+
     function wave(vector) {
         enterWave(vector);
         tryVerify(() => !popup().busy && popup().found !== null, 5000, "The bounded magnetic graph computation finishes from the submitted k");
@@ -214,18 +378,12 @@ TestCase {
     function test_shared_k_popup(data) {
         const dialog = openPopup();
         enterWave(data.written);
-        tryVerify(() => !dialog.busy && (dialog.found !== null || dialog.refusal.startsWith("k = (")),
-                  8000, "The graph resolves the actual chosen preset or submitted input");
+        tryVerify(() => !dialog.busy && (dialog.found !== null || dialog.refusal.startsWith("k = (")), 8000, "The graph resolves the actual chosen preset or submitted input");
         if (data.admission === "refuse")
-            verify(dialog.refusal.includes("needs a magnetic cell too large to count"),
-                   "The actual popup reports the shared denominator diagnostic");
-        else if (data.period > 24)
-            verify(dialog.refusal.includes("of 48 parent cells"),
-                   "An admitted fraction still gets the distinct cell-build diagnostic");
+            verify(dialog.refusal.includes("needs a magnetic cell too large to count"), "The actual popup reports the shared denominator diagnostic");
         else {
             verify(dialog.found !== null, "The exact admitted value reaches the actual graph");
-            compare(dialog.found.cell.replace(/\s/g, ""), "2a,b,c;0,0,0",
-                    "The popup creates the independently counted half-wave cell");
+            compare(dialog.found.cell.replace(/\s/g, ""), data.period + "a,b,c;0,0,0", "The popup creates the independently counted commensurate cell");
         }
     }
     function test_shared_k_editor_data() {
@@ -563,6 +721,787 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         verify(/1002/.test(Ui.text(popup().contentItem)) && /1000/.test(Ui.text(popup().contentItem)), "The refusal names the mapped texture axis and its bound");
         compare(snapshot(), before, "A failed candidate batch changes neither the project nor Undo history");
     }
+    // MAGNDATA 2.42 lists these arms in this order in the I-centred parent.
+    readonly property var laWaves: ["1/2,1/2,0", "1/2,-1/2,0"]
+
+    function launchMagneticAnalysis(route, parentName = "parent", available = true) {
+        const index = Session.project.structureIndex(parentName);
+        verify(index >= 0, "The project has the named Crystal row for analysis: " + parentName);
+        if (route === "tools") {
+            Ui.click(test, Probe, app, "sideBar.tab.tools");
+            Ui.expandGroup(test, Probe, app, "group.magnetic_analysis");
+            const action = findChild(Ui.page(app), "spaceGroup.magneticAnalysis");
+            verify(action && action.visible, "The Structure Tools analysis control is rendered");
+            compare(action.enabled, available, "Tools requires a geometrically matching Crystal parent");
+            if (!available) {
+                verify(!popup(), "A false Crystal parent cannot open magnetic analysis from Tools");
+                return;
+            }
+            press(action);
+        } else {
+            Ui.click(test, Probe, app, "sideBar.tab.basic");
+            const table = findChild(Ui.page(app), "structures.list");
+            table.positionViewAtIndex(index, ListView.Contain);
+            table.forceLayout();
+            const parent = table.itemAtIndex(index);
+            const kind = findChild(parent, "structures.kind." + index);
+            verify(kind, "The declared Crystal parent's structure-kind chooser is rendered");
+            choose(kind, "Magnetic");
+        }
+        tryVerify(() => !!popup(), 3000, "The desktop launch opens analysis over the Structure page");
+        compare(popup().structureIndex, index, "The analysis uses the intended Crystal row");
+    }
+
+    readonly property string parentFiles: "tests/fixtures/magnetic_k_set/published_same_star/"
+
+    function openFileParent(first, name = "parent") {
+        openInput("unlinked", true, directory => {
+            const parent = SettingsProof.repoText(parentFiles + first);
+            verify(SettingsProof.write(directory, "structures/parent.edi", parent.replace(/^data_[^\n]+/, "data_" + name)), "The copied project receives the complete independently specified Crystal parent");
+        });
+        const parent = Session.project.structureAt(Session.project.structureIndex(name));
+        verify(parent && !parent.magnetic, "The project opens a Crystal row with the requested identity");
+        compare(Probe.rows(parent.propagationVectors).map(row => row.vector), [], "The Crystal parent starts without stored propagation vectors");
+    }
+
+    function reportStructureBlock(text, name) {
+        const lines = text.split("\n");
+        let textField = false;
+        let start = -1;
+        for (let i = 0; i < lines.length; ++i) {
+            if (lines[i].startsWith(";"))
+                textField = !textField;
+            if (textField)
+                continue;
+            const header = /^data_(\S+)/.exec(lines[i]);
+            if (!header)
+                continue;
+            if (start >= 0)
+                return lines.slice(start, i).join("\n") + "\n";
+            if (header[1] === name)
+                start = i;
+        }
+        verify(start >= 0, "The unmodified report contains the named structure block");
+        return lines.slice(start).join("\n");
+    }
+
+    function showParentStructurePage() {
+        tryVerify(() => app.pagesWanted > 0 && app.pagesBuilt === app.pagesWanted, 10000, "The reopened project's workflow tabs are ready");
+        if (!Ui.control(Probe, app, "appBar.tab.structure")?.checked)
+            Ui.click(test, Probe, app, "appBar.tab.structure", true);
+        tryVerify(() => Ui.control(Probe, app, "appBar.tab.structure")?.checked, 5000, "The Structure tab is current before launching magnetic analysis");
+    }
+
+    function loadMagneticChild(input, expectedWaves) {
+        const refusal = markingSpy.createObject(test, {
+            target: Session.project,
+            signalName: "refused"
+        });
+        const loaded = Session.project.loadStructure(input);
+        const explanation = refusal.signalArguments.map(args => args[0]).join("; ");
+        refusal.destroy();
+        verify(loaded, "The app loads the magnetic child. " + explanation);
+        const child = Session.project.currentStructure;
+        verify(child && child.magnetic, "The loaded magnetic child becomes current");
+        compare(Probe.rows(child.propagationVectors).map(row => row.vector), expectedWaves, "The loaded magnetic child keeps its written propagation order");
+        return Session.project.currentStructureIndex;
+    }
+
+    function comparePopupMembers(waves) {
+        compare(popup().members, waves, "The analysis has the expected ordered propagation vectors");
+        const primary = pcontrol("magnetic.k");
+        const initialLabel = primary.displayText;
+        const coordinate = "(" + waves[0] + ")";
+        const fieldsRow = pcontrol("magnetic.kFields");
+        if (fieldsRow.visible) {
+            const components = ["k₁", "k₂", "k₃"].map(name => Render.descendants(fieldsRow).find(item => item.placeholderText === name));
+            verify(components.every(Ui.rendered), "All three custom k component fields are rendered");
+            compare(components.map(item => item.text.trim()).join(","), waves[0], "The custom fields display the first arm in reciprocal-basis order");
+        }
+        if (waves.length > 1)
+            verify(pcontrol("magnetic.kChip.1").displayText.replace(/\s/g, "").includes(waves[1]), "The second expected arm appears in its own k selector");
+        tryVerify(() => !popup().busy, 15000, "The parent graph settles before the popup closes");
+        verify(primary.displayText.replace(/\s/g, "").includes(coordinate), "The settled primary selector displays the first arm: " + primary.displayText);
+        verify(initialLabel.replace(/\s/g, "").includes(coordinate), "The primary selector displays the first arm as soon as the analysis opens: " + initialLabel);
+    }
+
+    function test_magcif_child_analysis_data() {
+        return [
+            {
+                tag: "tools",
+                route: "tools",
+                parent: "2.42_LaSrFeO4_parent.cif",
+                child: "2.42_LaSrFeO4.mcif",
+                waves: laWaves
+            },
+            {
+                tag: "structure_kind",
+                route: "structure_kind",
+                parent: "2.42_LaSrFeO4_parent.cif",
+                child: "2.42_LaSrFeO4.mcif",
+                waves: laWaves
+            },
+            {
+                tag: "honio3_tools",
+                route: "tools",
+                parent: "parents/honio3-parent.cif",
+                child: "parents/honio3.mcif",
+                waves: ["1/2,0,1/2", "0,0,0"]
+            },
+            {
+                tag: "honio3_structure_kind",
+                route: "structure_kind",
+                parent: "parents/honio3-parent.cif",
+                child: "parents/honio3.mcif",
+                waves: ["1/2,0,1/2", "0,0,0"]
+            }
+        ];
+    }
+
+    function test_magcif_child_analysis(data) {
+        openFileParent(data.parent);
+        loadMagneticChild(Probe.repoUrl(parentFiles + data.child), data.waves);
+        launchMagneticAnalysis(data.route);
+        comparePopupMembers(data.waves);
+    }
+
+    function test_magnetic_parent_identity_data() {
+        const cases = [];
+        for (const route of ["tools", "structure_kind"])
+            for (const scenario of ["false_only", "with_decoy", "different_orders"])
+                cases.push({
+                    tag: scenario + "_" + route,
+                    route,
+                    scenario
+                });
+        return cases;
+    }
+
+    function test_magnetic_parent_identity(data) {
+        const input = Probe.repoUrl(parentFiles + "2.42_LaSrFeO4.mcif");
+        if (data.scenario === "false_only") {
+            openFileParent("parents/lasr-decoy.cif", "decoy");
+            loadMagneticChild(input, laWaves);
+            launchMagneticAnalysis(data.route, "decoy", false);
+            if (data.route === "structure_kind")
+                comparePopupMembers(["0,0,0"]);
+            return;
+        }
+
+        if (data.scenario === "with_decoy") {
+            openFileParent("parents/lasr-decoy.cif", "decoy");
+            verify(Session.project.loadStructure(Probe.repoUrl(parentFiles + "2.42_LaSrFeO4_parent.cif")), "The same-metric decoy precedes the independently matched Crystal parent");
+            const parent = Session.project.structureIndex("lasr_parent");
+            const decoy = Session.project.structureIndex("decoy");
+            verify(decoy >= 0 && parent > decoy, "The imported Crystal row follows the geometrically different decoy");
+            const child = loadMagneticChild(input, laWaves);
+            launchMagneticAnalysis(data.route, "lasr_parent");
+            comparePopupMembers(laWaves);
+            if (data.route === "structure_kind") {
+                popup().close();
+                tryVerify(() => !popup(), 2000, "The true parent's popup closes before trying the decoy row");
+                Session.project.currentStructureIndex = child;
+                launchMagneticAnalysis(data.route, "decoy");
+                comparePopupMembers(["0,0,0"]);
+            }
+            return;
+        }
+
+        openFileParent("2.42_LaSrFeO4_parent.cif");
+        const nativeChild = loadMagneticChild(input, laWaves);
+        const text = SettingsProof.repoText(parentFiles + "2.42_LaSrFeO4.mcif");
+        const rows = /(^k1 \[1\/2 1\/2 0\])\n(^k2 \[1\/2 -1\/2 0\])/m;
+        verify(rows.test(text), "The published block contains the two independent rows to reorder");
+        const reversed = text.replace(/^data_[^\n]+/m, "data_lasr_reverse").replace(rows, "$2\n$1");
+        const directory = Session.projectDirectoryUrl(Session.projectLocation);
+        const name = "reversed-child.mcif";
+        verify(SettingsProof.write(directory, name, reversed), "The private second child changes only the block name and the row order");
+        const reverseWaves = laWaves.slice().reverse();
+        const reverseChild = loadMagneticChild(Qt.resolvedUrl(directory.toString() + "/" + name), reverseWaves);
+        for (const [index, order] of [[reverseChild, reverseWaves], [nativeChild, laWaves]]) {
+            Session.project.currentStructureIndex = index;
+            launchMagneticAnalysis(data.route);
+            comparePopupMembers(order);
+            popup().close();
+            tryVerify(() => !popup(), 2000, "The selection closes before analysing the other child");
+        }
+        Session.project.currentStructureIndex = Session.project.structureIndex("parent");
+        launchMagneticAnalysis(data.route);
+        comparePopupMembers(["0,0,0"]);
+    }
+
+    function test_positional_parent_handoff_data() {
+        const cases = [];
+        for (const route of ["tools", "structure_kind"])
+            for (const [file, coordinate] of [["positional_start.edi", .252], ["positional_fitted.edi", .2500001], ["positional_fitted.mcif", .2500001]])
+                cases.push({
+                    tag: file.replace(".", "_") + "_" + route,
+                    route,
+                    file,
+                    coordinate
+                });
+        return cases;
+    }
+
+    function test_positional_parent_handoff(data) {
+        const parentFile = data.file.endsWith(".mcif") ? "positional_cif_parent.edi" : "positional_parent.edi";
+        openFileParent("parents/" + parentFile);
+        verify(Session.project.loadStructure(Probe.repoUrl(parentFiles + "parents/positional_wrong.edi")), "The equal-metric special-position decoy opens beside the original general-position parent");
+        const ordered = ["1/2,0,0"];
+        const child = loadMagneticChild(Probe.repoUrl(parentFiles + "parents/" + data.file), ordered);
+        const loaded = Session.project.currentStructure;
+        const site = Probe.rows(loaded.atomSites)[0];
+        fuzzyCompare(site.fractX.value, data.coordinate, 1e-8, "The file preserves the independently specified type-IV fit coordinate");
+        launchMagneticAnalysis("structure_kind", "positional_wrong");
+        comparePopupMembers(["0,0,0"]);
+        const wrong = popup();
+        wrong.close();
+        tryVerify(() => !wrong || !wrong.visible, 3000, "The refused parent control closes before confirming the real Crystal");
+        Session.project.currentStructureIndex = child;
+        const unchanged = data.coordinate === .252;
+        const parentIndex = Session.project.structureIndex("parent");
+        const matching = Session.project.magneticAnalysisInput(child);
+        compare(matching.parent, unchanged ? parentIndex : -1, "The unrecorded import uses only the exact metric and occupied images");
+        compare(matching.parentChoices, [], "An unrecorded displaced child supplies no speculative parent choices");
+        if (!unchanged)
+            compare(Session.project.confirmedMagneticAnalysisInput(child, parentIndex).parent, -1, "Direct confirmation cannot bypass the strict unrecorded match");
+        launchMagneticAnalysis(data.route, "parent", data.route !== "tools" || unchanged);
+        if (unchanged || data.route === "structure_kind")
+            comparePopupMembers(unchanged ? ordered : ["0,0,0"]);
+    }
+
+    function recordedParentText(name, iron1, iron2, oxygen) {
+        return `data_${name}
+_edi.schema_version 3
+_cell.length_a 4
+_cell.length_b 5
+_cell.length_c 6
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+_space_group.name_h_m 'P 1'
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Fe1 Fe a ${iron1} 1 .2 Biso
+Fe2 Fe a ${iron2} 1 .2 Biso
+O1 O a ${oxygen} 1 .2 Biso
+`;
+    }
+
+    function test_stored_parent_geometry_data() {
+        const cases = [];
+        for (const route of ["tools", "structure_kind"])
+            for (const cif of [false, true])
+                cases.push({
+                    tag: route + (cif ? "_magcif" : "_native"),
+                    route,
+                    cif
+                });
+        return cases;
+    }
+
+    function test_stored_parent_geometry(data) {
+        const original = recordedParentText("parent", ".11 .23 .31", ".41 .37 .53", ".19 .43 .61");
+        const decoys = {
+            held_axis: recordedParentText("held_axis", ".11 .33 .31", ".41 .37 .53", ".19 .43 .61"),
+            moved_origin: recordedParentText("moved_origin", ".11 .23 .48", ".41 .37 .70", ".19 .43 .78"),
+            crossed_sites: recordedParentText("crossed_sites", ".11 .37 .53", ".41 .23 .31", ".19 .43 .61")
+        };
+        function prepare(directory) {
+            verify(SettingsProof.write(directory, "structures/parent.edi", original), "The P1 parent keeps two distinct general iron sites and one fixed oxygen site");
+        }
+        openPopup("unlinked", prepare);
+        wave("1/2,0,0");
+        const dialog = popup();
+        const graph = dialog.found;
+        const node = graph.nodes.findIndex(row => row.bns === "1.3" && row.momentAllowed);
+        verify(node >= 0, "The half-cell anti-translation gives the independently specified type-IV child");
+        verify(Session.project.addMagneticCandidates(graph.graphId, [node], true, true), "Production Add supplies the generated child and its original parent identity");
+        const generated = Session.project.currentStructure;
+        const generatedName = generated.name;
+        const generatedIndex = Session.project.currentStructureIndex;
+        const originalParent = Session.project.structureIndex("parent");
+        compare(Session.project.magneticAnalysisInput(generatedIndex).parent, originalParent, "The original generated child resolves strictly to its parent");
+        compare(Session.project.confirmedMagneticAnalysisInput(generatedIndex, originalParent).parent, originalParent, "Explicit validation accepts the recorded parent before the child changes");
+        const firstIron = Probe.rows(generated.atomSites).find(row => /^Fe1(_1)?$/.test(row.label));
+        verify(firstIron, "The generated child exposes the first parent iron representative");
+        fuzzyCompare(firstIron.fractX.value, .055, 1e-8, "The written two-cell transform halves the parent's x");
+        const firstIronName = firstIron.label;
+        firstIron.fractX.value = .061;
+        tryVerify(() => Math.abs(firstIron.fractX.value - .061) < 1e-8, 5000, "The public atom editor changes the child coordinate before saving");
+        fuzzyCompare(firstIron.fractY.value, .23, 1e-8, "The direct edit leaves the independently known y held");
+        const fittedText = generated.text.text;
+        Session.closeProject();
+        openInput("unlinked", false, directory => {
+            prepare(directory);
+            verify(SettingsProof.write(directory, "fitted-child.edi", fittedText), "The child edit is saved through the real native writer with its original parent record");
+        });
+        let directory = Session.projectDirectoryUrl(Session.projectLocation);
+        const childPath = Qt.resolvedUrl(directory.toString() + "/fitted-child.edi");
+        const ordered = ["1/2,0,0"];
+        let child = loadMagneticChild(childPath, ordered);
+        if (data.cif) {
+            const report = Session.project.report;
+            report.writesHtml = false;
+            report.writesPdf = false;
+            report.writesCif = true;
+            report.prepareSave();
+            report.saveReport("");
+            const saved = report.savedReports.find(row => row.format === "cif");
+            verify(saved, "The edited generated child is exported by the application's CIF writer");
+            const text = SettingsProof.text(directory, "reports/" + saved.name);
+            const cif = reportStructureBlock(text, generatedName);
+            Session.closeProject();
+            openInput("unlinked", false, root => {
+                prepare(root);
+                verify(SettingsProof.write(root, "fitted-child.mcif", cif), "The report's unchanged child block is the magCIF input");
+            });
+            directory = Session.projectDirectoryUrl(Session.projectLocation);
+            child = loadMagneticChild(Qt.resolvedUrl(directory.toString() + "/fitted-child.mcif"), ordered);
+        }
+        const loaded = Session.project.structureAt(child);
+        const fittedIron = Probe.rows(loaded.atomSites).find(row => row.label === firstIronName);
+        verify(fittedIron, "The reopened child retains the same iron representative");
+        fuzzyCompare(fittedIron.fractX.value, .061, 1e-8, "Reopen retains the fitted free x");
+        fuzzyCompare(fittedIron.fractY.value, .23, 1e-8, "Reopen holds the independently set y");
+        for (const name of Object.keys(decoys)) {
+            const file = "/" + name + ".edi";
+            verify(SettingsProof.write(directory, name + ".edi", decoys[name]), "The decoy keeps the same metric and element set");
+            verify(Session.project.loadStructure(Qt.resolvedUrl(directory.toString() + file)), "The alternate Crystal row loads beside the original");
+        }
+        Session.project.currentStructureIndex = child;
+        const parentIndex = Session.project.structureIndex("parent");
+        const input = Session.project.magneticAnalysisInput(child);
+        compare(input.parent, parentIndex, "The stored record selects the original Crystal even after the child moves");
+        compare(Session.project.confirmedMagneticAnalysisInput(child, parentIndex).parent, parentIndex, "Explicit validation accepts the recorded parent after the moved child reopens");
+        const falseConfirmations = Object.keys(decoys).filter(name => Session.project.confirmedMagneticAnalysisInput(child, Session.project.structureIndex(name)).parent >= 0);
+        compare(falseConfirmations, [], "A held-axis change, wrong origin or exchange of repeated sites cannot confirm the original child");
+        compare(input.parentChoices, [], "One matching recorded parent opens without a chooser");
+        showParentStructurePage();
+        launchMagneticAnalysis(data.route, "parent");
+        comparePopupMembers(ordered);
+    }
+
+    function test_stored_parent_cif_precision_data() {
+        const rows = [];
+        for (const route of ["tools", "structure_kind"])
+            for (const cif of [false, true])
+                for (const uncertainty of [false, true])
+                    rows.push({
+                        tag: route + (cif ? "_magcif" : "_native") + (uncertainty ? "_uncertain" : "_fixed"),
+                        route,
+                        cif,
+                        uncertainty
+                    });
+        for (const route of ["tools", "structure_kind"])
+            for (const uncertainty of [false, true])
+                rows.push({
+                    tag: route + (uncertainty ? "_standalone_uncertain" : "_standalone_fixed"),
+                    route,
+                    cif: true,
+                    uncertainty,
+                    standalone: true
+                });
+        return rows;
+    }
+
+    function test_stored_parent_cif_precision(data) {
+        exerciseReportedParent(data);
+    }
+
+    function recordedParentFileCases(kind) {
+        const cases = [];
+        for (const route of ["tools", "structure_kind"])
+            for (const cif of [false, true])
+                cases.push({
+                    tag: route + (cif ? "_magcif" : "_native"),
+                    route,
+                    cif,
+                    ionic: kind === "ion",
+                    numericParent: kind === "numeric"
+                });
+        return cases;
+    }
+
+    function test_recorded_ionic_parent_data() {
+        return recordedParentFileCases("ion");
+    }
+
+    function test_recorded_ionic_parent(data) {
+        exerciseReportedParent(data);
+    }
+
+    function test_recorded_numeric_parent_data() {
+        return recordedParentFileCases("numeric");
+    }
+
+    function test_recorded_numeric_parent(data) {
+        exerciseReportedParent(data);
+    }
+
+    function exerciseReportedParent(data) {
+        const parentX = 0.188123456;
+        const occupancy = 0.812345678;
+        const a = 4.123456789;
+        const written = (value, u) => String(value) + (data.uncertainty ? "(" + u + ")" : "");
+        let original = recordedParentText("parent", written(parentX, 37) + " .23 .31", ".41 .37 .53", ".19 .43 .61").replace("_cell.length_a 4", "_cell.length_a " + written(a, 37)).replace(" .23 .31 1 .2 Biso", " .23 .31 " + written(occupancy, 37) + " .2 Biso");
+        if (data.ionic)
+            original = original.replace("Fe1 Fe a ", "Fe1 Fe3+ a ");
+        const ironType = structure => Probe.rows(structure.atomSites).find(row => row.label === "Fe1")?.typeSymbol;
+        const values = structure => {
+            const iron = Probe.rows(structure.atomSites).find(row => row.label === "Fe1");
+            verify(iron, "The parent keeps the independently specified Fe1 site");
+            return [iron.fractX.value, iron.occupancy.value, structure.cell.lengthA.value];
+        };
+        const distance = actual => Math.max(...actual.map((value, i) => Math.abs(value - [parentX, occupancy, a][i])));
+        openPopup("unlinked", directory => {
+            verify(SettingsProof.write(directory, "structures/parent.edi", original), "The original Crystal records three independent high-precision values");
+        });
+        verify(distance(values(Session.project.currentStructure)) <= 1e-9, "The original Crystal starts with the authored values");
+        if (data.ionic)
+            compare(ironType(Session.project.currentStructure), "Fe3+", "The source Crystal carries the native ionic scattering type");
+        const report = Session.project.report;
+        const directory = Session.projectDirectoryUrl(Session.projectLocation);
+        const writeCif = () => {
+            report.writesHtml = false;
+            report.writesPdf = false;
+            report.writesCif = true;
+            report.prepareSave();
+            report.saveReport("");
+            const saved = report.savedReports.find(row => row.format === "cif");
+            verify(saved, "The application saves the actual CIF report");
+            return SettingsProof.text(directory, "reports/" + saved.name);
+        };
+        let standaloneParent;
+        if (data.standalone) {
+            compare(Session.project.structures.count, 1, "The standalone report has the original parent alone");
+            standaloneParent = reportStructureBlock(writeCif(), "parent");
+        }
+        wave("1/2,0,0");
+        const graph = popup().found;
+        const candidate = graph.nodes.findIndex(row => row.bns === "1.3" && row.momentAllowed);
+        verify(candidate >= 0, "A purely translated P1 parent gives the signed half-period group");
+        verify(Session.project.addMagneticCandidates(graph.graphId, [candidate], true, true), "The child and its parent record come from the actual Add action");
+        const generated = Session.project.currentStructure;
+        const generatedIndex = Session.project.currentStructureIndex;
+        const originalParent = Session.project.structureIndex("parent");
+        compare(Session.project.magneticAnalysisInput(generatedIndex).parent, originalParent, "The exact original parent matches the newly recorded child");
+        const nativeChild = generated.text.text;
+        const text = writeCif();
+        const parentCif = data.standalone ? standaloneParent : reportStructureBlock(text, "parent");
+        let childText = data.cif ? reportStructureBlock(text, generated.name) : nativeChild;
+        if (data.numericParent) {
+            const parentName = /^_parent_space_group\.name_H-M_alt[ \t]+[^\n]+\n/im;
+            verify(parentName.test(childText), "The valid original file supplies the outer parent H–M tag");
+            childText = childText.replace(parentName, "");
+        }
+        const childName = data.cif ? "recorded.mcif" : "recorded.edi";
+
+        Session.closeProject();
+        openInput("unlinked", false, root => {
+            verify(SettingsProof.remove(root, "structures/parent.edi"), "No old native parent can mask the CIF import");
+            verify(SettingsProof.write(root, "parent.cif", parentCif), "The input is the unchanged Crystal block of the actual report");
+            verify(SettingsProof.write(root, childName, childText), "The second input is the actual saved native or report child");
+        });
+        const root = Session.projectDirectoryUrl(Session.projectLocation).toString();
+        verify(Session.project.loadStructure(Qt.resolvedUrl(root + "/parent.cif")), "The real Crystal CIF loader accepts the reported parent");
+        const parentIndex = Session.project.structureIndex("parent");
+        const actual = values(Session.project.structureAt(parentIndex));
+        const actualType = ironType(Session.project.structureAt(parentIndex));
+        const ordered = ["1/2,0,0"];
+        const child = loadMagneticChild(Qt.resolvedUrl(root + "/" + childName), ordered);
+        const implicit = Session.project.magneticAnalysisInput(child).parent;
+        const explicit = Session.project.confirmedMagneticAnalysisInput(child, parentIndex).parent;
+        const decoys = {
+            wrong_coordinate: original.replace(written(parentX, 37), "0.288123456"),
+            wrong_occupancy: original.replace(written(occupancy, 37), "0.912345678"),
+            wrong_cell: original.replace("_cell.length_a " + written(a, 37), "_cell.length_a 4.223456789"),
+            wrong_group: original.replace("'P 1'", "'P -1'").replace(/^(Fe\d|O1)( \w+) a /gm, "$1$2 i ")
+        };
+        if (data.ionic) {
+            decoys.neutral_iron = original.replace("Fe1 Fe3+ a ", "Fe1 Fe a ");
+            decoys.cobalt = original.replace("Fe1 Fe3+ a ", "Fe1 Co3+ a ");
+        }
+        for (const [name, candidateText] of Object.entries(decoys)) {
+            const file = name + ".edi";
+            verify(SettingsProof.write(Qt.resolvedUrl(root), file, candidateText.replace("data_parent", "data_" + name)), "The alternate parent differs in only one tested property");
+            verify(Session.project.loadStructure(Qt.resolvedUrl(root + "/" + file)), "The well-formed alternate Crystal loads as a distinct row");
+            const candidateIndex = Session.project.structureIndex(name);
+            compare(Session.project.confirmedMagneticAnalysisInput(child, candidateIndex).parent, -1, "The exact record excludes " + name);
+        }
+        Session.project.currentStructureIndex = child;
+        if (data.ionic)
+            compare(actualType, "Fe3+", "Loading the actual report preserves the ionic type in the matching Crystal");
+        verify(distance(actual) <= 1e-9 && implicit === parentIndex && explicit === parentIndex, "The CIF report and import preserve the parent coordinate, occupancy and metric for both matching doors. " + JSON.stringify({
+            values: actual,
+            discovered: implicit,
+            confirmed: explicit
+        }));
+        showParentStructurePage();
+        launchMagneticAnalysis(data.route, "parent");
+        comparePopupMembers(ordered);
+    }
+
+    function test_malformed_parent_load_data() {
+        return [
+            {
+                tag: "native",
+                cif: false
+            },
+            {
+                tag: "magcif",
+                cif: true
+            }
+        ];
+    }
+
+    function test_malformed_parent_load(data) {
+        openPopup("unlinked");
+        wave("1/2,0,0");
+        const graph = popup().found;
+        const candidate = graph.nodes.findIndex(row => row.bns === "1.3" && row.momentAllowed);
+        verify(candidate >= 0, "The sourced child comes from the signed half-period P1 group");
+        verify(Session.project.addMagneticCandidates(graph.graphId, [candidate], true, true), "Add supplies a legitimate record and child");
+        const generated = Session.project.currentStructure;
+        const childName = generated.name;
+        let source = generated.text.text;
+        if (data.cif) {
+            const report = Session.project.report;
+            const directory = Session.projectDirectoryUrl(Session.projectLocation);
+            report.writesHtml = false;
+            report.writesPdf = false;
+            report.writesCif = true;
+            report.prepareSave();
+            report.saveReport("");
+            const saved = report.savedReports.find(row => row.format === "cif");
+            verify(saved, "The actual report supplies the magCIF load control");
+            source = reportStructureBlock(SettingsProof.text(directory, "reports/" + saved.name), generated.name);
+        }
+        const embedded = "\ndata_parent_identity\n";
+        verify(source.includes(embedded), "The valid input contains the actual parent record");
+        const malformed = source.replace(embedded, "\ndata_surplus\n_edi.schema_version 3" + embedded);
+        const file = data.cif ? "recorded.mcif" : "recorded.edi";
+
+        Session.closeProject();
+        openInput("unlinked", false, directory => {
+            verify(SettingsProof.write(directory, file, malformed), "The malformed inner document has two blocks and leaves the outer grammar intact");
+        });
+        const malformedDirectory = Session.projectDirectoryUrl(Session.projectLocation);
+        const before = Session.project.currentStructure.name;
+        const refusedDirectly = !Session.project.loadStructure(Qt.resolvedUrl(malformedDirectory.toString() + "/" + file));
+        const retained = Session.project.currentStructure.name === before;
+        Session.closeProject();
+        openInput("unlinked", false, directory => {
+            verify(SettingsProof.write(directory, file, source), "A fresh direct load uses the untouched sibling control");
+        });
+        const repairedDirectory = Session.projectDirectoryUrl(Session.projectLocation);
+        loadMagneticChild(Qt.resolvedUrl(repairedDirectory.toString() + "/" + file), ["1/2,0,0"]);
+
+        Session.closeProject();
+        const template = Qt.resolvedUrl("../../fixtures/magnetic_type_iv/gui/unlinked");
+        const invalidRoot = SettingsProof.copyProject(template);
+        const validRoot = SettingsProof.copyProject(template);
+        verify(SettingsProof.write(invalidRoot, "structures/recorded.edi", malformed), "Construction Open reads the malformed present content");
+        verify(SettingsProof.write(validRoot, "structures/recorded.edi", source), "Construction Open also has a byte-matched valid control");
+        const invalidOpened = Session.openProject(invalidRoot);
+        const invalidPublished = invalidOpened && Session.project.structureIndex(childName) >= 0;
+        Session.closeProject();
+        verify(Session.openProject(validRoot), "Construction Open admits the real recorded child");
+        verify(Session.project.structureIndex(childName) >= 0, "The valid construction project publishes the original child");
+        compare([refusedDirectly, retained, invalidPublished], [true, true, false], "Both app file readers refuse the malformed record before publishing any child");
+    }
+
+    function test_recorded_origin_open_data() {
+        return [
+            {
+                tag: "native",
+                extension: "edi"
+            },
+            {
+                tag: "magcif",
+                extension: "mcif"
+            }
+        ];
+    }
+
+    function test_recorded_origin_open(data) {
+        const fixture = SettingsProof.repoText("tests/fixtures/magnetic_pnma/recorded_alternate_origin." + data.extension);
+        const claim = '_parent_space_group.transform_Pp_abc "a,b,c;1/4,1/4,1/4"';
+        verify(fixture.includes(claim), "The alternate-origin input explicitly declares the correct quarter origin shift");
+        const wrong = fixture.replace(claim, '_parent_space_group.transform_Pp_abc "a,b,c;0,0,0"');
+        const goodFile = "good." + data.extension;
+        const badFile = "bad." + data.extension;
+        openInput("unlinked", false, directory => {
+            verify(SettingsProof.write(directory, goodFile, fixture), "The actual app loader receives the correct setting");
+            verify(SettingsProof.write(directory, badFile, wrong), "The conflicting file differs only in the explicit setting item");
+        });
+        const folder = Session.projectDirectoryUrl(Session.projectLocation);
+        const initial = Session.project.currentStructure.name;
+        const refusedDirectly = !Session.project.loadStructure(Qt.resolvedUrl(folder + "/" + badFile));
+        const retained = Session.project.currentStructure.name === initial;
+        Session.closeProject();
+        verify(Session.openProject(folder), "The correct sibling is loaded in a fresh project");
+        loadMagneticChild(Qt.resolvedUrl(folder + "/" + goodFile), ["1/2,0,0"]);
+        Session.closeProject();
+
+        const template = Qt.resolvedUrl("../../fixtures/magnetic_type_iv/gui/unlinked");
+        const invalid = SettingsProof.copyProject(template);
+        const valid = SettingsProof.copyProject(template);
+        verify(SettingsProof.write(invalid, "structures/recorded_origin.edi", wrong), "The false setting enters Construction Open");
+        verify(SettingsProof.write(valid, "structures/recorded_origin.edi", fixture), "The correct quarter shift enters Construction Open");
+        const invalidOpened = Session.openProject(invalid);
+        const invalidPublished = invalidOpened && Session.project.structureIndex("recorded_origin") >= 0;
+        Session.closeProject();
+        verify(Session.openProject(valid) && Session.project.structureIndex("recorded_origin") >= 0, "The project reader admits the correct recorded setting");
+        compare([refusedDirectly, retained, invalidPublished], [true, true, false], "Both app file readers refuse an explicit identity that contradicts the recorded origin");
+    }
+
+    readonly property string measuredParentProject: "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/"
+    readonly property string measuredParent: "Ho2BaNiO5"
+    readonly property string measuredChild: "Ho2BaNiO5_14_80"
+
+    function handoffText(file, fitted = false) {
+        const input = SettingsProof.repoText(measuredParentProject + file).replace(/(\d)\(\d*\)(?=\s|$)/g, "$1");
+        if (!fitted || !file.startsWith("structures/"))
+            return input;
+        const axis = /^_cell.length_a +\S+/m;
+        verify(axis.test(input), "The FullProf input declares its basal metric");
+        // Start from the same displaced a on both sides of the written 2a,b,2c transform.
+        return input.replace(axis, "_cell.length_a " + (file.includes(measuredChild) ? "7.60()" : "3.80"));
+    }
+
+    function handoffLength(structureName) {
+        const row = Session.project.structureAt(Session.project.structureIndex(structureName));
+        verify(row, "The project holds the named structural block " + structureName);
+        return row.cell.lengthA.value;
+    }
+
+    function test_fitted_parent_handoff_data() {
+        return [
+            {
+                tag: "unchanged_native",
+                fitted: false,
+                magcif: false
+            },
+            {
+                tag: "fitted_native",
+                fitted: true,
+                magcif: false
+            },
+            {
+                tag: "fitted_magcif",
+                fitted: true,
+                magcif: true
+            }
+        ];
+    }
+
+    function test_fitted_parent_handoff(data) {
+        const files = [`structures/${measuredParent}.edi`, `structures/${measuredChild}.edi`, "experiments/pattern.edi"];
+        const directory = SettingsProof.copyProject(Probe.repoUrl(measuredParentProject));
+        for (const file of files)
+            verify(SettingsProof.write(directory, file, handoffText(file, data.fitted)), "The scratch project receives the independent measured pattern and held start inputs");
+        verify(Session.openProject(directory), "The app loads the independent measured FullProf project");
+        tryCompare(Session.project, "calculating", false, 15000, "The measured starting calculation completes before fitting");
+        const parentLength = handoffLength(measuredParent);
+        const start = handoffLength(measuredChild);
+        fuzzyCompare(start, 2 * parentLength, 1e-4, "The native start has the written doubled basal axis");
+        if (data.fitted) {
+            const fit = Session.project.fit;
+            verify(fit.available, "The measured child admits the single basal cell fit: " + fit.unavailableReason);
+            const showResults = Preferences.showFitResults;
+            Preferences.showFitResults = false;
+            try {
+                fit.start();
+                tryVerify(() => !fit.running && fit.results.count > 0, 30000, "The measured fit publishes a real result");
+            } finally {
+                Preferences.showFitResults = showResults;
+            }
+        }
+        const fitted = handoffLength(measuredChild);
+        if (data.fitted) {
+            verify(Number.isFinite(fitted) && Math.abs(fitted - 7.50825) < .02, "The measured axis approaches the independent FullProf basal metric: " + fitted);
+            verify(Math.abs(fitted - start) > .02, "The fitted axis moves past the strict metric tolerance");
+        }
+        compare(handoffLength(measuredParent), parentLength, "The fit leaves the original Crystal cell held");
+        let childName = measuredChild;
+        if (data.fitted) {
+            let fittedText = Session.project.structureAt(Session.project.structureIndex(measuredChild)).text.text;
+            const extension = data.magcif ? ".mcif" : ".edi";
+            if (data.magcif) {
+                const report = Session.project.report;
+                report.writesHtml = false;
+                report.writesPdf = false;
+                report.writesCif = true;
+                report.prepareSave();
+                report.saveReport("");
+                const saved = report.savedReports.find(row => row.format === "cif");
+                verify(saved, "The native report publishes an independently reopenable CIF file");
+                const text = SettingsProof.text(directory, "reports/" + saved.name);
+                fittedText = reportStructureBlock(text, measuredChild);
+            }
+            Session.closeProject();
+            openInput("unlinked", true, root => {
+                verify(SettingsProof.write(root, "structures/parent.edi", handoffText(files[0], true)), "The structure-reopen project receives the unchanged Crystal parent");
+                verify(SettingsProof.write(root, "fitted-child" + extension, fittedText), "The fitted child is stored through its real structure writer");
+            });
+            const scratch = Session.projectDirectoryUrl(Session.projectLocation);
+            const refusal = markingSpy.createObject(test, {
+                target: Session.project,
+                signalName: "refused"
+            });
+            const reopened = Session.project.loadStructure(Qt.resolvedUrl(scratch.toString() + "/fitted-child" + extension));
+            const explanation = refusal.signalArguments.map(args => args[0]).join("; ");
+            refusal.destroy();
+            verify(reopened, "The real file loader reopens the fitted magnetic block. " + explanation);
+            childName = Session.project.currentStructure.name;
+        } else {
+            verify(Session.save(), "The unchanged magnetic child saves in the native project: " + Session.lastError);
+            Session.closeProject();
+            verify(Session.openProject(directory), "The unchanged project reopens through the native loader");
+            Ui.click(test, Probe, app, "appBar.tab.structure", true);
+        }
+        fuzzyCompare(handoffLength(childName), fitted, 1e-4, "Reopen retains the basal metric published by the measured fit");
+        compare(handoffLength(measuredParent), parentLength, "Reopen keeps the distinct Crystal metric");
+        const scratch = Session.projectDirectoryUrl(Session.projectLocation);
+        const parentText = handoffText(files[0], data.fitted);
+        const decoy = parentText.replace(/^data_[^\n]+/m, "data_decoy").replace(/^O1 O 0 0\.2439 0\.1496 l 8 /m, "O1 O 0 0.34 0.1496 l 8 ");
+        verify(decoy.includes("O1 O 0 0.34 "), "The control displaces the general oxygen orbit in the same Crystal cell");
+        verify(SettingsProof.write(scratch, "equal-metric-decoy.edi", decoy), "The wrong-orbit Crystal control is written independently");
+        verify(Session.project.loadStructure(Qt.resolvedUrl(scratch.toString() + "/equal-metric-decoy.edi")), "The equally sized wrong-orbit Crystal loads beside the real parent");
+        const childIndex = Session.project.structureIndex(childName);
+        const input = Session.project.magneticAnalysisInput(childIndex);
+        const expectedParent = Session.project.structureIndex(measuredParent);
+        const unchanged = !data.fitted;
+        compare(input.parent, unchanged ? expectedParent : -1, "Unrecorded measured geometry matches only until the fit changes the cell: " + JSON.stringify(input));
+        compare(input.parentChoices, [], "The legacy measured file supplies no speculative parent choices");
+        if (data.fitted)
+            compare(Session.project.confirmedMagneticAnalysisInput(childIndex, expectedParent).parent, -1, "The direct confirmation door preserves the unrecorded metric refusal");
+        const ordered = ["1/2,0,1/2", "-1/2,0,1/2"];
+        tryCompare(Session.project, "calculating", false, 15000, "The reopened project settles before testing both launchers");
+        for (const route of ["tools", "structure_kind"]) {
+            Session.project.currentStructureIndex = childIndex;
+            launchMagneticAnalysis(route, measuredParent, route !== "tools" || unchanged);
+            if (!unchanged && route === "tools")
+                continue;
+            comparePopupMembers(unchanged ? ordered : ["0,0,0"]);
+            const opened = popup();
+            opened.close();
+            tryVerify(() => !opened || !opened.visible, 3000, "The current graph closes before the next parent launcher");
+        }
+        Session.project.currentStructureIndex = childIndex;
+        launchMagneticAnalysis("structure_kind", "decoy");
+        comparePopupMembers(["0,0,0"]);
+    }
+
     function test_structure_analysis_entry_keeps_k_in_popup() {
         openInput("find-k");
         const page = Ui.page(app);
@@ -584,14 +1523,13 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         const toolbar = pcontrol("magnetic.toolbar");
         const inputRow = pcontrol("magnetic.inputRow");
         const viewRow = pcontrol("magnetic.viewRow");
-        const names = ["k", "sites", "levels", "netMoment", "startMoments", "graphView", "listView"];
-        const controls = names.map(name => pcontrol("magnetic." + name));
-        const inputs = controls.slice(0, 2);
-        const views = controls.slice(2);
-        verify(inputRow.parent === toolbar && viewRow.parent === toolbar && viewRow.y >= inputRow.y + inputRow.height,
-            "The shared toolbar puts the input row above the view row");
-        verify(inputs.every(item => item.visible && item.parent === inputRow), "The k choice and Sites are visible in the input row");
-        verify(views.every(item => item.visible && item.parent === viewRow), "Levels, net moment, starting moments, Graph and List are visible in the view row");
+        const inputNames = ["structure", "sites", "cell", "arms", "k", "removeK", "addK"];
+        const viewNames = ["levels", "netMoment", "isotropy", "startMoments", "graphView", "listView"];
+        const inputs = inputNames.map(name => pcontrol("magnetic." + name));
+        const views = viewNames.map(name => pcontrol("magnetic." + name));
+        verify(inputRow.parent === toolbar && viewRow.parent === toolbar && viewRow.y >= inputRow.y + inputRow.height, "The shared toolbar puts the input row above the view row");
+        verify(inputs.every(item => item && item.parent === inputRow), "The structure, sites, cell and propagation fields belong to the input row");
+        verify(views.every(item => item.visible && item.parent === viewRow), "The filters, starting moments and graph controls are visible in the view row");
         function rowGaps(row, items) {
             const bounds = items.map(item => item.mapToItem(row, 0, item.height / 2));
             verify(bounds.every(point => Math.abs(point.y - bounds[0].y) < 1), "Each toolbar row aligns its controls at full width");
@@ -599,12 +1537,15 @@ Co1 Co a .13 .23 .31 1 .17 Biso
             verify(gaps.every(gap => gap > 0), "The controls in each toolbar row keep their order and do not overlap");
             return gaps;
         }
-        rowGaps(inputRow, inputs);
+        const visibleInputs = inputs.filter(item => item.visible);
+        const inputGaps = rowGaps(inputRow, visibleInputs);
+        verify(inputGaps[1] > inputGaps[0] && inputGaps[2] > inputGaps[0], "The cell is separated from the structure and sites group and the propagation group");
         const gaps = rowGaps(viewRow, views);
-        verify([1, 2].every(i => gaps[i] > Math.max(gaps[0], gaps[3])), "The view row separates filters, starting moments, and Graph and List");
-        verify(/^k:.*\(0,0,0\)·a,b,c$/.test(controls[0].displayText.replace(/\s/g, "")), "The closed k choice shows the independent Gamma cell a,b,c: " + controls[0].displayText);
+        verify([2, 3].every(i => gaps[i] > Math.max(gaps[0], gaps[1], gaps[4])), "The view row separates filters, starting moments, and Graph and List");
+        primaryLabelShows("0,0,0");
+        compare(inputs[2].text.replace(/\s/g, ""), "cell:a,b,c", "The separate cell field shows the independent Gamma cell");
         verify(!findChild(toolbar, "magnetic.zeroMoment"), "Zero-only groups have no header toggle");
-        const sites = controls[1];
+        const sites = inputs[1];
         tryCompare(sites, "enabled", true, 5000, "The initial graph completes before opening the sites toolbar control");
         press(sites);
         tryCompare(sites.popup, "opened", true, 2000, "The actual sites toolbar button opens the Atom sites dropdown");
@@ -633,6 +1574,11 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         compare(locked.length, 4, "The dropdown renders the coordinates and occupancy as read-only Atom sites cells");
         verify(locked.every(cell => x(cell) < x(choice)) && x(label) < x(choice), "The selection checkbox follows the last scientific value column");
         sites.popup.close();
+        popup().setK("1/3,1/4,0");
+        tryVerify(() => inputs[3].visible, 3000, "A generic orthorhombic vector makes the arms control visible");
+        const withArms = [...inputs.slice(0, 5), pcontrol("magnetic.kFields"), ...inputs.slice(5)];
+        rowGaps(inputRow, withArms.filter(item => item.visible));
+
         verify(!/Find k from data/i.test(Ui.text(popup().contentItem)), "Peak search is available from the experiment pattern");
     }
     function test_symmetry_toolbar_keeps_controls_and_full_labels_accessible_data() {
@@ -1020,8 +1966,8 @@ Co1 Co a .13 .23 .31 1 .17 Biso
     function openedVectors() {
         return Probe.objectsWithProperty(app, "opened").find(item => item.opened && item.objectName === "chart.kVectorPopup");
     }
-    function openPattern(name = "find-k") {
-        openInput(name, false);
+    function openPattern(name = "find-k", prepare = null) {
+        openInput(name, false, prepare);
         const first = Probe.rows(Session.project.experiments).findIndex(row => row.name === "first");
         verify(first >= 0, "The measured fixture contains the first powder experiment");
         Session.project.currentExperimentIndex = first;
@@ -1407,7 +2353,10 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         keyClick(index === 0 ? Qt.Key_Up : Qt.Key_Down);
         tryCompare(results, "current", index, 2000, "Reversing the arrow restores the selected half-period result");
         pressChart(findChild(results.footer, "chart.kVectorPopup.analyse"));
-        tryVerify(() => !!popup() && !popup().busy && popup().found !== null, 5000, "Analyse closes the k table and builds the graph over the chart");
+        tryVerify(() => popup() && popup().members[0] === "1/2,0,0", 3000, "Analyse hands the ranked half-period vector to the first chip");
+        primaryLabelShows("1/2,0,0");
+        tryVerify(() => !popup().busy && popup().found !== null, 5000, "Analyse closes the k table and builds the graph over the chart");
+        primaryLabelShows("1/2,0,0");
         verify(!openedVectors(), "The k table closes on Analyse");
         compare(popup().k, "1/2,0,0", "The chart hands off the exact selected k");
         compare(Ui.page(app), page, "The analysis overlays Experiment Pattern");
