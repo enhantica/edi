@@ -89,8 +89,9 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    - **Offset**: the 2θ, d→TOF and thermal zeros and the CW line shifts, where the sample sits in the beam. One the
      file states is taken, its free state the experiment's, never locked; one it does not (absent, `?` or `.`) stays
      the experiment's own, each shift on its own, so what the result holds is checked whole before it is taken.
-     A FullProf `.irf` or GSAS-II `.instprm` export leaves the sample displacement and transparency out, as both
-     programs keep them with the sample: a standard fitted with them exports its resolution, and each sample fits its own.
+     A FullProf `.irf` export leaves the sample displacement and transparency out, as FullProf keeps them with the
+     sample (its `.pcr`): a standard fitted with them exports its resolution, and each sample fits its own. A GSAS-II
+     `.instprm` export still refuses an experiment that has either, naming it.
    - **Setup**: the X-ray polarization and monochromator angle. One the file states is taken and locked; one it does
      not stays the experiment's own, since a FullProf `.irf` has no place for them and its `.pcr` does.
    - **Resolution**: everything else. A stated term is taken and locked. A term the file leaves unknown (`?`, or a
