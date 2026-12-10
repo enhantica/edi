@@ -110,6 +110,12 @@ Item {
             const replaced = changes("replace", otherName, otherCount, otherLevel, selected, () => load(otherName));
             const undone = changes("undo", name, count, level, selected, () => Session.project.undo());
             verify(Session.saveAs(folder), Session.lastError);
+            // Record an explicit selection on the saved folder before closing and reopening it.
+            Session.project.currentExperimentIndex = selected + 1;
+            tryCompare(table, "currentRow", selected + 1, 5000, "The saved project can select the adjoining row");
+            Session.project.currentExperimentIndex = selected;
+            tryCompare(table, "currentRow", selected, 5000, "The saved project records the row to restore");
+            ready();
             Session.closeProject();
             tryCompare(table, "count", 0, 5000, "Closing detaches every row before measuring reopen");
             publication = {action: "reopen", inserted: 0, removed: 0, moved: 0, reset: 0, widthInputs: []};
