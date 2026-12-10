@@ -703,6 +703,11 @@ void FitViewModel::start() {
             emit refused(why);
             return;
         }
+        // What the downloaded files showed: a scan that cannot run says why.
+        if (prepared && !available_) {
+            emit refused(unavailable_reason_);
+            return;
+        }
     }
     const auto attempt = native_completion_ ? native_attempt_ : beginAttempt();
     try { startImpl(attempt); }
@@ -1035,7 +1040,8 @@ void FitViewModel::sync() {
     } else if (!project_.anything_to_fit()) {
         reason = tr("Select at least one free parameter");
     } else if (scan) {
-        reason = owner_.scanRefusal();
+        // A linked scan lists its files once they are downloaded, which start() does first.
+        if (!owner_.needsCollectionData()) reason = owner_.scanRefusal();
         // A complete scan is fitted again from each dataset's own latest result.
     } else if (mode == QLatin1String("joint") && declared) {
         reason = tr("This project declares a scan (_sequential_fit): its datasets are fitted in the sequential or "
