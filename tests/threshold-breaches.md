@@ -40,9 +40,9 @@ then meets the 5 s bound. The runtimes were measured serially by
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `unit/py` | 117 | 0.1 s | **0** | 0.0% | — | 0 |
 | `unit/cpp` | 45 | 0.1 s | **0** | 0.0% | 0.096 s | 0 |
-| `integration` | 102 | 1.0 s | **0** | 0.0% | — | 0 |
+| `integration` | 103 | 1.0 s | **1** | 1.0% | 21.630 s | 0 |
 | `system` | 77 | 5.0 s | **5** | — | 110.450 s | 0 |
-| **total** | **341** | | **5** | | | **0** |
+| **total** | **342** | | **6** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -57,9 +57,11 @@ the exact-archive exception below.
 
 - none
 
-### `integration` — bound 1.0 s, 0 breach(es)
+### `integration` — bound 1.0 s, 1 breach(es)
 
-- none
+- 21.630 s — `tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-progress]`
+  - Focused Linux Qt replay with pytest `--durations=0`. The case opens the production
+    app and fits two verified members over the held transport.
 
 ### `system` — bound 5.0 s, 5 breach(es)
 
