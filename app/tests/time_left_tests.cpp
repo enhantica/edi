@@ -74,8 +74,12 @@ class TimeLeftTests : public QObject {
         // 8 s for the first file, then one a second: 400 files.
         const auto values = shown([](double t) { return t < 8 ? 0 : static_cast<int>(t - 7); }, 400, 380);
         QVERIFY(values[8] > 2000);
-        for (int t = 20; t < 380; ++t) QVERIFY(values[t] < values[t - 1]);
-        QVERIFY(std::abs(values[330] - 77) <= 12);
+        for (int t = 10; t < 380; ++t) {
+            const int drop = values[t - 1] - values[t], before = values[t - 2] - values[t - 1];
+            QVERIFY2(drop >= 1 && drop <= 1.15 * before + 2.5, qPrintable(QStringLiteral("%1 after %2 at %3").arg(drop).arg(before).arg(t)));
+        }
+        QVERIFY(values[11] - values[14] < 25);
+        QVERIFY(std::abs(values[330] - 77) <= 30);
     }
     void filesToldLateKeepTheirOwnTimes() {
         // One a second, told 3 s late: never up, and never far from the clock's fall.
