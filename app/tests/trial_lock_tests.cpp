@@ -20,8 +20,10 @@
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "engine_setup.hpp"
+#include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
 #include "parameter_item.hpp"
+#include "pattern_model.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
 #include "edi/background_estimate.hpp"
@@ -401,6 +403,66 @@ private slots:
         QVERIFY(messages.keys(QStringLiteral("text-apply:")).isEmpty());
         project.undo();
         QCOMPARE(messages.keys(WarningListModel::fileKey(QStringLiteral("text-apply:"), relative, {})).size(), 1);
+    }
+    // A change that stops the calculation goes back, its reason in the message window and no step left in Undo; a
+    // project that opens unable to calculate keeps the text over its chart (the owner, 2026-12-10).
+    void changeThatStopsTheCalculationIsUndone() {
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) +
+                                                         "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")),
+                 qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        ExperimentViewModel* model = project.experimentModels().value(0);
+        QVERIFY(model);
+        QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
+        edi::BraggPdExperiment& experiment = *project.project().experiments[0];
+        QVERIFY(experiment.instrument.setup_wavelength);
+        const double wavelength = experiment.instrument.setup_wavelength->value.get();
+        const std::size_t steps = project.undo_history_.size();
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        // 0 is inside the field's range, so the edit is made; the calculation then refuses it.
+        QVERIFY(project.assign_parameter_value(*experiment.instrument.setup_wavelength, 0.0).isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("wavelength")),
+                 qPrintable(refused.at(0).at(0).toString()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCOMPARE(project.project().experiments[0]->instrument.setup_wavelength->value.get(), wavelength);
+        QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
+        QCOMPARE(project.undo_history_.size(), steps);
+        QCOMPARE(refused.size(), 1);
+    }
+    void projectOpenedUnableToCalculateKeepsTheChartText() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
+                                     QStringLiteral("experiments")}) {
+            QVERIFY(QDir(dir.path()).mkpath(folder));
+            for (const QString& name : QDir(source.filePath(folder)).entryList({QStringLiteral("*.edi")}, QDir::Files))
+                QVERIFY(QFile::copy(source.filePath(folder + "/" + name), dir.filePath(folder + "/" + name)));
+        }
+        QFile file(dir.filePath(QStringLiteral("experiments/hrpt.edi")));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QString text = QString::fromUtf8(file.readAll());
+        file.close();
+        const QString line = QStringLiteral("_instrument.setup_wavelength 1.494");
+        QVERIFY(text.contains(line));
+        text.replace(line, QStringLiteral("_instrument.setup_wavelength 0"));
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(text.toUtf8());
+        file.close();
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        ExperimentViewModel* model = project.experimentModels().value(0);
+        QVERIFY(model);
+        QTRY_VERIFY_WITH_TIMEOUT(model->pattern()->calculationError().contains(QStringLiteral("wavelength")), 10000);
+        QCoreApplication::processEvents();
+        QCOMPARE(refused.size(), 0);
+        QCOMPARE(project.project().experiments[0]->instrument.setup_wavelength->value.get(), 0.0);
     }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
     // ADR-0126's defaults), and one Undo takes all of it back.
