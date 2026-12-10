@@ -251,8 +251,8 @@ private slots:
         QTest::newRow("numeric text") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400";
         QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; height: 20") << "-12.34567";
         QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"123.4567°\"; height: 20") << "123.4567°";
-        QTest::newRow("parameter") << QByteArray("ParameterCell { item: listed.parameterAt(0); height: 20") << QString();
-        QTest::newRow("field") << QByteArray("ParameterField { item: listed.parameterAt(0)") << QString();
+        QTest::newRow("parameter") << QByteArray("ParameterCell { item: Session.project.parameterNamed(\"lbco.cell.length_a\"); height: 20") << QString();
+        QTest::newRow("field") << QByteArray("ParameterField { item: Session.project.parameterNamed(\"lbco.cell.length_a\")") << QString();
     }
     void narrowCellsKeepTheirNumber() {
         QFETCH(QByteArray, cell);
@@ -261,10 +261,10 @@ private slots:
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
-        QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential")),
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")),
                  qPrintable(session->lastError()));
         QQmlComponent component(&engine);
-        component.setData("import QtQuick; import edi.app; Item { property alias cell: made; ParameterFilterModel { id: listed; sourceModel: Session.project.parameters } " + cell + "; id: made } }", QUrl());
+        component.setData("import QtQuick; import edi.app; Item { property alias cell: made; " + cell + "; id: made } }", QUrl());
         QScopedPointer<QObject> holder(component.create());
         QVERIFY2(holder, qPrintable(component.errorString()));
         auto* item = holder->property("cell").value<QQuickItem*>();
