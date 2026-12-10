@@ -1,0 +1,173 @@
+"""Exercise all-or-nothing web loads and partial recovery of saved links on loopback."""
+
+import json
+
+import pytest
+
+from tests.fixtures.joint_series import cases
+from tests.fixtures.online_links.http import serve_online_files
+from tests.fixtures.online_links.project import FIXTURE, digest
+from tests.integration.app.online_load_host import run_online_host
+from tests.system.app.test_gsas_measured_refusal import bank_file
+
+TEXT_PATTERNS = {
+    '01-first.dat': b'20 25 5\n35 36 6\n50 49 7\n',
+    '02-second.dat': b'25 9 3\n40 16 4\n55 25 5\n',
+}
+NEXUS_PATTERNS = {
+    '03-observed.nxs': FIXTURE / 'centres.h5',
+    '04-observed.h5': FIXTURE / 'centres.h5',
+    '05-observed.hdf': FIXTURE / 'centres.h5',
+    '06-observed.nx5': FIXTURE / 'centres.h5',
+    '07-observed.hdf5': FIXTURE / 'centres.h5',
+}
+GSAS = bank_file(2).encode()
+FOLDER_CASES = {
+    'readable': NEXUS_PATTERNS,
+    'with-gsas': {'03-observed.nxs': FIXTURE / 'centres.h5', '04-bank.gss': GSAS},
+    'gsas-as-hdf5': {'03-bank.h5': GSAS},
+    'mixed-text': {'03-different.xy': b'30 100 10\n45 121 11\n60 144 12\n'},
+    'powder-with-reflections': {},
+    'series-among-files': {'03-series.h5': FIXTURE / 'series_two_theta.h5'},
+}
+REFLECTION_LISTS = {
+    'phase.hkl': b'1 0 0 100.0 2.0\n',
+    'phase.int': (
+        b'Synthetic FullProf reflections\n(3i4,2f12.4,i4)\n 0.7930  0   0\n'
+        b'   1   1   1    194.5677      2.3253   1\n'
+    ),
+}
+
+
+@pytest.fixture
+def online_project(tmp_path, monkeypatch):
+    with serve_online_files() as (origin, payloads, requests, _, _):
+        monkeypatch.setenv('NO_PROXY', '127.0.0.1')
+        monkeypatch.setenv('no_proxy', '127.0.0.1')
+        monkeypatch.setenv('EDI_CACHE_DIR', str(tmp_path / 'cache'))
+        # A plain index-free directory lists one valid pattern before its GSAS member.
+        payloads['/folder/'] = (
+            b'<a href="01-good.dat">01-good.dat</a><a href="02-gsas.dat">02-gsas.dat</a>'
+        )
+        payloads['/folder/01-good.dat'] = b'20 25 5\n35 36 6\n50 49 7\n'
+        payloads['/folder/02-gsas.dat'] = GSAS
+        payloads['/nexus-folder/'] = (
+            b'<a href="01-good.nxs">01-good.nxs</a><a href="02-good.h5">02-good.h5</a>'
+        )
+        for name in ('01-good.nxs', '02-good.h5'):
+            payloads[f'/nexus-folder/{name}'] = (FIXTURE / 'centres.h5').read_bytes()
+        for case, extra in FOLDER_CASES.items():
+            contents = {
+                **TEXT_PATTERNS,
+                **{
+                    leaf: source if isinstance(source, bytes) else source.read_bytes()
+                    for leaf, source in extra.items()
+                },
+                'notes.md': b'Ancillary notes about this measurement folder.\n',
+            }
+            if case == 'powder-with-reflections':
+                contents.update(REFLECTION_LISTS)
+            folder = tmp_path / case
+            folder.mkdir()
+            payloads[f'/{case}/'] = ''.join(
+                f'<a href="{leaf}">{leaf}</a>' for leaf in contents
+            ).encode()
+            for leaf, body in contents.items():
+                (folder / leaf).write_bytes(body)
+                payloads[f'/{case}/{leaf}'] = body
+        # The same authored plain pattern is supported even when an earlier link is refused.
+        payloads['/01-q.h5'] = (FIXTURE / 'q_without_wavelength.h5').read_bytes()
+        payloads['/02-good.dat'] = payloads['/folder/01-good.dat']
+        legacy = cases.base_project(tmp_path / 'legacy')
+        for name, leaf in zip(cases.BANKS, ('01-q.h5', '02-good.dat'), strict=True):
+            experiment = next((legacy / 'experiments').glob(f'*_{name}.edi'))
+            source = experiment.read_text().split('\nloop_\n_data.two_theta\n', 1)[0]
+            contents = payloads['/' + leaf]
+            experiment.write_text(
+                source
+                + f'\n_data_source.url {origin}/{leaf}\n'
+                + f'_data_source.digest {digest(contents)}\n'
+                + f'_data_source.bytes {len(contents)}\n'
+            )
+        mailbox = tmp_path / 'online-refusal'
+        mailbox.mkdir()
+        (mailbox / 'web-address-origin').write_text(origin, encoding='utf-8')
+        (mailbox / 'folder-paths.json').write_text(
+            json.dumps({case: (tmp_path / case).as_uri() for case in FOLDER_CASES}),
+            encoding='utf-8',
+        )
+        (mailbox / 'legacy-links.json').write_text(
+            json.dumps({
+                'project': legacy.as_uri(),
+                'refused': cases.BANKS[0],
+                'usable': cases.BANKS[1],
+            }),
+            encoding='utf-8',
+        )
+        with run_online_host(
+            mailbox,
+            load_groups_only=True,
+            session_type='OnlineLoadRefusalSession',
+            failure_entries=False,
+        ) as qt:
+            yield qt, requests
+
+
+@pytest.mark.parametrize('storage', ['linked', 'copied', 'copied-separate'])
+def test_downloaded_folder_refuses_the_later_gsas_member(online_project, storage):
+    qt, requests = online_project
+    qt.check('folder_refusal', storage)
+    paths = [path for path, _ in requests]
+    assert {'/folder/01-good.dat', '/folder/02-gsas.dat'} <= set(paths), (
+        'The request reaches both the valid and GSAS files in the actual downloaded folder'
+    )
+    assert paths.index('/folder/01-good.dat') < paths.index('/folder/02-gsas.dat'), (
+        'The valid member is received before the GSAS member that refuses the load'
+    )
+
+
+@pytest.mark.parametrize('storage', ['nexus-linked', 'nexus-copied'])
+def test_downloaded_folder_refuses_a_scan_of_separate_nexus_files(online_project, storage):
+    qt, requests = online_project
+    qt.check('folder_refusal', storage)
+    assert '/nexus-folder/' in {path for path, _ in requests}, (
+        'The refused scan comes from the actual loopback listing of separate NeXus files'
+    )
+
+
+@pytest.mark.parametrize('location', ['local', 'web'])
+@pytest.mark.parametrize('organization', ['separate', 'scan'])
+@pytest.mark.parametrize(
+    'case', tuple(case for case in FOLDER_CASES if case != 'series-among-files')
+)
+def test_mixed_folder_accounts_for_every_measurement(online_project, location, organization, case):
+    qt, requests = online_project
+    qt.check('mixed_folder', f'{location}-{organization}-{case}')
+    if location == 'web':
+        paths = {path for path, _ in requests}
+        assert f'/{case}/' in paths, 'The address reads the authored folder listing on loopback'
+        ignored = {f'/{case}/{leaf}' for leaf in ('notes.md', *REFLECTION_LISTS)}
+        assert paths.isdisjoint(ignored), 'Powder folder loading leaves out notes and reflections'
+        if case == 'powder-with-reflections' or (
+            organization == 'separate' and case in {'readable', 'mixed-text'}
+        ):
+            expected = {f'/{case}/{leaf}' for leaf in (*TEXT_PATTERNS, *FOLDER_CASES[case])}
+            assert expected <= paths, 'The downloaded folder supplies every readable measurement'
+
+
+@pytest.mark.parametrize('location', ['local', 'web'])
+def test_series_among_files_explains_how_to_load_it(online_project, location):
+    qt, requests = online_project
+    qt.check('series_among_files', location)
+    if location == 'web':
+        assert '/series-among-files/03-series.h5' in {path for path, _ in requests}, (
+            'The web refusal comes from the actual NeXus series in the folder'
+        )
+
+
+def test_legacy_online_refusal_preserves_the_usable_link(online_project):
+    qt, requests = online_project
+    qt.check('partial_recovery')
+    assert {'/01-q.h5', '/02-good.dat'} <= {path for path, _ in requests}, (
+        'Both legacy links are requested even though the earlier one cannot be read'
+    )

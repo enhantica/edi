@@ -57,20 +57,34 @@ Item {
             verify(Math.abs(field.item.value - value) < Math.max(1e-8, Math.abs(value) * 1e-12), "The actual field commits the independently requested scale");
             settled();
         }
-        function fitMatchesReset(expected) {
-            // The default band clears both the marker and measured-line paths.
-            // On this linear-scale witness, a symmetric measured +/- s.u. band has its measurement at its midpoint.
+        function fitMatchesReset(committed) {
+            const band = object("chart.series.meas.band");
             const top = ChartOracle.points(object("chart.series.meas.band.top"));
             const bottom = ChartOracle.points(object("chart.series.meas.band.bottom"));
-            verify(top.length === bottom.length && top.every((point, i) => point.x === bottom[i].x), "The measured band edges pair at identical physical sample coordinates");
-            const points = SettingsProof.points(object("chart.measured")).concat(ChartOracle.points(object("chart.series.meas"))).concat(top.map((point, i) => ({y: (point.y + bottom[i].y) / 2}))).map(point => point.y).filter(Number.isFinite);
+            verify(band.visible && top.length > 0 && top.length === bottom.length &&
+                   top.every((point, i) => point.x === bottom[i].x),
+                   "The measured band still draws paired uncertainty edges while the range is fitted");
+
+            const measured = Probe.rows(Session.project.currentExperiment.pattern)
+                                  .map(row => row.intensityMeas).filter(Number.isFinite);
+            const background = ChartOracle.points(object("chart.series.bkg"))
+                                          .map(point => point.y).filter(Number.isFinite);
             const calculated = curve();
-            verify(points.length > 0, "The refit reference contains the actual measured pattern as well as the calculation");
-            verify(expected.low <= Math.min(...points, calculated.low) && expected.high >= Math.max(...points, calculated.high), "The committed range contains both measured and calculated curves");
+            verify(measured.length > 0 && background.length > 0,
+                   "The refit reference has measured and background values alongside the calculated curve");
+            const low = Math.min(...measured, ...background, calculated.low);
+            const high = Math.max(...measured, ...background, calculated.high);
+            const span = high - low;
+            verify(span > 0, "The scientific values have a nonzero common span");
+            const padding = span / 10;
+            const tolerance = span * 1e-6;
+            verify(Math.abs(committed.low - (low - padding)) <= tolerance &&
+                   Math.abs(committed.high - (high + padding)) <= tolerance,
+                   "The committed powder range pads the measured, calculated and background extrema by one tenth at both ends");
             const reset = object("chart.toolbar.reset");
             mouseClick(reset, reset.width / 2, reset.height / 2);
             settled();
-            tryVerify(() => same(bounds(), expected), 2000, "The range fitted on commit matches the existing user's fit-to-data zoom reset");
+            tryVerify(() => same(bounds(), committed), 2000, "The range fitted on commit matches the user's fit-to-data zoom reset");
         }
         function open(path) {
             if (field) field.destroy();
@@ -116,6 +130,8 @@ Item {
         }
         function test_drag_holds_and_commits_refit() {
             Preferences.resetToDefaults();
+            Preferences.patternMeasuredStyle = "band";
+            Preferences.patternYScale = "linear";
             const parameter = open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project");
             const original = parameter.value, initial = bounds();
             edit(original * 1000);

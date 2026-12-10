@@ -15,6 +15,8 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSslCertificate>
+#include <QSslConfiguration>
 #include <QQueue>
 #include <QUrlQuery>
 #include <QVariantMap>
@@ -127,6 +129,16 @@ class OnlineHttpFixture final : public QObject {
 public:
     using QObject::QObject;
 
+    Q_INVOKABLE bool trustGithubLoopback(const QUrl& certificate) {
+        const auto roots = QSslCertificate::fromPath(certificate.toLocalFile());
+        if (roots.size() != 1) return false;
+        // This runner's native worker uses its own manager. Trust only the synthetic endpoint.
+        auto configuration = QSslConfiguration::defaultConfiguration();
+        configuration.setCaCertificates(roots);
+        QSslConfiguration::setDefaultConfiguration(configuration);
+        return true;
+    }
+
     Q_INVOKABLE bool attach(edi_app::OnlineSearch* search) {
         if (!search || search->busy()) return false;
         auto*& transport = search->*onlineNetwork(NetworkSlot{});
@@ -146,13 +158,18 @@ public:
         transport = example_network_;
         return true;
     }
-    // Startup stays on local files until both transports are injected. Restoring
-    // the configured default locations then exercises real discovery without sockets.
-    Q_INVOKABLE void useDefaultLocations(edi_app::Session* session) {
+    // A checkout build may have only a file: collection by design. These fixtures
+    // need the ordered release endpoints to exercise response and retry behavior.
+    Q_INVOKABLE void useReleaseCollectionLocations(edi_app::Session* session) {
         auto* model = session->onlineSources();
         auto& sources = const_cast<QList<edi_app::OnlineSourcesModel::Source>&>(model->sources());
-        for (auto& source : sources)
+        for (auto& source : sources) {
             if (source.id != QStringLiteral("cod")) source.override.clear();
+            if (source.id == QStringLiteral("easydiffraction") && QUrl(source.url).isLocalFile()) {
+                source.url = QStringLiteral("https://raw.githubusercontent.com/enhantica/edi-data/main");
+                source.mirrors = {QStringLiteral("https://data.easydiffraction.org")};
+            }
+        }
         emit model->sourcesChanged();
     }
     Q_INVOKABLE void exampleLocations(edi_app::Session* session, const QUrl& bundled) {
