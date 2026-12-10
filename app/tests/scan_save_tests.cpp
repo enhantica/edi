@@ -20,7 +20,11 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include "engine_setup.hpp"
 #include "session.hpp"
+#include "assistant_data.hpp"
+#include "edi/assistant.hpp"
+#include "edi/assistant_limits.hpp"
 #include "edi/duration_text.hpp"
+#include "edi/io.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
 #include "structure_view_model.hpp"
@@ -168,6 +172,38 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 15000);
         QCOMPARE(automatic.count(), 0);
         QVERIFY(QFileInfo(root.filePath("analysis/results.csv")).size() > 0);
+    }
+
+    void denseFixedBackgroundDoesNotCrowdOutProjectContext() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
+        auto& anchors = project.experiment().background;
+        QCOMPARE(anchors.size(), std::size_t(3194));
+        anchors.back()->intensity.free = true;
+        edi::work::Worker worker([](edi::work::Delivery) {});
+        edi::assistant::Controller assistant(worker, {});
+        QVERIFY(assistant.attach(&project, "fcj").ok);
+
+        const auto selection = QJsonDocument::fromJson(QByteArray::fromStdString(assistant.selected_file_context())).object();
+        QVERIFY(selection.value("files").isArray());
+        QVERIFY(selection.value("files").toArray().isEmpty());
+        const QByteArray context = QByteArray::fromStdString(assistant.context());
+        QVERIFY(static_cast<std::uint64_t>(context.size()) < edi::assistant::Limits::scientific_context_bytes);
+        const auto dataset = QJsonDocument::fromJson(context).object().value("datasets").toArray().at(0).toObject();
+        const auto background = dataset.value("background").toObject();
+        QCOMPARE(background.value("fixed_anchors_omitted").toInt(), 3193);
+        QCOMPARE(background.value("anchors").toArray().size(), 1);
+        const auto page = edi_app::assistant_data::background(project.experiment(), 3192, 2);
+        QCOMPARE(page.value("total").toInt(), 3194);
+        const auto rows = page.value("rows").toArray();
+        QCOMPARE(rows.size(), 2);
+        QCOMPARE(rows.at(0).toObject().value("position").toDouble(), anchors[3192]->position.get());
+        QCOMPARE(rows.at(1).toObject().value("intensity").toDouble(), anchors[3193]->intensity.value.get());
+        QCOMPARE(rows.at(1).toObject().value("free").toBool(), true);
+
+        for (const auto& point : anchors) point->intensity.free = true;
+        const auto oversized = QJsonDocument::fromJson(QByteArray::fromStdString(assistant.context())).object();
+        QVERIFY(oversized.contains("error"));
+        QCOMPARE(QJsonDocument::fromJson(QByteArray::fromStdString(assistant.selected_file_context())).object(), selection);
     }
 
     void finalProjectionFailureSettlesScan_data() {

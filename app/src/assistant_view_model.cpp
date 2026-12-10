@@ -11021,7 +11021,9 @@ struct AssistantViewModel::State {
         const bool compact=args.value("view")=="summary";
         const auto partitions=compact?assistant_data::index(args.value("partitions")):std::size_t{};
         Object data;
-        if(source=="bragg") {
+        if(source=="background") {
+            data=assistant_data::background(*member,start,count);
+        } else if(source=="bragg") {
             const auto pattern=edi::capture_pattern(*projectModel,index);
             data=compact?assistant_data::bragg_summary(pattern,start,count,partitions):assistant_data::bragg(pattern,start,count);
         }
@@ -18083,15 +18085,12 @@ struct AssistantViewModel::State {
     }
     Object file_context() const {
         if (!controller) throw std::runtime_error("The assistant owner is unavailable");
-        const auto text = controller->context();
+        const auto text = controller->selected_file_context();
         if (text.size() > edi::assistant::Limits::context_bytes) throw std::length_error("Selected-file context exceeds limit");
         QJsonParseError parsing;
         const auto document = QJsonDocument::fromJson(QByteArray::fromStdString(text), &parsing);
         if (parsing.error != QJsonParseError::NoError || !document.isObject()) throw std::runtime_error("Selected-file context is unavailable");
-        const auto context = document.object();
-        if (context.contains("error") || !context.value("selected_files").isObject())
-            throw std::length_error("Selected-file context is unavailable within its limit");
-        return context.value("selected_files").toObject();
+        return document.object();
     }
     static std::uint64_t file_generation(const Object& descriptor) {
         bool valid = false;

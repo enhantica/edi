@@ -23,6 +23,7 @@ struct Limits final {
     static constexpr std::uint64_t completed_calls = 512;
     static constexpr std::uint64_t completed_call_bytes = 2097152;
     static constexpr std::uint64_t context_bytes = 1048576;
+    static constexpr std::uint64_t scientific_context_bytes = 1048576;
     static constexpr std::uint64_t request_bytes = 8388608;
     static constexpr std::uint64_t ui_history_bytes = 2097152;
     static constexpr std::uint64_t ui_messages = 512;
