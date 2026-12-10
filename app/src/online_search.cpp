@@ -31,10 +31,18 @@
 #include "edi/online_fetch.hpp"
 #include "edi/online_link.hpp"
 #include "edi/online_location.hpp"
+#include "file_places.hpp"
 #include "online_fetch.hpp"
 #include "online_sources.hpp"
 
 namespace edi_app {
+namespace {
+// A refusal that begins with the file's name, shown as it is.
+struct NamedRefusal : std::invalid_argument {
+    using std::invalid_argument::invalid_argument;
+};
+}  // namespace
+
 namespace {
 
 QString field_hint(const QString& key) {
@@ -488,6 +496,8 @@ void OnlineSearch::searchAddress(const QString& address, int generation) {
                     indexes_.insert(QString::fromStdString(found.index_base), std::make_shared<edi::online::Index>(*found.index));
                 finish(webEntries(resolve->location()));
                 if (generation == generation_) loadFound(resolve->location().index.has_value());
+            } catch (const NamedRefusal& error) {
+                fail(QString::fromUtf8(error.what()), false, true);
             } catch (const std::exception& error) {
                 fail(QString::fromUtf8(error.what()), false);
             }
@@ -558,9 +568,21 @@ std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Loca
         folder.files = std::move(taken);
         entries.insert(entries.begin(), std::move(folder));
     }
-    if (entries.empty())
-        throw std::invalid_argument(location.folder ? "the folder holds no file this page loads"
-                                                    : "this page does not load that kind of file");
+    if (entries.empty()) {
+        // What the address does name, and where that loads. In a folder a .txt or .dat can be anything, such as a read me.
+        const LoadPlace place = kind == "structure" ? LoadPlace::Structures : kind == "experiment" ? LoadPlace::Experiments : LoadPlace::Datasets;
+        QString elsewhere;
+        for (const edi::online::LocatedFile& file : location.files) {
+            const WrongPlace wrong = wrong_place(QString::fromStdString(file.name), place, FileAt::Web);
+            if (!location.folder || !wrong.any_text) elsewhere = wrong.text;
+            if (!elsewhere.isEmpty()) break;
+        }
+        if (location.folder)
+            throw std::invalid_argument("the folder holds no file this page loads" +
+                                        (elsewhere.isEmpty() ? std::string() : ". " + elsewhere.toStdString()));
+        if (elsewhere.isEmpty()) throw std::invalid_argument("this page does not load that kind of file");
+        throw NamedRefusal(elsewhere.toStdString());
+    }
     return entries;
 }
 
@@ -691,11 +713,12 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
     };
     const auto start = [this, generation, fields, kind, bases, requestProject, requestTarget, newTarget, wanted] {
         setBusy(true);
+        const int count = static_cast<int>(wanted->size());
         auto files = std::make_shared<QList<QUrl>>();
         auto step = std::make_shared<std::function<void()>>();
         const std::weak_ptr<std::function<void()>> itself = step;
         const auto folder = std::make_shared<QTemporaryDir>();
-        *step = [this, generation, fields, kind, bases, requestProject, requestTarget, newTarget, wanted, files, itself, folder] {
+        *step = [this, generation, fields, kind, bases, requestProject, requestTarget, newTarget, wanted, files, itself, folder, count] {
             const std::shared_ptr<std::function<void()>> running = itself.lock();
             if (!running || generation != generation_) return;
             if (wanted->isEmpty()) {
@@ -710,6 +733,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
                 return;
             }
             const Wanted next = wanted->takeFirst();
+            startFile(generation, next.name, count - static_cast<int>(wanted->size()), count);
             fetchToFile(bases, next.path, next.bytes, next.digest, next.name, folder,
                         [this, generation, fields, next, files, running](const QString& written, const QString& problem, bool unreachable) {
                 if (generation != generation_) return;
@@ -832,8 +856,9 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
     auto step = std::make_shared<std::function<void()>>();
     const std::weak_ptr<std::function<void()>> itself = step;
     const auto folder = std::make_shared<QTemporaryDir>();
+    const int count = static_cast<int>(wanted->size());
     setBusy(true);
-    *step = [this, generation, bases, wanted, files, itself, requestProject, requestTarget, folder, origins] {
+    *step = [this, generation, bases, wanted, files, itself, requestProject, requestTarget, folder, origins, count] {
         const std::shared_ptr<std::function<void()>> running = itself.lock();
         if (!running || generation != generation_) return;
         if (wanted->isEmpty()) {
@@ -844,6 +869,7 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
             return;
         }
         const Wanted next = wanted->takeFirst();
+        startFile(generation, next.name, count - static_cast<int>(wanted->size()), count);
         fetchToFile(bases, next.path, next.bytes, next.digest, next.name, folder,
                     [this, generation, files, running](const QString& written, const QString& problem, bool unreachable) {
             if (generation != generation_) return;
@@ -961,7 +987,7 @@ void OnlineSearch::loadJournals() {
     });
 }
 
-void OnlineSearch::fail(const QString& message, bool unreachable) {
+void OnlineSearch::fail(const QString& message, bool unreachable, bool named) {
     // A plain sentence in the popup; what exactly failed stays in `detail`, a tool tip.
     const bool web = source_id_ == web_source();
 #ifdef Q_OS_WASM
@@ -980,7 +1006,7 @@ void OnlineSearch::fail(const QString& message, bool unreachable) {
     if (unreachable) message_ = web ? unreached : tr("%1 cannot be reached").arg(sourceName());
     else if (missing) message_ = tr("No file or folder was found at this address");
     else if (!status.isEmpty()) message_ = tr("The site does not let this address be read");
-    else message_ = web && !message.isEmpty() ? message.left(1).toUpper() + message.mid(1) : message;
+    else message_ = web && !named && !message.isEmpty() ? message.left(1).toUpper() + message.mid(1) : message;
     detail_ = unreachable || unlisted || refused.hasMatch() ? message : QString();
     unreachable_ = unreachable;
     alternative_id_.clear();
@@ -1004,18 +1030,37 @@ void OnlineSearch::fail(const QString& message, bool unreachable) {
 void OnlineSearch::setBusy(bool busy) {
     if (busy_ == busy) return;
     busy_ = busy;
+    progress_file_ = progress_files_ = 0;
     if (!busy && !progress_.isEmpty()) {
         progress_.clear();
         emit progressChanged();
     }
+    if (!busy && progress_share_ >= 0) {
+        progress_share_ = -1;
+        emit progressShareChanged();
+    }
     emit busyChanged();
+}
+
+void OnlineSearch::startFile(int generation, const QString& name, int index, int count) {
+    if (generation != generation_ || !busy_) return;
+    progress_file_ = index;
+    progress_files_ = count;
+    showProgress(generation, name, 0, -1);
 }
 
 void OnlineSearch::showProgress(int generation, const QString& name, qint64 received, qint64 total) {
     if (generation != generation_ || !busy_) return;
     const auto megabytes = [](qint64 bytes) { return QLocale().toString(static_cast<double>(bytes) / 1e6, 'f', 1); };
-    const QString text = total > 0 ? tr("Downloading %1: %2 of %3 MB").arg(name, megabytes(received), megabytes(total))
-                                   : tr("Downloading %1: %2 MB").arg(name, megabytes(received));
+    // A folder's file says which of how many it is.
+    const QString file = progress_files_ > 1 ? tr("%1 (%2 of %3)").arg(name).arg(progress_file_).arg(progress_files_) : name;
+    const QString text = total > 0 ? tr("Downloading %1: %2 of %3 MB").arg(file, megabytes(received), megabytes(total))
+                                   : tr("Downloading %1: %2 MB").arg(file, megabytes(received));
+    const double share = total > 0 ? std::clamp(static_cast<double>(received) / static_cast<double>(total), 0.0, 1.0) : -1.0;
+    if (share != progress_share_) {
+        progress_share_ = share;
+        emit progressShareChanged();
+    }
     if (text == progress_) return;
     progress_ = text;
     emit progressChanged();

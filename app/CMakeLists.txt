@@ -197,6 +197,7 @@ qt_add_qml_module(edi_app_module
         src/online_sources.hpp src/online_sources.cpp
         src/collection_origin.hpp
         src/data_file_types.hpp
+        src/file_places.hpp src/file_places.cpp
         src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
         src/online_values.hpp
@@ -720,7 +721,7 @@ set_target_properties(edi_app_ui_compare PROPERTIES WIN32_EXECUTABLE FALSE MACOS
 file(GLOB EDI_APP_TEST_SUPPORT CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/unit/app/test_*.cpp)
 # The implementation's own support for its visible cases in tests/fixtures/app_cases (`edi_app_tests -input tests/fixtures/app_cases`).
 list(APPEND EDI_APP_TEST_SUPPORT ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_drop_events.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp)
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web_server.cpp)
 # The runner prints the commit it was built from (`<sha>-dirty` when tracked files differed), so the latency
 # bank attributes the frame times it prints to a revision; regenerated on every build, as lib's.
 set(EDI_APP_BUILD_COMMIT_CPP "${CMAKE_BINARY_DIR}/edi_app_build_commit.cpp")
