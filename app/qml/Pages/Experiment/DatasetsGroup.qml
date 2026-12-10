@@ -43,7 +43,7 @@ SideBarGroup {
 
     objectName: "group.datasets"
     visible: project !== null && project.datasets.count > 1
-    title: qsTr("Datasets (%1)").arg(project ? project.datasets.count : 0)
+    title: project && project.datasets.count > 0 ? qsTr("Datasets (%1)").arg(project.datasets.count) : qsTr("Datasets")
     icon: "ed:measured-data"
     last: SideBarGroups.isLast(group)
 
