@@ -172,7 +172,7 @@ def test_slow_ci_steps_are_schedule_or_manual_only():
         (
             'pixi run slow-seeded-series',
             (
-                "${{ !cancelled() && matrix.part == 1 "
+                '${{ !cancelled() && matrix.part == 1 '
                 "&& needs.changes.outputs.test_cadence == 'night' }}"
             ),
         ),
