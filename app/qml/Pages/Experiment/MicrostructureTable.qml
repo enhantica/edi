@@ -135,8 +135,10 @@ DataTable {
                     HoverHandler {
                         id: noFormHover
                     }
-                    ToolTip.visible: noFormHover.hovered
-                    ToolTip.text: choice.modelData === "form" ? qsTr("This size model has no form") : qsTr("This size model has no axis")
+                    EaElements.ToolTip {
+                        text: choice.modelData === "form" ? qsTr("This size model has no form") : qsTr("This size model has no axis")
+                        requested: noFormHover.hovered
+                    }
                 }
 
                 SearchableComboBox {
