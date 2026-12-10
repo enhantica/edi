@@ -49,6 +49,7 @@ QtObject {
 
     function forget() {
         delivery.countedFile = null;
+        delivery.checkedFile = null;
     }
 
     // A new experiment's type from the entry: its technique and radiation when it states them, else the page's
@@ -156,11 +157,49 @@ QtObject {
             AppState.onlineEntryLoaded(kind, entry.id);
         delivery.delivered();
     }
+    // A file to be linked is checked on a worker first, as a GSAS data file is always copied.
     function loadInto(target, file, entry) {
-        if (delivery.copyAsked && !delivery.copy && delivery.project.holdGsasData([file])) {
-            delivery.copyNeeded(qsTr("This is a GSAS data file. It is converted when it is loaded, so it is always copied into the project. Press OK to copy it."));
+        const request = delivery.copyAsked && !delivery.copy ? delivery.project.checkFilesTogether([file], true) : 0;
+        if (request === 0) {
+            delivery.startLoad(target, file, entry);
             return;
         }
+        delivery.checkedFile = {
+            request: request,
+            project: delivery.project,
+            target: target,
+            file: file,
+            entry: entry,
+            gsas: false
+        };
+    }
+    property var checkedFile: null
+    readonly property Connections checking: Connections {
+        target: delivery.checkedFile !== null ? delivery.checkedFile.project : null
+        function onFilesHoldGsas(request: int) {
+            if (delivery.checkedFile !== null && request === delivery.checkedFile.request)
+                delivery.checkedFile.gsas = true;
+        }
+        function onFilesRefused(request: int, reason: string) {
+            if (delivery.checkedFile !== null && request === delivery.checkedFile.request)
+                delivery.refused(reason);
+        }
+        function onFilesChecked(request: int, accepted: bool) {
+            const checked = delivery.checkedFile;
+            if (checked === null || request !== checked.request)
+                return;
+            delivery.checkedFile = null;
+            if (!accepted || checked.project !== delivery.project)
+                return;
+            if (checked.target === null)
+                delivery.message = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
+            else if (checked.gsas)
+                delivery.copyNeeded(qsTr("This is a GSAS data file. It is converted when it is loaded, so it is always copied into the project. Press OK to copy it."));
+            else
+                delivery.startLoad(checked.target, checked.file, checked.entry);
+        }
+    }
+    function startLoad(target, file, entry) {
         delivery.project.setDataJoin(delivery.joining ? target : null);
         const started = delivery.attempt(() => delivery.copyAsked ? delivery.project.loadDataStored(target, file, entry.origin, delivery.copy) : delivery.project.loadDataInto(target, file, entry.origin));
         if (started)

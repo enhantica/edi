@@ -1034,8 +1034,9 @@ SideBarGroup {
         group.seriesWanted = true;
         group.askDatasets(group.project.currentExperiment, files);
     }
-    // Every choice of several files comes here, from the desktop's or the browser's chooser or the web. NeXus files among
-    // them are checked on a worker first: one holding a series is refused, as these choices take one pattern per file.
+    // Every choice of several files comes here, from the desktop's or the browser's chooser or the web. They are checked on
+    // a worker first: a NeXus file holding a series is refused, as these choices take one pattern per file, and GSAS files
+    // are always copied.
     property var checkedFiles: null
     function askDatasets(experiment, files, origins = [], copy = null) {
         const series = group.seriesWanted;
@@ -1043,7 +1044,7 @@ SideBarGroup {
         group.checkedFiles = null;
         const request = group.project.checkFilesTogether(files, copy !== null);
         if (request === 0) {
-            group.openDatasets(experiment, files, origins, series, copy);
+            group.openDatasets(experiment, files, origins, series, copy, false);
             return;
         }
         group.checkedFiles = {
@@ -1053,7 +1054,8 @@ SideBarGroup {
             files: files,
             origins: origins,
             series: series,
-            copy: copy
+            copy: copy,
+            gsas: false
         };
     }
     Connections {
@@ -1062,16 +1064,20 @@ SideBarGroup {
             if (group.checkedFiles !== null && request === group.checkedFiles.request && group.checkedFiles.project === group.project)
                 webAddress.showRefusal(reason);
         }
+        function onFilesHoldGsas(request: int) {
+            if (group.checkedFiles !== null && request === group.checkedFiles.request)
+                group.checkedFiles.gsas = true;
+        }
         function onFilesChecked(request: int, accepted: bool) {
             const checked = group.checkedFiles;
             if (checked === null || request !== checked.request)
                 return;
             group.checkedFiles = null;
             if (accepted && checked.project === group.project)
-                group.openDatasets(checked.experiment, checked.files, checked.origins, checked.series, checked.copy);
+                group.openDatasets(checked.experiment, checked.files, checked.origins, checked.series, checked.copy, checked.gsas);
         }
     }
-    function openDatasets(experiment, files, origins, series, copy) {
+    function openDatasets(experiment, files, origins, series, copy, gsas) {
         // Copied by default for a small set, linked above 20 files or 50 MB (the owner, 2026-11-04). Files from a data
         // collection carry their entry and digest (`origins`): linked, they are downloaded again when a fit needs them.
         const dialog = datasetsComponent.createObject(Overlay.overlay, {
@@ -1082,7 +1088,7 @@ SideBarGroup {
             asScan: !series && !group.project.joinsData(experiment) && files.length > 5,
             asSeries: series,
             fromAddress: copy !== null,
-            gsas: group.project.holdGsasData(files),
+            gsas: gsas,
             copy: copy ?? (files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024)
         }) as AppDialog;
         dialog.open();

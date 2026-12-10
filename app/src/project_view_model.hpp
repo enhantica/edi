@@ -865,7 +865,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// as filePatternsCounted with the returned request number. 0 for a file of any other type, which holds no series.
     Q_INVOKABLE int countFilePatterns(const QUrl& file);
     /// Whether several files can be loaded together, one pattern each: the answer comes from a worker as filesChecked
-    /// with the returned request number, a file holding a series refused by name. 0 when no file is NeXus or HDF5.
+    /// with the returned request number, a file holding a series refused by name. GSAS data files among them, which a
+    /// project copies and never links (ADR-0135), are told by what they hold, as filesHoldGsas. 0 when there is no file.
     /// `inWindow` has the refusal come as filesRefused, for the window that asked to show.
     Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files, bool inWindow = false);
     /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project;
@@ -886,9 +887,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void noteDownloaded(const QUrl& file, const edi_app::CollectionOrigin& origin);
     /// The files' total size in bytes, for the Copy data into the project default (20 files, 50 MB).
     Q_INVOKABLE qint64 filesBytes(const QList<QUrl>& files) const;
-    /// Whether one of the files is a GSAS data file by what it holds, which a project copies and never links (ADR-0135).
-    /// Reads the files' headers, up to the first one found.
-    Q_INVOKABLE bool holdGsasData(const QList<QUrl>& files) const;
     // Asked while `refused` is announced: the file the load making that refusal failed on, for the error popup to
     // attach when the user sends the problem (edi ADR-0062), or empty (a refusal after the file was read, such as a
     // name clash, or one no load makes). `message` is not read.
@@ -1218,6 +1216,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void filePatternsCounted(int request, int patterns);
     // In place of `refused` for a checkFilesTogether asked by a window, before its filesChecked.
     void filesRefused(int request, const QString& reason);
+    // One of the files of a checkFilesTogether is a GSAS data file; before its filesChecked.
+    void filesHoldGsas(int request);
     // checkFilesTogether's answer; not accepted, the refusal has been announced.
     void filesChecked(int request, bool accepted);
     // A message for the status bar's Messages (Session lists it): a load's account, a removal's links.

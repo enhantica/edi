@@ -1139,7 +1139,6 @@ private slots:
         Session session(nullptr);
         ProjectViewModel* project = freshProject(session);
         QVERIFY(project);
-        QVERIFY(project->holdGsasData(files));
         QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
         QVERIFY(project->createExperiment());
         QSignalSpy refused(project, &ProjectViewModel::refused);
@@ -1329,7 +1328,7 @@ private slots:
     }
 
     // Several files chosen together give one pattern each: a series among them is refused by name with its row count,
-    // files of one pattern are accepted, and a choice of text files is not checked.
+    // files of one pattern and text files are accepted, and a GSAS file among them is told by what it holds.
     void aSeriesAmongSeveralFilesIsRefused() {
         const QString fixtures = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/");
         const auto url = [&](const char* name) { return QUrl::fromLocalFile(fixtures + QString::fromLatin1(name)); };
@@ -1349,11 +1348,31 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 2, 15000);
         QCOMPARE(checked.constLast(), (QVariantList{request, true}));
         QCOMPARE(refused.size(), 1);
-        QCOMPARE(project->checkFilesTogether({url("a.xye"), url("b.xye")}), 0);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> texts;
+        for (int i = 0; i < 200; ++i) {
+            texts.append(QUrl::fromLocalFile(root.filePath(QStringLiteral("run_%1.dat").arg(i))));
+            QVERIFY(write(texts.last().toLocalFile(), "1 10 1\n2 20 2\n3 30 3\n"));
+        }
+        QSignalSpy gsas(project, &ProjectViewModel::filesHoldGsas);
+        request = project->checkFilesTogether(texts);
+        QVERIFY(request != 0);
+        QCOMPARE(checked.size(), 2);  // the answer comes from a worker, never in the call
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 3, 15000);
+        QCOMPARE(checked.constLast(), (QVariantList{request, true}));
+        QVERIFY(gsas.isEmpty());
+        // The last of them.
+        QVERIFY(write(texts.last().toLocalFile(), "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+        request = project->checkFilesTogether(texts);
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 4, 15000);
+        QCOMPARE(gsas.size(), 1);
+        QCOMPARE(gsas.constFirst(), (QVariantList{request}));
+        QCOMPARE(refused.size(), 1);
         // Asked by a window, the refusal goes to it alone.
         QSignalSpy shown(project, &ProjectViewModel::filesRefused);
         request = project->checkFilesTogether({url("centres.h5"), url("series.h5")}, true);
-        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 3, 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 5, 15000);
         QCOMPARE(shown.size(), 1);
         QCOMPARE(shown.constFirst(), (QVariantList{request, message}));
         QCOMPARE(refused.size(), 1);

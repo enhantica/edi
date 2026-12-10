@@ -1929,10 +1929,6 @@ qint64 ProjectViewModel::filesBytes(const QList<QUrl>& files) const {
     return total;
 }
 
-bool ProjectViewModel::holdGsasData(const QList<QUrl>& files) const {
-    return std::ranges::any_of(files, [](const QUrl& file) { return edi::is_gsas_data_file(file.toLocalFile().toStdString()); });
-}
-
 namespace {
 // A folder as a project at `projectPath` declares it: relative when the project has a folder and the path stays on
 // its drive, absolute otherwise (ADR-0069).
@@ -3633,8 +3629,7 @@ int ProjectViewModel::countFilePatterns(const QUrl& file) {
 
 int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files, bool inWindow) {
     QStringList paths;
-    for (const QUrl& file : files)
-        if (edi::nexus::has_hdf5_extension(file.toLocalFile().toStdString())) paths.append(file.toLocalFile());
+    for (const QUrl& file : files) paths.append(file.toLocalFile());
     if (retired_ || paths.isEmpty()) return 0;
     static int requests = 0;
     const int request = ++requests;
@@ -3642,6 +3637,7 @@ int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files, bool inWindow
     run_in_background([self, request, paths, inWindow] {
         QString refusal;
         for (const QString& path : paths) {
+            if (!edi::nexus::has_hdf5_extension(path.toStdString())) continue;
             try {
                 const std::size_t patterns = edi::nexus::layout(path.toStdString()).points();
                 if (patterns < 2) continue;
@@ -3652,7 +3648,10 @@ int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files, bool inWindow
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the load reads the file again and says why
             }
         }
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, refusal, inWindow] {
+        const bool gsas = refusal.isEmpty() && std::ranges::any_of(paths, [](const QString& path) { return edi::is_gsas_data_file(path.toStdString()); });
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, refusal, inWindow, gsas] {
+            if (!self || self->retired_) return;
+            if (gsas) emit self->filesHoldGsas(request);
             if (!self || self->retired_) return;
             if (!refusal.isEmpty()) {
                 self->setLastError(refusal);
