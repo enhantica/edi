@@ -8018,9 +8018,11 @@ namespace {
 // the full engine project from the model through the one conversion choke point (completed cell,
 // start-carrying parameters), fill the persistence-only fields the calculation conversion never
 // needed, and stamp the loader-grade identity with crysta's own exported stamp. crysta::Project
-// cannot move, so it is lent rather than returned.
+// cannot move, so it is lent rather than returned. `settle` makes a last change before the calculation, which a
+// later one would make stale.
 void with_saved_project(const Project& model, const std::function<void(crysta::Project&)>& use,
-                        const std::string* source = nullptr) {
+                        const std::string* source = nullptr,
+                        const std::function<void(crysta::Project&)>& settle = {}) {
     BuiltExperiments built_experiments;
     built_experiments.reserve(model.experiments.size());
     for (const auto& e_item : model.experiments) {
@@ -8204,6 +8206,7 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
         }
     }
     crysta::stamp_canonical_identity(cproject);
+    if (settle) settle(cproject);
     // Crysta writes the computed columns of a project whose calculation is current. When edi holds a
     // calculation, the engine project calculates last, after every write above, so the file carries
     // the columns a current calculation gives, exactly as crysta's own save does. A project edi never
@@ -8334,25 +8337,6 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
     with_saved_project(
         model,
         [&directory, migrated_results](crysta::Project& project) {
-            // A magnetic structure writes no `_space_group`: its magnetic space group stands in its place (edi
-            // ADR-0078). Its symmetry was settled before, so only the written file changes.
-            // Only a structure whose BNS number names its family drops the declaration: without one the declared
-            // group is the only identity a reload could find again, so it stays written.
-            for (std::size_t at = 0; at < project.structures.size(); ++at) {
-                crysta::Structure& structure = project.structures[at];
-                if (!structure.magnetic_operations->empty() && !structure.magnetic_group->number_bns.empty()) {
-                    // The change marks the structure's computed categories stale, and the writer leaves stale ones
-                    // out: they are calculated again when they were current (the atoms and moments in the cell).
-                    const bool current = crysta::geometry_state(structure) == crysta::ComputedState::Current;
-                    structure.space_group.modify([](crysta::SpaceGroup& group) { group.declared = false; });
-                    if (current) {
-                        try {
-                            crysta::calculate_structure(structure);
-                        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — uncomputed
-                        }
-                    }
-                }
-            }
             try {
                 if (migrated_results != nullptr) {
                     crysta::save_project(project, directory, *migrated_results);
@@ -8364,7 +8348,19 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
                 throw;
             }
         },
-        source);
+        source,
+        [](crysta::Project& project) {
+            // A magnetic structure writes no `_space_group`: its magnetic space group stands in its place (edi
+            // ADR-0078). Its symmetry was settled before, so only the written file changes.
+            // Only a structure whose BNS number names its family drops the declaration: without one the declared
+            // group is the only identity a reload could find again, so it stays written.
+            for (std::size_t at = 0; at < project.structures.size(); ++at) {
+                crysta::Structure& structure = project.structures[at];
+                if (!structure.magnetic_operations->empty() && !structure.magnetic_group->number_bns.empty()) {
+                    structure.space_group.modify([](crysta::SpaceGroup& group) { group.declared = false; });
+                }
+            }
+        });
 }
 
 namespace online {
