@@ -871,7 +871,7 @@ private slots:
             for (const auto& note : notes) count += note.constFirst().toString().contains(QStringLiteral("holds 43802 patterns"));
             return count;
         };
-        const auto first = [&] { return project->loadFirstPattern(project->experimentModels().constFirst(), series); };
+        const auto first = [&] { return project->loadFirstPattern(project->experimentModels().constFirst(), series, true); };
         QVERIFY2(wait_for_load_answered(*project, first()), qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QVERIFY(!project->project().sequential_fit.declared());

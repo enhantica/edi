@@ -5256,7 +5256,16 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
     return loadData(index, file);
 }
 
-bool ProjectViewModel::loadFirstPattern(ExperimentViewModel* experiment, const QUrl& file) {
+bool ProjectViewModel::loadFirstPattern(ExperimentViewModel* experiment, const QUrl& file, bool copy) {
+    const QPointer<ProjectViewModel> self(this);
+    const auto forget = qScopeGuard([this, self] {
+        if (!self) return;
+        stored_copy_.reset();
+        load_origin_ = {};
+        load_origin_bytes_ = -1;
+    });
+    stored_copy_ = copy;
+    rememberLoadOrigin(downloaded_.value(file), file);
     if (experiment_models_.contains(experiment) && project_->sequential_fit.declared())
         return startDatasets(experiment, {file}, false, true, {}, false, true);
     return loadDataInto(experiment, file, downloaded_.value(file));
@@ -5518,6 +5527,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     pending.job_copies = order.scan.has_value();
     pending.second = std::move(order.second);
     pending.storage_chosen = order.storage_chosen;
+    pending.stored_copy = stored_copy_;
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     // A file from a collection or a web address may be linked; a load of several files decides in Load N datasets as.
     if (order.files.size() == 1) {
@@ -5744,16 +5754,21 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     pending.preparing = true;
     pending.text = tr("Preparing %1").arg(plan.files.empty() ? QString() : QFileInfo(QString::fromStdString(plan.files.front())).fileName());
     const auto cancelled = pending.cancelled;
+    // Chosen before the read for a series' first pattern, else in the popup.
+    const bool chosen_linked = pending.stored_copy == false;
+    const bool linked = chosen_linked || (!pending.stored_copy && choices && !choices->copy);
+    const CollectionOrigin origin = pending.origin;
     std::shared_ptr<edi::Project> next = plan.next;
     std::vector<std::size_t> produced = plan.produced;
     std::vector<std::string> files = plan.files;
     pending.plan = std::move(plan);
     pending_load_ = std::move(pending);
-    emit readingDataChanged();
     const QPointer<ProjectViewModel> self(this);
+    emit readingDataChanged();
+    if (self && chosen_linked) keepLinkedOnSave();
     if (!self || retired_) return;
     run_in_background([self, id, cancelled, next, produced = std::move(produced), files = std::move(files),
-                       choices = std::move(choices)] {
+                       choices = std::move(choices), linked, origin] {
         LoadNotes notes;
         QString error;
         try {
@@ -5767,13 +5782,13 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 // ADR-0130: the storage choice. Linked, the experiment keeps its data in this session and saves the
                 // collection entry or web address with the digest of the bytes received.
                 // A local file is linked by its path, as Load N datasets as links a folder's files.
-                if (choices && !choices->copy && produced.size() == 1) {
+                if (linked && produced.size() == 1) {
                     if (const std::string refusal = edi::moving_axis_refusal(*next->experiments[at], file); !refusal.empty())
                         throw std::invalid_argument(refusal);
-                    if (choices->origin.id.isEmpty() && choices->origin.url.isEmpty()) {
+                    if (origin.id.isEmpty() && origin.url.isEmpty()) {
                         next->experiments[at]->data_path =
                             declared_folder(next->path, QString::fromStdString(file)).toStdString();
-                    } else if (const QString refusal = link_downloaded(*next->experiments[at], choices->origin, file);
+                    } else if (const QString refusal = link_downloaded(*next->experiments[at], origin, file);
                                !refusal.isEmpty()) {
                         throw std::invalid_argument(refusal.toStdString());
                     }
@@ -5878,18 +5893,22 @@ bool ProjectViewModel::completePlanNow(LoadPlan plan) {
     return plan.publish && plan.publish(plan, notes);
 }
 
+// A file the user chose to link stays linked when the project is saved: the save's copy rule would otherwise copy small
+// linked data back in (ADR-0069 point 5). This session only, unless a mode is already chosen.
+void ProjectViewModel::keepLinkedOnSave() {
+    if (include_data_on_save_.has_value()) return;
+    include_data_on_save_ = QStringLiteral("linked");
+    emit includeDataOnSaveChanged();
+}
+
 bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bool excludedRegions,
                                      bool background, bool scale, bool copy) {
     if (!pending_load_ || !pending_load_->asking) return false;
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
     const QPointer<ProjectViewModel> self(this);
-    // A file the user chose to link stays linked when the project is saved: the save's copy rule would otherwise
-    // copy small linked data back in (ADR-0069 point 5). This session only, unless a mode is already chosen.
-    if (!copy && data_load_question_.linkable && !include_data_on_save_.has_value()) {
-        include_data_on_save_ = QStringLiteral("linked");
-        emit includeDataOnSaveChanged();
-    }
+    if (!copy && data_load_question_.linkable) keepLinkedOnSave();
+    if (!self || retired_) return false;
     data_load_question_ = {};
     emit dataLoadQuestionChanged();
     if (!self || retired_) return false;
@@ -5910,7 +5929,6 @@ bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bo
     parsed.scale = scale;
     // A series' route already made what Load datasets chose: the popup's default never re-links it.
     parsed.copy = copy || pending.storage_chosen;
-    parsed.origin = pending.origin;
     std::map<std::string, ReadOutcome> outcomes = std::move(pending.outcomes);
     proceedDataLoad(std::move(pending), std::move(outcomes), std::move(parsed));
     return true;
@@ -6022,7 +6040,7 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
     }
     // ADR-0130 and I9: one measured-data file, local or from a collection or a web address, always shows its storage
     // choice, preset by ADR-0069's rule. An HDF5 series keeps its own Keep linked choice.
-    if (!pending.storage_chosen && previews.size() == 1 && previews.front().experiment->data_member.empty()) {
+    if (!pending.storage_chosen && !pending.stored_copy && previews.size() == 1 && previews.front().experiment->data_member.empty()) {
         const bool online = !pending.origin.id.isEmpty() || !pending.origin.url.isEmpty();
         const qint64 bytes =
             online ? pending.origin_bytes : QFileInfo(QString::fromStdString(previews.front().file)).size();

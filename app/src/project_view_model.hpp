@@ -867,8 +867,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// Whether several files can be loaded together, one pattern each: the answer comes from a worker as filesChecked
     /// with the returned request number, a file holding a series refused by name. 0 when no file is NeXus or HDF5.
     Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files);
-    /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project.
-    Q_INVOKABLE bool loadFirstPattern(edi_app::ExperimentViewModel* experiment, const QUrl& file);
+    /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project;
+    /// `copy` false links the file. The load's popup does not ask copy or link again.
+    Q_INVOKABLE bool loadFirstPattern(edi_app::ExperimentViewModel* experiment, const QUrl& file, bool copy);
     /// Where a downloaded `file` came from, kept while the series question asks how to load it: loadDatasets and
     /// loadFirstPattern of that file then link it to its address or entry instead of its temporary copy.
     Q_INVOKABLE void noteDownloaded(const QUrl& file, const edi_app::CollectionOrigin& origin);
@@ -2022,6 +2023,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         CollectionOrigin origin;
         qint64 origin_bytes = -1;
         bool storage_chosen = false;  // DataLoadOrder::storage_chosen
+        std::optional<bool> stored_copy;  // copy or link, chosen before the read (loadFirstPattern)
     };
     // The popup's choices, parsed, for the options job.
     struct LoadChoices {
@@ -2030,9 +2032,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::map<std::string, std::vector<std::pair<double, double>>> regions;  // by file
         bool background = true;
         bool scale = true;
-        // ADR-0130: false links the file to `origin` instead of copying it.
+        // ADR-0130: false links the file to where it came from instead of copying it.
         bool copy = true;
-        CollectionOrigin origin;
     };
     // The options the experiment made from `file` takes: the popup's choices while there are any, else the defaults.
     static edi::DataLoadOptions optionsFor(const std::optional<LoadChoices>& choices, const std::string& file,
@@ -2045,6 +2046,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void proceedDataLoad(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes,
                          std::optional<LoadChoices> choices);
     // The options applied to the plan's detached project in a background job, then publishLoadPlan.
+    void keepLinkedOnSave();
     void prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::optional<LoadChoices> choices);
     // The one live edit, on the GUI thread, once the plan is prepared: refused when the project moved meanwhile.
     void publishLoadPlan(int id, const LoadNotes& notes, const QString& error);
@@ -2087,6 +2089,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The origin of the single file the load starting in this call reads (loadDataInto, loadDataIntoNewExperiment).
     CollectionOrigin load_origin_;
     qint64 load_origin_bytes_ = -1;
+    std::optional<bool> stored_copy_;  // the same, for loadFirstPattern
     // A load attempt while it is staged and published, by its load id (edi ADR-0126, the copy's states): its copied
     // folder, and whether an edit of its own publication applied. The edit that applies the publication hands the
     // folder to the project; only this attempt's own refusals remove it, before they are announced, so another load
