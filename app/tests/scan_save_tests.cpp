@@ -189,7 +189,6 @@ private slots:
         QVERIFY(selection.value("files").isArray());
         QVERIFY(selection.value("files").toArray().isEmpty());
         const QByteArray context = QByteArray::fromStdString(assistant.context());
-        QVERIFY(static_cast<std::uint64_t>(context.size()) < edi::assistant::Limits::scientific_context_bytes);
         const auto dataset = QJsonDocument::fromJson(context).object().value("datasets").toArray().at(0).toObject();
         const auto background = dataset.value("background").toObject();
         QCOMPARE(background.value("fixed_anchors_omitted").toInt(), 3193);
@@ -203,9 +202,23 @@ private slots:
         QCOMPARE(rows.at(1).toObject().value("free").toBool(), true);
 
         for (const auto& point : anchors) point->intensity.free = true;
-        const auto oversized = QJsonDocument::fromJson(QByteArray::fromStdString(assistant.context())).object();
-        QVERIFY(oversized.contains("error"));
-        QCOMPARE(QJsonDocument::fromJson(QByteArray::fromStdString(assistant.selected_file_context())).object(), selection);
+        // A large scientific context is sent whole, and the selected files can still change beside it.
+        const QByteArray large = QByteArray::fromStdString(assistant.context());
+        QVERIFY(static_cast<std::uint64_t>(large.size()) > edi::assistant::Limits::context_bytes);
+        const auto complete = QJsonDocument::fromJson(large).object();
+        QVERIFY(!complete.contains("error"));
+        const auto every = complete.value("datasets").toArray().at(0).toObject().value("background").toObject();
+        QCOMPARE(every.value("anchors").toArray().size(), 3194);
+        QCOMPARE(every.value("fixed_anchors_omitted").toInt(), 0);
+        const auto files = [&] {
+            return QJsonDocument::fromJson(QByteArray::fromStdString(assistant.selected_file_context())).object().value("files").toArray();
+        };
+        const auto added = assistant.update_selected_files("files", 0, {{"note", "note.txt", {'h', 'i'}}}, {});
+        QVERIFY2(added.ok, added.value.c_str());
+        QCOMPARE(files().size(), 1);
+        const auto removed = assistant.update_selected_files("files", 1, {}, {"note"});
+        QVERIFY2(removed.ok, removed.value.c_str());
+        QVERIFY(files().isEmpty());
     }
 
     void jointSequenceKeepsAliasesOutsideTheCellAnchor() {

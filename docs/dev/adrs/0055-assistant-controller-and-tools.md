@@ -178,9 +178,10 @@ Existing full tool/result/history reservations apply to escaped read outcomes. N
 pre-growth transfer and actual consent are separate required host implementation/qualification work;
 this core preparation alone does not establish a functional add-files UI.
 
-Selected-file descriptors and scientific context have separate byte limits. The default scientific
-context summarizes dense fixed line-segment backgrounds while retaining free and dependent anchors.
-Use `inspect_data` with `source=background` to read exact anchor rows in pages.
+Selected-file descriptors have a byte limit of their own; the scientific context has none
+(ADR-0057), and adding or removing a file does not depend on it. The default scientific context
+summarizes dense fixed line-segment backgrounds while retaining free and dependent anchors. Use
+`inspect_data` with `source=background` to read exact anchor rows in pages.
 
 ### Selected product guidance
 

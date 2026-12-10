@@ -588,7 +588,8 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
                  {"pending_plan_id", plan && !plan->approved ? plan->id : ""},
                  {"pending_question_id", question}, {"can_cancel", !turn.empty() || !active_job.empty() || !question_call.empty()}};
     }
-    J context(const J* prospective_selection = nullptr, std::string_view prospective_skill = {}) const {
+    // The scientific part has no size limit (edi ADR-0057): only the selected files and the workflow are bounded.
+    J context(std::string_view prospective_skill = {}) const {
         const auto selected_id = prospective_skill.empty() ? std::string_view(selected_skill_id) : prospective_skill;
         if (live) refresh_fittability(*live);
         const BackgroundContext background(live);
@@ -597,10 +598,9 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         // them when charging the complete context, then move only after it fits.
         auto parameter_context = live ? parameters(*live, background.omitted) : J(A{});
         auto diagnostic_context = diagnostics(live);
-        const auto& selection_context = prospective_selection ? *prospective_selection : selected_manifest;
         J empty_selection;
-        const J* selection_value = &selection_context;
-        if (selection_context.is_null()) { empty_selection = O{{"collection_id", ""}, {"generation", "0"}, {"files", A{}}}; selection_value = &empty_selection; }
+        const J* selection_value = &selected_manifest;
+        if (selected_manifest.is_null()) { empty_selection = O{{"collection_id", ""}, {"generation", "0"}, {"files", A{}}}; selection_value = &empty_selection; }
         const auto revision_text = std::to_string(version.revision);
         const auto project_bytes = live ? encoded_fields({{"id", encoded_text(version.project_id, true)}, {"revision", encoded_text(revision_text)},
             {"name", encoded_text(live->metadata.name)}, {"fitting_mode", encoded_text(live->fitting_mode)}}) : 4;
@@ -617,8 +617,6 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         (void)payload_size(*selection_value, Limits::context_bytes);
         auto workflow = skill_context(selected_id, manifest(), Limits::context_bytes);
         member_size("skills", payload_size(workflow));
-        if (complete > Limits::scientific_context_bytes)
-            refuse("resource_exhausted", "Scientific context exceeds limit");
         auto result = project_metadata(live, background);
         J project;
         if (live) project = O{{"id", version.project_id}, {"revision", revision_text}, {"name", live->metadata.name}, {"fitting_mode", live->fitting_mode}};
@@ -686,12 +684,12 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
         for (const auto index : kept) rows.push_back(selected_descriptor(selected.files[index]));
         for (const auto& file : added) rows.push_back(selected_descriptor(file));
         J next_manifest = O{{"collection_id", collection_id}, {"generation", std::to_string(generation)}, {"files", std::move(rows)}};
-        const auto prospective_context = context(&next_manifest);
-        (void)payload_size(prospective_context);
+        // Only the files themselves decide whether they fit, whatever the open project holds.
+        (void)payload_size(next_manifest, Limits::context_bytes);
         auto reply = success(next_manifest);
         SelectedFiles next{std::move(collection_id), generation, {}};
         next.files.reserve(kept.size() + added.size());
-        // All throwing validation, metadata, context, reply and storage allocation precedes this first live move.
+        // All throwing validation, metadata, reply and storage allocation precedes this first live move.
         static_assert(std::is_nothrow_move_constructible_v<SelectedFile>);
         static_assert(std::is_nothrow_move_assignable_v<SelectedFiles>);
         static_assert(std::is_nothrow_move_assignable_v<J>);
@@ -1438,7 +1436,7 @@ struct Controller::State : std::enable_shared_from_this<Controller::State> {
             if (proposed.empty()) refuse("invalid_argument", "Workflow identity is empty");
             (void)encoded_text(proposed, true);
             auto next = proposed;
-            const auto prospective = context(nullptr, next);
+            const auto prospective = context(next);
             auto result = success(O{{"selected_id", next}});
             selected_skill_id = std::move(next);
             return result;
