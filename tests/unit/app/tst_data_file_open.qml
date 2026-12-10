@@ -5,6 +5,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import EasyApplication.Gui.Globals as Globals
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
 import "MeasuredLoad.js" as MeasuredLoad
@@ -51,8 +52,8 @@ TestCase {
     }
 
     function loadProgress(file) {
-        return Render.descendants(app.contentItem).some(item =>
-            item.objectName === "experiments.readingData.progress" && Ui.rendered(item) &&
+        return Render.descendants(Ui.windowRoot(app)).some(item =>
+            item.objectName === "statusBar.fit.progress" && Ui.rendered(item) &&
             item.Accessible.role === Accessible.ProgressBar && item.Accessible.name.includes(file));
     }
 
@@ -98,16 +99,22 @@ TestCase {
         }, 2000, "From file opens one native chooser");
 
         let between = null;
-        Qt.callLater(() => {
-            if (Session.project === project)
-                between = { file: project.currentExperiment.dataFile, progress: loadProgress(fileName) };
-        });
         let onReturn;
         MeasuredLoad.run(this, app, project, () => {
-            verify(SettingsProof.chooseProjectLocation(dialogs[0], Probe.repoUrl(relative), false),
-                   "The chooser delivers the committed scan member");
-            onReturn = project.currentExperiment.dataFile;
-            tryVerify(() => between !== null, 15000, "The GUI dispatches the queued event");
+            SettingsProof.withBackgroundWorkHeld(() => {
+                const started = Date.now();
+                verify(SettingsProof.chooseProjectLocation(dialogs[0], Probe.repoUrl(relative), false),
+                       "The chooser delivers the committed scan member");
+                onReturn = project.currentExperiment.dataFile;
+                Qt.callLater(() => {
+                    between = {file: project.currentExperiment.dataFile, progress: loadProgress(fileName)};
+                });
+                tryVerify(() => between !== null, 15000, "The GUI dispatches the queued event while the worker is held");
+                verify(!between.progress, "The first queued event does not show progress before the display delay");
+                tryVerify(() => loadProgress(fileName), 3000,
+                          "A held read eventually shows its file in the accessible status-bar progress");
+                verify(Date.now() - started >= 1000, "A held read shows progress only after one second of work");
+            });
         }, {uncheck: ["excludedRegions"]});
 
         tryVerify(() => Session.project.currentExperiment.dataFile === fileName, 15000,
@@ -120,9 +127,38 @@ TestCase {
                 "The plot reaches the final admitted source intensity");
         compare(onReturn, previousFile, "Accepting the chooser returns before the first observations are published");
         compare(between.file, previousFile, "The GUI event runs before the read's result reaches the experiment");
-        verify(between.progress, "The window shows accessible data-loading progress during the pending read");
         verify(!project.loadingData && !loadProgress(fileName),
                "The model and accessible progress both retire after data reaches the window");
+    }
+
+    function test_load_progress_and_stop_remain_visible_on_home() {
+        openWindow();
+        const source = Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment");
+        verify(Session.openProject(SettingsProof.copyProject(source)), "Home navigation starts with an open powder project");
+        const project = Session.project;
+        tryVerify(() => app.pagesWanted > 0 && app.pagesBuilt === app.pagesWanted, 10000,
+                  "All project pages are loaded before testing status visibility");
+        tryCompare(project, "calculating", false, 15000, "The starting calculation settles before the held read");
+        const previousFile = project.currentExperiment.dataFile;
+        const path = "tests/fixtures/online_sources/three_points.xye";
+        settlements.target = project;
+        Ui.click(test, Probe, app, "appBar.tab.experiment");
+        SettingsProof.withBackgroundWorkHeld(() => {
+            verify(project.loadData(0, Probe.repoUrl(path)), "The local file starts reading off the GUI thread");
+            const id = project.startedDataLoad();
+            tryVerify(() => loadProgress("three_points.xye"), 3000,
+                      "The held read first shows its accessible progress on Experiment");
+            Ui.click(test, Probe, app, "appBar.tab.home");
+            tryCompare(Globals.Vars, "appBarCurrentIndex", 0, 3000, "The user reaches Home while the local file is still held");
+            verify(loadProgress("three_points.xye"), "Home still shows accessible status-bar progress for the same file");
+            const stop = Ui.control(Probe, app, "statusBar.fit.button");
+            verify(stop && Ui.rendered(stop) && stop.Accessible.name === "Stop",
+                   "Home retains the accessible Stop for its visible load");
+            Ui.click(test, Probe, app, "statusBar.fit.button");
+            tryCompare(settlements, "count", 1, 3000, "Stopping from Home settles the held request");
+            compare(recordedSettlements(), [[id, false]], "Home Stop cancels exactly the named read");
+            compare(project.currentExperiment.dataFile, previousFile, "Home Stop leaves the previously published data intact");
+        });
     }
 
     function test_dropped_load_reports_its_own_number_data() {

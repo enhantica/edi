@@ -142,6 +142,12 @@ TestCase {
         tryCompare(combo.popup, "opened", false, 2000, "The selector closes after pointer selection");
         tryCompare(combo.popup, "visible", false, 2000, "The closed selector releases its popup pointer surface");
     }
+    function chooseSymmetryModes() {
+        const dialog = popup();
+        choose(pcontrol("magnetic.parameters"), "Symmetry modes");
+        tryVerify(() => dialog.symmetryModes && !dialog.busy && dialog.found?.irrepsFound,
+                  15000, "The selected Symmetry modes supply the graph's irreps");
+    }
     function identifies(item, suffix) {
         return String(item.uid || "").toLowerCase().replace(/-/g, "_").endsWith(suffix) || String(item.objectName || "").toLowerCase().startsWith("generated.") && String(item.objectName).toLowerCase().replace(/-/g, "_").endsWith(suffix);
     }
@@ -479,6 +485,7 @@ Co1 Co a .13 .23 .31 1 .17 Biso
     function graph(kind, vector) {
         openPopup();
         wave(vector);
+        chooseSymmetryModes();
         const expected = Oracle.expected[kind].nodes;
         const levels = pcontrol("magnetic.levels");
         compare(levels.currentText, "Maximal only", "The graph opens with Maximal only selected");
@@ -1541,7 +1548,11 @@ O1 O a ${oxygen} 1 .2 Biso
         const inputRow = pcontrol("magnetic.inputRow");
         const viewRow = pcontrol("magnetic.viewRow");
         const inputNames = ["structure", "sites", "cell", "arms", "k", "removeK", "addK"];
-        const viewNames = ["levels", "netMoment", "isotropy", "startMoments", "graphView", "listView"];
+        const parameters = pcontrol("magnetic.parameters");
+        compare(parameters.currentText, "Moments", "Symmetry analysis opens with Moments selected");
+        verify(!pcontrol("magnetic.isotropy").visible, "The Moments view hides the irrep filter");
+        chooseSymmetryModes();
+        const viewNames = ["levels", "netMoment", "isotropy", "parameters", "startMoments", "graphView", "listView"];
         const inputs = inputNames.map(name => pcontrol("magnetic." + name));
         const views = viewNames.map(name => pcontrol("magnetic." + name));
         verify(inputRow.parent === toolbar && viewRow.parent === toolbar && viewRow.y >= inputRow.y + inputRow.height, "The shared toolbar puts the input row above the view row");
@@ -1558,7 +1569,7 @@ O1 O a ${oxygen} 1 .2 Biso
         const inputGaps = rowGaps(inputRow, visibleInputs);
         verify(inputGaps[1] > inputGaps[0] && inputGaps[2] > inputGaps[0], "The cell is separated from the structure and sites group and the propagation group");
         const gaps = rowGaps(viewRow, views);
-        verify([2, 3].every(i => gaps[i] > Math.max(gaps[0], gaps[1], gaps[4])), "The view row separates filters, starting moments, and Graph and List");
+        verify([2, 4].every(i => gaps[i] > Math.max(gaps[0], gaps[1], gaps[3], gaps[5])), "The view row separates the filters, starting parameters and Graph and List");
         primaryLabelShows("0,0,0");
         compare(inputs[2].text.replace(/\s/g, ""), "cell:a,b,c", "The separate cell field shows the independent Gamma cell");
         verify(!findChild(toolbar, "magnetic.zeroMoment"), "Zero-only groups have no header toggle");
@@ -1618,6 +1629,7 @@ O1 O a ${oxygen} 1 .2 Biso
             sites: "sites: " + data.names.join(", "),
             levels: "levels: Maximal only",
             netMoment: "net moment: Ferromagnetic",
+            parameters: "parameters: Moments",
             startMoments: "start: Non-zero",
             graphView: "Graph",
             listView: "List"
