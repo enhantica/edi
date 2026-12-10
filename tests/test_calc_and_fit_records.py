@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""What `edi calc` and a fit write, on a project whose answers are known without the engine.
+
+Each bank holds only a constant background: the grid lies beyond the crystal's largest d-spacing.
+The calculated value is that constant, and the fit's answer is the mean of the observations.
+"""
+
+from __future__ import annotations
+
+import csv
+import math
+import os
+import runpy
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+FIXTURE = Path(__file__).parent / 'fixtures' / 'fit_quality' / 'joint_fit_record_repro.py'
+OBSERVED = {'east': (8, 8, 12, 12), 'west': (17, 17, 23, 23)}
+EXCLUDED = (
+    'loop_\n_excluded_region.id\n_excluded_region.start\n_excluded_region.end\n1 5000.5 5001.5\n'
+)
+
+
+def _project(root: Path, banks: tuple[str, ...], mode: str) -> Path:
+    root.mkdir()
+    runpy.run_path(str(FIXTURE))['_write_project'](root, {bank: OBSERVED[bank] for bank in banks})
+    (root / 'analysis/analysis.edi').write_text(
+        f'_edi.schema_version 3\n_fitting_mode.type {mode}\n'
+    )
+    return root
+
+
+def _edi(*arguments: object) -> dict[str, str]:
+    result = subprocess.run(
+        [sys.executable, '-m', 'edi', *map(str, arguments), '--verbosity', 'compact'],
+        env={**os.environ, 'OMP_NUM_THREADS': '2'},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr[-500:]
+    return dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
+
+
+def _rows(root: Path, name: str) -> list[dict[str, str]]:
+    with (root / 'analysis' / name).open(newline='') as source:
+        return list(csv.DictReader(source))
+
+
+def test_calc_writes_each_bank_into_its_own_block(tmp_path: Path) -> None:
+    separate = _project(tmp_path / 'separate', ('east', 'west'), 'joint')
+    grouped = _project(tmp_path / 'grouped', ('east', 'west'), 'joint')
+    files = [grouped / 'experiments' / f'{bank}.edi' for bank in OBSERVED]
+    (grouped / 'experiments/pair.edi').write_text('\n'.join(path.read_text() for path in files))
+    for path in files:
+        path.unlink()
+    for _ in range(2):  # a second run adds no second series
+        assert _edi('calc', grouped)['checksum'] == _edi('calc', separate)['checksum']
+        expected = [(separate / f'experiments/{bank}.edi').read_text() for bank in OBSERVED]
+        assert (grouped / 'experiments/pair.edi').read_text() == '\n'.join(expected)
+        assert all(text.count('_data_calc.intensity_calc') == 1 for text in expected)
+
+
+def test_the_checksum_skips_excluded_rows(tmp_path: Path) -> None:
+    root = _project(tmp_path / 'one', ('east',), 'single')
+    path = root / 'experiments/east.edi'
+    assert float(_edi('calc', root, '--dry')['checksum']) == pytest.approx(4 * 5)
+    path.write_text(path.read_text().replace('loop_\n_data.', EXCLUDED + 'loop_\n_data.', 1))
+    assert float(_edi('calc', root, '--dry')['checksum']) == pytest.approx(3 * 5)
+
+
+@pytest.mark.parametrize('banks', [('east',), ('east', 'west')])
+def test_a_fit_records_its_agreement_factors(banks: tuple[str, ...], tmp_path: Path) -> None:
+    root = _project(tmp_path / 'fit', banks, 'joint' if len(banks) > 1 else 'single')
+    _edi('fit', root, '--report', 'machine')
+    values = [value for bank in banks for value in OBSERVED[bank]]
+    residual = {
+        bank: [value - math.fsum(OBSERVED[bank]) / 4 for value in OBSERVED[bank]] for bank in banks
+    }
+    every = [value for bank in banks for value in residual[bank]]
+    squares = math.fsum(value**2 for value in values)
+    (pooled,) = _rows(root, 'results.csv')
+    assert float(pooled['fit_result.r_p']) == pytest.approx(
+        math.fsum(map(abs, every)) / math.fsum(values), rel=5e-6
+    )
+    assert float(pooled['fit_result.r_wp']) == pytest.approx(
+        math.sqrt(math.fsum(value**2 for value in every) / squares), rel=5e-6
+    )
+    assert float(pooled['fit_result.r_exp']) == pytest.approx(
+        math.sqrt((len(values) - len(banks)) / squares), rel=5e-6
+    )
+    rows = {row['experiment']: row for row in _rows(root, 'results_experiments.csv')}
+    assert set(rows) == set(banks)
+    for bank, row in rows.items():
+        assert row['fit_result.n_data_points'] == '4'
+        assert float(row['fit_result.chi_square']) == pytest.approx(
+            math.fsum(value**2 for value in residual[bank])
+        )
+
+
+def test_independent_fits_leave_no_record_of_one_of_them(tmp_path: Path) -> None:
+    root = _project(tmp_path / 'independent', ('east', 'west'), 'independent')
+    structure = (root / 'structures/crystal.edi').read_text()
+    (root / 'structures/other.edi').write_text(structure.replace('data_crystal', 'data_other'))
+    west = root / 'experiments/west.edi'
+    west.write_text(west.read_text().replace('\ncrystal 1\n', '\nother 1\n'))
+    _edi('fit', root, '--report', 'machine')
+    assert not (root / 'analysis/results.csv').exists()
+    assert not (root / 'analysis/results_experiments.csv').exists()

@@ -186,8 +186,8 @@ The breaker reverted it. designs ownership as one mechanism shared with crysta.
    - **Core.** edi core's `entity_path` is defined in `adapter.cpp`, the one crysta contact, as a call into crysta's
      `datablock_key` and `entity_path`. edi's saved-text reader uses it.
    - **The Python CLI.** edi's calc writer (`lib/edi/__main__.py`) uses it through the private binding
-     `edi._entity_path`. There is no Python re-implementation and no public name. It resolves every experiment's
-     target before writing any.
+     `edi._experiment_file`, which names the file that holds the block (ADR-0134). There is no Python
+     re-implementation and no public name. It resolves every experiment's target before writing any.
    - **The save shell** keeps its multi-structure and `.[]` refusals, which serve edi's identity-path grammar.
 
 8. **Prior art subsumed.**

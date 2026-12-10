@@ -2757,6 +2757,7 @@ NB_MODULE(_edi, m) {
     // decision (crysta's), for the Python CLI's calc writer — private, so edi keeps no naming policy
     // of its own and no public name.
     m.def("_entity_path", &edi::entity_path, "directory"_a, "kind"_a, "name"_a);
+    m.def("_experiment_file", &edi::experiment_file, "project"_a, "block"_a);
     // The private hooks of the crysta-vs-edi parity checks, named as crysta's own are.
     m.def("_model_dump", &edi::engine_model_dump, "project"_a);
     m.def("_folds_reflections", &edi::engine_folds_reflections, "project"_a);

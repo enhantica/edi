@@ -968,42 +968,65 @@ def _print_magnetic_groups(graph: edi.MagneticCandidateGraph, args: argparse.Nam
     return 0
 
 
-def _calc_target(directory: str, experiment) -> Path:
-    """The experiment document a calc writes back into.
+def _calc_target(directory: str, project, experiment) -> Path:
+    """The experiment document a calc writes back into; the banks of an experiment share one.
 
-    ADR-0016: the path comes from crysta's one name -> path decision (``edi._entity_path``),
+    ADR-0016: the path comes from the one name -> path decision (``edi._experiment_file``),
     which refuses by name a datablock name outside the persisted-name domain -- this module
     composes no path from a name itself.
     """
-    path = Path(edi._entity_path(directory, 'experiment', experiment.name))
+    path = Path(directory) / edi._experiment_file(project, experiment.name)
     if not path.is_file():
         raise ValueError(f'cannot write calculated series: {path} does not exist')
     return path
 
 
-def _write_back_calculated(path: Path, grid, calculated) -> None:
-    """Write the calculated series into the experiment's own .edi as a SEPARATE block.
+def _calculated_lines(grid, calculated) -> list[str]:
+    """One bank's calculated series, as it is written at the end of the bank's block.
 
-    Mirrors crysta's `write_back_calculated` byte-for-byte: everything before the marker is
-    preserved, any previous calculated block is dropped (repeated runs stay idempotent), and the
-    `_data_calc` loop is appended. The measured columns are never touched. `{:g}` matches the
-    C++ default `operator<<` double formatting (printf %g, 6 significant digits).
+    `{:g}` matches the C++ default `operator<<` double formatting (printf %g, 6 digits).
     """
-    lines = []
-    for line in path.read_text(encoding='utf-8').splitlines():
-        if line == _CALC_MARKER:
-            break
-        lines.append(line)
-    lines.extend((
+    return [
         _CALC_MARKER,
-        'loop_\n_data_calc.point_id\n_data_calc.x\n_data_calc.intensity_calc',
-    ))
-    lines.extend(
-        f'{index + 1} {grid[index]:g} {value:g}' for index, value in enumerate(calculated)
-    )
-    # Replaced whole as project output (edi ADR-0039), as the engine's calc does: the document
-    # lives in <project>/experiments/.
-    _output.write_project_file(path.parent.parent, path, ''.join(f'{line}\n' for line in lines))
+        'loop_',
+        '_data_calc.point_id',
+        '_data_calc.x',
+        '_data_calc.intensity_calc',
+        *(f'{index + 1} {grid[index]:g} {value:g}' for index, value in enumerate(calculated)),
+    ]
+
+
+def _with_calculated(text: str, series: dict[str, list[str]]) -> str:
+    """The document with each bank's series (by block name) at the end of that bank's own block.
+
+    Mirrors crysta's `with_calculated` byte-for-byte: a series an earlier run wrote is dropped, up
+    to the next bank's block, and everything else stays.
+    """
+    left = {name.lower(): lines for name, lines in series.items()}
+    out: list[str] = []
+    bank = None
+    dropping = text_field = False
+    for line in text.removesuffix('\n').split('\n'):
+        if line.startswith(';'):
+            text_field = not text_field
+        elif not text_field and line.startswith('data_'):
+            if bank is not None:
+                # The blank line between two blocks stays between them.
+                spaced = dropping or (bool(out) and not out[-1])
+                while out and not out[-1]:
+                    out.pop()
+                out.extend(left.pop(bank, []))
+                out.extend([''] if spaced else [])
+            bank = line[5:].split()[0].lower()
+            dropping = False
+        elif not text_field and line == _CALC_MARKER:
+            dropping = True
+        if not dropping:
+            out.append(line)
+    out.extend(left.pop(bank, []))
+    if left:
+        raise ValueError(f"cannot write calculated series: no block '{next(iter(left))}'")
+    return ''.join(f'{line}\n' for line in out)
 
 
 def run_calc(args: argparse.Namespace) -> int:
@@ -1013,6 +1036,8 @@ def run_calc(args: argparse.Namespace) -> int:
     # written series can only describe what the facade actually did.
     started = time.perf_counter()
     project = _open(args)
+    # Every data block: an experiment of several datasets or banks holds one for each.
+    blocks = list(edi._experiments_blocks.__get__(project).values())
     # Every experiment's target is resolved (and refused by name when its name cannot be
     # persisted) BEFORE anything is calculated or written, so a refusal leaves the project
     # tree -- and any path outside it -- unchanged.
@@ -1022,8 +1047,10 @@ def run_calc(args: argparse.Namespace) -> int:
         []
         if args.dry
         else [
-            _calc_target(args.project, experiment) if experiment.data is not None else None
-            for experiment in project.experiments
+            _calc_target(args.project, project, experiment)
+            if experiment.data is not None
+            else None
+            for experiment in blocks
         ]
     )
     # ADR-0040: an experiment in auto background mode estimates its points or terms first when
@@ -1033,11 +1060,12 @@ def run_calc(args: argparse.Namespace) -> int:
     project.analysis.calculate()
     if not args.dry and estimating:
         project.save()
-    elif not args.dry and any(experiment.data is None for experiment in project.experiments):
+    elif not args.dry and any(experiment.data is None for experiment in blocks):
         project._save_silent()
     total_points = 0
     checksum = 0.0
-    for index, experiment in enumerate(project.experiments):
+    series: dict[Path, dict[str, list[str]]] = {}
+    for index, experiment in enumerate(blocks):
         if experiment.data is None:
             calculated = experiment.refln.intensity_calc
             total_points += len(calculated)
@@ -1048,10 +1076,22 @@ def run_calc(args: argparse.Namespace) -> int:
         total_points += len(calculated)
         # Accumulated value-by-value in experiment order, exactly as crysta's run_calc folds it —
         # per-experiment partial sums would round differently and break byte-comparability.
-        for value in calculated:
-            checksum += value
+        # An excluded row has no calculated value.
+        for value, status in zip(calculated, experiment.data.calc_status, strict=True):
+            if status != 'excl':
+                checksum += value
         if not args.dry:
-            _write_back_calculated(targets[index], experiment.data.axis(), calculated)
+            series.setdefault(targets[index], {})[experiment.name] = _calculated_lines(
+                experiment.data.axis(), calculated
+            )
+    # Every document is made before any is written, each replaced whole as project output (edi
+    # ADR-0039), as the engine's calc does.
+    documents = {
+        path: _with_calculated(path.read_text(encoding='utf-8'), banks)
+        for path, banks in series.items()
+    }
+    for path, text in documents.items():
+        _output.write_project_file(path.parent.parent, path, text)
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
     if getattr(args, 'report', 'machine') == 'human':
