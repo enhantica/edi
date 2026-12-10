@@ -3,5 +3,5 @@
   "version": "0.21.1",
   "commit": "c0654956a1281f1ea3f3467c3367167f93edee18",
   "model_compatible": false,
-  "reason": "The CW profile has no separate Gaussian or Lorentzian sample-size term, both of which the broadened pattern uses."
+  "reason": "There is no sound diffraction-lib fit of this example yet."
 }
