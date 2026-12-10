@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T15:37:26Z
+# measured_utc = 2026-12-10T16:57:46Z
 #
 # Merged task and development runtime inventories by node and fixture key without remeasurement.
 # Task bank rendered 2026-12-10T04:46:15Z.
@@ -54,6 +54,7 @@
 # Collected cases without a measurement are explicitly declared unmeasured.
 # Final release train union by node and fixture key, keeping banked measurements and declared holes.
 # Three HDF5 lifecycle cases were collected and left unmeasured during the static-only train join.
+# Review 31 HDF5 gates failed on 6642aef46; runtimes await a passing replay.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -68,12 +69,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315635
+# inventory_python = 315640
 # inventory_cpp = 64
 # inventory_measured = 222214
-# inventory_unmeasured = 93485
+# inventory_unmeasured = 93490
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119567
+# inventory_pr_python = 119572
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -653,6 +654,11 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.640	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[single]
 0.031	tests/integration/app/test_nexus_project_archive.py::test_native_hdf5_save_has_lossless_project
 0.020	tests/integration/app/test_nexus_project_archive.py::test_native_hdf5_save_has_plottable_data
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_replace_linked_series_from_another_folder_with_the_same_leaf_and_undo
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_same_size_carried_series_change_refuses_publication[report-write-back]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_same_size_carried_series_change_refuses_publication[save-as]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[archive]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[folder]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_does_not_read_all_bytes_of_a_linked_hdf5_series
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_saved_web_hdf5_reopens_as_a_series_from_its_warm_cache
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_undo_first_twelve_pattern_load_restores_an_empty_experiment
