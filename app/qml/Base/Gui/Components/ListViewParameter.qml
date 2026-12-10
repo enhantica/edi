@@ -67,11 +67,11 @@ EaElements.TextInput {
     property string menuValue: value
     // The menu's number columns (s.u., Min, Max), header and value aligned as in a table: one width, enough for a whole
     // s.u. in either of the forms it is written in (0.00021, 1.9×10⁻⁸⁸; the owner, 2026-11-24). A number longer than
-    // that is fitted as a cell's is, in full on hover.
+    // that is drawn smaller, as in a cell, and in full on hover.
     readonly property real menuNumberWidth: Math.ceil(Math.max(...[NumberText.ownUncertainty(1.9e-88), "0.00021"].map(text => numberMetrics.advanceWidth(text)))) + 2 * EaStyle.Sizes.fontPixelSize
     readonly property real menuNumberRoom: menuNumberWidth - 2 * (EaStyle.Sizes.fontPixelSize * 0.5 + 1)
-    function menuNumber(text: string): string {
-        return text === "" ? "" : NumberText.fitted(text, menuNumberRoom, numberMetrics);
+    function menuNumberSize(text: string): real {
+        return NumberText.fittedPixelSize(text, menuNumberRoom, numberMetrics);
     }
     FontMetrics {
         id: numberMetrics
@@ -357,9 +357,10 @@ EaElements.TextInput {
                                 enabled: false
                                 width: control.menuNumberWidth
                                 horizontalAlignment: Text.AlignRight
-                                text: control.menuNumber(control.error)
+                                text: control.error
+                                font.pixelSize: control.menuNumberSize(text)
                                 fullText: control.error
-                                shortened: text !== fullText
+                                shortened: font.pixelSize < EaStyle.Sizes.fontPixelSize
                             }
                         }
                         Column {
@@ -372,9 +373,10 @@ EaElements.TextInput {
                                 enabled: false
                                 width: control.menuNumberWidth
                                 horizontalAlignment: Text.AlignRight
-                                text: control.menuNumber(control.minimumText)
+                                text: control.minimumText
+                                font.pixelSize: control.menuNumberSize(text)
                                 fullText: control.minimumText
-                                shortened: text !== fullText
+                                shortened: font.pixelSize < EaStyle.Sizes.fontPixelSize
                             }
                         }
                         Column {
@@ -387,9 +389,10 @@ EaElements.TextInput {
                                 enabled: false
                                 width: control.menuNumberWidth
                                 horizontalAlignment: Text.AlignRight
-                                text: control.menuNumber(control.maximumText)
+                                text: control.maximumText
+                                font.pixelSize: control.menuNumberSize(text)
                                 fullText: control.maximumText
-                                shortened: text !== fullText
+                                shortened: font.pixelSize < EaStyle.Sizes.fontPixelSize
                             }
                         }
                         Column {

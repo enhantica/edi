@@ -458,7 +458,7 @@ SideBarGroup {
             // Each column's measured content (its header or widest value): the table's raw measure, as this table sets
             // its columns itself and the combined widths keep a set column's own width.
             // Each column's width by its kind alone, the reserve the Auto width is made of (AppSizes), never the values
-            // shown: a longer value or a fit moves no column (T5, T6); a value wider than its column shows fewer digits.
+            // shown: a longer value or a fit moves no column (T5, T6); a value wider than its column is drawn smaller.
             function contentOf(column: int): real {
                 if (column === 2 || column === 3)
                     return AppSizes.autoValueColumn;
@@ -520,7 +520,7 @@ SideBarGroup {
                 })
             readonly property var droppedColumns: !EaStyle.Sizes.sideBarBelow && modeDrops[Preferences.sideBarWidthMode] !== undefined ? modeDrops[Preferences.sideBarWidthMode] : droppedAt(width)
             // Each data column at a minimal estimate from its content type plus one cell padding, the same for every
-            // project; a value wider than that is written to fit (fewer digits, then ×10ⁿ; ADR-0051), and the name takes
+            // project; a value wider than that is drawn smaller (ADR-0017 §21), and the name takes
             // everything left (the owner, 2026-11-22). The estimates are logged once (sweep reports).
             // Value at its own estimate; the units column as wide as the widest unit the shown rows have, less the pull
             // that draws it one space after the value (unitPull).
@@ -910,8 +910,6 @@ SideBarGroup {
                     id: valueCell
                     columnAlignment: Text.AlignRight
                     objectName: `parameters.value.${row.index}`
-                    // The value and s.u. keep their formatter's notation at every column width.
-                    fitDigits: true
                     onRightPaddingChanged: table.valuePadding = rightPadding
                     Component.onCompleted: table.valuePadding = rightPadding
                     item: row.parameter
@@ -946,7 +944,6 @@ SideBarGroup {
                     objectName: `parameters.su.${row.index}`
                     visible: table.shows(5)
                     horizontalAlignment: Text.AlignRight
-                    fitDigits: row.parameter !== null && row.parameter.hasUncertainty && !row.parameter.suUndefined
                     number: !row.parameter ? "" : row.parameter.suUndefined ? qsTr("undefined") : row.parameter.fileValue !== "" ? row.parameter.fileSu : row.parameter.hasUncertainty ? NumberText.error(row.parameter.uncertainty, 0, row.parameter.value) : ""
                     full: row.parameter && row.parameter.hasUncertainty && !row.parameter.suUndefined ? NumberText.plainFull(row.parameter.uncertainty) : ""
                     // Red after a fit for a poorly determined or strongly correlated parameter, its reasons on hover

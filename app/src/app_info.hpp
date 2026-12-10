@@ -236,7 +236,6 @@ class ApplicationInfo : public QObject {
         NumberSuDigits,
         NumberRuledDigits,
         NumberNarrowParameter,
-        NumberFitted,
         NumberOwnUncertainty,
         NumberExponent,
         NumberWrittenNarrow,

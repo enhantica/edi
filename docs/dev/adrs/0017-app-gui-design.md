@@ -1389,16 +1389,15 @@ Every number the app and the report show is written in plain decimals unless the
 a power of ten are strictly shorter as shown, each superscript character counting one; a tie stays plain (the owner,
 2026-12-10). So 4677.88 with s.u. 0.56, 4680, 10000 and 0.00056 are plain, so is 12500000, and 125000000 is `1.25×10⁸`. A value without an
 s.u. has three significant digits outside 0.001 to 1000. A value and its s.u. each take their own shorter form; an s.u. is
-never written in its value's power of ten. A chart axis writes all its ticks in one form, with a power of ten only when
+never written in its value's power of ten. The choice never changes a digit the s.u. rule wrote: 156 with s.u. 80 stays 156
+and 80, and only the zeros the rounding left at the end of a whole number may go. A chart axis writes all its ticks in one form, with a power of ten only when
 that makes its longest label strictly shorter (25000 to 100000 stay plain). One core function makes the choice (`edi::shorter_form`). The saved files and
 the command line keep their own forms.
 
-A number that does not fit its table cell is never cut short (the owner, 2026-10-22). When the text the rule writes is
-wider than the cell, the cell shows the same number in scientific notation with the same significant digits
-(`0.000000010` is `1.0e-8`, `1250000` is `1.25e6`), and hovering shows every digit the number holds, written plainly. An s.u. that does not fit takes
-its own shortest scientific form, with the one or two significant digits the rule gives, never its value's exponent:
-beside 3.700e-6 the column's `0.008e-6` becomes `8e-9`. A number that fits keeps its
-form, and the check runs again whenever the column's width changes. It applies to every numeric table cell: the
+A number that does not fit its cell is never cut short or written again: the cell keeps the text the rule writes and
+draws it smaller, so a column's width changes neither the digits nor the form (the owner, 2026-12-10, replacing the
+switch to scientific notation of 2026-10-22). Hovering shows every digit the number holds, written plainly, and a field
+being edited shows the value as edited at the full size. The size is set again whenever the column's width changes. It applies to every numeric table cell: the
 parameter values on every page, the Analysis table's s.u., min and max, the editable number cells (excluded regions,
 atom sites, scattering lengths, constraints), the measured data and reflections tables, the fit's start values, a
 scan's extracted values and the fit results dialog's agreement factors. It changes only what the screen shows: the

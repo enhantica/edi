@@ -17,10 +17,17 @@ QtObject {
         return Math.max(metrics.advanceWidth(text), metrics.tightBoundingRect(text).width);
     }
 
+    // The font size at which `text`, as it is, fits `room`: a narrow cell makes a number smaller and never rewrites it.
+    // `metrics` has the full size.
     function fittedPixelSize(text, room, metrics) {
         const pixels = metrics.font.pixelSize;
         const width = renderedWidth(text, metrics);
         return room > 0 && width > room ? Math.max(1, Math.floor(pixels * room / (width + 1))) : pixels;
+    }
+
+    // Whether `text` is a number as a cell shows it, with an s.u. in brackets, a power of ten or a degree or percent sign.
+    function isNumber(text) {
+        return /^[-−+]?[0-9]*\.?[0-9]+(\([0-9.]+\))?(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?( ?[%°])?$/.test(text);
     }
 
     // Whether `value` is written in scientific notation.
@@ -143,12 +150,6 @@ QtObject {
     // The same text as parameter: a cell's width never changes how a number is written.
     function narrowParameter(value, error, digits) {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberNarrowParameter, value, error, digits, undefined);
-    }
-
-    // The text as it is: a number is written the same whatever the cell's width (the owner, 2026-11-11). Kept for the
-    // cells that call it.
-    function fitted(text, room, metrics, narrow) {
-        return ApplicationInfo.numberPresentation(ApplicationInfo.NumberFitted, text, room, metrics, narrow);
     }
 
     // An uncertainty's own exponent can provide a shorter fitting hint than its value's exponent.

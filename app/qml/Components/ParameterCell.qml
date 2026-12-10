@@ -62,23 +62,13 @@ EaComponents.ListViewParameter {
     property int columnAlignment: Text.AlignHCenter
     // The most significant digits of a value without an uncertainty (NumberText.parameter).
     property int significantDigits: 6
-    // With fitDigits, the text is made smaller when its significant digits would not fit the cell, so all of them show
-    // (a beta component's small values). Measured at the full size, in the cell's family and weight; only a fitDigits
-    // cell measures for this, as every value change runs these bindings again in every cell.
-    property bool fitDigits: false
     readonly property real room: width - leftPadding - rightPadding
-    // The value as its rule writes it, and as the cell shows it: in scientific notation when that text would not fit
-    // (NumberText.fitted; the owner, 2026-10-22), unless the cell makes its text smaller instead (fitDigits).
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
     // by the app's rule for numbers.
     readonly property bool written: item !== null && item.fileValue !== ""
     // As the file writes it, unless that has more significant digits than the cell shows (the owner, 2026-11-22: at most
     // six): then by the rule for numbers. The full spelling stays in the tooltip and the editor.
     readonly property string valueText: written && NumberText.significantDigitsOf(item.fileValue) <= significantDigits ? item.fileValue : item !== null ? NumberText.parameter(item.value, item.hasUncertainty ? item.uncertainty : 0, significantDigits) : ""
-    // Its scientific form: the written token's own digits, every one of them (NumberText.compact); without one, digits
-    // that follow the uncertainty and the project's rule when the plain text does not change (9e5 or 9.0e5 for
-    // 900000 ± 200000).
-    readonly property string narrowText: item === null || fitDigits ? "" : written ? NumberText.writtenNarrow(item.fileValue, item.fileSu) : NumberText.narrowParameter(item.value, item.hasUncertainty ? item.uncertainty : 0, significantDigits)
     // Set from the changes it follows rather than bound, and only once the table has given the cell its column's width:
     // until then the cell is as wide as its own text, which fits, and following that width back to the text would loop.
     property string shownValue: valueText
@@ -87,7 +77,6 @@ EaComponents.ListViewParameter {
     }
     onRoomChanged: refit()
     onValueTextChanged: refit()
-    onNarrowTextChanged: refit()
     Connections {
         target: cell.fullMetrics
         function onFontChanged() {
@@ -98,14 +87,15 @@ EaComponents.ListViewParameter {
     readonly property FontMetrics shownMetrics: FontMetrics {
         font: cell.font
     }
-    readonly property string fullText: fitDigits ? valueText : shownValue
+    readonly property string fullText: shownValue
     readonly property FontMetrics fullMetrics: FontMetrics {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         font.bold: cell.fit && cell.enabled
     }
+    // A value wider than its cell is drawn smaller, its text unchanged (ADR-0017 §21).
     // Width scales about linearly with the size; the size found is checked once more, as hinting can differ a pixel.
-    readonly property int scaledPixelSize: fitDigits || fullText.includes("×10") ? NumberText.fittedPixelSize(fullText, room, fullMetrics) : EaStyle.Sizes.fontPixelSize
+    readonly property int scaledPixelSize: NumberText.fittedPixelSize(fullText, room, fullMetrics)
     readonly property FontMetrics scaledMetrics: FontMetrics {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: cell.scaledPixelSize
@@ -114,7 +104,7 @@ EaComponents.ListViewParameter {
     // The value as written, at the full size, and its padding: the column fits its content, never the field's
     // background (the owner, 2026-11-23). A width that followed a shortened text would change the room it is
     // shortened for.
-    implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(valueText, fullMetrics), NumberText.renderedWidth(narrowText, fullMetrics))) + leftPadding + rightPadding
+    implicitWidth: Math.ceil(NumberText.renderedWidth(valueText, fullMetrics)) + leftPadding + rightPadding
     font.pixelSize: activeFocus ? EaStyle.Sizes.fontPixelSize : scaledPixelSize > 1 && scaledPixelSize < EaStyle.Sizes.fontPixelSize && NumberText.renderedWidth(fullText, scaledMetrics) > room ? scaledPixelSize - 1 : scaledPixelSize
     readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
     horizontalAlignment: overflows ? Text.AlignLeft : columnAlignment

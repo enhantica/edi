@@ -38,29 +38,21 @@ EaComponents.ListViewParameter {
     signal committed(real number)
     property int columnAlignment: Text.AlignRight
 
-    // The value as its column has room for it: fewer digits, then ×10ⁿ, never cut. Set from the changes it follows, and
-    // the cell as wide as the whole value until its table sizes it (as ParameterCell).
-    property string fittedValue: shownValue
-    function refit() {
-        const unit = shownValue.endsWith("\u00b0") ? "\u00b0" : "";
-        fittedValue = width > 0 && Math.abs(width - implicitWidth) >= 0.5 ? NumberText.fitted(shownValue.slice(0, shownValue.length - unit.length), width - leftPadding - rightPadding - cellMetrics.advanceWidth(unit), cellMetrics) + unit : shownValue;
-    }
-    implicitWidth: Math.ceil(cellMetrics.advanceWidth(shownValue)) + leftPadding + rightPadding
-    onShownValueChanged: refit()
-    onWidthChanged: refit()
-    onLeftPaddingChanged: refit()
-    onRightPaddingChanged: refit()
-    Component.onCompleted: refit()
+    // A value wider than its column is drawn smaller, its text unchanged (ADR-0017 §21).
+    font.pixelSize: NumberText.fittedPixelSize(shownValue, width - leftPadding - rightPadding, cellMetrics)
+    implicitWidth: Math.ceil(NumberText.renderedWidth(shownValue, cellMetrics)) + leftPadding + rightPadding
     FontMetrics {
         id: cellMetrics
-        font: cell.font
+        font.family: cell.font.family
+        font.bold: cell.font.bold
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
 
     errorTitle: qsTr("s.u.")
     fitTitle: qsTr("Free")
     horizontalAlignment: columnAlignment
     parameter: ({
-            "value": cell.fittedValue,
+            "value": cell.shownValue,
             "error": cell.uncertainty,
             "fittable": true,
             "fit": false,
@@ -106,7 +98,8 @@ EaComponents.ListViewParameter {
             readOnly: !cell.editable
             readonly property real room: width - leftPadding - rightPadding
             fullText: cell.menuValue
-            shortened: !activeFocus && text !== fullText
+            font.pixelSize: cell.editable ? EaStyle.Sizes.fontPixelSize : NumberText.fittedPixelSize(text, room, valueMetrics)
+            shortened: !activeFocus && (text !== fullText || font.pixelSize < EaStyle.Sizes.fontPixelSize)
             property string refusal: ""
             warned: refusal !== ""
             property bool edited: false
@@ -125,7 +118,7 @@ EaComponents.ListViewParameter {
             Binding {
                 target: field
                 property: "text"
-                value: cell.editable ? cell.editText : NumberText.fitted(cell.menuValue, field.room, valueMetrics)
+                value: cell.editable ? cell.editText : cell.menuValue
             }
             onEditingFinished: {
                 if (!cell.editable || !edited)
@@ -140,7 +133,8 @@ EaComponents.ListViewParameter {
             }
             FontMetrics {
                 id: valueMetrics
-                font: field.font
+                font.family: field.font.family
+                font.pixelSize: EaStyle.Sizes.fontPixelSize
             }
             PlaceholderText {
                 id: unit
@@ -150,7 +144,7 @@ EaComponents.ListViewParameter {
                 rightPadding: EaStyle.Sizes.fontPixelSize * 0.75
                 verticalAlignment: Text.AlignVCenter
                 font.family: field.font.family
-                font.pixelSize: field.font.pixelSize
+                font.pixelSize: EaStyle.Sizes.fontPixelSize
                 color: EaStyle.Colors.sideBarButtonForeground
                 text: cell.units
                 textFormat: Text.RichText

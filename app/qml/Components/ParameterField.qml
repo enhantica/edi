@@ -62,28 +62,25 @@ EaElements.ParamTextField {
         "units": item.displayUnits
     } : ({})
 
-    // Canonical value/menu/edit text stays the native file token. Only the idle
-    // renderer fits its spelling, through the same backend as a table cell.
+    // A value wider than the field is drawn smaller while it is not edited, its text unchanged (ADR-0017 §21).
     readonly property string valueText: value
-    readonly property string narrowText: item === null ? "" : written ? NumberText.writtenNarrow(item.fileValue, item.fileSu) : NumberText.narrowParameter(item.value, item.hasUncertainty ? item.uncertainty : 0)
     readonly property real room: width - leftPadding - rightPadding
     property string shownValue: valueText
-    readonly property FontMetrics shownMetrics: FontMetrics {
-        font: field.font
+    readonly property FontMetrics fullMetrics: FontMetrics {
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        font.bold: field.font.bold
     }
+    font.pixelSize: activeFocus ? EaStyle.Sizes.fontPixelSize : NumberText.fittedPixelSize(shownValue, room, fullMetrics)
     function refit() {
         ApplicationInfo.parameterFieldRefit();
     }
     onRoomChanged: refit()
     onValueTextChanged: refit()
-    onNarrowTextChanged: refit()
-    onFontChanged: refit()
 
     // The value as edited: the same text, so a field left as it was changes nothing.
     readonly property string editText: written ? item.fileEditValue : item !== null ? NumberText.full(item.value) : value
 
-    // A value too wide uses the same significant-digit scientific spelling as a
-    // table cell; the full native token remains the edit/menu/hover value.
     onActiveFocusChanged: {
         ApplicationInfo.parameterEditorFocusChanged(ApplicationInfo.ParameterFieldEditor);
         // Reached by Tab, the whole value is selected, as in the popup.
@@ -100,7 +97,7 @@ EaElements.ParamTextField {
     readonly property bool popupOpen: (popupCell.item as EaComponents.ListViewParameter)?.contextMenu?.visible ?? false
     ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? item.toolTip : ""
     fullText: valueText
-    shortened: !popupOpen && !activeFocus && (shownValue !== valueText || contentWidth > room)
+    shortened: !popupOpen && !activeFocus && (font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room)
     WarningToolTip {
         text: field.warningText
         requested: field.warned && !field.popupOpen && (field.hovered || field.activeFocus)

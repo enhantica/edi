@@ -196,6 +196,8 @@ private slots:
         QTest::newRow("su alone shorter") << 3.89086 << "3.89086" << "0.00002" << "3.89086" << "2×10⁻⁵";
         QTest::newRow("su tie") << 3.890864 << "3.890864" << "0.000018" << "3.890864" << "0.000018";
         QTest::newRow("whole pair") << 22900000.0 << "22900000" << "100000" << "22900000" << "100000";
+        QTest::newRow("su ending in zero") << 156.0 << "156" << "80" << "156" << "80";
+        QTest::newRow("large su ending in zero") << 156000000.0 << "156000000" << "80000000" << "1.56×10⁸" << "8.0×10⁷";
         QTest::newRow("zero") << 0.0 << "0.00000" << "0.00018" << "0.00000" << "0.00018";
     }
     void numbersTakeTheirShorterForm() {
@@ -235,6 +237,54 @@ private slots:
         const auto [value, su] = edi::table_value_su(4677.88, "4677.88", "0.56", false);
         QCOMPARE(QString::fromStdString(value + " " + su), QStringLiteral("4.67788e3 0.00056e3"));
         QCOMPARE(QString::fromStdString(edi::table_number(4677.88, "4677.88", false)), QStringLiteral("4.68e3"));
+        // Neither form drops a digit of the value for an s.u. that ends in zeros.
+        const auto [rounded, roundedSu] = edi::table_value_su(1560.0, "1560", "800", false);
+        QCOMPARE(QString::fromStdString(rounded + " " + roundedSu), QStringLiteral("1.56e3 0.80e3"));
+        const auto [oneDigit, oneDigitSu] = edi::table_value_su(1.6e8, "160000000", "80000000", true, "iucr_19");
+        QCOMPARE(QString::fromStdString(oneDigit + " " + oneDigitSu), QStringLiteral("1.6×10⁸ 8×10⁷"));
+    }
+    // A cell too narrow for its number keeps the text and draws it smaller; at its own width it has the full size.
+    void narrowCellsKeepTheirNumber_data() {
+        QTest::addColumn<QByteArray>("cell");
+        QTest::addColumn<QString>("shown");
+        QTest::newRow("label") << QByteArray("NumberLabel { number: \"12500000\"") << "12500000";
+        QTest::newRow("numeric text") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400";
+        QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; height: 20") << "-12.34567";
+        QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"123.4567°\"; height: 20") << "123.4567°";
+        QTest::newRow("parameter") << QByteArray("ParameterCell { item: listed.parameterAt(0); height: 20") << QString();
+        QTest::newRow("field") << QByteArray("ParameterField { item: listed.parameterAt(0)") << QString();
+    }
+    void narrowCellsKeepTheirNumber() {
+        QFETCH(QByteArray, cell);
+        QFETCH(QString, shown);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential")),
+                 qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import edi.app; Item { property alias cell: made; ParameterFilterModel { id: listed; sourceModel: Session.project.parameters } " + cell + "; id: made } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* item = holder->property("cell").value<QQuickItem*>();
+        QVERIFY(item);
+        const double padding = item->property("leftPadding").toDouble() + item->property("rightPadding").toDouble();
+        item->setWidth(400);
+        QCoreApplication::processEvents();
+        const double content = item->property("contentWidth").toDouble();
+        const QString text = item->property("text").toString();
+        if (!shown.isEmpty()) QCOMPARE(text, shown);
+        QVERIFY(!text.isEmpty());
+        const int full = item->property("font").value<QFont>().pixelSize();
+        item->setWidth(padding + content * 0.6);
+        QCoreApplication::processEvents();
+        QCOMPARE(item->property("text").toString(), text);
+        QVERIFY(item->property("font").value<QFont>().pixelSize() < full);
+        QVERIFY(item->property("contentWidth").toDouble() <= item->width() - padding + 0.5);
+        item->setWidth(400);
+        QCoreApplication::processEvents();
+        QCOMPARE(item->property("font").value<QFont>().pixelSize(), full);
     }
     void denseFixedBackgroundDoesNotCrowdOutProjectContext() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");

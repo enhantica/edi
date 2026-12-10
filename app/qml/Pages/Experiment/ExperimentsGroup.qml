@@ -142,7 +142,7 @@ SideBarGroup {
             readonly property real fileLeast: widestText("file", qsTr("Data file"), true)
             readonly property real fileNatural: widestText("file", qsTr("Data file"), false) + (group.scan ? Math.ceil(EaStyle.Sizes.fontPixelSize * 0.5 + advance(qsTr("Start"))) : 0)
             // The row's room as the names, the data files and the scan values take it, the values one em apart (T1). Where it
-            // does not hold them all, the values narrow first, their numbers with fewer digits, then the files and then the
+            // does not hold them all, the values narrow first, their numbers drawn smaller, then the files and then the
             // names give way down to ten characters (T10). A row narrower than that closes the gaps between the values,
             // then shortens the files and the names further, since a number is never cut (T8); nothing passes the edge.
             readonly property var shares: {

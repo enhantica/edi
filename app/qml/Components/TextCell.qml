@@ -97,7 +97,10 @@ EaComponents.ListViewTextInput {
     // As wide as the whole number, not the shown text: a cell no table has sized (DataTable's measuring rows) takes this
     // width, and a width that followed `shown` would feed back into it.
     implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(written, metrics), numeric ? NumberText.renderedWidth(NumberText.compact(written), metrics) : 0)) + leftPadding + rightPadding
-    font.pixelSize: !activeFocus && numeric && shown.includes("×10") ? NumberText.fittedPixelSize(shown, room, metrics) : EaStyle.Sizes.fontPixelSize
+    // A number wider than its cell is drawn smaller while it is not edited, its text unchanged (ADR-0017 §21); so is one a
+    // page wrote as text (a moment's components or angles).
+    readonly property bool scaled: !activeFocus && (numeric || ((readOnly || accepts === "number") && NumberText.isNumber(shown)))
+    font.pixelSize: scaled ? NumberText.fittedPixelSize(shown, room, metrics) : EaStyle.Sizes.fontPixelSize
     // "text", "number" or "integer": what the cell accepts before anything reaches the model.
     property string accepts: "text"
     // Why the last commit was refused; empty once a commit takes or the value changes.
@@ -122,7 +125,7 @@ EaComponents.ListViewTextInput {
     readonly property color inkColor: enterFlash ? EaStyle.Colors.themeForeground : warned ? EaStyle.Colors.red : !enabled || (readOnly && !locked && !infoValue) || minored ? EaStyle.Colors.themeForegroundMinor : activeFocus || selected || hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
     // A text too long for its cell (a name in a narrow table) keeps both its ends and a middle ellipsis while it is not
     // edited; the input, which can only cut it, then shows nothing.
-    readonly property bool cut: !numeric && !activeFocus && shown !== "" && metrics.advanceWidth(shown) > room + 0.5
+    readonly property bool cut: !scaled && !activeFocus && shown !== "" && metrics.advanceWidth(shown) > room + 0.5
     color: cut ? "transparent" : inkColor
     Loader {
         anchors.fill: parent
@@ -175,7 +178,7 @@ EaComponents.ListViewTextInput {
     // The base owns the ordinary popup (edi ADR-0076 point 6): the number as the file writes it, or in full, while the
     // cell shows it shorter or it overflows.
     fullText: !numeric || (uid !== "" && !displayed) ? written : NumberText.plainFull(value)
-    shortened: shown !== written || overflows
+    shortened: shown !== written || (scaled && font.pixelSize < EaStyle.Sizes.fontPixelSize) || overflows
     onValueChanged: ApplicationInfo.editorValueChanged(ApplicationInfo.TextCellEditor)
     // Qt emits editingFinished and then accepted for the SAME Return. Commit
     // only here: accepted keeps the base's visual feedback, and cannot acquire

@@ -33,7 +33,6 @@ Column {
 
     component DisplacementCell: ParameterCell {
         significantDigits: 5
-        fitDigits: true
     }
 
     DataTable {

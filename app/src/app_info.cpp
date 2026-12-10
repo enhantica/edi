@@ -4574,104 +4574,6 @@ QString shownNumberText(const QString& text) {
 }
 }  // namespace
 
-namespace {
-// A number's text for a cell `room` wide (ADR-0103 rule 4): the text when it fits, else the rule's ×10ⁿ form (owner
-// records 2026-11-09 and 2026-11-11, item 6) with as many significant digits as fit; when none does, the narrowest form
-// cut short with an ellipsis. A value with an s.u. keeps every digit and writes the s.u. at the same power; a text that
-// is not a number is cut short the same way when it does not fit.
-// A number written times a positive power of ten (1.04×10⁴) as the same digits plainly (10400) when that fits `room`
-// and adds at most three placeholder zeros, so one magnitude looks the same in every column (the owner, 2026-11-22);
-// any other text as it is.
-QString plainWhenFits(const QString& text, double room, const QFontMetricsF& metrics) {
-    static const QString superscripts = QStringLiteral("⁰¹²³⁴⁵⁶⁷⁸⁹");
-    static const QRegularExpression scientific(QString::fromUtf8(R"(^([-−]?)([0-9])(?:\.([0-9]+))?×10([¹²³⁴⁵⁶⁷⁸⁹][⁰¹²³⁴⁵⁶⁷⁸⁹]*)$)"));
-    const QRegularExpressionMatch match = scientific.match(text);
-    if (!match.hasMatch()) return text;
-    int power = 0;
-    for (const QChar c : match.captured(4)) power = power * 10 + static_cast<int>(superscripts.indexOf(c));
-    const QString digits = match.captured(2) + match.captured(3);
-    if (power > 6 || power + 1 - digits.size() > 3) return text;
-    const QString plain = match.captured(1) + (digits.size() > power + 1 ? digits.left(power + 1) + QLatin1Char('.') + digits.mid(power + 1)
-                                                                         : digits + QString(power + 1 - digits.size(), QLatin1Char('0')));
-    return room > 0 && metrics.horizontalAdvance(plain) <= room ? plain : text;
-}
-QString fittedNumberText(const QString& text, double room, const QFontMetricsF& metrics) {
-    if (room <= 0 || metrics.horizontalAdvance(text) <= room) return plainWhenFits(text, room, metrics);
-    static const QString superscripts = QStringLiteral("⁰¹²³⁴⁵⁶⁷⁸⁹");
-    static const QRegularExpression pattern(QString::fromUtf8(
-        R"(^([-−+]?)([0-9]*\.?[0-9]+)(\([0-9]+\))?(?:×10(⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)|[eE]([-+]?[0-9]+))?((?: ?%)|(?: \S.*))?$)"));
-    const QRegularExpressionMatch match = pattern.match(text);
-    // Not a number (a word, a list): cut short like any text, never clipped silently.
-    if (!match.hasMatch()) return metrics.elidedText(text, Qt::ElideRight, room);
-    const QString sign = match.captured(1) == QStringLiteral("+") ? QString() : match.captured(1);
-    const QString mantissa = match.captured(2), su = match.captured(3), suffix = match.captured(6);
-    int power = match.captured(5).toInt();  // a written e-notation exponent, else 0
-    if (!match.captured(4).isEmpty()) {
-        power = 0;
-        for (const QChar c : match.captured(4)) {
-            if (c == QChar(0x207B)) continue;
-            power = power * 10 + static_cast<int>(superscripts.indexOf(c));
-        }
-        if (match.captured(4).startsWith(QChar(0x207B))) power = -power;
-    }
-    // The digits and where the point falls among them; the first non-zero digit leads the new mantissa.
-    const qsizetype point = mantissa.contains(QLatin1Char('.')) ? mantissa.indexOf(QLatin1Char('.')) : mantissa.size();
-    const QString digits = QString(mantissa).remove(QLatin1Char('.'));
-    const qsizetype lead = digits.indexOf(QRegularExpression(QStringLiteral("[1-9]")));
-    if (lead < 0) {
-        // Zero: "0", or with an s.u. "0(3)" at the power of the s.u.'s last digit, so its meaning stays.
-        const int decimals = static_cast<int>(mantissa.size() - std::min(point + 1, mantissa.size()));
-        const int place = power - decimals;
-        QString zero = QStringLiteral("0") + su + (!su.isEmpty() && place != 0 ? powerOfTen(place) : QString()) + suffix;
-        if (metrics.horizontalAdvance(zero) <= room) return zero;
-        // Never an ellipsis in a number (ADR-0103 decision 4): the narrower form, whole.
-        return metrics.horizontalAdvance(zero) < metrics.horizontalAdvance(text) ? zero : text;
-    }
-    const int exponent = power + static_cast<int>(point - lead - 1);
-    const auto written = [&](const QString& significant) {
-        QString out = sign + significant.left(1);
-        if (significant.size() > 1) out += QLatin1Char('.') + significant.mid(1);
-        return out + su + (exponent != 0 ? powerOfTen(exponent) : QString()) + suffix;
-    };
-    // When nothing fits, the narrowest form is shown, the text as it was included.
-    QString narrowest = text;
-    const auto consider = [&](const QString& candidate) {
-        if (metrics.horizontalAdvance(candidate) < metrics.horizontalAdvance(narrowest)) narrowest = candidate;
-        return metrics.horizontalAdvance(candidate) <= room;
-    };
-    if (!su.isEmpty()) {
-        const QString scientific = written(digits.mid(lead));
-        // A number is never cut with an ellipsis (the owner, 2026-11-22): its narrowest form, whole.
-        return consider(scientific) ? scientific : narrowest;
-    }
-    // Without an s.u. the digits round to fewer until the text fits, as many as fit: at each count the plain decimal
-    // first (10389.8, 10390; from 0.001 up), then times a power of ten (1.039×10⁴), so the form that keeps the most
-    // digits wins (the owner, 2026-11-22). The full value stays in the tooltip and the editor.
-    const double value = (QString(mantissa).prepend(QLatin1Char('0'))).toDouble() * std::pow(10.0, power);
-    // Down to two significant digits (ADR-0103 decision 4); the column is never narrower than their ×10ⁿ form.
-    for (qsizetype count = std::min<qsizetype>(digits.size() - lead, 15); count >= std::min<qsizetype>(2, digits.size() - lead); --count) {
-        const QString rounded = QString::number(value, 'e', static_cast<int>(count - 1));
-        const qsizetype at = rounded.indexOf(QLatin1Char('e'));
-        const int roundedPower = rounded.mid(at + 1).toInt();
-        if (roundedPower >= -3 && (roundedPower <= 2 || count > roundedPower - 3)) {
-            // A plain decimal; past 999 only while it keeps all but at most three placeholder zeros (10390, not 1000000).
-            const QString decimal = sign + QString::number(rounded.left(at).toDouble() * std::pow(10.0, roundedPower), 'f',
-                                                           std::max(0, static_cast<int>(count) - 1 - roundedPower)) + suffix;
-            if (consider(decimal)) return decimal;
-        }
-        if (roundedPower < -3 || roundedPower > 2) {
-            const QString significant = rounded.left(at).remove(QLatin1Char('.'));
-            const QString scientific = sign + significant.left(1) + (significant.size() > 1 ? QLatin1Char('.') + significant.mid(1) : QString())
-                + powerOfTen(roundedPower) + suffix;
-            if (consider(scientific)) return scientific;
-        }
-    }
-    // Not even one digit fits: the narrowest form, whole; a number is never cut with an ellipsis (the owner,
-    // 2026-11-22), and every column is sized so its numbers' narrowest forms fit.
-    return narrowest;
-}
-}  // namespace
-
 QJSValue ApplicationInfo::parameterBound(const QJSValue& value) const {
     const auto f = panelUsageEngine(this);
     if (value.strictlyEquals(QJSValue(qInf()))) return QJSValue(QStringLiteral("inf"));
@@ -4794,7 +4696,7 @@ QJSValue ApplicationInfo::derivedBackgroundValue(const QJSValue& value) const {
     return panelUsageGlobalCall(f, "String", {rounded});
 }
 namespace {
-void parameterTextRefit(const PanelUsageFrame& f, bool scalable, bool textCell = false) {
+void parameterTextRefit(const PanelUsageFrame& f, bool textCell) {
     QObject* scopeObject = nullptr;
     if (f.qmlScope) scopeObject = f.qmlScope->qml()->scopeObject;
     const QPointer<QObject> owner(scopeObject);
@@ -4804,43 +4706,23 @@ void parameterTextRefit(const PanelUsageFrame& f, bool scalable, bool textCell =
         return data && !data->isQueuedForDeletion;
     };
     if (!current()) return;
-    // The text never depends on the cell's width (owner record 2026-11-11, item 6). A number in a text cell shows by
+    // The text never depends on the cell's width, which only makes the font smaller (ADR-0017 §21). A number in a text cell shows by
     // the rule for numbers while it is not being edited, and as written while it is.
     QJSValue shown = panelUsageContextRead(f, textCell ? "written" : "valueText");
     const bool focused = panelUsageTruth(panelUsageContextRead(f, "activeFocus"));
-    const bool numeric = textCell ? panelUsageTruth(panelUsageContextRead(f, "numeric")) : scalable;
-    if (textCell && numeric && !focused)
+    if (textCell && !focused && panelUsageTruth(panelUsageContextRead(f, "numeric")))
         shown = panelUsageMemberCall(f, panelUsageContextRead(f, "NumberText"), "compact", {shown});
-    // A text cell may show a number its page wrote as text (a moment's components, modulus or angles), edited or not:
-    // fitted the same way while it is not edited, as the fitter leaves any text that is not a number as it is.
-    const bool fits = numeric || (textCell && (panelUsageTruth(panelUsageContextRead(f, "readOnly"))
-        || panelUsageContextRead(f, "accepts").toString() == QLatin1String("number")));
-    // A table cell (a parameter's or a numeric text cell) fits the number to its column once the table has sized it
-    // (ADR-0103 rule 4); a cell that makes its text smaller instead (fitDigits) and an edited one keep the text.
-    if (fits && !focused && !(scalable && panelUsageTruth(panelUsageContextRead(f, "fitDigits")))) {
-        const double width = panelUsageContextRead(f, "width").toNumber();
-        const double implicit = panelUsageContextRead(f, "implicitWidth").toNumber();
-        const double room = panelUsageContextRead(f, "room").toNumber();
-        if (std::abs(width - implicit) >= 0.5 && room > 0) {
-            // Choose the spelling at the unscaled font. The cell may then reduce its font to fit the full exponent.
-            const auto font = (scalable || (textCell && numeric))
-                ? panelUsageRead(f, panelUsageContextRead(f, "fullMetrics"), "font")
-                : panelUsageContextRead(f, "font");
-            const QFontMetricsF metrics(font.toVariant().value<QFont>());
-            shown = QJSValue(fittedNumberText(shown.toString(), room, metrics));
-        }
-    }
     if (current()) panelUsageContextWrite(f, "shownValue", shown);
 }
 } // namespace
 void ApplicationInfo::parameterCellRefit() const {
-    parameterTextRefit(panelUsageEngine(this), true);
+    parameterTextRefit(panelUsageEngine(this), false);
 }
 void ApplicationInfo::parameterFieldRefit() const {
     parameterTextRefit(panelUsageEngine(this), false);
 }
 void ApplicationInfo::textCellRefit() const {
-    parameterTextRefit(panelUsageEngine(this), false, true);
+    parameterTextRefit(panelUsageEngine(this), true);
 }
 
 namespace {
@@ -9037,21 +8919,29 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
     const QJSValue& third, const QJSValue& fourth) const {
     // A value and its s.u. as every display shows them, whatever the cell's width or whether the value is free: the
     // project's s.u. rule rounds them, and the rule for numbers writes them (edi::table_value_su).
+    const auto suRule = [&]() -> std::string {
+        const auto f = panelUsageEngine(this);
+        const auto project = assistantContextField(f, "Session", "project");
+        const QString rule = panelUsageTruth(project) ? panelUsageRead(f, project, "suRule").toString() : QString();
+        return rule.isEmpty() ? std::string(edi::kDefaultSuRule) : rule.toStdString();
+    };
     const auto shownPair = [&](const QJSValue& number, const QJSValue& su, const QJSValue& digits) -> std::pair<QString, QString> {
         if (!finiteNumber(number)) return {number.toString(), QString()};
         const double x = number.toNumber();
         if (finiteNumber(su) && su.toNumber() > 0.0) {
             QString valueText, suText;
+            std::string rule = "iucr_19";  // the s.u. to one digit, when no project gives its rule
             const QJSValue ruled = numberPresentationRaw(NumberRuled, number, su, QJSValue(), QJSValue());
             if (panelUsageTruth(ruled)) {
                 const auto f = panelUsageEngine(this);
                 valueText = panelUsageRead(f, ruled, "value").toString();
                 suText = panelUsageRead(f, ruled, "su").toString();
+                rule = suRule();
             } else {
                 valueText = numberPresentationRaw(NumberRounded, number, su, QJSValue(qInf()), digits).toString();
                 suText = QString::number(su.toNumber(), 'e', 0);
             }
-            const auto [v, e] = edi::table_value_su(x, valueText.toStdString(), suText.toStdString(), true);
+            const auto [v, e] = edi::table_value_su(x, valueText.toStdString(), suText.toStdString(), true, rule);
             return {QString::fromStdString(v), QString::fromStdString(e)};
         }
         const QString plain = numberPresentationRaw(NumberRounded, number, QJSValue(), QJSValue(qInf()), digits).toString();
@@ -9062,7 +8952,7 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
         const QJSValue ruled = numberPresentationRaw(NumberRuled, QJSValue(su), QJSValue(su), QJSValue(), QJSValue());
         const std::string text = panelUsageTruth(ruled) ? panelUsageRead(panelUsageEngine(this), ruled, "su").toString().toStdString()
                                                         : edi::su_text(su, su, std::string(edi::kDefaultSuRule)).su;
-        return QString::fromStdString(edi::table_value_su(su, text, text, true).second);
+        return QString::fromStdString(edi::table_value_su(su, text, text, true, suRule()).second);
     };
     // An s.u. beside its value is rounded with it; its form is its own either way.
     const auto shownSu = [&](const QJSValue& su, const QJSValue& number) -> QJSValue {
@@ -9099,15 +8989,6 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
     case NumberOwnUncertainty: return shownSu(value, second);
     case NumberCompact:
     case NumberWrittenNarrow: return value.isString() ? QJSValue(shownNumberText(value.toString())) : value;
-    case NumberFitted: {
-        // value: the number's text; second: the room; third: the cell's FontMetrics; fourth: a shorter form to try first.
-        if (!value.isString() || !second.isNumber()) return value;
-        const QFontMetricsF metrics(third.property(QStringLiteral("font")).toVariant().value<QFont>());
-        const double room = second.toNumber();
-        if (room <= 0 || metrics.horizontalAdvance(value.toString()) <= room) return QJSValue(plainWhenFits(value.toString(), room, metrics));
-        if (fourth.isString() && metrics.horizontalAdvance(fourth.toString()) <= room) return QJSValue(plainWhenFits(fourth.toString(), room, metrics));
-        return QJSValue(fittedNumberText(value.toString(), room, metrics));
-    }
     case NumberAxisFormat:
     case NumberAxisTick:
     case NumberAxisStep: return QJSValue();  // answered above
@@ -9397,10 +9278,6 @@ QJSValue ApplicationInfo::numberPresentationRaw(NumberOperation operation, const
         const auto ruled = numberRuledDigitCount(f, number, uncertainty, suCount);
         const auto count = numberMath(f, "max", [&] { return QJSValueList{ruled, essentialDigits(number)}; });
         return named("compact", {value, count});
-    }
-    if (operation == NumberFitted) {
-        if (!relation(second, QJSValue(0), 1) || relation(call(third, "advanceWidth", {value}), second, 3)) return value;
-        return fourth.isNull() || fourth.isUndefined() ? named("compact", {value}) : fourth;
     }
     if (operation == NumberOwnUncertainty) {
         if (!numberType(f, value) || !numberFinite(f, value) || relation(value, QJSValue(0), 3)) return empty;
