@@ -41,6 +41,13 @@ they are needed.
    as the last row of ADR-0126's popup; a load of several keeps it in Load N datasets as. Structures, experiments and
    projects from the web are always copied.
 
+   A NeXus file whose x is Q or d is linked only when it has its own wavelength or d-to-TOF calibration
+   (2026-12-10). Otherwise x would come from the experiment's, which a fit changes, and the data would move when the
+   project is opened again. Such a file is refused (`edi::moving_axis_refusal`) with Copy data into the project as the
+   remedy. Its series is refused copied too, since a copied series is still read from its file: the calibration has to
+   be in the file, or one pattern is copied as data. A project saved with such a link opens without those data, says
+   why, and keeps the link.
+
 2. **A link names one source and one content identity** (`edi::online::DataLink`, `core/include/edi/online_link.hpp`):
    - the source is `_data_source.url` or `_data_source.collection_id`, never both;
    - `digest` is the lowercase SHA-256 of the file, or of the file list for a source of several files, and `bytes` the

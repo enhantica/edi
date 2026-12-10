@@ -4528,10 +4528,36 @@ bool holds_measured_data(const BraggPdExperiment& experiment) {
            (experiment.reflections.has_value() && experiment.reflections->size() > 0);
 }
 
+std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::string& path) {
+    if (experiment.reflections.has_value() || !nexus::has_hdf5_extension(path)) return {};
+    const bool cw = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
+    bool series = false;
+    try {
+        bool moves = false;
+        for (const nexus::Layout& layout : nexus::bank_layouts(path)) {
+            if (layout.kind != nexus::Axis::Q && layout.kind != nexus::Axis::DSpacing) continue;
+            const nexus::Metadata file = nexus::metadata(path, layout);
+            moves = moves || (cw ? !file.wavelength.has_value() : !file.difc.has_value());
+            series = series || layout.points() > 1;
+        }
+        if (!moves) return {};
+    } catch (const std::invalid_argument&) {
+        return {};  // the reader says what is wrong with the file
+    }
+    const std::string why = std::filesystem::path(path).filename().string() + " has its x in Q or d and no " +
+                            (cw ? "wavelength" : "d-to-TOF calibration") +
+                            " of its own, so a fit of the experiment's would move the data when the project is opened again: ";
+    // A copied series is still read from its file, so only one pattern can be copied as data.
+    return why + (series || !experiment.data_member.empty()
+                      ? "add it to the file, or load the first pattern only with Copy data into the project"
+                      : "choose Copy data into the project");
+}
+
 void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
                       const std::string& where) {
     // An HDF5 series' template holds its template point, read once the project is whole (prepare_hdf5_series).
     if (!experiment.data_member.empty()) return;
+    if (const std::string refusal = moving_axis_refusal(experiment, path); !refusal.empty()) throw IoError(refusal);
     PlainDataLoad read =
         reading_file(path, [&] { return experiment_with_plain_data(experiment, path, false); });
     if (!read.more.empty())
@@ -4668,6 +4694,8 @@ SeriesFile series_file(const Project& project) {
                                     series->data_member);
     if (found.layout.shape.size() != 2)
         throw std::invalid_argument(series->data_member + " in " + found.path + " is one pattern, not a series");
+    if (const std::string refusal = moving_axis_refusal(*series, found.path); !refusal.empty())
+        throw std::invalid_argument(refusal);
     found.known = known_calibration(nexus::metadata(found.path, found.layout), experiment_calibration(*series));
     nexus::Rows none;
     to_experiment_axis(found.layout, found.known, series->effective_beam_mode(), none);

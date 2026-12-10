@@ -5378,7 +5378,12 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             // the experiment without data and the project still opens.
             if (!experiment.data_path.empty()) {
                 const std::string linked = linked_data_file(directory, experiment.data_path);
-                if (std::filesystem::is_regular_file(linked)) {
+                if (const std::string refusal = std::filesystem::is_regular_file(linked) ? moving_axis_refusal(experiment, linked)
+                                                                                         : std::string();
+                    !refusal.empty()) {
+                    // Opened without its data rather than with data that moved.
+                    warn("experiment '" + experiment.name + "': its data was not read: " + refusal);
+                } else if (std::filesystem::is_regular_file(linked)) {
                     // The declared experiment, its instrument and facility included, with the file's data.
                     read_linked_file(experiment, linked, file.string());
                 }

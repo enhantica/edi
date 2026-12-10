@@ -290,9 +290,13 @@ std::string linked_data_file(const std::string& project_root, const std::string&
 /// Whether the experiment holds its measured data now: a powder its pattern, a single crystal reflection rows (its
 /// list is there even when empty). A linked experiment that does not is waiting for its file.
 bool holds_measured_data(const BraggPdExperiment& experiment);
+/// Why the project cannot keep reading the NeXus file at `path` as this experiment's data, or empty: its x is Q or d and
+/// the file has no wavelength (constant wavelength) or d-to-TOF calibration (time of flight) to convert it. The
+/// experiment's own would do it once, but a fit changes them, and the data would move when the project is opened again.
+std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::string& path);
 /// Reads the linked file at `path` into `experiment` as its measured data, its declarations kept: a powder's pattern
 /// or a single crystal's reflections. Throws IoError when it cannot be read, or holds several datasets (a FullProf
-/// file's codes), which are copied into the project as separate experiments instead. A powder grid is held to the
+/// file's codes), which are copied into the project as separate experiments instead, or is refused by moving_axis_refusal. A powder grid is held to the
 /// Ikeda-Carpenter domain (refuse_ikeda_carpenter_domain, naming `where`, else `path`) before the experiment takes it.
 void read_linked_file(BraggPdExperiment& experiment, const std::string& path, const std::string& where = {});
 /// Refuses an Ikeda-Carpenter experiment outside crysta's profile domain over its own time-of-flight grid, as every

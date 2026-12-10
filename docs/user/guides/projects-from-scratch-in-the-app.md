@@ -33,7 +33,10 @@ only one), that group's `signal` dataset, the x axis its `axes` attribute names,
 `errors` or `<signal>_errors` when there are any. The axis must say its unit: `deg` for 2θ at
 constant wavelength, `us` for time of flight. A Q axis (`1/Angstrom`) becomes 2θ through the file's
 wavelength, `instrument/monochromator/wavelength` with its unit (`Angstrom` or `nm`); a Q no neutron of
-that wavelength reaches is refused by its value. Bin edges are read as their midpoints. The file's
+that wavelength reaches is refused by its value. A file in Q or d without its own wavelength or d-to-TOF
+calibration uses the experiment's, once: load one pattern with **Copy data into the project** ticked. It cannot
+be linked, and a series of such patterns cannot be loaded, because a later fit of the wavelength or calibration
+would move the data when the project is opened again. Bin edges are read as their midpoints. The file's
 wavelength presets the experiment's, and for a time-of-flight pattern in `data_bank<k>` the bank
 `instrument/bank<k>` presets the d-to-TOF calibration (`difc`, `difa`, `tzero`) and the bank's 2θ
 (`polar_angle`); each value must carry its unit, and every preset value stays editable. The desktop
