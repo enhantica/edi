@@ -6113,15 +6113,25 @@ void DemoDriver::wait_shown_then(const QString& object_name, const std::function
 struct DemoDriver::FitAttempt {
     QPointer<FitViewModel> fit;
     bool started = false;
-    QString refusal;  // why it did not start
+    bool stopped = false;  // by a later press of the button
+    QString refusal;       // why it did not start
 };
 
 void DemoDriver::watch_fit_attempt() {
     const ProjectViewModel* project = open_project(window_);
     FitViewModel* fit = project != nullptr ? project->fit() : nullptr;
+    // Pressed while a fit runs or downloads its data, the button stops that fit.
+    if (fit != nullptr && (fit->running() || fit->waitingForData())) {
+        if (!fit_attempt_ || fit_attempt_->fit != fit) {
+            fit_attempt_ = std::make_shared<FitAttempt>();
+            fit_attempt_->fit = fit;
+            fit_attempt_->started = fit->running();
+        }
+        fit_attempt_->stopped = true;
+        return;
+    }
     fit_attempt_.reset();
-    // Pressed while it runs or downloads, the button stops it: nothing is asked for.
-    if (fit == nullptr || fit->running() || fit->waitingForData()) return;
+    if (fit == nullptr) return;
     const auto attempt = std::make_shared<FitAttempt>();
     attempt->fit = fit;
     fit_attempt_ = attempt;
@@ -6137,8 +6147,17 @@ bool DemoDriver::fit_not_started() {
     if (!scripted_demo_ || !fit_attempt_ || fit_attempt_->started) return false;
     const ProjectViewModel* project = open_project(window_);
     if (project == nullptr || fit_attempt_->fit != project->fit()) return false;  // another project since
+    const QString why = fit_attempt_->stopped ? QStringLiteral("it was stopped while its data was downloaded") : fit_attempt_->refusal;
     fail(QStringLiteral("step %1: the fit did not start%2")
-             .arg(steps_[current_].image, fit_attempt_->refusal.isEmpty() ? QString() : QStringLiteral(": ") + fit_attempt_->refusal));
+             .arg(steps_[current_].image, why.isEmpty() ? QString() : QStringLiteral(": ") + why));
+    return true;
+}
+
+bool DemoDriver::fit_stopped_short() {
+    if (!scripted_demo_ || !fit_attempt_ || !fit_attempt_->stopped) return false;
+    const ProjectViewModel* project = open_project(window_);
+    if (project == nullptr || fit_attempt_->fit != project->fit()) return false;  // another project since
+    fail(QStringLiteral("step %1: the fit was stopped before it got there").arg(steps_[current_].image));
     return true;
 }
 
@@ -6150,7 +6169,9 @@ void DemoDriver::wait_fit_then(const std::function<void()>& next, int waited_ms,
     const bool downloading = fit != nullptr && fit->waitingForData();
     const bool running = fit != nullptr && fit->running();
     if (!downloading && fit_not_started()) return;
-    if (!downloading && (!running || (files >= 0 && fit->scanFitted() >= files))) {
+    const bool reached = files >= 0 && fit != nullptr && fit->scanFitted() >= files;
+    if (!downloading && (!running || reached)) {
+        if (files >= 0 && !reached && fit_stopped_short()) return;
         next();
         return;
     }
@@ -6169,7 +6190,9 @@ void DemoDriver::wait_iteration_then(const std::function<void()>& next, int iter
     const FitViewModel* fit = session != nullptr && session->project() != nullptr ? session->project()->fit() : nullptr;
     const bool downloading = fit != nullptr && fit->waitingForData();
     if (!downloading && fit_not_started()) return;
-    if (!downloading && (fit == nullptr || !fit->running() || fit->iterations().toInt() >= iteration)) {
+    const bool reached = fit != nullptr && fit->iterations().toInt() >= iteration;
+    if (!downloading && (fit == nullptr || !fit->running() || reached)) {
+        if (!reached && fit_stopped_short()) return;
         next();
         return;
     }
@@ -6551,6 +6574,15 @@ bool DemoDriver::perform(const QString& action) {
             return false;
         }
         return true;
+    }
+    if (action == QLatin1String("start-fit")) {
+        const ProjectViewModel* project = open_project(window_);
+        const FitViewModel* fit = project != nullptr ? project->fit() : nullptr;
+        if (fit != nullptr && (fit->running() || fit->waitingForData())) {
+            fail(QStringLiteral("step %1: a fit is already running; wait for it first (wait-fit)").arg(steps_[current_].image));
+            return false;
+        }
+        return click(QStringLiteral("statusBar.fit.button"));
     }
     if (action == QLatin1String("remove-scan-data")) {
         const QDir data(loaded_cli_project_ + QStringLiteral("/experiments/d20_scan"));

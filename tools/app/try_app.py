@@ -34,12 +34,12 @@ def _workflow(args: argparse.Namespace, actions: list[str], open_action: str):
         opening.append(f'sideBar.tab.{args.tab.removeprefix("sideBar.tab.")}')
     add('opened', *opening)
     for action in actions:
-        if action == 'statusBar.fit.button' or action.startswith('wait-files:'):
+        if action in {'statusBar.fit.button', 'start-fit'} or action.startswith('wait-files:'):
             add('step', action, 'capture-now')
         else:
             add('step', action)
     if args.fit:
-        add('fit-started', 'statusBar.fit.button', 'capture-now')
+        add('fit-started', 'start-fit', 'capture-now')
     if args.wait_files is not None:
         add('scan-progress', f'wait-files:{args.wait_files}', 'capture-now')
     if args.fit:

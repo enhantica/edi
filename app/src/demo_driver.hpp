@@ -77,6 +77,8 @@ class DemoDriver : public QObject {
     //                               its top line, as a user scrolls to it
     //   wait-fit                    wait until the open project's fit has ended (at most kFitWaitMs), its linked data's
     //                               download included; a scripted demo fails when the fit it asked for never started
+    //   start-fit                   press the Fit button to start a fit; fails while one runs or downloads its data,
+    //                               where the button is Stop
     //   capture-now                 capture this step's image a fixed time after its actions, unsettled: a
     //                               running fit's moving bar never settles
     //   resize:<width>x<height>     the window's logical size
@@ -354,6 +356,8 @@ class DemoDriver : public QObject {
     void watch_fit_attempt();
     // Fails the step when that fit never ran; true when it did so.
     bool fit_not_started();
+    // Fails a scripted step that waits for progress of a fit a press stopped before it; true when it did so.
+    bool fit_stopped_short();
     bool documentation_ = false;
     bool documentation_skip_ = false;
     // A simulation's tutorial: calculated without measured data, so its Analysis and Report show no fit.
