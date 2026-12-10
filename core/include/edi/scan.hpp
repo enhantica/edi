@@ -52,6 +52,12 @@ struct ScanDatasets {
 /// The datasets of `project`'s declared scan (crysta::sequential_scan_files). Throws with the driver's message on
 /// an undeclared scan, a project with no directory, a missing directory or no matching file.
 ScanDatasets scan_datasets(const Project& project);
+/// Why a scan of separate files cannot read the one at `path`, or empty: a GSAS data file (gsas_data_refusal).
+std::string scan_file_refusal(const std::string& path);
+/// Throws scan_file_refusal's text for the first such file of `project`'s declared scan, every file checked: each way a
+/// project takes a scan asks this before it does, and a fit before it starts. Nothing for a project without a scan, with
+/// an HDF5 series, or whose files cannot be listed, which no reader reaches either. `stop` ends it early.
+void check_scan_files(const Project& project, const std::function<bool()>& stop = {});
 /// The datasets of `project`'s scan as `demand`'s file list names them, before the project reads from it.
 ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand);
 

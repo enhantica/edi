@@ -2823,6 +2823,13 @@ QString ProjectViewModel::declareDataFolder(const QString& folder) {
     }
     edi::Project next(*project_);
     next.sequential_fit.data_dir = declared_folder(project_->path, folder).toStdString();
+    try {
+        edi::check_scan_files(next);
+    } catch (const std::exception& refusal) {
+        const QString error = QString::fromUtf8(refusal.what());
+        setLastError(error);
+        return error;
+    }
     auto before = std::make_shared<const edi::Project>(*project_);
     QString error = apply(edi::Edit::replace_project(*project_, std::move(next)), true);
     if (!self || retired_) return error;
@@ -5822,6 +5829,8 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
         LoadNotes notes;
         QString error;
         try {
+            // The scan's every file, not only the first one read for the chart, before the project takes any.
+            edi::check_scan_files(*next, [cancelled] { return cancelled->load(); });
             for (std::size_t k = 0; k < produced.size() && !cancelled->load(); ++k) {
                 const std::size_t at = produced[k];
                 if (at >= next->experiments.size()) continue;
@@ -5925,6 +5934,7 @@ bool ProjectViewModel::completePlanNow(LoadPlan plan) {
     const QPointer<ProjectViewModel> self(this);
     LoadNotes notes;
     try {
+        edi::check_scan_files(*plan.next);
         for (std::size_t k = 0; k < plan.produced.size(); ++k) {
             const std::size_t at = plan.produced[k];
             if (at >= plan.next->experiments.size()) continue;

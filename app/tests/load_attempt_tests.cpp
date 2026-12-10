@@ -147,6 +147,11 @@ class LoadAttemptTests : public QObject {
         return session.project();
     }
 
+    static bool write(const QString& path, const QByteArray& text) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+    }
+
 private slots:
     void initTestCase() {
         use_fresh_settings();
@@ -829,6 +834,48 @@ private slots:
         plain.write("# BANK 1 of 2\nBANK 1 backscattering\n1 10 1\n2 20 2\n3 30 3\n");
         plain.close();
         QCOMPARE(edi::read_plain_data(plain.fileName().toStdString()).x.size(), std::size_t{3});
+
+        // Neither a name that stands for HDF5 nor a single crystal's reader takes it: a bank's counts could be h k l.
+        const std::string packed = root.filePath(QStringLiteral("packed.h5")).toStdString();
+        QVERIFY(write(QString::fromStdString(packed), "title\nBANK 1 6 2 RALF 1 1 1 1 ALT\n 1 2 3 400 20\n 2 2 3 500 22\n"));
+        QVERIFY(!edi::gsas_data_refusal(packed).empty());
+        edi::DataKind crystal;
+        crystal.reflections = true;
+        QVERIFY_THROWS_EXCEPTION(edi::IoError, (void)edi::read_data_file(crystal, packed, packed));
+        const std::string reflections = root.filePath(QStringLiteral("plain.hkl")).toStdString();
+        QVERIFY(write(QString::fromStdString(reflections), "# BANK 1 of the detector\n1 0 0 400 20\n0 1 0 500 22\n0 0 1 300 17\n"));
+        QVERIFY(edi::read_data_file(crystal, reflections, reflections).reflection != nullptr);
+        QVERIFY(edi::gsas_data_refusal(std::string(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5")).empty());
+    }
+
+    // A good file first and a GSAS file later: the whole scan or series is refused by name, linked or copied, and the
+    // project stays as it was.
+    void aScanWithOneGsasFileIsRefused() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QByteArray good = "10 10 1\n20 20 2\n30 30 3\n40 20 2\n";
+        QList<QUrl> files;
+        for (const char* name : {"a_1.dat", "a_2.dat", "b_1.dat", "b_2.dat"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(path, qstrcmp(name, "b_2.dat") == 0 ? QByteArray("title\nBANK 1 4 4 RALF 1 1 1 1 FXYE\n") + good : good));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->createExperiment());
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        const auto refuses = [&](bool started) {
+            if (wait_for_load_answered(*project, started)) return false;
+            const edi::Project& held = project->project();
+            return project->lastError().contains(QStringLiteral("b_2.dat")) && !held.sequential_fit.declared() &&
+                   held.experiments.size() == 1 && held.experiments.front()->calculation_only &&
+                   held.scan_data_root.empty();
+        };
+        for (const bool copy : {false, true}) {
+            QVERIFY2(refuses(project->loadDatasets(experiment, files, true, copy)), qPrintable(project->lastError()));
+            QVERIFY2(refuses(project->loadSeriesOfJointFits(experiment, files, copy)), qPrintable(project->lastError()));
+        }
     }
 
     // The rows tests/fixtures/online_links/build_nexus.py gives series.h5; a file of one pattern counts one, and a

@@ -357,10 +357,11 @@ inline std::string experiment_type_refusal(const ExperimentBase& experiment) {
 /// the file has no wavelength (constant wavelength) or d-to-TOF calibration (time of flight) to convert it. The
 /// experiment's own would do it once, but a fit changes them, and the data would move when the project is opened again.
 std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::string& path);
-/// Why the text file at `path` is not read as measured data, or empty: it has a GSAS BANK record. Read as plain columns
-/// its intensities stay multiplied by the bin width and several banks become one pattern. Every reader of a measured
-/// pattern's text file asks this first; the FullProf import has a GSAS reader of its own.
-std::string gsas_data_refusal(const std::string& path);
+/// Why the file at `path` is not read as measured data, or empty: it has a GSAS BANK record in its header, whatever its
+/// name. Read as plain columns its intensities stay multiplied by the bin width and several banks become one pattern.
+/// Every reader of a pattern or of reflections asks this first; the FullProf import has a GSAS reader of its own. The
+/// text names the file `name`, when the one at `path` is a copy of it.
+std::string gsas_data_refusal(const std::string& path, const std::string& name = {});
 /// Reads the linked file at `path` into `experiment` as its measured data, its declarations kept: a powder's pattern
 /// or a single crystal's reflections. Throws IoError when it cannot be read, or holds several datasets (a FullProf
 /// file's codes), which are copied into the project as separate experiments instead, or is refused by moving_axis_refusal. A powder grid is held to the
