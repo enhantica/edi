@@ -613,6 +613,7 @@ SideBarGroup {
             group.project.setDataJoin(joining ? experiment : null);
             group.askDatasets(experiment, files, origins);
         }
+        onSeriesReady: (file, experiment, patterns) => group.askFileSeries(experiment, file, patterns)
     }
 
     // Measured data goes into the selected experiment (the owner, 2026-11-04); the menu offers it only then.

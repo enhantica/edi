@@ -5217,8 +5217,10 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
 bool ProjectViewModel::loadFirstPattern(ExperimentViewModel* experiment, const QUrl& file) {
     if (experiment_models_.contains(experiment) && project_->sequential_fit.declared())
         return startDatasets(experiment, {file}, false, true, {}, false, true);
-    return loadDataInto(experiment, file);
+    return loadDataInto(experiment, file, downloaded_.value(file));
 }
+
+void ProjectViewModel::noteDownloaded(const QUrl& file, const CollectionOrigin& origin) { downloaded_.insert(file, origin); }
 
 void ProjectViewModel::rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file) {
     if (origin.id.isEmpty() && origin.url.isEmpty()) return;
@@ -5363,6 +5365,8 @@ bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList
     // The menu's intent is this request's alone: taken now, so a refusal or a cancel leaves none for the next load.
     const bool joining = experiment != nullptr && data_join_ == experiment;
     data_join_.clear();
+    if (origins.isEmpty() && files.size() == 1 && downloaded_.contains(files.front()))
+        return startDatasets(experiment, files, asScan, copy, {downloaded_.value(files.front())}, joining, false);
     return startDatasets(experiment, files, asScan, copy, origins, joining, false);
 }
 

@@ -38,8 +38,13 @@ AppDialog {
     readonly property bool canLoad: (selectedRow >= 0 || (kind === "data" && selectedRows.length > 1)) && !search.busy && project !== null
     // Several measured data files downloaded for the page to ask how to load (Load N datasets as).
     signal datasetsReady(var files, var experiment, var origins, bool joining)
+    // One downloaded file holding a series of `patterns`, for the page to ask whether to load them all, as From file….
+    signal seriesReady(url file, var experiment, int patterns)
     // Closed, the window's loads in flight end: they neither write nor report (edi ADR-0069 operations).
-    onClosed: dialog.search.cancelLoads()
+    onClosed: {
+        dialog.countedFile = null;
+        dialog.search.cancelLoads();
+    }
 
     objectName: "onlineLoad"
     tutorialAllowsEmptyArea: true
@@ -261,25 +266,68 @@ AppDialog {
                 dialog.deliveryMessage = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
                 return;
             } else if (!newTarget) {
-                dialog.project.setDataJoin(dialog.joining ? target : null);
-                done = dialog.project.loadDataInto(target, file, entry.origin);
+                const request = target.sampleForm !== ExperimentViewModel.SingleCrystal ? dialog.project.countFilePatterns(file) : 0;
+                if (request !== 0) {
+                    dialog.countedFile = {
+                        request: request,
+                        project: project,
+                        target: target,
+                        file: file,
+                        entry: entry
+                    };
+                    return;
+                }
+                dialog.loadInto(target, file, entry);
+                return;
             } else {
                 const type = dialog.typeTokens(entry);
                 done = dialog.project.loadDataIntoNewExperiment(file, type.sampleForm, type.beamMode, type.radiationProbe, entry.origin);
             }
-            if (done) {
-                // A started data load ends later; a structure or an experiment file is loaded now.
-                const load = kind !== "structure" && kind !== "experiment" ? dialog.project.startedDataLoad() : 0;
-                if (load !== 0)
-                    dialog.pendingDataEntry = {
-                        kind: kind,
-                        id: entry.id,
-                        load: load
-                    };
-                else
-                    AppState.onlineEntryLoaded(kind, entry.id);
-                dialog.close();
+            if (done)
+                dialog.settleLoaded(kind, entry);
+        }
+    }
+    // A started data load ends later; a structure or an experiment file is loaded now.
+    function settleLoaded(kind, entry) {
+        const load = kind !== "structure" && kind !== "experiment" ? dialog.project.startedDataLoad() : 0;
+        if (load !== 0)
+            dialog.pendingDataEntry = {
+                kind: kind,
+                id: entry.id,
+                load: load
+            };
+        else
+            AppState.onlineEntryLoaded(kind, entry.id);
+        dialog.close();
+    }
+    function loadInto(target, file, entry) {
+        dialog.project.setDataJoin(dialog.joining ? target : null);
+        if (dialog.project.loadDataInto(target, file, entry.origin))
+            dialog.settleLoaded("data", entry);
+    }
+    // A downloaded NeXus or HDF5 file whose patterns a worker counts; closing the window drops it.
+    property var countedFile: null
+    Connections {
+        target: dialog.countedFile !== null ? dialog.countedFile.project : null
+        function onFilePatternsCounted(request: int, patterns: int) {
+            const counted = dialog.countedFile;
+            if (counted === null || request !== counted.request)
+                return;
+            dialog.countedFile = null;
+            if (counted.project !== dialog.project)
+                return;
+            if (counted.target === null) {
+                dialog.deliveryMessage = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
+                return;
             }
+            if (patterns < 2) {
+                dialog.loadInto(counted.target, counted.file, counted.entry);
+                return;
+            }
+            dialog.project.noteDownloaded(counted.file, counted.entry.origin);
+            dialog.project.setDataJoin(dialog.joining ? counted.target : null);
+            dialog.close();
+            dialog.seriesReady(counted.file, counted.target, patterns);
         }
     }
     // One field of the form: a text field with its title and hint inside, or, for a field with values to choose from
