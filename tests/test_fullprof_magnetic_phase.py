@@ -1,0 +1,229 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""FullProf files of several patterns, one switched off, with a magnetic phase of its own.
+
+The control file is made up. Every expected value is one of the numbers written into it.
+"""
+
+import re
+
+import edi
+import pytest
+
+_CELL = '4.000000   4.000000   4.000000  90.000000  90.000000  90.000000'
+_OFF_CELL = '4.100000   4.100000   4.100000  90.000000  90.000000  90.000000'
+
+
+def _profile(pattern, phase, scale, code, cell, cell_code):
+    return f"""\
+!-------> Profile Parameters for Pattern #   {pattern}  ----> Phase #   {phase}
+!  Scale         Extinc      Bov     Str1     Str2     Str3    Strain-Model
+  {scale}       0.0000   0.0000   0.0000   0.0000   0.0000       0
+      {code}     0.00     0.00     0.00     0.00     0.00
+!      Sig-2       Sig-1       Sig-0       Sig-Q     G-Strain     G-Size        Z0  Size-Model
+     30.0000     10.0000      0.0000      0.0000      0.0000      0.0000      0.0000   0
+        0.00        0.00        0.00        0.00        0.00        0.00        0.00
+!      Gam-2       Gam-1       Gam-0        LStr        LSiz
+      0.0000      2.0000      0.0000      0.0000      0.0000
+        0.00        0.00        0.00        0.00        0.00
+!     a          b         c        alpha      beta       gamma      #Cell Info
+   {cell}
+ {cell_code} {cell_code} {cell_code}    0.00000    0.00000    0.00000
+!      Pref1      Pref2        alph0       beta0       alph1       beta1      alphQ     betaQ
+    1.000000    0.000000    0.020000    0.004000    0.040000    0.050000    0.000000    0.000000
+        0.00        0.00        0.00        0.00        0.00        0.00        0.00        0.00
+!Absorption correction parameters
+   0.00000    0.00   0.00000    0.00            ABS: ABSCOR1  ABSCOR2
+"""
+
+
+def _phase(irf):
+    return ''.join(
+        f"""\
+!Irf Npr Jtyp  Nsp_Ref Ph_Shift for Pattern#  {pattern}
+  {irf}   9   -1      0      0
+! Pr1    Pr2    Pr3   Brind.   Rmua   Rmub   Rmuc     for Pattern#  {pattern}
+  0.000  0.000  1.000  1.000  0.000  0.000  0.000
+"""
+        for pattern in (1, 2)
+    )
+
+
+_PCR = (
+    """\
+COMM made up
+! Current global Chi2 (Bragg contrib.) =      1.000
+NPATT      2       1 0 <- Flags for patterns (1:refined, 0: excluded)
+W_PAT   1.000 0.000
+!Nph Dum Ias Nre Cry Opt Aut
+   2   0   1   0   0   0   1
+!Job Npr Nba Nex Nsc Nor Iwg Ilo Res Ste Uni Cor Anm Int
+  -1  13   2   1   0   1   0   0   0   0   1   0   0   0  !-> Patt#: 1
+  -1  13   3   1   0   1   0   0   0   0   1   0   0   0  !-> Patt#: 2
+!
+!File names of data(patterns) files
+first.dat
+second.dat
+!
+!Mat Pcr NLI Rpa Sym Sho
+   0   2   0  -1   0   0
+!Ipr Ppl Ioc Ls1 Ls2 Ls3 Prf Ins Hkl Fou Ana
+   0   2   1   0   4   0   3  10   0   0   0  !-> Patt#: 1
+   0   2   1   0   4   0   3  10   0   0   0  !-> Patt#: 2
+!
+!  Bkpos        Wdt    Iabscor for Pattern#  1
+    3000.000   20.00     2
+!  Bkpos        Wdt    Iabscor for Pattern#  2
+    2000.000   20.00     2
+!NCY  Eps  R_at  R_an  R_pr  R_gl
+ 20  0.30  0.90  0.90  0.90  0.90
+!    TOF-min      <Step>       TOF-max  -> Patt#: 1
+  10000.0000     10.0000   30000.0000
+!    TOF-min      <Step>       TOF-max  -> Patt#: 2
+   5000.0000     10.0000   15000.0000
+!
+!2Theta/TOF/E(Kev)   Background  for Pattern#  1
+     10000.0000        10.0000         41.00
+     30000.0000        11.0000          0.00
+!
+! Excluded regions (LowT  HighT) for Pattern#  1
+        0.00    11000.00
+!
+!2Theta/TOF/E(Kev)   Background  for Pattern#  2
+      5000.0000        20.0000          0.00
+     10000.0000        21.0000          0.00
+     15000.0000        22.0000          0.00
+!
+! Excluded regions (LowT  HighT) for Pattern#  2
+        0.00     6000.00
+!
+      4    !Number of refined parameters
+!
+!    Zero       Code      Dtt1      Code       Dtt2     Code  Dtt_1overd    Code 2ThetaBank -> #  1
+    1.00000    0.00 10000.00000    0.00    -0.50000    0.00     0.00000    0.00    90.000
+!
+!    Zero       Code      Dtt1      Code       Dtt2     Code  Dtt_1overd    Code 2ThetaBank -> #  2
+    2.00000    0.00  5000.00000    0.00     0.10000    0.00     0.00000    0.00    27.000
+!-------------------------------------------------------------------------------
+!  Data for PHASE number:   1  ==> Current R_Bragg for Pattern#  1:   1.0000
+!-------------------------------------------------------------------------------
+nuclear
+!
+!Nat Dis Ang Jbt Isy Str Furth        ATZ     Nvk More
+   1   0   0   0   0   0   0         54.9380   0   0
+!Contributions (0/1) of this phase to the  2 patterns
+ 1 1
+"""
+    + _phase(0)
+    + """\
+!
+P m -3 m               <--Space group symbol
+!Atom   Typ       X        Y        Z     Biso       Occ     In Fin N_t Spc /Codes
+Mn     MN      0.00000  0.00000  0.00000  0.40000   0.02083   0   0   0    0
+                  0.00     0.00     0.00     0.00      0.00
+"""
+    + _profile(1, 1, '12.50000', '11.00000', _CELL, '  21.00000')
+    + _profile(2, 1, '99.00000', ' 0.00000', _OFF_CELL, '   0.00000')
+    + """\
+!-------------------------------------------------------------------------------
+!  Data for PHASE number:   2  ==> Current R_Bragg for Pattern#  1:   1.0000
+!-------------------------------------------------------------------------------
+magnetic DLIM 1 1.3
+!
+!Nat Dis Mom Jbt Isy Str Furth        ATZ     Nvk More
+   2   0   0   1  -1   0   0          0.0000   1   0
+!Contributions (0/1) of this phase to the  2 patterns
+ 1 1
+"""
+    + _phase(-1)
+    + """\
+!
+P -1                     <--Space group symbol for hkl generation
+!Nsym Cen Laue MagMat
+   1   1   1   1
+!
+SYMM x,y,z
+MSYM u,v,w,0.0
+!
+!Atom   Typ  Mag Vek    X      Y      Z       Biso    Occ      Rx      Ry      Rz
+!     Ix     Iy     Iz    beta11  beta22  beta33    MagPh
+Mn1    MMN3  1  0  0.00000 0.00000 0.00000 0.50000  1.00000   0.000   0.000   2.100
+                      0.00    0.00    0.00    0.00     0.00    0.00    0.00   31.00
+     0.000   0.000   0.000   0.000   0.000   0.000  0.00000
+      0.00    0.00    0.00    0.00    0.00    0.00     0.00
+Mn2    MMN2  1  0 -0.75000 0.75000-0.25000 0.50000  1.00000   0.000   0.000  -0.500
+                      0.00    0.00    0.00    0.00     0.00    0.00    0.00   31.00
+     0.000   0.000   0.000   0.000   0.000   0.000  0.00000
+      0.00    0.00    0.00    0.00    0.00    0.00     0.00
+"""
+    + _profile(1, 2, '12.50000', '11.00000', _CELL, '  21.00000')
+    + _profile(2, 2, '99.00000', ' 0.00000', _OFF_CELL, '   0.00000')
+    + """\
+! Propagation vectors:
+   0.0000000   0.0000000   0.0000000          Propagation Vector  1
+    0.000000    0.000000    0.000000
+!  2Th1/TOF1    2Th2/TOF2  Pattern to plot
+   10000.000   30000.000       1
+"""
+)
+
+
+def _load(folder, text=_PCR):
+    # The switched-off pattern's data file is missing: nothing of that pattern is read.
+    rows = [f'{10000 + 10 * i} {10 + i % 3}.0 1.0' for i in range(2001)]
+    (folder / 'first.dat').write_text('\n'.join(['XYDATA', *rows]) + '\n', encoding='utf-8')
+    control = folder / 'made_up.pcr'
+    control.write_text(text, encoding='utf-8')
+    return edi.Project.load(control)
+
+
+def test_a_switched_off_pattern_is_named_and_left_out(tmp_path, capfd):
+    project = _load(tmp_path)
+    out = capfd.readouterr()
+    assert 'pattern_2 (second.dat) is switched off in NPATT' in out.out + out.err
+    (experiment,) = project.experiments
+    assert experiment.name == 'pattern_1'
+    assert experiment.linked_structures['nuclear'].scale.value == pytest.approx(12.5)
+    assert [tuple(region)[:2] for region in experiment.excluded_regions] == [(0, 11000)]
+    assert [point.intensity.value for point in experiment.background] == [10, 11]
+    assert project.structures['nuclear'].cell.length_a.value == 4
+    assert project.fitting_mode != 'joint'
+
+
+def test_a_separate_magnetic_phase_is_read(tmp_path, capfd):
+    project = _load(tmp_path)
+    out = capfd.readouterr()
+    assert 'd-spacing limits (DLIM)' in out.out + out.err
+    magnetic = project.structures['magnetic']
+    sites = magnetic.atom_sites
+    assert [(s.id, s.type_symbol) for s in sites] == [('Mn1', 'Mn3+'), ('Mn2', 'Mn2+')]
+    assert [s.fract_x.value for s in sites] == [0, -0.75]
+    assert [s.fract_z.value for s in sites] == [0, -0.25]
+    moments = magnetic.atom_site_moment
+    assert [m.crystalaxis_z.value for m in moments] == [2.1, -0.5]
+    assert magnetic.scattering_lengths_fm == {'Mn3+': 0, 'Mn2+': 0}
+    link = project.experiments[0].linked_structures['magnetic']
+    assert link.scale.value == pytest.approx(12.5)
+    # One codeword is one parameter: the second moment, the second scale and cell follow the first.
+    assert moments[0].crystalaxis_z.free
+    assert not moments[1].crystalaxis_z.free
+    moments[0].crystalaxis_z.value = 2.2
+    project.analysis.calculate()
+    assert moments[1].crystalaxis_z.value == pytest.approx(-0.4)
+
+
+@pytest.mark.parametrize(
+    ('old', 'new', 'why'),
+    [
+        (
+            '   0.0000000   0.0000000   0.0000000 ',
+            '   0.5000000   0.0000000   0.0000000 ',
+            'vector',
+        ),
+        ('MSYM u,v,w,0.0', 'MSYM u,v,w,0.5', 'operator phase'),
+        ('Mn1    MMN3  1 ', 'Mn1    MMN3  2 ', 'magnetic operator'),
+    ],
+)
+def test_what_the_phase_cannot_hold_is_refused(tmp_path, old, new, why):
+    assert old in _PCR
+    with pytest.raises(edi.IoError, match=re.compile(why)):
+        _load(tmp_path, _PCR.replace(old, new))
