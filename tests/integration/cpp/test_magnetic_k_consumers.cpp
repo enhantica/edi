@@ -1,7 +1,10 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
-#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <stdexcept>
 #include <string>
 
 #include "../../fixtures/magnetic_type_iv/k_consumers.hpp"
@@ -91,6 +94,114 @@ TEST_CASE("Edi propagation consumers obey the same exact k admission table") {
             } else {
                 CHECK_NOTHROW_MESSAGE(exercise(route, w),
                                       "The Edi entrance accepts the exact admitted wave");
+            }
+        }
+    }
+}
+
+TEST_CASE("The published coupled magnetic mode names both arms") {
+    const auto source = std::filesystem::path(__FILE__).parent_path() /
+                        "../../fixtures/magnetic_k_set/published_same_star/2.42_LaSrFeO4.mcif";
+    const auto structure = edi::load_structure_file(source.string());
+    const auto modes = edi::symmetry_modes(structure);
+    // MAGNDATA 2.42's signed domain couples the two in-plane Fe components.
+    REQUIRE_MESSAGE(modes.size() == 1, "The published signed domain has one coupled Fe mode");
+    CHECK_MESSAGE(modes[0].k == "1/2,1/2,0 + 1/2,-1/2,0",
+                  "The mode role joins both written propagation arms with a plus sign");
+}
+
+TEST_CASE("Deposited magnetic children match their complete Crystal parents") {
+    const auto files = std::filesystem::path(__FILE__).parent_path() /
+                       "../../fixtures/magnetic_k_set/published_same_star";
+    const auto la = edi::load_structure_file((files / "2.42_LaSrFeO4.mcif").string());
+    const auto la_parent = edi::load_structure_file((files / "2.42_LaSrFeO4_parent.cif").string());
+    CHECK_MESSAGE(edi::magnetic_child_matches_parent(la, la_parent),
+                  "The transformed LaSrFeO4 child has the same occupied sites as its parent");
+
+    const auto ho = edi::load_structure_file((files / "parents/honio3.mcif").string());
+    const auto ho_parent =
+        edi::load_structure_file((files / "parents/honio3-parent.cif").string());
+    CHECK_MESSAGE(edi::magnetic_child_matches_parent(ho, ho_parent),
+                  "The published HoNiO3 child matches its nonstandard monoclinic parent");
+}
+
+TEST_CASE("An equal metric and chemistry cannot substitute another iron orbit") {
+    const auto files = std::filesystem::path(__FILE__).parent_path() /
+                       "../../fixtures/magnetic_k_set/published_same_star";
+    const auto child = edi::load_structure_file((files / "2.42_LaSrFeO4.mcif").string());
+    const auto decoy = edi::load_structure_file((files / "parents/lasr-decoy.cif").string());
+    CHECK_MESSAGE(!edi::magnetic_child_matches_parent(child, decoy),
+                  "The child excludes the Crystal with Fe at 2b instead of 2a");
+}
+
+TEST_CASE("Magnetic parent matching counts retained images at a special position") {
+    const auto files = std::filesystem::path(__FILE__).parent_path() /
+                       "../../fixtures/magnetic_k_set/published_same_star/parents";
+    const auto load = [&](const char* name) {
+        return edi::load_structure_file((files / name).string());
+    };
+    const auto parent = load("orbit_parent.edi");
+    const auto special = load("orbit_special.edi");
+    // Inversion and the half-cell translation give two images only for the true special site.
+    CHECK_MESSAGE(edi::magnetic_child_matches_parent(special, parent),
+                  "The true inversion-centre orbit maps to the special Crystal parent");
+    for (const char* name : {"orbit_coincident.edi", "orbit_close.edi"}) {
+        CAPTURE(std::string(name));
+        const auto general = load(name);
+        REQUIRE_MESSAGE(general.atom_sites[0]->signed_site_symmetry.value() == "x,y,z,+1",
+                        "The fitted general site retains its authored identity stabiliser");
+        CHECK_MESSAGE(!edi::magnetic_child_matches_parent(general, parent),
+                      "Four admitted images cannot be substituted for two special images");
+    }
+}
+
+TEST_CASE("Magnetic parent matching folds body centring in a primitive child basis") {
+    const auto files = std::filesystem::path(__FILE__).parent_path() /
+                       "../../fixtures/magnetic_k_set/published_same_star/parents";
+    const auto parent = edi::load_structure_file((files / "primitive_parent.edi").string());
+    const auto child = edi::load_structure_file((files / "primitive_child.edi").string());
+    CHECK_MESSAGE(edi::magnetic_child_matches_parent(child, parent),
+                  "Two conventional origin images fold to the one primitive image");
+}
+
+TEST_CASE("Edi relation compilation distinguishes held and free magnetic IDs") {
+    const auto path = std::filesystem::path(__FILE__).parent_path() /
+                      "../../fixtures/magnetic_k_set/partial/pure.edi";
+    std::ifstream input(path);
+    REQUIRE_MESSAGE(input.good(), "The closed-form partial magnetic structure is readable");
+    const auto partial = edi::structure_from_edi_text({std::istreambuf_iterator<char>(input), {}});
+    for (const std::string expression : {"candidate = 1.3", "neighbour = candidate"}) {
+        for (const int column : {2, 3, 13}) {
+            CAPTURE(expression);
+            CAPTURE(column);
+            auto model = edi::empty_project("partial_relations", "");
+            model.structures.push_back(std::make_shared<edi::Structure>(partial));
+            auto candidate = std::make_shared<edi::ParameterAlias>();
+            candidate->id = "candidate";
+            candidate->parameter_unique_name =
+                "partial.iso_magneticmode." + std::to_string(column) + ".value";
+            model.aliases.push_back(candidate);
+            auto neighbour = std::make_shared<edi::ParameterAlias>();
+            neighbour->id = "neighbour";
+            neighbour->parameter_unique_name = "partial.cell.length_a";
+            model.aliases.push_back(neighbour);
+            auto relation = std::make_shared<edi::ParameterConstraint>();
+            relation->id = "relation";
+            relation->expression = expression;
+            model.constraints.push_back(relation);
+            const auto problems = edi::relation_problems(model);
+            if (column == 3)
+                CHECK_MESSAGE(problems.empty(),
+                              "The adjacent pure column compiles as source or target");
+            else {
+                const std::string expected =
+                    column == 2 ? "selection_held_binding" : "selection_binding_unknown";
+                CHECK_MESSAGE(
+                    std::ranges::any_of(problems,
+                                        [&](const std::string& problem) {
+                                            return problem.find(expected) != std::string::npos;
+                                        }),
+                    "The rejected source or target reports held or unknown magnetic identity");
             }
         }
     }

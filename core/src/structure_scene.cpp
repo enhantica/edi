@@ -4,6 +4,7 @@
 // cell's corners, the drawn radius, the shares of a shared site, the home frame and, in the ADP view, each
 // site's displacement turned onto its copies (a draft; crysta is to carry it per row).
 
+#include "edi/magnetic_cell.hpp"
 #include "edi/structure_scene.hpp"
 
 #include "edi/io.hpp"
@@ -596,13 +597,7 @@ SceneSource capture_scene(const Structure& structure) {
     // The Atoms selector's sites: for a magnetic structure the parent group decides which listed sites stand for the
     // crystal's asymmetric unit; otherwise every listed site does.
     if (!structure.magnetic->empty()) {
-        std::vector<std::array<double, 3>> fract;
-        std::vector<std::string> types;
-        for (const auto& site : structure.atom_sites) {
-            fract.push_back({site->fract_x.value, site->fract_y.value, site->fract_z.value});
-            types.push_back(site->type_symbol.value());
-        }
-        const std::vector<bool> kept = crysta::parent_asymmetric_sites(structure.magnetic->parent, fract, types);
+        const std::vector<bool> kept = magnetic_parent_asymmetric_sites(structure);
         for (std::size_t i = 0; i != structure.atom_sites.size(); ++i) {
             if (kept[i]) {
                 source.crystal_sites.insert(structure.atom_sites[i]->id.value());
