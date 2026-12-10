@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T17:59:26Z
+# measured_utc = 2026-12-10T18:07:59Z
 #
 # Recorded from: final.log (20 scoped catalogue fixed-point nodes; previous bank retained)
 # Recorded from: edi-timings.txt at f5d62ac7b (26 scoped nodes; prior bank retained)
@@ -57,6 +57,7 @@
 # Final release train union by node and fixture key, keeping banked measurements and declared holes.
 # Three HDF5 lifecycle cases were collected and left unmeasured during the static-only train join.
 # Review 31 HDF5 gates failed on 6642aef46; runtimes await a passing replay.
+# Recorded from: focused ADR-0134 grouped WISH calculator round-trip at Edi f165758f4.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -73,8 +74,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 315686
 # inventory_cpp = 64
-# inventory_measured = 222259
-# inventory_unmeasured = 93491
+# inventory_measured = 222260
+# inventory_unmeasured = 93490
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 119618
 
@@ -201615,7 +201616,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e04_t5_calculator_save.p
 UNMEASURED:failed-in-this-run	tests/integration/py/test_e04_t5_calculator_save.py::test_e04_t5_unsupported_calculator_warns_and_saves_crysta[cryspy]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_e04_t5_calculator_save.py::test_e04_t5_unsupported_calculator_warns_and_saves_crysta[crysta]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_e04_t5_calculator_save.py::test_e04_t5_unsupported_calculator_warns_and_saves_crysta[unsupported-backend]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_e04_t5_calculator_save.py::test_e04_t5_writer_emits_calculator_on_each_experiment
+1.518	tests/integration/py/test_e04_t5_calculator_save.py::test_e04_t5_writer_emits_calculator_on_each_experiment
 0.230	tests/integration/py/test_e05_t1_bank_identity.py::test_duplicate_bank_identity_refused_without_rewriting[cli-conflicting]
 0.210	tests/integration/py/test_e05_t1_bank_identity.py::test_duplicate_bank_identity_refused_without_rewriting[cli-identical]
 0.030	tests/integration/py/test_e05_t1_bank_identity.py::test_duplicate_bank_identity_refused_without_rewriting[python-conflicting]
