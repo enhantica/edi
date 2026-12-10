@@ -373,6 +373,15 @@ sites:
     why: The FullProf importer fits the four measured WISH banks from a disposable copy of the captured inputs.
     assertion_feed: FullProf magnetic-mode amplitudes and their standard uncertainties.
 
+  - file: tests/system/slow/fullprof_held_pawley.py
+    fullprof:
+      control: symmetry_mode_fitting/d1b/Sequential-Modes/HoBaCuO-HT_y0modes.pcr
+      companions:
+        - symmetry_mode_fitting/d1b/Sequential-Modes/hkl2_1.hkl
+        - symmetry_mode_fitting/d1b/Data-D1B/hog_62.dat
+    why: The D1B control fits a measured pattern with two held vanadium reflections.
+    assertion_feed: The imported FullProf reflection rows retain their values through the fit.
+
   - file: tests/system/py/test_lmo_mode_fullprof.py
     fullprof:
       control: symmetry_mode_fitting/lmo/fit.pcr
