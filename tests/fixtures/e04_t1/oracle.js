@@ -10004,8 +10004,9 @@ var frozen = {
         "_metadata.name": "pd-xray-cwl_ceo2-round-robin",
         "_metadata.title": "CeO₂ [Fm-3m] · Laboratory X-ray",
         "_metadata.description": "Size-strain round robin · the standard",
-        "_metadata.created": "09 Dec 2026 22:33:00",
-        "_metadata.last_modified": "09 Dec 2026 22:33:01",
+        "_metadata.authors": ".",
+        "_metadata.created": "10 Dec 2026 01:04:05",
+        "_metadata.last_modified": "10 Dec 2026 01:04:06",
         "_metadata.timestamp": "?",
         "_su_format.rule": "iucr_99",
         "_edi.schema_version": {
@@ -10053,7 +10054,7 @@ var frozen = {
       "series": null,
       "loaderWarning": "",
       "files": {
-        "project.edi": "6b3f166a2240d19827d666c63d1503998948fa6cbc27e921ef9f38561ff0aeb4",
+        "project.edi": "665996108bffe93de5d4be72a0f21de1f1935e9ac34ea58535c9ed6981b6e72d",
         "structures/annealed.edi": "0585e963838d29cad6d7e512135a4ea4d282b69a45e86c0519a4e660e3a6dac3",
         "experiments/standard.edi": "422cecd7a807a89089e3c371a10b01b978d6e55b1f1bb2d4aee77a6057565efa",
         "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9"
@@ -10066,8 +10067,9 @@ var frozen = {
         "_metadata.name": "pd-xray-cwl_ceo2-round-robin_sample",
         "_metadata.title": "CeO₂ [Fm-3m] · Laboratory X-ray",
         "_metadata.description": "Size-strain round robin · the sample",
-        "_metadata.created": "09 Dec 2026 22:33:01",
-        "_metadata.last_modified": "09 Dec 2026 22:33:02",
+        "_metadata.authors": ".",
+        "_metadata.created": "10 Dec 2026 01:04:06",
+        "_metadata.last_modified": "10 Dec 2026 01:04:07",
         "_metadata.timestamp": "?",
         "_su_format.rule": "iucr_99",
         "_edi.schema_version": {
@@ -10115,7 +10117,7 @@ var frozen = {
       "series": null,
       "loaderWarning": "",
       "files": {
-        "project.edi": "9e83060f04d6acf42e7833104938358f1bd6f98310b11004e68c438619fbb2aa",
+        "project.edi": "d3a47ad51240379f0cdea21e549081d6a5e48bdca8edade8882d6baa37e48702",
         "structures/broadened.edi": "5316ca61ef5be0636c7d8fcb2bf600e1d9886afa75c9a946497f56eab6f272a3",
         "experiments/sample.edi": "73d37c9014589d06db7ff5e9b488f9a7e70addd04251e3c8c3444daa4898dca4",
         "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9"
