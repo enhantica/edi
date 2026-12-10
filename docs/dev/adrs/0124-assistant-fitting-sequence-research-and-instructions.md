@@ -34,6 +34,9 @@ stage, group, threshold, undo or stop; it reads the request, asks for missing fa
 result and explains a hand-back. `run_fit` and `undo_fit` remain for an explicit user request outside the standard
 sequence.
 
+For a project with a sequential scan, the tool uses the app's Fit entry to run the declared scan from its template.
+The reply gives the published file counts. Scope and givens belong to staged single and joint refinements.
+
 - **Stages per experiment family**, from the project's sample form, beam mode, probe and joint state:
   - powder, constant wavelength (neutron and X-ray): scale, zero and cell with the wavelength held; background;
     symmetric profile; asymmetry; for X-ray the Kα ratio and absorption only when active and anchored; ADPs; coordinates;

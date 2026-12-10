@@ -616,14 +616,14 @@ std::uint64_t FitViewModel::beginAttempt() noexcept {
 }
 std::uint64_t FitViewModel::prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
     if (!attempt || attempt != latest_attempt_) throw std::runtime_error("The original fit attempt is no longer current");
-    if (nativeRunning() || native_completion_ || native_completion_serial_ == UINT64_MAX)
+    if (nativeRunning() || scan_ending_ || native_completion_ || native_completion_serial_ == UINT64_MAX)
         throw std::runtime_error("A native fit is already owned or its completion identity is exhausted");
     native_attempt_ = attempt;
     native_completion_ = std::move(completion); // Callback ownership precedes either real start entrance.
     return ++native_completion_serial_;
 }
 void FitViewModel::discardNativePreparation(std::uint64_t token) noexcept {
-    if (native_completion_serial_ == token && !nativeRunning()) native_completion_ = {};
+    if (native_completion_serial_ == token && !nativeActive()) native_completion_ = {};
 }
 void FitViewModel::startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
     // This entrance starts at once and cannot wait for a download: a project whose linked data is not here refuses.
@@ -1497,6 +1497,10 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     });
     // The scan's summary and counts describe the same run when the progress bar closes.
     bool shown = false;
+    bool presented = false;
+    const auto complete = qScopeGuard([&] {
+        if (ending.completion) try { ending.completion(presented); } catch (...) {}
+    });
     std::exception_ptr summary_failure;
     try { shown = owner_.scanEnded(ending.status, ending.seconds, projection_refusal); }
     catch (...) { summary_failure = std::current_exception(); }
@@ -1540,6 +1544,7 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     emit scanFinished();
     if (owner_.retired_) return;
     if (ending.automatic_results) emit automaticResultsRequested();
+    presented = !owner_.retired_;
 }
 
 void FitViewModel::ended(const edi::FitReport& report) {
@@ -1579,10 +1584,14 @@ void FitViewModel::ended(const edi::FitReport& report) {
     presenting_ = previous_presentation;
     if (scan_completion && visible && !owner_.retired_ && !failure) {
         ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(clock_.elapsed()) / 1000.0,
-                          automatic_results, -1, attempt};
+                          automatic_results, -1, attempt, 0, {}};
         const ScanSession* session = owner_.scanSession();
         const auto cannot_show = [] { return tr("The scan ended but its final dataset could not be shown"); };
         try {
+            if (completion) {
+                ending.completion = [callback = completion, report](bool presented) { callback(report, presented); };
+                completion = {};
+            }
             if (catchingUp() || report.status == edi::FitStatus::ERROR || (session && !session->index().error.empty())) {
                 scanEnded(ending);
             } else if (presenting_) {

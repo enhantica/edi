@@ -48,6 +48,8 @@ struct FitReport {
     // A standard fitting sequence (start_sequence): its report, however it ended. A completed sequence or a hand-back
     // is adopted as one fit (status DONE); a cancelled or refused one writes nothing (status ERROR).
     std::shared_ptr<const FitSequenceReport> sequence;
+    // A scan's fit result belongs to its saved rows.
+    bool scan = false;
     bool adopted() const noexcept {
         return status == FitStatus::DONE || status == FitStatus::MAX_ITER || status == FitStatus::NO_STEP ||
                status == FitStatus::CANCELLED;

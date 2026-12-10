@@ -132,6 +132,44 @@ private slots:
         QCOMPARE(fit->results()->text(1, "value"), duration + " s");
         for (const double time : runningTimes) QVERIFY(time <= duration.toDouble());
     }
+    void nativeScanCompletesAfterResultsArePublished() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential"));
+        for (const auto& relative : {"project.edi", "structures/phase.edi", "experiments/bank.edi",
+                                     "experiments/scan/01.xy", "experiments/scan/02.xy", "analysis/analysis.edi"}) {
+            const auto target = root.filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QVERIFY(QFile::copy(source.filePath(QString::fromUtf8(relative)), target));
+        }
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(root.path())), qPrintable(session->lastError()));
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 10000);
+        auto* fit = project->fit();
+        fit->setPatternUpdates(3);
+        QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
+        QSignalSpy finished(fit, &edi_app::FitViewModel::scanFinished);
+        QSignalSpy automatic(fit, &edi_app::FitViewModel::automaticResultsRequested);
+        int completions = 0;
+        fit->startNative([&](const edi::FitReport& report, bool presented) {
+            ++completions;
+            QVERIFY(report.scan);
+            QVERIFY(report.adopted());
+            QVERIFY(presented);
+            QCOMPARE(finished.count(), 1);
+            QVERIFY(!fit->running());
+            QCOMPARE(fit->scanCounts().files, 2);
+            QCOMPARE(fit->scanCounts().fitted, 2);
+        });
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 15000);
+        QCOMPARE(automatic.count(), 0);
+        QVERIFY(QFileInfo(root.filePath("analysis/results.csv")).size() > 0);
+    }
+
     void finalProjectionFailureSettlesScan_data() {
         QTest::addColumn<bool>("follow");
         QTest::newRow("async-dataset-read") << true;

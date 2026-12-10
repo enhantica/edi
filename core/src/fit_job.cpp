@@ -177,6 +177,7 @@ struct FitJob::State {
         report.result = std::move(outcome.result);
         report.refusal = std::move(outcome.refusal);
         report.used_starts = std::move(outcome.used_starts);
+        report.scan = outcome.scan;
         if (outcome.sequence) {
             finish_sequence(self, outcome, report);
             return;

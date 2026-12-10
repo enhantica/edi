@@ -210,6 +210,9 @@ class FitViewModel : public QObject {
     bool running() const { return running_; }
     // Internal native adapter: actual worker admission is independent of UI publication.
     bool nativeRunning() const noexcept { return job_ && job_->running(); }
+    bool nativeActive() const noexcept {
+        return nativeRunning() || (scan_ending_ && scan_ending_->completion);
+    }
     void startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt = 0);
     // The assistant's standard fitting sequence (edi ADR-0124): the same native start, adopted once as one fit.
     void startNativeSequence(edi::FitSequenceOptions options, std::function<void(const edi::FitReport&, bool)> completion,
@@ -279,6 +282,7 @@ class FitViewModel : public QObject {
     QString scanFiles() const { return QStringLiteral("%1/%2").arg(scan_.fitted).arg(scan_.files); }
     int scanOk() const { return scan_.ok; }
     int scanFailed() const { return scan_.failed; }
+    const ScanSummary& scanCounts() const { return scan_; }
     // A scan project's results: the status bar's summary and the results window show the run as a whole, unless
     // `scan_last` is false (a single fit on a dataset came after the run, and its own record is shown).
     void showScan(const ScanSummary& summary, bool scan_last);
@@ -333,7 +337,7 @@ class FitViewModel : public QObject {
     // its pending acceptance or a stopped rollback is outstanding. The project refuses every other edit and every
     // save meanwhile (ProjectViewModel::criticalEditRefusal, saveRefusal).
     bool trialOpen() const noexcept {
-        return presenting_ || static_cast<bool>(native_completion_) ||
+        return presenting_ || static_cast<bool>(native_completion_) || (scan_ending_ && scan_ending_->completion) ||
                (accepted_fit_ && ((candidate_ && assistant_busy_) || stop_rollback_ || pending_accept_));
     }
     // Whether the assistant is working a turn: the lock holds a candidate only then. Between turns the user may act,
@@ -472,6 +476,7 @@ class FitViewModel : public QObject {
         int projection_dataset = -1;
         std::uint64_t attempt = 0;
         std::uint64_t preview_generation = 0;
+        std::function<void(bool)> completion;
     };
 #if EDI_UI_INSTRUMENTATION
     QJsonObject trace_scan_completion_;
