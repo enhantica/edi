@@ -32,6 +32,9 @@ from pathlib import Path
 import gemmi
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/dev'))
+from example_metadata import describe, experiment_blocks  # noqa: E402
+
 EXAMPLES = ROOT / 'docs/user/cli'
 METADATA = ROOT / 'app/examples/metadata.json'
 TUTORIAL_FILES = ROOT / 'app/tutorials/files'
@@ -258,21 +261,30 @@ def measured_reflections(text: str) -> str:
 
 
 def export_measured_data(experiment: Path, output: Path, case: str, common: dict) -> int:
-    """Publish powder points or single-crystal reflections under one measured-data id."""
-    text = experiment.read_text(encoding='utf-8')
-    supplied = experiment.parent.parent.parent / 'data' / (experiment.stem + '.hkl')
+    """Publish one measured-data entry for each bank in the experiment."""
+    data = experiment.parent.parent.parent / 'data'
+    return sum(
+        _export_measured_bank(data, name, text, output, case, common)
+        for name, text in experiment_blocks(experiment)
+    )
+
+
+def _export_measured_bank(
+    data: Path, name: str, text: str, output: Path, case: str, common: dict
+) -> int:
+    supplied = data / f'{name}.hkl'
     if supplied.is_file():
-        target = output / 'data' / f'{case}-{experiment.stem}.hkl'
+        target = output / 'data' / f'{case}-{name}.hkl'
         shutil.copyfile(supplied, target)
     elif reflections := measured_reflections(text):
-        target = output / 'data' / f'{case}-{experiment.stem}.hkl'
+        target = output / 'data' / f'{case}-{name}.hkl'
         target.write_text(reflections, encoding='utf-8')
     elif pattern := measured_pattern(text):
-        target = output / 'data' / f'{case}-{experiment.stem}.xye'
+        target = output / 'data' / f'{case}-{name}.xye'
         target.write_text(''.join(' '.join(row) + '\n' for row in pattern), encoding='utf-8')
     else:
         return 0
-    write_sidecar(target, {'id': f'{case}-{experiment.stem}-data', **common})
+    write_sidecar(target, {'id': f'{case}-{name}-data', **common})
     return 1
 
 
@@ -344,9 +356,6 @@ def tutorial_cases(metadata: dict) -> dict:
     A notebook downloads its project from the collection by the case id (edi ADR-0075), so every
     tutorial's case is in the collection even when the app's Examples list does not show it.
     """
-    sys.path.insert(0, str(ROOT / 'tools/dev'))
-    from example_metadata import describe  # noqa: PLC0415 - a sibling tool, imported on use
-
     return {
         source.stem: describe(source.stem)
         for source in sorted(TUTORIALS.glob('*.py'))
@@ -423,11 +432,14 @@ def populate(output: Path) -> int:
             target = output / 'experiments' / f'{example}-{experiment.stem}.edi'
             starting_model(experiment, target)
             # The structures it links, by their entry ids: Load from the web brings them with it.
-            linked = [
-                f'{example}-{name}'
-                for name in linked_structures(experiment.read_text(errors='replace'))
-                if (project / 'structures' / f'{name}.edi').is_file()
-            ]
+            linked = list(
+                dict.fromkeys(
+                    f'{example}-{name}'
+                    for _, text in experiment_blocks(experiment)
+                    for name in linked_structures(text)
+                    if (project / 'structures' / f'{name}.edi').is_file()
+                )
+            )
             write_sidecar(
                 target, {'id': f'{example}-{experiment.stem}', 'structures': linked, **common}
             )

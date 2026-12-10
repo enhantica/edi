@@ -123,10 +123,24 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Create an experiment
-    text: Click **Create experiment** to add a second experiment.
+    text: Click **Create experiment** to add a second experiment. A dialog asks its type first.
     page: experiment
     target: experiments.create
-    check: rows:experiments.create=2
+    check: shown:experiments.createDialog
+    tab: basic
+  - title: Check the experiment type
+    text: 'The four type settings already match the HRPT data: **Sample form** is **Powder**, **Beam mode** is **Constant
+      wavelength** (HRPT measures at one wavelength), **Probe** is **Neutron** and **Scattering type** is **Bragg**, the sharp
+      peaks that the crystal''s lattice planes give. For X-ray or time-of-flight data you would choose the other value here.
+      Later the type can change only while the experiment has no measured data.'
+    page: experiment
+    tab: basic
+    target: experiments.createDialog.type
+  - title: Create it
+    text: Click **Create**.
+    page: experiment
+    target: experiments.createDialog.create
+    check: rows:experiments.createDialog.create=2
     tab: basic
   - title: Name it hrpt_measured
     text: Enter `hrpt_measured` as the name of the new experiment.
@@ -134,15 +148,7 @@ steps:
     target: experiments.name.1
     check: field:experiments.name.1=hrpt_measured
     tab: basic
-  - title: Check the experiment type
-    text: 'The four type settings of `hrpt_measured` already match the HRPT data: **Sample form** is **Powder**, **Beam mode**
-      is **Constant wavelength** (HRPT measures at one wavelength), **Probe** is **Neutron** and **Scattering type** is **Bragg**,
-      the sharp peaks that the crystal''s lattice planes give. Check them now: the type can change only while the experiment
-      has no measured data. For X-ray or time-of-flight data you would choose the other value in these boxes before loading.'
-    page: experiment
-    tab: basic
-    target: experimentType
-  explain: In the app the new experiment appears at once. In Python the settings are collected first, and `hrpt_measured`
+  explain: In the app the new experiment appears when you click Create. In Python the settings are collected first, and `hrpt_measured`
     is created with its data at step 6. On the command line the experiment is a new file in `experiments/`.
 - id: step-03
   action: Choose constant wavelength.

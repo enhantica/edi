@@ -247,6 +247,7 @@ Column {
                         horizontalAlignment: Text.AlignHCenter
                         objectName: `background.remove.${row.index}`
                         fontIcon: "ed:fit-skipped-or-superseded"
+                        background: Item {}
                         ToolTip.text: qsTr("Remove this background point")
                         onClicked: group.points.remove(row.index)
                     }
@@ -378,6 +379,7 @@ Column {
                         horizontalAlignment: Text.AlignHCenter
                         objectName: `background.removeTerm.${termRow.index}`
                         fontIcon: "ed:fit-skipped-or-superseded"
+                        background: Item {}
                         ToolTip.text: qsTr("Remove this background term")
                         onClicked: group.terms.remove(termRow.index)
                     }

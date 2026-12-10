@@ -6831,6 +6831,21 @@
       "category": "_experiment_set_member"
     },
     {
+      "member": "ExperimentDataset::dataset_id",
+      "type": "ItemKey",
+      "not_storage": "associates a block with its experiment file and shared dataset (ADR-0134)"
+    },
+    {
+      "member": "ExperimentDataset::experiment_id",
+      "type": "detail::WrittenText",
+      "not_storage": "associates a block with its experiment file and shared dataset (ADR-0134)"
+    },
+    {
+      "member": "ExperimentDataset::shared_dataset",
+      "type": "std::string",
+      "not_storage": "associates a block with its experiment file and shared dataset (ADR-0134)"
+    },
+    {
       "member": "ParameterAlias::id",
       "type": "ItemKey",
       "category": "_alias"
@@ -7192,6 +7207,11 @@
       "category": "project"
     },
     {
+      "member": "Project::linked_scan_demand",
+      "type": "std::shared_ptr<ScanDemand>",
+      "not_storage": "the linked scan's files fetched as views and fits need them, in memory only: never saved"
+    },
+    {
       "member": "Project::linked_series_file",
       "type": "std::string",
       "category": "project"
@@ -7301,6 +7321,11 @@
       "holds": [
         "_experiment_set_member"
       ]
+    },
+    {
+      "member": "Project::experiment_datasets",
+      "type": "ItemVec<ExperimentDataset>",
+      "not_storage": "which experiment file holds each dataset block, saved as the file layout (ADR-0134)"
     },
     {
       "member": "Project::fit_result",

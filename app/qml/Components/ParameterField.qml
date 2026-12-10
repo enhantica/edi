@@ -41,9 +41,17 @@ EaElements.ParamTextField {
     readonly property string warningText: refusal !== "" ? refusal : outsideRange ? qsTr("Outside its range, %1 to %2").arg(item.minimum).arg(item.maximum) : item !== null ? item.domainWarning : ""
 
     // A free value is in the status bar's green, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
-    // A value a user constraint computes is in the constrained colour, a shared one in Shared's, read-only or not (owner
-    // record 2026-11-26).
-    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? AppColors.constrained : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+    // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
+    // ADR-0116; the owner, 2026-12-08).
+    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+
+    // The badge after a constrained or shared value: a glyph after the idle text, before the units (ValueBadge).
+    readonly property ValueBadge valueBadge: ValueBadge {
+        item: field.item
+    }
+    readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(fullMetrics.advanceWidth(valueBadge.glyph))
+    // What the field shows while not edited.
+    readonly property string idleText: shownValue + valueBadge.glyph
 
     enabled: refinable
     // The value and its uncertainty as the project file and the Text tab spell them (edi ADR-0051); a parameter the
@@ -65,7 +73,7 @@ EaElements.ParamTextField {
 
     // A value wider than the field is drawn smaller while it is not edited, its text unchanged (ADR-0017 §21).
     readonly property string valueText: value
-    readonly property real room: width - leftPadding - rightPadding
+    readonly property real room: width - leftPadding - rightPadding - badgeSpace
     property string shownValue: valueText
     readonly property FontMetrics fullMetrics: FontMetrics {
         font.family: EaStyle.Fonts.fontFamily
@@ -98,7 +106,7 @@ EaElements.ParamTextField {
     readonly property bool popupOpen: (popupCell.item as EaComponents.ListViewParameter)?.contextMenu?.visible ?? false
     ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? item.toolTip : ""
     fullText: item !== null ? NumberText.plainFull(item.value) : valueText
-    shortened: !popupOpen && !activeFocus && (font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room)
+    shortened: !popupOpen && !activeFocus && (font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room + badgeSpace)
     // Where the tooltip level hides the base's popup, the value in full still shows, alone: it is data.
     HoverHandler {
         id: valueHover
@@ -168,7 +176,7 @@ EaElements.ParamTextField {
     Binding {
         target: field
         property: "text"
-        value: field.activeFocus ? field.editText : field.shownValue
+        value: field.activeFocus ? field.editText : field.idleText
         when: field.draft === null && !field.assistantEditing && !field.assistantCommitReady && field.commitInProgress === null && !field.inputMethodComposing
         restoreMode: Binding.RestoreNone
     }

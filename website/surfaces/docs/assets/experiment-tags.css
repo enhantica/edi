@@ -21,17 +21,11 @@
 .ed-tutorial-link {text-align:center;white-space:nowrap;width:1%}
 .ed-tutorial-link svg {flex:none;width:1.2em;height:1.2em;fill:currentColor}
 [data-example-row][hidden],[data-tutorial-section][hidden] {display:none}
-[data-md-color-scheme="default"] .ed-tag--technique {color:#0084c7;background:#0084c721}
-[data-md-color-scheme="slate"] .ed-tag--technique {color:#4fc3f7;background:#4fc3f721}
+[data-md-color-scheme="default"] .ed-tag--type {color:#0168a6;background:#0168a621}
+[data-md-color-scheme="slate"] .ed-tag--type {color:#64b5f6;background:#64b5f621}
+[data-md-color-scheme="default"] .ed-tag--structure {color:#ad1457;background:#ad145721}
+[data-md-color-scheme="slate"] .ed-tag--structure {color:#f48fb1;background:#f48fb121}
+[data-md-color-scheme="default"] .ed-tag--workflow {color:#276b2b;background:#276b2b21}
+[data-md-color-scheme="slate"] .ed-tag--workflow {color:#81c784;background:#81c78421}
 [data-md-color-scheme="default"] .ed-tag--neutral {color:#424242;background:#42424221}
 [data-md-color-scheme="slate"] .ed-tag--neutral {color:#dedede;background:#dedede21}
-[data-md-color-scheme="default"] .ed-tag--simulation {color:#8354a9;background:#8354a921}
-[data-md-color-scheme="slate"] .ed-tag--simulation {color:#cba1eb;background:#cba1eb21}
-[data-md-color-scheme="default"] .ed-tag--fitting {color:#398648;background:#39864821}
-[data-md-color-scheme="slate"] .ed-tag--fitting {color:#9ac776;background:#9ac77621}
-[data-md-color-scheme="default"] .ed-tag--mode {color:#96601d;background:#96601d21}
-[data-md-color-scheme="slate"] .ed-tag--mode {color:#e3b06d;background:#e3b06d21}
-[data-md-color-scheme="default"] .ed-tag--structure {color:#00796b;background:#00796b21}
-[data-md-color-scheme="slate"] .ed-tag--structure {color:#4db6ac;background:#4db6ac21}
-[data-md-color-scheme="default"] .ed-tag--magnetic {color:#c2185b;background:#c2185b21}
-[data-md-color-scheme="slate"] .ed-tag--magnetic {color:#f06292;background:#f0629221}

@@ -35,12 +35,7 @@ start:
   - case: sc-neut-tof_taurine-senju
     files:
     - analysis/analysis.edi
-    - experiments/senju_1.edi
-    - experiments/senju_2.edi
-    - experiments/senju_3.edi
-    - experiments/senju_4.edi
-    - experiments/senju_5.edi
-    - experiments/senju_6.edi
+    - experiments/senju.edi
     - project.edi
     - structures/taurine.edi
 steps:
@@ -102,18 +97,20 @@ steps:
   - app
   - python
   - cli
-  python: experiment = project.experiments['senju_1']
-  cli: '# Bank 1 is the file experiments/senju_1.edi
+  python: experiment = project.experiments['senju'].datasets[0]
+  cli: '# Take bank 1 from the SENJU experiment file for the next steps.
 
-    grep -E ''_experiment_type.beam_mode|_instrument'' taurine/experiments/senju_1.edi
+    sed -n ''/^data_senju_1$/,/^data_senju_2$/{ /^data_senju_2$/d; p; }'' taurine/experiments/senju.edi > bank1.edi
+
+    grep -E ''_experiment_type.beam_mode|_instrument'' bank1.edi
 
     '
   callouts:
   - title: Check that bank 1 is current
-    text: 'Bank 1, **senju_1**, is already the current experiment: its row is marked in the **Experiments** table. To look
-      at another bank, click its row.'
+    text: 'The **Experiments** table shows one experiment, **senju**. Above the chart, **senju_1** is selected in the bank
+      selector next to the experiment selector. Use it to view another bank.'
     page: experiment
-    target: experiments.name.0
+    target: mainArea.datasets.box
     tab: basic
   explain: Bank 1 is the bank this lesson inspects. The fit in step 6 still fits all six banks together.
 - id: step-03
@@ -126,7 +123,7 @@ steps:
     \ reflections.index_k[row], reflections.index_l[row]\n    print(*hkl, f'{reflections.wavelength[row]:.4f}')"
   cli: '# The last column of the reflections table is the wavelength in Å: h k l and λ of the first ten rows
 
-    awk ''/^_refln.wavelength/ {on = 1; next} on && NF {print $2, $3, $4, $NF; if (++n == 10) exit}'' taurine/experiments/senju_1.edi
+    awk ''/^_refln.wavelength/ {on = 1; next} on && NF {print $2, $3, $4, $NF; if (++n == 10) exit}'' bank1.edi
 
     '
   callouts:
@@ -148,7 +145,7 @@ steps:
     print(f''{len(wavelength)} reflections from {wavelength.min():.3f} to {wavelength.max():.3f} Å'')'
   cli: "# The shortest and longest wavelength in bank 1\nawk '/^_refln.wavelength/ {on = 1; min = 99; next} on && NF {n++;\
     \ if ($NF < min) min = $NF; if ($NF > max) max = $NF}\n  END {print n, \"reflections from\", min, \"to\", max, \"Å\"}'\
-    \ taurine/experiments/senju_1.edi\n"
+    \ bank1.edi\n"
   callouts:
   - title: Read the wavelength band
     text: '**Wavelength band** gives the range of wavelengths the bank measures: 0.9930 to 4.1760 Å. Every **λ** in the table,
@@ -168,7 +165,7 @@ steps:
     print(extinction.type)
 
     print(extinction.coefficient_11, extinction.coefficient_22, extinction.coefficient_33)'
-  cli: 'grep _extinction taurine/experiments/senju_1.edi
+  cli: 'grep _extinction bank1.edi
 
     '
   callouts:
@@ -247,13 +244,14 @@ steps:
   - python
   - cli
   python: "from pathlib import Path\n\nproject.save_as('taurine_senju')\nsaved = edi.Project.load('taurine_senju')\nextinction\
-    \ = saved.experiments['senju_1'].extinction\nprint(extinction.type)\nfor coefficient in (extinction.coefficient_11, extinction.coefficient_22,\
+    \ = saved.experiments['senju'].datasets[0].extinction\nprint(extinction.type)\nfor coefficient in (extinction.coefficient_11, extinction.coefficient_22,\
     \ extinction.coefficient_33):\n    print(coefficient)\n# The fit summary saved in analysis.edi\nfor line in Path(saved.location,\
     \ 'analysis', 'analysis.edi').read_text(encoding='utf-8').splitlines():\n    if line.startswith(('_fit_result.reduced_chi_square',\
     \ '_fit_result.n_data_points')):\n        print(line)"
   cli: '# The model and the three fitted coefficients of bank 1, as saved
 
-    grep -E ''_extinction.(type|coefficient_(11|22|33))'' taurine/experiments/senju_1.edi
+    sed -n ''/^data_senju_1$/,/^data_senju_2$/p'' taurine/experiments/senju.edi |
+    grep -E ''_extinction.(type|coefficient_(11|22|33))''
 
     # The fit summary saved in analysis.edi: points and reduced χ²
 
@@ -262,7 +260,7 @@ steps:
     '
   callouts:
   - title: Show the parameters of senju_1
-    text: Choose **senju_1** in the experiment filter, the first box above the **Parameters** table. The fit refined all six
+    text: Choose **senju_1** in the block filter, the first box above the **Parameters** table. The fit refined all six
       banks together; the filter only changes which bank's parameters the table shows.
     page: analysis
     target: parameters.datablock
@@ -288,7 +286,7 @@ steps:
 results:
 - 'The joint fit of the six banks: reduced χ² 30.27 and wR(F²) 12.19 %, over 947 of 1540 reflections, with 135 free parameters.'
 - Bank 1 keeps `_extinction.type larson-anisotropic`, with `coefficient_11` 0.0584(36), `coefficient_22` 0.0139(15) and `coefficient_33`
-  0.0076(15), in `experiments/senju_1.edi`.
+  0.0076(15), in the `data_senju_1` block of `experiments/senju.edi`.
 - The saved `_fit_result` rows in `analysis/analysis.edi` count all 1540 reflections and give a reduced χ² of about 14704.8.
   The right value for this fit is the 30.27 of the fit results.
 - 'Independent reference: FullProf 8.40 fits the same 947 reflections, with F² above 3 times its s.u., from the same start.

@@ -15,6 +15,7 @@ TestCase {
     property var window
     property var table
     property bool showConstraints
+    property int oldTheme
     Component {
         id: host
         ApplicationWindow {
@@ -30,9 +31,14 @@ TestCase {
             tableViewportHeight: 600
         }
     }
+    Component {
+        id: peaks
+        PeakGroup {}
+    }
     function init() {
         gateTurnSelector = Turn.begin(test, Probe);
         showConstraints = Preferences.analysisShowByConstraint;
+        oldTheme = Style.Colors.theme;
         window = host.createObject(null);
         verify(window !== null, "The sharing controls need their real Qt window");
         const source = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/parametric_series/project"));
@@ -47,6 +53,7 @@ TestCase {
             table.destroy();
         table = null;
         Preferences.analysisShowByConstraint = showConstraints;
+        Style.Colors.theme = oldTheme;
         Session.closeProject();
         if (window)
             window.destroy();
@@ -76,6 +83,61 @@ TestCase {
         return Probe.rows(visibleRows).filter(row => row.parameter.uid === "peak.broad_gauss_w")
             .map(row => row.parameter.blockName).sort();
     }
+    function badgeFindings(value, glyph, ink, surface) {
+        verify(value && value.visible && value.text.length > 0, surface + " renders the parameter value");
+        tryCompare(value, "color", ink, 1000, surface + " settles to exactly the required value ink");
+        const text = value.text;
+        const number = text.slice(0, -1);
+        const separate = Probe.objectsWithProperty(value, "visible").some(item =>
+            item !== value && item.visible && /^valueBadge\./.test(item.objectName));
+        return !separate && text.endsWith(glyph) && /^[+\u2212-]?\d+(?:\.\d+)?(?:e[+\u2212-]?\d+)?$/i.test(number)
+            ? [] : [surface + " must render a single status glyph immediately after the numeric text: " + text];
+    }
+    function checkValueSurfaces(bank, uid, glyph) {
+        const index = rowIndex(bank, uid);
+        const cell = findChild(table, "parameters.value." + index);
+        verify(cell !== null, "The Analysis table materializes the parameter value");
+        const experiments = Probe.rows(Session.project.experiments);
+        const experiment = experiments.find(row => row.name === bank || row.blockName === bank);
+        verify(experiment && experiment.experiment, "The Experiment peak group uses the same project's experiment");
+        const peak = createTemporaryObject(peaks, window.contentItem, {
+            experiment: experiment.experiment
+        });
+        verify(peak !== null, "The production Experiment peak group loads for the selected experiment");
+        const field = findChild(peak, "peak.broad_gauss_w");
+        verify(field !== null, "The Experiment peak group materializes the parameter field");
+        compare(field.item, cell.item, "Experiment and Analysis render the same parameter");
+
+        const issues = [];
+        for (const dark of [false, true]) {
+            const theme = dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
+            Style.Colors.theme = theme;
+            tryCompare(Style.Colors, "isDarkPalette", dark, 1000, "The selected palette is active before reading value ink");
+            const ink = glyph === "\ue000" ? AppColors.shared : Style.Colors.themeForegroundMinor;
+            if (glyph === "\ue000")
+                verify(ink.b > ink.g && ink.g > ink.r, "The Shared token is indigo in the active theme");
+            const mode = dark ? " in dark mode" : " in light mode";
+            issues.push(...badgeFindings(cell, glyph, ink, "Analysis value cell" + mode));
+            issues.push(...badgeFindings(field, glyph, ink, "Experiment value field" + mode));
+            cell.openContextMenu(cell);
+            tryVerify(() => cell.contextMenu.opened, 1000, "The real parameter popup opens");
+            const editor = findChild(cell.contextMenu, cell.objectName + ".popup.value");
+            verify(editor, "The opened parameter popup contains the visible value field");
+            if (glyph === "\ue000") {
+                tryCompare(editor, "activeFocus", true, 1000, "A shared value opens ready to edit");
+                verify(/\d$/.test(editor.text) && !/[\ue000\ue001]/.test(editor.text),
+                    "The focused shared value editor contains only the number");
+                const shared = findChild(cell.contextMenu, cell.objectName + ".popup.shared");
+                verify(shared && shared.visible, "The popup has a neighboring control to receive focus");
+                shared.forceActiveFocus(Qt.TabFocusReason);
+                tryCompare(editor, "activeFocus", false, 1000, "The popup value returns to display when focus moves");
+            }
+            issues.push(...badgeFindings(editor, glyph, ink, "Parameter popup value" + mode));
+            cell.contextMenu.close();
+            tryVerify(() => !cell.contextMenu.visible, 1000, "The parameter popup closes before changing theme");
+        }
+        return issues;
+    }
     function test_group_edits_and_undo() {
         let parameters = members();
         parameters.forEach((parameter, index) => {
@@ -87,6 +149,9 @@ TestCase {
         const alpha = rowIndex("alpha", uid);
         const sharedBox = findChild(table, "parameters.shared." + alpha);
         verify(sharedBox && sharedBox.enabled, "The selected member has a usable Shared checkbox");
+        const ordinaryValue = findChild(table, "parameters.value." + alpha);
+        verify(ordinaryValue && !/[\ue000\ue001\uf0c1\uf52c]/.test(ordinaryValue.text),
+            "An ordinary fixed value has neither status badge");
         mouseClick(sharedBox, sharedBox.width / 2, sharedBox.height / 2);
         tryVerify(() => JSON.stringify(shownGroup()) === JSON.stringify(["alpha"]), 2000,
             "Only the clicked member remains on the Analysis page");
@@ -94,12 +159,13 @@ TestCase {
         const sharedValue = findChild(table, "parameters.value." + survivor);
         verify(sharedValue !== null, "The surviving member has a rendered value cell");
         tryVerify(() => String(sharedValue.color) === String(AppColors.shared), 1000,
-            "The retained row uses the Shared value colour");
+            "The retained fixed value uses the Shared indigo");
         parameters.forEach(parameter => {
             compare(parameter.shared, true, "Shared includes the unassigned third experiment");
             compare(parameter.free, false, "Checking Shared preserves a fixed group");
             compare(parameter.value, 1.3, "The clicked member supplies the common value");
         });
+        const badgeIssues = checkValueSurfaces("alpha", uid, "\ue000");
         Session.project.undo();
         tryVerify(() => shownGroup().length === 3, 2000, "Undo restores the three separate Analysis rows");
         parameters = members();
@@ -110,12 +176,16 @@ TestCase {
         parameters[2].shared = true;
         parameters[1].free = true;
         parameters.forEach(parameter => compare(parameter.free, true, "The Free edit updates the whole shared group"));
+        const freeValue = findChild(table, "parameters.value." + rowIndex("third", uid));
+        verify(freeValue !== null, "Analysis materializes the free shared value");
+        compare(freeValue.color, AppColors.shared, "Free leaves a shared value indigo");
         Session.project.undo();
         parameters = members();
         parameters.forEach(parameter => {
             compare(parameter.free, false, "One undo restores the whole group Free flag");
             compare(parameter.shared, true, "Undoing Free retains Shared");
         });
+        verify(badgeIssues.length === 0, "Shared values show an indigo link glyph after the value\n" + badgeIssues.join("\n"));
     }
     function test_click_shared_uses_any_free_and_the_clicked_value() {
         const parameters = members();
@@ -167,11 +237,7 @@ TestCase {
         Preferences.analysisShowByConstraint = false;
         verify(!shownGroup().includes("zeta"), "Analysis initially hides the user-dependent copy");
         Preferences.analysisShowByConstraint = true;
-        const dependent = rowIndex("zeta", "peak.broad_gauss_w");
-        const value = findChild(table, "parameters.value." + dependent);
-        verify(value !== null, "The shown dependent row has a real value cell");
-        tryVerify(() => value.color.r > value.color.g && value.color.b > value.color.g,
-            1000, "A displayed constrained value uses magenta");
+        const badgeIssues = checkValueSurfaces("zeta", "peak.broad_gauss_w", "\ue001");
         for (const bank of ["zeta", "alpha", "third"]) {
             const index = rowIndex(bank, "peak.broad_gauss_w");
             const box = findChild(table, "parameters.shared." + index);
@@ -182,6 +248,7 @@ TestCase {
         const box = findChild(table, "parameters.shared." + orphan);
         verify(box && !box.enabled, "An incomplete group has a disabled Shared checkbox");
         verify(/not in every experiment/i.test(box.ToolTip.text), "The incomplete group tooltip explains its missing counterpart");
+        verify(badgeIssues.length === 0, "Constrained values are grey and show a grey equals glyph after the value\n" + badgeIssues.join("\n"));
     }
     function test_column_follows_fitting_mode() {
         compare(table.sharedShown, true, "Joint mode shows the Shared column");

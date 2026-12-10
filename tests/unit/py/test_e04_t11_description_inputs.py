@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures import experiment_blocks, wish_banks
 from tests.fixtures.metadata_transition import retired_source_fields
-from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display import metadata_bytes
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as source_bytes
 
@@ -157,7 +157,7 @@ def test_description_reversal_has_no_unnamed_path_or_metadata_wildcard():
         (ROOT / 'tests/fixtures/table_display/source-uncertainties.json').read_text()
     )
     for name, row in rows.items():
-        current = (ROOT / name).read_bytes()
+        current = wish_banks.read_source(ROOT / name)
         assert hashlib.sha256(current).hexdigest() == row['after_sha256'], (
             'Every admitted uncertainty edit binds the exact current source input'
         )
@@ -236,11 +236,18 @@ CATALOGUE_INPUTS = [
 ]
 
 
+def catalogue_source(name):
+    data = experiment_blocks.read_source(ROOT / name)
+    return retired_source_fields.previous_bytes(
+        name, metadata_bytes.previous_example_description(data)
+    )
+
+
 @pytest.mark.parametrize(('name', 'prior', 'current', 'instrument', 'facility'), CATALOGUE_INPUTS)
 def test_catalogue_description_pairs_preserve_whole_newer_source(
     name, prior, current, instrument, facility
 ):
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
+    raw = catalogue_source(name)
     assert hashlib.sha256(raw).hexdigest() == current, (
         'Required: catalogue description pairs preserve whole newer source.'
     )
@@ -295,7 +302,7 @@ def test_catalogue_whole_pair_refuses_unowned_or_malformed_changes(
     tmp_path, monkeypatch, pair, damage
 ):
     name, prior, current, instrument, _facility = pair
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
+    raw = catalogue_source(name)
     assert hashlib.sha256(raw).hexdigest() == current, (
         'Required: catalogue whole pair refuses unowned or malformed changes.'
     )
@@ -336,7 +343,7 @@ def test_catalogue_reversal_refuses_cross_source_pair_and_leaves_unlisted_paths_
     name, prior, current, instrument, facility
 ):
     del prior, current, instrument, facility
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
+    raw = catalogue_source(name)
     other = next(row[0] for row in CATALOGUE_INPUTS if row[0] != name)
     with pytest.raises(
         AssertionError,
@@ -365,14 +372,22 @@ def test_catalogue_reversal_refuses_cross_source_pair_and_leaves_unlisted_paths_
     ],
 )
 def test_catalogue_complete_input_pin_needs_only_its_description_lineage(project, pin):
-    if project.endswith('lbco-hrpt/project'):
-        assert_retired_source_fields_require_complete_current_and_archived_bytes()
     digest = hashlib.sha256()
     source = ROOT / project
-    for path in sorted(source.rglob('*')):
-        if path.is_file():
-            digest.update(path.relative_to(source).as_posix().encode() + b'\0')
-            digest.update(metadata_bytes.pre_catalogue_bytes(path))
+    packed = experiment_blocks.packed_experiment(source)
+    if packed is not None:
+        declaration = b'_edi.dataset_id wish\n'
+        for block in experiment_blocks.unpack(packed.read_bytes()).values():
+            for damaged in (
+                block.replace(declaration, b'', 1),
+                block.replace(declaration, b'_edi.dataset_id wrong\n', 1),
+                block.replace(declaration, declaration * 2, 1),
+            ):
+                with pytest.raises(AssertionError, match="declare dataset 'wish' exactly once"):
+                    experiment_blocks.historical_bank_bytes(damaged, 'wish')
+    for path in sorted(experiment_blocks.source_files(source)):
+        digest.update(path.relative_to(source).as_posix().encode() + b'\0')
+        digest.update(metadata_bytes.pre_catalogue_bytes(path))
     assert digest.hexdigest() == pin, (
         'No historical profile-token reversal or sampled output may enter this catalogue lineage'
     )
@@ -387,7 +402,7 @@ def test_catalogue_reversal_refuses_real_scientific_and_data_edits(
     tmp_path, monkeypatch, pair, damage
 ):
     name, prior, current, _instrument, _facility = pair
-    raw = retired_source_fields.previous_bytes(name, (ROOT / name).read_bytes())
+    raw = catalogue_source(name)
     assert hashlib.sha256(raw).hexdigest() == current, (
         'Required: catalogue reversal refuses real scientific and data edits.'
     )
@@ -417,29 +432,3 @@ def test_catalogue_reversal_refuses_real_scientific_and_data_edits(
         match='live descriptive input must match its entire independently archived source',
     ):
         metadata_bytes.pre_catalogue_bytes(path)
-
-
-def assert_retired_source_fields_require_complete_current_and_archived_bytes():
-    from tests.fixtures.metadata_transition import shared_taurine  # noqa: PLC0415
-
-    for name, row in retired_source_fields.rows().items():
-        raw = source_bytes(name, (ROOT / name).read_bytes())
-        before = retired_source_fields.previous_bytes(name, raw)
-        assert (
-            hashlib.sha256(
-                example_inputs.composed_bytes(name, shared_taurine.previous_bytes(name, raw))
-            ).hexdigest()
-            == row['after_sha256']
-        ), 'Every release source projection binds its complete committed current input'
-        assert hashlib.sha256(before).hexdigest() == row['before_sha256'], (
-            'Every release source projection retains its complete independent older input'
-        )
-        for damaged in (
-            raw + b'# extra scientific context\n',
-            raw.replace(b'crysta', b'wrong', 1)
-            if b'crysta' in raw
-            else raw + b'_unowned.science 1.25\n',
-        ):
-            assert damaged != raw, 'Each whole-source adversary must change an unowned byte'
-            with pytest.raises(AssertionError, match='entire independently archived source'):
-                retired_source_fields.previous_bytes(name, damaged)

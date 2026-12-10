@@ -96,22 +96,36 @@ TestCase {
             verify(waitForRendering(app.contentItem), "The real pointer action produces its rendered result");
         }
     }
-    function typeChoice() {
+    function structureChip(index) {
         const table = findChild(Ui.page(app), "structures.list");
-        verify(table && table.count > 0, "The Structures table has a real current row");
-        table.positionViewAtIndex(Session.project.currentStructureIndex, ListView.Contain);
+        verify(table && index >= 0 && index < table.count, "The Structures table has the requested Crystal row");
+        table.positionViewAtIndex(index, ListView.Contain);
         table.forceLayout();
-        const row = table.itemAtIndex(Session.project.currentStructureIndex);
-        const choices = Render.descendants(row).filter(item => item.visible && typeof item.textAt === "function" && Array.from({
-                length: item.count
-            }, (_, i) => item.textAt(i)).includes("Crystal") && Array.from({
-                length: item.count
-            }, (_, i) => item.textAt(i)).includes("Magnetic"));
-        compare(choices.length, 1, "An atom-based structure offers one Crystal or Magnetic choice");
-        const oldType = Render.descendants(row).find(item => item.value === "Atom-based");
-        verify(oldType, "The original atom-based Type column remains visible");
-        verify(choices[0].mapToItem(row, 0, 0).x > oldType.mapToItem(row, 0, 0).x, "The Crystal or Magnetic column follows the original Type column");
-        return choices[0];
+        const row = table.itemAtIndex(index);
+        const chips = Render.descendants(row).filter(item => item.visible && item.objectName === "structures.structure." + index);
+        compare(chips.length, 1, "The Crystal row has one rendered Structure chip");
+        const calculation = findChild(row, "structures.calculation." + index);
+        verify(calculation?.visible, "The structure's Calculation chip remains separately visible");
+        verify(chips[0].mapToItem(row, 0, 0).x < calculation.mapToItem(row, 0, 0).x, "The Structure column precedes Calculation");
+        return chips[0];
+    }
+    function chooseMagneticStructure(index) {
+        const chip = structureChip(index);
+        press(chip);
+        const menu = findChild(chip, chip.objectName + ".menu");
+        tryCompare(menu, "opened", true, 2000, "Pointer input opens the Structure menu");
+        const options = Array.from({
+            length: menu.count
+        }, (_, i) => menu.itemAt(i));
+        compare(options.map(item => item.text), ["Crystal", "Magnetic"], "The Structure menu offers Crystal and Magnetic");
+        const magnetic = options[1];
+        compare(magnetic.objectName, chip.objectName + ".option.magnetic", "The Magnetic choice belongs to the requested row");
+        press(magnetic);
+        tryCompare(menu, "opened", false, 2000, "The Structure menu closes after pointer selection");
+        tryCompare(menu, "visible", false, 2000, "The closed menu releases its popup pointer surface");
+        const confirmation = () => Probe.objectsWithProperty(app, "opened").find(item => item.opened && item.objectName === "structures.typeDialog.confirm");
+        tryVerify(() => !!confirmation(), 2000, "Choosing Magnetic opens the conversion confirmation");
+        press(confirmation().standardButton(Dialog.Ok));
     }
     function choose(combo, label) {
         const index = Array.from({
@@ -145,10 +159,16 @@ TestCase {
     function popup() {
         return Probe.objectsWithProperty(app, "opened").find(item => item.opened && item.objectName === "structures.magneticPopup");
     }
+    function waitForAddDecision() {
+        tryVerify(() => {
+            const dialog = popup();
+            return !dialog || (!dialog.busy && dialog.refusal !== "");
+        }, 30000, "Magnetic Add publishes its structures or displays a refusal");
+    }
     function openPopup(name = "popup", prepare = null) {
         openInput(name, true, prepare);
         Session.project.currentStructureIndex = Session.project.structureIndex("parent");
-        choose(typeChoice(), "Magnetic");
+        chooseMagneticStructure(Session.project.currentStructureIndex);
         tryVerify(() => !!popup(), 1000, "Choosing Magnetic opens the parent-to-child popup");
         compare(Session.project.currentStructure.magnetic, false, "Opening the popup keeps the nuclear parent intact");
         return popup();
@@ -717,6 +737,7 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         const before = snapshot();
         selectTwo();
         press(pcontrol("magnetic.add"));
+        waitForAddDecision();
         verify(!!popup(), "An invalid mapped texture axis keeps the popup open");
         verify(/1002/.test(Ui.text(popup().contentItem)) && /1000/.test(Ui.text(popup().contentItem)), "The refusal names the mapped texture axis and its bound");
         compare(snapshot(), before, "A failed candidate batch changes neither the project nor Undo history");
@@ -740,13 +761,7 @@ Co1 Co a .13 .23 .31 1 .17 Biso
             press(action);
         } else {
             Ui.click(test, Probe, app, "sideBar.tab.basic");
-            const table = findChild(Ui.page(app), "structures.list");
-            table.positionViewAtIndex(index, ListView.Contain);
-            table.forceLayout();
-            const parent = table.itemAtIndex(index);
-            const kind = findChild(parent, "structures.kind." + index);
-            verify(kind, "The declared Crystal parent's structure-kind chooser is rendered");
-            choose(kind, "Magnetic");
+            chooseMagneticStructure(index);
         }
         tryVerify(() => !!popup(), 3000, "The desktop launch opens analysis over the Structure page");
         compare(popup().structureIndex, index, "The analysis uses the intended Crystal row");
@@ -922,6 +937,8 @@ Co1 Co a .13 .23 .31 1 .17 Biso
             Session.project.currentStructureIndex = index;
             launchMagneticAnalysis(data.route);
             comparePopupMembers(order);
+            compare(Session.project.currentStructureIndex, index, "Opening analysis on the Crystal parent preserves the selected magnetic child");
+            compare(Probe.rows(Session.project.currentStructure.propagationVectors).map(row => row.vector), order, "The selected child keeps its distinct propagation order while analysis is open");
             popup().close();
             tryVerify(() => !popup(), 2000, "The selection closes before analysing the other child");
         }
@@ -1597,7 +1614,7 @@ O1 O a ${oxygen} 1 .2 Biso
         const failures = [];
         const widths = [0, 24, 72, 144, 240];
         const fullText = {
-            k: "k: (" + vector + ") · 2a,b,c",
+            k: "k: (" + vector + ")",
             sites: "sites: " + data.names.join(", "),
             levels: "levels: Maximal only",
             netMoment: "net moment: Ferromagnetic",
@@ -1630,6 +1647,9 @@ O1 O a ${oxygen} 1 .2 Biso
             keyboardWindow();
             const dialog = popup();
             const toolbar = pcontrol("magnetic.toolbar");
+            const inputRow = pcontrol("magnetic.inputRow");
+            const viewRow = pcontrol("magnetic.viewRow");
+            const cell = pcontrol("magnetic.cell");
             const frame = dialog.contentItem.parent;
             verify(app.minimumWidth > 0 && frame.width > 0, "The app exposes its real window minimum and dialog frame");
             for (const offset of widths) {
@@ -1641,12 +1661,21 @@ O1 O a ${oxygen} 1 .2 Biso
                 app.update();
                 verify(waitForRendering(toolbar), "Each measured toolbar layout is drawn by the app");
 
-                const controls = toolbar.children.filter(item => item.visible && item.width > 0 && item.height > 1);
+                const controls = Array.from(inputRow.children).concat(Array.from(viewRow.children))
+                    .filter(item => item.visible && item.width > 0 && item.height > 1);
                 const fields = findChild(toolbar, "magnetic.kFields");
                 const inputs = Render.descendants(fields).filter(item => item.visible && /^k[₁₂₃]$/.test(item.placeholderText));
                 compare(inputs.length, 3, "The long exact vector reaches all three real Other fields");
                 verify(Object.keys(fullText).every(name => controls.includes(pcontrol("magnetic." + name))),
                        "The real toolbar inventory includes every requested control");
+                verify(controls.includes(cell) && cell.readOnly, "The input row has the separate read-only magnetic cell");
+                compare(compact(cell.text), "cell:2a,b,c", "The cell field retains the full basis of the selected k");
+                toolbarFont.font = cell.font;
+                const basisWidth = toolbarFont.advanceWidth(cell.text);
+                const cellContentWidth = cell.width - cell.leftPadding - cell.rightPadding;
+                verify(basisWidth > 0 && basisWidth <= cellContentWidth + 0.5,
+                       "The full magnetic cell basis is readable at window width " + width
+                       + " (" + basisWidth + " px of text, " + cellContentWidth + " px available)");
                 for (const item of controls.concat(inputs)) {
                     const name = item.objectName || item.placeholderText || "unnamed toolbar control";
                     if (!fits(item, toolbar) || !fits(item, frame))
@@ -2489,7 +2518,8 @@ O1 O a ${oxygen} 1 .2 Biso
         const published = markingSpy.createObject(test, {target: bank, signalName: "patternSourceChanged"});
         try {
             press(pcontrol("magnetic.add"));
-            tryVerify(() => !popup(), 1000, "The published candidate is added through the live popup");
+            waitForAddDecision();
+            verify(!popup(), "The published candidate is added through the live popup: " + (popup()?.refusal ?? ""));
             tryVerify(() => recalculated.count > 0 && published.count > 0 && !project.calculating, 5000,
                 "Add completes a new calculation and publishes the linked Mn3O4 powder curve");
         } finally {
@@ -2589,6 +2619,7 @@ O1 O a ${oxygen} 1 .2 Biso
         for (const node of nodes.slice(0, 3))
             press(node);
         press(pcontrol("magnetic.add"));
+        waitForAddDecision();
         verify(!!popup(), "An invalid disabled member refuses the three-candidate batch");
         compare(snapshot(), before, "Validation of every disabled candidate precedes every live mutation");
     }

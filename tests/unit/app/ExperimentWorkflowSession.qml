@@ -73,22 +73,34 @@ PopupContractSession {
     function check_default_creation() {
         resetProject(false);
         const project = Session.project;
-        verify(project.setNewExperimentType("sampleForm", "single crystal"), "A legacy pending type is a deliberate escape attempt against the new Create default");
         openPage({page:AppState.Page.Experiment, group:"experiments"});
         click(pageControl("experiments.create"));
+        const create = Ui.experimentDialog(this, app, "experiments.createDialog");
+        compare(["sampleForm", "beamMode", "radiationProbe", "scatteringType"].map(axis => Ui.experimentTypeField(this, create, axis).token),
+                ["powder", "constant wavelength", "neutron", "bragg"], "The first Create dialog shows the owner-declared default type");
+        click(create.standardButton(Dialog.Ok));
+        tryCompare(create, "visible", false, 2000, "Accepting the Create dialog releases the experiment page");
         const experiment = project.currentExperiment;
         verify(experiment !== null, "The actual Create experiment action selects its new experiment");
         compare(typeOf(experiment).slice(0, 4), ["powder", "constant wavelength", "neutron", "bragg"],
-                "Create always starts with the owner-declared default type instead of a retired pending selector");
+                "Accepting Create uses the default type shown in its dialog");
         compare(experiment.instrument.parameterNamed("setup_wavelength").value, 1,
                 "Every newly created constant-wavelength experiment starts at one angstrom");
+        click(pageControl("experiments.type.0"));
+        let type = Ui.experimentDialog(this, app, "experiments.typeDialog");
         for (const name of ["sampleForm", "beamMode", "radiationProbe"])
-            verify(pageControl("experimentType." + name).enabled, "The created experiment's selectors remain editable while it has no data");
+            verify(Ui.experimentTypeField(this, type, name).enabled, "The Type popup remains editable while the experiment has no data");
+        type.close();
+        tryCompare(type, "visible", false, 2000, "The Type popup closes before loading measurements");
         MeasuredLoad.run(this, app, project, () =>
             verify(project.loadDataInto(experiment, workflowFile("replacement.xye")), "The new experiment accepts its first measured dataset"), {uncheck: ["excludedRegions", "background", "scale"]});
         settle();
+        click(pageControl("experiments.type.0"));
+        type = Ui.experimentDialog(this, app, "experiments.typeDialog");
         for (const name of ["sampleForm", "beamMode", "radiationProbe"])
-            verify(!pageControl("experimentType." + name).enabled, "Measured data fixes the selected experiment's type selectors");
+            verify(!Ui.experimentTypeField(this, type, name).enabled, "Measured data fixes the selected experiment's type selectors");
+        type.close();
+        tryCompare(type, "visible", false, 2000, "The measured type check leaves the shared window ready for the next case");
     }
     function check_no_new_type_group_data() { return ["none", "selected"].map(tag => ({tag:tag})); }
     function check_no_new_type_group(data) {

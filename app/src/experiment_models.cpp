@@ -824,6 +824,14 @@ bool LinkedStructureListModel::setEnabled(int row, bool enabled) {
     return false;
 }
 
+bool LinkedStructureListModel::solo(int row) {
+    const auto key=keyAt(row);
+    for(const auto& held:experiment_.linked_structures)if(held.get()==key) {
+        return editor_.apply_creation_control(edi::Edit::solo_link(experiment_,held.get()),true,{ProjectEditor::CreationAction::Kind::PhaseSolo,held.get()}).isEmpty();
+    }
+    return false;
+}
+
 void LinkedStructureListModel::append() {
     // The first CURRENT project structure not linked yet that may be linked, at the original defaults.
     // Cached Qt offers/counts are presentation, never live membership authority.

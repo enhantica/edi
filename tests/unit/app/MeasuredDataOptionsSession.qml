@@ -635,8 +635,8 @@ ExperimentWorkflowSession {
     }
 
     function dataAction(project, name, replacing) {
-        const row = project.currentExperimentIndex;
-        const rowAction = replacing ? "experiments.dataMore." : "experiments.loadData.";
+        const row = project.currentExperimentGroup;
+        const rowAction = replacing ? "experiments.datasets." : "experiments.loadData.";
         click(pageControl(rowAction + row));
         let menu;
         tryVerify(() => {

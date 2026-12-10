@@ -96,7 +96,7 @@ TestCase {
         let menu;
         tryVerify(() => {
             const table = findChild(group, "experiments.list");
-            menu = Ui.find(group, "experiments.dataMore.0", true);
+            menu = Ui.find(group, "experiments.datasets.0", true);
             return table && table.count > 0 && table.roomColumn && table.roomColumn.height > 0 &&
                    menu && menu.enabled;
         }, 3000, "The populated Experiments table in Main exposes a usable first-row menu");

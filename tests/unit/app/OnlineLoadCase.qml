@@ -184,8 +184,9 @@ TestCase {
         const measured = data.action.startsWith("data");
         if (measured) {
             const project = Session.project;
-            const prefix = project.currentExperiment.calculationOnly ? "experiments.loadData." : "experiments.dataMore.";
-            click(pageControl(prefix + project.currentExperimentIndex));
+            const empty = !project.scan && project.currentExperiment.calculationOnly;
+            const prefix = empty ? "experiments.loadData." : "experiments.datasets.";
+            click(pageControl(prefix + project.currentExperimentGroup));
         } else {
             click(load);
         }
@@ -275,22 +276,32 @@ TestCase {
 
     function check_actions_and_formats(data) {
         resetProject();
-        const load = openPage(data);
-        const create = pageControl(data.group + ".create");
-        const duplicate = pageControl(data.group + ".duplicate");
-        const items = [create, load, duplicate];
+        openPage(data);
+        const entity = data.group === "experiments" ? "experiment" : "structure";
+        let items;
         tryVerify(() => {
+            settle();
+            items = ["create", "load", "duplicate"].map(action =>
+                Ui.find(pageItem(), data.group + "." + action, true));
+            if (!items.every(item => item && typeof item.mapToItem === "function"))
+                return false;
             const [first, second, third] = items.map(item => item.mapToItem(app.contentItem, 0, item.height / 2));
             return first.x < second.x && second.x < third.x &&
                    Math.abs(second.y - first.y) < 1 && Math.abs(third.y - first.y) < 1;
         }, 3000, "Create, Load and Duplicate share one rendered row in that order");
-        verify(/^Load(?:\s*[▾▼])?$/.test(load.text), "The Load button has its menu caret");
-        if (load.text.trim() === "Load") {
-            const caret = Style.Fonts.icon("fa-solid:caret-down");
-            verify(Render.texts(load).some(item => Ui.rendered(item) &&
-                       item.font.family === caret.family && item.text === caret.text),
-                   "The rendered Load button includes its downward menu caret");
-        }
+        const [create, load, duplicate] = items;
+        verify(["Create", "Create " + entity].includes(create.text), "The first action creates this entity");
+        compare(load.text.replace(/\s*[▾▼]$/, ""), create.text.replace("Create", "Load"),
+                "The Load and Create buttons use the same short or full entity label");
+        compare(duplicate.text, create.text.replace("Create", "Duplicate"),
+                "The third action duplicates this entity using the same label width");
+        const carets = ["fa-solid:caret-down", "ed:caret-down"].map(icon => Style.Fonts.icon(icon));
+        Ui.scrollIntoView(load);
+        tryVerify(() => {
+            settle();
+            return /[▾▼]$/.test(load.text) || Render.texts(load).some(item => Ui.rendered(item) &&
+                carets.some(caret => item.font.family === caret.family && item.text === caret.text));
+        }, 3000, "The rendered Load button includes its downward menu caret");
         click(load);
         const menu = findChild(pageItem(), data.group + ".load.menu");
         verify(menu !== null, "The current page owns a Load menu");
@@ -298,7 +309,7 @@ TestCase {
         compare(menu.count, 3 * data.groups.length, "Only the declared headers and actions occupy the menu");
         for (const [index, group] of data.groups.entries()) {
             const header = menu.itemAt(3 * index);
-            compare(header.text, group[0], "The menu names the group of files it loads");
+            compare(header.text, group[0], "The menu names the kind of input it accepts");
             verify(typeof header.triggered !== "function" && typeof header.clicked !== "function",
                    "Group headings are inert labels without an item action");
             const heldIndex = menu.currentIndex;
@@ -321,21 +332,35 @@ TestCase {
                         "The format or source hint uses the secondary text colour");
             }
         }
-        const entity = data.group === "experiments" ? "experiment" : "structure";
-        verify(["Create", "Create " + entity].includes(create.text), "The first action creates this entity");
-        compare(duplicate.text, create.text.replace("Create", "Duplicate"),
-                "The third action duplicates this entity using the same label width");
         if (data.group === "experiments") {
             menu.close();
-            const file = pageControl("experiments.loadData.0");
-            verify(file.text.startsWith("Load data"), "An empty experiment offers its own load action");
-            click(file);
+            tryVerify(() => {
+                settle();
+                return !menu.visible;
+            }, 3000, "The full experiment menu releases the measured-data cell");
+            const dataCell = pageControl("experiments.loadData.0");
+            verify(dataCell.enabled && /^Load(?:…|\.\.\.)$/.test(dataCell.text),
+                   "The empty experiment exposes its in-cell measured-data action");
+            click(dataCell);
             const dataMenu = findChild(pageItem(), "experiments.load.dataMenu");
+            tryCompare(dataMenu, "opened", true, 3000, "The empty dataset cell opens the separate measured-data menu");
             compare(dataMenu.target, Session.project.currentExperiment,
                     "The row's measured-data menu targets its own experiment");
             compare(Array.from({length: dataMenu.count - 1}, (_, index) => dataMenu.itemAt(index + 1).text),
                     ["From file…", "Several files as a series…", "Folder as a series…", "From web…"],
                     "The measured-data menu offers the exact file, folder and web actions");
+            for (const [name, hint] of [["dataFile", ".xye .xy .dat .txt .csv · .int .hkl"],
+                                       ["dataWeb", "EasyDiffraction"]]) {
+                const action = findChild(dataMenu.contentItem, "experiments.load." + name);
+                verify(action && action.enabled, "The dataset menu exposes its own file and web entry: " + name);
+                verify(Render.texts(action.contentItem).some(item => item.text === hint),
+                       "The dataset menu shows the format or source for " + name);
+            }
+            dataMenu.close();
+            tryVerify(() => {
+                settle();
+                return !dataMenu.visible;
+            }, 3000, "The dataset menu releases the experiment page");
         }
     }
 

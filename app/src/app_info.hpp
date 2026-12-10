@@ -148,6 +148,7 @@ struct Tutorial {
     Q_PROPERTY(QStringList tagIcons MEMBER tag_icons CONSTANT)
     Q_PROPERTY(QStringList tagColors MEMBER tag_colors CONSTANT)
     Q_PROPERTY(QStringList tagDarkColors MEMBER tag_dark_colors CONSTANT)
+    Q_PROPERTY(QStringList tagOutlined MEMBER tag_outlined CONSTANT)
 
    public:
     QString id;
@@ -158,7 +159,7 @@ struct Tutorial {
     QStringList completion;
     QString stop;
     QList<TutorialStep> steps;
-    QStringList tag_labels{}, tag_icons{}, tag_colors{}, tag_dark_colors{};
+    QStringList tag_labels{}, tag_icons{}, tag_colors{}, tag_dark_colors{}, tag_outlined{};
     // Its tags as the manifest gives them, "family:value".
     QStringList tags{};
 };

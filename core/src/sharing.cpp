@@ -10,6 +10,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "edi/categories.hpp"
@@ -573,6 +574,47 @@ std::string share_refusal(const Project& project, const Parameter& parameter) {
         if (other && other->second == part->second) return dependent_reason(project, dependent.unique_name);
     }
     return {};
+}
+
+std::unordered_map<const Parameter*, std::string> share_refusals(const Project& project) {
+    const std::vector<NamedParameter> parameters = named_parameters(project);
+    const std::vector<NamedParameter> dependents = named_dependents(project);
+    std::unordered_map<const Parameter*, std::string> refusals;
+    refusals.reserve(parameters.size() + dependents.size());
+    if (project.sequential_fit.declared()) {
+        for (const auto* list : {&parameters, &dependents})
+            for (const NamedParameter& named : *list)
+                if (!refusals.contains(named.parameter))
+                    refusals.emplace(named.parameter, named.parameter->dependence == Dependence::Independent
+                                                          ? std::string()
+                                                          : dependent_reason(project, named.unique_name));
+        return refusals;
+    }
+    // The experiments holding each path, and the first dependent a constraint or symmetry sets at each path, in the
+    // order share_refusal reads them.
+    std::unordered_map<std::string, std::set<std::string>> holders;
+    std::unordered_map<std::string, std::string> set_at;
+    std::unordered_map<const Parameter*, std::optional<std::pair<std::string, std::string>>> parts;
+    for (const auto* list : {&parameters, &dependents}) {
+        for (const NamedParameter& named : *list) {
+            auto part = experiment_part(project, named.unique_name);
+            if (part) {
+                holders[part->second].insert(part->first);
+                if (list == &dependents) set_at.try_emplace(part->second, named.unique_name);
+            }
+            parts.try_emplace(named.parameter, std::move(part));
+        }
+    }
+    for (const auto& [parameter, part] : parts) {
+        const std::size_t held = part ? holders[part->second].size() : 0;
+        std::string refusal;
+        if (!part || held < 2) refusal = "already one value for all experiments";
+        else if (held < project.experiments.size()) refusal = "not in every experiment";
+        else if (const auto found = set_at.find(part->second); found != set_at.end())
+            refusal = dependent_reason(project, found->second);
+        refusals.emplace(parameter, std::move(refusal));
+    }
+    return refusals;
 }
 
 bool parametric_shared(const Project& project, const Parameter& parameter) {

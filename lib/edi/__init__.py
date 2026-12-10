@@ -763,6 +763,136 @@ def _analysis(self: Project) -> Analysis:
 Project.analysis = property(_analysis)
 
 
+class _BankedDataset:
+    """A measured dataset with one block per detector bank."""
+
+    def __init__(self, name: str, banks: tuple) -> None:
+        self._name = name
+        self._banks = banks
+
+    @property
+    def name(self) -> str:
+        """The dataset's name."""
+        return self._name
+
+    @property
+    def banks(self) -> tuple:
+        """The detector banks in file order."""
+        return self._banks
+
+    def __getattr__(self, attribute: str) -> object:
+        return getattr(self._banks[0], attribute)
+
+
+class ExperimentGroup:
+    """An experiment holding datasets, each with its own data or detector banks."""
+
+    def __init__(self, name: str, datasets: tuple) -> None:
+        self._name = name
+        self._datasets = datasets
+
+    @property
+    def name(self) -> str:
+        """The experiment's name."""
+        return self._name
+
+    @property
+    def datasets(self) -> tuple:
+        """The experiment's measured datasets in file order."""
+        return self._datasets
+
+    def __getattr__(self, attribute: str) -> object:
+        return getattr(self._datasets[0], attribute)
+
+    def __repr__(self) -> str:
+        names = ', '.join(dataset.name for dataset in self._datasets)
+        return f'<ExperimentGroup {self._name!r}: {names}>'
+
+
+class _GroupedExperiments:
+    """The experiments of a project whose experiments hold several datasets (ADR-0134).
+
+    Names, iteration and lookup go by experiment; a dataset is still found by its own name,
+    and every other member is the block collection's.
+    """
+
+    def __init__(self, project: Project, blocks) -> None:
+        self._project = project
+        self._blocks = blocks
+
+    def _entries(self) -> list:
+        blocks = list(self._blocks.values())
+        entries = []
+        for name, datasets, _ in self._project._experiment_groups():
+            members = tuple(
+                _BankedDataset(dataset_name, tuple(blocks[index] for index in indices))
+                if banked
+                else blocks[indices[0]]
+                for dataset_name, indices, banked in datasets
+            )
+            if len(datasets) == 1 and not datasets[0][2] and members[0].name == name:
+                entries.append((name, members[0]))
+            else:
+                entries.append((name, ExperimentGroup(name, members)))
+        return entries
+
+    @property
+    def names(self) -> list[str]:
+        """The experiments' names, in order."""
+        return [name for name, _ in self._entries()]
+
+    def keys(self) -> _Iterator[str]:
+        return iter(self.names)
+
+    def values(self) -> _Iterator:
+        return iter([item for _, item in self._entries()])
+
+    def items(self) -> _Iterator:
+        return iter(self._entries())
+
+    def __iter__(self) -> _Iterator:
+        return self.values()
+
+    def __len__(self) -> int:
+        return len(self._entries())
+
+    def __contains__(self, key) -> bool:
+        return any(name == key for name, _ in self._entries()) or key in self._blocks
+
+    def __getitem__(self, key: int | str) -> object:
+        entries = self._entries()
+        if isinstance(key, int):
+            return entries[key][1]
+        for name, item in entries:
+            if name == key:
+                return item
+        return self._blocks[key]
+
+    def __getattr__(self, attribute: str) -> object:
+        return getattr(self._blocks, attribute)
+
+    def __repr__(self) -> str:
+        return f'<Experiments {self.names!r}>'
+
+
+_experiments_blocks = Project.experiments
+
+
+def _experiments(self: Project) -> object:
+    """The project's experiments; an experiment holding several datasets lists once (ADR-0134)."""
+    blocks = _experiments_blocks.__get__(self)
+    groups = self._experiment_groups()
+    names = [name for name, _, _ in groups]
+    if all(
+        len(datasets) == 1 and not datasets[0][2] for _, datasets, _ in groups
+    ) and names == list(blocks.names):
+        return blocks
+    return _GroupedExperiments(self, blocks)
+
+
+Project.experiments = property(_experiments)
+
+
 from edi import _project_output as _output  # noqa: E402 - after the extension's resolution
 
 # edi's data folder, beside the package in a source checkout: the report's vendored chart

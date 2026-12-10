@@ -63,7 +63,9 @@ EaComponents.ListViewParameter {
     property int columnAlignment: Text.AlignHCenter
     // The most significant digits of a value without an uncertainty (NumberText.parameter).
     property int significantDigits: 6
-    readonly property real room: width - leftPadding - rightPadding
+    // The room for the digits: the badge glyph after them takes its own advance (the columns hold it besides).
+    readonly property real badgeSpace: valueBadge.glyph === "" ? 0 : Math.ceil(fullMetrics.advanceWidth(valueBadge.glyph))
+    readonly property real room: width - leftPadding - rightPadding - badgeSpace
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
     // by the app's rule for numbers.
     readonly property bool written: item !== null && item.fileValue !== ""
@@ -104,8 +106,8 @@ EaComponents.ListViewParameter {
     }
     // The value as written, at the full size, and its padding: the column fits its content, never the field's
     // background (the owner, 2026-11-23). A width that followed a shortened text would change the room it is
-    // shortened for.
-    implicitWidth: Math.ceil(NumberText.renderedWidth(valueText, fullMetrics)) + leftPadding + rightPadding
+    // shortened for. The badge's room is its fixed space, not the reserve, which follows the cell's own width.
+    implicitWidth: Math.ceil(NumberText.renderedWidth(valueText, fullMetrics)) + 2 * padding + badgeSpace
     font.pixelSize: activeFocus ? EaStyle.Sizes.fontPixelSize : scaledPixelSize > 1 && scaledPixelSize < EaStyle.Sizes.fontPixelSize && NumberText.renderedWidth(fullText, scaledMetrics) > room ? scaledPixelSize - 1 : scaledPixelSize
     readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
     horizontalAlignment: overflows ? Text.AlignLeft : columnAlignment
@@ -125,9 +127,14 @@ EaComponents.ListViewParameter {
     }
     onTextChanged: ApplicationInfo.editorTextChanged()
     // A free value is in the status bar's green, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
-    // A value a user constraint computes is in the constrained colour, a shared one in Shared's, read-only or not (owner
-    // record 2026-11-26).
-    color: !enabled && muteDisabledValue ? EaStyle.Colors.themeForegroundMinor : warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? AppColors.constrained : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+    // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
+    // ADR-0116; the owner, 2026-12-08).
+    color: !enabled && muteDisabledValue ? EaStyle.Colors.themeForegroundMinor : warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+
+    // The badge after a constrained or shared value: a glyph after the idle text (ValueBadge).
+    readonly property ValueBadge valueBadge: ValueBadge {
+        item: cell.item
+    }
 
     // The menu opens under the cell, where the tooltips would cover it.
     readonly property bool popupOpen: contextMenu?.visible ?? false
@@ -157,7 +164,7 @@ EaComponents.ListViewParameter {
     enabled: refinable
     // The value and its uncertainty as text, by the app's one rule for numbers in cells (NumberText).
     parameter: item ? {
-        "value": cell.shownValue,
+        "value": cell.shownValue + valueBadge.glyph,
         "error": cell.written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
         "enabled": cell.refinable,
         "fittable": cell.canFit || cell.fitBlocked,

@@ -133,12 +133,13 @@ void set_description_options(OptionListModel* options, std::vector<std::string> 
 }
 }  // namespace
 
-ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& project, edi::ExperimentBase& experiment,
+ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& project, std::shared_ptr<edi::ExperimentBase> held,
                                          ProjectEditor& editor, ParameterRegistry& registry, QObject* parent)
     : QObject(parent),
       project_(project),
-      experiment_(experiment),
-      made_for_(experiment.experiment_type),
+      held_(std::move(held)),
+      experiment_(*held_),
+      made_for_(experiment_.experiment_type),
       editor_(editor),
       registry_(registry),
       sample_form_options_(new OptionListModel(this)),
@@ -168,20 +169,32 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       peak_asymmetry_(new ParameterListModel([this] { return category("peak").asymmetry; }, registry, this)),
       absorption_(new ParameterListModel([this] { return category("absorption").fields; }, registry, this)),
       extinction_(new ParameterListModel([this] { return category("extinction").fields; }, registry, this)),
-      background_(new BackgroundListModel(experiment, editor, registry, this)),
-      background_terms_(new BackgroundTermListModel(experiment, editor, registry, this)),
-      excluded_regions_(new ExcludedRegionListModel(experiment, editor, this)),
-      reflections_(new ReflectionListModel(experiment, this)),
-      single_crystal_reflections_(new SingleCrystalReflectionModel(experiment, project, this)),
-      preferred_orientation_(new PrefOrientListModel(experiment, editor, registry, this)),
-      linked_structures_(new LinkedStructureListModel(project, experiment, editor, registry, this)),
-      scattering_source_(new ScatteringSourceViewModel(experiment, editor, this)),
-      measured_range_(new RangeViewModel(experiment, this)),
-      pattern_(new PatternModel(experiment, this)),
-      text_(new BlockText([saved, &experiment] { return saved(std::filesystem::path(edi::entity_path("", "experiment", experiment.name)).generic_string()); }, this,
-                          [&experiment] { return std::filesystem::path(edi::entity_path("", "experiment", experiment.name)).generic_string(); },
-                          [&experiment] { return edi::fixed_categories(experiment); },
-                          [saved, &experiment] { return saved.discovered(std::filesystem::path(edi::entity_path("", "experiment", experiment.name)).generic_string()); })) {
+      background_(new BackgroundListModel(experiment_, editor, registry, this)),
+      background_terms_(new BackgroundTermListModel(experiment_, editor, registry, this)),
+      excluded_regions_(new ExcludedRegionListModel(experiment_, editor, this)),
+      reflections_(new ReflectionListModel(experiment_, this)),
+      single_crystal_reflections_(new SingleCrystalReflectionModel(experiment_, project, this)),
+      preferred_orientation_(new PrefOrientListModel(experiment_, editor, registry, this)),
+      linked_structures_(new LinkedStructureListModel(project, experiment_, editor, registry, this)),
+      scattering_source_(new ScatteringSourceViewModel(experiment_, editor, this)),
+      measured_range_(new RangeViewModel(experiment_, this)),
+      pattern_(new PatternModel(experiment_, this)),
+      // The file the block is saved in, its experiment's when it shares one (ADR-0134); the categories found are its
+      // own block's.
+      text_(new BlockText([saved, &project, &experiment = experiment_] { return saved(edi::experiment_file(project, experiment.name)); }, this,
+                          [&project, &experiment = experiment_] { return edi::experiment_file(project, experiment.name); },
+                          [&project, &experiment = experiment_](const std::string& block) {
+                              // A sibling bank keeps its own fixed categories: a measured bank's type stays fixed
+                              // whichever bank is selected.
+                              const std::string key = edi::KeyTraits<edi::BraggPdExperiment>::canonical(block);
+                              for (const auto& held : project.experiments)
+                                  if (!block.empty() && edi::KeyTraits<edi::BraggPdExperiment>::canonical(held->name.value()) == key)
+                                      return edi::fixed_categories(*held);
+                              return edi::fixed_categories(experiment);
+                          },
+                          [saved, &project, &experiment = experiment_] { return edi::block_section(saved.discovered(edi::experiment_file(project, experiment.name)), experiment.name); })) {
+    // A dataset saved with others in one file finds and edits its generated categories in its own block.
+    text_->setBlock([&experiment = experiment_] { return std::string(experiment.name.value()); });
     capturePattern();  // the measured data shows before the first calculation is published
     // The options follow the experiment's type, which is read-only, so they are set once.
     const edi::BeamModeEnum mode = experiment_.effective_beam_mode();

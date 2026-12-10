@@ -6,8 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures import wish_banks
 from tests.fixtures.fittability.saved_reference import fingerprints
-from tests.fixtures.metadata_transition import retired_source_fields
+from tests.fixtures.metadata_transition import retired_source_fields, shared_taurine
+from tests.fixtures.stop_defaults import example_inputs
+from tests.fixtures.table_display.source_uncertainties import previous_bytes as source_bytes
 
 
 @pytest.mark.parametrize('spelling', ['0', '0.0'])
@@ -59,7 +62,7 @@ def test_retired_source_projection_accepts_path_and_string_without_skipping_iden
     name, name_type
 ):
     source = retired_source_fields.ROOT / name
-    actual = source.read_bytes()
+    actual = wish_banks.read_source(source)
     row = retired_source_fields.rows()[name]
     with zipfile.ZipFile(retired_source_fields.HERE / 'retired-source-fields.zip') as archive:
         expected = archive.read(row['before_sha256'])
@@ -68,3 +71,27 @@ def test_retired_source_projection_accepts_path_and_string_without_skipping_iden
     )
     with pytest.raises(AssertionError, match='entire independently archived source'):
         retired_source_fields.previous_bytes(name_type(name), actual + b'\n# extra byte\n')
+
+
+def test_retired_source_census_requires_complete_current_and_archived_bytes():
+    for name, row in retired_source_fields.rows().items():
+        raw = source_bytes(name, wish_banks.read_source(retired_source_fields.ROOT / name))
+        before = retired_source_fields.previous_bytes(name, raw)
+        assert (
+            hashlib.sha256(
+                example_inputs.composed_bytes(name, shared_taurine.previous_bytes(name, raw))
+            ).hexdigest()
+            == row['after_sha256']
+        ), 'Every release source projection binds its complete committed current input'
+        assert hashlib.sha256(before).hexdigest() == row['before_sha256'], (
+            'Every release source projection retains its complete independent older input'
+        )
+        for damaged in (
+            raw + b'# extra scientific context\n',
+            raw.replace(b'crysta', b'wrong', 1)
+            if b'crysta' in raw
+            else raw + b'_unowned.science 1.25\n',
+        ):
+            assert damaged != raw, 'Each whole-source adversary must change an unowned byte'
+            with pytest.raises(AssertionError, match='entire independently archived source'):
+                retired_source_fields.previous_bytes(name, damaged)

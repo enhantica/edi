@@ -36,10 +36,7 @@ start:
   - case: pd-neut-tof_ho2bacuo5-wish
     files:
     - analysis/analysis.edi
-    - experiments/wish_2_9.edi
-    - experiments/wish_3_8.edi
-    - experiments/wish_4_7.edi
-    - experiments/wish_5_6.edi
+    - experiments/wish.edi
     - project.edi
     - structures/Ho2BaCuO5.edi
     - structures/Ho2O3.edi
@@ -68,12 +65,14 @@ steps:
 
     print(project.structures.names)
 
-    print(project.experiments.names)'
+    print([bank.name for bank in project.experiments[''wish''].datasets])'
   cli: '# In a new empty folder, as in lesson 1.1.
 
     python -m edi download-data pd-neut-tof_ho2bacuo5-wish -d downloads && mv downloads/*/pd-neut-tof_ho2bacuo5-wish hbco
 
     ls hbco/structures hbco/experiments
+
+    grep ''^data_'' hbco/experiments/wish.edi
 
     '
   callouts:
@@ -88,8 +87,8 @@ steps:
     target: examples.search
     check: examples-search:pd-neut-tof_ho2bacuo5-wish
   - title: Open the Ho₂BaCuO₅ example
-    text: 'Click **Ho₂BaCuO₅ [P2₁''/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS** to open it: two structures and four experiments,
-      one for each pair of WISH detector banks.'
+    text: 'Click **Ho₂BaCuO₅ [P2₁''/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS** to open it: two structures and one WISH
+      experiment with four bank-pair datasets.'
     page: project
     target: examples.open.pd-neut-tof_ho2bacuo5-wish
     check: example:pd-neut-tof_ho2bacuo5-wish
@@ -98,7 +97,7 @@ steps:
     page: project
     target: appBar.tab.structure
     check: page:structure
-  explain: 'The project holds two structures, Ho2BaCuO5 and the small impurity phase Ho2O3, and four experiments: wish_5_6,
+  explain: 'The project holds two structures, Ho2BaCuO5 and the small impurity phase Ho2O3, and one WISH experiment with four bank datasets: wish_5_6,
     wish_4_7, wish_3_8 and wish_2_9, one for each pair of detector banks.'
 - id: step-02
   action: Inspect the magnetic symmetry modes.

@@ -105,6 +105,7 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: "kSearch.clear"
                     fontIcon: "ed:fit-skipped-or-superseded"
+                    background: Item {}
                     enabled: group.rows.length > 0
                     ToolTip.text: qsTr("Remove all marked peaks")
                     onClicked: group.chart.axisProject.clearKMarks()
@@ -178,6 +179,7 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `kSearch.remove.${row.index}`
                     fontIcon: "ed:fit-skipped-or-superseded"
+                    background: Item {}
                     ToolTip.text: qsTr("Drop this peak")
                     onClicked: group.chart.axisProject.removeKMark(row.modelData.index)
                 }

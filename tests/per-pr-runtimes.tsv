@@ -10,11 +10,35 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T04:02:44Z
+# measured_utc = 2026-12-10T08:02:59Z
 #
+# Merged task and development runtime inventories by node and fixture key without remeasurement.
+# Task bank rendered 2026-12-10T04:46:15Z.
+# Task bank rendered 2026-12-10T04:31:40Z.
+# Task bank rendered 2026-12-09T21:56:26Z.
+# Task bank rendered 2026-12-09T16:21:46Z.
+# Rows merged by node id from two records, both kept:
+# Recorded from: scoped linked-scan red-first replay
+#   Collected tests: 287554; with a reported duration: 95817; Module-scoped fixture costs recorded: 247
+# Recorded from: focused Linux deferred NeXus and retained collection replay (final-edi-native.log, final-existing-collection.log)
+#   Collected tests: 288075; with a reported duration: 96030; Module-scoped fixture costs recorded: 248
+# Then merged with development rows (measured_utc 2026-12-09T05:03:03Z, "Merged task and development runtime inventories").
+# Magnetic structure actor rows reconciled to the merged native cases.
+# Development bank rendered 2026-12-09T06:37:29Z.
+# Combined bank from dd1976d3a and 3cb809d6b by node and fixture key, without remeasurement.
+# On overlapping measurements keep the newer bank, using dev on a date tie.
+# Development bank rendered 2026-12-09T23:23:30Z.
+# Recorded from: focused plain-data picker remeasurement, existing inventory carried
+# Collected tests: 288065; with a reported duration: 103737
+# Development bank rendered 2026-12-10T02:51:23Z.
+# Recorded from: focused NeXus chooser replay, existing inventory carried
+# Collected tests: 288065; with a reported duration: 103740
+# Module-scoped fixture costs recorded: 250
+# Development bank rendered 2026-12-10T04:02:44Z.
 # Recorded from: banked rows (nothing added; 9 stale row(s) dropped)
 # Collected tests: 295585; with a reported duration: 108770
 # Module-scoped fixture costs recorded: 251
+# The two overlapping magnetic actor holes retain the development failure reasons.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +53,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 295585
+# inventory_python = 295599
 # inventory_cpp = 51
-# inventory_measured = 213624
-# inventory_unmeasured = 82012
+# inventory_measured = 213627
+# inventory_unmeasured = 82023
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 99757
+# inventory_pr_python = 99771
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -627,6 +651,10 @@ UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_views
 0.250	tests/integration/app/test_online_copy_choice.py::test_app_cold_reopen_keeps_saved_scan_template
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_embeds_verified_scan_members[False]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_embeds_verified_scan_members[True]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-open]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-progress]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[44000-example]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[five-bank-points]
 0.199	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[20-52428800-True]
 0.510	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[20-52428801-False]
 0.250	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[21-52428800-False]
@@ -202259,6 +202287,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_cif_refusal.p
 0.020	tests/integration/py/test_experiment_cif_refusal.py::test_project_experiment_cif_discovery_preserves_main_selection_and_refusal[upper-suffix-underscore]
 0.010	tests/integration/py/test_experiment_cif_refusal.py::test_project_experiment_cif_discovery_preserves_main_selection_and_refusal[upper-suffix-upper]
 0.010	tests/integration/py/test_experiment_cif_refusal.py::test_project_experiment_cif_discovery_preserves_main_selection_and_refusal[upper-suffix-wrapped-row]
+0.020	tests/integration/py/test_experiment_dataset_persistence.py::test_legacy_bundled_lif_resaves_as_one_block
+UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_dataset_persistence.py::test_python_wish_experiment_retains_all_banks_after_save
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_description_members_expose_the_effective_probe_defaults[neutron]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_description_members_expose_the_effective_probe_defaults[xray]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes[app/examples/pd-xray-cwl_lif/project/project.edi]
@@ -206096,6 +206126,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_report_storage.py::test_
 0.280	tests/integration/py/test_reset_and_required.py::test_reset_observer_detects_wrong_destination_and_unclosed_project[open-project]
 0.290	tests/integration/py/test_reset_and_required.py::test_reset_observer_detects_wrong_destination_and_unclosed_project[project-page]
 0.320	tests/integration/py/test_reset_and_required.py::test_scan_rule_required_is_an_unlabelled_editable_icon_toggle
+0.130	tests/integration/py/test_retired_absorption_bytes.py::test_retired_source_census_requires_complete_current_and_archived_bytes
 0.000	tests/integration/py/test_retired_absorption_bytes.py::test_retired_source_projection_accepts_path_and_string_without_skipping_identity[Path-docs/user/cli/pd-neut-cwl_cosio-d20/project/analysis/analysis.edi]
 0.000	tests/integration/py/test_retired_absorption_bytes.py::test_retired_source_projection_accepts_path_and_string_without_skipping_identity[Path-docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/analysis/analysis.edi]
 0.000	tests/integration/py/test_retired_absorption_bytes.py::test_retired_source_projection_accepts_path_and_string_without_skipping_identity[Path-docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/analysis/analysis.edi]
@@ -212570,6 +212601,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_c34_t28_value_expressions.py:
 0.000	tests/system/py/test_case_examples.py::test_curated_tag_observer_refuses_any_missing_extra_or_changed_chip[renamed-tagLabels]
 0.000	tests/system/py/test_case_examples.py::test_every_case_row_has_only_its_curated_registry_labels_icons_and_tones[case-only]
 0.000	tests/system/py/test_case_examples.py::test_every_case_row_has_only_its_curated_registry_labels_icons_and_tones[collection-extras]
+UNMEASURED:failed-in-this-run	tests/system/py/test_case_examples.py::test_examples_tags_follow_workflow_page_order
 0.000	tests/system/py/test_case_examples.py::test_inventory_observer_refuses_extra_missing_and_duplicate_cases[duplicate]
 0.000	tests/system/py/test_case_examples.py::test_inventory_observer_refuses_extra_missing_and_duplicate_cases[extra]
 0.000	tests/system/py/test_case_examples.py::test_inventory_observer_refuses_extra_missing_and_duplicate_cases[missing]
@@ -281789,6 +281821,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_experiment_create_and_
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_experiment_create_and_replace.py::test_retired_new_experiment_type_group_is_absent[selected]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_experiment_create_and_replace.py::test_wrong_type_data_is_refused_without_changing_the_target[powder-target]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_experiment_create_and_replace.py::test_wrong_type_data_is_refused_without_changing_the_target[single-crystal-target]
+UNMEASURED:failed-in-this-run	tests/system/py/test_experiment_dataset_cli.py::test_cli_preserves_datasets_through_calculation_and_save
 0.000	tests/system/py/test_fast_chart_fit_timing.py::test_every_pattern_overhead_on_each_actual_chart_tab[pattern]
 0.000	tests/system/py/test_fast_chart_fit_timing.py::test_every_pattern_overhead_on_each_actual_chart_tab[stacked]
 0.000	tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_adaptive_is_retained]
@@ -284304,6 +284337,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_parametric_linear.py::test_sh
 UNMEASURED:failed-in-this-run	tests/system/py/test_parametric_linear.py::test_shared_linear_fit_recovers_truth_and_undamped_covariance[True]
 UNMEASURED:failed-in-this-run	tests/system/py/test_parametric_linear.py::test_shared_scale_and_local_background_follow_the_analytic_fit[False]
 UNMEASURED:failed-in-this-run	tests/system/py/test_parametric_linear.py::test_shared_scale_and_local_background_follow_the_analytic_fit[True]
+UNMEASURED:failed-in-this-run	tests/system/py/test_parametric_sharing_controls.py::test_current_parameter_values_use_the_status_badge_renderers
 0.770	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[bulk_shared_is_one_undo]
 1.030	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[column_follows_fitting_mode]
 1.990	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[group_edits_and_undo]
@@ -293639,6 +293673,9 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_catalogue_agreement_factors.py:
 0.010	tests/unit/py/test_corpus_parameter_paths.py::test_corpus_positions_follow_input_ids_and_row_order[intensity]
 0.000	tests/unit/py/test_corpus_parameter_paths.py::test_corpus_scale_shortcut_requires_one_declared_link[phase 12\n]
 0.000	tests/unit/py/test_corpus_parameter_paths.py::test_corpus_scale_shortcut_requires_one_declared_link[phase 12\nother 31\n]
+UNMEASURED:failed-in-this-run	tests/unit/py/test_dataset_label_contract.py::test_label_icons_use_the_pinned_motif
+UNMEASURED:failed-in-this-run	tests/unit/py/test_dataset_label_contract.py::test_label_vocabulary
+UNMEASURED:failed-in-this-run	tests/unit/py/test_dataset_label_contract.py::test_motif_pin_includes_new_label_assets
 0.050	tests/unit/py/test_e02_t2_io_parity.py::test_e02_t2_cif_and_edi_structures_are_model_equivalent[from_cif_path]
 0.040	tests/unit/py/test_e02_t2_io_parity.py::test_e02_t2_cif_and_edi_structures_are_model_equivalent[from_cif_str]
 0.000	tests/unit/py/test_e02_t2_io_parity.py::test_e02_t2_format_discriminator_rejects_unsupported_selector_bodies[background-body-without-selector]
@@ -295488,6 +295525,7 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_tutorial_package.py::test_tutor
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_named_refusal_keeps_the_original_action_preservation_contract
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_nonliteral_actions_cannot_claim_the_redundant_assignment_adaptation
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[choose-token:experimentType.sampleForm=powder]
+0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[choose-token:experiments.typeDialog.type.sampleForm=powder]
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[fill:peak.broad_gauss_v=-0.1]
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[type:a:]
 0.000	tests/unit/py/test_update_archive_size.py::test_admit_current_and_boundary_archive_sizes[61000000]

@@ -6,7 +6,7 @@
 
 - The magnetic symmetry dialog shows each magnetic group's irrep and its isotropy subgroups, can filter the groups by isotropy, and says why a level has no isotropy subgroup `desktop` `web` <!-- interfaces: desktop,web -->
 - Commensurate magnetic structures with several propagation vectors can be chosen in the magnetic symmetry dialog `desktop` `web` <!-- interfaces: desktop,web -->
-- A Mode types table for a structure with a parent record: each mode type can be switched between Atom-based and Mode-based, which decomposes the structure from its parent into that type's modes, and the mode amplitudes appear in the Parameters table `desktop` `web` <!-- interfaces: desktop,web -->
+- The Modes cell of the Structures table opens Symmetry modes, where each mode family can be switched between atom-based and mode-based in one step to undo: switching one on decomposes the structure from its parent into that family's modes, and the mode amplitudes appear in the Parameters table `desktop` `web` <!-- interfaces: desktop,web -->
 - Magnetic symmetry analysis, propagation vector search and magnetic group selection from Python and from python -m edi `py` `cli-py` <!-- interfaces: python,cli-python -->
 - The Ikeda-Carpenter time-of-flight peak profile, in the form of FullProf's profile 13. Its parameters are checked against their supported range and the data's time-of-flight range when a project opens, and a project outside it is refused with the reason. A silicon example from SEPD uses it `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Measured data from the online collection or a supported web address can be linked instead of copied: in the app, untick Copy data into the project when loading it. The project keeps the data's address and checksum, and the app, Python, python -m edi and the standalone edi fit download the data again when a fit of a linked project needs it; offline, only data already in the cache can be fitted `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
@@ -27,6 +27,8 @@
 - A new icon set shared by the app, the documentation website and exported reports, with an Icon style choice of Solid, Light or Technical in Preferences; tabs show an icon beside their name, or the icon alone when narrow `desktop` `web` <!-- interfaces: desktop,web -->
 - A simulated NiO pattern as a type IV magnetic example `desktop` `web` <!-- interfaces: desktop,web -->
 - FullProf projects that describe structures by symmetry-mode amplitudes open and fit, with FullProf's four-bank Ho2BaCuO5 example from WISH among the examples `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- An experiment holds its datasets: a scan or a series of several banks is one experiment in the Experiments table, the status bar and the dataset selector, which shows each dataset's banks `desktop` `web` <!-- interfaces: desktop,web -->
+- A linked scan opens at once and downloads its files as you look at them and as the fit reaches them, with the download shown in the fit bar; Fit can start before every file is here `desktop` <!-- interfaces: desktop -->
 
 ## Changed
 
@@ -37,6 +39,7 @@
 - Only the peak types of the experiment's beam mode are listed `desktop` `web` <!-- interfaces: desktop,web -->
 - Tooltips, help and refusals use one tooltip style throughout the app `desktop` `web` <!-- interfaces: desktop,web -->
 - Fit reports show magnetic intensities and the magnetic tick row, also from python -m edi report `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
+- Multi-bank examples now group detector banks under one experiment, with each bank keeping its own calibration and background. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## Fixed
 
@@ -50,3 +53,5 @@
 - The assistant ends Connecting when the provider refuses to start, and refuses to save during a fit trial `desktop` <!-- interfaces: desktop -->
 - New feedback drafts are kept when a submission completes `desktop` <!-- interfaces: desktop -->
 - Wide tables show a sideways scroll bar, and the single-crystal reflections scroll sideways in the sidebar `desktop` `web` <!-- interfaces: desktop,web -->
+- During a sequential fit every bank of a fitted point shows its calculated pattern, background, residual and peak ticks, not only the bank selected when the fit started `desktop` `web` <!-- interfaces: desktop,web -->
+- Choosing one structure of many with the solo button or switching one on or off is one step to undo and recalculates once `desktop` `web` <!-- interfaces: desktop,web -->

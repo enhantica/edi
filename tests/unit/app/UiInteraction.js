@@ -246,6 +246,36 @@ function expandGroup(testCase, probe, window, name) {
         2000, "I10/I19: group expansion finishes before its content is positioned or used: " + name);
 }
 
+function experimentDialog(testCase, window, name) {
+    let dialog;
+    testCase.tryVerify(() => {
+        dialog = itemsWithProperty(windowRoot(window), "owner").map(item => item.owner)
+            .find(owner => owner && owner.objectName === name && owner.opened);
+        return !!dialog;
+    }, 2000, "The experiment action opens its real dialog: " + name);
+    return dialog;
+}
+
+function openExperimentType(testCase, probe, window, index = 0, advanceClock = null) {
+    const name = "experiments.type." + index;
+    let cell;
+    testCase.tryVerify(() => (cell = find(page(window), name, true)) !== null, 2000,
+                       "The selected experiment row exposes its Type cell");
+    scrollIntoView(cell);
+    click(testCase, probe, window, name, advanceClock !== null, advanceClock);
+    if (advanceClock)
+        advanceClock();
+    return experimentDialog(testCase, window, "experiments.typeDialog");
+}
+
+function experimentTypeField(testCase, dialog, axis) {
+    const name = dialog.objectName + ".type." + axis;
+    let field;
+    testCase.tryVerify(() => (field = find(dialog.contentItem, name, true)) !== null, 2000,
+                       "The experiment dialog exposes its selector: " + axis);
+    return field;
+}
+
 // Delegates follow the visual parent graph used by find(), rather than QObject ownership.
 function itemsWithProperty(root, property) {
     if (!root) return [];

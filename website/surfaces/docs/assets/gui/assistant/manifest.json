@@ -79,7 +79,7 @@
     "error": "",
     "example": "pd-neut-cwl_lbco-hrpt",
     "fixture": {
-        "detail": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements",
+        "detail": "La and Ba share 1 site · Neutron powder data · Peak shape fit",
         "id": "pd-neut-cwl_lbco-hrpt",
         "origin": "HRPT @ PSI",
         "samples": [
@@ -88,7 +88,7 @@
         "searchAliases": [
             "pd-neut-cwl_lbco-hrpt",
             "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
-            "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements"
+            "La and Ba share 1 site · Neutron powder data · Peak shape fit"
         ],
         "sources": [
             "docs/user/cli/pd-neut-cwl_lbco-hrpt/project/project.edi",

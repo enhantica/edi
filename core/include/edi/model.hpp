@@ -48,6 +48,7 @@ namespace edi {
 
 struct ExperimentBase;
 struct BraggPdExperiment;
+class ScanDemand;
 struct Structure;
 struct Cell;
 struct AtomSite;
@@ -4979,11 +4980,12 @@ using FileCompleteCallback = std::function<void(const ScanFileRecord&)>;
 
 struct PatternSource;  // presentation.hpp
 // Optional per-file pattern subscriber, fired just before a fitted file's completion event: the file's name and a
-// function that returns its pattern as the fit left it (shared columns, nothing calculated again). The function is
+// function that returns its patterns as the fit left them, one per experiment (a series point: every bank), with
+// shared columns and nothing calculated again. The function is
 // valid only during the call, and a subscriber that does not want this file's pattern does not call it. A file the
 // fit refused fires none (edi ADR-0029).
 using FileFittedCallback =
-    std::function<void(const std::string& file_name, const std::function<PatternSource()>& pattern)>;
+    std::function<void(const std::string& file_name, const std::function<std::vector<PatternSource>()>& pattern)>;
 
 // The whole-scan preamble, fired exactly once before the first file's fit — the seam a progress
 // surface takes its `N` from (the count comes from HERE, never from counting iteration
@@ -5373,6 +5375,22 @@ struct KeyTraits<ExperimentSetMember> {
     static const ItemKey& key(const ExperimentSetMember& row) { return row.experiment_id; }
     static std::string canonical(const std::string& id) { return datablock_key(id, "experiment"); }
     static const char* category() { return "experiment set member"; }
+};
+
+// ADR-0134: one block's membership in an experiment file, keyed by the block name.
+struct ExperimentDataset {
+    ItemKey dataset_id;
+    detail::WrittenText experiment_id;
+    // Blocks with the same nonempty name are detector banks of one dataset.
+    std::string shared_dataset;
+};
+
+template <>
+struct KeyTraits<ExperimentDataset> {
+    static ItemKey& key(ExperimentDataset& row) { return row.dataset_id; }
+    static const ItemKey& key(const ExperimentDataset& row) { return row.dataset_id; }
+    static std::string canonical(const std::string& id) { return datablock_key(id, "experiment"); }
+    static const char* category() { return "experiment dataset"; }
 };
 
 }  // namespace edi
@@ -5864,6 +5882,9 @@ class Project : public detail::ProjectAnchor {
     // configuration reads its data there (scan_runtime_config) while `_sequential_fit.data_dir` keeps the saved
     // folder. Empty until the scan's data has been prepared. Never persisted.
     std::string linked_scan_folder;
+    // A linked scan prepared on demand (scan_demand.hpp): its checked file list and the files made local so far in
+    // linked_scan_folder, shared by every copy of the project. Null when the whole folder was prepared. Never persisted.
+    std::shared_ptr<ScanDemand> linked_scan_demand;
     // ADR-0130: the verified file in the data cache that an HDF5 series linked from the collection or a web address
     // reads, set once its file is fetched and checked against the link's digest. Empty for a local series and until
     // the file is here. Never persisted.
@@ -5922,6 +5943,9 @@ class Project : public detail::ProjectAnchor {
     // `_experiment_set_member`).
     ItemVec<ExperimentSet> experiment_sets;
     ItemVec<ExperimentSetMember> experiment_set_members;
+    // ADR-0134: which experiment each dataset (experiment block) belongs to: the file of several data_ blocks it was
+    // read from, `experiments/<experiment>.edi`. A block no row names is an experiment of its own, one block in its file.
+    ItemVec<ExperimentDataset> experiment_datasets;
     // The last fit's result (`_fit_result`; see FitResultRecord).
     FitResultRecord fit_result;
     // ADR-0018: the row of this object's non-loop categories.

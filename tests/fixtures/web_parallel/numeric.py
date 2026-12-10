@@ -150,49 +150,53 @@ def _operand(token):
 def scientific(root):
     result = {}
     for path in sorted(Path(root).rglob('*.edi')):
-        rows, names, capture = [], [], False
-        for raw in path.read_text().splitlines():
-            line = raw.strip()
-            if not line or line.startswith('#'):
-                continue
-            if line == 'loop_':
-                names, capture = [], False
-                continue
-            tokens = shlex.split(line)
-            if len(tokens) == 1 and tokens[0].startswith('_'):
-                names.append(tokens[0])
-                capture = any(
-                    name.startswith((
-                        '_atom_site.',
-                        '_atom_site_aniso.',
-                        '_background.',
-                        '_data.',
-                        '_pd_phase_block.',
-                        '_fit_result_bank.',
-                        '_fit_result_phase.',
-                    ))
-                    for name in names
-                )
-                continue
-            if len(tokens) > 1 and tokens[0].startswith('_'):
-                tag = tokens[0]
-                if tag.startswith((
-                    '_cell.',
-                    '_space_group.',
-                    '_peak.',
-                    '_pd_instr.',
-                    '_pd_calib.',
-                    '_pd_phase_block.',
-                    '_scale.',
-                    '_fit_result.',
-                )) and not re.search(r'time|elapsed|exit_reason|status|description', tag):
-                    rows.append(tokens)
-                names, capture = [], False
-            elif capture:
-                rows.append([*names, *tokens])
-        if rows:
+        if rows := scientific_rows(path.read_text()):
             result[path.relative_to(root).as_posix()] = rows
     return result
+
+
+def scientific_rows(text):
+    rows, names, capture = [], [], False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith('#'):
+            continue
+        if line == 'loop_':
+            names, capture = [], False
+            continue
+        tokens = shlex.split(line)
+        if len(tokens) == 1 and tokens[0].startswith('_'):
+            names.append(tokens[0])
+            capture = any(
+                name.startswith((
+                    '_atom_site.',
+                    '_atom_site_aniso.',
+                    '_background.',
+                    '_data.',
+                    '_pd_phase_block.',
+                    '_fit_result_bank.',
+                    '_fit_result_phase.',
+                ))
+                for name in names
+            )
+            continue
+        if len(tokens) > 1 and tokens[0].startswith('_'):
+            tag = tokens[0]
+            if tag.startswith((
+                '_cell.',
+                '_space_group.',
+                '_peak.',
+                '_pd_instr.',
+                '_pd_calib.',
+                '_pd_phase_block.',
+                '_scale.',
+                '_fit_result.',
+            )) and not re.search(r'time|elapsed|exit_reason|status|description', tag):
+                rows.append(tokens)
+            names, capture = [], False
+        elif capture:
+            rows.append([*names, *tokens])
+    return rows
 
 
 def _iucr_operand(token):

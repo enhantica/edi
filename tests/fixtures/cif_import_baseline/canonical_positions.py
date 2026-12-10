@@ -11,6 +11,7 @@ from decimal import Decimal
 
 import gemmi
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.metadata_transition import task_inputs
 from tests.fixtures.metadata_transition.generate_task_inputs import BEER_N2
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
@@ -57,7 +58,7 @@ def retain_beer_exclusion(path, expected):
 
     row = task_inputs.rows()[BEER_N2]
     before, after = (task_inputs.archived(row[key]) for key in ('before_sha256', 'after_sha256'))
-    current = (task_inputs.HERE.parents[2] / BEER_N2).read_bytes()
+    current = experiment_blocks.read_source(task_inputs.HERE.parents[2] / BEER_N2)
     if current == before:
         return
     if current != after:
