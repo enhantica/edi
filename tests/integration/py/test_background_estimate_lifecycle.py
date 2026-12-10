@@ -1,5 +1,6 @@
 """Estimation provenance, model publication and edits before the first calculation."""
 
+import re
 from pathlib import Path
 
 import edi as engine
@@ -146,9 +147,19 @@ def test_hand_edit_with_no_measured_data_stays_manual_when_data_arrive(tmp_path)
     axis = np.asarray(data.two_theta).copy()
     y = np.asarray(data.intensity_meas).copy()
     sigma = np.asarray(data.intensity_meas_su).copy()
-    project.experiment.data = engine.PdCwlData(
-        two_theta=[], intensity_meas=[], intensity_meas_su=[]
+    # Use the saved setup with a grid in place of its observed rows.
+    folder = tmp_path / 'input'
+    (path,) = (folder / 'experiments').glob('*.edi')
+    text = path.read_text()
+    head, measured = text.split('loop_\n_data.two_theta\n', 1)
+    following = re.search(r'(?m)^loop_|^_[a-z][^\n]* ', measured)
+    tail = measured[following.start() :] if following else ''
+    step = (axis[-1] - axis[0]) / (len(axis) - 1)
+    path.write_text(
+        head + f'_data_range.two_theta_min {axis[0]}\n'
+        f'_data_range.two_theta_max {axis[-1]}\n_data_range.two_theta_step {step}\n\n' + tail
     )
+    project = engine.Project.load(folder)
     with pytest.raises(ValueError, match=r'(?i)manual'):
         edit(project, engine, 'intensity')
     project.experiment.background_estimate.mode = 'manual'

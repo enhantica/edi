@@ -143,7 +143,7 @@
           "title": "Read the fitted width term",
           "text": "The fitted **W** is 0.4093(7) degrees squared. The simulated pattern used 0.4100 degrees squared.",
           "page": "analysis",
-          "target": "parameters.value@experiment.peak.broad_gauss_w",
+          "target": "parameters.value@experiment.instrument_profile.broad_gauss_w",
           "tab": "basic"
         },
         {

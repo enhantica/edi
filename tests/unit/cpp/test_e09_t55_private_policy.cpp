@@ -28,9 +28,9 @@ crysta::Project empty_phase_project() {
     const auto bank = crysta::experiment_from_edi_text(
         "data_bank\n_experiment_type.sample_form powder\n"
         "_experiment_type.radiation_probe neutron\n_experiment_type.scattering_type bragg\n"
-        "_experiment_type.beam_mode \"constant wavelength\"\n_peak.type cwl-tch-pseudo-voigt\n"
-        "_peak.broad_gauss_u 0\n_peak.broad_gauss_v 0\n_peak.broad_gauss_w 0.01\n"
-        "_peak.broad_lorentz_x 0\n_peak.broad_lorentz_y 0\n_peak.cutoff_fwhm 5\n"
+        "_experiment_type.beam_mode \"constant wavelength\"\n_peak_profile.function cwl_tch_pseudo_voigt\n"
+        "_instrument_profile.broad_gauss_u 0\n_instrument_profile.broad_gauss_v 0\n_instrument_profile.broad_gauss_w 0.01\n"
+        "_instrument_profile.broad_lorentz_x 0\n_instrument_profile.broad_lorentz_y 0\n_peak_profile.cutoff_widths 5\n"
         "_instrument.calib_twotheta_offset 0\n_instrument.setup_wavelength 1.54\n"
         "loop_\n_linked_structure.structure_id\n"
         "_linked_structure.scale\nstructure 1.125\n");
@@ -83,25 +83,21 @@ TEST_CASE("E09-T55 parameter paths resolve the documented engine label grammar")
     experiment.background[1]->position = 20.0;
     experiment.background[1]->intensity = edi::Parameter{5.0};
 
-    const std::array<std::pair<const char*, const char*>, 18> required{{
+    const std::array<std::pair<const char*, const char*>, 14> required{{
         {"calib_d_to_tof_offset", "experiment.instrument.calib_d_to_tof_offset"},
         {"calib_d_to_tof_linear", "experiment.instrument.calib_d_to_tof_linear"},
         {"calib_d_to_tof_quadratic", "experiment.instrument.calib_d_to_tof_quadratic"},
         {"calib_d_to_tof_reciprocal", "experiment.instrument.calib_d_to_tof_reciprocal"},
-        {"rise_alpha_0", "experiment.peak.rise_alpha_0"},
-        {"rise_alpha_1", "experiment.peak.rise_alpha_1"},
-        {"decay_beta_0", "experiment.peak.decay_beta_0"},
-        {"decay_beta_1", "experiment.peak.decay_beta_1"},
-        {"broad_gauss_sigma_0", "experiment.peak.broad_gauss_sigma_0"},
-        {"broad_gauss_sigma_1", "experiment.peak.broad_gauss_sigma_1"},
-        {"broad_gauss_sigma_2", "experiment.peak.broad_gauss_sigma_2"},
-        {"broad_gauss_size", "experiment.peak.broad_gauss_size"},
-        {"broad_gauss_strain", "experiment.peak.broad_gauss_strain"},
-        {"broad_lorentz_gamma_0", "experiment.peak.broad_lorentz_gamma_0"},
-        {"broad_lorentz_gamma_1", "experiment.peak.broad_lorentz_gamma_1"},
-        {"broad_lorentz_gamma_2", "experiment.peak.broad_lorentz_gamma_2"},
-        {"broad_lorentz_size", "experiment.peak.broad_lorentz_size"},
-        {"broad_lorentz_strain", "experiment.peak.broad_lorentz_strain"},
+        {"rise_alpha_0", "experiment.instrument_profile.rise_alpha_0"},
+        {"rise_alpha_1", "experiment.instrument_profile.rise_alpha_1"},
+        {"decay_beta_0", "experiment.instrument_profile.decay_beta_0"},
+        {"decay_beta_1", "experiment.instrument_profile.decay_beta_1"},
+        {"broad_gauss_sigma_0", "experiment.instrument_profile.broad_gauss_sigma_0"},
+        {"broad_gauss_sigma_1", "experiment.instrument_profile.broad_gauss_sigma_1"},
+        {"broad_gauss_sigma_2", "experiment.instrument_profile.broad_gauss_sigma_2"},
+        {"broad_lorentz_gamma_0", "experiment.instrument_profile.broad_lorentz_gamma_0"},
+        {"broad_lorentz_gamma_1", "experiment.instrument_profile.broad_lorentz_gamma_1"},
+        {"broad_lorentz_gamma_2", "experiment.instrument_profile.broad_lorentz_gamma_2"},
     }};
     for (const auto& [label, path] : required) {
         const auto resolved = edi::detail::resolve_label(structure, experiment, label);
@@ -109,6 +105,30 @@ TEST_CASE("E09-T55 parameter paths resolve the documented engine label grammar")
                         "every documented required engine label must resolve");
         CHECK_MESSAGE(resolved->path == path,
                       "a required engine label must retain its public identity path");
+    }
+
+    experiment.linked_structure().structure_id = "silicon";
+    edi::SampleBroadening phase;
+    phase.structure_id = "silicon";
+    phase.size_model = "isotropic";
+    phase.strain_model = "isotropic";
+    experiment.sample_broadening.push_back(std::move(phase));
+    const auto& widths = *experiment.sample_broadening[0];
+    const std::array phase_widths{
+        std::pair{"size_gauss", &widths.broad_gauss_size},
+        std::pair{"strain_gauss", &widths.broad_gauss_strain},
+        std::pair{"size_lorentz", &widths.broad_lorentz_size},
+        std::pair{"strain_lorentz", &widths.broad_lorentz_strain},
+    };
+    for (const auto& [name, field] : phase_widths) {
+        CHECK_MESSAGE(!edi::detail::resolve_label(structure, experiment, name),
+                      "a phase width must have a qualified engine label");
+        const auto resolved =
+            edi::detail::resolve_label(structure, experiment, std::string("microstructure.") + name);
+        REQUIRE_MESSAGE(resolved.has_value(), "each phase width engine label must resolve");
+        CHECK_MESSAGE(resolved->target == field, "a phase width must resolve to its own cell");
+        CHECK_MESSAGE(resolved->path == std::string("experiment.microstructure[silicon].") + name,
+                      "the public identity must name the linked phase and width");
     }
 
     const auto background = edi::detail::resolve_label(structure, experiment, "background[1]");
@@ -363,7 +383,7 @@ TEST_CASE("E09-T55 canonical encoding detects calculation-affecting mutations") 
                   }),
                   "a scattering-length mutation must invalidate the canonical source encoding");
     CHECK_MESSAGE(
-        distinct_after([](edi::Project& p) { p.experiments[0]->peak.type = "tof-jorgensen"; }),
+        distinct_after([](edi::Project& p) { p.experiments[0]->peak.type = "tof_jorgensen"; }),
         "a peak-type mutation must invalidate the canonical source encoding");
     CHECK_MESSAGE(distinct_after([](edi::Project& p) {
                       p.experiments[0]->experiment_type.beam_mode =

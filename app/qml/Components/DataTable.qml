@@ -606,6 +606,14 @@ EaComponents.ListView {
         onTriggered: table.refit()
     }
     property int measureRun: 0
+    // The rows a measure started with. The view reports a new count late, often after they were measured: that report is
+    // no new content.
+    property int measuredCount: -1
+    property int measuredRevision: -1
+    onMeasureRunChanged: {
+        measuredCount = count;
+        measuredRevision = modelRevision;
+    }
     property var measuredWidths: null
     function measureRows(run, from) {
         ApplicationInfo.tableMeasureRows(run, from);
@@ -659,7 +667,8 @@ EaComponents.ListView {
             delegate: table.delegate
         }
     }
-    // A new layout of the flex columns measures the rows again; a fixed column's new width only works out the rule again.
+    // A column that comes, goes or turns flexible measures the rows again, unless it holds only controls; a fixed
+    // column's new width only works out the rule again.
     property string flexLayout: ""
     onColumnsChanged: ApplicationInfo.tableColumnLayoutChanged()
     // The spare width follows the columns: the last data column's cells take it as padding after their content.
@@ -670,7 +679,8 @@ EaComponents.ListView {
     }
     onCountChanged: {
         snapIntoBounds();
-        ApplicationInfo.tableColumnsChanged(false);
+        if (!measureRunning || count !== measuredCount || modelRevision !== measuredRevision)
+            ApplicationInfo.tableColumnsChanged(false);
         Qt.callLater(repairRows);
         // Nothing else asks: the table's own height, which would, waits for its room (T7).
         Qt.callLater(readRowHeights);

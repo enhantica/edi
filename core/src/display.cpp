@@ -594,6 +594,15 @@ std::unordered_map<const Parameter*, std::string> parameter_variants(const Exper
         instrument.setup_wavelength_2_to_1_ratio->value.get() > 0.0) {
         variants.emplace(&*instrument.setup_wavelength, "doublet");
     }
+    // A phase's isotropic size and strain terms are in the beam's units (degrees, or microseconds per a power of d).
+    const char* beam = experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT ? "time-of-flight"
+                                                                                        : "constant wavelength";
+    for (const auto& row : experiment.sample_broadening) {
+        for (const Parameter* term :
+             {&row->broad_gauss_size, &row->broad_gauss_strain, &row->broad_lorentz_size, &row->broad_lorentz_strain}) {
+            variants.emplace(term, beam);
+        }
+    }
     return variants;
 }
 

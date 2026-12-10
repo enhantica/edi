@@ -1,0 +1,51 @@
+{
+  "gsas_ii_commit": "46b3d7b541d344f9506848c37b35737b1a87ddac",
+  "pixi_lock_sha256": "933556fb1f1fd63a139a32de31ad593a1e6806d40cff567a8e4900a78675e2c2",
+  "source": "sources/powsubs/epsvoigt.for",
+  "stock_source_sha256": "9f87c710cf8c3938290f2778f7caa1e6e1f01c0eaa5b39c209c11d18ecec3ff1",
+  "corrected_source_sha256": "fece14a7ef270f2537ab199afee1d43b31b13e900ab68cb16a6dc3c81eebec37",
+  "compiler": "GNU Fortran (conda-forge gcc 15.3.0-7) 15.3.0",
+  "change": "RXA = -ALP*DT -> RXA = ALP*DT",
+  "profiles": {
+    "tof-isotropic-isotropic-1": {
+      "profile_sha256": "d331354192d1a118d9e9cecbfb334cd7b532cdb8d414385761d59454337587c2",
+      "ycalc_sha256": "4b1baa2894f5c083d0d3107d1920c46b2c10935fc2dcd5913c18642f46f7880f"
+    },
+    "tof-isotropic-isotropic-0.5": {
+      "profile_sha256": "bc0da815e716549a4cc519c67d9b6d5d38e13624460db0328862fdeef8a71162",
+      "ycalc_sha256": "b2dc938259c4d129940d5734b9f8daf1c2097b19a9850cc1cffd86678c7e5745"
+    },
+    "tof-uniaxial-isotropic-1": {
+      "profile_sha256": "df9b944e79e72fe02cd1e3b230ef6772bb3addc872c67eee88184b8e942a118e",
+      "ycalc_sha256": "e8048bcaad49155d489d9510bfb3f461ea167ce4ecb8433236c64d25913b4ab6"
+    },
+    "tof-uniaxial-isotropic-0.5": {
+      "profile_sha256": "76acb4c41cc3b34201221e05657a79ebfacec2c4ce574e85df2ef34f398822d8",
+      "ycalc_sha256": "28e3d23cdd7d664f5bb99c3467e681733f5c3e0a26290d14ef4e621f4d163f45"
+    },
+    "tof-ellipsoidal-isotropic-1": {
+      "profile_sha256": "23e45685c4e5acbcaeaf1dae3843ed7a56bb0dc8998c8c5d84b8b698d9b49682",
+      "ycalc_sha256": "c298af03149f5870ac1482588bd648d04d1a4a09a5a7876b6e1eee6dd2080bf4"
+    },
+    "tof-ellipsoidal-isotropic-0.5": {
+      "profile_sha256": "1fde46cbd318f19cfc88dd2047b67c6a4c2d2c500aca56d1f9be1fef07457908",
+      "ycalc_sha256": "573f06e2aa36472cc2eb514425c262814e1086cb6243462240bd1feabdc60a08"
+    },
+    "tof-isotropic-generalized-1": {
+      "profile_sha256": "2eb6c6022ecf6cdb76a313a136ed610bcb5b10021575c4411a4e0045118fdd80",
+      "ycalc_sha256": "1065db9c7e33abd173ff0740a1b72ca1865a764fe81f1a11a13b7b11d3396d9e"
+    },
+    "tof-isotropic-generalized-0.5": {
+      "profile_sha256": "9d3b47ddc264158902d244666833e832b66e53b5ef220976c778c463fd36ff37",
+      "ycalc_sha256": "fbd9acbc816be01f6fb68ffd0bd3a01ec4d75553b35b7c8cb9f0903fa1865f24"
+    },
+    "tof-ellipsoidal-generalized-1": {
+      "profile_sha256": "7b04a0822908b92e1c989e08992b19dd7f55908e4707bfbd15b7be243702a455",
+      "ycalc_sha256": "8f98e20ce1a0ed8299d7ee53d0495fe933137961d4a13cdf43ac9d6ee5b132fb"
+    },
+    "tof-ellipsoidal-generalized-0.5": {
+      "profile_sha256": "006a0cabfe7f6c6b0037b52c9138664983de34923ed24db4d26e77d87a687f24",
+      "ycalc_sha256": "a2d24f2ef10b3be5e4dfd82b4c25664c152dd9d1d5e9060c9b8e5c95276c6ac1"
+    }
+  }
+}

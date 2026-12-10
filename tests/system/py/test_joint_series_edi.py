@@ -22,7 +22,7 @@ def make_set(root, *, phases=('phase',)):
 
 def test_sharing_switch_writes_constraints_and_recognizes_hand_edits(tmp_path):
     project, group = make_set(tmp_path / 'project')
-    path = 'peak.broad_gauss_w'
+    path = 'instrument_profile.broad_gauss_w'
     project.analysis.aliases.create(
         id='same_alpha_peak_broad_gauss_w', param=project.structure.cell.length_a
     )
@@ -32,9 +32,9 @@ def test_sharing_switch_writes_constraints_and_recognizes_hand_edits(tmp_path):
     assert original.parameter_unique_name == 'phase.cell.length_a', (
         'Generated sharing ids must preserve an existing alias by choosing a suffix'
     )
-    project.experiments['zeta'].peak.broad_gauss_w.value = 0.27
+    project.experiments['zeta'].instrument_profile.broad_gauss_w.value = 0.27
     project.analysis.calculate()
-    assert project.experiments['alpha'].peak.broad_gauss_w.value == 0.27, (
+    assert project.experiments['alpha'].instrument_profile.broad_gauss_w.value == 0.27, (
         'Sharing must apply an ordinary equality relation to every member'
     )
     project.save_as(tmp_path / 'saved')

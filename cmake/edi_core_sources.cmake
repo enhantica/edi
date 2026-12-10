@@ -22,6 +22,7 @@ function(edi_core_sources root out)
         ${root}/core/src/io.cpp
         ${root}/core/src/data_load.cpp
         ${root}/core/src/fullprof_import.cpp
+        ${root}/core/src/fullprof_broadening.cpp
         ${root}/core/src/fullprof_export.cpp
         ${root}/core/src/gpx_records.cpp
         ${root}/core/src/gpx_project.cpp
@@ -64,6 +65,12 @@ function(edi_core_sources root out)
         ${root}/core/src/correlation_matrix.cpp
         ${root}/core/src/su_text.cpp
         ${root}/core/src/selectors.cpp
+        ${root}/core/src/instrument_file.cpp
+        ${root}/core/src/fullprof_irf.cpp
+        ${root}/core/src/gsas_instrument.cpp
+        ${root}/core/src/maud_instrument.cpp
+        ${root}/core/src/unicode_text.cpp
+        ${root}/core/src/unicode_data.cpp
         ${root}/core/src/worker.cpp
         ${root}/core/src/live_preview.cpp
         ${root}/core/src/fit_job.cpp

@@ -12,6 +12,14 @@ import edi
 import pytest
 
 from tests.fixtures.project_save.reference import declared_rule, saved_triplet
+from tests.fixtures.tof_phase_widths import (
+    GAUSSIAN_TOKENS,
+    WIDTH_FIELDS,
+    WIDTH_TRIPLETS,
+    linked_width_rows,
+    replace_legacy_widths,
+    width_triplets,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/e02_t2_ncaf_5bank'
@@ -35,13 +43,13 @@ PEAK_PARAMETER_NAMES = (
     'broad_gauss_sigma_0',
     'broad_gauss_sigma_1',
     'broad_gauss_sigma_2',
-    'broad_gauss_size',
-    'broad_gauss_strain',
+    'size_gauss',
+    'strain_gauss',
     'broad_lorentz_gamma_0',
     'broad_lorentz_gamma_1',
     'broad_lorentz_gamma_2',
-    'broad_lorentz_size',
-    'broad_lorentz_strain',
+    'size_lorentz',
+    'strain_lorentz',
 )
 INSTRUMENT_PARAMETER_NAMES = (
     'calib_d_to_tof_offset',
@@ -85,9 +93,9 @@ def _as_sequence(value: object) -> list[object]:
 
 def _peak_type_token(value: object) -> str:
     return {
-        'PeakProfileTypeEnum.TOF_JORGENSEN': 'tof-jorgensen',
-        'PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE': 'tof-jorgensen-von-dreele',
-        'PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT': 'cwl-tch-pseudo-voigt',
+        'PeakProfileTypeEnum.TOF_JORGENSEN': 'tof_jorgensen',
+        'PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE': 'tof_jorgensen_von_dreele',
+        'PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT': 'cwl_tch_pseudo_voigt',
     }[str(value)]
 
 
@@ -119,23 +127,35 @@ def _project_snapshot(project: object) -> dict[str, object]:
     for experiment in _as_sequence(project.experiments):
         name = str(experiment.name)
         prefix = f'experiments[{name}].'
-        metadata[prefix + 'peak.type'] = _peak_type_token(experiment.peak.type)
+        metadata[prefix + 'peak_profile.function'] = _peak_type_token(
+            experiment.peak_profile.function
+        )
         metadata[prefix + 'instrument.setup_twotheta_bank'] = float(
             experiment.instrument.setup_twotheta_bank.value
         )
-        metadata[prefix + 'peak.cutoff_fwhm'] = float(experiment.peak.cutoff_fwhm)
+        metadata[prefix + 'peak_profile.cutoff_widths'] = float(
+            experiment.peak_profile.cutoff_widths
+        )
         metadata[prefix + 'dataset_weight'] = float(experiment.dataset_weight)
         metadata[prefix + 'excluded_regions'] = [
             [float(start), float(end)] for start, end in experiment.excluded_regions
         ]
-        parameters.extend(
-            [
-                prefix + 'peak.' + parameter_name,
-                *_parameter_triplet(getattr(experiment.peak, parameter_name)),
-            ]
-            for parameter_name in PEAK_PARAMETER_NAMES
-            if hasattr(experiment.peak, parameter_name)
-        )
+        phase_rows = linked_width_rows(experiment)
+        instrument_profile = experiment.instrument_profile
+        for name in PEAK_PARAMETER_NAMES:
+            if name in WIDTH_FIELDS:
+                parameters.extend(
+                    [
+                        prefix + f'microstructure[{phase}].{name}',
+                        *_parameter_triplet(getattr(row, name)),
+                    ]
+                    for phase, row in phase_rows
+                )
+            elif hasattr(instrument_profile, name):
+                parameters.append([
+                    prefix + f'instrument_profile.{name}',
+                    *_parameter_triplet(getattr(instrument_profile, name)),
+                ])
         parameters.extend(
             [
                 prefix + 'instrument.' + parameter_name,
@@ -173,16 +193,29 @@ def _saved_snapshot(project):
 
 
 def test_e02_t2_edi_save_reload_preserves_semantics(tmp_path: Path) -> None:
-    original = edi.Project.load(PROJECT)
+    seeded = _mutated_experiment_project(
+        tmp_path, lambda text: replace_legacy_widths(text, GAUSSIAN_TOKENS)
+    )
+    original = edi.Project.load(seeded)
+    bank = original.experiments['wish_1_10']
+    phase = bank.linked_structure.structure_id
+    before = width_triplets(bank.microstructure[phase])
+    assert {field: before[field] for field in ('size_gauss', 'strain_gauss')} == {
+        field: WIDTH_TRIPLETS[field] for field in ('size_gauss', 'strain_gauss')
+    }, 'The source mutation must reach both Gaussian terms with their exact width states'
     expected = _saved_snapshot(original)
     destination = tmp_path / 'saved-project'
     original.save_as(destination)
     assert (destination / 'analysis/analysis.edi').is_file()
     assert len(list((destination / 'structures').glob('*.edi'))) == 1
     assert len(list((destination / 'experiments').glob('*.edi'))) == 5
-    assert _project_snapshot(edi.Project.load(destination)) == expected, (
+    reopened = edi.Project.load(destination)
+    assert _project_snapshot(reopened) == expected, (
         'Save/reload retains every semantic field under the independent save rounding rule'
     )
+    assert all(
+        linked_width_rows(bank) == [] for bank in reopened.experiments if bank.name != 'wish_1_10'
+    ), 'Legacy fixed-zero sample widths on the other banks remain inactive after save and reopen'
 
 
 def _structure_snapshot(structure: object) -> dict[str, object]:

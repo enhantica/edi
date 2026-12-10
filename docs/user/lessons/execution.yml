@@ -324,6 +324,61 @@
         - '^_fit_result\.success true$'
         - '^_fit_result\.reduced_chi_square 3\.51\d*$'
 
+'3.15':
+  app:
+    manual: Check that the standard's fit ends with Success and a flat residual, and that its instrument exports as lemans.irf.
+  python:
+    result:
+      step-04:
+        - '^! Instrument resolution written by EasyDiffraction$'
+  cli:
+    commands: [step-01, step-02, step-04]
+    result:
+      step-02:
+        - '^\s*done · converged · \d+ iters · reduced χ² 8\.1[78] · Rwp 12\.2\d %'
+
+'3.16':
+  app:
+    checkpoints: [step-04, step-06, step-08]
+  python:
+    result:
+      step-04:
+        - '^reduced χ² 2\.54, Rwp 6\.33%$'
+      step-06:
+        - '^reduced χ² 2\.48, Rwp 6\.25%$'
+        - '^S040 <value = 16[23]\d\(2[01]\d\) \(free=True\)>$'
+      step-08:
+        - '^reduced χ² 2\.34, Rwp 6\.07%$'
+        - '^<L₂ = 79\.[6-8]\(3[2-4]\) nm \(free=True\)>$'
+  cli:
+    commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08, step-09]
+    result:
+      step-04:
+        - '^_fit_result\.reduced_chi_square 2\.54'
+      step-06:
+        - '^_fit_result\.reduced_chi_square 2\.47'
+        - '^LaMnO3 S040 16[23]\d\(2[01]\d\)$'
+      step-08:
+        - '^_fit_result\.reduced_chi_square 2\.34'
+        - '^length_2 79\.[6-8]\(3[2-4]\)$'
+
+'3.17':
+  app:
+    manual: Check that the new X-ray experiment lists lemans.irf and is Locked before its first observations, then run the sample fit and verify Success and the reduced chi-square shown in the lesson.
+  python:
+    result:
+      step-01:
+        - '^lemans\.irf True$'
+      step-04:
+        - '^volume-weighted size: 228 Å$'
+  cli:
+    commands: [step-01, step-02, step-03, step-04]
+    result:
+      step-03:
+        - '^\s*done · converged · \d+ iters · reduced χ² 8\.(?:49|50) · Rwp 12\.3\d %'
+      step-04:
+        - '^broadened isotropic none 0\.041[45]\d*\(\d+\) 0\.151\d*\(\d+\)'
+
 '4.1':
   app:
     manual: Inspect the reflection counts or fit and extinction values in the App.

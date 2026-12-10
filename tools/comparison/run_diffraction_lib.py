@@ -23,6 +23,7 @@ import hashlib
 import importlib.metadata
 import json
 import re
+import shlex
 import shutil
 import sys
 import tempfile
@@ -36,9 +37,21 @@ CLI_DIR = ROOT / 'docs' / 'user' / 'cli'
 OUT_DIR = ROOT / 'knowledge' / 'comparison'
 # edi's profile names and the names diffraction-lib gives the same profiles.
 PEAK = {
-    'cwl-tch-pseudo-voigt': 'cwl-pseudo-voigt',
-    'cwl-tch-pseudo-voigt-fcj': 'cwl-thompson-cox-hastings',
+    'cwl_tch_pseudo_voigt': 'cwl-pseudo-voigt',
+    'cwl_tch_pseudo_voigt_fcj': 'cwl-thompson-cox-hastings',
 }
+PEAK_FIELDS = {
+    'function': 'type',
+    'cutoff_widths': 'cutoff_fwhm',
+    'asym_fcj_sl': 'asym_fcj_1',
+    'asym_fcj_dl': 'asym_fcj_2',
+}
+PROFILE_FIELD = re.compile(r'(?m)^_(?:peak|peak_profile|instrument_profile)\.(\w+) ([^\n]+)$')
+SAMPLE = re.compile(
+    r'(?m)^loop_\n((?:_microstructure\.\w+\n)+)((?:[^\s_][^\n]*\n)+?)'
+    r'(?=\s*(?:loop_|_|data_)|\Z)'
+)
+SAMPLE_WIDTHS = {'size_gauss', 'strain_gauss', 'size_lorentz', 'strain_lorentz'}
 # diffraction-lib computes TCH with FCJ asymmetry in its crysfml calculator only.
 CALCULATOR = {'cwl-thompson-cox-hastings': 'crysfml'}
 # diffraction-lib reads no exponent, so such numbers are written out positionally.
@@ -46,10 +59,71 @@ EXPONENT = re.compile(r'(?<![\w.])[-+]?\d+(?:\.\d*)?[eE][-+]?\d+(?![\w.])')
 MINIMIZER = 'lmfit (leastsq)'
 
 
+def legacy_profile_field(match: re.Match[str]) -> str:
+    field, value = match.groups()
+    if field in {'function', 'type'}:
+        value = PEAK.get(value.replace('-', '_'), value.replace('_', '-'))
+    field = PEAK_FIELDS.get(field, field.replace('asym_bb_', 'asym_beba_'))
+    return f'_peak.{field} {value}'
+
+
+def legacy_sample_widths(text: str) -> str:
+    """Translate a shared isotropic sample into the external engine's experiment terms."""
+    if re.search(
+        r'(?m)^_(?:microstructure_(?:shape|size_coefficient|strain_coefficient)|'
+        r'instrument_profile_table)\.',
+        text,
+    ):
+        raise ValueError('diffraction-lib comparison does not represent this profile model')
+    sample = SAMPLE.search(text)
+    if sample is None:
+        return text
+    fields = [line.partition('.')[2] for line in sample[1].splitlines()]
+    rows = [dict(zip(fields, shlex.split(line), strict=True)) for line in sample[2].splitlines()]
+    if any(
+        row.get(key, 'none') not in {'none', 'isotropic'}
+        for row in rows
+        for key in ('size_model', 'strain_model')
+    ):
+        raise ValueError('diffraction-lib comparison requires an isotropic sample')
+    text = text[: sample.start()] + text[sample.end() :]
+    cw = bool(re.search(r'(?m)^_peak_profile\.function cwl_', text))
+    for field in sorted(SAMPLE_WIDTHS):
+        values = {row.get(field, '0') for row in rows}
+        active = {
+            value
+            for value in values
+            if value not in {'.', '?'}
+            and (value.endswith('()') or float(value.partition('(')[0]) != 0)
+        }
+        if not active:
+            continue
+        if len(values) != 1 or (len(rows) > 1 and next(iter(active)).endswith('()')):
+            raise ValueError(f'diffraction-lib comparison cannot share distinct {field} widths')
+        value = next(iter(active))
+        kind, form = field.split('_')
+        if cw and form == 'gauss':
+            raise ValueError(f'diffraction-lib comparison cannot express CW {field}')
+        if cw:
+            suffix = 'x' if kind == 'strain' else 'y'
+            expression = rf'(?m)^_instrument_profile\.broad_lorentz_{suffix} (\S+)$'
+            instrument = re.search(expression, text)
+            if instrument and (
+                instrument[1].endswith('()') or float(instrument[1].partition('(')[0]) != 0
+            ):
+                raise ValueError(f'diffraction-lib cannot combine separate {field} terms')
+            text = re.sub(expression, '', text)
+            key = f'broad_lorentz_{suffix}'
+        else:
+            key = f'broad_{form}_{kind}'
+        text = f'{text.rstrip()}\n_peak.{key} {value}\n'
+    return text
+
+
 def convert(text: str, *, analysis: bool) -> str:
-    text = re.sub(r'(?m)^_edi\.schema_version 3$', '_edi.schema_version 1', text)
+    text = re.sub(r'(?m)^_edi\.schema_version [1-6]$', '_edi.schema_version 1', text)
     text = re.sub(r'(?m)^(_data_range\.(?:two_theta|time_of_flight))_step ', r'\1_inc ', text)
-    text = re.sub(r'(?m)^(_peak\.type) (\S+)$', lambda m: f'{m[1]} {PEAK.get(m[2], m[2])}', text)
+    text = PROFILE_FIELD.sub(legacy_profile_field, legacy_sample_widths(text))
     text = EXPONENT.sub(
         lambda m: np.format_float_positional(float(m[0]), unique=True, trim='-'), text
     )

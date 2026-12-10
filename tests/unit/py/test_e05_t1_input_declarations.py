@@ -97,9 +97,11 @@ def test_body_replacement_preserves_complete_actual_profile_calibration_and_rela
     retained = (
         '_edi.schema_version 3\n'
         '_experiment_type.beam_mode "constant wavelength"\n'
-        '_peak.type cwl-tch-pseudo-voigt\n'
-        '_peak.broad_gauss_u 0.1\n_peak.broad_gauss_v -0.1\n_peak.broad_gauss_w 0.1\n'
-        '_peak.broad_lorentz_x 0.\n_peak.broad_lorentz_y 0.001\n'
+        '_peak_profile.function cwl_tch_pseudo_voigt\n'
+        '_instrument_profile.broad_gauss_u 0.1\n'
+        '_instrument_profile.broad_gauss_v -0.1\n'
+        '_instrument_profile.broad_gauss_w 0.1\n'
+        '_instrument_profile.broad_lorentz_x 0.\n_instrument_profile.broad_lorentz_y 0.001\n'
         '_instrument.setup_wavelength 1.494\n_instrument.calib_twotheta_offset 0.6\n'
         'loop_\n_preferred_orientation.structure_id\n_preferred_orientation.march_random_fract\n'
         'lbco 0.\n'
@@ -125,13 +127,13 @@ def test_body_replacement_refuses_to_discard_nonowned_columns_in_a_shared_loop()
     )
     with pytest.raises(ValueError, match='mixing owned and retained'):
         stop_projects.background_prefix(
-            valid + 'loop_\n_data.two_theta\n_peak.broad_gauss_u\n40 0.1\n'
+            valid + 'loop_\n_data.two_theta\n_instrument_profile.broad_gauss_u\n40 0.1\n'
         )
 
 
 @pytest.mark.parametrize('boundary', ['retained-owned-pair', 'owned-retained-pair', 'loop-tail'])
 def test_body_replacement_refuses_ambiguous_physical_item_boundaries(boundary):
-    retained = '_edi.schema_version 3\n_peak.type cwl-tch-pseudo-voigt\n'
+    retained = '_edi.schema_version 3\n_peak_profile.function cwl_tch_pseudo_voigt\n'
     background = '_background.type line-segment\n'
     measured = 'loop_\n_data.two_theta\n_data.intensity_meas\n40 -1\n'
     instrument = '_instrument.setup_wavelength 1.494\n'
@@ -141,7 +143,7 @@ def test_body_replacement_refuses_ambiguous_physical_item_boundaries(boundary):
     )
     if boundary == 'retained-owned-pair':
         source = source.replace(
-            'cwl-tch-pseudo-voigt\n_background', 'cwl-tch-pseudo-voigt _background'
+            'cwl_tch_pseudo_voigt\n_background', 'cwl_tch_pseudo_voigt _background'
         )
     elif boundary == 'owned-retained-pair':
         source = source.replace(
@@ -158,7 +160,7 @@ def test_body_replacement_retains_canonical_comments_quoted_and_multiline_values
     retained = (
         '_edi.schema_version 3\n'
         '# literal _background.type line-segment and loop_ are comments\n'
-        '_peak.type "cwl-tch-pseudo-voigt"\n'
+        '_peak_profile.function "cwl_tch_pseudo_voigt"\n'
         '_instrument.name\n;\nHRPT with literal _data.intensity_meas\n;\n'
     )
     source = 'data_bank\n' + retained + '_background.type line-segment\n'

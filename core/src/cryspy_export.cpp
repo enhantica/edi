@@ -125,6 +125,33 @@ void admit_structure(const Structure& structure) {
     }
 }
 
+// cryspy's X and Y belong to the experiment, so a phase's Isotropic Lorentzian strain or size is written as one of them:
+// the value every linked phase holds, when the experiment's own is unset. Null when no phase sets the term.
+const Parameter* phase_lorentz(const BraggPdExperiment& experiment, const OptionalParameter& own,
+                               Parameter SampleBroadening::*member, const std::string& what) {
+    std::vector<const Parameter*> terms;
+    for (const auto& link : experiment.linked_structures) {
+        const std::string key = datablock_key(link->structure_id.value(), "structure");
+        const Parameter* term = nullptr;
+        for (const auto& row : experiment.sample_broadening) {
+            if (datablock_key(row->structure_id.value(), "structure") == key) term = &((*row).*member);
+        }
+        terms.push_back(term);
+    }
+    if (std::none_of(terms.begin(), terms.end(),
+                     [&](const Parameter* term) { return term != nullptr && in_use(*term); })) {
+        return nullptr;
+    }
+    if ((own && in_use(*own)) || std::any_of(terms.begin(), terms.end(), [&](const Parameter* term) {
+            return term == nullptr || term->value.get() != terms.front()->value.get() ||
+                   term->free.get() != terms.front()->free.get();
+        })) {
+        unsupported("cryspy has one " + what + " for the experiment " + experiment.name.value() +
+                    ", and its phases' Lorentzian " + what + " terms differ from it");
+    }
+    return terms.front();
+}
+
 void admit_experiment(const BraggPdExperiment& experiment, const Project& project) {
     const auto where = "experiment " + experiment.name.value() + ": ";
     const auto refuse = [&](const std::string& what) { unsupported(where + what); };
@@ -147,20 +174,30 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
         refuse("cryspy has no absorption correction");
     }
     if (!experiment.preferred_orientation.empty()) refuse("cryspy's powder experiment has no preferred orientation");
+    for (const auto& row : experiment.sample_broadening) {
+        if (crysta::microstructure::has_own_model(row->size_model.value()) ||
+            crysta::microstructure::has_own_model(row->strain_model.value())) {
+            refuse("cryspy has no per-phase size or strain model");
+        }
+        if (!zero(row->broad_gauss_size) || !zero(row->broad_gauss_strain)) {
+            refuse("cryspy has no Gaussian size or strain term of a phase");
+        }
+    }
     if (experiment.extinction.type.value_or("none") != "none") refuse("cryspy's powder experiment has no extinction");
     if (project.experiments.size() > 1 && experiment.dataset_weight != 1.0) {
         refuse("cryspy weighs every experiment of a joint fit equally");
     }
     const auto& peak = experiment.peak;
-    const std::string type = peak.type.value_or("cwl-tch-pseudo-voigt");
-    if (type == "cwl-pseudo-voigt-berar-baldinozzi") {
+    const std::string type = peak.type.value_or("cwl_tch_pseudo_voigt");
+    if (type == "cwl_pseudo_voigt_berar_baldinozzi") {
         if (!zero(peak.mixing_eta_0) || !zero(peak.mixing_eta_1)) {
             refuse("cryspy's Bérar–Baldinozzi peak is a Gaussian; the pseudo-Voigt mixing must be zero and fixed");
         }
         if (peak.asym_beba_limit && peak.asym_beba_limit->value.get() < 180.) {
-            refuse("cryspy applies the Bérar–Baldinozzi asymmetry at every angle; the angular limit must be 180");
+            refuse("cryspy applies the Bérar–Baldinozzi asymmetry at every angle; "
+                   "the angular limit must be 180 (instrument_profile.asym_bb_limit)");
         }
-    } else if (type != "cwl-tch-pseudo-voigt") {
+    } else if (type != "cwl_tch_pseudo_voigt") {
         refuse("the peak profile " + type + " has no cryspy counterpart; cryspy has the Thompson-Cox-Hastings "
                "pseudo-Voigt and its Gaussian with Bérar–Baldinozzi asymmetry");
     }
@@ -262,7 +299,14 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
     if (!experiment.data) unsupported("experiment " + name + " has no measured data");
     const auto& data = *experiment.data;
     const auto& peak = experiment.peak;
-    const bool beba = peak.type.value_or("cwl-tch-pseudo-voigt") == "cwl-pseudo-voigt-berar-baldinozzi";
+    const bool beba = peak.type.value_or("cwl_tch_pseudo_voigt") == "cwl_pseudo_voigt_berar_baldinozzi";
+    const auto lorentz = [&](const OptionalParameter& own, Parameter SampleBroadening::*member, const char* what) {
+        const Parameter* phase = phase_lorentz(experiment, own, member, what);
+        return phase != nullptr ? number(*phase, of(what)) : number(own, of(what));
+    };
+    if (!beba && peak.broad_lorentz_z && in_use(*peak.broad_lorentz_z)) {
+        unsupported("cryspy has no TCH Z term, and the Z of experiment " + name + " is set or refined");
+    }
     const auto& instrument = experiment.instrument;
     out << "data_" << block_name(name) << "\n\n"
         << "_setup_radiation neutrons\n"
@@ -272,8 +316,8 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
         << "_pd_instr_resolution_U " << number(peak.broad_gauss_u, of("U")) << "\n"
         << "_pd_instr_resolution_V " << number(peak.broad_gauss_v, of("V")) << "\n"
         << "_pd_instr_resolution_W " << number(peak.broad_gauss_w, of("W")) << "\n"
-        << "_pd_instr_resolution_X " << (beba ? std::string("0") : number(peak.broad_lorentz_x, of("X"))) << "\n"
-        << "_pd_instr_resolution_Y " << (beba ? std::string("0") : number(peak.broad_lorentz_y, of("Y"))) << "\n";
+        << "_pd_instr_resolution_X " << (beba ? std::string("0") : lorentz(peak.broad_lorentz_x, &SampleBroadening::broad_lorentz_strain, "X")) << "\n"
+        << "_pd_instr_resolution_Y " << (beba ? std::string("0") : lorentz(peak.broad_lorentz_y, &SampleBroadening::broad_lorentz_size, "Y")) << "\n";
     if (beba) {
         out << "_pd_instr_reflex_asymmetry_p1 " << number(peak.asym_beba_a0, of("asymmetry A0")) << "\n"
             << "_pd_instr_reflex_asymmetry_p2 " << number(peak.asym_beba_b0, of("asymmetry B0")) << "\n"

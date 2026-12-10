@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <set>
 #include <stdexcept>
 #include <exception>
@@ -209,6 +210,29 @@ Project empty_project(const std::string& name, const std::string& description);
 enum class BlockKind : std::uint8_t { PROJECT, STRUCTURE, EXPERIMENT, ANALYSIS };
 std::string block_edi_text(const Project& project, BlockKind kind, const std::string& name = {});
 
+// The instrument resolution as a project's reader admits it, the same check its load runs (crysta's loader holds the
+// same rules): the CW line shifts' sum finite; the table kind exactly when there are knots, none under the crossover
+// law; knots finite and strictly ascending with a Gaussian width of at least 0; and under the crossover law the
+// polynomial quadratic and rates 0 and fixed. Throws DomainValidationError naming `where`.
+void check_instrument_readable(const ExperimentBase& experiment, const std::string& where);
+namespace detail {
+// While one lives, an experiment read leaves the resolution and TOF domain checks to its caller so an instrument
+// CIF can report all missing terms first. A resolution table column the read
+// finds missing is listed in `missing_columns` instead of refused, so the caller can name every missing item at once;
+// it never becomes a column of zeros.
+struct DeferInstrumentCheck {
+    DeferInstrumentCheck();
+    ~DeferInstrumentCheck();
+    std::vector<std::string> missing_columns;
+    static DeferInstrumentCheck* current();
+    DeferInstrumentCheck(const DeferInstrumentCheck&) = delete;
+    DeferInstrumentCheck& operator=(const DeferInstrumentCheck&) = delete;
+
+private:
+    DeferInstrumentCheck* outer_;
+};
+}  // namespace detail
+
 // The same texts for a caller that asks for several of one project: the project is saved at the first one and read
 // from there for the rest. It is for one question about an unchanged project, never to keep.
 class BlockTexts {
@@ -235,6 +259,14 @@ std::string entity_path(const std::string& directory, const std::string& kind,
 // Every file a save writes, in the loader's read order (project, structures, experiments,
 // analysis), each as its path relative to the project directory and its text.
 std::vector<std::pair<std::string, std::string>> project_edi_files(const Project& project);
+/// Crysta's scan-run fingerprint of the persisted fit inputs.
+std::string scan_template_identity(const Project& project);
+std::string saved_scan_template_identity(const Project& project);
+// A scan run record with its template identity `before` replaced by `after`, every other byte kept; empty when the
+// record holds another (crysta::replace_scan_run_template).
+std::optional<std::string> replace_scan_run_template(std::string_view record, std::string_view before,
+                                                     std::string_view after);
+
 struct ModeFamilyTextResult {
     bool consumed_reference = false;
     std::vector<std::string> rebased;
@@ -294,6 +326,8 @@ void save_project(const Project& project, const std::string& directory);
 // is restored if the write fails, and the directory is remembered only after it succeeds. The app's
 // Save and Save as go through it.
 void save_project_as(Project& project, const std::string& directory);
+void save_project_as(Project& project, const std::string& directory,
+                     std::vector<std::string>& migrated_results);
 
 /// Make `directory` the project's place after a save there succeeded: its path, metadata path and scan data base move
 /// together, and a linked scan folder takes the declaration the save wrote for it, so the next calculation and save
@@ -306,6 +340,19 @@ std::string linked_data_file(const std::string& project_root, const std::string&
 /// Whether the experiment holds its measured data now: a powder its pattern, a single crystal reflection rows (its
 /// list is there even when empty). A linked experiment that does not is waiting for its file.
 bool holds_measured_data(const BraggPdExperiment& experiment);
+// First observations can replace a calculation grid. A file or collection link already declares observations.
+bool can_load_initial_measurements(const ExperimentBase& experiment);
+
+// A type edit may reshape the grid and the instrument. A loaded measurement or calibration fixes the type.
+inline std::string experiment_type_refusal(const ExperimentBase& experiment) {
+    if (has_instrument_calibration(experiment)) {
+        return "experiment '" + experiment.name + "' has a calibrated instrument; choose a new experiment to change its type";
+    }
+    if (!experiment.calculation_only || !can_load_initial_measurements(experiment)) {
+        return "experiment '" + experiment.name + "' holds measured data, which fixes its type";
+    }
+    return {};
+}
 /// Reads the linked file at `path` into `experiment` as its measured data, its declarations kept: a powder's pattern
 /// or a single crystal's reflections. Throws IoError when it cannot be read, or holds several datasets (a FullProf
 /// file's codes), which are copied into the project as separate experiments instead. A powder grid is held to the
@@ -366,7 +413,13 @@ void adopt_settled_project(Project& project, const Project& settled);
 // the adapter (the one crysta-touching TU); edi-only signature (ADR-0003). With `source`, the
 // project's files are carried from that folder instead of its own, and no scan data with them.
 void save_project_via_crysta(const Project& project, const std::string& directory,
-                             const std::string* source = nullptr);
+                             const std::string* source = nullptr,
+                             std::vector<std::string>* migrated_results = nullptr);
+void remember_saved_scan_names(Project& project);
+enum class SavedScanFile { Other, PointResults, BankResults };
+// Write a staged file, translating the headers of retained result tables when needed.
+bool write_staged_scan_file(const Project& project, const std::filesystem::path& path,
+                            const std::string& text, SavedScanFile kind);
 // The fit's agreement records (each bank's, its phases' and every bank's together) recomputed by crysta from the
 // project's values, with due background estimates deferred, as a save that adopted rounded values keeps them. A project
 // holding no fit result, or one crysta cannot calculate, is left as it is.
@@ -442,6 +495,9 @@ std::string relation_problem(const Project& project);
 // Every problem the same check reports, each as crysta renders it (a conversion failure as one): what Add compares
 // as a multiset, so a new problem behind a retained one is still seen.
 std::vector<std::string> relation_problems(const Project& project);
+// The problems of `after` that `before` does not hold, each occurrence counted: what a change adds. A problem held
+// before is the user's to repair and does not refuse the change.
+std::vector<std::string> added_problems(std::vector<std::string> before, const std::vector<std::string>& after);
 
 // Undo's half: apply_relations, then each dependent's e.s.d. back to the one it held before the
 // fit (kept in memory by the fit's write-back, or seeded by the loader from a legacy file); one in
@@ -671,12 +727,12 @@ bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment);
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name);
 
 // Registration-live loader vocabulary (seam 20 / I15): the Python registration seam adds a new
-// `_peak.type` token here so the loader and selector accept it without a rebuild — crysta's
+// `_peak_profile.function` token here so the loader and selector accept it without a rebuild — crysta's
 // registry-built known_peak_types() pattern, mirrored. Idempotent; a shipped row is never
 // overwritten. `peak_type_known` is the selector's fail-closed query.
 void register_peak_type(const std::string& token, BeamModeEnum mode);
 bool peak_type_known(const std::string& token);
-// The beam mode of a known, implemented `_peak.type` token (empty for an unknown or reserved one),
+// The beam mode of a known, implemented `_peak_profile.function` token (empty for an unknown or reserved one),
 // and every registered token in the registry's order — the selector's supported-set query.
 std::optional<BeamModeEnum> peak_type_beam_mode(const std::string& token);
 std::vector<std::string> registered_peak_types();

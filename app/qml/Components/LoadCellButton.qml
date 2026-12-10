@@ -8,7 +8,7 @@ import EasyApplication.Gui.Elements as EaElements
 import edi.app
 
 // The Load… ▾ button of an empty table cell, without a background (the owner, 2026-12-07): one component for the
-// Datasets and the Resolution cells. `clicked` gives the button, for a menu to open under it.
+// Datasets and the Instrument file cells. `clicked` gives the button, for a menu to open under it.
 Item {
     id: cell
 

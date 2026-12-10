@@ -168,8 +168,8 @@ The breaker reverted it. designs ownership as one mechanism shared with crysta.
 5. **One collection per item — amends ADR-0012 §1.** An item that another live collection holds is refused at
    admission. The same object can no longer sit in two collections, or twice in one: a shared item's rename could
    not be checked against both.
-   - The keyed view's `add` keeps ADR-0012's upsert semantics: an item with an existing id replaces that item, which
-     is detached.
+   - The keyed view's `add` keeps ADR-0012's upsert semantics for structures and category rows. Experiment
+     adders require a new name so calibration and observations stay with the existing row.
    - `StructureFactory.from_dict` and every other "these are the items" path go through the collection's bulk
      assignment, which refuses an internal duplicate.
 

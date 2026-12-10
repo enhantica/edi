@@ -24,7 +24,7 @@ shape, Zero and Dtt1, absorption, scale and background on patterns 1–4, and Ze
 
 Per bank, the peak-shape parameters and the scale are the `.pcr`'s input values. Positions come from the three-bank
 project's structure file, and every Biso starts at 1.0. Backgrounds, Zero and ABSCOR1 start at 0.
-Owner settings (2026-09-30): `_peak.cutoff_fwhm 8` on every experiment and `_minimizer.chi_square_tolerance 1e-4`.
+Owner settings (2026-09-30): `_peak_profile.cutoff_widths 8` on every experiment and `_minimizer.chi_square_tolerance 1e-4`.
 
 ## Check run
 

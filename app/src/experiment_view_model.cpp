@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "experiment_view_model.hpp"
 #include "background.hpp"
-#include <QPointer>
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QMetaMethod>
+#include <QPointer>
 #include <QScopeGuard>
 #include <string_view>
 
 #include <QStringList>
 
 #include <algorithm>
+#include <cstdint>
+#include <stdexcept>
 #include <cmath>
 #include <limits>
 #include <array>
@@ -23,18 +28,21 @@
 #include "edi/background_estimate.hpp"
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
+#include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
+#include "parameter_item.hpp"
 #include "parameter_registry.hpp"
 #include "pattern_chart_controller.hpp"
 #include "project_editor.hpp"
+#include "web_files.hpp"
 
 namespace edi_app {
 
 namespace {
 
 // The values a selector of `uid` takes, in the dictionary's order.
-std::vector<std::string> option_tokens(const char* uid) {
+std::vector<std::string> option_tokens(const std::string& uid) {
     std::vector<std::string> tokens;
     for (const edi::DisplayOption& option : edi::options(uid)) {
         tokens.push_back(option.token);
@@ -42,19 +50,22 @@ std::vector<std::string> option_tokens(const char* uid) {
     return tokens;
 }
 
-// A peak field's family, its sidebar row (edi ADR-0017 §5): 0 the pulse shape (the back-to-back exponentials and
-// the Ikeda-Carpenter storage constant), 1 the Gaussian broadening with the CW profile's two shape fields (U V W,
-// then X Y or eta0 eta1, on one row), 2 the TOF Lorentzian, 3 any other.
+QStringList to_qt(const std::vector<std::string>& tokens) {
+    QStringList out;
+    for (const std::string& token : tokens) out.append(QString::fromStdString(token));
+    return out;
+}
+
+// A peak field's family, its sidebar row (edi ADR-0017 §5): 0 the pulse shape (α₀ α₁ β₀ and β₁ or κ), 1 the
+// widths, Gaussian then Lorentzian (CW U V W X Y Z, TOF σ₀² σ₁² σ₂² γ₀ γ₁ γ₂, each on one row), 3 the pseudo-Voigt
+// mixing and any other; 2 is left empty.
 int peak_family(const std::string& name) {
     const auto starts = [&name](const char* prefix) { return name.rfind(prefix, 0) == 0; };
     if (starts("rise_") || starts("decay_") || starts("storage_")) {
         return 0;
     }
-    if (starts("broad_gauss_") || starts("mixing_eta_") || name == "broad_lorentz_x" || name == "broad_lorentz_y") {
+    if (starts("broad_gauss_") || starts("broad_lorentz_")) {
         return 1;
-    }
-    if (starts("broad_lorentz_")) {
-        return 2;
     }
     return 3;
 }
@@ -131,6 +142,68 @@ void set_description_options(OptionListModel* options, std::vector<std::string> 
     }
     options->setOptions(tokens, "", labels);
 }
+QString shown_model(const std::string& model, const edi::Parameter& gauss, const edi::Parameter& lorentz) {
+    return QString::fromStdString(edi::reads_as_isotropic(model, gauss, lorentz) ? "isotropic" : model);
+}
+
+// The size model shown: None for a phase with no size, else its model (Isotropic when only the terms are set).
+QString shown_size_model(const edi::SampleBroadening* row) {
+    return row ? shown_model(row->size_model.value(), row->broad_gauss_size, row->broad_lorentz_size)
+               : QStringLiteral("none");
+}
+
+// A Uniaxial's axis as the Shape axis cell writes it: [001], or [1 -1 0] when an index is not one digit.
+QString axis_text(const edi::SampleBroadening& row) {
+    const std::array<int, 3> axis{row.axis_h.get(), row.axis_k.get(), row.axis_l.get()};
+    const bool digits = std::all_of(axis.begin(), axis.end(), [](int index) { return index >= 0 && index <= 9; });
+    return digits ? QStringLiteral("[%1%2%3]").arg(axis[0]).arg(axis[1]).arg(axis[2])
+                  : QStringLiteral("[%1 %2 %3]").arg(axis[0]).arg(axis[1]).arg(axis[2]);
+}
+
+// A size or strain coefficient's title and units, by its model, the law an import set and its basis label: GSAS-II's
+// uniaxial sizes in µm and an ellipsoid's inverse-squared tensor in µm⁻²; the harmonic and platelet or needle sums an
+// integral breadth in 10⁻³ Å⁻¹ (FullProf's), FullProf's quadratic form times d²; Stephens's sum in 10⁻¹² Å⁻⁴
+// (GSAS-II's microstrain).
+std::pair<QString, QString> coefficient_label(const std::string& model, const std::string& basis,
+                                              const std::string& label) {
+    // Symbols, as the instrument's and the other coefficients' (owner records, 2026-12-06).
+    static const QHash<QString, QString> sizes{{QStringLiteral("D"), QStringLiteral("D")},
+                                              {QStringLiteral("D_perp"), QStringLiteral("D⊥")},
+                                              {QStringLiteral("D_par"), QStringLiteral("D‖")}};
+    const QString name = QString::fromStdString(label);
+    if (model == "ellipsoid" && basis == "quadratic_hkl") return {name, QStringLiteral("10⁻³ Å⁻³")};
+    if (model == "uniaxial" && basis != "spheroid") return {name, QStringLiteral("10⁻³ Å⁻¹")};
+    if (model == "ellipsoid" || model == "uniaxial") {
+        if (sizes.contains(name)) return {sizes.value(name), QStringLiteral("µm")};
+        if (name.size() == 3 && name.startsWith(QLatin1Char('S'))) {
+            const QString subscripts = QStringLiteral("₀₁₂₃");
+            return {QStringLiteral("S") + subscripts.at(name.at(1).digitValue()) + subscripts.at(name.at(2).digitValue()),
+                    QStringLiteral("µm⁻²")};
+        }
+    }
+    if (model == "harmonic") return {name, QStringLiteral("10⁻³ Å⁻¹")};
+    if (model == "stephens") return {name, QStringLiteral("10⁻¹² Å⁻⁴")};
+    return {name, QString()};
+}
+
+// A phase's row in a per-phase loop, by the structure name as written.
+template <class Rows>
+auto row_named(const Rows& rows, const std::string& phase) -> decltype(rows.begin()->get()) {
+    for (const auto& row : rows) {
+        if (row->structure_id.value() == phase) return row.get();
+    }
+    return nullptr;
+}
+
+// A phase's size or strain coefficients as fields, each named by its basis label. Size and strain coefficients are
+// two types with the same members.
+template <class Rows>
+void add_coefficient_fields(std::vector<edi::CategoryField>& fields, const Rows& rows, const std::string& phase) {
+    for (const auto& row : rows) {
+        if (row->structure_id.value() == phase) fields.push_back({row->label.value(), &row->value, true});
+    }
+}
+
 }  // namespace
 
 ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& project, std::shared_ptr<edi::ExperimentBase> held,
@@ -141,6 +214,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       experiment_(*held_),
       made_for_(experiment_.experiment_type),
       editor_(editor),
+      peak_table_rows_(new PeakTableListModel(experiment_, this)),
       registry_(registry),
       sample_form_options_(new OptionListModel(this)),
       beam_mode_options_(new OptionListModel(this)),
@@ -149,6 +223,12 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       dimensionality_options_(new OptionListModel(this)),
       polarisation_options_(new OptionListModel(this)),
       peak_type_options_(new OptionListModel(this)),
+      broadening_phase_options_(new OptionListModel(this)),
+      size_model_options_(new OptionListModel(this)),
+      strain_model_options_(new OptionListModel(this)),
+      crystallite_shape_options_(new OptionListModel(this)),
+      shape_axis_options_(new OptionListModel(this)),
+      axial_form_options_(new OptionListModel(this)),
       absorption_type_options_(new OptionListModel(this)),
       facility_options_(new OptionListModel(this)),
       instrument_options_(new OptionListModel(this)),
@@ -165,8 +245,8 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       categories_(new CategoryListModel(this)),
       instrument_(new ParameterListModel([this] { return instrument_display_order(category("instrument").fields); },
                                           registry, this)),
-      peak_(new ParameterListModel([this] { return category("peak").fields; }, registry, this)),
-      peak_asymmetry_(new ParameterListModel([this] { return category("peak").asymmetry; }, registry, this)),
+      peak_(new ParameterListModel([this] { return category("instrument_profile").fields; }, registry, this)),
+      peak_asymmetry_(new ParameterListModel([this] { return category("instrument_profile").asymmetry; }, registry, this)),
       absorption_(new ParameterListModel([this] { return category("absorption").fields; }, registry, this)),
       extinction_(new ParameterListModel([this] { return category("extinction").fields; }, registry, this)),
       background_(new BackgroundListModel(experiment_, editor, registry, this)),
@@ -236,8 +316,10 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
             options->setDisabledTokens(disabled);
         }
     }
-    peak_type_options_->setItemOptions("peak.type", edi::supported_peak_profiles(mode), edi::default_peak_profile(mode));
+    peak_type_options_->setItemOptions("peak_profile.function", edi::supported_peak_profiles(mode), edi::default_peak_profile(mode));
     absorption_type_options_->setItemOptions("absorption.type", edi::supported_absorption_families(mode));
+    instrument_lock_options_ = new OptionListModel(this);
+    instrument_lock_options_->setOptions({"unlocked", "locked"}, "unlocked", {tr("Unlocked").toStdString(), tr("Locked").toStdString()});
     extinction_type_options_->setOptions(edi::extinction_type_tokens(), "none", edi::extinction_type_choice_labels());
     mosaic_distribution_options_->setOptions(edi::mosaic_distribution_tokens(), "gaussian",
                                              edi::mosaic_distribution_labels());
@@ -255,7 +337,9 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     for (int family = 0; family < 4; ++family) {
         peak_families_[family] = new ParameterListModel(
             [this, family] {
-                std::vector<edi::CategoryField> fields = category("peak").fields;
+                // TCH's X and Y are instrument terms, shown with U V W; a phase's own Lorentzian size
+                // and strain are its Isotropic models in Peak profile · Microstructure.
+                std::vector<edi::CategoryField> fields = category(family == 3 ? "peak_profile" : "instrument_profile").fields;
                 fields.erase(std::remove_if(fields.begin(), fields.end(),
                                             [family](const edi::CategoryField& field) {
                                                 return peak_family(field.name) != family;
@@ -265,13 +349,376 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
             },
             registry, this);
     }
+    namespace names = edi::microstructure;
+    size_model_options_->setItemOptions(names::label("size_model"), option_tokens(names::label("size_model")), "none");
+    strain_model_options_->setItemOptions(names::label("strain_model"), option_tokens(names::label("strain_model")),
+                                          "none");
+    crystallite_shape_options_->setItemOptions(names::label("shape"), option_tokens(names::label("shape")),
+                                               "ellipsoid");
+    shape_axis_options_->setItemOptions(names::label("shape_axis"), option_tokens(names::label("shape_axis")), "c");
+    axial_form_options_->setItemOptions(names::label("size_axial_form"), option_tokens(names::label("size_axial_form")),
+                                        "platelet");
+    // The shown phase's fields as the categories list them (ADR-0129: those its models read), a shape's lengths
+    // and angles only those its Laue class has, and its size and strain coefficients each named by its basis label.
+    const auto row_fields = [this](const std::string& id, const void* row, std::size_t size, const auto& kept) {
+        std::vector<edi::CategoryField> fields;
+        if (row == nullptr) return fields;
+        const auto* begin = static_cast<const char*>(row);
+        for (const edi::CategoryField& field : category(id.c_str()).fields) {
+            const auto* at = reinterpret_cast<const char*>(field.parameter);
+            if (at >= begin && at < begin + size && (kept(field.name) || field.parameter->free.get())) {
+                fields.push_back(field);
+            }
+        }
+        return fields;
+    };
+    shape_fields_ = new ParameterListModel(
+        [this, row_fields] {
+            const edi::MicrostructureShape* row = shape_row();
+            std::array<int, 2> counts{3, 3};
+            for (const auto& candidate : project_.structures) {
+                if (row == nullptr || QString::fromStdString(candidate->name) != broadening_phase_) continue;
+                try {
+                    counts = edi::crystallite_shape_fields(*candidate, row->shape.value());
+                } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — the calculation names it
+                }
+            }
+            const auto kept = [&counts](const std::string& name) {
+                return edi::crystallite_shape_field_independent(counts, name);
+            };
+            return row_fields(std::string(names::kShapeCategory), row, sizeof(edi::MicrostructureShape), kept);
+        },
+        registry, this);
+    broadening_fields_ = new ParameterListModel(
+        [this, row_fields] {
+            return row_fields(std::string(names::kCategory), broadening_row(), sizeof(edi::SampleBroadening),
+                              [](const std::string&) { return true; });
+        },
+        registry, this);
+    const auto coefficients = [this](auto member) {
+        return [this, member] {
+            std::vector<edi::CategoryField> fields;
+            add_coefficient_fields(fields, experiment_.*member, broadening_phase_.toStdString());
+            return fields;
+        };
+    };
+    size_coefficients_ = new ParameterListModel(coefficients(&edi::ExperimentBase::size_coefficients), registry, this);
+    strain_coefficients_ =
+        new ParameterListModel(coefficients(&edi::ExperimentBase::strain_coefficients), registry, this);
+    // The Microstructure section (owner, 2026-12-06): a table with one row per linked phase and its selectors (the
+    // size and strain models, and while a phase needs them its shape, the shape's axis and the model's form), then
+    // per phase a Size line and a Strain line with the fields its models read.
+    microstructure_table_ = new MicrostructureTableModel(
+        [this] {
+            std::vector<MicrostructureTableModel::Line> lines;
+            for (const auto& link : experiment_.linked_structures) {
+                const std::string phase = link->structure_id.value();
+                const edi::SampleBroadening* row = phase_broadening(phase);
+                MicrostructureTableModel::Line line{link.get(), QString::fromStdString(phase), -1, {}, {}};
+                // The structure's colour, as Linked structures has it: its place among the project's structures.
+                line.color = static_cast<int>(structure_keys(project_).indexOf(
+                    QString::fromStdString(edi::datablock_key(link->structure_id, "structure"))));
+                line.choices["size_model"] = shown_size_model(row);
+                line.choices["strain_model"] =
+                    row ? shown_model(row->strain_model.value(), row->broad_gauss_strain, row->broad_lorentz_strain)
+                        : QStringLiteral("none");
+                const edi::Structure* structure = structure_named(phase);
+                const edi::MicrostructureShape* shape = phase_shape(phase);
+                // The Form column, always shown (owner, 2026-12-06): a Crystallite shape's shape, a native Uniaxial's
+                // platelet or needle, or the law an import set, read-only, when it is not the native one (how the model
+                // reproduces its source, never a choice); "—" for a size model with no form. `form_item` names the
+                // item the cell sets.
+                const auto form = [&line](const char* item, const std::string& token, const QStringList& options,
+                                          bool readonly) {
+                    line.choices["form"] = QString::fromStdString(token);
+                    line.choices["form_item"] = QString::fromLatin1(item);
+                    line.choices["form_options"] = options;
+                    line.choices["form_readonly"] = readonly;
+                };
+                line.choices["form"] = QString();
+                line.choices["shape_axis"] = QString();  // shown as "—" where the model has no axis
+                const std::string size_model = row != nullptr ? row->size_model.value() : std::string("none");
+                if (size_model == "shape" && shape != nullptr && structure != nullptr) {
+                    // Only the shapes the phase's Laue class has, each asked of crysta.
+                    QStringList shapes;
+                    for (const std::string& token : option_tokens(edi::microstructure::label("shape"))) {
+                        try {
+                            edi::crystallite_shape_fields(*structure, token);
+                            shapes.append(QString::fromStdString(token));
+                        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — not this class's shape
+                        }
+                    }
+                    form("shape", shape->shape.value(), shapes, false);
+                    if (shape->shape.value() == "cylinder" &&
+                        edi::crystal_system_name(structure->space_group) == "orthorhombic") {
+                        line.choices["shape_axis"] =
+                            QString::fromStdString(shape->shape_axis.value().empty() ? "c" : shape->shape_axis.value());
+                    }
+                } else if (size_model == "uniaxial") {
+                    form("size_axial_form", row->axial_form.value(), to_qt(option_tokens("microstructure.size_axial_form")), false);
+                    // Its axis as [hkl] (owner, 2026-12-06): the current one or a common direction.
+                    const QString axis = axis_text(*row);
+                    QStringList axes{axis};
+                    for (const char* common : {"[100]", "[010]", "[001]", "[110]", "[101]", "[011]", "[111]"}) {
+                        if (!axes.contains(QLatin1String(common))) axes.append(QString::fromLatin1(common));
+                    }
+                    line.choices["shape_axis"] = axis;
+                    line.choices["shape_axis_options"] = axes;
+                    line.choices["shape_axis_typed"] = true;
+                } else if (size_model == "ellipsoid" && row->ellipsoid_basis.value() != "reciprocal") {
+                    form("size_ellipsoid_form", row->ellipsoid_basis.value(),
+                         {QString::fromStdString(row->ellipsoid_basis.value())}, true);
+                }
+                lines.push_back(std::move(line));
+            }
+            return lines;
+        },
+        registry, this);
     sync();
 }
 
-edi::Category ExperimentViewModel::category(const char* id) const {
-    if (std::string(id) == "peak") {
-        return edi::peak_category(experiment_);
+edi::SampleBroadening* ExperimentViewModel::broadening_row() const {
+    return row_named(experiment_.sample_broadening, broadening_phase_.toStdString());
+}
+
+edi::MicrostructureShape* ExperimentViewModel::shape_row() const {
+    return row_named(experiment_.microstructure_shape, broadening_phase_.toStdString());
+}
+
+void ExperimentViewModel::setBroadeningPhase(const QString& structure) {
+    if (structure == broadening_phase_) return;
+    broadening_phase_ = structure;
+    syncBroadening();
+    emit broadeningPhaseChanged();
+    emit sizeModelChanged();
+    emit strainModelChanged();
+    emit crystalliteShapeChanged();
+    emit shapeAxisChanged();
+    emit showsShapeAxisChanged();
+    emit shapeHintChanged();
+}
+
+void ExperimentViewModel::selectBroadening(const char* item, const QString& token) {
+    edi::Structure* structure = nullptr;
+    for (const auto& candidate : project_.structures) {
+        if (QString::fromStdString(candidate->name) == broadening_phase_) structure = candidate.get();
     }
+    if (structure == nullptr) return;
+    const std::string chosen = token.toStdString();
+    const std::string name(item);
+    edi::ExperimentBase& experiment = experiment_;
+    const QPointer<ExperimentViewModel> self(this);
+    const edi::Edit edit = name == "size_model"     ? edi::Edit::size_model(experiment, *structure, chosen)
+                           : name == "strain_model" ? edi::Edit::strain_model(experiment, *structure, chosen)
+                           : name == "shape"        ? edi::Edit::crystallite_shape(experiment, *structure, chosen)
+                                                    : edi::Edit::sample_broadening(experiment, *structure, name, chosen);
+    const QString refusal = editor_.apply(edit, true);
+    if (self) setLastError(refusal);
+}
+
+// The phase list follows the links (the first linked structure until another is chosen), then the shown
+// phase's models and fields.
+void ExperimentViewModel::syncBroadening() {
+    if (broadening_fields_ == nullptr) return;
+    std::vector<std::string> phases;
+    for (const auto& link : experiment_.linked_structures) phases.push_back(link->structure_id.value());
+    broadening_phase_options_->setOptions(phases, phases.empty() ? std::string() : phases.front());
+    if (std::find(phases.begin(), phases.end(), broadening_phase_.toStdString()) == phases.end()) {
+        broadening_phase_ = phases.empty() ? QString() : QString::fromStdString(phases.front());
+    }
+    const edi::SampleBroadening* row = broadening_row();
+    const auto shown = shown_model;
+    size_model_ = shown_size_model(row);
+    strain_model_ = row ? shown(row->strain_model.value(), row->broad_gauss_strain, row->broad_lorentz_strain)
+                        : QStringLiteral("none");
+    const edi::MicrostructureShape* shape_row = this->shape_row();
+    crystallite_shape_ = shape_row ? QString::fromStdString(shape_row->shape.value()) : QStringLiteral("ellipsoid");
+    const edi::Structure* structure = nullptr;
+    for (const auto& candidate : project_.structures) {
+        if (QString::fromStdString(candidate->name) == broadening_phase_) structure = candidate.get();
+    }
+    // Only the shapes the phase's Laue class has (a cubic phase has no cylinder), each asked of crysta.
+    std::vector<std::string> shapes;
+    std::array<int, 2> counts{3, 3};
+    for (const std::string& shape : option_tokens(edi::microstructure::label("shape"))) {
+        try {
+            const std::array<int, 2> fields =
+                structure != nullptr ? edi::crystallite_shape_fields(*structure, shape) : counts;
+            shapes.push_back(shape);
+            if (QString::fromStdString(shape) == crystallite_shape_) counts = fields;
+        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — not this class's shape
+        }
+    }
+    crystallite_shape_options_->setItemOptions(edi::microstructure::label("shape"), shapes, "ellipsoid");
+    const bool shaped = size_model_ == QLatin1String("shape");
+    shows_shape_axis_ = shaped && crystallite_shape_ == QLatin1String("cylinder") && structure != nullptr &&
+                        edi::crystal_system_name(structure->space_group) == "orthorhombic";
+    shape_axis_ = shape_row && !shape_row->shape_axis.value().empty()
+                      ? QString::fromStdString(shape_row->shape_axis.value())
+                      : QStringLiteral("c");
+    // Flat when the shortest length is under half the next, long when the longest is over twice the next.
+    shape_hint_.clear();
+    if (shaped && shape_row != nullptr) {
+        std::array<double, 3> lengths{shape_row->length_1.value.get(), shape_row->length_2.value.get(),
+                                      shape_row->length_3.value.get()};
+        if (counts[0] == 1) lengths = {lengths[0], lengths[0], lengths[0]};
+        if (counts[0] == 2) lengths[1] = lengths[0];
+        std::sort(lengths.begin(), lengths.end());
+        if (lengths[0] > 0. && lengths[0] < 0.5 * lengths[1]) {
+            shape_hint_ = QStringLiteral("platelet");
+        } else if (lengths[1] > 0. && lengths[2] > 2. * lengths[1]) {
+            shape_hint_ = QStringLiteral("needle");
+        }
+    }
+    shape_fields_->sync();
+    broadening_fields_->sync();
+    size_coefficients_->sync();
+    strain_coefficients_->sync();
+    if (microstructure_table_ != nullptr) {
+        microstructure_table_->sync();
+        syncMicrostructureLines();
+    }
+}
+
+const edi::SampleBroadening* ExperimentViewModel::phase_broadening(const std::string& phase) const {
+    return row_named(experiment_.sample_broadening, phase);
+}
+
+const edi::MicrostructureShape* ExperimentViewModel::phase_shape(const std::string& phase) const {
+    return row_named(experiment_.microstructure_shape, phase);
+}
+
+const edi::Structure* ExperimentViewModel::structure_named(const std::string& phase) const {
+    for (const auto& candidate : project_.structures) {
+        if (candidate->name == phase) return candidate.get();
+    }
+    return nullptr;
+}
+
+// A phase's Size or Strain line: the isotropic terms of an Isotropic model, a shape's lengths and the angles its class
+// has, or a coefficient model's terms by basis label and its Lorentzian fraction, with the isotropic size a Platelet or
+// Needle reads beside its own term. Fields of the line's kind a free flag keeps are shown too, never the other kind's.
+std::vector<edi::CategoryField> ExperimentViewModel::line_fields(const std::string& phase, const std::string& kind) const {
+    std::vector<edi::CategoryField> fields;
+    const edi::SampleBroadening* row = phase_broadening(phase);
+    if (row == nullptr) return fields;
+    const bool size = kind == "size";
+    const QString model = size ? shown_size_model(row)
+                               : shown_model(row->strain_model.value(), row->broad_gauss_strain, row->broad_lorentz_strain);
+    // A microstructure row's fields belong to one kind each; a shape row's are all size.
+    const auto of_kind = [size](const std::string& name) {
+        return size ? name == "size_gauss" || name == "size_lorentz" || name == "size_mixing"
+                    : name == "strain_gauss" || name == "strain_lorentz" || name == "strain_mixing";
+    };
+    const auto own = [&](const std::string& id, const void* start, std::size_t bytes, const auto& kept) {
+        const auto* from = static_cast<const char*>(start);
+        const bool whole_row = start != static_cast<const void*>(row);
+        for (const edi::CategoryField& field : category(id.c_str()).fields) {
+            const auto* at = reinterpret_cast<const char*>(field.parameter);
+            if (at >= from && at < from + bytes && (whole_row || of_kind(field.name)) &&
+                (kept(field.name) || field.parameter->free.get())) {
+                fields.push_back(field);
+            }
+        }
+    };
+    const std::string broadening(edi::microstructure::kCategory);
+    if (model == QLatin1String("isotropic")) {
+        own(broadening, row, sizeof(edi::SampleBroadening), [size](const std::string& name) {
+            return size ? name == "size_gauss" || name == "size_lorentz"
+                        : name == "strain_gauss" || name == "strain_lorentz";
+        });
+        return fields;
+    }
+    if (size && model == QLatin1String("shape")) {
+        const edi::MicrostructureShape* shape = phase_shape(phase);
+        const edi::Structure* structure = structure_named(phase);
+        if (shape == nullptr) return fields;
+        std::array<int, 2> counts{3, 3};
+        try {
+            if (structure != nullptr) counts = edi::crystallite_shape_fields(*structure, shape->shape.value());
+        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — the calculation names it
+        }
+        own(std::string(edi::microstructure::kShapeCategory), shape, sizeof(edi::MicrostructureShape),
+            [&counts](const std::string& name) { return edi::crystallite_shape_field_independent(counts, name); });
+        return fields;
+    }
+    if (size) {
+        add_coefficient_fields(fields, experiment_.size_coefficients, phase);
+    } else {
+        add_coefficient_fields(fields, experiment_.strain_coefficients, phase);
+    }
+    // A Platelet or Needle adds its term to the isotropic size, which keeps its say in the curve.
+    const bool isotropic_too = size && edi::reads_isotropic_size(*row);
+    own(broadening, row, sizeof(edi::SampleBroadening), [size, isotropic_too](const std::string& name) {
+        return name == (size ? "size_mixing" : "strain_mixing") ||
+               (isotropic_too && (name == "size_gauss" || name == "size_lorentz"));
+    });
+    return fields;
+}
+
+// The lines in table order; a phase's line model is kept while the line shows, so its fields keep their items.
+void ExperimentViewModel::syncMicrostructureLines() {
+    QList<MicrostructureLine> lines;
+    std::map<std::pair<std::string, std::string>, ParameterListModel*> kept;
+    for (const auto& link : experiment_.linked_structures) {
+        const std::string phase = link->structure_id.value();
+        const edi::SampleBroadening* row = phase_broadening(phase);
+        if (row == nullptr) continue;
+        for (const std::string kind : {"size", "strain"}) {
+            const bool size = kind == "size";
+            const QString model = size ? shown_size_model(row)
+                                       : shown_model(row->strain_model.value(), row->broad_gauss_strain,
+                                                     row->broad_lorentz_strain);
+            if (model == QLatin1String("none")) continue;
+            // A coefficient's title and units, which the dictionary gives no coefficient of its own.
+            const std::string basis = !size                             ? std::string()
+                                      : row->size_model.value() == "ellipsoid" ? row->ellipsoid_basis.value()
+                                                                               : row->axial_form.value();
+            const auto label = [this, &phase, &model, &basis](const auto& coefficients) {
+                for (const auto& coefficient : coefficients) {
+                    if (coefficient->structure_id.value() != phase) continue;
+                    if (ParameterItem* item = registry_.find(&coefficient->value)) {
+                        const auto [title, units] = coefficient_label(model.toStdString(), basis, coefficient->label.value());
+                        item->setLabel(title, units);
+                    }
+                }
+            };
+            if (size) {
+                label(experiment_.size_coefficients);
+            } else {
+                label(experiment_.strain_coefficients);
+            }
+            const auto key = std::pair{phase, kind};
+            ParameterListModel* fields = nullptr;
+            if (const auto held = line_fields_.find(key); held != line_fields_.end()) {
+                fields = held->second;
+                line_fields_.erase(held);
+            } else {
+                fields = new ParameterListModel([this, phase, kind] { return line_fields(phase, kind); }, registry_, this);
+            }
+            fields->sync();
+            kept[key] = fields;
+            lines.append(MicrostructureLine{QString::fromStdString(phase), QString::fromStdString(kind), fields});
+        }
+    }
+    for (const auto& [key, unused] : line_fields_) {
+        unused->deleteLater();
+    }
+    line_fields_ = std::move(kept);
+    if (lines != microstructure_lines_) {
+        microstructure_lines_ = std::move(lines);
+        emit microstructureLinesChanged();
+    }
+}
+
+QString ExperimentViewModel::selectMicrostructure(const QString& phase, const QString& item, const QString& token) {
+    setBroadeningPhase(phase);
+    const QByteArray name = item.toUtf8();
+    selectBroadening(name.constData(), token);
+    return lastError();
+}
+
+edi::Category ExperimentViewModel::category(const char* id) const {
     if (std::string(id) == "instrument") {
         // A time-of-flight single crystal has no instrument category (its wavelength band is shown instead).
         if (experiment_.reflections.has_value() &&
@@ -293,6 +740,14 @@ edi::Category ExperimentViewModel::category(const char* id) const {
         edi::detail::add_optional(extinction.fields, "coefficient_13", experiment_.extinction.coefficient_13);
         edi::detail::add_optional(extinction.fields, "coefficient_23", experiment_.extinction.coefficient_23);
         return extinction;
+    }
+    if (std::string_view(id) == "peak_profile" || std::string_view(id) == "instrument_profile" ||
+        std::string_view(id) == edi::microstructure::kCategory ||
+        std::string_view(id) == edi::microstructure::kShapeCategory) {
+        for (const edi::Category& each : edi::experiment_categories(experiment_)) {
+            if (each.id == id) return each;
+        }
+        return edi::Category{id};
     }
     return edi::absorption_category(experiment_);
 }
@@ -343,27 +798,21 @@ QString ExperimentViewModel::facility() const {
 // name is not that: it comes back when the project is reopened, and then the file's description stands.
 void ExperimentViewModel::sync_description() {
     const QPointer<ExperimentViewModel> receiver(this);
-    if (!property_notifications_.contains("facilityToken")) property_notifications_["facilityToken"] = QVariant::fromValue(facility_token_);
-    if (!property_notifications_.contains("instrumentToken")) property_notifications_["instrumentToken"] = QVariant::fromValue(instrument_token_);
-    if (!property_notifications_.contains("descriptionEditable")) property_notifications_["descriptionEditable"] = QVariant::fromValue(description_editable_);
     quint64 publication = 0;
     const auto propertyNotifications = qScopeGuard([receiver, &publication] {
         if (!receiver || publication == 0 || receiver->notification_publication_ != publication) return;
-        const QVariant facilityToken = QVariant::fromValue(receiver->facility_token_);
-        if (receiver->property_notifications_.value("facilityToken") != facilityToken) {
-            receiver->property_notifications_["facilityToken"] = facilityToken;
+        if (receiver->description_notifications_.facility_token != receiver->facility_token_) {
+            receiver->description_notifications_.facility_token = receiver->facility_token_;
             emit receiver->facilityTokenChanged();
         }
         if (!receiver || publication == 0 || receiver->notification_publication_ != publication) return;
-        const QVariant instrumentToken = QVariant::fromValue(receiver->instrument_token_);
-        if (receiver->property_notifications_.value("instrumentToken") != instrumentToken) {
-            receiver->property_notifications_["instrumentToken"] = instrumentToken;
+        if (receiver->description_notifications_.instrument_token != receiver->instrument_token_) {
+            receiver->description_notifications_.instrument_token = receiver->instrument_token_;
             emit receiver->instrumentTokenChanged();
         }
         if (!receiver || publication == 0 || receiver->notification_publication_ != publication) return;
-        const QVariant descriptionEditable = QVariant::fromValue(receiver->description_editable_);
-        if (receiver->property_notifications_.value("descriptionEditable") != descriptionEditable) {
-            receiver->property_notifications_["descriptionEditable"] = descriptionEditable;
+        if (receiver->description_notifications_.editable != receiver->description_editable_) {
+            receiver->description_notifications_.editable = receiver->description_editable_;
             emit receiver->descriptionEditableChanged();
         }
     });
@@ -609,7 +1058,9 @@ void ExperimentViewModel::setRange(double start, double end, double step) {
 }
 
 void ExperimentViewModel::setPeakType(const QString& token) {
-    if (token.toStdString() == edi::effective_peak_type_view(experiment_)) {
+    // Choosing the current profile again changes nothing, except that a TCH profile read without Z gains it.
+    if (token.toStdString() == edi::effective_peak_type_view(experiment_) &&
+        !edi::tch_z_missing(experiment_.peak, token.toStdString())) {
         return;
     }
     const QPointer<ExperimentViewModel> self(this);
@@ -764,7 +1215,7 @@ void ExperimentViewModel::setLinkedStructureId(const QString& id) {
     const QPointer<ExperimentViewModel> self(this);
     auto& link=experiment.linked_structure();
     if(!link.enabled.get()){setLastError(tr("The linked structure is disabled"));return;}
-    const auto refusal=editor_.apply_creation_control(edi::Edit::link_structure(link,id.toStdString()),true,
+    const auto refusal=editor_.apply_creation_control(edi::Edit::retarget_phase(project_,experiment,link,id.toStdString()),true,
         {ProjectEditor::CreationAction::Kind::PhaseRetarget,&link,{},id});
     if(self)setLastError(refusal);
 }
@@ -859,6 +1310,13 @@ void ExperimentViewModel::sync() {
            &ExperimentViewModel::peakTypeChanged);
     update(absorption_type_, QString::fromStdString(experiment_.absorption.type.value_or("none")),
            &ExperimentViewModel::absorptionTypeChanged);
+    update(instrument_file_, QString::fromStdString(experiment_.instrument_file_name), &ExperimentViewModel::instrumentFileChanged);
+    update(instrument_lock_, QString(edi::is_instrument_locked(experiment_) ? "locked" : "unlocked"),
+           &ExperimentViewModel::instrumentLockChanged);
+    update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::resolutionTableChanged);
+    update(can_load_instrument_, edi::can_load_instrument_file(experiment_), &ExperimentViewModel::canLoadInstrumentChanged);
+    // One predicate for the cell and the load it offers: an experiment holding an instrument resolution takes a file.
+    update(holds_instrument_, edi::can_load_instrument_file(experiment_), &ExperimentViewModel::holdsInstrumentChanged);
     update(extinction_type_, QString::fromStdString(experiment_.extinction.type.value_or("none")),
            &ExperimentViewModel::extinctionTypeChanged);
     update(mosaic_distribution_, QString::fromStdString(experiment_.extinction.mosaic_distribution.value_or("")),
@@ -909,9 +1367,23 @@ void ExperimentViewModel::sync() {
     if (!values_only_ || listed_points_ != measured_range_->points()) syncCategories();
     instrument_->sync();
     peak_->sync();
+    peak_table_rows_->sync();
     peak_asymmetry_->sync();
     for (ParameterListModel* family : peak_families_) {
         family->sync();
+    }
+    {
+        const QString phase = broadening_phase_, size = size_model_, strain = strain_model_, shape = crystallite_shape_,
+                      axis = shape_axis_, hint = shape_hint_;
+        const bool axis_shown = shows_shape_axis_;
+        syncBroadening();
+        if (phase != broadening_phase_) emit broadeningPhaseChanged();
+        if (size != size_model_) emit sizeModelChanged();
+        if (strain != strain_model_) emit strainModelChanged();
+        if (shape != crystallite_shape_) emit crystalliteShapeChanged();
+        if (axis != shape_axis_) emit shapeAxisChanged();
+        if (axis_shown != shows_shape_axis_) emit showsShapeAxisChanged();
+        if (hint != shape_hint_) emit shapeHintChanged();
     }
     absorption_->sync();
     extinction_->sync();
@@ -951,6 +1423,19 @@ void ExperimentViewModel::syncCategories() {
             category.is_loop = true;
             category.rows = static_cast<std::size_t>(measured_range_->points());
         }
+    }
+    // A powder's Peak profile · Microstructure group shows while it links a phase, before any phase has a size or strain row:
+    // choosing a model makes one.
+    const std::string microstructure(edi::microstructure::kCategory);
+    const bool sampled =
+        std::any_of(categories.begin(), categories.end(),
+                    [&microstructure](const edi::Category& category) { return category.id == microstructure; });
+    if (!sampled && !experiment_.reflections.has_value() && !experiment_.linked_structures.empty()) {
+        categories.push_back({microstructure, true, 0});
+    }
+    // Its header counts nothing, as Peak profile's: the phase is a selector inside it.
+    for (edi::Category& category : categories) {
+        if (category.id == microstructure) category.is_loop = false;
     }
     categories_->setCategories(categories, [this] { return text_->discoveryText().toStdString(); },
                                [this] { return edi::calculated_categories(experiment_); });
@@ -1027,8 +1512,8 @@ void ExperimentViewModel::setColourPlace(std::optional<std::size_t> place, std::
     emit patternSourceChanged();
 }
 
-QVariantMap ExperimentViewModel::measCalcPoints(int scale) const {
-    QList<double> calc, meas, su;
+MeasCalcPlotPoints ExperimentViewModel::measCalcPoints(int scale) const {
+    MeasCalcPlotPoints points;
     double low = std::numeric_limits<double>::infinity(), high = -low;
     // The value on the scale, NaN where it has none; the s.u. carried to first order.
     const auto scaled = [scale](double v) {
@@ -1047,9 +1532,9 @@ QVariantMap ExperimentViewModel::measCalcPoints(int scale) const {
             const double rawM = (*source.meas)[i], m = scaled(rawM), c = scaled((*source.calc)[i]);
             if (!std::isfinite(m) || !std::isfinite(c)) continue;
             const double s = source.su && i < source.su->size() ? scaledSu((*source.su)[i], rawM) : qQNaN();
-            calc.append(c);
-            meas.append(m);
-            su.append(s);
+            points.calc.append(c);
+            points.meas.append(m);
+            points.su.append(s);
             low = std::min({low, m, c});
             high = std::max({high, m, c});
         }
@@ -1059,11 +1544,9 @@ QVariantMap ExperimentViewModel::measCalcPoints(int scale) const {
         high = 1.0;
     }
     const double pad = 0.03 * (high - low);
-    return {{QStringLiteral("calc"), QVariant::fromValue(calc)},
-            {QStringLiteral("meas"), QVariant::fromValue(meas)},
-            {QStringLiteral("su"), QVariant::fromValue(su)},
-            {QStringLiteral("low"), low - pad},
-            {QStringLiteral("high"), high + pad}};
+    points.low = low - pad;
+    points.high = high + pad;
+    return points;
 }
 
 const edi::PatternSource& ExperimentViewModel::singleCrystalPattern(edi::PatternAxis axis, bool squared) const {
@@ -1139,6 +1622,105 @@ void ExperimentViewModel::markPatternStale() {
         pattern_source_.current = false;
         emit patternWentStale();  // the series are the same: the chart changes its `current` and nothing else
     }
+}
+
+void ExperimentViewModel::setInstrumentLock(const QString& token) {
+    if (token == instrument_lock_) return;
+    const QPointer<ExperimentViewModel> self(this);
+    const QString refusal = editor_.apply(edi::Edit::instrument_lock(experiment_, token == "locked"), true);
+    if (self) setLastError(refusal);
+}
+
+namespace {
+QString suffix_globs(const edi::InstrumentFormat& format) {
+    QStringList globs;
+    for (const std::string& suffix : format.suffixes) globs.append(QStringLiteral("*") + QString::fromStdString(suffix));
+    return globs.join(QLatin1Char(' '));
+}
+}  // namespace
+
+QStringList ExperimentViewModel::instrumentFileFilters() {
+    QStringList filters;
+    QStringList every;
+    for (const edi::InstrumentFormat& format : edi::instrument_formats()) {
+        filters.append(QString::fromStdString(format.program) + QStringLiteral(" (") + suffix_globs(format) + QLatin1Char(')'));
+        every.append(suffix_globs(format));
+    }
+    filters.prepend(tr("Instrument files (%1)").arg(every.join(QLatin1Char(' '))));
+    return filters;
+}
+
+QStringList ExperimentViewModel::instrumentExportFilters() {
+    QStringList filters;
+    for (const edi::InstrumentFormat& format : edi::instrument_formats()) {
+        if (format.write) {
+            filters.append(QString::fromStdString(format.program) + QStringLiteral(" (") + suffix_globs(format) + QLatin1Char(')'));
+        }
+    }
+    return filters;
+}
+
+QStringList ExperimentViewModel::instrumentFileBanks(const QString& path) {
+    QStringList banks;
+    listed_instrument_.reset();
+    try {
+        listed_instrument_ = std::make_shared<const edi::InstrumentFile>(edi::read_instrument_file(path.toStdString()));
+        listed_instrument_path_ = path;
+        for (const edi::InstrumentBank& bank : listed_instrument_->banks) {
+            banks.append(QString::fromStdString(bank.name));
+        }
+    } catch (const std::exception& error) {
+        setLastError(QString::fromStdString(error.what()));
+        return {};
+    }
+    setLastError({});
+    return banks;
+}
+
+bool ExperimentViewModel::loadInstrumentFile(const QString& path, const QString& bank) {
+    std::shared_ptr<const edi::InstrumentFile> file;
+    if (listed_instrument_ && listed_instrument_path_ == path) file = std::move(listed_instrument_);
+    listed_instrument_.reset();
+    try {
+        if (!file) file = std::make_shared<const edi::InstrumentFile>(edi::read_instrument_file(path.toStdString()));
+    } catch (const std::exception& error) {
+        setLastError(QString::fromStdString(error.what()));
+        return false;
+    }
+    const QPointer<ExperimentViewModel> self(this);
+    const QString refusal = editor_.apply(edi::Edit::instrument_file(experiment_, file, bank.toStdString()), true);
+    if (!self) return refusal.isEmpty();
+    setLastError(refusal);
+    if (refusal.isEmpty() && !experiment_.instrument_file_note.empty()) {
+        emit information(QString::fromStdString(experiment_.instrument_file_note));
+    }
+    return refusal.isEmpty();
+}
+
+bool ExperimentViewModel::exportInstrument(const QString& path) {
+    // In a browser the file is written in memory, where it stays for a later load, and handed to the browser to
+    // download under its name.
+    const bool download = WebFiles::available();
+    const QString name = QFileInfo(path).fileName();
+    const QString memory = QDir::temp().filePath(QStringLiteral("edi-instrument-export"));
+    const QString target = download ? QDir(memory).filePath(name) : path;
+    if (download) QDir().mkpath(memory);
+    try {
+        const std::optional<edi::InstrumentFormat> format = edi::instrument_format_for(target.toStdString());
+        if (!format || !format->write) throw edi::IoError(path.toStdString() + " is not an instrument file edi writes");
+        edi::write_instrument_file(experiment_, target.toStdString(), format->key);
+        if (download) {
+            QFile written(target);
+            if (!written.open(QIODevice::ReadOnly) || !WebFiles::download(written.readAll(), name))
+                throw edi::IoError("cannot hand " + name.toStdString() + " to the browser");
+        }
+    } catch (const std::exception& error) {
+        setLastError(QString::fromStdString(error.what()));
+        return false;
+    }
+    setLastError({});
+    emit instrumentExported(target);
+    return true;
 }
 
 void ExperimentViewModel::setCanLoadData(bool can_load_data) {

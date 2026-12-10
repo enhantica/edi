@@ -490,6 +490,69 @@
       ]
     },
     {
+      "id": "lesson-3.15",
+      "title": "3.15. Instrument from a standard",
+      "description": "Calibrate the instrument on a standard and export it as an instrument file",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.15.json",
+      "tags": [
+        "tutorial:Lesson",
+        "sampleForm:powder",
+        "probe:xray",
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
+      ]
+    },
+    {
+      "id": "lesson-3.16",
+      "title": "3.16. Crystallite size and strain",
+      "description": "Fit isotropic and anisotropic size and strain, and read the sizes each reflection sees",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.16.json",
+      "tags": [
+        "tutorial:Lesson",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
+      ]
+    },
+    {
+      "id": "lesson-3.17",
+      "title": "3.17. A sample with an instrument file",
+      "description": "Load a provided instrument file with a sample, locked, and fit only the sample's broadening",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.17.json",
+      "tags": [
+        "tutorial:Lesson",
+        "sampleForm:powder",
+        "probe:xray",
+        "beamMode:constant wavelength",
+        "purpose:refinement",
+        "fittingMode:single"
+      ]
+    },
+    {
       "id": "lesson-4.1",
       "title": "4.1. Load reflections and set the experiment",
       "description": "Load single-crystal reflections and choose the ones the fit uses",

@@ -104,11 +104,10 @@ experiment = project.experiments['hrpt']
 # %%
 experiment.instrument.setup_wavelength = 1.494
 experiment.instrument.calib_twotheta_offset = 0.3
-experiment.peak.broad_gauss_u = 0.08
-experiment.peak.broad_gauss_v = -0.1
-experiment.peak.broad_gauss_w = 0.1
-experiment.peak.broad_lorentz_y = 0.08
-experiment.peak.cutoff_fwhm = 30
+experiment.instrument_profile.broad_gauss_u = 0.08
+experiment.instrument_profile.broad_gauss_v = -0.1
+experiment.instrument_profile.broad_gauss_w = 0.1
+experiment.peak_profile.cutoff_widths = 30
 
 # %% [markdown]
 # A flat background of five points, and the two ends of the pattern left out of the fit.
@@ -124,6 +123,7 @@ experiment.excluded_regions.create(start=165, end=180)
 
 # %%
 experiment.linked_structures.create(structure_id='lbco', scale=9)
+experiment.microstructure.create(structure_id='lbco', size_model='isotropic', size_lorentz=0.08)
 
 # %%
 project.display.pattern('hrpt')
@@ -173,16 +173,14 @@ project.display.pattern('hrpt')
 # %% [markdown]
 # ### Peak widths
 #
-# The profile terms now fit the widths and shapes of the peaks.
+# Fit the Gaussian instrument widths and the phase's Lorentzian size together so that the fit
+# can use both the peak cores and their tails.
 
 # %%
-for parameter in (
-    experiment.peak.broad_gauss_u,
-    experiment.peak.broad_gauss_v,
-    experiment.peak.broad_gauss_w,
-    experiment.peak.broad_lorentz_y,
-):
-    parameter.free = True
+experiment.instrument_profile.broad_gauss_u.free = True
+experiment.instrument_profile.broad_gauss_v.free = True
+experiment.instrument_profile.broad_gauss_w.free = True
+experiment.microstructure['lbco'].size_lorentz.free = True
 
 # %%
 project.analysis.fit()

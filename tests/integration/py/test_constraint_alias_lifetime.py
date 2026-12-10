@@ -15,7 +15,7 @@ TARGETS = [
     ('site', 'phase.atom_site.A.adp_iso', 0.3),
     ('cell', 'phase.cell.length_a', 4.1),
     ('instrument', 'bank.instrument.setup_wavelength', 1.54),
-    ('profile', 'bank.peak.broad_gauss_w', 0.15),
+    ('profile', 'bank.instrument_profile.broad_gauss_w', 0.15),
     ('scale', 'bank.linked_structure.phase.scale', 1.0),
     ('background', 'bank.background.left.intensity', 3.0),
 ]

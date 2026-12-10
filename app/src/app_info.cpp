@@ -5053,7 +5053,7 @@ void ApplicationInfo::resetPreferences() const {
     const std::pair<const char*, QJSValue> defaults[] = {
         {"toolTipLevel", QJSValue(QStringLiteral("Important"))}, {"toolTipDelay", QJSValue(1000)}, {"autoCollapse", QJSValue(true)}, {"sideBarSide", QJSValue(QStringLiteral("Right"))}, {"imageBackground", QJSValue(QStringLiteral("transparent"))},
         {"engineThreads", QJSValue(0)}, {"scanWorkers", QJSValue(1)}, {"loggingLevel", QJSValue(QStringLiteral("Warning"))}, {"scanPatternUpdates", QJSValue(2)}, {"analysisShowNotMeasured", QJSValue(true)},
-        {"analysisShowBySymmetry", QJSValue(false)}, {"analysisShowByConstraint", QJSValue(false)}, {"analysisShowFixedSettings", QJSValue(false)},
+        {"analysisShowBySymmetry", QJSValue(false)}, {"analysisShowByConstraint", QJSValue(false)}, {"analysisShowFixedSettings", QJSValue(false)}, {"experimentReflectionSizes", QJSValue(false)},
         {"showFitResults", QJSValue(true)}, {"scanRenderer", QJSValue(QStringLiteral("auto"))}, {"newProjectSuRule", QJSValue(QStringLiteral("iucr_99"))},
         {"newReportLibraries", QJSValue(QStringLiteral("online"))}, {"colourScheme", QJSValue(QStringLiteral("main"))}, {"patternYScale", QJSValue(QStringLiteral("linear"))},
         {"structureCurves", QJSValue(true)}, {"patternLegendShown", QJSValue(false)}, {"patternHoverShown", QJSValue(true)},
@@ -7605,12 +7605,23 @@ void ApplicationInfo::tableColumnLayoutChanged() const {
     const auto f = panelUsageEngine(this); const auto life = panelUsageContextRead(f, "columnFitLife"); if (!tableAlive(f, life)) return;
     const auto columns = panelUsageContextRead(f, "columns");
     const int count = panelUsageRead(f, columns, "length").toInt();
+    const auto kinds = panelUsageContextRead(f, "columnKinds");
+    const int kindCount = panelUsageRead(f, kinds, "length").toInt();
     QString layout;
-    for (int index = 0; panelUsageReady(f) && index < count; ++index)
-        layout += textIndex(f, columns, QJSValue(index)).strictlyEquals(QJSValue(-1)) ? QLatin1Char('f') : QLatin1Char('x');
+    for (int index = 0; panelUsageReady(f) && index < count; ++index) {
+        // A column of controls has no text to measure, shown or not.
+        if (index < kindCount && panelUsageTruth(panelUsageGlobalCall(f, "kindIsControl", {textIndex(f, kinds, QJSValue(index))}))) {
+            layout += QLatin1Char('c');
+            continue;
+        }
+        const double width = textIndex(f, columns, QJSValue(index)).toNumber();
+        layout += width == -1.0 ? QLatin1Char('f') : width > 0.0 ? QLatin1Char('x') : QLatin1Char('0');
+    }
     if (!panelUsageReady(f)) return;
-    if (!panelUsageContextRead(f, "flexLayout").strictlyEquals(QJSValue(layout))) panelUsageContextWrite(f, "flexLayout", QJSValue(layout));
-    // Any change of the columns measures the rows again.
+    // The rows are measured again when a column comes, goes or turns flexible. A fixed column's new width changes no
+    // content: Parameters sets its columns from the measured widths, and measured every row twice for each change.
+    if (panelUsageContextRead(f, "flexLayout").strictlyEquals(QJSValue(layout))) return;
+    panelUsageContextWrite(f, "flexLayout", QJSValue(layout));
     if (editorLife(f, life)) panelUsageGlobalCall(f, "refit", {});
 }
 void ApplicationInfo::tableStyleCells() const {
@@ -11135,18 +11146,18 @@ QJSValue ApplicationInfo::nameParameterIcon(const QJSValue& name) const {
         {"calib_d_to_tof_offset", "ed:horizontal-resize"},
         {"calib_d_to_tof_", "ed:tof-linear"},
         {"calib_", "ed:horizontal-resize"},
-        {"broad_gauss_size", "ed:crystal-size"},
-        {"broad_gauss_strain", "ed:lattice-strain"},
-        {"broad_lorentz_size", "ed:crystal-size"},
-        {"broad_lorentz_strain", "ed:lattice-strain"},
+        {"size_gauss", "ed:crystal-size"},
+        {"strain_gauss", "ed:lattice-strain"},
+        {"size_lorentz", "ed:crystal-size"},
+        {"strain_lorentz", "ed:lattice-strain"},
         {"broad_lorentz_", "ed:peak-width"},
         {"broad_gauss_", "ed:peak-width"},
         {"mixing_eta_", "ed:mixed-peak"},
         {"rise_", "ed:peak-rise"},
         {"decay_", "ed:peak-decay"},
-        {"asym_beba_limit", "ed:asylim"},
+        {"asym_bb_limit", "ed:asylim"},
         {"asym_", "ed:asymmetric-peak"},
-        {"cutoff_fwhm", "ed:peak-cutoff"},
+        {"cutoff_widths", "ed:peak-cutoff"},
         {"scale", "weight"},
         {"intensity", "mountain"},
     };
@@ -11488,6 +11499,14 @@ void ApplicationInfo::searchPositionPopup(const QJSValue& opening) const {
         return QJSValueList{numberMath(f, "max", [&] { return QJSValueList{QJSValue(0), panelUsageRead(f, component, "currentIndex")}; }), assistantContextField(f, "ListView", "Contain")};
     });
 }
+double ApplicationInfo::widestOfRows(int count, const QJSValue& width) const {
+    const auto f = panelUsageEngine(this); const int read = count > 1000 ? 200 : count; double widest = 0;
+    for (int place = 0; panelUsageReady(f) && place < read; ++place) {
+        const int row = place < read / 2 ? place : count - read + place;
+        widest = std::max(widest, projectCall(f, width, {QJSValue(row)}).toNumber());
+    }
+    return widest;
+}
 QJSValue ApplicationInfo::searchAnyMatch() const {
     const auto f = panelUsageEngine(this); if (panelUsageContextRead(f, "filter").strictlyEquals(QJSValue(QStringLiteral("")))) return QJSValue(true);
     if (panelUsageTruth(panelUsageContextRead(f, "typedEntry"))) return QJSValue(true);  // the box takes the text as typed
@@ -11511,14 +11530,16 @@ void ApplicationInfo::searchPlacePopup(const QJSValue& opening) const {
     const auto top = panelUsageRead(f, panelUsageMemberCall(f, component, "mapToItem", {consentNull(), QJSValue(0), QJSValue(0)}), "y");
     const auto windowHeight = panelUsageRead(f, window, "height"), belowTop = viewArithmetic(f, windowHeight, top, 0);
     const auto belowComponent = viewArithmetic(f, belowTop, panelUsageRead(f, component, "height"), 0), below = viewArithmetic(f, belowComponent, panelUsageRead(f, popup, "bottomMargin"), 0);
-    const auto above = viewArithmetic(f, top, panelUsageRead(f, popup, "topMargin"), 0); double entries = 0;
-    for (int index = 0; panelUsageReady(f) && assistantRelation(f, QJSValue(double(index)), panelUsageRead(f, component, "count"), 0); ++index)
+    const auto above = viewArithmetic(f, top, panelUsageRead(f, popup, "topMargin"), 0);
+    // With nothing typed every entry shows, so no entry is read: a long scan's list opened slowly counting them.
+    const bool searching = !panelUsageRead(f, component, "filter").strictlyEquals(QJSValue(QString()));
+    double entries = searching ? 0 : panelUsageRead(f, component, "count").toNumber();
+    for (int index = 0; searching && panelUsageReady(f) && assistantRelation(f, QJSValue(double(index)), panelUsageRead(f, component, "count"), 0); ++index)
         if (panelUsageTruth(panelUsageDeferredMemberCall(f, component, "matches", [&] { return QJSValueList{panelUsageMemberCall(f, component, "textAt", {QJSValue(double(index))})}; }))) ++entries;
     const auto header = searchHeaderItem(f, popup); const auto style = panelUsageContextRead(f, "EaStyle"), pixels = panelUsageRead(f, panelUsageRead(f, style, "Sizes"), "comboBoxHeight");
     const auto rows = viewArithmetic(f, QJSValue(entries), pixels, 1), headerHeight = panelUsageTruth(header) ? panelUsageRead(f, header, "height") : QJSValue(0);
     const auto first = panelUsageAdd(f, rows, headerHeight), padded = panelUsageAdd(f, first, panelUsageRead(f, popup, "topPadding")); const auto wanted = panelUsageAdd(f, padded, panelUsageRead(f, popup, "bottomPadding"));
     // A search shortens the list on the side it opened on: the field being typed into does not cross the box.
-    const bool searching = !panelUsageRead(f, component, "filter").strictlyEquals(QJSValue(QString()));
     const bool under = searching ? assistantRelation(f, panelUsageRead(f, popup, "y"), QJSValue(0), 2)
                                  : assistantRelation(f, below, wanted, 2) || assistantRelation(f, below, above, 2);
     if (under) {
