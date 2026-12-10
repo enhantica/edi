@@ -577,7 +577,6 @@ WebAddressSession {
                 return;
             replaced = true;
             first = [request, accepted, project.startedDataLoad()];
-            click(storage);
             submitAddress(address, prefix + "second.dat");
         };
         project.filesChecked.connect(checked);
@@ -593,6 +592,7 @@ WebAddressSession {
             tryVerify(() => !project.loadingData &&
                            JSON.stringify(measured()) === JSON.stringify([[25, 9, 3], [40, 16, 4], [55, 25, 5]]),
                       5000, "The experiment contains exactly the second address's measured observations");
+            compare(storage.checked, false, "The superseded GSAS result cannot force the second plain address to copy");
             verify(!address.opened, "The superseded address cannot reopen the window with an old refusal");
         } finally {
             project.filesChecked.disconnect(checked);

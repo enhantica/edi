@@ -90,7 +90,7 @@ ExperimentWorkflowSession {
             project.loadDatasets(project.currentExperiment, [gsasInput.plain, gsasInput.single], true, true)));
         const notice = Probe.rows(Session.loadWarnings).find(row =>
             /counts? (?:per|in (?:each|the)) bin|bin counts/i.test(row.message));
-        verify(/uncertaint/i.test(notice.message) && /data formats/i.test(notice.message),
+        verify(/uncertaint[^.]*divid[^.]*bin[- ]width/i.test(notice.message) && /data formats/i.test(notice.message),
                "The notice explains the uncertainty factor and points to the Data formats guide");
         compare(Probe.rows(project.datasets).map(row => row.file), ["00-plain.dat", "centre.xye"],
                 "The copied scan exposes the plain input first and the converted GSAS input second");

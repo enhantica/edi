@@ -421,8 +421,7 @@ def test_plain_pattern_can_mention_bank_in_a_comment(tmp_path):
 @pytest.mark.parametrize('kind', ['tof-gsas', 'plain'])
 def test_tof_gsas_units_warning_is_once_per_python_load(tmp_path, route, kind):
     gsas = kind == 'tof-gsas'
-    beam = TOF if gsas else CW
-    expected = [CENTRED] if gsas else [((23, 81, 3), (25, 100, 4), (27, 121, 5))]
+    expected = [CENTRED] if gsas else [((2023, 81, 3), (2025, 100, 4), (2027, 121, 5))]
     if gsas:
         content = centred_pattern(metadata=GEOMETRY)
         if route == 'banks':
@@ -433,7 +432,7 @@ def test_tof_gsas_units_warning_is_once_per_python_load(tmp_path, route, kind):
             )
             expected.append(((1210, 10, 1), (1230, 15, 1), (1250, 20, 1)))
     else:
-        content = '# Ordinary measured powder pattern\n23 81 3\n25 100 4\n27 121 5\n'
+        content = '# Ordinary measured powder pattern\n2023 81 3\n2025 100 4\n2027 121 5\n'
     file = write_pattern(tmp_path, 'powder.xye', content)
     project = edi.Project()
 
@@ -442,14 +441,14 @@ def test_tof_gsas_units_warning_is_once_per_python_load(tmp_path, route, kind):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             if route == 'factory':
-                loaded = [experiment(file, beam)]
+                loaded = [experiment(file, TOF)]
             elif route == 'banks':
                 loaded = edi.ExperimentFactory.banks_from_data_path(
-                    name='powder', data_path=file, **options(beam)
+                    name='powder', data_path=file, **options(TOF)
                 )
             else:
                 project.experiments.add_from_data_path(
-                    name='powder', data_path=file, sample_form='powder', **options(beam)
+                    name='powder', data_path=file, sample_form='powder', **options(TOF)
                 )
                 loaded = [item for item in project.experiments if item.name == 'powder']
         assert len(caught) == int(gsas), 'Each TOF GSAS call warns once and plain text stays quiet'
