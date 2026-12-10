@@ -26,7 +26,7 @@
         },
         {
           "title": "Open the Analysis page",
-          "text": "Open the **Analysis** page. The **Parameters** table shows the free instrument terms of **standard**, its zero shift, sample displacement, U, V, W, X, Y and the asymmetry S/L and D/L, with its scale and background. The cell of **annealed** is fixed.",
+          "text": "Open the **Analysis** page. The **Parameters** table shows the free instrument terms of **standard**, its 2θ offset, sample displacement, U, V, W, X, Y and the asymmetry S/L and D/L, with its scale and background. The cell of **annealed** is fixed.",
           "page": "project",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
@@ -76,7 +76,7 @@
         },
         {
           "title": "Save the instrument file",
-          "text": "Choose **Save instrument file as…** and save the file as `lemans.irf`, FullProf's instrument resolution format.",
+          "text": "Choose **Save instrument file as…** and save the file as `lemans.irf`, FullProf's instrument resolution format. Next: lesson 3.16, **3.16. Crystallite size and strain**, in **Home › Tutorials**.",
           "page": "experiment",
           "target": "experiments.instrument.export",
           "check": "menu-closed:experiments.instrument.export;instrument-exported:lemans.irf",

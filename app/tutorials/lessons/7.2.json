@@ -179,7 +179,7 @@
         },
         {
           "title": "Check the parameter counts",
-          "text": "The status bar should read 21 parameters, with 15 free and 6 fixed. Check the cell value and the constraint as well. If the fit is still present, go back to **Undo**. Next: lesson 7.3, Use your own assistant.",
+          "text": "The status bar should read 25 parameters, with 15 free and 10 fixed. Check the cell value and the constraint as well. If the fit is still present, go back to **Undo**. Next: lesson 7.3, Use your own assistant.",
           "page": "analysis",
           "target": "statusBar.parameters"
         }
