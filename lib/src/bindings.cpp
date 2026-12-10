@@ -6088,6 +6088,8 @@ NB_MODULE(_edi, m) {
           "The machine streamed record=progress for one iteration (crysta's shared emitter).");
     // The machine calc record, rendered by crysta's shared emitter so `python -m edi calc` and
     // `crysta <dir> calc` emit byte-comparable records by construction.
+    m.def("_with_calculated_series", &edi::with_calculated_series, "text"_a, "series"_a,
+          "An experiment file's text with each block's calculated series (crysta's shared writer).");
     m.def("_calc_report", &edi::calc_report, "n_points"_a, "checksum"_a, "elapsed_ms"_a,
           "verbosity"_a,
           "The machine record=calc for a forward calculation (crysta's shared emitter).");

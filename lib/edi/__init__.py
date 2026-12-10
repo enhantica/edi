@@ -335,6 +335,9 @@ from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _structure_from_edi_text as _structure_from_edi_text,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    _with_calculated_series as _with_calculated_series,
+)
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
     check_import_roundtrip as check_import_roundtrip,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution

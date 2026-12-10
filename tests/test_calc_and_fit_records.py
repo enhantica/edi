@@ -10,6 +10,7 @@ from __future__ import annotations
 import csv
 import math
 import os
+import re
 import runpy
 import subprocess
 import sys
@@ -69,6 +70,45 @@ def test_calc_writes_each_bank_into_its_own_block(tmp_path: Path) -> None:
         expected = [(separate / f'experiments/{bank}.edi').read_text() for bank in OBSERVED]
         assert (grouped / 'experiments/pair.edi').read_text() == '\n'.join(expected)
         assert all(text.count('_data_calc.intensity_calc') == 1 for text in expected)
+
+
+@pytest.mark.parametrize(
+    'own', ['_my.note kept\n', 'loop_\n_my.id\n_my.value\n1 2.5\n', '# my comment\n']
+)
+def test_calc_keeps_what_follows_the_series(tmp_path: Path, own: str) -> None:
+    grouped = _grouped(tmp_path / 'grouped')
+    pair = grouped / 'experiments/pair.edi'
+    first, second = pair.read_text().split('\ndata_west')
+    pair.write_text(
+        first.replace('loop_\n_data.', EXCLUDED + 'loop_\n_data.', 1) + '\ndata_west' + second
+    )
+    _edi('calc', grouped)
+    first, second = pair.read_text().split('\ndata_west')
+    text = first + own + '\ndata_west' + second + own
+    pair.write_text(text)
+    _edi('calc', grouped)
+    assert pair.read_text() == text
+
+
+@pytest.mark.parametrize('header', ['  data_', 'DATA_'])
+def test_calc_finds_a_bank_as_the_loader_does(tmp_path: Path, header: str) -> None:
+    plain, changed = _grouped(tmp_path / 'plain'), _grouped(tmp_path / 'changed')
+    pair = changed / 'experiments/pair.edi'
+    pair.write_text(re.sub(r'(?m)^data_', header, pair.read_text()))
+    _edi('calc', plain)
+    _edi('calc', changed)
+    expected = (plain / 'experiments/pair.edi').read_text()
+    assert pair.read_text() == re.sub(r'(?m)^data_', header, expected)
+
+
+def test_calc_keeps_the_line_ends(tmp_path: Path) -> None:
+    grouped = _grouped(tmp_path / 'grouped')
+    _edi('calc', grouped)
+    pair = grouped / 'experiments/pair.edi'
+    windows = pair.read_text().replace('\n', '\r\n').encode()
+    pair.write_bytes(windows)
+    _edi('calc', grouped)
+    assert pair.read_bytes() == windows
 
 
 def test_the_checksum_skips_excluded_rows(tmp_path: Path) -> None:
