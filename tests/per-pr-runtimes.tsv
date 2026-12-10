@@ -10,35 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T08:02:59Z
+# measured_utc = 2026-12-10T13:29:43Z
 #
-# Merged task and development runtime inventories by node and fixture key without remeasurement.
-# Task bank rendered 2026-12-10T04:46:15Z.
-# Task bank rendered 2026-12-10T04:31:40Z.
-# Task bank rendered 2026-12-09T21:56:26Z.
-# Task bank rendered 2026-12-09T16:21:46Z.
-# Rows merged by node id from two records, both kept:
-# Recorded from: scoped linked-scan red-first replay
-#   Collected tests: 287554; with a reported duration: 95817; Module-scoped fixture costs recorded: 247
-# Recorded from: focused Linux deferred NeXus and retained collection replay (final-edi-native.log, final-existing-collection.log)
-#   Collected tests: 288075; with a reported duration: 96030; Module-scoped fixture costs recorded: 248
-# Then merged with development rows (measured_utc 2026-12-09T05:03:03Z, "Merged task and development runtime inventories").
-# Magnetic structure actor rows reconciled to the merged native cases.
-# Development bank rendered 2026-12-09T06:37:29Z.
-# Combined bank from dd1976d3a and 3cb809d6b by node and fixture key, without remeasurement.
-# On overlapping measurements keep the newer bank, using dev on a date tie.
-# Development bank rendered 2026-12-09T23:23:30Z.
-# Recorded from: focused plain-data picker remeasurement, existing inventory carried
-# Collected tests: 288065; with a reported duration: 103737
-# Development bank rendered 2026-12-10T02:51:23Z.
-# Recorded from: focused NeXus chooser replay, existing inventory carried
-# Collected tests: 288065; with a reported duration: 103740
-# Module-scoped fixture costs recorded: 250
-# Development bank rendered 2026-12-10T04:02:44Z.
-# Recorded from: banked rows (nothing added; 9 stale row(s) dropped)
-# Collected tests: 295585; with a reported duration: 108770
+# Recorded from: Find k dialog case awaiting a fixed SDK runtime
+# Collected tests: 295600; with a reported duration: 108772
 # Module-scoped fixture costs recorded: 251
-# The two overlapping magnetic actor holes retain the development failure reasons.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -53,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 295599
+# inventory_python = 295600
 # inventory_cpp = 51
 # inventory_measured = 213627
-# inventory_unmeasured = 82023
+# inventory_unmeasured = 82024
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 99771
+# inventory_pr_python = 99772
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -209198,6 +209174,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.p
 4.380	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_mask_excludes_observed_peak]
 3.800	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_multiple_crystal_links_refuse]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_table_analyse_add_stays_on_pattern]
+UNMEASURED:pending-fixed-sdk-runtime	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_three_marks_keeps_ranked_candidates]
 UNMEASURED:expected-product-red	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[first_arm_draft:find_k]
 UNMEASURED:expected-product-red	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[first_arm_draft:structure_kind]
 UNMEASURED:expected-product-red	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[first_arm_draft:tools]

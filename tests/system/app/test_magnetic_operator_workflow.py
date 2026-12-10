@@ -92,6 +92,7 @@ CASES = sorted([
     'find_k_marks_without_kept_fit',
     'find_k_multiple_crystal_links_refuse',
     'find_k_gamma_labels_forbidden_and_allowed_marks',
+    'find_k_three_marks_keeps_ranked_candidates',
     'find_k_mask_excludes_observed_peak',
     'find_k_table_analyse_add_stays_on_pattern',
     'find_k_late_choice_after_link_edit_refuses',
