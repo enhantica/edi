@@ -206,6 +206,24 @@ private slots:
         QCOMPARE(QJsonDocument::fromJson(QByteArray::fromStdString(assistant.selected_file_context())).object(), selection);
     }
 
+    void jointSequenceKeepsAliasesOutsideTheCellAnchor() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project");
+        bool scale_accepted = false;
+        const auto before = project.aliases.size();
+        const auto banks = project.experiments.size();
+        edi::FitSequenceCallbacks callbacks;
+        callbacks.should_cancel = [&] { return scale_accepted; };
+        callbacks.on_stage = [&](const edi::FitSequenceStageOutcome& stage) {
+            if (stage.name != "scale") return;
+            scale_accepted = stage.status == "accepted" || stage.status == "reduced";
+            QCOMPARE(stage.residual_windows.size(), banks);
+            QVERIFY(stage.cell_anchors.empty());
+        };
+        const auto report = edi::run_fit_sequence(project, {}, callbacks);
+        QVERIFY2(scale_accepted, report.reason.c_str());
+        QCOMPARE(project.aliases.size(), before);
+    }
+
     void finalProjectionFailureSettlesScan_data() {
         QTest::addColumn<bool>("follow");
         QTest::newRow("async-dataset-read") << true;

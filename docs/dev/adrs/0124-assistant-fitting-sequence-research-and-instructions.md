@@ -62,7 +62,8 @@ The reply gives the published file counts. Scope and givens belong to staged sin
   a fixed cell or another anchored dataset only through an enabled link to the same phase.
   A cell component or calibration coefficient driven by a project relation requires an explicit anchor
   if it prevents the sequence from proving the standard stays fixed. A cell seed holds the anchor bank
-  calibration coefficients during its fit.
+  calibration coefficients during its fit. When the seed would leave a relation target outside its bank scope,
+  the opening joint fit starts from the project's values and retains the relation and the same acceptance checks.
   The free flags a project already carries are the user's choice of what may be fitted, so
   the stages free only those; a project with none set stages every fittable parameter of each group.
 - **Advance.** Accepted parameters stay free and the next group is added. A stage is accepted when the fit is
