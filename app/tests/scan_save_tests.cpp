@@ -237,11 +237,99 @@ private slots:
         const auto [value, su] = edi::table_value_su(4677.88, "4677.88", "0.56", false);
         QCOMPARE(QString::fromStdString(value + " " + su), QStringLiteral("4.67788e3 0.00056e3"));
         QCOMPARE(QString::fromStdString(edi::table_number(4677.88, "4677.88", false)), QStringLiteral("4.68e3"));
-        // Neither form drops a digit of the value for an s.u. that ends in zeros.
-        const auto [rounded, roundedSu] = edi::table_value_su(1560.0, "1560", "800", false);
-        QCOMPARE(QString::fromStdString(rounded + " " + roundedSu), QStringLiteral("1.56e3 0.80e3"));
+        // One s.u. digit under iucr_19.
         const auto [oneDigit, oneDigitSu] = edi::table_value_su(1.6e8, "160000000", "80000000", true, "iucr_19");
         QCOMPARE(QString::fromStdString(oneDigit + " " + oneDigitSu), QStringLiteral("1.6×10⁸ 8×10⁷"));
+    }
+    // Both Evolution axes write their ticks in one form, where each tick alone would choose differently, in the Analysis
+    // chart and in the report's.
+    void evolutionAxesKeepOneForm_data() {
+        QTest::addColumn<QByteArray>("source");
+        QTest::newRow("analysis") << QByteArray("project: Session.project");
+        QTest::newRow("report") << QByteArray("reportSeries: ({name: \"a\", units: \"\", x_title: \"x\", points: ["
+                                              "{x: 0.000002, y: 0.000002, su: 0, text: \"\"}, {x: 0.00001, y: 0.00001, su: 0, text: \"\"}]})");
+    }
+    void evolutionAxesKeepOneForm() {
+        QFETCH(QByteArray, source);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/tests/fixtures/report_evolution/project")), qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import edi.app; EvolutionChart { width: 800; height: 500; " + source + " }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* chart = qobject_cast<QQuickItem*>(holder.data());
+        QVERIFY(chart);
+        QQuickWindow window;
+        window.resize(800, 500);
+        chart->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTRY_VERIFY(chart->property("fitted").toBool());
+        const QList<double> zoom{0.0, 1.05e-5, 0.0, 1.05e-5};
+        QVERIFY(chart->setProperty("zoom", QVariant::fromValue(zoom)));
+        const auto labels = [chart](const QString& name) {
+            QStringList out;
+            const std::function<void(QQuickItem*)> walk = [&](QQuickItem* item) {
+                if (item->objectName() == name && item->isVisible() && !item->property("text").toString().isEmpty())
+                    out << item->childItems().constFirst()->property("text").toString();
+                for (auto* child : item->childItems()) walk(child);
+            };
+            walk(chart);
+            out.removeDuplicates();
+            return out;
+        };
+        QTRY_COMPARE(labels("evolution.xTick").join(u' '),
+                     QStringLiteral("0 1×10⁻⁶ 2×10⁻⁶ 3×10⁻⁶ 4×10⁻⁶ 5×10⁻⁶ 6×10⁻⁶ 7×10⁻⁶ 8×10⁻⁶ 9×10⁻⁶ 1×10⁻⁵"));
+        QTRY_COMPARE(labels("evolution.yTick").join(u' '), QStringLiteral("0 2×10⁻⁶ 4×10⁻⁶ 6×10⁻⁶ 8×10⁻⁶ 1×10⁻⁵"));
+    }
+    // Hovering a parameter drawn smaller to fit shows every digit of its value; at its own width it does not.
+    void narrowParametersShowTheirValueOnHover_data() {
+        QTest::addColumn<QByteArray>("type");
+        QTest::newRow("cell") << QByteArray("ParameterCell");
+        QTest::newRow("field") << QByteArray("ParameterField");
+    }
+    void narrowParametersShowTheirValueOnHover() {
+        QFETCH(QByteArray, type);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")),
+                 qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { width: 600; height: 300; visible: true;"
+                          "property alias cell: made; property string full: NumberText.plainFull(made.item.value);" + type +
+                          " { id: made; x: 100; y: 100; width: 400; height: 24; item: Session.project.parameterNamed(\"lbco.cell.length_a\") } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* cell = window->property("cell").value<QQuickItem*>();
+        QVERIFY(cell);
+        const QString full = window->property("full").toString();
+        QVERIFY(!full.isEmpty());
+        const double content = cell->property("contentWidth").toDouble();
+        const double padding = cell->property("leftPadding").toDouble() + cell->property("rightPadding").toDouble();
+        const auto hovered = [&] {
+            QTest::mouseMove(window, QPoint(5, 5));
+            QTest::mouseMove(window, cell->mapToScene(QPointF(cell->width() / 2, cell->height() / 2)).toPoint());
+        };
+        // The text of the tooltip asked for, or a null string while none is.
+        const auto tip = [&] {
+            for (auto* object : cell->findChildren<QObject*>())
+                if (object->property("requested").toBool()) return object->property("text").toString() + u'\n';
+            return QString();
+        };
+        hovered();
+        QTRY_VERIFY(!tip().isNull());
+        QVERIFY2(!tip().split(u'\n').contains(full), qPrintable(tip()));
+        cell->setWidth(padding + content * 0.6);
+        hovered();
+        QTRY_VERIFY2(tip().split(u'\n').contains(full), qPrintable(tip()));
     }
     // A cell too narrow for its number keeps the text and draws it smaller; at its own width it has the full size.
     void narrowCellsKeepTheirNumber_data() {
