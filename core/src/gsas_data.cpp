@@ -535,9 +535,9 @@ GsasHeader read_gsas_header(const std::string& path) {
     return header_of(detail::gsas_records(file, where, false), where);
 }
 
-GsasData read_gsas_data(const std::string& path, BeamModeEnum beam_mode) {
+GsasData read_gsas_data(const std::string& path, BeamModeEnum beam_mode, const std::string& name) {
     std::ifstream file = opened(path);
-    const std::string where = std::filesystem::path(path).filename().string();
+    const std::string where = name.empty() ? std::filesystem::path(path).filename().string() : name;
     const GsasFileRecords records = detail::gsas_records(file, where);
     GsasData data;
     data.header = header_of(records, where);

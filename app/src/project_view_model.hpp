@@ -1928,6 +1928,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         }
         std::string reader;  // the file read, the key the second phase asks for
         std::string source;  // the user's file, for its name
+        std::string from{};  // the file read when `reader` is its copy in the project
         edi::DataKind kind;
         // The experiment the file lands on, as the load started (a copy), and whether it takes the file's name: the
         // job previews the load on it for the popup's question (edi ADR-0126), off the GUI thread.
@@ -1941,6 +1942,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::shared_ptr<const edi::BraggPdExperiment> experiment;
         std::vector<std::pair<double, double>> regions;
         std::vector<edi::EssentialValue> missing;
+        bool copy_only = false;  // a GSAS file's pattern, which a project never links
     };
     // What a route's first phase makes of its reads (edi ADR-0126): the project as the load leaves it, before the
     // options, on a copy; `produced` the experiments the load made or reloaded, `files` parallel to it. The options
@@ -1958,6 +1960,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         QString directory;
         QString fresh_root;  // a working folder made for a project not yet saved
         QString folder;      // relative to `directory`
+        QStringList names{};  // the copies' names in the order the files were chosen, once the job has made them
     };
     struct ReadOutcome {
         std::optional<edi::DataFileRead> read;

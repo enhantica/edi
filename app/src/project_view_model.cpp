@@ -3773,7 +3773,8 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
             else if (!target.isEmpty()) QDir(target).removeRecursively();
         };
         [&] {
-            const std::vector<edi::SeriesGroup> groups = edi::group_series_files(names);
+            std::vector<edi::SeriesGroup> groups = edi::group_series_files(names);
+            std::map<std::string, std::string> chosen;  // the user's file behind each copy
             if (groups.size() < 2) {
                 error = tr("The file names do not split into one pattern per experiment: name each point's files alike, "
                            "the point as the one number that changes");
@@ -3807,17 +3808,22 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     error = tr("The folder %1 could not be made in the project").arg(relative);
                     return;
                 }
-                for (const std::string& file : names) {
+                const edi::BeamModeEnum beam_mode = base->experiments.front()->effective_beam_mode();
+                for (std::string& file : names) {
                     if (cancelled->load()) {  // dropped: the result is only cleaned up
                         error = tr("The series was cancelled");
                         return;
                     }
-                    const QString base_name = QString::fromStdString(file);
-                    if (!QFile::copy(QDir(from).filePath(base_name), QDir(target).filePath(base_name))) {
-                        error = tr("%1 could not be copied into the project").arg(base_name);
+                    try {
+                        const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
+                        file = edi::copy_scan_file(path, target.toStdString(), beam_mode);
+                        chosen[file] = path;
+                    } catch (const std::exception& problem) {
+                        error = QString::fromUtf8(problem.what());
                         return;
                     }
                 }
+                groups = edi::group_series_files(names);  // a converted file has another name
                 from = target;
                 declared = relative;
             }
@@ -3834,7 +3840,10 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                         continue;
                     }
                     const std::string path = (std::filesystem::path(from.toStdString()) / groups[g].files.front()).string();
-                    edi::PlainDataLoad read = edi::experiment_with_plain_data(*next->experiments[g], path, false);
+                    // The user's own file gives the detector's angle and calibration too, where it has them.
+                    const auto own = chosen.find(groups[g].files.front());
+                    edi::PlainDataLoad read = edi::experiment_with_plain_data(
+                        *next->experiments[g], own == chosen.end() ? path : own->second, path, false);
                     held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment)));
                 }
                 next->experiments.assign(std::move(held));
@@ -4077,7 +4086,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         if (oneEntry)
             return tr("%1 is one of the files of %2, which links only as a whole scan: choose Copy data into the project")
                 .arg(QFileInfo(file.toLocalFile()).fileName(), entry);
-        if (const std::string refusal = edi::moving_axis_refusal(read.experiment, file.toLocalFile().toStdString()); !refusal.empty())
+        if (const std::string refusal = edi::linked_data_refusal(read.experiment, file.toLocalFile().toStdString()); !refusal.empty())
             return QString::fromStdString(refusal);
         const qsizetype at = files.indexOf(file);
         const CollectionOrigin origin = at >= 0 && at < origins.size() ? origins.at(at) : CollectionOrigin{};
@@ -4530,24 +4539,26 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     if (!prepared && !root.mkpath(folder)) {
         return refuse(tr("The folder %1 could not be made in the project").arg(folder));
     }
-    QStringList names;
-    for (const QUrl& file : files) {
-        const QString name = fileName(file);
-        if (names.contains(name)) {
-                return refuse(tr("Two of the files are named %1; a scan's files need distinct names").arg(name));
+    QStringList names = prepared ? prepared->names : QStringList();
+    if (!prepared) {
+        try {
+            for (const QUrl& file : files)
+                names.append(QString::fromStdString(
+                    edi::copy_scan_file(file.toLocalFile().toStdString(), target.toStdString(), source.effective_beam_mode())));
+        } catch (const std::exception& problem) {
+            return refuse(QString::fromUtf8(problem.what()));
         }
-        if (!prepared && !QFile::copy(file.toLocalFile(), QDir(target).filePath(name))) {
-                return refuse(tr("%1 could not be copied into the project").arg(name));
-        }
-        names.append(name);
     }
+    if (names.size() != files.size()) return refuse(tr("The files could not be copied into the project"));
     edi::Project next(base);
     const std::string first = QDir(target).filePath(names.front()).toStdString();
+    const std::string own_file = files.front().toLocalFile().toStdString();
     try {
         // The template holds the first dataset's data; the scan lists every file of its folder, in name order. The
         // copy goes when the scan is refused, so the user's own file is the one recorded.
         attempt.reading(files.front().toLocalFile());
-        auto read = readDataFile(source, first, first, false);
+        auto read = second_phase_ ? readDataFile(source, first, first, false)
+                                  : edi::experiment_with_plain_data(source, own_file, first, false);
         attempt.read();
         std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> loaded{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
         next.experiments.assign(std::move(loaded));
@@ -5385,7 +5396,9 @@ QString load_summary(const edi::PlainDataLoad& load, bool reflection_rows, std::
         notes.append(ProjectViewModel::tr("σ = √max(y, 1) used for %n row(s) without a σ column", nullptr, static_cast<int>(load.derived)));
     }
     if (load.unweighted != 0) {
-        notes.append(ProjectViewModel::tr("%n reflection(s) with su 0 skipped", nullptr, static_cast<int>(load.unweighted)));
+        notes.append(reflection_rows
+                         ? ProjectViewModel::tr("%n reflection(s) with su 0 skipped", nullptr, static_cast<int>(load.unweighted))
+                         : ProjectViewModel::tr("%n point(s) with su 0 skipped", nullptr, static_cast<int>(load.unweighted)));
     }
     if (datasets > 1) {
         notes.append(ProjectViewModel::tr("%n datasets, one experiment each", nullptr, static_cast<int>(datasets)));
@@ -5553,7 +5566,7 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
             if (!scan.fresh_root.isEmpty()) edi::remove_archive_directory(scan.fresh_root.toStdString());
             return now();
         }
-        read(QDir(root.filePath(scan.folder)).filePath(names.front()), false);
+        read(files.front().toLocalFile(), false);
         order.scan = scan;
     }
     const QPointer<ExperimentViewModel> target(experiment);
@@ -5615,11 +5628,19 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
         QString copy_error;
         for (const QString& file : copies) {
             if (cancelled->load()) break;
-            const QString name = QFileInfo(file).fileName();
-            if (!QFile::copy(file, QDir(into).filePath(name))) {
-                copy_error = tr("%1 could not be copied into the project").arg(name);
+            try {
+                scan->names.append(QString::fromStdString(
+                    edi::copy_scan_file(file.toStdString(), into.toStdString(), reads.front().kind.beam_mode)));
+            } catch (const std::exception& problem) {
+                copy_error = QString::fromUtf8(problem.what());
                 break;
             }
+        }
+        // The template is read from the user's own file, which also gives the detector's angle and calibration where it
+        // has them, and is known by its copy.
+        if (scan && copy_error.isEmpty() && !scan->names.isEmpty()) {
+            reads.front().from = reads.front().reader;
+            reads.front().reader = reads.front().source = QDir(into).filePath(scan->names.front()).toStdString();
         }
         for (const DataReadOrder& wanted : reads) {
             if (!copy_error.isEmpty() || cancelled->load()) break;
@@ -5631,7 +5652,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the read below says why
                     }
                 }
-                outcome.read = edi::read_data_file(wanted.kind, wanted.reader, wanted.source);
+                outcome.read = edi::read_data_file(wanted.kind, wanted.from.empty() ? wanted.reader : wanted.from, wanted.source);
             } catch (const std::exception& refusal) {
                 outcome.error = QString::fromUtf8(refusal.what());
             }
@@ -5643,7 +5664,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                         edi::experiment_with_read(*wanted.base, edi::DataFileRead(*outcome.read), wanted.take_file_name);
                     const auto add = [&outcome, &wanted](edi::BraggPdExperiment&& experiment) {
                         auto snapshot = std::make_shared<const edi::BraggPdExperiment>(std::move(experiment));
-                        ReadPreview preview{wanted.reader, std::move(snapshot), {}, {}};
+                        ReadPreview preview{wanted.reader, std::move(snapshot), {}, {}, outcome.read->gsas};
                         for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
                             preview.regions.emplace_back(found.start, found.end);
                         preview.missing = edi::missing_essential_values(*preview.experiment);
@@ -5673,6 +5694,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
             QCoreApplication::instance(),
             [self, id, scan, outcomes = std::move(outcomes), copy_error]() mutable {
                 if (self && self->pending_load_ && self->pending_load_->id == id && !self->retired_) {
+                    if (scan) self->pending_load_->copy.scan = scan;  // with the copies' names
                     self->finishDataLoad(id, std::move(outcomes), copy_error);
                     return;
                 }
@@ -5850,7 +5872,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 // collection entry or web address with the digest of the bytes received.
                 // A local file is linked by its path, as Load N datasets as links a folder's files.
                 if (linked && produced.size() == 1) {
-                    if (const std::string refusal = edi::moving_axis_refusal(*next->experiments[at], file); !refusal.empty())
+                    if (const std::string refusal = edi::linked_data_refusal(*next->experiments[at], file); !refusal.empty())
                         throw std::invalid_argument(refusal);
                     if (origin.id.isEmpty() && origin.url.isEmpty()) {
                         next->experiments[at]->data_path =
@@ -6108,7 +6130,8 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
     }
     // ADR-0130 and I9: one measured-data file, local or from a collection or a web address, always shows its storage
     // choice, preset by ADR-0069's rule. An HDF5 series keeps its own Keep linked choice.
-    if (!pending.storage_chosen && !pending.stored_copy && previews.size() == 1 && previews.front().experiment->data_member.empty()) {
+    if (!pending.storage_chosen && !pending.stored_copy && previews.size() == 1 && previews.front().experiment->data_member.empty() &&
+        !previews.front().copy_only) {
         const bool online = !pending.origin.id.isEmpty() || !pending.origin.url.isEmpty();
         const qint64 bytes =
             online ? pending.origin_bytes : QFileInfo(QString::fromStdString(previews.front().file)).size();

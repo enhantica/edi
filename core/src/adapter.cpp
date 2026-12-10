@@ -120,6 +120,7 @@
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
+#include "edi/gsas_data.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/online_fetch.hpp"
@@ -4982,7 +4983,7 @@ bool holds_measured_data(const BraggPdExperiment& experiment) {
            (experiment.reflections.has_value() && experiment.reflections->size() > 0);
 }
 
-std::string gsas_data_refusal(const std::string& path, const std::string& name) {
+bool is_gsas_data_file(const std::string& path) {
     // BANK, the bank, channel and record numbers, then the kind of bins (RALF, CONST, SLOG…): never a sentence.
     static const std::regex record("[ \t]*BANK[ \t]*[0-9]+[ \t]+[0-9]+[ \t]+[0-9]+[ \t]+[A-Z][A-Z0-9_]{2}");
     std::ifstream input(path, std::ios::binary);
@@ -4990,23 +4991,25 @@ std::string gsas_data_refusal(const std::string& path, const std::string& name) 
     std::string start_of_file(4096, '\0');
     input.read(start_of_file.data(), static_cast<std::streamsize>(start_of_file.size()));
     start_of_file.resize(static_cast<std::size_t>(input.gcount()));
-    if (start_of_file.find('\0') != std::string::npos) return {};
+    if (start_of_file.find('\0') != std::string::npos) return false;
     input.clear();
     input.seekg(0);
     std::string line;
     // A bank's record stands before its rows, so the search ends with the header: at three lines of numbers together.
     for (int rows = 0; rows < 3 && std::getline(input, line);) {
         const std::string start = line.substr(0, 200);
-        if (std::regex_search(start, record, std::regex_constants::match_continuous))
-            return std::filesystem::path(name.empty() ? path : name).filename().string() +
-                   " is a GSAS data file (it has a BANK record), which edi does not read as measured data yet: its "
-                   "intensities can be multiplied by the bin width, and it can hold several banks. Export each bank to "
-                   "its own text file with the columns x, y and s.u., for time of flight with the intensity per "
-                   "microsecond, and load that file.";
+        if (std::regex_search(start, record, std::regex_constants::match_continuous)) return true;
         if (start.find_first_not_of(" \t\r") == std::string::npos) continue;
         rows = start.find_first_not_of("0123456789+-.eE, \t\r") == std::string::npos ? rows + 1 : 0;
     }
-    return {};
+    return false;
+}
+
+std::string gsas_data_refusal(const std::string& path, const std::string& name) {
+    if (!is_gsas_data_file(path)) return {};
+    return std::filesystem::path(name.empty() ? path : name).filename().string() +
+           " is a GSAS data file (it has a BANK record). A project cannot link one or read it in place, because its x and "
+           "intensities are converted when it is loaded: load it with Copy data into the project.";
 }
 
 std::string scan_file_refusal(const std::string& path) {
@@ -5050,7 +5053,7 @@ void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
                       const std::string& where) {
     // An HDF5 series' template holds its template point, read once the project is whole (prepare_hdf5_series).
     if (!experiment.data_member.empty()) return;
-    if (const std::string refusal = moving_axis_refusal(experiment, path); !refusal.empty()) throw IoError(refusal);
+    if (const std::string refusal = linked_data_refusal(experiment, path); !refusal.empty()) throw IoError(refusal);
     PlainDataLoad read =
         reading_file(path, [&] { return experiment_with_plain_data(experiment, path, false); });
     if (!read.more.empty())
@@ -5500,9 +5503,9 @@ struct ReflectionRead {
 namespace {
 
 // A NeXus pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped,
-// y <= 0 dropped, a missing sigma sqrt(max(y, 1)), a sigma below 1e-4 made 1, a repeated x keeping its first row,
-// then sorted by x.
-PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path) {
+// y <= 0 dropped, a missing sigma sqrt(max(y, 1)), a sigma below 1e-4 made 1 unless `keep_sigma`, a repeated x keeping
+// its first row, then sorted by x.
+PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool keep_sigma = false) {
     struct Row {
         double x, y, sigma;
         bool derived;
@@ -5527,7 +5530,7 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path) {
             ++out.duplicates;
             continue;
         }
-        kept.push_back(supplied ? Row{x, y, given < 1e-4 ? 1.0 : given, false}
+        kept.push_back(supplied ? Row{x, y, given < 1e-4 && !keep_sigma ? 1.0 : given, false}
                                 : Row{x, y, std::sqrt(std::max(y, 1.0)), true});
     }
     if (kept.empty()) throw IoError(path + " holds no data rows");
@@ -5614,14 +5617,83 @@ PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode
     }
 }
 
+// A GSAS file's patterns (ADR-0135), the first holding the others as a NeXus file's banks do. Intensities per
+// microsecond can have small uncertainties, so these stay as they are.
+PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
+    const bool several = file.patterns.size() > 1;
+    const auto rows_of = [several, &where](GsasPattern& pattern) {
+        const std::string bank = "bank" + std::to_string(pattern.bank.number);
+        PlainDataRows read = plain_rows_of({std::move(pattern.x), std::move(pattern.y), std::move(pattern.sigma)},
+                                           several ? where + ": " + bank : where, true);
+        read.unweighted = pattern.unweighted;
+        read.preset.twotheta_bank = pattern.bank.twotheta;
+        read.preset.d_to_tof_linear = pattern.bank.d_to_tof_linear;
+        if (several) read.bank = bank;
+        return read;
+    };
+    PlainDataRows read = rows_of(file.patterns.front());
+    for (std::size_t i = 1; i < file.patterns.size(); ++i) read.banks.push_back(rows_of(file.patterns[i]));
+    return read;
+}
+
 }  // namespace
+
+std::string copy_scan_file(const std::string& from, const std::string& directory, BeamModeEnum beam_mode) {
+    namespace fs = std::filesystem;
+    const fs::path source(from);
+    const std::string name = source.filename().string();
+    const bool gsas = is_gsas_data_file(from);
+    const std::string copied = gsas ? source.stem().string() + ".xye" : name;
+    const fs::path target = fs::path(directory) / copied;
+    std::error_code error;
+    if (fs::exists(target, error))
+        throw IoError("Two of the files would be named " + copied + " in the project; a scan's files need distinct names");
+    if (!gsas) {
+        if (!fs::copy_file(source, target, error) || error) throw IoError(name + " could not be copied into the project");
+        return copied;
+    }
+    GsasData file = read_gsas_data(from, beam_mode);
+    if (file.patterns.size() > 1)
+        throw IoError(name + " holds " + std::to_string(file.patterns.size()) +
+                      " detector banks, and a scan reads one pattern from each file. Load the files as separate experiments.");
+    const GsasHeader header = file.header;
+    const std::vector<std::string> comments = std::move(file.comments);
+    const PlainDataRows rows = read_gsas_pattern(std::move(file), name);
+    // The scan's reader takes such an uncertainty for a missing one and makes it 1.
+    const auto small = std::find_if(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma < 1e-4; });
+    if (small != rows.sigma.end())
+        throw IoError(name + " has an uncertainty below 0.0001 at x = " +
+                      std::to_string(rows.x[static_cast<std::size_t>(small - rows.sigma.begin())]) +
+                      ", which a scan cannot read. Load the files as separate experiments.");
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text.precision(std::numeric_limits<double>::max_digits10);
+    text << "# " << header.title << '\n';
+    for (const std::string& comment : comments) text << comment << '\n';
+    // In one form whatever the source's, for the scan's extraction rules.
+    if (header.temperature) text << "# ambient_temperature=" << *header.temperature << '\n';
+    if (const auto& angle = header.banks.front().twotheta) text << "# detector_twotheta=" << *angle << '\n';
+    for (std::size_t i = 0; i < rows.x.size(); ++i) text << rows.x[i] << ' ' << rows.y[i] << ' ' << rows.sigma[i] << '\n';
+    std::ofstream out(target, std::ios::binary);
+    out << text.str();
+    out.close();
+    if (!out) throw IoError(name + " could not be copied into the project");
+    return copied;
+}
 
 DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path, const std::string& source_path) {
     DataFileRead read;
     read.source_path = source_path;
     read.kind = kind;
     // Before the kind of experiment or the file's name picks a reader: h k l could be read from a bank's counts too.
-    if (const std::string refusal = gsas_data_refusal(reader_path, source_path); !refusal.empty()) throw IoError(refusal);
+    if (is_gsas_data_file(reader_path)) {
+        const std::string name = std::filesystem::path(source_path).filename().string();
+        if (kind.reflections)
+            throw IoError(name + " is a GSAS data file (it has a BANK record): it holds powder patterns, not reflections");
+        read.gsas = true;
+        read.pattern = read_gsas_pattern(read_gsas_data(reader_path, kind.beam_mode, name), name);
+        return read;
+    }
     if (!kind.reflections) {
         read.pattern = nexus::has_hdf5_extension(source_path) ? read_nexus_pattern(reader_path, kind.beam_mode, kind.known, kind.defer_axis)
                                                               : read_plain_data(reader_path);
@@ -5652,7 +5724,7 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
 bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment) {
     const DataKind now = data_kind(experiment);
     if (read.kind.reflections != now.reflections) return false;
-    return !now.reflections || read.kind.beam_mode == now.beam_mode;
+    return (!now.reflections && !read.gsas) || read.kind.beam_mode == now.beam_mode;
 }
 
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name) {
@@ -5739,6 +5811,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     }
     PlainDataRows& rows = read.pattern;
     load.points = rows.x.size();
+    load.unweighted = rows.unweighted;
     load.skipped = rows.skipped;
     load.nonpositive = rows.nonpositive;
     load.duplicates = rows.duplicates;
@@ -5746,6 +5819,10 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     load.derived = rows.derived;
     // The beam mode the experiment has now: a pattern's parse does not depend on it.
     const bool cw = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
+    // The angle and DIFC in a GSAS file can be the plain geometry, so they never replace a calibration the experiment has.
+    // Several banks each need their own.
+    if (read.gsas && (cw || (rows.banks.empty() && !experiment.instrument.calib_d_to_tof_linear.placeholder)))
+        rows.preset = {};
     const auto take = [cw, &load](BraggPdExperiment& into, PlainDataRows& pattern) {
         PdDataBase data;
         (cw ? data.two_theta : data.time_of_flight) = std::move(pattern.x);
@@ -5795,6 +5872,8 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         for (PlainDataRows& bank : rows.banks) {
             BraggPdExperiment next(blank);
             load.points += bank.x.size();
+            load.nonpositive += bank.nonpositive;
+            load.unweighted += bank.unweighted;
             take(next, bank);
             next.name = base + '_' + bank.bank;
             load.more.push_back(std::move(next));

@@ -817,9 +817,9 @@ private slots:
         QVERIFY2(!text.contains(QStringLiteral("online_links")), qPrintable(text));
     }
 
-    // A GSAS file has a BANK record, whatever its name: refused on its own and as a scan's file. The word bank in a
-    // plain file's comments is no such record.
-    void gsasDataFilesAreRefused() {
+    // A GSAS file has a BANK record, whatever its name: the readers of plain columns, of a scan's folder and of
+    // reflections refuse it. The word bank in a plain file's comments is no such record.
+    void gsasDataFilesAreNotPlainColumns() {
         const QString folder = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/fullprof");
         const QString name = QStringLiteral("44565-2_9raw.gss");
         QTemporaryDir root;
@@ -849,8 +849,42 @@ private slots:
         QVERIFY(edi::gsas_data_refusal(std::string(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5")).empty());
     }
 
-    // A good file first and a GSAS file later: the whole scan or series is refused by name, linked or copied, and the
-    // project stays as it was.
+    // Two GSAS files copied as a scan: each becomes a text file of x, y and s.u. under its own name, the intensity divided
+    // by the 2 µs step, and the template takes the angle and DIFC its file gives. Linked, they are refused.
+    void gsasFilesAreCopiedAsAScan() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* name : {"run_1.gss", "run_2.gss"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(path, "sample T=5K\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+                                "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        QVERIFY(!wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, true, false)));
+        QVERIFY2(project->lastError().contains(QStringLiteral("run_1.gss")), qPrintable(project->lastError()));
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, true, true)),
+                 qPrintable(project->lastError()));
+        const edi::Project& held = project->project();
+        QCOMPARE(edi::scan_datasets(held).files, (std::vector<std::string>{"run_1.xye", "run_2.xye"}));
+        const edi::BraggPdExperiment& experiment = *held.experiments.front();
+        QCOMPARE(experiment.instrument.calib_d_to_tof_linear.value, 15000.0);
+        QCOMPARE(experiment.instrument.setup_twotheta_bank.value, 90.0);
+        const edi::ScanDatasets datasets = edi::scan_datasets(held);
+        const edi::PdDataBase data = edi::read_scan_dataset(datasets.directory, "run_2.xye", edi::BeamModeEnum::TIME_OF_FLIGHT);
+        QCOMPARE(*data.time_of_flight, (std::vector<double>{1001, 1003, 1005}));
+        QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas), (std::vector<double>{5, 10, 15}));
+        QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas_su), (std::vector<double>{0.5, 1, 1.5}));
+        QVERIFY(bytes(QString::fromStdString(datasets.directory) + QStringLiteral("/run_2.xye")).contains("# ambient_temperature=5\n"));
+    }
+
+    // A good file first and a GSAS file later that cannot be read (its x do not fit its BANK record): the whole scan or
+    // series is refused by name, linked or copied, and the project stays as it was.
     void aScanWithOneGsasFileIsRefused() {
         QTemporaryDir root;
         QVERIFY(root.isValid());

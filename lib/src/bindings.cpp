@@ -2982,21 +2982,23 @@ NB_MODULE(_edi, m) {
         },
         "name"_a, "beam_mode"_a);
     // An experiment with the data a file holds, read by the reader its kind takes (reflections, a plain pattern, or a
-    // NeXus pattern with the instrument values it gives).
+    // NeXus or GSAS pattern with the instrument values it gives).
     m.def(
         "_experiment_with_data_file",
         [](const edi::BraggPdExperiment& experiment, const std::string& path) {
             edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, core_path_text(path), false);
             if (!load.more.empty())
                 throw edi::IoError(path + " holds " + std::to_string(load.more.size() + 1) +
-                                   " TOF banks: read them with ExperimentFactory.banks_from_data_path");
+                                   (experiment.effective_beam_mode() == edi::BeamModeEnum::TIME_OF_FLIGHT ? " TOF" : "") +
+                                   " banks: read them with ExperimentFactory.banks_from_data_path");
 #if defined(_WIN32)
             load.experiment.data_file = utf8_text(path_from_utf8(path).filename());
 #endif
             return edi::BraggPdExperiment(load.experiment);
         },
         "experiment"_a, "path"_a);
-    // Every pattern of a NeXus file, one experiment per TOF bank (`<name>_bank<k>`), or the one pattern it holds.
+    m.def("_is_gsas_data_file", [](const std::string& path) { return edi::is_gsas_data_file(core_path_text(path)); }, "path"_a);
+    // Every pattern of a NeXus or GSAS file, one experiment per bank (`<name>_bank<k>`), or the one pattern it holds.
     m.def(
         "_experiments_with_data_file",
         [](const edi::BraggPdExperiment& experiment, const std::string& path) {

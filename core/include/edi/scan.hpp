@@ -52,6 +52,11 @@ struct ScanDatasets {
 /// The datasets of `project`'s declared scan (crysta::sequential_scan_files). Throws with the driver's message on
 /// an undeclared scan, a project with no directory, a missing directory or no matching file.
 ScanDatasets scan_datasets(const Project& project);
+/// Copies a scan's data file into `directory` and returns the copy's name. A GSAS data file becomes a text file
+/// `<stem>.xye` of x, y and s.u., with its title and comments and, where it gives them, the lines
+/// `# ambient_temperature=<K>` and `# detector_twotheta=<degrees>`; any other file is copied as it is. Throws IoError
+/// naming the file when it cannot be read or copied, holds several banks, or its name is taken in `directory`.
+std::string copy_scan_file(const std::string& from, const std::string& directory, BeamModeEnum beam_mode);
 /// Why a scan of separate files cannot read the one at `path`, or empty: a GSAS data file (gsas_data_refusal), or a NeXus
 /// or HDF5 file, which is read as one pattern of an experiment or as a series in one file (ADR-0130).
 std::string scan_file_refusal(const std::string& path);

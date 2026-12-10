@@ -357,10 +357,13 @@ inline std::string experiment_type_refusal(const ExperimentBase& experiment) {
 /// the file has no wavelength (constant wavelength) or d-to-TOF calibration (time of flight) to convert it. The
 /// experiment's own would do it once, but a fit changes them, and the data would move when the project is opened again.
 std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::string& path);
-/// Why the file at `path` is not read as measured data, or empty: it has a GSAS BANK record in its header, whatever its
-/// name. Read as plain columns its intensities stay multiplied by the bin width and several banks become one pattern.
-/// Every reader of a pattern or of reflections asks this first; the FullProf import has a GSAS reader of its own. The
-/// text names the file `name`, when the one at `path` is a copy of it.
+/// Whether the file at `path` has a GSAS BANK record in its header, whatever its name. Read as plain columns its
+/// intensities would stay multiplied by the bin width and several banks would become one pattern, so every reader of a
+/// pattern or of reflections asks this first. read_data_file reads such a file (edi/gsas_data.hpp, ADR-0135).
+bool is_gsas_data_file(const std::string& path);
+/// Why a project cannot link the file at `path` or read it in place, or empty: it is a GSAS data file, whose patterns are
+/// converted when they are loaded and kept in the project. The text names the file `name`, when the one at `path` is a
+/// copy of it.
 std::string gsas_data_refusal(const std::string& path, const std::string& name = {});
 /// Either of the two for a file a saved project links, from this computer or downloaded: the project opens without those
 /// data, keeps the link and says why, and its other links are read.
@@ -663,13 +666,14 @@ struct PlainDataRows {
     std::size_t reordered = 0;
     std::size_t derived = 0;
     InstrumentPreset preset;
-    // A NeXus file of several TOF banks: this pattern is the first bank's, `bank` its label (bank<k> for a
-    // data_bank<k> group, else the group's name), and `banks` the others, each loaded as a block named
+    // A NeXus or GSAS file of several banks: this pattern is the first bank's, `bank` its label (bank<k> for a
+    // data_bank<k> group or a GSAS bank, else the group's name), and `banks` the others, each loaded as a block named
     // `<name>_<label>`. Empty otherwise.
     std::string bank{};
     std::vector<PlainDataRows> banks{};
     // A NeXus axis kept as it is for the popup ("Q" or "d"); empty when converted (DataKind::defer_axis).
     std::string pending_axis{};
+    std::size_t unweighted = 0;  // a GSAS file's points with a positive intensity and no uncertainty, left out
 };
 PlainDataRows read_plain_data(const std::string& path);
 
@@ -684,12 +688,12 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     std::size_t duplicates = 0;
     std::size_t reordered = 0;
     std::size_t derived = 0;
-    // Further detector banks of a NeXus dataset, or further datasets of a FullProf reflection file.
+    // Further detector banks of a NeXus or GSAS dataset, or further datasets of a FullProf reflection file.
     std::vector<BraggPdExperiment> more{};
-    std::size_t unweighted = 0;  // FullProf reflections with an su of 0, read past
+    std::size_t unweighted = 0;  // FullProf reflections or GSAS points with an su of 0, read past
     std::vector<std::size_t> skipped_lines{};  // a plain reflection file's lines that are not reflections
     std::vector<std::int32_t> dataset_codes{};  // reflection dataset codes, in returned experiment order
-    std::optional<std::string> banked_dataset{};  // the NeXus dataset name before adding bank suffixes
+    std::optional<std::string> banked_dataset{};  // the dataset name before adding bank suffixes
 };
 /// Whether a datablock name can name its saved file (crysta's rule: ASCII letters, digits, `_` and `-`, and not
 /// a Windows reserved device name).
@@ -733,6 +737,7 @@ struct DataFileRead {
     DataKind kind;            // what it was read for
     PlainDataRows pattern;
     std::shared_ptr<const ReflectionRead> reflection;
+    bool gsas = false;  // a GSAS file's pattern, whose x and intensities depend on the beam mode it was read for
 };
 DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path, const std::string& source_path);
 bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment);
