@@ -941,6 +941,20 @@ private slots:
         experiment.instrument.calib_d_to_tof_linear.value = 1000.0;
         const edi::DataFileRead read = edi::read_data_file(edi::data_kind(experiment), bare, bare);
         QCOMPARE(read.pattern.x, (std::vector<double>{2000.0, 2500.0, 3000.0}));
+        // At constant wavelength the refusal says the wavelength is missing, not that Q is out of reach at 0 Å.
+        edi::BraggPdExperiment cw;
+        cw.experiment_type.beam_mode = edi::BeamModeEnum::CONSTANT_WAVELENGTH;
+        edi::Parameter none;
+        none.value = 0.0;
+        cw.instrument.setup_wavelength = none;
+        const std::string q = folder + "q_without_wavelength.h5";
+        QString reason;
+        try {
+            (void)edi::read_data_file(edi::data_kind(cw), q, q);
+        } catch (const std::exception& refusal) {
+            reason = QString::fromUtf8(refusal.what());
+        }
+        QVERIFY2(reason.contains(QStringLiteral("needs the wavelength")), qPrintable(reason));
     }
 
     // Two web links, the first one's file refused: it stays a link without data and says why, and the second is read.
