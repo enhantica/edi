@@ -1,48 +1,32 @@
 {
   "program": "edi",
-  "crysta_sdk": "crysta a657db1161e24633deeb20b52dac77cf45e7c46e",
+  "crysta_sdk": "crysta e80340942512e7e3b8cf47084a746472477de33f",
   "banks": [
-    "sample",
     "standard"
   ],
-  "n_free": 14,
+  "n_free": 16,
   "status": "done",
   "converged": true,
-  "iterations": 3,
-  "rwp": 0.1743117427919292,
-  "reduced_chi_square": 16.792632707210696,
+  "iterations": 4,
+  "rwp": 0.12239600643736669,
+  "reduced_chi_square": 8.181501931619238,
   "cells": {
     "annealed": {
       "a": [
-        5.412527521911432,
-        8.405343081582071e-06
-      ],
-      "b": [
-        5.412527521911432,
-        8.405343081582071e-06
-      ],
-      "c": [
-        5.412527521911432,
-        8.405343081582071e-06
-      ]
-    },
-    "broadened": {
-      "a": [
-        5.41293,
+        5.41153,
         0.0
       ],
       "b": [
-        5.41293,
+        5.41153,
         0.0
       ],
       "c": [
-        5.41293,
+        5.41153,
         0.0
       ]
     }
   },
   "artifacts_sha256": {
-    "sample.csv": "c01f04f63cda641fbc3618692f841c41e943e680e4d3e961e116f543f8bfcbce",
-    "standard.csv": "12b9e2297e8c83c376262765619760e3942374096c54ddfd17b26e35f64f7545"
+    "standard.csv": "e2c297e03be86cf677ef648637553aa5ebc371ffe8ac87527e0dda0338cfa577"
   }
 }
