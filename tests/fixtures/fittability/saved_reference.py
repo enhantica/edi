@@ -13,6 +13,7 @@ import tempfile
 import warnings
 from pathlib import Path
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.metadata_transition.retired_source_fields import saved_absorption
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis, saved_experiment
@@ -81,13 +82,40 @@ def historical_project_title(data, expected, source):
     return re.sub(unspecified, rb'\1"Untitled Project"', data, count=1)
 
 
+def saved_files(root, source, order_reference):
+    """Check grouped output layout before observing its historical per-bank payloads."""
+    source = Path(source) if source is not None else None
+    packed = experiment_blocks.packed_experiment(source) if source is not None else None
+    if packed is None or order_reference is None:
+        for path in sorted(root.rglob('*')):
+            if path.is_file():
+                yield path.relative_to(root).as_posix(), path.read_bytes()
+        return
+    relative_pack = packed.relative_to(source)
+    current = root / relative_pack
+    assert current.is_file() and not current.is_symlink(), (
+        'Save must retain the grouped experiment as one physical file'
+    )
+    source_banks = experiment_blocks.unpack(packed.read_bytes())
+    saved_banks = experiment_blocks.unpack(native_edi_bytes(current.read_bytes()))
+    assert tuple(saved_banks) == tuple(source_banks), (
+        'Save retains every bank identity in source order'
+    )
+    for name, block in saved_banks.items():
+        relative_bank = relative_pack.with_name(name + '.edi')
+        assert not (root / relative_bank).exists(), (
+            'Save must not emit a separate copy of a grouped bank'
+        )
+        yield relative_bank.as_posix(), experiment_blocks.historical_bank_bytes(block, packed.stem)
+    for path in sorted(root.rglob('*')):
+        if path.is_file() and path != current:
+            yield path.relative_to(root).as_posix(), path.read_bytes()
+
+
 def fingerprints(root, *, order_reference=None, source=None):
     result = {}
-    for path in sorted(root.rglob('*')):
-        if not path.is_file():
-            continue
-        relative = path.relative_to(root).as_posix()
-        content = path.read_bytes()
+    for relative, raw in saved_files(root, source, order_reference):
+        content = raw
         if relative.endswith('.edi'):
             content = native_edi_bytes(content)
         if relative == 'project.edi':
