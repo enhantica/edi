@@ -435,10 +435,11 @@ private slots:
         const double wavelength = experiment.instrument.setup_wavelength->value.get();
         const std::size_t steps = project.undo_history_.size();
         QSignalSpy refused(&project, &ProjectViewModel::refused);
-        // 0 is inside the field's range, so the edit is made; the calculation then refuses it.
-        QVERIFY(project.assign_parameter_value(*experiment.instrument.setup_wavelength, 0.0).isEmpty());
+        // A wavelength of 1e-9 Å is positive, so the edit is made; the calculation then refuses the reflection limit it
+        // gives (0 is refused as it is typed).
+        QVERIFY(project.assign_parameter_value(*experiment.instrument.setup_wavelength, 1e-9).isEmpty());
         QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
-        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("wavelength")),
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("resolution limit")),
                  qPrintable(refused.at(0).at(0).toString()));
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         QCOMPARE(project.project().experiments[0]->instrument.setup_wavelength->value.get(), wavelength);
@@ -462,7 +463,7 @@ private slots:
         file.close();
         const QString line = QStringLiteral("_instrument.setup_wavelength 1.494");
         QVERIFY(text.contains(line));
-        text.replace(line, QStringLiteral("_instrument.setup_wavelength 0"));
+        text.replace(line, QStringLiteral("_instrument.setup_wavelength 0.000000001"));
         QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
         file.write(text.toUtf8());
         file.close();
@@ -473,10 +474,10 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         ExperimentViewModel* model = project.experimentModels().value(0);
         QVERIFY(model);
-        QTRY_VERIFY_WITH_TIMEOUT(model->pattern()->calculationError().contains(QStringLiteral("wavelength")), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(model->pattern()->calculationError().contains(QStringLiteral("resolution limit")), 10000);
         QCoreApplication::processEvents();
         QCOMPARE(refused.size(), 0);
-        QCOMPARE(project.project().experiments[0]->instrument.setup_wavelength->value.get(), 0.0);
+        QCOMPARE(project.project().experiments[0]->instrument.setup_wavelength->value.get(), 1e-9);
     }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
     // ADR-0126's defaults), and one Undo takes all of it back.
