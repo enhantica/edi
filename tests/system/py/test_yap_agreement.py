@@ -7,6 +7,7 @@ import pytest
 
 from tests.fixtures.multiphase import fullprof
 from tests.fixtures.multiphase.support import stage_delivered_corpus_project
+from tests.fixtures.project_save.reference import declared_rule
 from tests.fixtures.saved_spelling.reference import saved_pair
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -42,7 +43,10 @@ def test_yap_fit_agrees_with_every_other_fullprof_parameter_and_rwp(tmp_path):
     )
     full_actual = fullprof.actual_values(p)
     original_pairs = fullprof.actual_values(p, with_uncertainties=True)
-    expected_saved = {key: saved_pair(value, su)[0] for key, (value, su) in original_pairs.items()}
+    rule = declared_rule(target)
+    expected_saved = {
+        key: saved_pair(value, su, rule)[0] for key, (value, su) in original_pairs.items()
+    }
     assert set(expected_saved) == set(full_actual), (
         'Written precision covers every original fitted phase parameter'
     )

@@ -193,6 +193,23 @@ def prepare_recorded_current_format(row, tmp_path, record_property):
     record_property('format_after', 'declared-row fit-state slots; every other byte is retained')
 
 
+def current_analysis_order(archived):
+    """Move the archived analysis preamble without projecting any emitted bytes away."""
+    version = b'_edi.schema_version 3'
+    if not archived.startswith(version + b'\n\n'):
+        return archived
+    _, *blocks = archived.removesuffix(b'\n').split(b'\n\n')
+    boundaries = (b'_fit_result.', b'loop_\n_fit_', b'loop_\n_alias.', b'loop_\n_constraint.')
+    split = next(
+        (i for i, block in enumerate(blocks) if block.startswith(boundaries)), len(blocks)
+    )
+    preamble, trailing = blocks[:split], blocks[split:]
+    minimizer = [block for block in preamble if block.startswith(b'_minimizer.')]
+    settings = [block for block in preamble if not block.startswith(b'_minimizer.')]
+    prefix = [b'\n'.join(minimizer)] if minimizer else []
+    return b'\n\n'.join([*prefix, *settings, version, *trailing]) + b'\n'
+
+
 def comparison_records(name, previous, emitted, source):
     a = historical_spelling(name, normalized_record(name, previous))
     if name == 'analysis/analysis.edi':
@@ -211,6 +228,9 @@ def comparison_records(name, previous, emitted, source):
         )
         if name == 'analysis/analysis.edi':
             b = old_fit_state_bytes(a, historical_fit_profile(b), source)
+            expected = current_analysis_order(a)
+            if b == expected:
+                return expected, b
         if a == b:
             break
         if len(variants) > 1 and delimiter_only(a.decode(), b.decode()):

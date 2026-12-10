@@ -71,8 +71,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 315640
 # inventory_cpp = 64
-# inventory_measured = 222214
-# inventory_unmeasured = 93490
+# inventory_measured = 222213
+# inventory_unmeasured = 93491
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 119572
 
@@ -309189,7 +309189,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_cli_stream_parity.py
 0.000	tests/system/py/test_tutorial_command_line_stages.py::test_visible_edit_observer_refuses_missing_context_and_escaping_paths[no-file]
 0.000	tests/system/py/test_tutorial_command_line_stages.py::test_visible_edit_observer_refuses_missing_context_and_escaping_paths[outside]
 0.000	tests/system/py/test_tutorial_command_line_stages.py::test_visible_flag_instructions_keep_previous_fit_values_and_expand_counted_uniform_rows
-0.010	tests/system/py/test_tutorial_command_line_stages.py::test_visible_loop_deletion_is_read_from_the_actual_taurine_instruction
 0.000	tests/system/py/test_tutorial_command_line_stages.py::test_visible_loop_deletion_preserves_every_other_original_byte[\n]
 0.000	tests/system/py/test_tutorial_command_line_stages.py::test_visible_loop_deletion_preserves_every_other_original_byte[\r\n]
 0.000	tests/system/py/test_tutorial_command_line_stages.py::test_visible_loop_deletion_refuses_ambiguous_or_escaping_targets[duplicate]
@@ -309200,6 +309199,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_cli_stream_parity.py
 0.000	tests/system/py/test_tutorial_command_line_stages.py::test_visible_loop_deletion_refuses_ambiguous_or_escaping_targets[symlink]
 0.000	tests/system/py/test_tutorial_command_line_stages.py::test_visible_relation_edits_can_add_and_update_alias_and_constraint_loops
 0.000	tests/system/py/test_tutorial_command_line_stages.py::test_visible_stage_reader_executes_one_route_of_the_linked_command_tabs
+UNMEASURED:not-measured-in-this-join	tests/system/py/test_tutorial_command_line_stages.py::test_visible_taurine_successor_loads_the_supplied_tensor
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_command_line_workflows.py::test_visible_command_line_edits_and_fits_match_python_stages_and_final_pin[pd-neut-cwl_cosio-d20]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_command_line_workflows.py::test_visible_command_line_edits_and_fits_match_python_stages_and_final_pin[pd-neut-cwl_cosio-d20_2k]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_command_line_workflows.py::test_visible_command_line_edits_and_fits_match_python_stages_and_final_pin[pd-neut-cwl_cosio-d20_scan-213f]
