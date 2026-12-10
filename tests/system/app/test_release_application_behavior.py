@@ -101,8 +101,6 @@ def write_legacy_series(directory):
 
 @pytest.mark.parametrize(('file', 'suite', 'case'), CASES, ids=[case for _, _, case in CASES])
 def test_release_application_behavior(tmp_path, file, suite, case):
-    runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
-    assert runner.is_file(), 'The current production Qt acceptance runner must be available'
     if case == 'examples':
         default = '0' if os.environ.get('CI') else '1'
         checkout_build = os.environ.get('EDI_TEST_TREE_COLLECTION', default) == '1'
@@ -114,6 +112,12 @@ def test_release_application_behavior(tmp_path, file, suite, case):
         write_inventory(tmp_path)
     if case == 'test_legacy_series_opens_without_observations':
         write_legacy_series(tmp_path)
+    run_release_case(tmp_path, file, suite, case)
+
+
+def run_release_case(tmp_path, file, suite, case):
+    runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
+    assert runner.is_file(), 'The current production Qt acceptance runner must be available'
     environment = {
         **os.environ,
         'EDI_ACCEPTANCE_REFERENCE': str(tmp_path),
