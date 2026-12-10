@@ -103,7 +103,8 @@ AppDialog {
     }
 
     objectName: "webAddress"
-    modal: true
+    // Modeless in a tutorial, whose card and Next are outside it.
+    modal: !AppState.tutorialRunning
     title: kind === "structure" ? qsTr("Load structure from web address") : kind === "experiment" ? qsTr("Load experiment from web address") : qsTr("Load measured data from web address")
     contentWidth: AppSizes.messagesDialogContentWidth * 1.35
     contentHeight: column.implicitHeight
