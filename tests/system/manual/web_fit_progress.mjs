@@ -1,52 +1,56 @@
 import assert from 'node:assert/strict';
+import {FIT_STEP} from '../../fixtures/e04_t11_wasm/browser_observations.mjs';
 
-export const JOINT_PROGRESS =
-  /^it\s+(\d+)\s*·\s*(?:Background|Auto probes|Jacobian|Fit step|Polish|Final statistics)(?:\s+\d+\/\d+)?$/i;
-const SINGLE_PROGRESS = /^fitting\s*·\s*it\s+(\d+)$/i;
-
-function liveIteration(state, joint) {
-  if (state?.running === true && state?.visible === true && typeof state.text === 'string') {
-    return state.text.match(joint ? JOINT_PROGRESS : SINGLE_PROGRESS)?.[1];
-  }
+function live(state) {
+  return state?.running === true && state.visible === true;
 }
 
-export function isLiveFitProgress(state, joint = false) {
-  return /^[1-9]/.test(liveIteration(state, joint) ?? '');
+function stepOf(state) {
+  return typeof state.text === 'string' ? FIT_STEP.exec(state.text) : null;
 }
 
-export function observesOrderedFitProgress(states, finalIteration, joint = false) {
-  if (!Array.isArray(states) || !Number.isSafeInteger(finalIteration) || finalIteration < 1) return false;
-  let previous = -1;
+export function isLiveFitProgress(state) {
+  return live(state) && Number.isSafeInteger(Number(stepOf(state)?.[2]));
+}
+
+// The observer can miss whole stages between frames. Every stage it sees must
+// be valid, and a later frame cannot return to a previous stage or iteration.
+function orderedIterations(states, finalIteration) {
+  if (!Array.isArray(states) || !Number.isSafeInteger(finalIteration) || finalIteration < 1) return null;
+  let previousStage = -1;
+  let previousIteration = 0;
+  const iterations = [];
   for (const state of states) {
-    const digits = liveIteration(state, joint);
-    if (digits === undefined) continue;
-    const iteration = Number(digits);
-    if (!Number.isSafeInteger(iteration) || iteration > finalIteration || iteration < previous) return false;
-    previous = iteration;
+    if (!live(state)) continue;
+    const match = stepOf(state);
+    if (!match) return null;
+    const stage = match[1] === 'Preparing' ? 0 : match[1] === 'Finishing' ? 2 : 1;
+    if (stage < previousStage) return null;
+    previousStage = stage;
+    if (stage !== 1) continue;
+    const iteration = Number(match[2]);
+    if (!Number.isSafeInteger(iteration) || iteration > finalIteration || iteration < previousIteration) return null;
+    iterations.push(iteration);
+    previousIteration = iteration;
   }
-  return previous >= 0;
+  return previousStage >= 0 ? iterations : null;
+}
+
+export function observesOrderedFitProgress(states, finalIteration) {
+  return (orderedIterations(states, finalIteration)?.length ?? 0) > 0;
 }
 
 export function observesShortFitProgress(states, finalIteration) {
-  if (observesOrderedFitProgress(states, finalIteration)) return true;
-  if (!Array.isArray(states) || !Number.isSafeInteger(finalIteration) || finalIteration < 1) return false;
-  const live = states.filter(state => state?.running === true && state.visible === true);
-  // The short fit can finish all of its numbered updates between two browser frames.
-  return live.length > 0 && live.every(state => typeof state.text === 'string' && /^fitting$/i.test(state.text));
+  // A short fit can finish all numbered updates between two browser frames.
+  const iterations = orderedIterations(states, finalIteration);
+  return iterations !== null && (iterations.length > 0 ||
+    states.some(state => live(state) && stepOf(state)?.[1] === 'Preparing'));
 }
 
-export function advancesLiveFitProgress(states, finalIteration, joint = false) {
-  if (!observesOrderedFitProgress(states, finalIteration, joint) || finalIteration < 3) return false;
-  let previous = 0;
-  let advances = 0;
-  for (const state of states) {
-    const digits = liveIteration(state, joint);
-    if (!digits || digits.startsWith('0')) continue;
-    const iteration = Number(digits);
-    if (iteration < finalIteration && iteration > previous) ++advances;
-    previous = iteration;
-  }
-  return advances >= 2;
+export function advancesLiveFitProgress(states, finalIteration) {
+  const iterations = orderedIterations(states, finalIteration);
+  return iterations !== null &&
+    new Set(iterations.filter(iteration => iteration < finalIteration)).size >= 2;
 }
 
 function validate(state) {

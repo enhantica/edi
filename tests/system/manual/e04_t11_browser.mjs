@@ -15,13 +15,13 @@ import { multithreadStartupRefusals } from './browser_multithread_refusal.mjs';
 import { installNativePickerTransport, assertNativePickerCapture, nativePickerTransportControls } from './browser_native_picker.mjs';
 import { checkDesktopOnlyAssistant } from './web_assistant_desktop_only.mjs';
 import { statusActionLifetimeChecks } from './web_status_action_lifetime.mjs';
-import { JOINT_PROGRESS, beginFitProgress, endFitProgress, advancesLiveFitProgress, observesOrderedFitProgress, observesShortFitProgress } from './web_fit_progress.mjs';
+import { beginFitProgress, endFitProgress, advancesLiveFitProgress, observesOrderedFitProgress, observesShortFitProgress } from './web_fit_progress.mjs';
 import { controlPointer, restoreCanvasViewport, waitControlGeometry } from './web_control_geometry.mjs';
 import {projectDialogExpression,waitForSaveSettled,projectFailureRecorder} from './web_project_save.mjs';
 import { assertSavedProject, assertSavedNativeChi } from './web_saved_fit.mjs';
 import { checkProjectOpenClick } from './web_project_open_click.mjs';
 import { checkProjectReplacement } from './web_project_replacement.mjs';
-import { fittingObservationKind, hasRunningProgress } from '../../fixtures/e04_t11_wasm/browser_observations.mjs';
+import { FIT_STEP, fittingObservationKind, hasRunningProgress } from '../../fixtures/e04_t11_wasm/browser_observations.mjs';
 
 nativePickerTransportControls();
 
@@ -657,14 +657,33 @@ try {
     assert(Number.isFinite(fitElapsedMs) && fitElapsedMs > 0, 'fit measurement must span the actual browser fitting action');
     return {outcome, fitElapsedMs};
   };
+  const completedIterations = async () => {
+    // The results table owns the terminal count, even when the last bar caption is Finishing.
+    const row = await evaluate(`(() => {
+      for (let i = 0; i < 6; ++i) {
+        try {
+          if (window.ediControlGeometry('fit.results.metric.' + i).text === 'Iterations') return i;
+        } catch (error) {
+          if (!/no visible item|no item is named/.test(error.message)) throw error;
+        }
+      }
+      return -1;
+    })()`);
+    assert(row >= 0, 'The rendered fit results must contain the Iterations metric');
+    const value = await waitControlGeometry(evaluate, frame, `fit.results.value.${row}`, {enabled:false});
+    const iterations = Number(value.text);
+    assert(Number.isSafeInteger(iterations) && iterations > 0,
+      'The actual completed fit results must report a positive iteration count');
+    return iterations;
+  };
   if (ciTimingOnly) {
     await click(/^Analysis$/);
     await waitModal(false);
     await waitStatusBarFit();
     const {fitElapsedMs} = await runFit();
     const progress = await evaluate('window.ediFitProgress()');
-    const iterations = Number(progress.text.match(/\bit\s+(\d+)$/i)?.[1]);
-    assert(progress.running === false && Number.isInteger(iterations) && iterations > 0,
+    const iterations = await completedIterations();
+    assert(progress.running === false,
       'The timed NCAF fit must complete and expose its performed iteration count');
     assert.equal(errors.length, 0, 'The timed browser fit must complete without runtime exceptions');
     await writeFile(join(output, `${mode}-${fitCase}-measurement.json`), JSON.stringify({
@@ -765,7 +784,7 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
   await evaluate(`(() => {
     window.__e04Progress = [];
     // The serialized accessibility classifier resolves its grammar inside the page.
-    const JOINT_PROGRESS = ${JOINT_PROGRESS};
+    const FIT_STEP = ${FIT_STEP};
     const progressKind = (${fittingObservationKind.toString()});
     const roots = [document];
     for (let i=0;i<roots.length;++i) for (const element of roots[i].querySelectorAll('*')) if (element.shadowRoot) roots.push(element.shadowRoot);
@@ -819,16 +838,16 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
   const progress = await evaluate('window.__e04Progress');
   const nativeProgress = await endFitProgress(evaluate);
   const progressAfter = await evaluate('window.ediFitProgress()');
-  const finalIteration = Number(progressAfter.text.match(/\bit\s+(\d+)$/i)?.[1]);
+  const finalIteration = await completedIterations();
   // NCAF is the sustained frame-liveness vehicle. The catalogue LBCO fit can
   // finish its remaining iterations within one frame; frame sampling cannot
   // establish which individual callbacks that frame coalesced (record 0275560a4).
   const frameLivenessRequired = fitCase === 'ncaf';
   await writeFile(join(output, `${mode}-progress.json`), JSON.stringify({accessibility:progress,
     native:nativeProgress,before:progressBefore,after:progressAfter,fitCase,finalIteration,fitElapsedMs,
-    frameLivenessRequired,frameAdvancementObserved:advancesLiveFitProgress(nativeProgress,finalIteration,frameLivenessRequired)},null,2));
+    frameLivenessRequired,frameAdvancementObserved:advancesLiveFitProgress(nativeProgress,finalIteration)},null,2));
   const runningJointProgress = (values,states,final) => values.some(value => fittingObservationKind(value) === 'control') &&
-    advancesLiveFitProgress(states,final,true);
+    advancesLiveFitProgress(states,final);
   // Authored protocol control; actual browser evidence remains in progress above.
   const ownedStop = {text:'Stop',control:'statusBar.fit.button',
     action:'statusBar.fit.button.accessibleAction',role:'button',running:true,
@@ -836,13 +855,13 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
     nativeRect:{x:10,y:20,width:30,height:10},
     actionRect:{x:10,y:20,width:30,height:10},
     domRect:{x:10,y:20,width:30,height:10}};
-  assert(hasRunningProgress([ownedStop, 'fitting · it 2']),
+  assert(hasRunningProgress([ownedStop, 'Iteration 2']),
     'the current named Stop control and live iteration grammar must satisfy the progress oracle');
   assert(!hasRunningProgress(['Maximum iterations 400','Success','Iterations', 'it 20 · 2 s']) &&
     !hasRunningProgress([ownedStop, 'Success', 'Iterations 20']) &&
-    !hasRunningProgress(['Fit', 'fitting · it 2']),
+    !hasRunningProgress(['Fit', 'Iteration 2']),
     'settings, completed results and either running observation alone cannot impersonate live fitting progress');
-  const stagedProgress = ['it 1 · Jacobian 2/5', 'it 3 · Fit step'].map(text => ({running:true,visible:true,text}));
+  const stagedProgress = ['Preparing', 'Iteration 1 · Derivatives 2/5', 'Iteration 3 · Trying a step', 'Finishing'].map(text => ({running:true,visible:true,text}));
   assert(runningJointProgress([ownedStop],stagedProgress,5),
     'The shipped running control and staged live counters must satisfy the joint progress witness');
   assert(!runningJointProgress([ownedStop],stagedProgress.map(state => ({...state,running:false})),5) &&
@@ -851,7 +870,7 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
   assert(progress.some(value => fittingObservationKind(value) === 'control'),
     'Fitting must expose its actual running Stop control');
   if (frameLivenessRequired) {
-    assert(observesOrderedFitProgress(nativeProgress,finalIteration,true) &&
+    assert(observesOrderedFitProgress(nativeProgress,finalIteration) &&
       runningJointProgress(progress,nativeProgress,finalIteration),
       'The sustained five-bank NCAF fit must expose ordered counters and advance through intermediate frame samples');
   } else {
@@ -884,7 +903,7 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
 
   const iterations = Number(before.analysis.match(/^_fit_result.iterations\s+(\S+)/m)?.[1]);
   assert.equal(iterations,finalIteration,
-    'The successful saved fit must confirm the progress hook\'s actual final iteration');
+    'The successful saved fit must confirm the rendered results table\'s actual final iteration');
   assert.equal(iterations,currentNative.iterations,
     'Both catalogue cases must retain the exact independently traced current native continuation count');
   assert.equal(before.analysis.match(/^_fit_result.descent\s+(\S+)/m)?.[1],

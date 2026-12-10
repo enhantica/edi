@@ -6,10 +6,10 @@ import {fittingObservationKind,hasRunningProgress} from '../../fixtures/e04_t11_
 import {beginFitProgress,endFitProgress,isLiveFitProgress,advancesLiveFitProgress,observesOrderedFitProgress,observesShortFitProgress} from './web_fit_progress.mjs';
 
 const idle={running:false,visible:false,text:''};
-const live={running:true,visible:true,text:'fitting · it 3'};
+const live={running:true,visible:true,text:'Iteration 3'};
 let count=0;
-const iterations = values => values.map(value => ({...live,text:`fitting · it ${value}`}));
-for (const values of [[0,4],[0,1],[0]]) {
+const iterations = values => values.map(value => ({...live,text:`Iteration ${value}`}));
+for (const values of [[4],[1],[8]]) {
   assert(observesOrderedFitProgress(iterations(values),8),
     'A fast fit retains genuine running-counter observations without promising a frame per iteration');count++;
   assert(!advancesLiveFitProgress(iterations(values),8),
@@ -21,18 +21,18 @@ for (const [states,final] of [[iterations([4,1]),8],[iterations([9]),8],
   assert(!observesOrderedFitProgress(states,final),
     'Fast-fit sampling still refuses reversed, out-of-range, absent, hidden and completed counters');count++;
 }
-const unnumbered = {...live,text:'fitting'};
-assert(observesShortFitProgress([idle,unnumbered,{...idle,text:'fitting · it 4'}],4),
+const unnumbered = {...live,text:'Preparing'};
+assert(observesShortFitProgress([idle,unnumbered,{...idle,text:'Iteration 4'}],4),
   'A short fit can show its actual running bar and finish its numbered updates between frames');count++;
 for (const [states,final] of [
-  [[idle,{...idle,text:'fitting · it 4'}],4], [[{...unnumbered,visible:false}],4],
+  [[idle,{...idle,text:'Iteration 4'}],4], [[{...unnumbered,visible:false}],4],
   [[unnumbered,...iterations([4,2])],4], [[unnumbered,...iterations([5])],4],
   [[unnumbered,{...live,text:'Success'}],4], [[unnumbered],0],
 ]) {
   assert(!observesShortFitProgress(states,final),
     'Inactive, hidden, terminal, disordered or out-of-range samples cannot stand in for short-fit progress');count++;
 }
-for (const values of [[0,1,1,2,5],[1,3,4,5]]) {
+for (const values of [[1,1,2,5],[1,3,4,5]]) {
   assert(advancesLiveFitProgress(iterations(values),5),
     'The indicator must advance through distinct intermediate values while actually running');count++;
 }
@@ -45,7 +45,7 @@ for (const [states,final] of [[iterations([0,5]),5],[iterations([1,1,5]),5],
   assert(!advancesLiveFitProgress(states,final),
     'Only zero/final, repeated or reversed counts, malformed completion and idle/hidden reports cannot impersonate live advancement');count++;
 }
-for(const text of ['fitting · it 1','fitting · it 12']) {
+for(const text of ['Iteration 1','Iteration 12']) {
   assert(isLiveFitProgress({...live,text}),
     'Actual running and visible iteration text must satisfy the live progress contract');
   count++;
@@ -53,38 +53,35 @@ for(const text of ['fitting · it 1','fitting · it 12']) {
 for(const state of [idle,{...live,running:false},{...live,visible:false},
   {...live,running:'true'},{...live,text:'Success · it 3'},
   {...live,text:'Stopped · it 3'},{...live,text:'Maximum iterations 400'},
-  {...live,text:'fitting · it 0'},{...live,text:3},null]) {
+  {...live,text:'Iteration 0'},{...live,text:3},null]) {
   assert(!isLiveFitProgress(state),
     'Idle, hidden, stale completed and malformed states cannot impersonate live progress');
   count++;
 }
 const staged = (...captions) => captions.map(text => ({...live,text}));
-const jointProgress = staged('Background 0/5', 'it 0 · Auto probes 1/5', 'it 1 · Jacobian 2/5',
-  'it 1 · Fit step', 'it 2 · Polish', 'it 5 · Final statistics');
-assert(advancesLiveFitProgress(jointProgress,5,true),
-  'Joint fit stages must expose ordered and advancing intermediate iteration counts');count++;
-assert(observesOrderedFitProgress(staged('it 0 · Jacobian 1/5'),5,true) &&
-  !isLiveFitProgress(staged('it 0 · Jacobian 1/5')[0],true),
-  'Joint iteration zero establishes order without proving intermediate advancement');count++;
-for (const [samples,final] of [
-  [staged('Background 1/5','Jacobian 2/5','Fit step'),5],
-  [staged('it 1 · Jacobian 2/5','it 1 · Fit step','it 5 · Final statistics'),5],
-  [staged('it 1 · Fit step','it 3 · Jacobian 4/5','it 2 · Fit step'),5],
-  [staged('it 1 · Jacobian 2/5','it 2 · Fit step','it 6 · Polish'),5],
-  [staged('it 1 · Jacobian 2/5','it 2 · Fit step').map(state=>({...state,running:false})),5],
-  [staged('it 1 · Jacobian 2/5','it 2 · Fit step').map(state=>({...state,visible:false})),5],
-  [iterations([1,2]),5],
+const jointProgress = staged('Preparing · Background 0/5', 'Preparing',
+  'Joint iteration 1 · Derivatives 2/5', 'Joint iteration 1 · Trying a step',
+  'Joint iteration 2', 'Joint iteration 5', 'Finishing · Uncertainties');
+assert(advancesLiveFitProgress(jointProgress,5),
+  'The new joint stages expose distinct ordered intermediate iterations on the real running bar');count++;
+for (const samples of [
+  staged('Preparing', 'Iteration 1', 'Preparing', 'Iteration 2'),
+  staged('Preparing', 'Iteration 1', 'Finishing', 'Iteration 2'),
+  staged('Preparing', 'Iteration 1', 'Iteration 2', 'Iteration 6'),
+  staged('Preparing', 'Iteration 1 · Derivatives 1/', 'Iteration 2'),
+  staged('Preparing', 'Iteration 1', 'fitting · it 2', 'Iteration 3'),
+  staged('Preparing', 'Iteration 1', 'it 2 · Jacobian 2/5', 'Iteration 3'),
 ]) {
-  assert(!advancesLiveFitProgress(samples,final,true),
-    'Joint advancement requires distinct ordered intermediate iterations on the visible running staged bar');count++;
+  assert(!observesOrderedFitProgress(samples,5) && !advancesLiveFitProgress(samples,5),
+    'A repeated main phase, malformed suffix, retired caption or impossible count invalidates the whole live trace');count++;
 }
-for (const state of staged('it 2 · 2 s','it 2 · Jacobian 1/','it 2 · Fit step · Success',
-  'Success · it 2','fitting · it 2','Scanning · 2/5','Own parameters · 2/5','Joint iteration 2')) {
-  assert(!isLiveFitProgress(state,true),
-    'Terminal, malformed, single, scan and parametric captions cannot impersonate a joint work stage');count++;
+for (const state of staged('Fitting', 'fitting · it 2', 'it 2 · Jacobian 2/5', 'Iteration 2 · 2 s',
+  'Iteration 2 · Trying a step · Success', 'Success · it 2', 'Scanning · 2/5', 'Own parameters · 2/5')) {
+  assert(!isLiveFitProgress(state) && fittingObservationKind(state.text) === null,
+    'The frame and accessibility observers both refuse retired, terminal, malformed and scan-only captions');count++;
 }
-assert(!observesShortFitProgress(jointProgress,5),
-  'A staged caption cannot satisfy the single-fit observer');count++;
+assert(!observesShortFitProgress(staged('Finishing'),5),
+  'A final phase alone cannot impersonate a live short fit that started');count++;
 const context={window:{},performance:{now:()=>0},requestAnimationFrame:fn=>setImmediate(fn)};
 const evaluate=expression=>runInNewContext(expression,context);
 await assert.rejects(beginFitProgress(evaluate),/must expose ediFitProgress/,
@@ -122,10 +119,10 @@ const ownedStop = {text:'Stop',control:'statusBar.fit.button',
   domRect:{x:10,y:20,width:30,height:10}};
 assert.equal(fittingObservationKind(ownedStop),'control',
   'The real declared Stop grammar needs the exact native/child/DOM owner rectangle');
-assert(hasRunningProgress([ownedStop,'fitting · it 2']),
+assert(hasRunningProgress([ownedStop,'Iteration 2']),
   'An owned active Stop and real running iteration grammar form the two-part witness');
-assert(hasRunningProgress(['stop-circle Stop fitting','fitting · it 2']) &&
-  hasRunningProgress(['Cancel fitting','fitting · it 2']),
+assert(hasRunningProgress(['stop-circle Stop fitting','Iteration 2']) &&
+  hasRunningProgress(['Cancel fitting','Iteration 2']),
   'Both original explicit running-control spellings retain their prior grammar');
 for (const value of ['Stop','Cancel','Stop now','Stop fitting soon','Stopped','Fit','Refit',
   'Continue','Maximum iterations 400',null,undefined,{},[]])
@@ -141,10 +138,10 @@ for (const mutate of [
   const damaged=structuredClone(ownedStop);mutate(damaged);
   assert.equal(fittingObservationKind(damaged),null,
     'Every wrong-owner, geometry, role, unavailable, stale or malformed ownership channel refuses');
-  assert(!hasRunningProgress([damaged,'fitting · it 2']),
+  assert(!hasRunningProgress([damaged,'Iteration 2']),
     'A valid iteration cannot rescue a damaged control ownership witness');
 }
-assert(!hasRunningProgress([ownedStop]) && !hasRunningProgress(['Stop','fitting · it 2']),
+assert(!hasRunningProgress([ownedStop]) && !hasRunningProgress(['Stop','Iteration 2']),
   'Neither actual control alone nor unrelated Stop text completes running progress');
 console.log('closed Stop ownership grammar controls green; original frame/counter controls retained');
 
@@ -213,14 +210,14 @@ for (const text of ['Stop','stop-circle Stop']) {
   const observed = {...ownedStop,text};
   assert.equal(fittingObservationKind(observed),'control',
     'The owned status-bar running button exposes Stop, with or without its icon text');
-  assert(hasRunningProgress([observed,'fitting · it 2']),
+  assert(hasRunningProgress([observed,'Iteration 2']),
     'The owned current Stop label and a live iteration together satisfy progress observation');
 }
 for (const text of ['Fit','Continue','Refit','Start fitting','Stop fitting','Cancel fitting','Stop search','Unstoppable']) {
   const observed = {...ownedStop,text};
   assert.equal(fittingObservationKind(observed),null,
     'Idle actions, retired labels and unrelated text on the current owner cannot impersonate running progress');
-  assert(!hasRunningProgress([observed,'fitting · it 2']),
+  assert(!hasRunningProgress([observed,'Iteration 2']),
     'Live iteration text alone cannot replace the actual running fit control');
 }
 assert(!hasRunningProgress([ownedStop,'Success','Iterations 20']),
