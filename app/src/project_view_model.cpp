@@ -4033,6 +4033,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         if (oneEntry)
             return tr("%1 is one of the files of %2, which links only as a whole scan: choose Copy data into the project")
                 .arg(QFileInfo(file.toLocalFile()).fileName(), entry);
+        if (const std::string refusal = edi::moving_axis_refusal(read.experiment, file.toLocalFile().toStdString()); !refusal.empty())
+            return QString::fromStdString(refusal);
         const qsizetype at = files.indexOf(file);
         const CollectionOrigin origin = at >= 0 && at < origins.size() ? origins.at(at) : CollectionOrigin{};
         if (!origin.id.isEmpty() || !origin.url.isEmpty())
@@ -4102,6 +4104,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         try {
             attempt.reading(files.front().toLocalFile());
+            // Copied or linked, a series is read from its file each time the project is opened.
+            if (const std::string refusal = edi::moving_axis_refusal(source, path); !refusal.empty())
+                return refuse(QString::fromStdString(refusal));
             auto read = readDataFile(source, path, path, false);  // the first point
             attempt.read();
             if (copy) {
@@ -5763,6 +5768,8 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 // collection entry or web address with the digest of the bytes received.
                 // A local file is linked by its path, as Load N datasets as links a folder's files.
                 if (choices && !choices->copy && produced.size() == 1) {
+                    if (const std::string refusal = edi::moving_axis_refusal(*next->experiments[at], file); !refusal.empty())
+                        throw std::invalid_argument(refusal);
                     if (choices->origin.id.isEmpty() && choices->origin.url.isEmpty()) {
                         next->experiments[at]->data_path =
                             declared_folder(next->path, QString::fromStdString(file)).toStdString();
