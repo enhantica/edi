@@ -267,6 +267,7 @@
    "code": "U+00B3",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_view_model.cpp",
@@ -1100,10 +1101,21 @@
    "code": "U+03BE",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "ξ",
+   "code": "U+03BE",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "π",
@@ -1155,10 +1167,21 @@
    "code": "U+03C4",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "τ",
+   "code": "U+03C4",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "φ",
@@ -1742,6 +1765,7 @@
    "code": "U+2076",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "core/src/report.cpp"
@@ -1827,8 +1851,7 @@
    "code": "U+207A",
    "font": "Edi Sans",
    "sites": [
-    "app/src/irrep_label.hpp",
-    "app/tutorials/lessons/5.3.json"
+    "app/src/irrep_label.hpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
