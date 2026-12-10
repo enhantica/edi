@@ -295,6 +295,10 @@ BankSeries group_series_by_bank(const std::vector<SeriesBank>& banks, const std:
 /// group's file pattern. No data file is read.
 void declare_series_on_banks(Project& project, const std::string& data_dir, const std::vector<SeriesGroup>& groups);
 
+/// Writes the one bank of the GSAS file `from` into `directory` as `<stem>.xye`, per µs at the bin centres, with its
+/// temperature (`TEMP <K>`), and returns that name: the fit of a series reads plain columns.
+std::string copy_gsas_point(const std::string& from, const std::string& directory);
+
 /// After measured data replaced `before` in `experiment`: the scales and the background follow when the new intensities
 /// are per µs and the old ones were FullProf's, per ms (ADR-0096). Returns whether they did.
 bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before);

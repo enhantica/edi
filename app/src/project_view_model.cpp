@@ -3891,6 +3891,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     if (files.isEmpty()) return false;
     if (const QString refusal = editReadinessRefusal(false); !refusal.isEmpty()) return refuse(refusal);
     const std::vector<edi::SeriesBank> banks = seriesBanks();
+    if (!banks.empty()) copy = true;  // GSAS files are converted into the project
     if (project_->experiments.size() != 1 && banks.empty())
         return refuse(tr("A series of joint fits starts from a project of one experiment, its template, or of one "
                          "time-of-flight experiment for each detector bank"));
@@ -4004,6 +4005,15 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                             return;
                         }
                         const QString base_name = QString::fromStdString(file);
+                        if (!banks.empty()) {
+                            try {
+                                file = edi::copy_gsas_point(QDir(from).filePath(base_name).toStdString(), target.toStdString());
+                            } catch (const std::exception& problem) {
+                                error = QString::fromUtf8(problem.what());
+                                return;
+                            }
+                            continue;
+                        }
                         const QString copied = extension.contains(u'*') ? base_name : base_name.chopped(extension.size()) + extension;
                         if (!QFile::copy(QDir(from).filePath(base_name), QDir(target).filePath(copied))) {
                             error = tr("%1 could not be copied into the project").arg(base_name);
@@ -4011,6 +4021,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                         }
                         file = copied.toStdString();
                     }
+                    if (!banks.empty()) group.pattern = std::filesystem::path(group.pattern).stem().string() + ".xye";
                 }
                 from = target;
                 declared = relative;

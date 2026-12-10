@@ -663,6 +663,7 @@ QString ScanSession::takeFiles(const edi::Project& project, Files& taken) {
     taken = {};
     std::optional<crysta::PublicationWriteLock> held;
     try {
+        own_analysis_dir(project);  // a series never saved has none, and the lock is on it
         hold_results(project, held);
         for (int which = 0; which < kResultFileCount; ++which) {
             *slot(taken, which) = read_file(directory / kResultFiles[which]);
@@ -676,7 +677,6 @@ QString ScanSession::takeFiles(const edi::Project& project, Files& taken) {
     std::string kept = aside.string(); // Own the post-rename recovery path before the first move.
     std::vector<int> moved;
     try {
-        own_analysis_dir(project);
         set_aside(project, taken, aside, moved);
     } catch (const std::exception& refusal) {
         if (!move_back(project, aside, moved)) {

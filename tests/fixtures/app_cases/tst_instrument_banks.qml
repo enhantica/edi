@@ -180,7 +180,7 @@ TestCase {
         verify(informed.signalArguments.some(args => args[0].indexOf("*-6.gss (40") >= 0), "the files of no bank are named");
         const own = {27: 1, 58: 2, 90: 3, 121: 4, 152: 5};
         for (let bank = 0; bank < 5; ++bank)
-            compare(project.banks.text(bank, "file"), `1001-${own[Math.floor(parseFloat(project.banks.text(bank, "angle")))]}.gss`);
+            compare(project.banks.text(bank, "file"), `1001-${own[Math.floor(parseFloat(project.banks.text(bank, "angle")))]}.xye`);
         project.currentExperimentIndex = 1;
         tryVerify(() => project.banks.text(0, "file").startsWith("1002-"), 30000);
         const held = [0, 1, 2, 3, 4].map(bank => {
@@ -199,5 +199,26 @@ TestCase {
         tryCompare(previewed, "count", 1, 10000);
         verify(!previewed.signalArguments[0][2]);
         verify(previewed.signalArguments[0][1].indexOf("no file states the detector angle") >= 0, previewed.signalArguments[0][1]);
+    }
+
+    SignalSpy {
+        id: refused
+        signalName: "refused"
+    }
+    // The series of a project never saved can be fitted: its results folder is made then.
+    function test_a_series_never_saved_fits() {
+        const project = Session.project;
+        settled.target = project;
+        settled.clear();
+        verify(project.loadSeriesOfJointFits(project.currentExperiment, series_files([1, 2, 3, 4, 5]), true), project.lastError);
+        tryVerify(() => settled.count === 1, 60000);
+        tryVerify(() => !project.calculating, 30000);
+        refused.target = project.fit;
+        refused.clear();
+        project.fit.start();
+        compare(refused.signalArguments.map(args => args[0]), []);
+        verify(project.fit.running);
+        project.fit.cancel();
+        tryVerify(() => !project.fit.running, 60000);
     }
 }

@@ -4,10 +4,14 @@
 #include <cctype>
 #include <cmath>
 #include <cstddef>
+#include <fstream>
 #include <functional>
+#include <limits>
+#include <locale>
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -205,6 +209,32 @@ void declare_series_on_banks(Project& project, const std::string& data_dir, cons
         throw std::invalid_argument("a series needs one group of files for each experiment");
     }
     set_series_files(project, data_dir, groups, [&project](std::size_t g) { return project.experiments[g]->name.value(); });
+}
+
+std::string copy_gsas_point(const std::string& from, const std::string& directory) {
+    namespace fs = std::filesystem;
+    const GsasData file = read_gsas_data(from, BeamModeEnum::TIME_OF_FLIGHT);
+    const std::string name = fs::path(from).filename().string();
+    if (file.patterns.size() != 1) {
+        throw IoError(name + " holds " + std::to_string(file.patterns.size()) +
+                      " detector banks, and a series reads one from each file");
+    }
+    const std::string copied = fs::path(from).stem().string() + ".xye";
+    if (fs::exists(fs::path(directory) / copied)) throw IoError("two of the files would be named " + copied);
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text << "# " << file.header.title << '\n';
+    for (const std::string& comment : file.comments) text << comment << '\n';
+    if (file.header.temperature) text << "TEMP " << *file.header.temperature << '\n';
+    text.precision(std::numeric_limits<double>::max_digits10);
+    const GsasPattern& pattern = file.patterns.front();
+    for (std::size_t i = 0; i < pattern.x.size(); ++i)
+        text << pattern.x[i] << ' ' << pattern.y[i] << ' ' << pattern.sigma[i] << '\n';
+    std::ofstream out(fs::path(directory) / copied, std::ios::binary);
+    out << text.str();
+    out.close();
+    if (!out) throw IoError(name + " could not be copied into the project");
+    return copied;
 }
 
 bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before) {
