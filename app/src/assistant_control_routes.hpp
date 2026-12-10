@@ -15,7 +15,7 @@ struct ControlRoute {
     const char* prefix;  // the id, or its start up to and including a dot
     const char* page;    // project, structure, experiment or analysis; empty: not on one page
     const char* tab;     // the page's sidebar tab, basic (Main) or extras (Extra); empty with no page
-    const char* group;   // empty: the control is outside any group (a tab, a dialog field)
+    const char* group;   // empty: the control is outside any group; a dialog may name the one it opens from
     const char* table;   // empty: not a row control
 };
 
