@@ -46,7 +46,9 @@ without computing any of them itself.
 - **Moment forms.** The moments table shows a moment in crystal-axis, Cartesian or spherical form, with |M|, each
   derived value with its s.u. After a fit the s.u. come from the fit's covariance (correlations, and the cell where it
   was fitted, included); before one they are propagated as if the components were uncorrelated, and the tooltip says
-  which. An angle the moment does not fix shows a dash, with the reason in its tooltip. Every form takes its s.u.
+  which. Without an s.u. every column shows five significant digits. A shown symmetry form names the first of its tied
+  components (Mx,Mx,0); the saved one keeps the component the fit varies (My,My,0). An angle the moment does not fix
+  shows a dash, with the reason in its tooltip. Every form takes its s.u.
   from crysta's one function: a free component whose fitted s.u. is undefined is never shown or used as 0, so any value
   that depends on it shows an undefined s.u., and a missing correlation withholds the s.u. it would need rather than
   falling back to uncorrelated propagation. A component no fitted parameter moves contributes nothing; a component
