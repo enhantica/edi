@@ -347,7 +347,7 @@ AppDialog {
                 model: dialog.search.sources
                 currentIndex: Math.max(0, dialog.search.sources.indexOfKey(dialog.search.sourceId))
                 // The shown name follows the chosen source, also after the kind's source list was rebuilt.
-                displayText: Session.onlineSources.nameOf(dialog.search.sourceId)
+                displayText: dialog.search.sourceName
                 onActivated: index => {
                     dialog.deliveryMessage = "";
                     dialog.search.sourceId = dialog.search.sources.keyAt(index);
