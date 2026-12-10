@@ -40,7 +40,8 @@ node --experimental-websocket tests/system/manual/e04_t11_browser.mjs <extracted
 ```
 
 The progress check follows the current status bar: the former `Fit iterationsN` label is now
-`fitting · it N`. A Stop/Cancel control (including the Stop icon prefix) and a live iteration
+`fitting · it N`, or `it N · <stage>` in a joint fit, where the stage may end in a count (`it 2 · Jacobian 3/8`).
+A Stop/Cancel control (including the Stop icon prefix) and a live iteration
 label are both required in multithread and shim modes. The control is observed in AX;
 the live bar is read through `window.ediFitProgress()` with actual native running,
 effective visibility and positive iteration text, as specified in

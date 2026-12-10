@@ -136,7 +136,8 @@ button needs `ToolTip.text: qsTr("Redo the last undone change")` and
 
 The live progress witness checks the status bar while fitting: it requires
 an actual `Stop fitting` control and an actual
-`fitting · it N` label while the fit runs. This replaces the former
+`fitting · it N` label while the fit runs, or `it N · <stage>`
+(`it 2 · Jacobian 3/8`, `it 2 · Fit step`) in a joint fit. This replaces the former
 `Fit iterationsN` expectation; completed outcome text and minimizer settings
 cannot satisfy it. The drawn `FitProgressBar` keeps its
 `Accessible.role: Accessible.ProgressBar` and `Accessible.name: bar.text`.
@@ -158,7 +159,8 @@ text from requested iterations, a timer, a kit name or completed fit results.
 The sampler begins before the real Start fitting action, polls the live hook on
 animation frames while the fit runs and stops at the successful results popup.
 At least one threaded-fit sample must have `running: true`, `visible: true` and
-`text` matching `fitting · it N` with a positive iteration, alongside the actual
+`text` matching `fitting · it N`, or a joint fit's `it N · <stage>`, with a positive
+iteration, alongside the actual
 running control. Samples are retained with the before/after states; a completed
 or hidden bar, or stale text with `running: false`, cannot satisfy the witness.
 
