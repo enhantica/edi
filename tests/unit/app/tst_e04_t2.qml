@@ -214,19 +214,25 @@ TestCase {
         const box = group("cell");
         const field = Review.find(box, "cell.length_a");
         verify(field !== null, "note 14: production parameter field is exposed");
+        const initial = field.item.value;
         const value = 1.2866603586797143;
+        verify(!field.item.hasUncertainty, "The retained cell value starts without an uncertainty");
+        verify(!Session.project.canUndo, "The display witness starts with an empty Undo history");
         field.item.value = value;
         const written = FileSpelling.parameter(Session.project.currentStructure.text.text, "cell.length_a");
-        verify(written !== "" && Number(written) > 1.28 && Number(written) < 1.29,
-               "The file/Text witness spells the nontrivial cell value");
-        tryCompare(field, "text", written, 2000,
-                   "The cell field follows file/Text spelling under the active save rule");
+        compare(Number(written), 1.28666, "The file still stores the six-digit spelling of the independently typed value");
+        tryCompare(field, "text", "1.28666", 2000, "The idle cell shows at most six significant digits");
         compare(field.text.includes("("), false, "A value field keeps the uncertainty in its separate column");
-        compare(field.item.value, value, "note 14: displaying a rounded value preserves stored precision");
+        compare(field.item.value, value, "The idle display preserves stored full precision");
         field.forceActiveFocus();
-        tryCompare(field, "text", written, 2000, "Focusing an unchanged field retains file/Text spelling");
+        tryVerify(() => Ui.numericText(field.text) === value, 2000,
+                  "Focusing an unchanged field exposes every digit of the entered value");
         keyClick(Qt.Key_Tab);
-        compare(field.item.value, value, "note 14: leaving an unedited rounded field preserves stored precision");
+        tryCompare(field, "text", "1.28666", 2000, "Leaving the field restores the abbreviated display");
+        compare(field.item.value, value, "Leaving an unedited field preserves stored full precision");
+        Session.project.undo();
+        tryCompare(field.item, "value", initial, 2000, "One Undo restores the value before the real edit");
+        verify(!Session.project.canUndo, "Focusing and leaving the field leaves no Undo entry");
     }
     function test_plain_value_rounding_preserves_storage() {
         open(); pane("analysis", "extras");

@@ -46,6 +46,7 @@ TestCase {
             analysis: [],
             report: ["reportExport"]
         };
+        const empty = {project: ["tools"], analysis: ["tools"], report: ["extras", "settings"]};
         const ranks = dictionary.categoryRanks();
         const failures = [];
         try {
@@ -56,6 +57,13 @@ TestCase {
                 verify(sidebar, "The current workflow page has a real sidebar for " + name);
                 compare(Array.from(sidebar.tabs).map(tab => tab.objectName), tabs.map(tab => "sideBar.tab." + tab), name + " exposes Main, Extra, Text, Tools and Settings in the approved order");
                 for (const role of ["basic", "extras", "tools", "settings"]) {
+                    if ((empty[name] ?? []).includes(role)) {
+                        const tab = Array.from(sidebar.tabs).find(item => item.objectName === "sideBar.tab." + role);
+                        verify(tab && tab.visible && !tab.enabled,
+                               name + " keeps its empty " + role + " tab visible but disabled");
+                        verify(!tab.checked, name + " cannot display an empty " + role + " pane");
+                        continue;
+                    }
                     const pane = Ui.selectSidebarTab(test, page, role, sidebar);
                     const groups = Ui.groupNames(pane);
                     if (role === "tools") {

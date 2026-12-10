@@ -146,13 +146,18 @@ public:
         transport = example_network_;
         return true;
     }
-    // Startup stays on local files until both transports are injected. Restoring
-    // the configured default locations then exercises real discovery without sockets.
-    Q_INVOKABLE void useDefaultLocations(edi_app::Session* session) {
+    // A checkout build may have only a file: collection by design. These fixtures
+    // need the ordered release endpoints to exercise response and retry behavior.
+    Q_INVOKABLE void useReleaseCollectionLocations(edi_app::Session* session) {
         auto* model = session->onlineSources();
         auto& sources = const_cast<QList<edi_app::OnlineSourcesModel::Source>&>(model->sources());
-        for (auto& source : sources)
+        for (auto& source : sources) {
             if (source.id != QStringLiteral("cod")) source.override.clear();
+            if (source.id == QStringLiteral("easydiffraction") && QUrl(source.url).isLocalFile()) {
+                source.url = QStringLiteral("https://raw.githubusercontent.com/enhantica/edi-data/main");
+                source.mirrors = {QStringLiteral("https://data.easydiffraction.org")};
+            }
+        }
         emit model->sourcesChanged();
     }
     Q_INVOKABLE void exampleLocations(edi_app::Session* session, const QUrl& bundled) {

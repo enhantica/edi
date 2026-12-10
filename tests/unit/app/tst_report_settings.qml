@@ -349,12 +349,22 @@ Item {
                 current: true
             });
             verify(page !== null && waitForPolish(page), "The actual workflow page lays out before checking its fifth sidebar tab");
+            if (data.page === "report") {
+                const tab = Ui.find(page, "sideBar.tab.settings");
+                verify(tab && tab.visible && !tab.enabled,
+                       "Report's empty Settings tab remains visible and disabled");
+                const main = Ui.find(page, "sideBar.tab.basic");
+                verify(main && main.checked, "Report remains on its populated Main tab");
+                mouseClick(tab, tab.width / 2, tab.height / 2);
+                verify(main.checked && !tab.checked, "Clicking disabled Report Settings cannot leave Main");
+                return;
+            }
             const pane = Ui.selectSidebarTab(test, page, "settings");
             const groups = Ui.groupNames(pane);
             if (data.page === "structure")
                 compare(groups, ["appearance", "polyhedra"], "Structure Settings contains both moved view groups in order");
-            else if (["project", "report"].includes(data.page))
-                verify(Ui.find(pane, "sideBar.note.invite") !== null, "An empty Settings tab displays its invitation");
+            else if (data.page === "project")
+                compare(groups, ["save_data"], "Project Settings still contains its Data on save control");
             else if (data.page === "analysis")
                 verify(groups.includes("shownParameters"), "Analysis offers its parameter view settings");
             else
