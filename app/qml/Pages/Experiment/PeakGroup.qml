@@ -9,52 +9,114 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// `peak`:
-// the profile selector over the beam mode's profiles, the profile's fields a row per family, then its
-// asymmetry fields when the profile declares asymmetry, with no subheadings for now (owner, 2026-09-29;
-// edi ADR-0017 §5). The peak window `cutoff_fwhm` is in Extras (PeakExtrasGroup).
+// `peak` with `microstructure`, the one Peak profile group (owner, 2026-12-06): untitled at its top the profile, its
+// cutoff and its mixing (η, when the profile has it); then Instrument, the instrument's widths and asymmetry in a
+// six-column grid, one row per family (CW U V W X Y, then the asymmetry; TOF σ, then γ, then α β); then Microstructure,
+// a table of the phases and their models, and below it the selected phase's size and strain fields.
 Column {
     id: group
 
     property ExperimentViewModel experiment: null
 
     spacing: AppSizes.groupContentSpacing
-    // One grid for every field row of the group: five columns where five fields fit, else the most even rows of the
-    // widest family; every row takes it, a shorter one leaving its last cells empty.
-    readonly property int gridColumns: AppSizes.fieldColumns(5, 5, EaStyle.Sizes.sideBarContentWidth, AppSizes.inputSpacing, "deg\u00b2")
+    readonly property int gridColumns: AppSizes.fieldColumns(6, 6, EaStyle.Sizes.sideBarContentWidth, AppSizes.inputSpacing, "deg\u00b2")
+    readonly property bool powder: experiment !== null && experiment.sampleForm === ExperimentViewModel.Powder
+
+    // A section's title inside the group, in PT Sans Bold as the Project page's names (ADR-0015 §10).
+    component SectionTitle: EaElements.Label {
+        width: parent ? parent.width : 0
+        font.family: EaStyle.Fonts.ptSansBold.name
+        font.styleName: "Bold"
+    }
 
     EaElements.GroupRow {
         spacing: AppSizes.inputSpacing
         SelectorField {
-            objectName: "peak.type"
-            uid: "peak.type"
+            objectName: "peak_profile.function"
+            uid: "peak_profile.function"
             options: group.experiment ? group.experiment.peakTypeOptions : null
             token: group.experiment ? group.experiment.peakType : ""
             onSelected: token => group.experiment.peakType = token
         }
+        ValueField {
+            objectName: "peak_profile.cutoff_widths"
+            uid: "peak_profile.cutoff_widths"
+            fieldValue: group.experiment ? group.experiment.cutoffFwhm : ""
+            accepts: "number"
+            onCommitted: text => group.experiment.cutoffFwhm = Number(text)
+        }
+    }
+    ParameterGrid {
+        visible: fieldCount > 0
+        fields: group.experiment ? group.experiment.peakOther : null
+        prefix: "peak_profile"
+        sharedColumns: group.gridColumns
     }
 
-    // One row per family, each five fields wide so the columns line up and a shorter row leaves its last
-    // cells empty (edi ADR-0017 §5): the back-to-back exponentials (α, β), the width (σ, size, strain, or the
-    // CW U V W with TCH's X Y or the pseudo-Voigt's η₀ η₁), the TOF Lorentzian (γ, size, strain), then any
-    // other field.
+    // Each section title stands one group spacing above its content's first visible line (owner, 2026-12-06): the
+    // Microstructure table's border, or here the capitals of the first field title, whose label carries its font's
+    // room above them; so this title gives that room back.
+    EaElements.Label {
+        id: fieldTitleProbe
+        visible: false
+        text: "U"
+    }
+    FontMetrics {
+        id: fieldTitleMetrics
+        font: fieldTitleProbe.font
+    }
+    SectionTitle {
+        objectName: "peak_profile.section.instrument"
+        height: implicitHeight - Math.max(0, Math.round(fieldTitleMetrics.ascent + fieldTitleMetrics.tightBoundingRect("U").y))
+        text: Session.categoryTitle("instrument_profile")
+    }
+    // The width (CW U V W X Y, or TOF σ), the TOF Lorentzian γ, the back-to-back exponentials α β, then the
+    // asymmetry; each row's fields follow it (ParameterGrid), an empty one hidden.
     Repeater {
-        // Four rows whatever the experiment, so the next one keeps them; each row's fields follow it (ParameterGrid).
         model: group.experiment ? 4 : 0
         delegate: ParameterGrid {
             required property int index
 
             visible: fieldCount > 0
-            fields: group.experiment ? [group.experiment.peakBackToBack, group.experiment.peakGaussian, group.experiment.peakLorentzian, group.experiment.peakOther][index] : null
-            prefix: "peak"
+            fields: group.experiment ? [group.experiment.peakGaussian, group.experiment.peakLorentzian, group.experiment.peakBackToBack, group.experiment.peakAsymmetry][index] : null
+            prefix: "instrument_profile"
             sharedColumns: group.gridColumns
         }
     }
 
-    ParameterGrid {
-        visible: fieldCount > 0
-        fields: group.experiment ? group.experiment.peakAsymmetry : null
-        prefix: "peak"
-        sharedColumns: group.gridColumns
+    SectionTitle {
+        objectName: "peak_profile.section.microstructure"
+        visible: group.powder
+        text: Session.categoryTitle("microstructure")
+    }
+    MicrostructureTable {
+        id: microstructure
+
+        visible: group.powder
+        experiment: group.experiment
+        rows: group.experiment ? group.experiment.microstructureTable : null
+        prefix: "microstructure"
+        choiceOptions: group.experiment ? {
+            "size_model": group.experiment.sizeModelOptions,
+            "strain_model": group.experiment.strainModelOptions,
+            "shape": group.experiment.crystalliteShapeOptions  // the Form cell's options, by the item it sets
+            ,
+            "shape_axis": group.experiment.shapeAxisOptions,
+            "size_axial_form": group.experiment.axialFormOptions
+        } : ({})
+    }
+    // The selected phase's fields (owner, 2026-12-06): its size fields, then its strain fields from a new row, six to a
+    // row, a little apart from the size fields so the two read as two sets; the table's selected row says whose they are.
+    Repeater {
+        model: group.powder && group.experiment ? group.experiment.microstructureLines.filter(line => line.phase === microstructure.currentPhase) : []
+        delegate: ParameterGrid {
+            required property microstructureLine modelData
+
+            visible: fieldCount > 0
+            topPadding: modelData.kind === "strain" ? EaStyle.Sizes.fontPixelSize * 0.5 : 0
+            fields: modelData.fields
+            prefix: `microstructure.${modelData.phase}.${modelData.kind}`
+            sharedColumns: group.gridColumns
+        }
     }
 }

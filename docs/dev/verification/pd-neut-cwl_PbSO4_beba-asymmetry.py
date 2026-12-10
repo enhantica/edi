@@ -2,7 +2,7 @@
 # # PbSO4 — powder neutron CW — Bérar-Baldinozzi asymmetry
 #
 # Verifies the empirical **Bérar-Baldinozzi** asymmetry on the **pseudo-Voigt**
-# (`cwl-pseudo-voigt-berar-baldinozzi`, FullProf's Npr 5) on anglesite. crysta multiplies the
+# (`cwl_pseudo_voigt_berar_baldinozzi`, FullProf's Npr 5) on anglesite. crysta multiplies the
 # pseudo-Voigt by the paper's Hermite factor (J. Appl. Cryst. 26, 128 (1993)):
 #
 # `1 + (A0 F_a(z) + B0 F_b(z)) / tan θ + (A1 F_a(z) + B1 F_b(z)) / tan 2θ`, with
@@ -129,18 +129,18 @@ experiment = ExperimentFactory.from_cif_str(f"""data_pbso4
 _edi.schema_version 3
 _experiment_type.beam_mode "constant wavelength"
 _scattering_source.neutron_scattering_length sears1992
-_peak.type cwl-pseudo-voigt-berar-baldinozzi
-_peak.cutoff_fwhm {FULLPROF_WDT}
-_peak.broad_gauss_u {FULLPROF_U}
-_peak.broad_gauss_v {FULLPROF_V}
-_peak.broad_gauss_w {FULLPROF_W}
-_peak.mixing_eta_0 {ETA_0_START}
-_peak.mixing_eta_1 0
-_peak.asym_beba_a0 {-FULLPROF_ASY_1 - 3.0 * FULLPROF_ASY_2}
-_peak.asym_beba_b0 {-FULLPROF_ASY_2}
-_peak.asym_beba_a1 {-FULLPROF_ASY_3 - 3.0 * FULLPROF_ASY_4}
-_peak.asym_beba_b1 {-FULLPROF_ASY_4}
-_peak.asym_beba_limit {FULLPROF_ASY_LIM}
+_peak_profile.function cwl_pseudo_voigt_berar_baldinozzi
+_peak_profile.cutoff_widths {FULLPROF_WDT}
+_instrument_profile.broad_gauss_u {FULLPROF_U}
+_instrument_profile.broad_gauss_v {FULLPROF_V}
+_instrument_profile.broad_gauss_w {FULLPROF_W}
+_peak_profile.mixing_eta_0 {ETA_0_START}
+_peak_profile.mixing_eta_1 0
+_instrument_profile.asym_bb_a0 {-FULLPROF_ASY_1 - 3.0 * FULLPROF_ASY_2}
+_instrument_profile.asym_bb_b0 {-FULLPROF_ASY_2}
+_instrument_profile.asym_bb_a1 {-FULLPROF_ASY_3 - 3.0 * FULLPROF_ASY_4}
+_instrument_profile.asym_bb_b1 {-FULLPROF_ASY_4}
+_instrument_profile.asym_bb_limit {FULLPROF_ASY_LIM}
 _instrument.setup_wavelength {FULLPROF_WAVELENGTH}
 _instrument.calib_twotheta_offset {FULLPROF_ZERO}
 loop_
@@ -165,33 +165,24 @@ verify.set_reference_as_measured(project.experiment, x, calc_fullprof)
 # instrument stay at FullProf's values.
 
 # %%
-peak = project.experiment.peak
-for name in (
-    'broad_gauss_u',
-    'broad_gauss_v',
-    'broad_gauss_w',
-    'mixing_eta_0',
-    'mixing_eta_1',
-    'asym_beba_a0',
-    'asym_beba_b0',
-    'asym_beba_a1',
-    'asym_beba_b1',
-):
-    getattr(peak, name).free = True
+experiment = project.experiment
+parameters = (
+    experiment.instrument_profile.broad_gauss_u,
+    experiment.instrument_profile.broad_gauss_v,
+    experiment.instrument_profile.broad_gauss_w,
+    experiment.peak_profile.mixing_eta_0,
+    experiment.peak_profile.mixing_eta_1,
+    experiment.instrument_profile.asym_bb_a0,
+    experiment.instrument_profile.asym_bb_b0,
+    experiment.instrument_profile.asym_bb_a1,
+    experiment.instrument_profile.asym_bb_b1,
+)
+for parameter in parameters:
+    parameter.free = True
 
 project.analysis.fit()
-for name in (
-    'broad_gauss_u',
-    'broad_gauss_v',
-    'broad_gauss_w',
-    'mixing_eta_0',
-    'mixing_eta_1',
-    'asym_beba_a0',
-    'asym_beba_b0',
-    'asym_beba_a1',
-    'asym_beba_b1',
-):
-    print(f'{name} = {getattr(peak, name).value:.6f}')
+for parameter in parameters:
+    print(parameter)
 
 project.analysis.calculate()
 calc_ed_crysta_fitted = np.array(project.experiment.data.intensity_calc)

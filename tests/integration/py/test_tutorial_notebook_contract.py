@@ -15,6 +15,7 @@ from defusedxml import ElementTree
 from tests.fixtures.example_catalogue.current_selection import (
     D20_LINKED_SCAN,
     HEXAFERRITE,
+    LAMN_3T2,
     NEW_PROJECTS,
     NIO_TYPE_IV,
     SEPD_IKEDA_CARPENTER,
@@ -60,6 +61,7 @@ def test_notebook_source_inventory_covers_its_declared_python_cases():
     additions = {
         D20_LINKED_SCAN,
         HEXAFERRITE,
+        LAMN_3T2,
         *NEW_PROJECTS,
         NIO_TYPE_IV,
         SEPD_IKEDA_CARPENTER,

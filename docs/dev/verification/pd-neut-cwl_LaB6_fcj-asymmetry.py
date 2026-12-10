@@ -2,7 +2,7 @@
 # # LaB6 — powder neutron CW — FCJ asymmetry
 #
 # Verifies the LaB6 baseline with only the **Finger-Cox-Jephcoat axial-divergence
-# asymmetry** enabled (`cwl-tch-pseudo-voigt-fcj`, `S_L` = `D_L` = 0.08 — the FullProf
+# asymmetry** enabled (`cwl_tch_pseudo_voigt_fcj`, `S_L` = `D_L` = 0.08 — the FullProf
 # reference's own values, fixed, as nothing fits them).
 #
 # **Continuous FCJ.** Crysta integrates in the axial offset with positive weights on both
@@ -94,15 +94,15 @@ experiment = ExperimentFactory.from_cif_str(f"""data_lab6
 _edi.schema_version 3
 _experiment_type.beam_mode "constant wavelength"
 _scattering_source.neutron_scattering_length sears1992
-_peak.type cwl-tch-pseudo-voigt-fcj
-_peak.cutoff_fwhm {FULLPROF_WDT}
-_peak.broad_gauss_u {FULLPROF_U}
-_peak.broad_gauss_v {FULLPROF_V}
-_peak.broad_gauss_w {FULLPROF_W}
-_peak.broad_lorentz_x {FULLPROF_X}
-_peak.broad_lorentz_y {FULLPROF_Y}
-_peak.asym_fcj_1 {FULLPROF_S_L}
-_peak.asym_fcj_2 {FULLPROF_D_L}
+_peak_profile.function cwl_tch_pseudo_voigt_fcj
+_peak_profile.cutoff_widths {FULLPROF_WDT}
+_instrument_profile.broad_gauss_u {FULLPROF_U}
+_instrument_profile.broad_gauss_v {FULLPROF_V}
+_instrument_profile.broad_gauss_w {FULLPROF_W}
+_instrument_profile.broad_lorentz_x {FULLPROF_X}
+_instrument_profile.broad_lorentz_y {FULLPROF_Y}
+_instrument_profile.asym_fcj_sl {FULLPROF_S_L}
+_instrument_profile.asym_fcj_dl {FULLPROF_D_L}
 _instrument.setup_wavelength {FULLPROF_WAVELENGTH}
 _instrument.calib_twotheta_offset {FULLPROF_ZERO}
 loop_

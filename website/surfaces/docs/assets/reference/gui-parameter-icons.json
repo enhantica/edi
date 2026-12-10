@@ -1,63 +1,107 @@
 [
   [
     "length_",
-    "ruler"
+    "ed:scattering-lengths"
   ],
   [
     "angle_",
-    "ruler"
+    "ed:angle"
   ],
   [
     "fract_",
-    "map-marker-alt"
+    "ed:site-position"
   ],
   [
     "occupancy",
-    "fill"
+    "ed:occupancy"
   ],
   [
     "adp_",
-    "arrows-alt"
+    "ed:atomic-displacement"
+  ],
+  [
+    "setup_wavelength_2_to_1_ratio",
+    "ed:intensity-ratio-2-1"
+  ],
+  [
+    "setup_wavelength",
+    "ed:wavelength-1"
+  ],
+  [
+    "setup_twotheta_bank",
+    "ed:bank-angle"
+  ],
+  [
+    "setup_polarization_coefficient",
+    "ed:polarization-coefficient"
+  ],
+  [
+    "setup_monochromator_twotheta",
+    "ed:angle"
+  ],
+  [
+    "calib_d_to_tof_offset",
+    "ed:horizontal-resize"
+  ],
+  [
+    "calib_d_to_tof_",
+    "ed:tof-linear"
+  ],
+  [
+    "calib_",
+    "ed:horizontal-resize"
+  ],
+  [
+    "size_gauss",
+    "ed:crystal-size"
+  ],
+  [
+    "strain_gauss",
+    "ed:lattice-strain"
+  ],
+  [
+    "size_lorentz",
+    "ed:crystal-size"
+  ],
+  [
+    "strain_lorentz",
+    "ed:lattice-strain"
+  ],
+  [
+    "broad_lorentz_",
+    "ed:peak-width"
+  ],
+  [
+    "broad_gauss_",
+    "ed:peak-width"
+  ],
+  [
+    "mixing_eta_",
+    "ed:mixed-peak"
+  ],
+  [
+    "rise_",
+    "ed:peak-rise"
+  ],
+  [
+    "decay_",
+    "ed:peak-decay"
+  ],
+  [
+    "asym_bb_limit",
+    "ed:asylim"
+  ],
+  [
+    "asym_",
+    "ed:asymmetric-peak"
+  ],
+  [
+    "cutoff_widths",
+    "ed:peak-cutoff"
   ],
   [
     "scale",
     "weight"
-  ],
-  [
-    "setup_wavelength",
-    "radiation"
-  ],
-  [
-    "setup_twotheta_bank",
-    "hashtag"
-  ],
-  [
-    "calib_d_to_tof_offset",
-    "arrows-alt-h"
-  ],
-  [
-    "calib_d_to_tof_",
-    "radiation"
-  ],
-  [
-    "calib_",
-    "arrows-alt-h"
-  ],
-  [
-    "broad_",
-    "shapes"
-  ],
-  [
-    "rise_",
-    "shapes"
-  ],
-  [
-    "decay_",
-    "shapes"
-  ],
-  [
-    "asym_",
-    "balance-scale-left"
   ],
   [
     "intensity",

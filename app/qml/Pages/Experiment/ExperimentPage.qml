@@ -31,7 +31,8 @@ WorkflowPage {
             "data": rangeContent,
             "data_range": rangeContent,
             "instrument": instrumentContent,
-            "peak": peakContent,
+            "peak_profile": peakContent,
+            "microstructure": peakSampleContent,
             "background": backgroundContent,
             "linked_structure": linkedStructureContent,
             "excluded_region": excludedRegionsContent,
@@ -45,7 +46,7 @@ WorkflowPage {
     property Flickable extrasColumn: null
     // Extras shows the same categories, and the Extras part of those that have one.
     readonly property var extrasContents: Object.assign({}, contents, {
-        "peak": peakExtrasContent,
+        "peak_profile": peakExtrasContent,
         "background_estimate": backgroundExtrasContent,
         "linked_structure": phaseRatiosContent
     })
@@ -162,9 +163,11 @@ WorkflowPage {
             }
         }
     }
-    // How the page runs (edi ADR-0031 §2): the threads a calculation runs on, read-only, a Preferences setting.
+    // How the page shows and runs (edi ADR-0031 §2): the reflection table's columns, and the threads a calculation runs
+    // on, read-only, a Preferences setting.
     settingsItem: Component {
         EaComponents.SideBarColumn {
+            ReflectionColumnsGroup {}
             PerformanceGroup {
                 shows: "threads"
             }
@@ -193,6 +196,12 @@ WorkflowPage {
     Component {
         id: peakContent
         PeakGroup {
+            experiment: page.experiment
+        }
+    }
+    Component {
+        id: peakSampleContent
+        PeakSampleGroup {
             experiment: page.experiment
         }
     }
@@ -235,6 +244,7 @@ WorkflowPage {
         id: reflectionsContent
         ReflectionsGroup {
             experiment: page.experiment
+            showSizes: Preferences.experimentReflectionSizes
         }
     }
     Component {

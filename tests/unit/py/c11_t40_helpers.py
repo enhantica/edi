@@ -78,8 +78,8 @@ def make_schema_2_project(
             # Whole-value substitution: the surviving corpus declares this tag as `0.5(1)`,
             # `0.` or `0.0000`, so a prefix replace would splice (`7.30(21).5(1)`).
             text = re.sub(
-                r'_peak\.broad_gauss_sigma_0 +\S+',
-                '_peak.broad_gauss_sigma_0 7.30(21)',
+                r'_instrument_profile\.broad_gauss_sigma_0 +\S+',
+                '_instrument_profile.broad_gauss_sigma_0 7.30(21)',
                 text,
                 count=1,
             )

@@ -169,7 +169,7 @@ def test_each_parameter_moves_in_public_fit(name):
     # with every other parameter fixed; the same single-column recovery
     # invariant remains, while independent FullProf gates own accuracy.
     project = engine.Project.load(corpus_case_dir('lif-xray-s1') / 'project')
-    for owner in (project.experiment.instrument, project.experiment.peak):
+    for owner in (project.experiment.instrument, project.experiment.instrument_profile):
         for parameter in owner.parameters:
             parameter.free = False
     project.experiment.linked_structure.scale.free = False

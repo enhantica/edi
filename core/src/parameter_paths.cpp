@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include "crysta/magnetic.hpp"
+#include "identity_bridge.hpp"
 #include "edi/categories.hpp"
 #include "edi/model.hpp"
 #include "edi/parameter_walk.hpp"
@@ -23,29 +23,23 @@ namespace edi::detail {
 // The 14 profile coefficients in the engine's peak[] slot order (crysta experiment_builder.cpp:31-80:
 // Gaussian [0..8], Lorentzian [9..13]) — the same order to_crysta_experiment feeds the builder, so
 // build_index and the conversion cannot drift. V1 proves it rather than trusting this comment.
-const std::array<std::pair<const char*, PeakSlotField>, 14> kPeakSlots{{
-    {"peak.rise_alpha_0", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_0; }},
-    {"peak.rise_alpha_1", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_1; }},
-    {"peak.decay_beta_0", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_0; }},
-    {"peak.decay_beta_1", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_1; }},
-    {"peak.broad_gauss_sigma_0",
+const std::array<std::pair<const char*, PeakSlotField>, 10> kPeakSlots{{
+    {"instrument_profile.rise_alpha_0", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_0; }},
+    {"instrument_profile.rise_alpha_1", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_1; }},
+    {"instrument_profile.decay_beta_0", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_0; }},
+    {"instrument_profile.decay_beta_1", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_1; }},
+    {"instrument_profile.broad_gauss_sigma_0",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_0; }},
-    {"peak.broad_gauss_sigma_1",
+    {"instrument_profile.broad_gauss_sigma_1",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_1; }},
-    {"peak.broad_gauss_sigma_2",
+    {"instrument_profile.broad_gauss_sigma_2",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_2; }},
-    {"peak.broad_gauss_size", +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_size; }},
-    {"peak.broad_gauss_strain",
-     +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_strain; }},
-    {"peak.broad_lorentz_gamma_0",
+    {"instrument_profile.broad_lorentz_gamma_0",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_0; }},
-    {"peak.broad_lorentz_gamma_1",
+    {"instrument_profile.broad_lorentz_gamma_1",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_1; }},
-    {"peak.broad_lorentz_gamma_2",
+    {"instrument_profile.broad_lorentz_gamma_2",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_2; }},
-    {"peak.broad_lorentz_size", +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_size; }},
-    {"peak.broad_lorentz_strain",
-     +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_strain; }},
 }};
 
 // The six cell identity paths in dictionary order — shared by V1's completion-aware expectations
@@ -68,6 +62,52 @@ std::optional<std::size_t> cell_path_slot(const std::string& path) {
 // `experiments[<bank>].` for a joint one), so both entry points share ONE label table and cannot
 // drift apart. Returns nullopt if `label` is not an instrument label at all (the caller then tries
 // the structural half) or names a field this experiment does not carry.
+// ADR-0129: a broadening label of the structure `key` names (`microstructure.<item>`,
+// `microstructure_shape.<item>`, `microstructure_size_coefficient.<label>`, …); its path is the
+// structure's row of that category, `microstructure[<structure>].<item>` and so on.
+std::optional<ResolvedParameter> resolve_broadening_label(ExperimentBase& experiment, const std::string& key,
+                                                          const std::string& rest, const std::string& root) {
+    namespace names = edi::microstructure;
+    const std::size_t dot = rest.find('.');
+    if (dot == std::string::npos) return std::nullopt;
+    const std::string category = rest.substr(0, dot);
+    const std::string name = rest.substr(dot + 1);
+    const auto path = [&](const std::string& structure) { return root + category + "[" + structure + "]." + name; };
+    const auto row_field = [&](auto& rows) -> std::optional<ResolvedParameter> {
+        for (const auto& row : rows) {
+            if (datablock_key(row->structure_id, "structure") != key) continue;
+            for (Parameter* parameter : row->parameters()) {
+                if (parameter->spec != nullptr && parameter->spec->name == name) {
+                    return ResolvedParameter{parameter, path(row->structure_id.value())};
+                }
+            }
+        }
+        return std::nullopt;
+    };
+    const auto coefficient = [&](auto& rows) -> std::optional<ResolvedParameter> {
+        for (const auto& row : rows) {
+            if (datablock_key(row->structure_id.value(), "structure") == key && row->label.value() == name) {
+                return ResolvedParameter{&row->value, path(row->structure_id.value())};
+            }
+        }
+        return std::nullopt;
+    };
+    if (category == names::kCategory) return row_field(experiment.sample_broadening);
+    if (category == names::kShapeCategory) return row_field(experiment.microstructure_shape);
+    if (category == names::kSizeCoefficientCategory) return coefficient(experiment.size_coefficients);
+    if (category == names::kStrainCoefficientCategory) return coefficient(experiment.strain_coefficients);
+    return std::nullopt;
+}
+
+// Whether `label` is a broadening label: its first part names one of the microstructure categories.
+bool is_broadening_label(const std::string& label) {
+    namespace names = edi::microstructure;
+    const std::string category = label.substr(0, label.find('.'));
+    return label.find('.') != std::string::npos &&
+           (category == names::kCategory || category == names::kShapeCategory ||
+            category == names::kSizeCoefficientCategory || category == names::kStrainCoefficientCategory);
+}
+
 std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experiment,
                                                           const std::string& label,
                                                           const std::string& path_prefix) {
@@ -136,6 +176,12 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
         return ResolvedParameter{label == "march_r" ? &row.march_r : &row.march_random_fract,
                                  path_prefix + "preferred_orientation[" + row.structure_id.value() + "]." + label};
     }
+    // A single-phase bank's broadening labels name its one link's row.
+    if (is_broadening_label(label)) {
+        if (experiment.linked_structures.size() != 1) return std::nullopt;
+        return resolve_broadening_label(
+            experiment, datablock_key(experiment.linked_structure().structure_id, "structure"), label, path_prefix);
+    }
     // ONE flat label table: the seam rename made the TOF and CW label sets disjoint (crysta's CW 2θ
     // zero-shift is now "calib_twotheta_offset", its TOF calibration zero "calib_d_to_tof_offset"),
     // so the kind dispatch died with the collision that forced it. Every label leaf equals the edi
@@ -157,43 +203,31 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
          {+[](ExperimentBase& e) -> Parameter& { return e.instrument.calib_d_to_tof_reciprocal; },
           "instrument.calib_d_to_tof_reciprocal"}},
         {"rise_alpha_0",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_0; }, "peak.rise_alpha_0"}},
+         {+[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_0; }, "instrument_profile.rise_alpha_0"}},
         {"rise_alpha_1",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_1; }, "peak.rise_alpha_1"}},
+         {+[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_1; }, "instrument_profile.rise_alpha_1"}},
         {"decay_beta_0",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_0; }, "peak.decay_beta_0"}},
+         {+[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_0; }, "instrument_profile.decay_beta_0"}},
         {"decay_beta_1",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_1; }, "peak.decay_beta_1"}},
+         {+[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_1; }, "instrument_profile.decay_beta_1"}},
         {"broad_gauss_sigma_0",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_0; },
-          "peak.broad_gauss_sigma_0"}},
+          "instrument_profile.broad_gauss_sigma_0"}},
         {"broad_gauss_sigma_1",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_1; },
-          "peak.broad_gauss_sigma_1"}},
+          "instrument_profile.broad_gauss_sigma_1"}},
         {"broad_gauss_sigma_2",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_2; },
-          "peak.broad_gauss_sigma_2"}},
-        {"broad_gauss_size",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_size; },
-          "peak.broad_gauss_size"}},
-        {"broad_gauss_strain",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_strain; },
-          "peak.broad_gauss_strain"}},
+          "instrument_profile.broad_gauss_sigma_2"}},
         {"broad_lorentz_gamma_0",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_0; },
-          "peak.broad_lorentz_gamma_0"}},
+          "instrument_profile.broad_lorentz_gamma_0"}},
         {"broad_lorentz_gamma_1",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_1; },
-          "peak.broad_lorentz_gamma_1"}},
+          "instrument_profile.broad_lorentz_gamma_1"}},
         {"broad_lorentz_gamma_2",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_2; },
-          "peak.broad_lorentz_gamma_2"}},
-        {"broad_lorentz_size",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_size; },
-          "peak.broad_lorentz_size"}},
-        {"broad_lorentz_strain",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_strain; },
-          "peak.broad_lorentz_strain"}},
+          "instrument_profile.broad_lorentz_gamma_2"}},
     };
     if (const auto it = kRequired.find(label); it != kRequired.end()) {
         return ResolvedParameter{&it->second.first(experiment), path_prefix + it->second.second};
@@ -229,52 +263,55 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
           "instrument.setup_wavelength_2_to_1_ratio"}},
         {"broad_gauss_u",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.broad_gauss_u; },
-          "peak.broad_gauss_u"}},
+          "instrument_profile.broad_gauss_u"}},
         {"broad_gauss_v",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.broad_gauss_v; },
-          "peak.broad_gauss_v"}},
+          "instrument_profile.broad_gauss_v"}},
         {"broad_gauss_w",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.broad_gauss_w; },
-          "peak.broad_gauss_w"}},
+          "instrument_profile.broad_gauss_w"}},
         {"broad_lorentz_x",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.broad_lorentz_x; },
-          "peak.broad_lorentz_x"}},
+          "instrument_profile.broad_lorentz_x"}},
         {"broad_lorentz_y",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.broad_lorentz_y; },
-          "peak.broad_lorentz_y"}},
+          "instrument_profile.broad_lorentz_y"}},
+        {"broad_lorentz_z",
+         {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.broad_lorentz_z; },
+          "instrument_profile.broad_lorentz_z"}},
         // The pseudo-Voigt mixing, present only on the profiles that carry it.
         {"mixing_eta_0",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.mixing_eta_0; },
-          "peak.mixing_eta_0"}},
+          "peak_profile.mixing_eta_0"}},
         {"mixing_eta_1",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.mixing_eta_1; },
-          "peak.mixing_eta_1"}},
+          "peak_profile.mixing_eta_1"}},
         // The CW asymmetry coefficients, present only on the rung that carries them.
-        {"asym_fcj_1",
+        {"asym_fcj_sl",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_fcj_1; },
-          "peak.asym_fcj_1"}},
-        {"asym_fcj_2",
+          "instrument_profile.asym_fcj_sl"}},
+        {"asym_fcj_dl",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_fcj_2; },
-          "peak.asym_fcj_2"}},
-        {"asym_beba_a0",
+          "instrument_profile.asym_fcj_dl"}},
+        {"asym_bb_a0",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_beba_a0; },
-          "peak.asym_beba_a0"}},
-        {"asym_beba_b0",
+          "instrument_profile.asym_bb_a0"}},
+        {"asym_bb_b0",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_beba_b0; },
-          "peak.asym_beba_b0"}},
-        {"asym_beba_a1",
+          "instrument_profile.asym_bb_b0"}},
+        {"asym_bb_a1",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_beba_a1; },
-          "peak.asym_beba_a1"}},
-        {"asym_beba_b1",
+          "instrument_profile.asym_bb_a1"}},
+        {"asym_bb_b1",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_beba_b1; },
-          "peak.asym_beba_b1"}},
-        {"asym_beba_limit",
+          "instrument_profile.asym_bb_b1"}},
+        {"asym_bb_limit",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.asym_beba_limit; },
-          "peak.asym_beba_limit"}},
+          "instrument_profile.asym_bb_limit"}},
         // The Ikeda-Carpenter storage constant, present only on that profile.
         {"storage_kappa",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.storage_kappa; },
-          "peak.storage_kappa"}},
+          "instrument_profile.storage_kappa"}},
         {"abscor1",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.absorption.abscor1; },
           "absorption.abscor1"}},
@@ -447,6 +484,9 @@ std::optional<ResolvedParameter> resolve_phase_label(Project& project, Experimen
                 return ResolvedParameter{&link->scale, root + "linked_structures[" + link->structure_id.value() + "].scale"};
             }
         }
+    }
+    if (auto broadening = resolve_broadening_label(experiment, key, rest, root)) {
+        return broadening;
     }
     if (rest.rfind("special_reflection[", 0) == 0) {  // a phase's special reflection
         return resolve_instrument_label(experiment, rest, root);
@@ -671,7 +711,7 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                     const MagneticFormFactor& row = *structure->magnetic_form_factors[i / 3];
                     std::size_t used = 3;
                     try {
-                        used = crysta::magnetic_coefficients_used(row.approximation.value());
+                        used = detail::magnetic_coefficients_used(row.approximation.value());
                     } catch (const std::invalid_argument&) {
                         // an approximation crysta refuses is reported where it is used; its coefficients stay listed
                     }
@@ -738,6 +778,36 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                 } else if (category.id == "preferred_orientation") {
                     entry.row_label = experiment->preferred_orientation[i / 2]->structure_id.value();
                     spelled = prefix + "preferred_orientation[" + entry.row_label + "]." + field.name;
+                } else if (detail::is_broadening_label(category.id + ".")) {
+                    // ADR-0129: a field of a structure's microstructure or shape row, or one of its
+                    // coefficients, named by the structure, and a coefficient by its label.
+                    namespace names = edi::microstructure;
+                    std::string structure;
+                    std::string leaf = field.name;
+                    const auto find_row = [&](const auto& rows) {
+                        for (const auto& row : rows) {
+                            for (Parameter* parameter : row->parameters()) {
+                                if (parameter == field.parameter) structure = row->structure_id.value();
+                            }
+                        }
+                    };
+                    const auto find_coefficient = [&](const auto& rows) {
+                        for (const auto& row : rows) {
+                            if (&row->value == field.parameter) {
+                                structure = row->structure_id.value();
+                                entry.coefficient_label = row->label.value();
+                                leaf = entry.coefficient_label;
+                            }
+                        }
+                    };
+                    if (category.id == names::kCategory) find_row(experiment->sample_broadening);
+                    else if (category.id == names::kShapeCategory) find_row(experiment->microstructure_shape);
+                    else if (category.id == names::kSizeCoefficientCategory) find_coefficient(experiment->size_coefficients);
+                    else find_coefficient(experiment->strain_coefficients);
+                    entry.row_label = structure;
+                    entry.path = prefix + category.id + "[" + structure + "]." + leaf;
+                    entries.push_back(entry);
+                    continue;
                 } else if (category.id == "linked_structure") {
                     // A loop category as the two above: its one field per row is that row's scale, named by
                     // its structure (the app names a loop row's parameter by its row, edi ADR-0017 §8).
@@ -811,7 +881,7 @@ std::vector<DescriptorEntry> model_descriptors(Project& project) {
             unique.append(".").append(name);
             entries.push_back({unique, at, "experiment", experiment->name, category, row, name, value});
         };
-        add("peak", "", "cutoff_fwhm", experiment->peak.cutoff_fwhm);
+        add("peak_profile", "", "cutoff_widths", experiment->peak.cutoff_fwhm);
         if (experiment->background_type == "line-segment") {
             for (const auto& point : experiment->background) {
                 add("background", point->id.value(), "position", point->position.get());
@@ -832,6 +902,12 @@ std::vector<DescriptorEntry> model_descriptors(Project& project) {
             add("preferred_orientation", row->structure_id.value(), "index_h", row->index_h.get());
             add("preferred_orientation", row->structure_id.value(), "index_k", row->index_k.get());
             add("preferred_orientation", row->structure_id.value(), "index_l", row->index_l.get());
+        }
+        for (const auto& row : experiment->sample_broadening) {
+            const std::string category(edi::microstructure::kCategory);
+            add(category, row->structure_id.value(), "size_index_h", row->axis_h.get());
+            add(category, row->structure_id.value(), "size_index_k", row->axis_k.get());
+            add(category, row->structure_id.value(), "size_index_l", row->axis_l.get());
         }
     }
     return entries;

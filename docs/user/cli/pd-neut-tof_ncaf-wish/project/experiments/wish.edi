@@ -1,6 +1,6 @@
 data_wish_1_10
 
-_edi.schema_version 3
+_edi.schema_version 6
 _edi.dataset_id wish
 
 _experiment_type.sample_form powder
@@ -14,22 +14,18 @@ _instrument.facility ISIS
 
 _scattering_source.neutron_scattering_length sears1992
 
-_peak.type tof-jorgensen-von-dreele
-_peak.cutoff_fwhm 8
-_peak.broad_gauss_sigma_0 0
-_peak.broad_gauss_sigma_1 0.0
-_peak.broad_gauss_sigma_2 15.4063
-_peak.broad_lorentz_gamma_0 0
-_peak.broad_lorentz_gamma_1 8.2904
-_peak.broad_lorentz_gamma_2 0
-_peak.decay_beta_0 0.004707
-_peak.decay_beta_1 0.137368
-_peak.rise_alpha_0 0.014439
-_peak.rise_alpha_1 0.05507
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.broad_lorentz_size 0
-_peak.broad_lorentz_strain 0
+_peak_profile.function tof_jorgensen_von_dreele
+_peak_profile.cutoff_widths 8
+_instrument_profile.broad_gauss_sigma_0 0
+_instrument_profile.broad_gauss_sigma_1 0.0
+_instrument_profile.broad_gauss_sigma_2 15.4063
+_instrument_profile.broad_lorentz_gamma_0 0
+_instrument_profile.broad_lorentz_gamma_1 8.2904
+_instrument_profile.broad_lorentz_gamma_2 0
+_instrument_profile.decay_beta_0 0.004707
+_instrument_profile.decay_beta_1 0.137368
+_instrument_profile.rise_alpha_0 0.014439
+_instrument_profile.rise_alpha_1 0.05507
 
 _instrument.setup_twotheta_bank 27.081
 _instrument.calib_d_to_tof_offset 0()
@@ -94,6 +90,18 @@ _background.intensity
 34 208808.5312 210.0()
 35 231077.7812 210.0()
 36 252332.8281 210.0
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"ncaf" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight
@@ -4284,7 +4292,7 @@ _data.intensity_meas_su
 
 data_wish_2_9
 
-_edi.schema_version 3
+_edi.schema_version 6
 _edi.dataset_id wish
 
 _experiment_type.sample_form powder
@@ -4298,22 +4306,18 @@ _instrument.facility ISIS
 
 _scattering_source.neutron_scattering_length sears1992
 
-_peak.type tof-jorgensen-von-dreele
-_peak.cutoff_fwhm 8
-_peak.broad_gauss_sigma_0 0
-_peak.broad_gauss_sigma_1 34()
-_peak.broad_gauss_sigma_2 11()
-_peak.broad_lorentz_gamma_0 0
-_peak.broad_lorentz_gamma_1 1()
-_peak.broad_lorentz_gamma_2 0
-_peak.decay_beta_0 0.0061()
-_peak.decay_beta_1 0.096()
-_peak.rise_alpha_0 0.053()
-_peak.rise_alpha_1 0.031()
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.broad_lorentz_size 0
-_peak.broad_lorentz_strain 0
+_peak_profile.function tof_jorgensen_von_dreele
+_peak_profile.cutoff_widths 8
+_instrument_profile.broad_gauss_sigma_0 0
+_instrument_profile.broad_gauss_sigma_1 34()
+_instrument_profile.broad_gauss_sigma_2 11()
+_instrument_profile.broad_lorentz_gamma_0 0
+_instrument_profile.broad_lorentz_gamma_1 1()
+_instrument_profile.broad_lorentz_gamma_2 0
+_instrument_profile.decay_beta_0 0.0061()
+_instrument_profile.decay_beta_1 0.096()
+_instrument_profile.rise_alpha_0 0.053()
+_instrument_profile.rise_alpha_1 0.031()
 
 _instrument.setup_twotheta_bank 58.33
 _instrument.calib_d_to_tof_offset 0()
@@ -4364,6 +4368,18 @@ _background.intensity
 20 107677.6328 220.0()
 21 120889.3047 220.0()
 22 132602.0938 220.0()
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"ncaf" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight
@@ -8538,7 +8554,7 @@ _data.intensity_meas_su
 
 data_wish_3_8
 
-_edi.schema_version 3
+_edi.schema_version 6
 _edi.dataset_id wish
 
 _experiment_type.sample_form powder
@@ -8552,22 +8568,18 @@ _instrument.facility ISIS
 
 _scattering_source.neutron_scattering_length sears1992
 
-_peak.type tof-jorgensen-von-dreele
-_peak.cutoff_fwhm 8
-_peak.broad_gauss_sigma_0 0
-_peak.broad_gauss_sigma_1 30()
-_peak.broad_gauss_sigma_2 8.3()
-_peak.broad_lorentz_gamma_0 0
-_peak.broad_lorentz_gamma_1 0.0002
-_peak.broad_lorentz_gamma_2 0
-_peak.decay_beta_0 0.0069()
-_peak.decay_beta_1 0.032()
-_peak.rise_alpha_0 -0.016()
-_peak.rise_alpha_1 0.16()
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.broad_lorentz_size 0
-_peak.broad_lorentz_strain 0
+_peak_profile.function tof_jorgensen_von_dreele
+_peak_profile.cutoff_widths 8
+_instrument_profile.broad_gauss_sigma_0 0
+_instrument_profile.broad_gauss_sigma_1 30()
+_instrument_profile.broad_gauss_sigma_2 8.3()
+_instrument_profile.broad_lorentz_gamma_0 0
+_instrument_profile.broad_lorentz_gamma_1 0.0002
+_instrument_profile.broad_lorentz_gamma_2 0
+_instrument_profile.decay_beta_0 0.0069()
+_instrument_profile.decay_beta_1 0.032()
+_instrument_profile.rise_alpha_0 -0.016()
+_instrument_profile.rise_alpha_1 0.16()
 
 _instrument.setup_twotheta_bank 90
 _instrument.calib_d_to_tof_offset 0()
@@ -8618,6 +8630,18 @@ _background.intensity
 20 99649.2188 240.0()
 21 107356.7656 240.0()
 22 115337.3203 240.0()
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"ncaf" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight
@@ -12596,7 +12620,7 @@ _data.intensity_meas_su
 
 data_wish_4_7
 
-_edi.schema_version 3
+_edi.schema_version 6
 _edi.dataset_id wish
 
 _experiment_type.sample_form powder
@@ -12610,22 +12634,18 @@ _instrument.facility ISIS
 
 _scattering_source.neutron_scattering_length sears1992
 
-_peak.type tof-jorgensen-von-dreele
-_peak.cutoff_fwhm 8
-_peak.broad_gauss_sigma_0 0
-_peak.broad_gauss_sigma_1 14()
-_peak.broad_gauss_sigma_2 8.9()
-_peak.broad_lorentz_gamma_0 0
-_peak.broad_lorentz_gamma_1 0.0
-_peak.broad_lorentz_gamma_2 0
-_peak.decay_beta_0 0.0074()
-_peak.decay_beta_1 0.017()
-_peak.rise_alpha_0 -0.015()
-_peak.rise_alpha_1 0.16()
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.broad_lorentz_size 0
-_peak.broad_lorentz_strain 0
+_peak_profile.function tof_jorgensen_von_dreele
+_peak_profile.cutoff_widths 8
+_instrument_profile.broad_gauss_sigma_0 0
+_instrument_profile.broad_gauss_sigma_1 14()
+_instrument_profile.broad_gauss_sigma_2 8.9()
+_instrument_profile.broad_lorentz_gamma_0 0
+_instrument_profile.broad_lorentz_gamma_1 0.0
+_instrument_profile.broad_lorentz_gamma_2 0
+_instrument_profile.decay_beta_0 0.0074()
+_instrument_profile.decay_beta_1 0.017()
+_instrument_profile.rise_alpha_0 -0.015()
+_instrument_profile.rise_alpha_1 0.16()
 
 _instrument.setup_twotheta_bank 121.66
 _instrument.calib_d_to_tof_offset 0()
@@ -12682,6 +12702,18 @@ _background.intensity
 26 92770.3828 250.0()
 27 101524.3047 250.0()
 28 107313.3906 250.0()
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"ncaf" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight
@@ -16733,7 +16765,7 @@ _data.intensity_meas_su
 
 data_wish_5_6
 
-_edi.schema_version 3
+_edi.schema_version 6
 _edi.dataset_id wish
 
 _experiment_type.sample_form powder
@@ -16747,22 +16779,18 @@ _instrument.facility ISIS
 
 _scattering_source.neutron_scattering_length sears1992
 
-_peak.type tof-jorgensen-von-dreele
-_peak.cutoff_fwhm 8
-_peak.broad_gauss_sigma_0 0
-_peak.broad_gauss_sigma_1 0.0
-_peak.broad_gauss_sigma_2 7.7()
-_peak.broad_lorentz_gamma_0 0
-_peak.broad_lorentz_gamma_1 0.0019
-_peak.broad_lorentz_gamma_2 0
-_peak.decay_beta_0 0.0077()
-_peak.decay_beta_1 0.012()
-_peak.rise_alpha_0 -0.012()
-_peak.rise_alpha_1 0.14()
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.broad_lorentz_size 0
-_peak.broad_lorentz_strain 0
+_peak_profile.function tof_jorgensen_von_dreele
+_peak_profile.cutoff_widths 8
+_instrument_profile.broad_gauss_sigma_0 0
+_instrument_profile.broad_gauss_sigma_1 0.0
+_instrument_profile.broad_gauss_sigma_2 7.7()
+_instrument_profile.broad_lorentz_gamma_0 0
+_instrument_profile.broad_lorentz_gamma_1 0.0019
+_instrument_profile.broad_lorentz_gamma_2 0
+_instrument_profile.decay_beta_0 0.0077()
+_instrument_profile.decay_beta_1 0.012()
+_instrument_profile.rise_alpha_0 -0.012()
+_instrument_profile.rise_alpha_1 0.14()
 
 _instrument.setup_twotheta_bank 152.827
 _instrument.calib_d_to_tof_offset 0()
@@ -16819,6 +16847,18 @@ _background.intensity
 26 82103.2188 260.0()
 27 91958.8672 260.0()
 28 102712.0391 260.0()
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"ncaf" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight

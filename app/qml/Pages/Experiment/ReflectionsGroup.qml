@@ -42,11 +42,18 @@ DataTable {
     // Some row has F² calc: every table without extracted rows, and one mixing them with a Rietveld structure's.
     readonly property bool calculated: !extracted || (reflections !== null && reflections.calculated)
     readonly property bool magnetic: calculated && reflections !== null && reflections.magnetic
+    // The phases' sizes and strain per reflection, the last columns, shown on request (Settings, Reflection columns)
+    // where some row has them.
+    property bool showSizes: false
+    readonly property bool sized: showSizes && reflections !== null && reflections.sized
 
     // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4). With extracted rows
     // the columns of F² calc and |M⊥|² stay in place, without width where no row has them (a hidden middle column
     // left the header a cell short of its rows).
-    columnKinds: !extracted ? (magnetic ? ["index", "text", "number", "number", "number", "number", "number"] : ["index", "text", "number", "number", "number"]) : ["index", "text", "number", "number", calculated ? "number" : 0.001, magnetic ? "number" : 0.001, magnetic ? "number" : 0.001, "number"].concat(extractedSu ? ["number"] : [])
+    // The sizes come after the nine cells every row has, so a row without the magnetic or extracted columns keeps
+    // those places without width too.
+    readonly property var baseKinds: !extracted ? (magnetic ? ["index", "text", "number", "number", "number", "number", "number"] : ["index", "text", "number", "number", "number"]) : ["index", "text", "number", "number", calculated ? "number" : 0.001, magnetic ? "number" : 0.001, magnetic ? "number" : 0.001, "number"].concat(extractedSu ? ["number"] : [])
+    columnKinds: sized ? baseKinds.concat([0.001, 0.001, 0.001, 0.001].slice(0, 9 - baseKinds.length)).concat(["number", "number", "number"]) : baseKinds
     columnTexts: ["", "hkl"]
     // Widths from column types, not rows (ADR-0103 rule 4): the Miller indices a short column (three small integers),
     // then values; a text column made them half the table (the owner, 2026-11-21).
@@ -99,6 +106,24 @@ DataTable {
             horizontalAlignment: Text.AlignRight
             visible: table.extractedSu
             uid: "refln.f_squared_meas_su"
+        }
+        HeaderLabel {
+            horizontalAlignment: Text.AlignRight
+            visible: table.sized
+            uid: "refln.size_lvol"
+            withUnits: true
+        }
+        HeaderLabel {
+            horizontalAlignment: Text.AlignRight
+            visible: table.sized
+            uid: "refln.size_larea"
+            withUnits: true
+        }
+        HeaderLabel {
+            horizontalAlignment: Text.AlignRight
+            visible: table.sized
+            uid: "refln.strain"
+            withUnits: true
         }
     }
 
@@ -161,6 +186,27 @@ DataTable {
             visible: table.extractedSu
             number: table.shown("refln.f_squared_meas_su", row.model.fSquaredMeasSu)
             full: NumberText.plainFull(row.model.fSquaredMeasSu)
+        }
+        NumberLabel {
+            objectName: `reflection.sizeLvol.${row.index}`
+            horizontalAlignment: Text.AlignRight
+            visible: table.sized
+            number: table.shown("refln.size_lvol", row.model.sizeLvol)
+            full: NumberText.plainFull(row.model.sizeLvol)
+        }
+        NumberLabel {
+            objectName: `reflection.sizeLarea.${row.index}`
+            horizontalAlignment: Text.AlignRight
+            visible: table.sized
+            number: table.shown("refln.size_larea", row.model.sizeLarea)
+            full: NumberText.plainFull(row.model.sizeLarea)
+        }
+        NumberLabel {
+            objectName: `reflection.strain.${row.index}`
+            horizontalAlignment: Text.AlignRight
+            visible: table.sized
+            number: table.shown("refln.strain", row.model.strain)
+            full: NumberText.plainFull(row.model.strain)
         }
     }
 }

@@ -175,9 +175,11 @@ def actual_values(project, *, asymmetry_off=False, with_uncertainties=False):
                 parameter = getattr(site, bits[2])
         elif bits[0] == 'profile':
             field = bits[1]
-            if field == 'eta':
-                field = 'mixing_eta_0'
-            parameter = getattr(e.peak, field)
+            parameter = (
+                e.peak_profile.mixing_eta_0
+                if field == 'eta'
+                else getattr(e.instrument_profile, field)
+            )
         elif bits[0] == 'instrument':
             parameter = getattr(e.instrument, bits[1])
         else:

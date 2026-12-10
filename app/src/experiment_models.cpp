@@ -43,7 +43,9 @@ void ParameterListModel::sync() {
                      {parameter_role(registry_, field.parameter), QString::fromStdString(field.name),
                       spec != nullptr ? label_case(QString::fromStdString(edi::label(edi::uid_of(*spec)))) : QString::fromStdString(field.name),
                       item != nullptr ? item->shortName() : QString::fromStdString(field.name),
-                      spec != nullptr ? QString::fromStdString(edi::units_label(edi::uid_of(*spec))) : QString(), field.used_by_profile}});
+                      item != nullptr && !item->variant().isEmpty() ? item->displayUnits()
+                      : spec != nullptr ? QString::fromStdString(edi::units_label(edi::uid_of(*spec))) : QString(),
+                      field.used_by_profile}});
     }
     setTableRows(rows);
     if (used_count != used_count_) {
@@ -175,7 +177,7 @@ ExcludedRegionListModel::ExcludedRegionListModel(edi::ExperimentBase& experiment
 
 ReflectionListModel::ReflectionListModel(const edi::ExperimentBase& experiment, QObject* parent)
     : RowTableModel({"hkl", "dSpacing", "position", "fSquaredCalc", "fMPerpSquaredCalc", "fSquaredTotalCalc",
-                     "fSquaredMeas", "fSquaredMeasSu"},
+                     "fSquaredMeas", "fSquaredMeasSu", "sizeLvol", "sizeLarea", "strain"},
                     parent),
       experiment_(experiment) {
     sync();
@@ -193,12 +195,16 @@ void ReflectionListModel::sync() {
         // crysta writes these two only when some row has a value (edi ADR-0114).
         const bool meas = refln.f_squared_meas.size() == refln.size();
         const bool meas_su = refln.f_squared_meas_su.size() == refln.size();
+        const auto at = [&refln](const auto& column, std::size_t i) {
+            return column.size() == refln.size() ? column[i] : qQNaN();
+        };
         for (std::size_t i = 0; i < refln.size(); ++i) {
             const QString hkl = QStringLiteral("%1 %2 %3").arg(refln.index_h[i]).arg(refln.index_k[i]).arg(refln.index_l[i]);
             rows.append({reinterpret_cast<const void*>(i + 1),
                          {hkl, refln.d_spacing[i], refln.position[i], refln.f_squared_calc[i],
                           magnetic ? m_perp[i] : qQNaN(), magnetic ? total[i] : qQNaN(),
-                          meas ? refln.f_squared_meas[i] : qQNaN(), meas_su ? refln.f_squared_meas_su[i] : qQNaN()}});
+                          meas ? refln.f_squared_meas[i] : qQNaN(), meas_su ? refln.f_squared_meas_su[i] : qQNaN(),
+                          at(refln.size_lvol, i), at(refln.size_larea, i), at(refln.strain, i)}});
         }
     } else if (const auto& loop = experiment_.carried_reflections; loop.has_value()) {
         const auto column = [&loop](const char* name) {
@@ -208,7 +214,8 @@ void ReflectionListModel::sync() {
         const int h = column("index_h"), k = column("index_k"), l = column("index_l"), d = column("d_spacing"),
                   f2 = column("f_squared_calc"), m2 = column("f_m_perp_squared_calc"),
                   total = column("f_squared_total_calc"), meas = column("f_squared_meas"),
-                  meas_su = column("f_squared_meas_su");
+                  meas_su = column("f_squared_meas_su"), lvol = column("size_lvol"), larea = column("size_larea"),
+                  strain = column("strain");
         magnetic = m2 >= 0;
         const int position = column("two_theta") >= 0 ? column("two_theta") : column("time_of_flight");
         for (std::size_t i = 0; i < loop->rows.size(); ++i) {
@@ -223,7 +230,8 @@ void ReflectionListModel::sync() {
             };
             rows.append({reinterpret_cast<const void*>(i + 1),
                          {QStringList{text(h), text(k), text(l)}.join(QLatin1Char(' ')), number(d), number(position),
-                          number(f2), number(m2), number(total), number(meas), number(meas_su)}});
+                          number(f2), number(m2), number(total), number(meas), number(meas_su), number(lvol),
+                          number(larea), number(strain)}});
         }
     }
     setTableRows(rows);
@@ -240,6 +248,11 @@ void ReflectionListModel::sync() {
     const bool extracted = any(6);
     const bool extracted_su = any(7);
     const bool calculated = any(3);
+    const bool sized = any(8) || any(9) || any(10);
+    if (sized != sized_) {
+        sized_ = sized;
+        emit sizedChanged();
+    }
     if (extracted != extracted_) {
         extracted_ = extracted;
         emit extractedChanged();
@@ -725,11 +738,18 @@ LinkedStructureListModel::LinkedStructureListModel(edi::Project& project, edi::E
     sync();
 }
 
+QStringList structure_keys(const edi::Project& project) {
+    QStringList keys;
+    for (const auto& structure : project.structures) {
+        keys.append(QString::fromStdString(edi::datablock_key(structure->name, "structure")));
+    }
+    return keys;
+}
+
 void LinkedStructureListModel::sync() {
-    QStringList names;
+    const QStringList names = structure_keys(project_);
     QStringList refusals;
     for (const auto& structure : project_.structures) {
-        names.append(QString::fromStdString(edi::datablock_key(structure->name, "structure")));
         refusals.append(QString::fromStdString(link_refusal(project_, experiment_, structure->name.value())));
     }
     if (names != structure_names_) {
@@ -810,7 +830,7 @@ bool LinkedStructureListModel::setStructureId(int row, const QString& id) {
     const auto key=keyAt(row);
     for(const auto& held:experiment_.linked_structures)if(held.get()==key) {
         if(!held->enabled.get())return false;
-        return editor_.apply_creation_control(edi::Edit::link_structure(*held,id.toStdString()),true,
+        return editor_.apply_creation_control(edi::Edit::retarget_phase(project_,experiment_,*held,id.toStdString()),true,
             {ProjectEditor::CreationAction::Kind::PhaseRetarget,held.get(),{},id}).isEmpty();
     }
     return false;
@@ -844,7 +864,7 @@ void LinkedStructureListModel::append() {
         return;
     }
     edi::LinkedStructure link;link.structure_id=name;
-    editor_.apply_creation_control(edi::Edit::append(experiment_.linked_structures,link),true,
+    editor_.apply_creation_control(edi::Edit::append_phase(project_,experiment_,link),true,
         {ProjectEditor::CreationAction::Kind::PhaseAppend,&experiment_,{},QString::fromStdString(name)});
 }
 
@@ -856,7 +876,7 @@ void LinkedStructureListModel::remove(int row) {
     const auto key=keyAt(row);
     if(experiment_.linked_structures.size()<=1)return;
     for(std::size_t i=0;i<experiment_.linked_structures.size();++i)if(experiment_.linked_structures[i].get()==key) {
-        editor_.apply_creation_control(edi::Edit::erase(experiment_.linked_structures,i),true,
+        editor_.apply_creation_control(edi::Edit::remove_phase(project_,experiment_,i),true,
             {ProjectEditor::CreationAction::Kind::PhaseRemove,key});
         return;
     }
@@ -992,5 +1012,58 @@ bool ScatteringSourceViewModel::select(const QString& name, const QString& token
 }
 
 OptionListModel* ScatteringSourceViewModel::optionsFor(const QString& name) const { return options_.value(name); }
+
+MicrostructureTableModel::MicrostructureTableModel(std::function<std::vector<Line>()> source,
+                                                   ParameterRegistry& registry, QObject* parent)
+    : RowTableModel({"structureId", "colorIndex", "choices", "cells"}, parent), source_(std::move(source)), registry_(registry) {
+    sync();
+}
+
+void MicrostructureTableModel::sync() {
+    const std::vector<Line> lines = source_();
+    QStringList columns;
+    QStringList choice_columns;
+    for (const Line& line : lines) {
+        for (const auto& cell : line.cells) {
+            if (!columns.contains(cell.first)) columns.append(cell.first);
+        }
+        for (const QString& name : line.choices.keys()) {
+            if (!name.endsWith(QLatin1String("_options")) && !name.endsWith(QLatin1String("_readonly")) &&
+                !name.endsWith(QLatin1String("_item")) && !name.endsWith(QLatin1String("_typed")) &&
+                !choice_columns.contains(name))
+                choice_columns.append(name);
+        }
+    }
+    // Structure · Size model · Form · Shape axis · Strain model (owner, 2026-12-06).
+    static const QStringList kOrder = {QStringLiteral("size_model"), QStringLiteral("form"),
+                                       QStringLiteral("shape_axis"), QStringLiteral("strain_model")};
+    std::stable_sort(choice_columns.begin(), choice_columns.end(), [](const QString& a, const QString& b) {
+        const auto rank = [](const QString& name) {
+            const qsizetype at = kOrder.indexOf(name);
+            return at < 0 ? kOrder.size() : at;
+        };
+        return rank(a) < rank(b);
+    });
+    QList<Row> rows;
+    for (const Line& line : lines) {
+        QVariantList cells;
+        for (const QString& column : columns) {
+            QVariant cell;
+            for (const auto& each : line.cells) {
+                if (each.first == column) cell = parameter_role(registry_, each.second);
+            }
+            cells.append(cell);
+        }
+        rows.append({line.key, {line.phase, line.color, line.choices, cells}});
+    }
+    // The columns change before the rows, so a row never reads a cell its header lacks.
+    const bool columns_changed = columns != columns_;
+    const bool choice_columns_changed = choice_columns != choice_columns_;
+    columns_ = std::move(columns);
+    choice_columns_ = std::move(choice_columns);
+    if (columns_changed) emit columnsChanged();
+    if (choice_columns_changed) emit choiceColumnsChanged();
+    setTableRows(rows);
+}
 
 }  // namespace edi_app

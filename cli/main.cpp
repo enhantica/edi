@@ -256,7 +256,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
                       << '\n';
         }
     } else if (human) {
-        std::cout << edi::summary_line(result, variant);
+        std::cout << edi::summary_line(result, variant) << edi::sample_broadening_summary(project);
         if (verbosity == edi::VerbosityEnum::FULL) {
             std::cout << edi::parameter_table(result, &project);
         }

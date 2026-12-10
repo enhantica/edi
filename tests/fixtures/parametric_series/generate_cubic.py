@@ -29,7 +29,7 @@ def generate(root):
     analysis.write_text('_edi.schema_version 3\n_fitting_mode.type single\n')
     project = crysta.Project.load(root)
     for name, value in TRUTH['profile'].items():
-        getattr(project.experiments['zeta'].peak, name).value = value
+        getattr(project.experiments['zeta'].instrument_profile, name).value = value
     for index, cell in enumerate(TRUTH['cell']):
         project.structure.cell.length_a.value = cell
         project.structure.atom_sites[0].adp_iso.value = TRUTH['biso'][index]

@@ -17,4 +17,4 @@ A unit-area profile integrates to one over its complete mathematical domain. Pea
 
 ## Finite peak windows {#peak-cutoff}
 
-The evaluated pattern can use a finite window set by a cutoff in FWHM units. Tails outside that window are omitted; a finite window is a calculation choice rather than a new physical profile. The current window extent is `cutoff_fwhm * H`; a nonpositive cutoff selects the full-range path. Keep the cutoff when comparing calculations, particularly for Lorentzian tails.
+The evaluated pattern can use a finite window set by a cutoff in FWHM units. Tails outside that window are omitted; a finite window is a calculation choice rather than a new physical profile. The current window extent is `cutoff_widths * H`; a nonpositive cutoff selects the full-range path. Keep the cutoff when comparing calculations, particularly for Lorentzian tails.

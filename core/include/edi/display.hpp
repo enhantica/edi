@@ -64,7 +64,7 @@ std::vector<DisplayOption> options(std::string_view uid);
 /// The name shown for one value of a selector. Throws std::invalid_argument for a token that is
 /// not one of its values.
 std::string option_label(std::string_view uid, std::string_view token);
-/// The tooltip of a selector: its `.edi` name and the current token, `_peak.type cwl-gaussian`.
+/// The tooltip of a selector: its `.edi` name and the current token, `_peak_profile.function cwl_gaussian`.
 std::string option_tooltip(std::string_view uid, std::string_view token);
 
 /// A category's group title: a loop's title for its rows, else its title. Empty for an id the

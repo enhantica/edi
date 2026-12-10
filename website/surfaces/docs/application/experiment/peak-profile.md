@@ -3,7 +3,7 @@ category_glyph: "\ue262"
 template: gui.html
 ---
 
-# <span class="ed-reference-icon" data-reference-category="peak" aria-hidden="true">&#57954;</span> Peak profile
+# <span class="ed-reference-icon" data-reference-category="peak-profile" aria-hidden="true">&#57954;</span> Peak profile · Instrument
 
 <!-- group-tags -->
 <p class="ed-group-tags"><a class="ed-tag ed-tag--type" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--type" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--type" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--type" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--type" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a></p>
@@ -11,11 +11,11 @@ template: gui.html
 
 ## Choose a profile
 
-On **Experiment → Main**, expand **Peak profile**. Choose a profile appropriate to the experiment, then inspect or edit the displayed width, mixing and asymmetry parameters. The selector follows the experiment type.
+On **Experiment → Main**, expand **Peak profile**. Choose a profile in **Function**, then inspect or edit the displayed width, mixing and asymmetry parameters. The selector follows the experiment type.
 
 The choices shown for this experiment link to their equations:
 
-<!-- gui-options:guide-experiment-profile:peak.type:peak -->
+<!-- gui-options:guide-experiment-profile:peak_profile.function:peak_profile -->
 - [Gaussian](../../physics/profiles/cw/#eq-cwl-pseudovoigt)
 - [Lorentzian](../../physics/profiles/cw/#eq-cwl-pseudovoigt)
 - [Pseudo-Voigt](../../physics/profiles/cw/#eq-caglioti)
@@ -40,7 +40,7 @@ Compare peak widths and shapes across the pattern before choosing parameters to 
 
 ## Set the calculation window
 
-On **Experiment → Extra**, expand **Peak cutoff**. Set how far each peak is calculated, in multiples of its full width at half maximum. Check the pattern after changing the window, especially for broad tails.
+On **Experiment → Main**, expand **Peak profile** and find **Cutoff widths** beside **Function**. Set how far each peak is calculated, in multiples of its full width at half maximum. Check the pattern after changing the window, especially for broad tails.
 
 This controls the calculation window; fit profile parameters on [Analysis](../analysis/index.md#choose-free-parameters).
 

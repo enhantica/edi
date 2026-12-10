@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <memory>
@@ -19,7 +20,22 @@
 
 namespace edi::views {
 
-// ---- Peak ------------------------------------------------------------------------------------
+// ---- Powder profile --------------------------------------------------------------------------
+
+struct PeakProfileNode {
+    edi::ExperimentBase* experiment;
+    edi::PeakBase& storage() const {
+        edi::canonicalize_peak_specs(experiment->peak);
+        return experiment->peak;
+    }
+    std::vector<edi::Parameter*> parameters() const {
+        edi::PeakBase& peak = storage();
+        std::vector<edi::Parameter*> values;
+        if (peak.mixing_eta_0) values.push_back(&*peak.mixing_eta_0);
+        if (peak.mixing_eta_1) values.push_back(&*peak.mixing_eta_1);
+        return values;
+    }
+};
 
 // The abstract peak node (bound as "PeakBase"; the value struct edi::PeakBase stays the storage).
 struct PeakNode {
@@ -38,12 +54,20 @@ struct PeakNode {
         if (own != nullptr && current != own) {
             throw std::invalid_argument("this view presents peak type '" + std::string(own) +
                                         "', but the experiment's peak type is '" + current +
-                                        "'; read experiment.peak again");
+                                        "'; read experiment.instrument_profile again");
         }
         edi::canonicalize_peak_specs(experiment->peak);  // every handle carries its slot's metadata
         return experiment->peak;
     }
-    std::vector<edi::Parameter*> parameters() const { return storage().parameters(); }
+    std::vector<edi::Parameter*> parameters() const {
+        edi::PeakBase& peak = storage();
+        auto values = peak.parameters();
+        std::erase_if(values, [&peak](const edi::Parameter* value) {
+            return (peak.mixing_eta_0 && value == &*peak.mixing_eta_0) ||
+                   (peak.mixing_eta_1 && value == &*peak.mixing_eta_1);
+        });
+        return values;
+    }
 };
 
 class PeakFactory {

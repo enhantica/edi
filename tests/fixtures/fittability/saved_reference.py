@@ -13,9 +13,11 @@ import tempfile
 import warnings
 from pathlib import Path
 
+from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.metadata_transition.retired_source_fields import saved_absorption
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis, saved_experiment
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, prior_digest
+from tests.fixtures.project_categories.profile_spelling import historical_fit_profile
 from tests.fixtures.stop_defaults import example_inputs
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -41,7 +43,16 @@ def staged(source, target, rule, *, link_data=False):
         # Both BEER writer pins already cover the current Shared relations.
         # The older descriptive-input witnesses still use the archival projection.
         if name != example_inputs.BEER_ANALYSIS:
-            analysis.write_bytes(example_inputs.composed_bytes(name, analysis.read_bytes()))
+            data = analysis.read_bytes()
+            if name in example_inputs.rows():
+                prior = schema_six_inputs.previous_bytes(name, data)
+                views = (prior, historical_fit_profile(data))
+                if any(example_inputs.composed_bytes(name, view) != view for view in views):
+                    assert not re.search(rb'(?m)^_minimizer\.max_iterations\s', data), (
+                        'The exact modern input omits the independently archived default budget'
+                    )
+                    data += b'\n_minimizer.max_iterations 1000\n'
+            analysis.write_bytes(data)
     record = (
         (source / 'project.edi').read_text()
         if (source / 'project.edi').is_file()
@@ -91,9 +102,13 @@ def fingerprints(root, *, order_reference=None, source=None):
             if order_reference is not None:
                 assert source is not None, 'Saved-byte stop-rule checks require the original input'
                 content = saved_analysis(content, source)
+                content = historical_fit_profile(content)
             content = re.sub(
                 rb'(?m)^(_fit_result.fitting_time[ \t]+)[^\r\n]+', rb'\1<CLOCK>', content
             )
+        if relative == 'README.md' and source is not None and Path(source).is_relative_to(ROOT):
+            name = (Path(source) / relative).relative_to(ROOT).as_posix()
+            content = schema_six_inputs.previous_bytes(name, content)
         if (
             order_reference is not None
             and source is not None
@@ -102,7 +117,9 @@ def fingerprints(root, *, order_reference=None, source=None):
             content = saved_experiment(content, Path(source) / relative)
             content = saved_absorption(content, Path(source) / relative)
         result[relative] = (
-            prior_digest(content, order_reference[relative], name=relative)
+            prior_digest(
+                content, order_reference[relative], name=relative, historical_profile=True
+            )
             if order_reference is not None and relative in order_reference
             else hashlib.sha256(content).hexdigest()
         )
@@ -135,7 +152,7 @@ def snapshot(api, source, scratch, rule, *, order_reference=None):
     for parameter in project.parameters:
         if parameter.free and parameter.name in {
             'crystal_radius',
-            'asym_beba_limit',
+            'asym_bb_limit',
             'calib_d_to_tof_reciprocal',
         }:
             message = 'The input marks a descriptor or unsupported derivative free'

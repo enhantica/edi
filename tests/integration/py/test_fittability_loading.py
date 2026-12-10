@@ -70,6 +70,8 @@ def test_load_clears_one_blocked_mark_but_keeps_value_and_uncertainty(api, tmp_p
     mark_free(root, relative, tag, number)
     project, notes = load(api, root)
     category, field = tag.removeprefix('_').split('.')
+    if case == 'limit':
+        category, field = 'instrument_profile', 'asym_bb_limit'
     parameter = getattr(
         getattr(project.structure if case == 'cell' else project.experiments['bank'], category),
         field,
@@ -123,7 +125,7 @@ def test_descriptor_python_refusal_uses_shared_reason(api, tmp_path, case):
     parameter = (
         experiment.extinction.crystal_radius
         if case == 'radius'
-        else experiment.peak.asym_beba_limit
+        else experiment.instrument_profile.asym_bb_limit
     )
     with pytest.raises(ValueError, match=re.escape(DESCRIPTOR)):
         parameter.free = True

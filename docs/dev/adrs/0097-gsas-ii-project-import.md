@@ -179,7 +179,8 @@ The developer exporter reads the saved Edi data and produces the same exchange
 format. It fixes the GSAS-II phase scale at one and assigns the scaled product
 and its refine flag to the histogram. It chooses a fixed size of 1 µm and zero
 microstrain and puts the remaining effective widths in the instrument's X and
-Y. This reconstruction preserves the effective widths but cannot infer their
+Y. The constant Lorentzian Z keeps its own value and refine flag. This
+reconstruction preserves the effective widths but cannot infer their
 original decomposition from the Edi file. It requires the same phase, dataset,
 FCJ and background subset.
 

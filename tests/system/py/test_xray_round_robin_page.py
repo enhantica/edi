@@ -20,10 +20,10 @@ FREE_SHAPE = (
     'broad_gauss_w',
     'mixing_eta_0',
     'mixing_eta_1',
-    'asym_beba_a0',
-    'asym_beba_b0',
-    'asym_beba_a1',
-    'asym_beba_b1',
+    'asym_bb_a0',
+    'asym_bb_b0',
+    'asym_bb_a1',
+    'asym_bb_b1',
 )
 
 
@@ -40,7 +40,7 @@ def check_start(experiment):
         assert getattr(instrument, name).value == pytest.approx(value), (
             'The round-robin page must retain the independent FullProf doublet'
         )
-    peak = experiment.peak
+    peak = experiment.instrument_profile
     for name in FREE_SHAPE:
         assert getattr(peak, name).free, (
             'The approximation must fit the Caglioti widths, mixing and four BeBa coefficients'

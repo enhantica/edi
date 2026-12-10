@@ -41,6 +41,15 @@ def shape(delta, width, eta):
     return (1 - eta) * gaussian + eta * lorentzian
 
 
+def selector(token):
+    return token.replace('-', '_') if token in TOKENS else token
+
+
+def tag(field):
+    category = 'peak_profile' if field.startswith('mixing_eta_') else 'instrument_profile'
+    return f'_{category}.{field}'
+
+
 def write_project(root, token, wavelength=1.54, extra=''):
     root = Path(root)
     (root / 'structures').mkdir(parents=True)
@@ -70,16 +79,19 @@ Na Na a Biso 0 0 0 1 0
     )
     _, _, grid, _ = geometry(wavelength)
     if token in RETIRED or token.startswith('cwl-tch-'):
-        extra = '_peak.broad_lorentz_x 0\n_peak.broad_lorentz_y 0\n' + extra
+        extra = (
+            '_instrument_profile.broad_lorentz_x 0\n_instrument_profile.broad_lorentz_y 0\n'
+            + extra
+        )
     if token.endswith('-fcj') or token == RETIRED[0]:
-        extra += '_peak.asym_fcj_1 .08\n_peak.asym_fcj_2 .08\n'
+        extra += '_instrument_profile.asym_fcj_sl .08\n_instrument_profile.asym_fcj_dl .08\n'
     text = (
-        'data_bank\n_edi.schema_version 3\n'
+        'data_bank\n_edi.schema_version 6\n'
         '_experiment_type.beam_mode "constant wavelength"\n'
         '_scattering_source.neutron_scattering_length sears1992\n'
-        f'_peak.type {token}\n_peak.broad_gauss_u {U}\n'
-        f'_peak.broad_gauss_v {V}\n_peak.broad_gauss_w {W}\n'
-        '_peak.cutoff_fwhm 8\n'
+        f'_peak_profile.function {selector(token)}\n_instrument_profile.broad_gauss_u {U}\n'
+        f'_instrument_profile.broad_gauss_v {V}\n_instrument_profile.broad_gauss_w {W}\n'
+        '_peak_profile.cutoff_widths 8\n'
         f'_instrument.setup_wavelength {wavelength}\n'
         '_instrument.calib_twotheta_offset 0\n'
         + extra

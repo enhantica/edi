@@ -81,7 +81,7 @@ built from it was accepted on 2026-11-21.
      drawn by the camera, so its buttons' distance from the top counts. Every pane of every chart, in the report and on the Pattern tab, shows its four border
      lines whole at any scroll position and any scale.
    - **W10** Every parameter name the app shows is the one the `.edi` files use and an alias refers to: the datablock's
-     own name, the category, the row's id and the item (`cosio.atom_site.Co1.adp_iso`, `d20.peak.asym_fcj_1`), never a
+     own name, the category, the row's id and the item (`cosio.atom_site.Co1.adp_iso`, `d20.instrument_profile.asym_fcj_sl`), never a
      Python attribute path or brackets (the owner, 2026-11-24). `ParameterItem::fullName` is the one place it is made.
 
    The width button's other modes are steps of the same table: No change (all but Change) and Fit values (Name,
