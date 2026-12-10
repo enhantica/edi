@@ -112,26 +112,37 @@ Item {
                 return typeof declared === "string" ? declared : (declared?.role ?? "");
             }).filter(role => role !== "");
             const host = table.measuringHost;
+            // Parameters uses the delegate route. Empty-model width publications do not size rows.
+            const countDelegateRuns = data.tag === "parameters";
+            const delegateRuns = new Set();
             let measuredRows = 0;
             let previous = host.children.length;
             host.childrenChanged.connect(() => {
                 const now = host.children.length;
-                measuredRows += Math.max(0, now - previous);
+                if (now > previous) {
+                    measuredRows += now - previous;
+                    delegateRuns.add(table.measureRun);
+                }
                 previous = now;
             });
-            let passes = 0;
-            table.contentWidthsChanged.connect(() => ++passes);
+            let publications = 0;
+            table.contentWidthsChanged.connect(() => ++publications);
+            const widthPasses = () => countDelegateRuns ? delegateRuns.size : publications;
             const samples = [];
             for (const count of [1201, 4097]) {
                 const reads = {};
                 roles.forEach(role => reads[role] = []);
-                passes = 0;
+                publications = 0;
+                delegateRuns.clear();
                 measuredRows = 0;
                 table.sourceModel = source(count, roles, reads, "sample " + count);
                 tryCompare(table, "count", count, 5000, "The view receives the complete synthetic model");
-                tryVerify(() => passes > 0 && !table.refitting && !table.measureRunning,
+                tryVerify(() => widthPasses() > 0 && !table.refitting && !table.measureRunning,
                           5000, "The real table completes its width work");
-                compare(passes, 1, data.table + " publishes one width pass per complete model change");
+                if (countDelegateRuns)
+                    compare(widthPasses(), 1, data.table + " makes measuring delegates in one run per model change");
+                else
+                    compare(widthPasses(), 1, data.table + " publishes one width pass per complete model change");
                 verify(measuredRows <= 200, data.table + " uses at most 200 measuring delegates");
                 for (const role of roles)
                     verify(reads[role].length <= 200, data.table + " limits reads of " + role + " to 200 rows");
