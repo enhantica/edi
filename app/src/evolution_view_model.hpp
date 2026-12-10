@@ -251,6 +251,15 @@ class EvolutionViewModel : public QObject {
     std::uint64_t rebuild_request_ = 0;
     std::shared_ptr<std::atomic<std::uint64_t>> wanted_rebuild_ = std::make_shared<std::atomic<std::uint64_t>>(0);
     bool rebuilding_ = false;
+    // Rows that came in while a full read ran, with the index end after each: the read's arrival appends those past its
+    // own end, so a fast fit cannot keep the read from ever landing.
+    struct PendingRow {
+        int dataset;
+        std::vector<std::string> cells;
+        std::int64_t end;
+    };
+    std::vector<PendingRow> pending_rows_;
+    void appendRow(int dataset, const std::vector<std::string>& cells);
 #if EDI_UI_INSTRUMENTATION
     struct TracedRebuild {
         std::uint64_t generation;
