@@ -371,14 +371,17 @@ enum class MeasuredFileType {
     Text,         ///< columns of numbers: a pattern, or a single crystal's reflections
     Reflections,  ///< .int and .hkl, reflections only
     Hdf5,         ///< NeXus and HDF5 patterns
-    Gsas          ///< .gss, .gsa, .gda, .gsas or .fxye, refused by gsas_data_refusal where it has a BANK record
+    Gsas          ///< GSAS data files (gsas_data_extensions)
 };
 /// The extensions of MeasuredFileType::Text and Reflections, with their dots.
 const std::vector<std::string>& text_data_extensions();
+/// The usual extensions of GSAS data files, with their dots. The reader goes by what a file holds (is_gsas_data_file).
+const std::vector<std::string>& gsas_data_extensions();
 MeasuredFileType measured_file_type(const std::string& name);
 /// The one rule for which files of a folder are its measurements, for a folder on this computer and at a web address,
 /// when it is loaded and when a linked one is listed again: every file but None. A folder loaded as powder data leaves out
-/// Reflections too: FullProf writes them beside the patterns.
+/// Reflections too: FullProf writes them beside the patterns. A .raw file is left out, as diffractometers write binary files
+/// of that name beside their patterns; a GSAS one is chosen on its own.
 bool is_folder_measurement(const std::string& name, SampleFormEnum sample);
 /// Either of the two for a file a saved project links, from this computer or downloaded: the project opens without those
 /// data, keeps the link and says why, and its other links are read.

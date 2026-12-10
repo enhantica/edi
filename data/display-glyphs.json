@@ -286,7 +286,8 @@
     "app/tutorials/lessons/3.9.json",
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/gsas_data.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -300,7 +301,8 @@
     "app/src/experiment_view_model.cpp",
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/gsas_data.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200

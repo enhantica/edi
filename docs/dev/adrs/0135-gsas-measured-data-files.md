@@ -53,7 +53,10 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
 10. **Copied, never linked.** The points are converted once and kept in the project. A scan's GSAS files are written into the
     project as `.xye` text with their comments, the temperature and the angle. The scan's reader makes an uncertainty below
     1e-4 equal to 1, so a file with one is refused for a scan.
-11. **FullProf import.** It takes the records from the same reader and keeps FullProf's own units and normalisation (ADR-0096).
+11. **Folders.** The one folder rule (ADR-0068) takes GSAS files too: a folder of one GSAS type is a scan, and one that also
+    holds the patterns in another type is refused as a scan by name. `.raw` files are left out of a folder, because
+    diffractometers write binary files of that name.
+12. **FullProf import.** It takes the records from the same reader and keeps FullProf's own units and normalisation (ADR-0096).
 
 ## Consequences
 

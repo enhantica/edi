@@ -60,7 +60,7 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
 /// Why a scan of separate files cannot read the one at `path`, or empty: a GSAS data file (gsas_data_refusal), or a NeXus
 /// or HDF5 file, which is read as one pattern of an experiment or as a series in one file (ADR-0130).
 std::string scan_file_refusal(const std::string& path);
-/// Why the measured files of one folder are no scan, or empty: a scan takes one kind of text file. The file that differs
+/// Why the measured files of one folder are no scan, or empty: a scan takes one kind of file, text or GSAS. The file that differs
 /// is named, with scan_file_refusal's reason where it has one. Only the files that differ are read.
 std::string scan_folder_refusal(const std::vector<std::string>& paths);
 /// Throws scan_file_refusal's text for the first such file of `project`'s declared scan, every file checked: each way a

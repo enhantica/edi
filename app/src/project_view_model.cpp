@@ -3589,7 +3589,7 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
             files.append(QUrl::fromLocalFile(directory.filePath(name)));
             paths.push_back(directory.filePath(name).toStdString());
         }
-        const QString refusal = files.size() < 2 ? tr("The folder must contain at least two dataset files (.xye, .xy, .dat, .txt or .csv)")
+        const QString refusal = files.size() < 2 ? tr("The folder must contain at least two dataset files (.xye, .xy, .dat, .txt, .csv, or GSAS data files)")
                                                  : QString::fromStdString(edi::scan_folder_refusal(paths));
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, files = std::move(files), refusal, copy] {
             if (!self || self->retired_) return;

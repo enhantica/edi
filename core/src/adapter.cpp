@@ -5026,17 +5026,23 @@ const std::vector<std::string>& text_data_extensions() {
     return extensions;
 }
 
+const std::vector<std::string>& gsas_data_extensions() {
+    static const std::vector<std::string> extensions{".gss", ".gsa", ".gda", ".gsas", ".fxye", ".raw", ".xra"};
+    return extensions;
+}
+
 MeasuredFileType measured_file_type(const std::string& name) {
-    static const std::set<std::string> gsas{".gss", ".gsa", ".gda", ".gsas", ".fxye"};
     const std::string extension = lower_extension(name);
     if (extension == ".int" || extension == ".hkl") return MeasuredFileType::Reflections;
     const std::vector<std::string>& text = text_data_extensions();
     if (std::find(text.begin(), text.end(), extension) != text.end()) return MeasuredFileType::Text;
     if (nexus::has_hdf5_extension(name)) return MeasuredFileType::Hdf5;
-    return gsas.count(extension) != 0 ? MeasuredFileType::Gsas : MeasuredFileType::None;
+    const std::vector<std::string>& gsas = gsas_data_extensions();
+    return std::find(gsas.begin(), gsas.end(), extension) != gsas.end() ? MeasuredFileType::Gsas : MeasuredFileType::None;
 }
 
 bool is_folder_measurement(const std::string& name, SampleFormEnum sample) {
+    if (lower_extension(name) == ".raw") return false;
     const MeasuredFileType type = measured_file_type(name);
     return type != MeasuredFileType::None && (type != MeasuredFileType::Reflections || sample == SampleFormEnum::SINGLE_CRYSTAL);
 }
@@ -5045,9 +5051,9 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths) {
     std::map<std::string, std::size_t> counts;
     for (const std::string& path : paths) {
         const MeasuredFileType type = measured_file_type(path);
-        if (type == MeasuredFileType::Text || type == MeasuredFileType::Reflections) ++counts[lower_extension(path)];
+        if (type != MeasuredFileType::None && type != MeasuredFileType::Hdf5) ++counts[lower_extension(path)];
     }
-    // The scan's own kind is the text type most files have; the others are what is in the way.
+    // The scan's own kind is the type most files have; the others are what is in the way.
     std::string own;
     for (const auto& [extension, count] : counts)
         if (own.empty() || count > counts.at(own)) own = extension;
@@ -5056,10 +5062,15 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths) {
         const std::string extension = lower_extension(path);
         const std::string name = std::filesystem::path(path).filename().string();
         if (extension == own) continue;
-        if (const std::string refusal = scan_file_refusal(path); !refusal.empty()) return refusal;
-        if (other.empty() && !own.empty())
-            other = name + " is not a " + own + " file like the others, and a scan reads one kind of text file. Move it out "
-                           "of the folder, or load the files as separate experiments.";
+        const bool gsas = is_gsas_data_file(path);
+        if (!gsas || own.empty())
+            if (const std::string refusal = scan_file_refusal(path); !refusal.empty()) return refusal;
+        if (own.empty()) continue;
+        const std::string why = name + (gsas ? " is a GSAS data file (it has a BANK record) and" : " is") + " not a " + own +
+                                " file like the others, and a scan reads one kind of file. Move it out of the folder, or load "
+                                "the files as separate experiments.";
+        if (gsas) return why;
+        if (other.empty()) other = why;
     }
     return other;
 }
@@ -5876,7 +5887,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     const bool cw = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
     // The angle and DIFC in a GSAS file can be the plain geometry, so they never replace a calibration the experiment has.
     // Several banks each need their own.
-    if (read.gsas && (cw || (rows.banks.empty() && !experiment.instrument.calib_d_to_tof_linear.placeholder)))
+    if (read.gsas && (cw || (rows.banks.empty() && experiment_calibration(experiment).d_to_tof_linear)))
         rows.preset = {};
     const auto take = [cw, &load](BraggPdExperiment& into, PlainDataRows& pattern) {
         PdDataBase data;

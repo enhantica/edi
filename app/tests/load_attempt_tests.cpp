@@ -863,7 +863,8 @@ private slots:
         }
         for (const char* name : {"a.dat", "a.h5", "a.gss"}) QVERIFY(edi::is_folder_measurement(name, edi::SampleFormEnum::POWDER));
         for (const char* name : {"a.nxs", "a.nx5", "a.h5", "a.HDF5"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Hdf5);
-        for (const char* name : {"a.gss", "a.GSA", "a.gda", "a.gsas", "a.fxye"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Gsas);
+        for (const char* name : {"a.gss", "a.GSA", "a.gda", "a.gsas", "a.fxye", "a.raw"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Gsas);
+        QVERIFY(!edi::is_folder_measurement("a.raw", edi::SampleFormEnum::POWDER));  // often a diffractometer's binary file
         for (const char* name : {"README.md", "a.irf", "a.cif", "xye"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::None);
 
         QTemporaryDir root;
@@ -881,6 +882,10 @@ private slots:
         QCOMPARE(refusal({a, b}), QString());
         QVERIFY(refusal({a, b, c}).startsWith(QStringLiteral("c.dat is not a .xye file")));
         QVERIFY(refusal({a, b, gsas}).startsWith(QStringLiteral("d.gss is a GSAS data file")));
+        // The same patterns in both forms: refused by name, none left out in silence. GSAS files alone are a scan.
+        const std::string twin = held("c.gss", "title\nBANK 1 3 3 RALF 1 1 1 1 FXYE\n" + rows);
+        QVERIFY(refusal({c, twin}).startsWith(QStringLiteral("c.gss is a GSAS data file")));
+        QCOMPARE(refusal({twin, gsas}), QString());
         QVERIFY(refusal({a, b, packed}).startsWith(QStringLiteral("e.h5 is a GSAS data file")));
         QVERIFY(refusal({a, b, nexus}).startsWith(QStringLiteral("q_without_wavelength.h5 is a NeXus or HDF5 file")));
     }
