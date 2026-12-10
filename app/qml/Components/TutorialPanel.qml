@@ -4027,8 +4027,8 @@ Popup {
             width: parent.width
             wrapMode: Text.WordWrap
             text: {
-                const back = Session.projectSetAsideName !== "" ? qsTr("Choose Close the tutorial and its project to return to yours.") : qsTr("Choose Close the tutorial and its project to close it without saving.");
-                const keep = qsTr("Choose Keep working in this project to leave it open and unsaved.");
+                const back = Session.projectSetAsideName !== "" ? qsTr("Click the cross to close the tutorial and its project and return to yours.") : qsTr("Click the cross to close the tutorial and its project without saving.");
+                const keep = qsTr("Click the check mark to keep working in this project, unsaved.");
                 const unsaved = Session.projectSetAsideModified ? " " + qsTr("Keeping it closes %1 without saving its changes.").arg(Session.projectSetAsideName) : "";
                 return `${back} ${keep}${unsaved}`;
             }
