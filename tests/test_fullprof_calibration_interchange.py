@@ -264,7 +264,7 @@ def _linked_width_project(tmp_path, *, paired, mode, width, sample):
     start = tmp_path / 'start'
     project.save_as(str(start))
     bank = start / 'experiments/bank.edi'
-    tag = f'_peak_correction.{width}' if paired else f'_peak.{width}'
+    tag = f'_peak_correction.{width}' if paired else f'_instrument_profile.{width}'
     key = tag.lstrip('_')
     text = re.sub(rf'(?m)^({re.escape(tag)}|_peak\.{sample}) .*\n', '', bank.read_text())
     bank.write_text(text + f'\n{tag} 0.02()\n_peak.{sample} 0.01\n', encoding='utf-8')
@@ -564,7 +564,13 @@ def _native_calibration(project, directory):
     return dict(
         line.split(maxsplit=1)
         for line in filename.read_text().splitlines()
-        if line.startswith(('_peak.', '_peak_correction.', '_instrument.')) and ' ' in line
+        if line.startswith((
+            '_peak_profile.',
+            '_instrument_profile.',
+            '_peak_correction.',
+            '_instrument.',
+        ))
+        and ' ' in line
     )
 
 
