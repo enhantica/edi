@@ -31,6 +31,7 @@
 #include "example_list_model.hpp"
 #include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
+#include "online_search.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
 #include "scan_downloader.hpp"
@@ -1148,6 +1149,37 @@ private slots:
         QVERIFY2(refused.isEmpty(), qPrintable(project->lastError()));
         if (project->dataLoadQuestion().active) QVERIFY(project->applyDataLoadDefaults(true));
         QTRY_VERIFY_WITH_TIMEOUT(loaded(), 15000);
+        QCOMPARE(edi::scan_datasets(project->project()).files, (std::vector<std::string>{"run_1.xye", "run_2.xye"}));
+    }
+
+    // A downloaded folder's .raw files count only when they are GSAS files, as in a folder on this computer.
+    void aDownloadedFolderLeavesOutBinaryRawFiles() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QByteArray gsas = "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        QList<QUrl> files;
+        QList<CollectionOrigin> origins;
+        for (const char* name : {"run_1.raw", "detector.raw", "run_2.RAW"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(path, qstrcmp(name, "detector.raw") == 0 ? QByteArray("RAW1.01\0\0\1\2", 11) : gsas));
+            files.append(QUrl::fromLocalFile(path));
+            origins.append(CollectionOrigin{{}, {}, QString::fromLatin1(name), QStringLiteral("https://example.org/runs")});
+        }
+        const QList<QUrl> kept{files.at(0), files.at(2)};
+        keep_folder_measurements(files, origins);
+        QCOMPARE(files, kept);
+        QCOMPARE(origins.size(), 2);
+        QCOMPARE(origins.at(0).url, QStringLiteral("run_1.raw"));
+        QCOMPARE(origins.at(1).url, QStringLiteral("run_2.RAW"));
+        // What is left loads as a scan.
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        project->project().experiments.front()->instrument.calib_d_to_tof_linear.placeholder = false;
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, true, true, origins)),
+                 qPrintable(project->lastError()));
         QCOMPARE(edi::scan_datasets(project->project()).files, (std::vector<std::string>{"run_1.xye", "run_2.xye"}));
     }
 
