@@ -7983,14 +7983,16 @@ void ProjectViewModel::scanFilesArrived() {
         target.experiments.size() == 1 && !target.sequential_fit.template_file.empty() &&
         !edi::holds_measured_data(*scan) && target.linked_scan_demand->local(target.sequential_fit.template_file)) {
         const QPointer<ProjectViewModel> self(this);
+        bool taken = true;
         try {
             edi::set_scan_template_file(target, target.sequential_fit.template_file);
         } catch (const std::exception& refusal) {
+            // Reported once; a file that came in the same batch is still shown below.
             template_refused_ = target.linked_scan_demand;
+            taken = false;
             emit message(QString::fromUtf8(refusal.what()));
-            return;
         }
-        publishPreparedScan();
+        if (self && !retired_ && taken) publishPreparedScan();
         if (!self || retired_) return;
     }
     // The shown dataset's view refused for want of its files: shown again once they are here.

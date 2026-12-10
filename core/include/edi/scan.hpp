@@ -404,9 +404,16 @@ SequentialFitConfig scan_runtime_config(const Project& project);
 /// selected by exactly one of the saved patterns. Sets `Project::linked_scan_folder` and answers it. Throws
 /// online::Unreachable when the files cannot be reached, std::invalid_argument naming the file or field otherwise.
 /// A scan read on demand is given to `listed` once its file list is checked, before any of its files is read.
+/// The demand a project's scan was read through before, with the hold on its folder: a new preparation of the same
+/// checked list carries it on, so the requests already out in its slots are the ones it waits for.
+struct PreviousScanDemand {
+    std::shared_ptr<ScanDemand> demand;
+    std::shared_ptr<const void> hold;
+};
 std::string prepare_scan(Project& project, const std::function<std::vector<online::ListedFile>()>& members,
                          const online::MemberFetch& fetch,
-                         const std::function<void(const std::shared_ptr<ScanDemand>&)>& listed = {});
+                         const std::function<void(const std::shared_ptr<ScanDemand>&)>& listed = {},
+                         const PreviousScanDemand& previous = {});
 
 /// Makes `file` the template dataset: the template experiment's data becomes that file's, read as the driver reads
 /// it, and `_sequential_fit.template_file` names it. No parameter changes; a refusal changes nothing.

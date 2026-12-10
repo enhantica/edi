@@ -148,6 +148,21 @@ void ScanDemand::want(const std::string& name) const {
     if (wanted) wanted(name);
 }
 
+bool ScanDemand::reads(const online::DataLink& link, const std::vector<online::ListedFile>& members) const {
+    if (link.digest != link_.digest || members.size() != members_.size()) return false;
+    for (std::size_t i = 0; i < members.size(); ++i)
+        if (members[i].name != members_[i].name || members[i].sha256 != members_[i].sha256 ||
+            members[i].bytes != members_[i].bytes)
+            return false;
+    return true;
+}
+
+void ScanDemand::close_and_settle() {
+    close();
+    std::unique_lock held(lock_);
+    while (busy_[0] || busy_[1]) changed_.wait_for(held, std::chrono::milliseconds(100));
+}
+
 void ScanDemand::close() {
     {
         const std::lock_guard held(lock_);

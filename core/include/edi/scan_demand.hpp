@@ -48,9 +48,15 @@ class ScanDemand {
     /// in the background first.
     void set_wanted(std::function<void(const std::string& name)> wanted);
     void want(const std::string& name) const;
+    /// Whether this demand reads exactly `members` (names, digests and sizes) for `link`: a preparation that checked
+    /// the same list carries this demand on instead of starting a second one beside it.
+    bool reads(const online::DataLink& link, const std::vector<online::ListedFile>& members) const;
     /// No more files: every wait ends and every later ensure throws ScanClosed. The project that prepared the scan
     /// closes it when it closes, so nothing waits on a window that is going away.
     void close();
+    /// Closes, then returns once no request of its slots is still out: a demand replacing this one starts only then,
+    /// so the two slots stay the limit across a new preparation.
+    void close_and_settle();
     bool closed() const;
 
    private:

@@ -545,14 +545,17 @@ private slots:
 
     void templateHoldsUpNoOtherFile_data() {
         QTest::addColumn<bool>("unreadable");
-        QTest::newRow("held") << false;
-        QTest::newRow("unreadable") << true;
+        QTest::addColumn<bool>("together");
+        QTest::newRow("held") << false << false;
+        QTest::newRow("unreadable") << true << false;
+        QTest::newRow("unreadable, with the shown file") << true << true;
     }
 
     // A linked scan opens on its checked list: a template file that does not come, or comes and cannot be read as a
     // pattern, keeps neither the scan nor its other files from the user.
     void templateHoldsUpNoOtherFile() {
         QFETCH(bool, unreadable);
+        QFETCH(bool, together);
         QTemporaryDir cache;
         QTemporaryDir root;
         QVERIFY(cache.isValid() && root.isValid());
@@ -611,6 +614,8 @@ private slots:
 
         QStringList requested;
         QStringList messages;
+        // Replies kept back, to come in one batch.
+        QList<std::function<void()>> kept;
         Session session(nullptr);
         connect(&session, &Session::projectChanged, &session, [&] {
             auto* project = session.project();
@@ -622,6 +627,10 @@ private slots:
                     requested << name;
                     // Held: the template's reply never comes while the test runs.
                     if (name == templateName && !unreadable) return;
+                    if (together && (name == templateName || name == names.at(2))) {
+                        kept << [done, data = content(name)] { done(data, {}, false); };
+                        return;
+                    }
                     done(content(name), {}, false);
                 });
         });
@@ -632,11 +641,32 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(project->datasets()->rowCount(), count, 15000);
         QVERIFY(!project->needsCollectionData());
         QTRY_VERIFY_WITH_TIMEOUT(requested.contains(templateName), 15000);
-        if (!unreadable) {
+        if (together) {
+            // The template that cannot be read and the shown file come in the same batch: the template is reported
+            // and the shown dataset still shows its data.
+            project->setCurrentExperimentIndex(2);
+            QTRY_COMPARE_WITH_TIMEOUT(kept.size(), 2, 15000);
+            for (const auto& reply : kept) reply();
+            QTRY_VERIFY_WITH_TIMEOUT(!messages.isEmpty(), 15000);
+            QTRY_VERIFY_WITH_TIMEOUT(project->currentDatasetIndex() == 2 &&
+                                         edi::holds_measured_data(project->project().experiment()),
+                                     15000);
+        } else if (!unreadable) {
             // A view of another dataset is fetched in its own slot while the template's request is still out.
             project->setCurrentExperimentIndex(2);
             QTRY_VERIFY_WITH_TIMEOUT(requested.contains(names.at(2)), 15000);
             QTRY_VERIFY_WITH_TIMEOUT(project->downloadLocal() >= 1, 15000);
+            // Prepared again, as a fit start does: the template's request still out is the only one for it.
+            bool prepared = false;
+            QString refusal;
+            project->fetchCollectionData([&](const QString& error) {
+                refusal = error;
+                prepared = true;
+            });
+            QTRY_VERIFY_WITH_TIMEOUT(prepared, 15000);
+            QVERIFY2(refusal.isEmpty(), qPrintable(refusal));
+            QTest::qWait(500);
+            QCOMPARE(requested.count(templateName), 1);
         } else {
             // The download goes on past it, and the user is told why the template shows nothing.
             QTRY_VERIFY_WITH_TIMEOUT(project->downloadLocal() >= 1, 15000);

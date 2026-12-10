@@ -256,7 +256,8 @@ std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, con
 // from the cache when it holds exactly the linked files, else listed again from the address and each file read from
 // where the listing says, every file checked through the saved file list.
 void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Transport& transport,
-                      const std::function<void(const std::shared_ptr<edi::ScanDemand>&)>& listed) {
+                      const std::function<void(const std::shared_ptr<edi::ScanDemand>&)>& listed,
+                      const PreviousScanDemand& previous) {
     const std::string url = scan.data_url;
     const bool held_before = cache_has_entry(scan.data_digest);
     // A scan read on demand keeps the member fetch after this returns, so what it reads from is its own.
@@ -329,7 +330,7 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
                 }
                 return read_file(*source, *file);
             },
-            listed);
+            listed, previous);
     } catch (const Unreachable& error) {
         throw Unreachable("linked data not available offline: " + url + ": " +
                           (held_before ? std::string(kDamaged) : std::string()) + error.what());
@@ -690,11 +691,13 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
     // folder's file list, each checked against its digest and the list against the link's. Checked again every time,
     // so a file changed or added in the folder since never reaches the fit.
     if (const BraggPdExperiment* scan = linked_scan_experiment(project)) {
+        // A demand this project already reads through is carried on when the list checks the same (prepare_scan).
+        const PreviousScanDemand previous{project.linked_scan_demand, project.linked_scan_folder_hold};
         project.linked_scan_folder.clear();
         project.linked_scan_folder_hold.reset();
         project.linked_scan_demand.reset();
         if (scan->collection_id.empty()) {
-            prepare_web_scan(project, *scan, transport, files.listed);
+            prepare_web_scan(project, *scan, transport, files.listed, previous);
         } else {
             const std::string id = scan->collection_id;
             const bool held_before = cache_has_entry(scan->data_digest);
@@ -702,7 +705,8 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
                 // The fetch is kept for a scan read on demand, so it holds its own copy of the reader.
                 prepare_scan(
                     project, [&] { return files.members(id); },
-                    [files, id](const ListedFile& member) { return files.member(id, member); }, files.listed);
+                    [files, id](const ListedFile& member) { return files.member(id, member); }, files.listed,
+                    previous);
             } catch (const std::invalid_argument& error) {
                 const std::string text = error.what();
                 if (!text.starts_with("which ")) throw;
