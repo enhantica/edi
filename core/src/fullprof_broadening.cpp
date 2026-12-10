@@ -39,10 +39,6 @@ int harmonic_size_model(const std::string& laue_class) {
     return 0;
 }
 
-double width_per_breadth(bool tof, double lambda_or_dtt1) {
-    return tof ? 2e-3 / std::numbers::pi * lambda_or_dtt1 : 0.03647562611 * lambda_or_dtt1;
-}
-
 std::vector<StephensModel> stephens_models(const std::string& laue_class) {
     const std::vector<std::string> first{"S400", "S040", "S004", "S220", "S202"};
     if (laue_class == "2/m") {

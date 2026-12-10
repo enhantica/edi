@@ -19,6 +19,7 @@
 #include <sstream>
 #include <string_view>
 
+#include "crysta/broadening_bases.hpp"
 #include "edi/categories.hpp"
 #include "edi/edit.hpp"
 #include "edi/parameter_walk.hpp"
@@ -2142,7 +2143,8 @@ void isotropic_into_harmonic(const PCR& pcr, Pattern& pattern, Refinement& refin
                      "' need its K00 or Y00 term and the pattern's wavelength",
                  begin);
     }
-    const double factor = 1. / fullprof_broadening::width_per_breadth(tof, scale->value.get());
+    // FullProf's platelet SZ is a Lorentzian width per unit breadth; crysta reads the breadth.
+    const double factor = 1. / crysta::size_width_per_breadth(tof, scale->value.get());
     Parameter& parameter = constant->value;
     const auto held = refine.codes.find(&parameter);
     if (held != refine.codes.end() && isotropic.code != 0.) {

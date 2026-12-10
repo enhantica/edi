@@ -1551,6 +1551,10 @@ detail::NativeFree detail::native_free_set(const std::vector<std::vector<double>
     return out;
 }
 
+std::string detail::monomial_label(const std::array<int, 3>& powers, int degree) {
+    return crysta::monomial_term_label(powers, degree);
+}
+
 std::vector<double> detail::monomial_vector(int degree, const std::vector<HklTerm>& form) {
     return crysta::monomial_coefficients(degree, to_engine(form));
 }

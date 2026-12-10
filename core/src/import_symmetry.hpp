@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 #include <array>
+#include <string>
 #include <vector>
 
 #include "edi/io.hpp"
@@ -61,5 +62,7 @@ NativeFree native_free_set(const std::vector<std::vector<double>>& source, const
                                   const std::function<void(std::size_t)>& refuse);
 // A form as a vector over its monomials, h^i k^j l^m with i + j + m = degree, in a fixed order.
 std::vector<double> monomial_vector(int degree, const std::vector<HklTerm>& form);
+// One monomial's label, as NativeForm::outside names it.
+std::string monomial_label(const std::array<int, 3>& powers, int degree);
 }  // namespace detail
 }  // namespace edi

@@ -21,10 +21,6 @@ std::vector<std::vector<std::string>> applied_harmonics(int size_model);
 // The Size-Model whose harmonics a crysta Laue class takes, or 0 when FullProf has none for it.
 int harmonic_size_model(const std::string& laue_class);
 
-// A harmonic or platelet coefficient is FullProf's Lorentzian width per unit breadth: CW
-// 0.03647562611 lambda (degrees), TOF (2/pi) 1e-3 Dtt1. crysta reads the breadth, so a FullProf
-// platelet SZ is SZ / this constant, while the harmonic coefficients carry over as read.
-double width_per_breadth(bool tof, double lambda_or_dtt1);
 
 // FullProf's Stephens strain (Str=1) for a crysta Laue class: its Strain-Model and the S_HKL labels ("S400", ...) in
 // pcr line order. Only the classes whose CrysFML terms are plain sums over the class's index permutations are listed

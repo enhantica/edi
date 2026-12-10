@@ -654,8 +654,7 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
                 for (std::size_t i = 0; i < names.size(); ++i) {
                     if (terms[i] == 0.) continue;
                     for (const auto& term : names[i].second) {
-                        if ("S" + std::to_string(term.powers[0]) + std::to_string(term.powers[1]) +
-                                std::to_string(term.powers[2]) == form.outside) {
+                        if (detail::monomial_label(term.powers, 4) == form.outside) {
                             auto named = form;
                             named.outside = names[i].first;
                             refusal("mustrain", named);
