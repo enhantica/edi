@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Replace only the per-search transport in the Qt test binary. All requests,
-// callbacks and model updates still use the shipped OnlineSearch implementation.
+// Replay discovery in the Qt test binary and route pinned payloads to loopback.
+// The app still handles discovery, selection, downloading and importing.
 #include "online_search.hpp"
 #include "online_sources.hpp"
 #include "session.hpp"
@@ -133,6 +133,25 @@ public:
         if (transport) return transport == network_;
         network_ = new ScriptedNetwork(search);
         transport = network_;
+        return true;
+    }
+
+    // Keep the resolved GitHub path (including the commit) on the wire, and
+    // substitute only the origin so the worker can reach the fixture server.
+    Q_INVOKABLE bool routeGitHubPayload(edi_app::OnlineSearch* search, int row, const QUrl& expected,
+                                        const QUrl& loopback) {
+        if (!search || search->busy() || loopback.scheme() != QStringLiteral("http") ||
+            loopback.host() != QStringLiteral("127.0.0.1") || loopback.port() < 1)
+            return false;
+        auto* results = search->results();
+        const auto* entry = results->at(row);
+        if (!entry || entry->files.size() != 1 || QUrl(QString::fromStdString(entry->files.front().path)) != expected)
+            return false;
+        auto entries = results->entries();
+        QUrl routed = loopback;
+        routed.setPath(expected.path(QUrl::FullyEncoded), QUrl::StrictMode);
+        entries.at(static_cast<std::size_t>(row)).files.front().path = routed.toString(QUrl::FullyEncoded).toStdString();
+        results->assign(std::move(entries));
         return true;
     }
 

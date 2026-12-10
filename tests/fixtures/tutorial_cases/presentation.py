@@ -132,6 +132,9 @@ def assert_tag_cell(cell, record, root=ROOT):
     registry = json.loads((root / 'app/examples/tags.json').read_text())
     reference = json.loads(Path(__file__).with_name('glyphs.json').read_text())
     for chip, tag in zip(actual, record['tags'], strict=True):
+        assert tag['value'] in registry['tags'].get(tag['facet'], {}), (
+            f'The notebook uses only declared tag values: {tag}'
+        )
         definition = registry['tags'][tag['facet']][tag['value']]
         images = svg_documents(chip)
         if chip.name == 'img':
@@ -156,10 +159,10 @@ def assert_tag_cell(cell, record, root=ROOT):
             assert 'style' in chip.attrs or chip.get('class'), (
                 'Gate 3/4: notebook tags are styled small coloured labels'
             )
-        if definition['glyph']:
+        icon = definition['icon']
+        if icon.startswith('ed:') or definition['glyph']:
             assert len(images) == 1, 'Gate 3/4: every app glyph has one embedded SVG in its tag'
             digest, box = svg_identity(images[0])
-            icon = definition['icon']
             expected = (
                 reference['motif_glyphs'][icon]
                 if icon.startswith('ed:')
@@ -183,12 +186,13 @@ def assert_overview_tag(chip, tag, root=ROOT):
     assert chip.get('data-ed-tag') == tag['facet'] and chip.get('data-ed-token') == tag['value'], (
         'An overview tag retains its exact declared facet and token'
     )
+    glyph = overview_glyph(definition)
     symbols = chip.select('.ed-reference-icon')
-    assert len(symbols) == bool(definition['glyph']), (
+    assert len(symbols) == bool(glyph), (
         'An overview tag has exactly its shared app icon, when declared'
     )
     for symbol in symbols:
-        assert symbol.get('aria-hidden') == 'true' and symbol.get_text() == definition['glyph'], (
+        assert symbol.get('aria-hidden') == 'true' and symbol.get_text() == glyph, (
             'The exact shared app glyph is decorative and separate from the tag label'
         )
     label = BeautifulSoup(str(chip), 'html.parser')
@@ -197,3 +201,11 @@ def assert_overview_tag(chip, tag, root=ROOT):
     assert label.get_text(' ', strip=True) == tag['label'] == definition['label'], (
         'The overview retains the exact visible and accessible declared tag label'
     )
+
+
+def overview_glyph(definition):
+    icon = definition['icon']
+    if icon.startswith('ed:'):
+        reference = json.loads((ROOT / 'tests/fixtures/icon_set/reference.json').read_text())
+        return chr(reference['glyphs'][icon.removeprefix('ed:')])
+    return definition['glyph']

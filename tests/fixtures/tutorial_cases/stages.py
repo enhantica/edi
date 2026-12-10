@@ -790,7 +790,12 @@ def prose_cycles(source, population=None):  # noqa: PLR0912, PLR0914, PLR0915 - 
             if not instruction:
                 continue
             groups = {name for name, pattern in phrases if re.search(pattern, command)}
-            if re.search(r'\binstrument\b(?! profile)', command):
+            # A category chosen before a named Free action is navigation. It
+            # supplies the scope only when the action is Free all.
+            instrument_scope = command[instruction.start() :]
+            if re.fullmatch(r'free\s*[·:]?\s*all', instruction[0]):
+                instrument_scope = command
+            if re.search(r'\binstrument\b(?! profile)', instrument_scope):
                 groups.add(
                     'zero shift' if re.search(r'zero|2θ.*offset', heading) else 'calibration'
                 )
