@@ -8,7 +8,7 @@ series follows the curve closely enough.
 ## In the app
 
 On the Experiment page, the **Background** group's **Estimate** button replaces the points or terms with an
-estimate; Undo brings the old ones back. The **estimation mode**, on the Extra tab beside the baseline method, says
+estimate; Undo brings the old ones back. The **estimation mode**, on the Tools tab beside the baseline method, says
 whether the points or terms
 stay as they are and can be edited (manual) or are estimated again whenever the measured data or the settings change
 (auto). In auto mode the table only shows them: choose manual to edit them. You can still free or fix a value from the popup a

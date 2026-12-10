@@ -14,7 +14,7 @@ import edi.app
 // `background`: one line with the type selector over the core's supported types, the manual/auto choice of the
 // estimate and, for `polynomial`, its origin or, for `chebyshev`, its domain; then that type's table — for
 // `line-segment` the point list (id, position, intensity), for the others the term list (id, order, coefficient),
-// each with append and remove. Every type has Estimate, from the measured pattern with the settings in Extras
+// each with append and remove. Every type has Estimate, from the measured pattern with the settings in Tools
 // (BackgroundExtrasGroup, ADR-0040).
 // Another type replaces the background, as diffraction-lib's does: the new type starts empty, so a background that
 // holds rows asks first.
@@ -30,8 +30,8 @@ Column {
     // and the buttons below it are disabled until the mode is manual (the owner, 2026-10-20).
     readonly property bool automatic: experiment !== null && experiment.backgroundEstimateMode === "auto"
     // Why those buttons are disabled, in place of what they do.
-    readonly property string autoPointsTip: qsTr("Auto estimates the points before each calculation. Choose Manual in Extra to edit or estimate them yourself.")
-    readonly property string autoTermsTip: qsTr("Auto estimates the terms before each calculation. Choose Manual in Extra to edit or estimate them yourself.")
+    readonly property string autoPointsTip: qsTr("Auto estimates the points before each calculation. Choose Manual in Tools to edit or estimate them yourself.")
+    readonly property string autoTermsTip: qsTr("Auto estimates the terms before each calculation. Choose Manual in Tools to edit or estimate them yourself.")
     // Estimate works on the measured pattern: without one it is disabled, its tooltip saying why (the owner, 2026-10-27).
     readonly property bool measured: experiment !== null && !experiment.calculationOnly
     readonly property string needsDataTip: qsTr("Estimate needs measured data: load data into this experiment first")
@@ -74,7 +74,7 @@ Column {
     spacing: AppSizes.groupContentSpacing
 
     // One line above the table (the owner, 2026-10-20): the type, then a polynomial's origin or a Chebyshev series'
-    // domain, all of one width. The estimation mode is an advanced choice, in Extra (the owner, 2026-12-10).
+    // domain, all of one width. The estimation mode is an advanced choice, on Tools beside the method (the owner, 2026-12-10).
     EaElements.GroupRow {
         id: settingsRow
 
@@ -276,7 +276,7 @@ Column {
                 EstimateButton {
                     width: pointButtons.buttonWidth
                     active: group.measured && !group.automatic
-                    toolTip: group.automatic ? group.autoPointsTip : group.measured ? qsTr("Estimate the points from the measured pattern, with the settings in Extras") : group.needsDataTip
+                    toolTip: group.automatic ? group.autoPointsTip : group.measured ? qsTr("Estimate the points from the measured pattern, with the settings in Tools") : group.needsDataTip
                 }
             }
         }
@@ -409,7 +409,7 @@ Column {
                 EstimateButton {
                     width: termButtons.buttonWidth
                     active: group.measured && !group.automatic
-                    toolTip: group.automatic ? group.autoTermsTip : group.measured ? qsTr("Estimate the terms from the measured pattern, with the settings in Extras") : group.needsDataTip
+                    toolTip: group.automatic ? group.autoTermsTip : group.measured ? qsTr("Estimate the terms from the measured pattern, with the settings in Tools") : group.needsDataTip
                 }
             }
         }

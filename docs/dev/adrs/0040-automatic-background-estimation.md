@@ -120,7 +120,7 @@ takes.
 7. **The app.** On the Main tab the Background group offers Estimate for every type, in the place and with the
    `magic` icon of the Autodetect button ADR-0017 §4 showed disabled, and the owner's name for the action
    (2026-10-10). The manual/auto choice, labelled "estimation mode" for every type with a tooltip on both values, is
-   on the Extra tab beside the baseline method, an advanced choice (the owner, 2026-12-10, amending the 2026-10-20
+   on the Tools tab beside the baseline method, an advanced choice (the owner, 2026-12-10, amending the 2026-10-20
    place beside the type); one line above the table holds the type and a polynomial's origin or a Chebyshev series'
    x min and x max, all of one width; Estimate replaces the points or terms with the estimate the project's settings give, as
    one Undo step. In auto mode the table stays scrollable but is not edited (the owner, 2026-10-20): the id,
