@@ -725,8 +725,8 @@ void MagneticFormFactorListModel::setApproximation(int row, const QString& appro
         return;
     }
     // A form-factor row may come or go: the parameter set changes.
-    editor_.apply(edi::Edit::magnetic_approximation(structure_, site->type_symbol.value(), approximation.toStdString()),
-                  true);
+    editor_.apply_undoable(
+        edi::Edit::magnetic_approximation(structure_, site->type_symbol.value(), approximation.toStdString()));
 }
 
 namespace {
