@@ -33,20 +33,22 @@ OnlineLinkAddressSession {
         checkSeries(project, 0);
     }
 
-    function checkSeries(project, row) {
+    function checkSeries(project, row, count = 12, level = 100, stem = "twelve-series") {
         tryVerify(() => {
             settle();
-            return project.scan && project.datasets.count === 12 && project.readyForEdit();
-        }, 10000, "The project exposes the complete twelve-pattern sequential scan");
-        const expected = Array.from({length: 12}, (_, index) => "twelve-series_" + index);
-        compare(Array.from({length: 12}, (_, index) => project.datasets.text(index, "file")), expected,
-                "The file keys retain all twelve patterns in their authored order");
+            return project.scan && project.datasets.count === count && project.readyForEdit();
+        }, 10000, "The project exposes all " + count + " patterns of the selected series");
+        const expected = Array.from({length: count}, (_, index) => stem + "_" + index);
+        compare(Array.from({length: count}, (_, index) => project.datasets.text(index, "file")), expected,
+                "The file keys retain every pattern in its authored order");
+        compare(Array.from({length: count}, (_, index) => project.datasets.text(index, "name")), expected,
+                "The published dataset names agree with the series keys");
         project.currentExperimentIndex = row;
         tryVerify(() => {
             settle();
             const first = Probe.rows(project.currentExperiment.pattern).find(point => point.x === 20);
             return project.currentDatasetIndex === row && Probe.datasetReady(project) &&
-                   first !== undefined && first.intensityMeas === 100 + row;
+                   first !== undefined && first.intensityMeas === level + row;
         }, 10000, "The selected pattern exposes its independently authored count");
     }
 
@@ -103,6 +105,37 @@ OnlineLinkAddressSession {
         Session.setNextSaveData("linked");
         verify(Session.save(), "Ordinary Save writes the linked series: " + Session.lastError);
         tryCompare(Session.project, "modified", false, 5000, "The series declaration was saved");
+    }
+
+    function check_save_local_series_as_copy() {
+        startLocalSeries();
+        const input = seriesInput();
+        Session.setNextSaveData("copy");
+        verify(Session.saveProjectAs(input.destination, input.zip, false),
+               "Save As with Copy data includes a local HDF5 series: " + Session.lastError);
+        Session.closeProject();
+    }
+
+    function check_reopen_local_series_copy() {
+        verify(Session.openProject(seriesInput().destination), "The self-contained copy opens: " + Session.lastError);
+        checkSeries(Session.project, 0);
+        checkSeries(Session.project, 11);
+    }
+
+    function check_replace_linked_series_same_name() {
+        startLocalSeries();
+        const project = Session.project;
+        checkSeries(project, 3);
+        MeasuredLoad.run(this, app, project, () => {
+            verify(project.loadDatasets(project.currentExperiment, [seriesInput().replacement], true, false),
+                   "Replace loads the other folder's HDF5 series without copying it: " + project.lastError);
+        }, {uncheck: ["excludedRegions", "background", "scale"]});
+        checkSeries(project, 3, 7, 500);
+        checkSeries(project, 6, 7, 500);
+        verify(project.canUndo, "The whole linked series replacement is undoable");
+        project.undo();
+        checkSeries(project, 3);
+        checkSeries(project, 11);
     }
 
     function check_load_web_series() {

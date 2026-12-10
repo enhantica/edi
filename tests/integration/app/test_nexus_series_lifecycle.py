@@ -3,6 +3,7 @@
 import json
 import shutil
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ from tests.system.py import test_online_link_delivery
 
 loopback_host = test_online_link_delivery.host
 SERIES = ROOT / 'tests/fixtures/table_widths/series/twelve-series.h5'
+REPLACEMENT = SERIES.with_name('seven-series.h5')
 SERIES_PATH = '/twelve-series.h5'
 MIB = 1024**2
 
@@ -78,6 +80,41 @@ def test_save_does_not_read_all_bytes_of_a_linked_hdf5_series(tmp_path, series_p
         f'Save may read the series metadata and requested pattern, but must bypass the full '
         f'{logical_size}-byte linked input. The app read {read_bytes} bytes.'
     )
+
+
+@pytest.mark.parametrize('format', ['folder', 'archive'])
+def test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source(
+    tmp_path, series_project, format
+):
+    source, project = series_project
+    zipped = format == 'archive'
+    destination = tmp_path / ('included.zip' if zipped else 'included')
+    with series_host(
+        tmp_path / 'copy', source, project, destination=destination.as_uri(), zip=zipped
+    ) as app:
+        app.check('save_local_series_as_copy')
+        if zipped:
+            with zipfile.ZipFile(destination) as archive:
+                [member] = [name for name in archive.namelist() if name.endswith('.h5')]
+                assert archive.read(member) == source.read_bytes()
+        else:
+            [member] = destination.rglob('*.h5')
+            assert member.read_bytes() == source.read_bytes()
+        source.rename(source.with_suffix('.offline'))
+        app.check('reopen_local_series_copy')
+
+
+def test_replace_linked_series_from_another_folder_with_the_same_leaf_and_undo(
+    tmp_path, series_project
+):
+    source, project = series_project
+    replacement = tmp_path / 'other-run' / source.name
+    replacement.parent.mkdir()
+    shutil.copyfile(REPLACEMENT, replacement)
+    with series_host(
+        tmp_path / 'replace', source, project, replacement=replacement.as_uri()
+    ) as app:
+        app.check('replace_linked_series_same_name')
 
 
 def test_saved_web_hdf5_reopens_as_a_series_from_its_warm_cache(
