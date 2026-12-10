@@ -2,7 +2,7 @@
 
 **Built, not copied**, by `tools/cli_projects/build_ceo2_round_robin.py` from one file of the round robin.
 
-## Source
+## Sources
 
 | file | what | sha256 |
 | --- | --- | --- |

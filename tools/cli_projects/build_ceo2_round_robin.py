@@ -148,6 +148,8 @@ def project(name: str, title: str, description: str = '') -> edi.Project:
     built.metadata.title = title
     if description:
         built.metadata.description = description
+    # CIF's empty value until the examples credit their authors, as every catalogue project has it.
+    built.metadata.authors = '.'
     # A new project holds one unnamed structure and experiment; the builder adds its own.
     built.structures.clear()
     built.experiments.clear()
