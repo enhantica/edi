@@ -5244,6 +5244,10 @@ SphericalMoment spherical_moment(const AtomSiteMoment& moment);
 void check_spherical_moments(const Structure& structure);
 bool follow_spherical_moments(Structure& structure);
 std::uint64_t engine_structure_factor_evaluations() noexcept;
+// Work counted since the process started, on every thread: symmetry answers crysta worked out, and structures
+// converted for crysta.
+std::uint64_t engine_symmetry_answers() noexcept;
+std::uint64_t structure_conversions() noexcept;
 // The chi-square tolerance a fit uses when `_minimizer.chi_square_tolerance` is not declared: the
 // LINKED crysta's default, forwarded like default_descent() (the app shows the value the minimizer
 // actually uses).

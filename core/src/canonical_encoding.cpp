@@ -684,6 +684,57 @@ std::string geometry_inputs(const Structure& structure) {
     return out;
 }
 
+std::string conversion_text(const Structure& structure) {
+    std::string out;
+    out.reserve(4096);
+    put_structure(out, structure, Scope::Everything);
+    // What the stale-source encoding leaves out.
+    const auto put_number = [&out](const std::optional<double>& value) {
+        out += value.has_value() ? 'V' : '-';
+        if (value.has_value()) put_double(out, *value);
+    };
+    const auto put_state = [&](const Parameter& parameter) {
+        put_number(parameter.uncertainty.get());
+        put_number(parameter.start_value.get());
+        put_number(parameter.start_uncertainty.get());
+        put_u64(out, static_cast<std::uint64_t>(parameter.dependence));
+    };
+    const Cell& cell = structure.cell;
+    for (const Parameter* value : {&cell.length_a, &cell.length_b, &cell.length_c, &cell.angle_alpha, &cell.angle_beta,
+                                   &cell.angle_gamma}) {
+        put_state(*value);
+    }
+    for (const auto& site : structure.atom_sites) {
+        put_text(out, site->signed_site_symmetry.value());
+        for (const Parameter* value : {&site->fract_x, &site->fract_y, &site->fract_z, &site->occupancy, &site->adp_iso}) {
+            put_state(*value);
+        }
+    }
+    for (const auto& tensor : structure.atom_site_aniso) {
+        for (const Parameter* value : {&tensor->adp_11, &tensor->adp_22, &tensor->adp_33, &tensor->adp_12, &tensor->adp_13,
+                                       &tensor->adp_23}) {
+            put_state(*value);
+        }
+    }
+    put_u64(out, structure.atom_site_moment.size());
+    for (const auto& moment : structure.atom_site_moment) {
+        put_text(out, moment->symmform.value());
+        out += moment->spherical_form.get() ? 'S' : '-';
+        for (const Parameter* value : {&moment->crystalaxis_x, &moment->crystalaxis_y, &moment->crystalaxis_z,
+                                       &moment->spherical_modulus, &moment->spherical_polar, &moment->spherical_azimuthal}) {
+            put_state(*value);
+        }
+    }
+    for (const auto& row : structure.magnetic_form_factors) {
+        for (const Parameter* value : {&row->j2_coefficient, &row->j4_coefficient, &row->j6_coefficient}) put_state(*value);
+    }
+    for (const auto& row : structure.mode_amplitudes) put_state(row->value);
+    put_u64(out, structure.fixed_target_uncertainty_companions.size());
+    for (const std::string& tag : structure.fixed_target_uncertainty_companions) put_text(out, tag);
+    out += structure.preserve_crystal_identity ? 'P' : '-';
+    return out;
+}
+
 template<class Output>
 void calculation_inputs_write(Output& out, const ItemVec<Structure>& structures,
                              const ExperimentBase& experiment) {
