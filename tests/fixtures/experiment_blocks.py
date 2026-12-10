@@ -40,9 +40,7 @@ def historical_pin_bytes(path, data):
         return data
     previous = b'    "provenance": "PROVENANCE.md"'
     current = previous + f',\n    "bank_blocks": "project/experiments/{filename}"'.encode()
-    assert data.count(current) == 1, (
-        'The live pin must declare its exact grouped bank source once'
-    )
+    assert data.count(current) == 1, 'The live pin must declare its exact grouped bank source once'
     return data.replace(current, previous)
 
 
