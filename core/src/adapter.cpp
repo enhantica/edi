@@ -7957,7 +7957,7 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted, con
     for (const auto& alias : model.aliases) taken.insert(alias->id.value());
     for (const auto& constraint : model.constraints) taken.insert(constraint->id.value());
     std::size_t group = 0;
-    for (const std::vector<std::string>& members : phase_ties(model)) {
+    for (const std::vector<std::string>& tied : phase_ties(model)) {
         const auto fresh = [&taken](const std::string& id) {
             if (taken.contains(id)) {
                 throw std::invalid_argument("the phases' shared size and strain terms need the id '" + id +
@@ -7967,13 +7967,13 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted, con
             return id;
         };
         const std::string leader = fresh("phase_tie_" + std::to_string(group) + "_0");
-        converted.aliases.push_back({leader, members.front()});
-        for (std::size_t m = 1; m < members.size(); ++m) {
+        converted.aliases.push_back({leader, tied.front()});
+        for (std::size_t m = 1; m < tied.size(); ++m) {
             const std::string alias = fresh("phase_tie_" + std::to_string(group) + "_" + std::to_string(m));
-            converted.aliases.push_back({alias, members[m]});
+            converted.aliases.push_back({alias, tied[m]});
             converted.constraints.push_back({alias, alias + " = " + leader, true});
             try {
-                crysta::resolve_unique_name(converted, members[m]).set_free(false);
+                crysta::resolve_unique_name(converted, tied[m]).set_free(false);
             } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): a name crysta does not hold
             }
         }

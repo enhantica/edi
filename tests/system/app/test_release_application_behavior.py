@@ -1,0 +1,153 @@
+"""Exercise release-facing application paths through the production Qt runner."""
+
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tests.fixtures.online_links.project import (
+    FIXTURE,
+    SCAN,
+    digest,
+    link_experiment,
+    scan_project,
+)
+from tests.fixtures.ui_responsiveness.tab_inventory import declared_tabs
+
+ROOT = Path(__file__).resolve().parents[3]
+LOAD_DIALOG_CASES = (
+    'test_pattern_choice_layout',
+    'test_dataset_choice_layout',
+    'test_refused_series_keeps_the_reason',
+    'test_one_pattern_asks_about_copy_in_measured_data',
+    'test_first_pattern_copied_into_project',
+    'test_first_pattern_linked_to_external_file',
+)
+INVITATION_TABS = {
+    'project': {'tools'},
+    'analysis': {'tools'},
+    'report': {'extras', 'tools', 'settings'},
+}
+CASES = (
+    (
+        (
+            'series_names_and_examples',
+            'SeriesNamesAndExamples',
+            'test_dotted_files_make_a_saveable_joint_series',
+        ),
+        ('series_names_and_examples', 'SeriesNamesAndExamples', 'examples'),
+        ('experiment_display', 'ExperimentDisplay', 'test_calculation_range_is_powder_only'),
+        ('experiment_display', 'ExperimentDisplay', 'test_tabs_have_content'),
+        (
+            'experiment_display',
+            'ExperimentDisplay',
+            'test_open_tools_returns_to_main_when_it_loses_content',
+        ),
+        (
+            'experiment_display',
+            'ExperimentDisplay',
+            'test_wish_axis_padding_follows_the_drawn_data',
+        ),
+        ('experiment_display', 'ExperimentDisplay', 'test_single_crystal_bars_start_at_zero'),
+        (
+            'parameter_field_precision',
+            'ParameterFieldPrecision',
+            'test_display_and_full_precision',
+        ),
+        (
+            'visible_group_counts',
+            'VisibleGroupCounts',
+            'test_titles_follow_rows_hidden_by_the_structure_link',
+        ),
+    )
+    + tuple(('load_dialog_choices', 'LoadDialogChoices', case) for case in LOAD_DIALOG_CASES)
+    + (
+        ('linked_nexus_axis', 'LinkedNexusAxis', 'test_missing_file_calibration_refuses_link'),
+        ('linked_nexus_axis', 'LinkedNexusAxis', 'test_reopen_preserves_first_loaded_axis'),
+        ('nexus_series_axis', 'NexusSeriesAxis', 'test_missing_calibration_refuses_series'),
+        ('nexus_series_axis', 'NexusSeriesAxis', 'test_supported_series_keeps_axis'),
+        ('nexus_series_axis', 'NexusSeriesAxis', 'test_legacy_series_opens_without_observations'),
+    )
+)
+
+
+def write_inventory(directory):
+    tabs = declared_tabs()
+    for page, areas in tabs.items():
+        for tab in areas['sidebar']:
+            tab['invites_ideas'] = tab['key'] in INVITATION_TABS.get(page, ())
+    (directory / 'workflow-tabs.json').write_text(json.dumps(tabs), encoding='utf-8')
+
+
+def write_legacy_series(directory):
+    projects = {}
+    for axis in ('q', 'd'):
+        project = directory / f'legacy-{axis}'
+        scan_project(project, template='0')
+        source = FIXTURE / f'series_uncalibrated_{axis}.h5'
+        relative = f'../{source.name}' if axis == 'q' else f'{SCAN}/{source.name}'
+        target = project / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        link_experiment(
+            project, path=relative, member='/entry/data/I', digest=digest(source.read_bytes())
+        )
+        projects[axis] = project.as_uri()
+    (directory / 'legacy-series.json').write_text(json.dumps(projects), encoding='utf-8')
+
+
+@pytest.mark.parametrize(('file', 'suite', 'case'), CASES, ids=[case for _, _, case in CASES])
+def test_release_application_behavior(tmp_path, file, suite, case):
+    if case == 'examples':
+        default = '0' if os.environ.get('CI') else '1'
+        checkout_build = os.environ.get('EDI_TEST_TREE_COLLECTION', default) == '1'
+        case = 'test_local_examples' if checkout_build else 'test_released_examples'
+        if checkout_build:
+            collection = (ROOT / 'build/collection').as_uri()
+            (tmp_path / 'collection.json').write_text(json.dumps(collection), encoding='utf-8')
+    if case == 'test_tabs_have_content':
+        write_inventory(tmp_path)
+    if case == 'test_legacy_series_opens_without_observations':
+        write_legacy_series(tmp_path)
+    run_release_case(tmp_path, file, suite, case)
+
+
+def run_release_case(tmp_path, file, suite, case):
+    runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
+    assert runner.is_file(), 'The current production Qt acceptance runner must be available'
+    environment = {
+        **os.environ,
+        'EDI_ACCEPTANCE_REFERENCE': str(tmp_path),
+        'QT_QPA_PLATFORM': 'offscreen',
+        'QT_QUICK_BACKEND': 'software',
+        'XDG_CACHE_HOME': str(tmp_path / 'cache'),
+        'XDG_CONFIG_HOME': str(tmp_path / 'config'),
+    }
+    environment.pop('EDI_ONLINE_SOURCES', None)
+    result = subprocess.run(
+        [
+            str(runner),
+            '-input',
+            str(Path(__file__).with_name(f'tst_{file}.qml')),
+            '-o',
+            '-,txt',
+            f'{suite}::{case}',
+        ],
+        env=environment,
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, (
+        f'The requested production application check must pass:\n{output}'
+    )
+    assert any(
+        line.startswith('PASS') and f'{suite}::{case}(' in line for line in output.splitlines()
+    ), f'The Qt runner must execute the requested application case:\n{output}'
+    assert '0 skipped' in output, f'The requested application case must not be skipped:\n{output}'

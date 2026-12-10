@@ -459,6 +459,12 @@ EaElements.TextInput {
                                 height: editLayout.fieldHeight
                                 color: EaStyle.Colors.appBarComboBoxBackground
                                 border.color: EaStyle.Colors.appBarComboBoxBorder
+                                TextMetrics {
+                                    id: freeTitleMetrics
+                                    font.family: EaStyle.Fonts.fontFamily
+                                    font.pixelSize: EaStyle.Sizes.fontPixelSize
+                                    text: control.fitTitle
+                                }
                                 EaElements.CheckBox {
                                     id: fitBox
                                     objectName: control.objectName + ".popup.free"

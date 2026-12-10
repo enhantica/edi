@@ -1,0 +1,308 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import QtQuick
+import QtQuick.Controls
+import QtTest
+import edi.app
+import EdiAcceptance 1.0
+import ReportAcceptance 1.0
+import "MeasuredLoad.js" as MeasuredLoad
+
+WebAddressSession {
+    function check_folder_refusal_data() {
+        return [{tag: "linked", copy: false}, {tag: "copied", copy: true},
+                {tag: "copied-separate", copy: true, separate: true},
+                {tag: "nexus-linked", copy: false, nexus: true},
+                {tag: "nexus-copied", copy: true, nexus: true}];
+    }
+
+    function snapshot(project) {
+        return [project.experiments.count, project.currentExperiment.text.inputText,
+                measured(), project.scan, project.canUndo, project.modified];
+    }
+
+    function finishOptionsIfOffered(refused) {
+        const options = findChild(app, "dataLoad.options");
+        tryVerify(() => {
+            settle();
+            return refused() || options?.opened;
+        }, 12000, "The submitted folder reaches its refusal or the measured-data options");
+        if (!refused())
+            MeasuredLoad.confirm(this, app);
+    }
+
+    function addressRefusal(dialog, address, reasonMatches) {
+        const note = findChild(dialog.contentItem, "webAddress.note");
+        verify(note !== null, "The address window owns a dedicated message below the input");
+        const returned = () => dialog.opened && note.visible && note.opacity > 0;
+        finishOptionsIfOffered(returned);
+        tryVerify(() => {
+            settle();
+            return returned() && reasonMatches(note.text);
+        }, 12000, "The address window returns and displays the specific refusal inline");
+        const field = addressField(dialog);
+        compare(field.text, address, "The refused address is still entered for correction");
+        const root = dialog.contentItem;
+        verify(note.mapToItem(root, 0, 0).y >= field.mapToItem(root, 0, field.height).y - 1,
+               "The visible refusal is drawn below the retained address");
+        return note.text;
+    }
+
+    function submitFolder(address, copy) {
+        const dialog = openAddress("data");
+        const storage = storageControls(dialog)[0];
+        if (storage.checked !== copy)
+            click(storage);
+        compare(storage.checked, copy, "The downloaded folder uses the selected storage policy");
+        submitAddress(dialog, address);
+        return dialog;
+    }
+
+    function chooseOrganization(question, scan, copy = true) {
+        const action = findChild(question.contentItem, scan ? "datasets.scan" : "datasets.separate");
+        verify(action?.visible && action.enabled, "The folder offers the requested load organization");
+        click(action);
+        const storage = storageControls(question)[0];
+        if (storage && storage.enabled && storage.checked !== copy)
+            click(storage);
+        if (storage)
+            compare(storage.checked, copy, "The folder choice submits the requested storage mode");
+        const ok = question.standardButton(Dialog.Ok);
+        verify(ok.enabled, "The selected folder route can be submitted for admission");
+        click(ok);
+    }
+
+    function check_folder_refusal(data) {
+        prepareMeasured();
+        const project = Session.project;
+        const before = snapshot(project);
+        const url = origin() + (data.nexus ? "/nexus-folder/" : "/folder/");
+        const address = submitFolder(url, data.copy);
+        const question = openChoice("datasets.choice", "Load 2 datasets as");
+        tryCompare(address, "opened", false, 3000, "The address window closes while the folder choices are shown");
+        chooseOrganization(question, !data.separate, data.copy);
+        if (!data.copy && !data.nexus)
+            compare(project.startedDataLoad(), 0, "The linked scan refuses in the submit call");
+        if (data.separate)
+            verify(project.startedDataLoad() > 0, "Separate experiments start a numbered load before the later refusal");
+        const specific = data.nexus ? text => /(?:NeXus|HDF5)/i.test(text) &&
+                            /separate experiments/i.test(text) : text => /\bGSAS\b/i.test(text) &&
+                            text.includes("02-gsas.dat");
+        const reason = addressRefusal(address, url, specific);
+        if (data.nexus)
+            verify(/\b(?:one|single)\b[^.\n]*\bseries\b/i.test(reason),
+                   "The NeXus refusal names both supported alternatives");
+        compare(storageControls(address)[0].checked, data.copy,
+                "The returned address window keeps the storage choice");
+        compare(snapshot(project), before, "Refusing a downloaded folder leaves the original experiment and Undo intact");
+        address.reject();
+    }
+
+    function check_mixed_folder_data() {
+        return ["local", "web"].flatMap(location => ["separate", "scan"].flatMap(organization =>
+            ["readable", "with-gsas", "gsas-as-hdf5", "mixed-text", "powder-with-reflections"].map(kind => ({
+                tag: location + "-" + organization + "-" + kind, location, organization, kind
+            }))));
+    }
+
+    function chooseLocalFolder(folder) {
+        const route = {page: AppState.Page.Experiment, group: "experiments", action: "dataFolder"};
+        click(menuAction(route));
+        let dialogs = [];
+        tryVerify(() => (dialogs = SettingsProof.projectFileDialogs(app, true)).length === 1,
+                  4000, "Folder as a series opens the production folder picker");
+        verify(SettingsProof.chooseProjectLocation(dialogs[0], folder, true),
+               "The real folder picker submits the supplied directory for enumeration");
+    }
+
+    function datasetQuestion() {
+        return Probe.objectsWithProperty(app, "objectName").find(
+            item => item.objectName === "datasets.choice" && item.opened);
+    }
+
+    function folderPath(kind) {
+        return JSON.parse(SettingsProof.fileObservation(mailbox, "folder-paths.json").text)[kind];
+    }
+
+    function chooseLocalFiles(folder, files) {
+        openPage({page: AppState.Page.Experiment, group: "experiments"});
+        // Continue From file at the accepted multi-file boundary of the desktop chooser.
+        pageControl("group.experiments").askDatasets(Session.project.currentExperiment,
+            files.map(leaf => SettingsProof.childUrl(folder, leaf)));
+    }
+
+    function check_mixed_folder(data) {
+        prepareMeasured();
+        const project = Session.project;
+        const before = snapshot(project);
+        const local = data.location === "local";
+        const scan = data.organization === "scan";
+        const includesNexus = data.kind === "readable";
+        const includesGsas = data.kind === "with-gsas";
+        const disguised = data.kind === "gsas-as-hdf5";
+        const mixedText = data.kind === "mixed-text";
+        const ignoresReflections = data.kind === "powder-with-reflections";
+        const succeeds = ignoresReflections || (!scan && (includesNexus || mixedText));
+        const files = ["01-first.dat", "02-second.dat"];
+        if (includesNexus)
+            files.push("03-observed.nxs", "04-observed.h5", "05-observed.hdf",
+                       "06-observed.nx5", "07-observed.hdf5");
+        if (includesGsas)
+            files.push("03-observed.nxs", "04-bank.gss");
+        if (disguised)
+            files.push("03-bank.h5");
+        if (mixedText)
+            files.push("03-different.xy");
+        const title = "Load " + files.length + " datasets as";
+        const folder = folderPath(data.kind);
+        const url = origin() + "/" + data.kind + "/";
+        const gsas = text => /\bGSAS\b/i.test(text) &&
+                             text.includes(disguised ? "03-bank.h5" : "04-bank.gss");
+        const nexus = text => /(?:NeXus|HDF5)/i.test(text) &&
+                              files.some(leaf => /\.(?:nxs|nx5|h5|hdf5?)$/.test(leaf) && text.includes(leaf)) &&
+                              /separate experiments|text.*only/i.test(text);
+        const extension = text => text.includes("03-different.xy") &&
+                                   /one kind of text file|same (?:format|extension)/i.test(text);
+        // Where both formats prevent a scan, either named incompatibility can be reported first.
+        const reasonMatches = text => includesNexus ? nexus(text) : mixedText ? extension(text) :
+                                     gsas(text) || (scan && includesGsas && nexus(text));
+
+        let refusal = "";
+        const record = message => refusal = message;
+        project.refused.connect(record);
+        try {
+            if (local && scan && succeeds) {
+                MeasuredLoad.run(this, app, project, () => chooseLocalFolder(folder),
+                                 {uncheck: ["excludedRegions", "background", "scale"]});
+                checkLoadedFolder(project, before[0], files, scan);
+                return;
+            }
+            let question;
+            let address;
+            if (local && scan) {
+                chooseLocalFolder(folder);
+                tryVerify(() => {
+                    settle();
+                    question = datasetQuestion();
+                    return question !== undefined || refusal !== "";
+                }, 10000, "The local scan examines the entire selected folder before publishing");
+            } else if (local) {
+                chooseLocalFiles(folder, files);
+                question = openChoice("datasets.choice", title);
+            } else {
+                address = submitFolder(url, true);
+                question = openChoice("datasets.choice", title);
+                tryCompare(address, "opened", false, 3000, "The web folder hands all measurements to the dataset choices");
+            }
+            if (question)
+                compare(question.title, title, "The folder counts the measurement files and excludes the ancillary note");
+            if (succeeds) {
+                MeasuredLoad.run(this, app, project, () => chooseOrganization(question, scan),
+                                 {uncheck: ["excludedRegions", "background", "scale"]});
+                checkLoadedFolder(project, before[0], files, scan);
+            } else {
+                if (question)
+                    chooseOrganization(question, scan);
+                if (address) {
+                    addressRefusal(address, url, reasonMatches);
+                    address.reject();
+                } else {
+                    finishOptionsIfOffered(() => refusal !== "");
+                    tryVerify(() => reasonMatches(refusal), 10000,
+                              "The local refusal identifies the unusable file and the format reason");
+                }
+                compare(snapshot(project), before, "A rejected folder publishes no partial experiment, scan or Undo change");
+            }
+        } finally {
+            project.refused.disconnect(record);
+        }
+    }
+
+    function checkLoadedFolder(project, originalCount, files, scan) {
+        compare(project.scan, scan, "The selected organization creates the requested scan or separate experiments");
+        const start = scan ? 0 : originalCount;
+        compare(project.experiments.count, start + files.length,
+                "The folder contributes exactly one row for each powder measurement");
+        const expected = {
+            "01-first.dat": [[20, 25, 5], [35, 36, 6], [50, 49, 7]],
+            "02-second.dat": [[25, 9, 3], [40, 16, 4], [55, 25, 5]],
+            "03-different.xy": [[30, 100, 10], [45, 121, 11], [60, 144, 12]]
+        };
+        const nativeAxis = [[10.04, 100, 10], [10.21, 400, 20]];
+        const seen = [];
+        for (let index = start; index < start + files.length; ++index) {
+            project.currentExperimentIndex = index;
+            let leaf;
+            tryVerify(() => {
+                settle();
+                leaf = scan ? Probe.rows(project.experiments)[index]?.file : project.currentExperiment.dataFile;
+                return project.currentExperimentIndex === index && !project.calculating &&
+                       Probe.datasetReady(project) && files.includes(leaf);
+            }, 5000, "The selected folder row identifies a powder measurement and resolves its observations");
+            tryVerify(() => JSON.stringify(measured()) === JSON.stringify(expected[leaf] ?? nativeAxis),
+                      5000, "The loaded powder measurement keeps its authored x, intensity and uncertainty");
+            seen.push(leaf);
+        }
+        compare(seen.sort(), files.slice().sort(), "The scan or separate load retains every powder file exactly once");
+    }
+
+    function check_series_among_files_data() {
+        return [{tag: "local"}, {tag: "web"}];
+    }
+
+    function check_series_among_files(data) {
+        prepareMeasured();
+        const project = Session.project;
+        const before = snapshot(project);
+        const leaf = "03-series.h5";
+        const specific = text => text.includes(leaf) &&
+                                 text.trim().endsWith("Load it on its own, all its patterns or the first only.");
+        if (data.tag === "web") {
+            const url = origin() + "/series-among-files/";
+            const address = submitFolder(url, true);
+            addressRefusal(address, url, specific);
+            address.reject();
+        } else {
+            let refusal = "";
+            const record = message => refusal = message;
+            project.refused.connect(record);
+            try {
+                chooseLocalFiles(folderPath("series-among-files"), ["01-first.dat", "02-second.dat", leaf]);
+                tryVerify(() => specific(refusal), 10000,
+                          "The refusal names the series and tells how to load it on its own");
+            } finally {
+                project.refused.disconnect(record);
+            }
+        }
+        compare(snapshot(project), before, "The refused multi-file series publishes no partial project change");
+    }
+
+    function measured() {
+        return Probe.rows(Session.project.currentExperiment.pattern)
+                    .filter(row => Number.isFinite(row.intensityMeas))
+                    .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]);
+    }
+
+    function check_partial_recovery() {
+        const input = JSON.parse(SettingsProof.fileObservation(mailbox, "legacy-links.json").text);
+        Session.closeProject();
+        verify(Session.openProject(input.project), "The saved project remains openable with its legacy online links");
+        const project = Session.project;
+        compare(project.experiments.count, 2, "Both linked experiments remain in the opened project");
+        compare(project.currentExperiment.name, input.refused, "The unsupported link is the first experiment to resolve");
+        project.downloadCollectionData();
+        tryVerify(() => {
+            settle();
+            return Probe.rows(Session.loadWarnings).some(row => row.severity === "warning" &&
+                /wavelength|calibration/i.test(row.message) && /copy/i.test(row.message));
+        }, 12000, "Resolving the bad link warns about its missing calibration and copying the data");
+        compare(measured(), [], "The refused online link never publishes recalculated measurements");
+        project.currentExperimentIndex = 1;
+        tryCompare(project.currentExperiment, "name", input.usable, 3000,
+                   "The usable linked experiment remains selectable");
+        tryVerify(() => {
+            settle();
+            return JSON.stringify(measured()) === JSON.stringify([[20, 25, 5], [35, 36, 6], [50, 49, 7]]);
+        }, 10000, "The same open project still reads the usable link and its exact authored columns");
+        compare(Session.project, project, "Recovering the usable link keeps the opened project");
+    }
+}
