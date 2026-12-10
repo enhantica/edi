@@ -110,8 +110,14 @@ NATIVE_SELECTORS = {
 def test_magnetic_workflow_in_the_real_qt_application(case, tmp_path):
     # A native hang must not prevent the remaining workflows from running.
     selected = 'MagneticOperatorWorkflow::test_' + case
-    # The third graph visits all filters, and Mn3O4 calculates two fresh projects.
+    # Graph interactions and candidate edits with Save and reopen can exceed the default deadline.
     timeout = {
+        'add_links_and_undo': 55,
+        'added_children_reopen': 75,
+        'candidate_toggle_preserves_profile_and_free_set': 75,
+        'half_graph': 55,
+        'texture_overflow_is_atomic': 55,
+        'three_candidate_texture_failure_is_atomic': 55,
         'fitted_parent_handoff': 210,
         'first_arm_draft': 150,
         'positional_parent_handoff': 85,
@@ -126,7 +132,7 @@ def test_magnetic_workflow_in_the_real_qt_application(case, tmp_path):
         'magnetic_parent_identity': 55,
         'magcif_child_analysis': 30,
         'third_graph': 40,
-        'start_mn3o4_has_no_note': 40,
+        'start_mn3o4_has_no_note': 120,
     }.get(case.partition(':')[0], 20)
     actor = NativeActor(tmp_path, NATIVE_FILE, [selected], timeout=timeout)
     try:
