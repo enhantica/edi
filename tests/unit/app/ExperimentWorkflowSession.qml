@@ -95,8 +95,8 @@ PopupContractSession {
         const rowAction = Ui.find(pageItem(), "experiments.loadData.0", true);
         compare(Boolean(rowAction && rowAction.enabled), data.tag === "empty",
                 "Only a new experiment offers initial measurement loading");
-        const replacement = Ui.find(pageItem(), "experiments.dataMore.0", true);
-        compare(Boolean(replacement && replacement.enabled), data.tag === "loaded",
+        const replacement = Ui.find(pageItem(), "experiments.datasets.0", true);
+        compare(Boolean(replacement && replacement.enabled && replacement.editable), data.tag === "loaded",
                 "Only a measured experiment offers the replacement menu");
     }
     function check_default_creation() {
