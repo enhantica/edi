@@ -125,7 +125,7 @@ takes.
    x min and x max, all of one width; Estimate replaces the points or terms with the estimate the project's settings give, as
    one Undo step. In auto mode the table stays scrollable but is not edited (the owner, 2026-10-20): the id,
    position and order cells and the intensity or coefficient cells keep their look, a free value in green bold, and
-   the value's context menu still frees or fixes it; each row's remove button and Add point or Add term, Id from
+   the value's popup, opened by a click, still frees or fixes it; each row's remove button and Add point or Add term, Id from
    position or Id from order, and Estimate are disabled until the mode is manual. The Extra tab shows the settings as the
    Background group's Extras part, for every type, in two columns of equal width and row spacing (the owner,
    2026-10-20): calculated peaks | anchor points (line-segment) or max terms (polynomial, Chebyshev); baseline
