@@ -622,7 +622,7 @@ Saving is active:
   Save (`Session.needsSaveAs`); once saved, it is no longer the example's copy.
 - **Fit ownership after loading data.** A first measured load clears the project's saved fit result and bank
   shares. Undo restores the previous experiment and fit state. Measurement swaps on measured experiments,
-  instrument replacement and cross-project calibration transfer move to E04-T83.
+  instrument replacement and cross-project calibration transfer are left to a later change.
 - **Work before Create** (the owner, 2026-11-19). Once the Project page is open the app holds an untitled project
   in memory (`Session.untitled`), so Structure can be used without creating a project first. This is a work buffer,
   not a created project: it has no default Title and writes nothing until the user confirms Create or names it on

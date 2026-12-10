@@ -255,7 +255,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    cannot express, including a width correction on a lookup table or on a different angular basis.
    A native experiment import adds a new name with the declarations in that experiment file. Project relations
    are read when opening their native project. Instrument replacement, measurement swaps and cross-project
-   calibration transfer move to E04-T83. To fit another sample, export the standard's fitted instrument and
+   calibration transfer are left to a later change. To fit another sample, export the standard's fitted instrument and
    load it into a new experiment before loading the sample's observations.
    Set the experiment type before loading its instrument or observations. Unlock allows refinement of instrument
    values. Changing the profile of a file calibration or clearing a calibrated term requires a new experiment.

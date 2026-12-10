@@ -59,7 +59,7 @@ background and the scale belong to the loaded data, in the order regions, backgr
    online entry before the file is read, so they are never asked here. The same list serves the assistant's
    essential-fact question cards (ADR-0058).
 
-2. **One popup after the reads, before the apply.** Measurement swaps in a measured experiment move to E04-T83.
+2. **One popup after the reads, before the apply.** Measurement swaps in a measured experiment are left to a later change.
    Every route that first loads measured data into an experiment
    (a file, from the web, several files as separate experiments or a scan, and a data file for a new experiment)
    runs its reads in its background job as before (ADR-0110), then stops: the project

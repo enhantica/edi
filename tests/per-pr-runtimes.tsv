@@ -12,7 +12,7 @@
 # measurement_source = local
 # measured_utc = 2026-12-10T03:46:52Z
 #
-# Merged existing E04-T77 and edi dev 5cbbb1d43 runtime banks by identity and merge base.
+# Merged this branch's and dev's runtime banks by identity and merge base.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state

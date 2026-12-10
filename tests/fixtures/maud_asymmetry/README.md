@@ -31,7 +31,7 @@ using edi's actual imported values and ordinary pattern calculation.
 | film1 | 121.97% | 57.93% | 65% | 86.44% |
 | default | 170.71% | 54.69% | 62% | 98.79% |
 
-For y2o3, U13 of the E04-T77 packet specifies a 0.02° default for an
+For y2o3, edi ADR-0129 specifies a 0.02° default for an
 instrument without a measurement array. The original MAUD y2o3 pattern
 also uses 0.02°. The six low-angle and three high-angle validation
 centres stay fixed. The y2o3 row uses the independent FCJ quadrature
