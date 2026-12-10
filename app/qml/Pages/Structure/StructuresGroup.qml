@@ -133,7 +133,7 @@ SideBarGroup {
                 IconCell {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `structures.color.${row.index}`
-                    icon: "ed:structure"
+                    icon: ParameterNames.blockIcon("structure", row.index)
                     iconColor: AppColors.structure(row.index)
                     toolTip: qsTr("Calculated pattern color")
                 }

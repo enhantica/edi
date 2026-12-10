@@ -14596,6 +14596,7 @@ PatternSource fitted_scan_pattern(const Project& model, const crysta::Project& f
     source.components = structure_components(computed.component_order.values(), computed.component_intensities_net.values(),
                                              view.data.axis.size(), names, computed.component_intensities_magnetic.values(),
                                              computed.component_intensities_nuclear.values());
+    mark_undivided_magnetic(source, model);
     return source;
 }
 
@@ -16652,6 +16653,30 @@ MagneticParentMatch magnetic_parent_match(const Structure& child, const Structur
     return match_parent(child, parent);
 }
 
+bool magnetic_parent_recorded(const Structure& child, const Structure& parent) {
+    const auto& declared = child.magnetic->parent;
+    const std::size_t transform_end = declared.reference_structure.find('\n');
+    if (transform_end == std::string::npos || !structure_magnetic(child) || structure_magnetic(parent)) {
+        return false;
+    }
+    try {
+        const auto parent_model = to_crysta_structure(parent, StructureModes::None);
+        const auto& offered = crysta::symmetry_group(parent_model);
+        const auto recorded = crysta::magnetic_parent_reference_group(declared);
+        if (recorded.it_number != offered.it_number || recorded.coord_system_code != offered.coord_system_code) {
+            return false;
+        }
+        const auto sites = [](const Structure& structure) {
+            std::map<std::string, std::string> species;
+            for (const auto& site : structure.atom_sites) species[site->id.value()] = site->type_symbol.value();
+            return species;
+        };
+        return sites(structure_from_edi_text(declared.reference_structure.substr(transform_end + 1))) == sites(parent);
+    } catch (const std::exception&) {
+        return false;  // a record or a structure that cannot be read names no parent
+    }
+}
+
 bool magnetic_child_matches_parent(const Structure& child, const Structure& parent) {
     return match_parent(child, parent) == MagneticParentMatch::Exact;
 }
@@ -16797,7 +16822,7 @@ std::string display_order_parameter(const crysta::MagneticIrreps& irreps,
 
 MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const std::vector<std::string>& ks,
                                                 const std::vector<std::string>& sites,
-                                                bool with_zero_moment_groups) {
+                                                bool with_zero_moment_groups, bool with_irreps) {
     if (ks.empty()) {
         throw std::invalid_argument("no propagation vector is selected");
     }
@@ -16853,10 +16878,18 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
             out.nodes[i].moments = refusal.what();
         }
     }
-    // A second call after the graph, so a refusal here leaves the graph itself intact: only the popup's
-    // Isotropy mode reads it.
+    if (with_irreps) find_magnetic_irreps(out);
+    return out;
+}
+
+void find_magnetic_irreps(MagneticCandidateGraph& out) {
+    if (out.irreps_found) return;
+    if (!out.engine) throw std::invalid_argument("no magnetic groups have been found");
+    out.irreps_found = true;
+    // After the graph, so a refusal here leaves the graph itself intact: only symmetry modes need the irreps.
     try {
-        engine->irreps = crysta::magnetic_irreps(engine->parent, engine->graph, sites);
+        auto engine = std::make_shared<MagneticEngineGraph>(*out.engine);
+        engine->irreps = crysta::magnetic_irreps(engine->parent, engine->graph, out.sites);
         const auto& irreps = engine->irreps;
         std::set<std::string> inactive;
         for (const crysta::MagneticIrrep& irrep : irreps.irreps) {
@@ -16882,10 +16915,10 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
                 out.nodes[i].isotropy.push_back(std::move(text));
             }
         }
+        out.engine = std::move(engine);
     } catch (const std::exception& refusal) {
         out.isotropy_refusal = refusal.what();
     }
-    return out;
 }
 
 std::string magnetic_candidate_moments(const MagneticCandidateGraph& graph, std::size_t node) {
@@ -16955,8 +16988,18 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent_index, const MagneticCandidateGraph& candidates,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only,
     const std::vector<std::size_t>& primary_choices, std::stop_token stop,
-    const std::function<void(std::size_t)>& progress) {
+    const std::function<void(std::size_t)>& progress, MagneticParameters parameters) {
     check_magnetic_add_stop(stop);
+    const bool modes = parameters == MagneticParameters::SymmetryModes;
+    if (modes && candidates.engine && !candidates.irreps_found) {
+        MagneticCandidateGraph complete = candidates;
+        find_magnetic_irreps(complete);
+        return prepare_magnetic_candidates(project, parent_index, complete, nodes, start_moments, chosen_order_only,
+                                           primary_choices, stop, progress, parameters);
+    }
+    if (modes && !candidates.isotropy_refusal.empty()) {
+        throw std::invalid_argument("symmetry modes are not available here: " + candidates.isotropy_refusal);
+    }
     if (!candidates.engine) {
         throw std::invalid_argument("no magnetic groups have been found");
     }
@@ -16967,7 +17010,7 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
         throw std::invalid_argument("select at least one magnetic group to add");
     }
     // One order-parameter choice per selected group, or none at all.
-    if (!primary_choices.empty() && primary_choices.size() != nodes.size()) {
+    if (modes && !primary_choices.empty() && primary_choices.size() != nodes.size()) {
         throw std::invalid_argument(std::to_string(primary_choices.size()) + " order-parameter choices were given for " +
                                     std::to_string(nodes.size()) + " magnetic groups");
     }
@@ -17044,17 +17087,20 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
             name.append("_").append(bns).append("_").append(std::to_string(suffix));
         }
         names.insert(name);
-        const crysta::OrderChoice choice = order_choice(irreps.isotropy, nodes[i], graph.selection.members.size() > 1, chosen_order_only,
-                                                        primary_choices.empty() ? 0 : primary_choices[i],
-                                                        c.name_bns + " " + c.number_bns);
+        crysta::OrderChoice choice;
+        if (modes) {
+            choice = order_choice(irreps.isotropy, nodes[i], graph.selection.members.size() > 1, chosen_order_only,
+                                  primary_choices.empty() ? 0 : primary_choices[i], c.name_bns + " " + c.number_bns);
+        }
         const std::string text =
-            crysta::magnetic_child_text(engine, graph, nodes[i], sites, start_moments, name, choice, irreps);
+            modes ? crysta::magnetic_child_text(engine, graph, nodes[i], sites, start_moments, name, choice, irreps)
+                  : crysta::magnetic_child_moments_text(engine, graph, nodes[i], sites, start_moments, name);
         Structure child = structure_from_edi_text(text, name);
         // The first child, the enabled one, takes the parent's free flags where its parameters are the parent's: each
         // site's occupancy and ADPs, and the cell when it is the parent's. The parent's link is disabled and its
         // parameters leave the fit, so without them the child started fixed (owner, 2026-11-27).
         if (i == 0) carry_free_flags(parent_structure, child);
-        prepared->add(child, chosen_order_only && choice.admits != "listed");
+        prepared->add(child, modes && chosen_order_only && choice.admits != "listed");
         for (std::size_t e = 0; e < project.experiments.size(); ++e) {
             const auto& experiment = project.experiments[e];
             for (const auto& link : experiment->linked_structures) {

@@ -512,6 +512,9 @@ class ExperimentViewModel : public QObject {
     // Whether it shows one dataset of a scan, coloured as one of the scan's patterns (edi::pattern_set_colour).
     bool showsDataset() const { return colour_place_.has_value(); }
     void setColourPlace(std::optional<std::size_t> place, std::size_t count, std::vector<std::size_t> positions);
+    // The structures' marks, whose magnetic and crystal parts the pattern colours (edi ADR-0084 §7).
+    const std::vector<edi::StructureMark>& structureMarks() const { return structure_marks_; }
+    void setStructureMarks(std::vector<edi::StructureMark> marks);
     /// Move within the same scan without reallocating its palette positions.
     void setDatasetColourPlace(std::size_t place);
     // An edit was admitted: what the pattern shows was calculated before it. The frame stays; the pattern
@@ -665,6 +668,7 @@ class ExperimentViewModel : public QObject {
     std::optional<std::size_t> colour_place_;
     std::size_t colour_count_ = 0;
     std::vector<std::size_t> colour_positions_;
+    std::vector<edi::StructureMark> structure_marks_;
     std::uint64_t presented_generation_ = 0;
     ProjectEditor& editor_;
     bool can_load_data_ = false;

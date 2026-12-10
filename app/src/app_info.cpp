@@ -4650,6 +4650,21 @@ void ApplicationInfo::applyGeneratedCategory(int row, const QString& name, const
     }
     assistantMemberWrite(f, group, "refusal", refusal);
 }
+// The place of the datablock named `name` among the project's structures or experiments; 0 when there is none.
+static QJSValue parameterDatablockPlace(const PanelUsageFrame& f, const QJSValue& kind, const QJSValue& name) {
+    QJSValue blocks = consentNull();
+    if (panelUsageTruth(assistantContextField(f, "group", "project"))) {
+        const auto project = assistantContextField(f, "group", "project");
+        blocks = panelUsageRead(f, project, kind.strictlyEquals(QJSValue(QStringLiteral("structure"))) ? "structures" : "experiments");
+    }
+    double place = 0;
+    for (double row = 0; panelUsageReady(f) && panelUsageTruth(blocks); ++row) {
+        if (!assistantRelation(f, QJSValue(row), panelUsageRead(f, blocks, "count"), 0)) break;
+        const auto actual = panelUsageMemberCall(f, blocks, "text", {QJSValue(row), QJSValue(QStringLiteral("name"))});
+        if (actual.strictlyEquals(name)) { place = row; break; }
+    }
+    return QJSValue(place);
+}
 QJSValue ApplicationInfo::parameterSegments(const QJSValue& entry, bool category) const {
     const auto f = panelUsageEngine(this);
     if (!panelUsageReady(f)) return {};
@@ -4663,7 +4678,8 @@ QJSValue ApplicationInfo::parameterSegments(const QJSValue& entry, bool category
     const auto icon = category
         ? panelUsageMemberCall(f, panelUsageContextRead(f, "ParameterNames"), "categoryIcon",
                               {panelUsageRead(f, entry, "key"), fallbackIcon})
-        : fallbackIcon;
+        : fallbackIcon.strictlyEquals(QJSValue(QString{})) ? fallbackIcon
+        : nameBlockIcon(panelUsageRead(f, entry, "blockKind"), parameterDatablockPlace(f, panelUsageRead(f, entry, "blockKind"), panelUsageRead(f, entry, "blockName")));
     if (icon.strictlyEquals(QJSValue(QString{}))) return assistantGeometryArray(f, {text});
     const auto segment = panelUsageLiteral(f);
     panelUsageWrite(f, segment.value, "icon", icon);
@@ -4682,19 +4698,9 @@ QJSValue ApplicationInfo::parameterSegments(const QJSValue& entry, bool category
 }
 QJSValue ApplicationInfo::parameterDatablockColor(const QJSValue& kind, const QJSValue& name) const {
     const auto f = panelUsageEngine(this);
-    QJSValue blocks = consentNull();
-    if (panelUsageTruth(assistantContextField(f, "group", "project"))) {
-        const auto project = assistantContextField(f, "group", "project");
-        blocks = panelUsageRead(f, project, kind.strictlyEquals(QJSValue(QStringLiteral("structure"))) ? "structures" : "experiments");
-    }
-    double place = 0;
-    for (double row = 0; panelUsageReady(f) && panelUsageTruth(blocks); ++row) {
-        if (!assistantRelation(f, QJSValue(row), panelUsageRead(f, blocks, "count"), 0)) break;
-        const auto actual = panelUsageMemberCall(f, blocks, "text", {QJSValue(row), QJSValue(QStringLiteral("name"))});
-        if (actual.strictlyEquals(name)) { place = row; break; }
-    }
+    const auto place = parameterDatablockPlace(f, kind, name);
     const auto colors = panelUsageContextRead(f, "AppColors");
-    return panelUsageMemberCall(f, colors, kind.strictlyEquals(QJSValue(QStringLiteral("structure"))) ? "structure" : "experiment", {QJSValue(place)});
+    return panelUsageMemberCall(f, colors, kind.strictlyEquals(QJSValue(QStringLiteral("structure"))) ? "structure" : "experiment", {place});
 }
 QJSValue ApplicationInfo::derivedBackgroundValue(const QJSValue& value) const {
     const auto f = panelUsageEngine(this);
@@ -9738,7 +9744,7 @@ QJSValue ApplicationInfo::legendSegments() const {
         const auto text = chartRecord(f, {{"text", title}}); auto icon = panelUsageLiteral(f);
         // A magnetic structure's magnetic reflections: the magnet, as on its tick row.
         const bool magnetic = panelUsageTruth(assistantContextField(f, "entry", "magnetic"));
-        panelUsageWrite(f, icon.value, "icon", QJSValue(magnetic ? QStringLiteral("ed:magnetic-form-factors") : QStringLiteral("ed:structure")));
+        panelUsageWrite(f, icon.value, "icon", QJSValue(QString::fromStdString(std::string(edi::structure_icon(magnetic)))));
         panelUsageWrite(f, icon.value, "color", projectCall(f, ink, {assistantContextField(f, "entry", "color")}));
         const auto last = chartRecord(f, {{"text", assistantContextField(f, "entry", "label")}});
         return assistantGeometryArray(f, {mark, text, panelUsageComplete(f, icon), last});
@@ -9822,7 +9828,7 @@ QJSValue ApplicationInfo::blockSegments(const QJSValue& index, const QJSValue& n
     auto number = panelUsageLiteral(f); panelUsageWrite(f, number.value, "text", numberString(f, panelUsageAdd(f, index, QJSValue(1))));
     panelUsageWrite(f, number.value, "color", chartStyle(f, "themeForegroundMinor"));
     auto icon = panelUsageLiteral(f); const auto names = panelUsageContextRead(f, "ParameterNames");
-    panelUsageWrite(f, icon.value, "icon", panelUsageMemberCall(f, names, "blockIcon", {assistantContextField(f, "selector", "blockKind")}));
+    panelUsageWrite(f, icon.value, "icon", panelUsageMemberCall(f, names, "blockIcon", {assistantContextField(f, "selector", "blockKind"), index}));
     const auto colors = panelUsageContextRead(f, "AppColors");
     panelUsageWrite(f, icon.value, "color", panelUsageMemberCall(f, colors, "block", {assistantContextField(f, "selector", "blockKind"), index}));
     const auto label = chartRecord(f, {{"text", name}, {"color", nameColor}, {"elides", QJSValue(true)}, {"factors", QJSValue(true)}});
@@ -11095,7 +11101,14 @@ QJSValue ApplicationInfo::digitTextRuns() const {
 QJSValue ApplicationInfo::digitRunIsDigit(const QJSValue& text) const {
     const auto f = panelUsageEngine(this); return panelUsageDeferredMemberCall(f, panelRegex(f, QStringLiteral("^[0-9]$")), "test", [&] { return QJSValueList({text}); });
 }
-QJSValue ApplicationInfo::nameBlockIcon(const QJSValue& kind) const {
+QJSValue ApplicationInfo::nameBlockIcon(const QJSValue& kind, const QJSValue& index) const {
+    // A structure's own icon (edi::structure_icon), the plain one for the kind alone.
+    if (kind.strictlyEquals(QJSValue(QStringLiteral("structure"))) && index.isNumber()) {
+        const auto f = panelUsageEngine(this);
+        const auto project = assistantContextField(f, "Session", "project");
+        const auto icon = panelUsageTruth(project) ? textIndex(f, panelUsageRead(f, project, "structureIcons"), index) : QJSValue();
+        if (icon.isString()) return icon;
+    }
     // A series' runs are experiments' datasets: the experiment's icon (the owner, 2026-11-17). A dataset's banks take
     // the Datasets group's icon, in each bank's curve colour (the owner, 2026-12-09).
     if (kind.strictlyEquals(QJSValue(QStringLiteral("bank")))) return QJSValue(QStringLiteral("ed:measured-data"));
@@ -11150,7 +11163,7 @@ QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
     } else if (assistantRelation(f, panelUsageRead(f, item, "phaseIndex"), QJSValue(0), 2)) {
         const auto colors = panelUsageContextRead(f, "AppColors"); categoryColor = panelUsageDeferredMemberCall(f, colors, "structure", [&] { return QJSValueList({panelUsageRead(f, item, "phaseIndex")}); });
     }
-    auto block = panelUsageLiteral(f); const auto names = panelUsageContextRead(f, "names"); panelUsageWrite(f, block.value, "icon", panelUsageDeferredMemberCall(f, names, "blockIcon", [&] { return QJSValueList({panelUsageRead(f, item, "blockKind")}); }));
+    auto block = panelUsageLiteral(f); const auto names = panelUsageContextRead(f, "names"); panelUsageWrite(f, block.value, "icon", panelUsageDeferredMemberCall(f, names, "blockIcon", [&] { return QJSValueList({panelUsageRead(f, item, "blockKind"), panelUsageRead(f, item, "blockIndex")}); }));
     const auto colors = panelUsageContextRead(f, "AppColors"); panelUsageWrite(f, block.value, "color", panelUsageDeferredMemberCall(f, colors, "parameterBlock", [&] { return QJSValueList({panelUsageRead(f, item, "blockKind"), panelUsageRead(f, item, "blockIndex")}); }));
     const auto pieces = assistantGeometryArray(f, {panelUsageComplete(f, block)});
     // A moment component names its site as the site's own parameters do: the atom, its label in the element's colour,
@@ -11160,8 +11173,11 @@ QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
     const auto categoryIcon = panelUsageDeferredMemberCall(f, names, "categoryIcon", [&] {
         return QJSValueList{category, fallbackIcon};
     });
+    const bool linked = category.strictlyEquals(QJSValue(QStringLiteral("linked_structure"))) && assistantRelation(f, panelUsageRead(f, item, "phaseIndex"), QJSValue(0), 2);
     const bool moment = category.strictlyEquals(QJSValue(QStringLiteral("atom_site_moment")));
-    const auto siteIcon = moment ? QJSValue(QStringLiteral("ed:atom-sites")) : categoryIcon;
+    const auto siteIcon = moment ? QJSValue(QStringLiteral("ed:atom-sites"))
+                          : linked ? nameBlockIcon(QJSValue(QStringLiteral("structure")), panelUsageRead(f, item, "phaseIndex"))
+                                   : categoryIcon;
     if (!siteIcon.strictlyEquals(QJSValue(QStringLiteral("")))) {
         panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", siteIcon}, {"color", categoryColor}})}); });
     }

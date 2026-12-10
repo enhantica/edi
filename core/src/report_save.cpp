@@ -68,6 +68,7 @@ std::string cif_digest(const Project& project) {
 ReportOptions report_file_options(ReportOptions options) {
     options.colour_scheme = kDefaultColourScheme;
     options.colour_positions.clear();
+    options.structure_marks.clear();
     options.correlation_experiment = 0;
     options.element_colours = ColorScheme::Jmol;
     return options;

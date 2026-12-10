@@ -216,6 +216,12 @@ def _add_magnetic_commands(subcommands: argparse._SubParsersAction) -> None:
     add.add_argument(
         '--node', type=_magnetic_index, action='append', required=True, help='graph node index'
     )
+    add.add_argument(
+        '--parameters',
+        choices=('moments', 'modes'),
+        default='moments',
+        help="describe each structure by its sites' moments (default) or by symmetry modes",
+    )
     add.add_argument('--zero-moments', action='store_true', help='start every moment at zero')
     add.add_argument('--output', type=Path, help='save to this new project directory')
     for action in (peaks, find_k, groups, add):
@@ -943,7 +949,7 @@ def run_magnetic(args: argparse.Namespace) -> int:
     if args.output is not None and (args.output.exists() or args.output.is_symlink()):
         raise ValueError(f'output path already exists: {args.output}')
     result = edi.add_magnetic_candidates(
-        project, args.parent, graph, args.node, not args.zero_moments
+        project, args.parent, graph, args.node, not args.zero_moments, args.parameters
     )
     if args.output is None:
         project.save()

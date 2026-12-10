@@ -42,6 +42,8 @@ Flickable {
     // the lines stay the covering edges of the hovered or pinned card's lineage. `isotropyOnly` hides the cards
     // without an order parameter on the current selection.
     property bool isotropyOnly: false
+    // With Moments (ADR-0078) the third line gives each site's allowed moment components and no irrep is shown.
+    property bool symmetryModes: false
     // crysta's reason when the irreps were not computed: every card is then greyed.
     property string isotropyRefusal: ""
     // The k point's letter (`GM`) and the largest real dimension of its irreps: what an empty level under
@@ -56,7 +58,7 @@ Flickable {
         return irrepDimension === 1 ? qsTr("No isotropy subgroups below maximal at %1: every irrep is one-dimensional, so its isotropy subgroup is maximal").arg(displayLabel(irrepPoint)) : qsTr("No isotropy subgroups here: each of these groups needs two irreps or another arm of k");
     }
     function isotropyOf(n) {
-        return isotropyRefusal === "" && n !== undefined && n.isotropy !== undefined ? n.isotropy : [];
+        return symmetryModes && isotropyRefusal === "" && n !== undefined && n.isotropy !== undefined ? n.isotropy : [];
     }
     // The display spelling of a label (IrrepLabels, the one mapping the app has).
     function displayLabel(s) {
@@ -64,7 +66,7 @@ Flickable {
     }
     // The irreps whose directions the group fixes without being any one's isotropy subgroup (crysta's `needs`).
     function needsOf(n) {
-        return isotropyRefusal === "" && n !== undefined && n.needs !== undefined ? n.needs : [];
+        return symmetryModes && isotropyRefusal === "" && n !== undefined && n.needs !== undefined ? n.needs : [];
     }
     function isIsotropy(n) {
         return isotropyOf(n).length > 0;
@@ -83,6 +85,19 @@ Flickable {
         if (n?.momentAllowed && missingArms.length > 0)
             return missingArms.length === 1 ? qsTr("only with %1").arg(missingArms[0]) : qsTr("only with additional arms");
         return qsTr("No order parameter");
+    }
+    // `Co (0, 0, Mz)` for each site, from the engine's `Co 0,0,Mz · …`.
+    function momentsLineOf(n) {
+        return String(n?.moments ?? "").split(" · ").map(site => {
+            const at = site.indexOf(" ");
+            return n.bns === "" || !n.momentAllowed || at < 0 ? "" : `${site.slice(0, at)} (${site.slice(at + 1).split(",").join(", ")})`;
+        }).filter(text => text !== "").join(" · ");
+    }
+    function thirdLineOf(n) {
+        return symmetryModes ? irrepLineOf(n) : momentsLineOf(n);
+    }
+    function thirdToolTipOf(n) {
+        return symmetryModes ? irrepToolTipOf(n) : momentsLineOf(n).split(" · ").join("\n");
     }
     // The third line's tooltip explains the order parameter of the group.
     function irrepToolTipOf(n) {
@@ -791,13 +806,13 @@ Flickable {
                         }
                     }
                 }
-                // The card's irrep line explained on hover: its labels whole, or why the group is greyed (the owner,
+                // The card's third line explained on hover: its labels whole, or why the group is greyed (the owner,
                 // 2026-11-30), and what a `~` means.
                 Loader {
-                    active: cardArea.containsMouse && !eyeArea.containsMouse && !pinArea.containsMouse && graph.irrepLineOf(node.data_) !== ""
+                    active: cardArea.containsMouse && !eyeArea.containsMouse && !pinArea.containsMouse && graph.thirdLineOf(node.data_) !== ""
                     sourceComponent: EaElements.ToolTip {
                         parent: node
-                        text: graph.irrepToolTipOf(node.data_)
+                        text: graph.thirdToolTipOf(node.data_)
                         requested: true
                     }
                 }
@@ -880,8 +895,8 @@ Flickable {
                 font.pixelSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.85)
                 horizontalAlignment: Text.AlignLeft
                 // Greyed when the group is no irrep's isotropy subgroup (the owner, 2026-11-30).
-                color: graph.isIsotropy(look.data_) ? look.ink : EaStyle.Colors.themeForegroundDisabled
-                text: graph.irrepLineOf(look.data_)
+                color: !graph.symmetryModes || graph.isIsotropy(look.data_) ? look.ink : EaStyle.Colors.themeForegroundDisabled
+                text: graph.thirdLineOf(look.data_)
             }
         }
     }

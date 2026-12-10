@@ -33,8 +33,8 @@ project = edi.Project(name='pd-neut-cwl_ceb6-d20')
 #
 # Load the magnetic structure from EasyDiffraction's collection. Its file gives the magnetic
 # space group with its operations, the 4a x 4b x 2c cell, the two free mode amplitudes,
-# and the Ce³⁺ magnetic form factor. `python -m edi magnetic add` wrote it from the cubic parent
-# Pm-3m and the two propagation vectors.
+# and the Ce³⁺ magnetic form factor. `python -m edi magnetic add --parameters modes` wrote it
+# from the cubic parent Pm-3m and the two propagation vectors.
 
 # %%
 path = edi.download_data('pd-neut-cwl_ceb6-d20-ceb6_55_360', destination='data')

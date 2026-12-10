@@ -167,18 +167,27 @@ without computing any of them itself.
   vector uses `k`. A set names its fields `k1`, `k2`, and so on. Every special-point field includes its star
   letter. The first field shows a committed custom vector while the graph is calculated and after a refusal.
   If the first field is being edited, all toolbar actions that search require Enter before submitting that vector.
-  The second line holds the levels, net moment, isotropy and starting-moment controls, followed by the
+  The second line holds the levels, net moment, isotropy, parameters and starting-moment controls, followed by the
   graph/list toggle. The parent grey group card shows two lines.
   The Symmetry modes table shows each mode's Fourier support in its k column, beside the site and amplitude.
-- **The irreps on the cards** (2026-11-30, the owner's direction of the same day). Every card of the magnetic popup
-  carries a third line: the irrep of the little group on the arm ±k and the order-parameter direction (`mΓ1⁺ (a)`)
+- **Moments or symmetry modes** (the owner, 2026-12-10). The toolbar's `parameters: Moments | Symmetry modes`, before
+  `start`, chooses what describes each structure Add makes. Moments is the default: the structure is Atom-based with no
+  mode family, and each card's third line gives the allowed moment components of each site, for example
+  `Co (0, 0, Mz)`. The list drops its Irrep column, since it has a column for each site. The isotropy filter, chosen
+  order only and the primary irrep are hidden and have no effect. Symmetry modes shows them and adds Mode-based
+  structures, as below. The groups offered and the starting moments are the same for both, apart from chosen order
+  only. The irreps are found when Symmetry modes is first chosen. If they cannot be computed, the dialog returns to
+  Moments with the reason and that choice is disabled for this selection. The Modes column switches an added structure
+  either way and keeps its moments. Saved projects keep the description they were saved with.
+- **The irreps on the cards** (2026-11-30, the owner's direction of the same day). With Symmetry modes every card of
+  the magnetic popup carries a third line: the irrep of the little group on the arm ±k and the order-parameter direction (`mΓ1⁺ (a)`)
   the group is the isotropy subgroup of, or, greyed, why it is none: the irreps it needs together (`needs mΓ5⁺ ⊕ mΓ7⁺`), the one it sits inside, or the missing arm by name (`only with k2`). A coupled order parameter puts each
   irrep beside its direction, for example `mR1⁺ (a;0) + mR2⁺ (0;b)`. The card's tooltip includes the full text.
   The toolbar's `isotropy: Any | Only` filter keeps every group or the isotropy subgroups with an order parameter, in the
   graph and the list, whose Irrep column always shows; the filter's tooltip carries the rule, and there is no note in
   the dialog. The lines stay the covering edges of the hovered or pinned card's lineage, as before; no line is drawn
   for its own sake. crysta computes the irreps and their isotropy subgroups in a second call after the subgroup graph,
-  so a refusal there greys the irrep lines and disables the filter, the reason on their tooltips. The dialog shows
+  so a refusal there leaves the groups and Moments as they are. The dialog shows
   published ISO-IR labels with Greek letters and superscript signs and keeps the ASCII spelling (`mGM1+`) in files
   and comparisons. The app shows “Label unavailable” when the engine has no published label for the point.
 - **Mode tables.** Each row represents one mode from the CIF loop. The label supplies the irrep and
