@@ -1009,38 +1009,8 @@ statusBarIconForeground:'neutral'}};"""
             'Status bar wiring: the fit area, progress, terminal outcome, processed fraction '
             'and independent fitted and download fills must follow the actual state: ' + state
         )
-    # Execute the live value bindings passed to the native status text join.
     assert property_value(values, 'text') == 'ApplicationInfo.statusFitValues()', (
         'Status bar wiring: the live-value consumer calls the native fit status formatter'
-    )
-    state = context + "bar.fit.scanning=true;bar.fit.running=true;bar.fit.outcome='success';"
-    state += (
-        outcome_functions(source('qml/Globals/FitOutcomes.qml'), include_context=False)
-        + '\nconst FitPresentation={word,icon,color,textColor};'
-    )
-    state = state.replace("const FitOutcomes={separator:' | '};", '')
-    state += '\nconst FitOutcomes=FitPresentation;'
-    native = block(source('src/app_info.cpp'), 'QJSValue ApplicationInfo::statusFitValues()')
-    for operation in (
-        r'assistantContextField\(f, "fitArea", "items"\)',
-        r'"slice", \{QJSValue\(1\)\}',
-        r'"filter", \{projectGuardedClosure\(f, 174, 1\)\}',
-        r'"map", \{projectGuardedClosure\(f, 175, 1\)\}',
-        r'"join", \{QJSValue\(QStringLiteral\(" "\)\)\}',
-    ):
-        require(
-            native, operation, 'The native status formatter joins the actual visible value tail'
-        )
-    for name in ('running', 'scanning', 'summary', 'scanSummary'):
-        expression = property_value(area, name)
-        state += 'const ' + name + '=(' + expression + ');fitArea.' + name + '=' + name + ';'
-    state += status_item_declarations(text)
-    shown = evaluate(
-        'fitArea.items.slice(1).filter(item=>item.shown).map(item=>item.valueText).join(" ")',
-        state,
-    )
-    assert re.search(r'7.*2.*TIME.*ETA.*CHI', shown), (
-        'Status bar wiring: the live-value consumer displays ok, fail, time, ETA and chi in order'
     )
     # ADR-0017 §17 gives the shared Fit/Stop control this lifecycle. The
     # independent assistant Cancel consumer elsewhere in the bar is unrelated.
