@@ -1806,6 +1806,83 @@ private slots:
         QVERIFY(reopened.project()->seriesFileChanged(reopened.project()->linkedInputsKey(true), true).isEmpty());
     }
 
+    // The shown dataset's project is another than the saved one: its link follows the save too. Where the old relative
+    // path leads from the new folder, another file of two patterns waits.
+    void aShownLinkedSeriesFollowsASaveToAnotherDepth() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir dir(root.path());
+        QVERIFY(dir.mkpath(QStringLiteral("data")) && dir.mkpath(QStringLiteral("further/down")));
+        const QString source = dir.filePath(QStringLiteral("data/run.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithSeries(session, source, false), QString());
+        session.project()->setIncludeDataOnSave(QStringLiteral("linked"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(dir.filePath(QStringLiteral("one")))), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        project->setCurrentExperimentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(project->currentDatasetIndex() == 1 && project->readyForEdit(), 60000);
+        const std::vector<double> shown = project->project().experiment().data->intensity_meas.get();
+        const std::string before = project->project().experiments.front()->data_path;
+        QVERIFY(!before.empty() && !QDir::isAbsolutePath(QString::fromStdString(before)));
+        const QString target = dir.filePath(QStringLiteral("further/down/two"));
+        const QString other = QString::fromStdString(edi::linked_data_file(target.toStdString(), before));
+        QVERIFY(other != source && QDir().mkpath(QFileInfo(other).absolutePath()));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_2_patterns.h5"), other));
+        project->setIncludeDataOnSave(QStringLiteral("linked"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(target)), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY(project->duplicateStructure());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QCOMPARE(project->datasets()->rowCount(), 3);
+        QCOMPARE(project->currentDatasetIndex(), 1);
+        QCOMPARE(project->project().experiment().data->intensity_meas.get(), shown);
+        QCOMPARE(QString::fromStdString(edi::linked_data_file(project->project().path,
+                                                              project->project().experiments.front()->data_path)),
+                 source);
+    }
+
+    // A project saved to another place holds its own data files: writing to the first project's leaves them as saved.
+    void aSavedCopyHoldsItsOwnSeriesFile() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir dir(root.path());
+        const QString source = dir.filePath(QStringLiteral("run.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
+        const auto seriesIn = [](const QString& folder) {
+            QDirIterator files(folder, {QStringLiteral("*.h5")}, QDir::Files, QDirIterator::Subdirectories);
+            return files.hasNext() ? files.next() : QString();
+        };
+        const auto bytes = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithSeries(session, source, false), QString());
+        session.project()->setIncludeDataOnSave(QStringLiteral("all"));
+        const QString first = dir.filePath(QStringLiteral("first"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(first)), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 60000);
+        const QByteArray saved = bytes(seriesIn(first));
+        QVERIFY(!saved.isEmpty());
+        // A copy in a folder, then the archive, whose working folder is written from the first project too.
+        const QString copy = dir.filePath(QStringLiteral("copy"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(copy), false, true), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 60000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(dir.filePath(QStringLiteral("project.zip"))), true, false),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 60000);
+        const QString working = seriesIn(QString::fromStdString(session.project()->project().path));
+        QVERIFY(!working.isEmpty() && !working.startsWith(first + u'/'));
+        QFile original(seriesIn(first));
+        QVERIFY(original.open(QIODevice::ReadWrite | QIODevice::Append));
+        QCOMPARE(original.write("later"), 5);
+        original.close();
+        QVERIFY(bytes(seriesIn(copy)) == saved);
+        QVERIFY(bytes(working) == saved);
+    }
+
     // The copied file has the planned size, so only the time it last changed tells that it was written meanwhile.
     void saveRefusesASeriesFileWrittenDuringTheCopy() {
         QTemporaryDir root;
