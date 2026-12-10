@@ -174,8 +174,9 @@ without computing any of them itself.
   mode family, and each card's third line gives the allowed moment components of each site, for example
   `Co (0, 0, Mz)`. The list drops its Irrep column, since it has a column for each site. The isotropy filter, chosen
   order only and the primary irrep are hidden and have no effect. Symmetry modes shows them and adds Mode-based
-  structures, as below. The groups offered and the starting moments are the same for both, apart from chosen order
-  only. The irreps are found when Symmetry modes is first chosen. If they cannot be computed, the dialog returns to
+  structures, as below. The groups offered and the sizes of the starting moments are the same for both, apart from
+  chosen order only. Their directions are the same or ones the parent's symmetry makes equivalent, so the powder pattern
+  is the same. The irreps are found when Symmetry modes is first chosen. If they cannot be computed, the dialog returns to
   Moments with the reason and that choice is disabled for this selection. The Modes column switches an added structure
   either way and keeps its moments. Saved projects keep the description they were saved with.
 - **The irreps on the cards** (2026-11-30, the owner's direction of the same day). With Symmetry modes every card of

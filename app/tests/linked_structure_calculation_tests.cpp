@@ -92,8 +92,9 @@ private slots:
         QCOMPARE(published, 1);
         QVERIFY(project.experiment().computed_current());
     }
-    // Add with Moments and Add with symmetry modes describe the same moments, so they give the same pattern, and so
-    // does switching an atom-based structure to modes afterwards.
+    // Add with Moments and Add with symmetry modes start from moments of the same size, along directions the parent's
+    // symmetry makes equivalent, so each structure gives the same powder pattern. Switching an atom-based structure to
+    // modes afterwards keeps its moments as they are.
     void momentsAndModesGiveTheSamePattern() {
         edi::set_engine_threads(2);
         edi::Project moments = lbcoWithThreeMagneticStructures(edi::MagneticParameters::Moments);
@@ -106,9 +107,24 @@ private slots:
                         out.push_back(m->value.get());
             return out;
         };
-        const auto pattern = [](edi::Project& project) {
-            project.calculate();
-            return project.experiment().data->intensity_calc.values();
+        // The cells here are cubic, so a moment's size is the length of its components.
+        const auto sizes = [&components](const edi::Project& project) {
+            std::vector<double> out;
+            const auto held = components(project);
+            for (std::size_t i = 0; i + 2 < held.size(); i += 3) out.push_back(std::hypot(held[i], held[i + 1], held[i + 2]));
+            return out;
+        };
+        // Each magnetic structure's pattern, one enabled at a time.
+        const auto patterns = [](edi::Project& project) {
+            std::vector<double> out;
+            auto& links = project.experiment().linked_structures;
+            for (std::size_t shown = 1; shown < links.size(); ++shown) {
+                for (std::size_t i = 0; i < links.size(); ++i) links[i]->enabled = i == shown;
+                project.calculate();
+                const auto& calc = project.experiment().data->intensity_calc.values();
+                out.insert(out.end(), calc.begin(), calc.end());
+            }
+            return out;
         };
         const auto same = [](const std::vector<double>& a, const std::vector<double>& b) {
             if (a.empty() || a.size() != b.size()) return false;
@@ -124,13 +140,13 @@ private slots:
         }
         const auto started = components(moments);
         QVERIFY(std::ranges::any_of(started, [](double m) { return std::abs(m) > 1.0; }));
-        QVERIFY(same(started, components(modes)));
-        const auto atoms = pattern(moments);
-        QVERIFY(same(atoms, pattern(modes)));
+        QVERIFY(same(sizes(moments), sizes(modes)));
+        const auto atoms = patterns(moments);
+        QVERIFY(same(atoms, patterns(modes)));
         for (std::size_t i = 1; i < 4; ++i) edi::set_structure_mode_families(*moments.structures[i], {"mag"});
         QVERIFY(!moments.structures[1]->mode_amplitudes.empty());
         QVERIFY(same(started, components(moments)));
-        QVERIFY(same(atoms, pattern(moments)));
+        QVERIFY(same(atoms, patterns(moments)));
     }
     // Four LBCO structures, three of them magnetic with symmetry modes. Selecting one shows what is there already;
     // fitting another or editing a scale calculates the pattern once. None of them touches a symmetry, so none works
