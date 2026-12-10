@@ -290,6 +290,9 @@ from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _calc_report as _calc_report,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    _cif_experiment_file as _cif_experiment_file,
+)
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _cores_for_fit as _cores_for_fit,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
