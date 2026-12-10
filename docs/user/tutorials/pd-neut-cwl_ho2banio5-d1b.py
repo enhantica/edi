@@ -41,7 +41,7 @@ project.display.structure('Ho2BaNiO5_14_80')
 # parameter η during the first fit, then free it in the second fit.
 
 # %%
-experiment.peak.mixing_eta_0.free = False
+experiment.peak_profile.mixing_eta_0.free = False
 project.display.parameters.free()
 
 # %%
@@ -52,7 +52,7 @@ project.display.fit.results()
 project.display.pattern('pattern')
 
 # %%
-experiment.peak.mixing_eta_0.free = True
+experiment.peak_profile.mixing_eta_0.free = True
 project.analysis.fit()
 project.display.fit.results()
 

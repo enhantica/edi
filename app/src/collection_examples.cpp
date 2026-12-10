@@ -456,39 +456,33 @@ void CollectionExamples::fetchFilesAt(const QString& id, const QStringList& base
             return;
         }
         // One file at a time, in the entry's order.
+        // The chain holds itself weakly: only a request under way keeps it, and a running step keeps it to its end.
         auto next = std::make_shared<std::function<void(std::size_t)>>();
+        const std::weak_ptr<std::function<void(std::size_t)>> itself = next;
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-        *next = [receiver, id, bases, at, base, done, files, listed, next](std::size_t i) {
-            if (!receiver) {
-                *next = nullptr;  // the receiver is gone: the chain lets itself go too
-                return;
-            }
-            if (i == listed.size()) {
-                done(files, {});
-                *next = nullptr;  // the chain held itself; let it go
-                return;
-            }
+        *next = [receiver, id, bases, at, base, done, files, listed, itself](std::size_t i) {
+            const std::shared_ptr<std::function<void(std::size_t)>> running = itself.lock();
+            if (!receiver || !running) return;
+            if (i == listed.size()) return done(files, {});
             const edi::online::File& file = listed[i];
             fetch_url(receiver, receiver->network_, located(base, QString::fromStdString(file.path)), edi::online::body_bound(file.bytes),
-                      [receiver, id, bases, at, done, files, file, i, next](const QByteArray& data, const QString& failure, bool offline) {
+                      [receiver, id, bases, at, done, files, file, i, running](const QByteArray& data, const QString& failure, bool offline) {
                 if (!receiver) return;
                 if (!failure.isEmpty()) {
                     // A copy that leaves the file out (the app's own, for its size): the next location.
                     if (offline && at + 1 < bases.size()) receiver->fetchFilesAt(id, bases, at + 1, done);
                     else done({}, failure);
-                    *next = nullptr;
                     return;
                 }
                 const QString name = QString::fromStdString(edi::online::file_name(file));
                 if (const QString problem = content_problem(data, file.bytes, QString::fromStdString(file.sha256), name);
                     !problem.isEmpty()) {
                     done({}, problem);
-                    *next = nullptr;
                     return;
                 }
                 const auto slash = file.path.rfind('/');
                 files->bytes[slash == std::string::npos ? file.path : file.path.substr(slash + 1)] = data.toStdString();
-                (*next)(i + 1);
+                (*running)(i + 1);
             });
         };
         (*next)(0);
@@ -500,45 +494,35 @@ void CollectionExamples::fetchWebFiles(const QString& address, const FilesDone& 
     auto resolve = std::make_shared<edi::online::Resolve>(address.toStdString());
     auto files = std::make_shared<ScanFiles>();
     auto located = std::make_shared<std::vector<edi::online::LocatedFile>>();
+    // Both chains hold themselves weakly: only a request under way keeps them, and a running step keeps its own to its end.
     auto next = std::make_shared<std::function<void(std::size_t)>>();
+    const std::weak_ptr<std::function<void(std::size_t)>> next_itself = next;
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-    *next = [receiver, done, files, located, next](std::size_t i) {
-        if (!receiver) {
-            *next = nullptr;  // the receiver is gone: the chain lets itself go too
-            return;
-        }
-        if (i == located->size()) {
-            done(files, {});
-            *next = nullptr;
-            return;
-        }
+    *next = [receiver, done, files, located, next_itself](std::size_t i) {
+        const std::shared_ptr<std::function<void(std::size_t)>> running = next_itself.lock();
+        if (!receiver || !running) return;
+        if (i == located->size()) return done(files, {});
         const edi::online::LocatedFile file = (*located)[i];
         fetch_url(receiver, receiver->network_, QUrl(QString::fromStdString(file.url)), edi::online::body_bound(file.bytes),
-                  [receiver, done, files, file, i, next](const QByteArray& data, const QString& failure, bool) {
+                  [receiver, done, files, file, i, running](const QByteArray& data, const QString& failure, bool) {
                       if (!receiver) return;
-                      if (!failure.isEmpty()) {
-                          done({}, failure);
-                          *next = nullptr;
-                          return;
-                      }
+                      if (!failure.isEmpty()) return done({}, failure);
                       // An HTTP listing gives no SHA-256: the file's own, checked by the saved list's digest.
                       if (files->members[i].sha256.empty()) {
                           files->members[i].sha256 = edi::online::sha256_hex(data.toStdString());
                           files->members[i].bytes = static_cast<long long>(data.size());
                       }
                       files->bytes[file.name] = data.toStdString();
-                      (*next)(i + 1);
+                      (*running)(i + 1);
                   });
     };
     auto step = std::make_shared<std::function<void()>>();
+    const std::weak_ptr<std::function<void()>> itself = step;
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-    *step = [receiver, resolve, files, located, next, step, done, address] {
-        if (!receiver) {
-            *step = nullptr;  // the receiver is gone: the chain lets itself go too
-            return;
-        }
+    *step = [receiver, resolve, files, located, next, itself, done, address] {
+        const std::shared_ptr<std::function<void()>> running = itself.lock();
+        if (!receiver || !running) return;
         if (resolve->done()) {
-            *step = nullptr;
             if (!resolve->ok()) return done({}, QString::fromStdString(resolve->error()));
             if (!resolve->location().folder) return done({}, tr("%1 is no longer a folder").arg(address));
             for (const edi::online::LocatedFile& file : resolve->location().files) {
@@ -549,13 +533,13 @@ void CollectionExamples::fetchWebFiles(const QString& address, const FilesDone& 
             return;
         }
         fetch_url(receiver, receiver->network_, QUrl(QString::fromStdString(resolve->url())), edi::online::kMetadataBytes,
-                  [receiver, resolve, step](const QByteArray& bytes, const QString& error, bool unreachable) {
+                  [receiver, resolve, running](const QByteArray& bytes, const QString& error, bool unreachable) {
                       if (!receiver) return;
                       if (error.isEmpty())
                           resolve->answered(bytes.toStdString());
                       else
                           resolve->failed(error.toStdString(), unreachable);
-                      (*step)();
+                      (*running)();
                   });
     };
     (*step)();

@@ -52,6 +52,35 @@ REFLECTION_LISTS = {
         b'   1   1   1    194.5677      2.3253   1\n'
     ),
 }
+HEADER_ONLY = b'# Aborted detector run\nangle intensity uncertainty\n'
+RUNS = {
+    'run01.xye': TEXT_PATTERNS['01-first.dat'],
+    'run02.xye': TEXT_PATTERNS['02-second.dat'],
+}
+JOINT_FILES = {
+    f'run{run:02d}.bank{bank}.xye': ''.join(
+        f'{x} {100 * run + 10 * bank + point} {point + 1}\n'
+        for point, x in enumerate((20, 35, 50), start=1)
+    ).encode()
+    for run in (1, 2)
+    for bank in (1, 2)
+}
+REVIEW_FOLDERS = {
+    'header-only': {**RUNS, 'run02.xye': HEADER_ONLY},
+    'mixed-case': {
+        'run01.xye': RUNS['run01.xye'],
+        'run02.XYE': RUNS['run02.xye'],
+        **REFLECTION_LISTS,
+    },
+    'joint-runs': JOINT_FILES,
+    'joint-header-only': {**JOINT_FILES, 'run02.bank2.xye': HEADER_ONLY},
+    'partial-structures': {
+        '01-good.cif': (
+            FIXTURE.parent / 'online_sources/easydiffraction/structures/lbco.cif'
+        ).read_bytes(),
+        '02-truncated.cif': b'data_truncated\n_cell_length_a\n',
+    },
+}
 
 
 @pytest.fixture
@@ -73,8 +102,8 @@ def online_project(tmp_path, monkeypatch):
         )
         for name in ('01-good.nxs', '02-good.h5'):
             payloads[f'/nexus-folder/{name}'] = (FIXTURE / 'centres.h5').read_bytes()
-        for case, extra in FOLDER_CASES.items():
-            contents = {
+        folders = {
+            case: {
                 **(
                     {}
                     if case in {'same-suffix', 'gsas-only', 'raw-folder', 'raw-too-few'}
@@ -85,9 +114,12 @@ def online_project(tmp_path, monkeypatch):
                     for leaf, source in extra.items()
                 },
                 'notes.md': b'Ancillary notes about this measurement folder.\n',
+                **(REFLECTION_LISTS if case == 'powder-with-reflections' else {}),
             }
-            if case == 'powder-with-reflections':
-                contents.update(REFLECTION_LISTS)
+            for case, extra in FOLDER_CASES.items()
+        }
+        folders.update(REVIEW_FOLDERS)
+        for case, contents in folders.items():
             folder = tmp_path / case
             folder.mkdir()
             payloads[f'/{case}/'] = ''.join(
@@ -103,7 +135,7 @@ def online_project(tmp_path, monkeypatch):
         mailbox.mkdir()
         (mailbox / 'web-address-origin').write_text(origin, encoding='utf-8')
         (mailbox / 'folder-paths.json').write_text(
-            json.dumps({case: (tmp_path / case).as_uri() for case in FOLDER_CASES}),
+            json.dumps({case: (tmp_path / case).as_uri() for case in folders}),
             encoding='utf-8',
         )
         legacy_links = {}
@@ -196,6 +228,40 @@ def test_series_among_files_explains_how_to_load_it(online_project, location):
         assert '/series-among-files/03-series.h5' in {path for path, _ in requests}, (
             'The web refusal comes from the actual NeXus series in the folder'
         )
+
+
+@pytest.mark.parametrize('route', ['local-copied', 'local-linked', 'web-linked', 'joint-local'])
+def test_header_only_later_pattern_refuses_without_publication(online_project, route):
+    qt, requests = online_project
+    qt.check('header_only_pattern', route)
+    if route == 'web-linked':
+        assert {'/header-only/run01.xye', '/header-only/run02.xye'} <= {
+            path for path, _ in requests
+        }, 'Both same-extension patterns reach the web scan, including the header-only file'
+
+
+@pytest.mark.parametrize('storage', ['copied', 'linked'])
+def test_mixed_case_powder_scan_round_trips_with_reflection_lists(online_project, storage):
+    qt, _ = online_project
+    qt.check('mixed_case_reopen', storage)
+
+
+@pytest.mark.parametrize('variant', ['good', 'late-refusal'])
+def test_web_folder_as_joint_series(online_project, variant):
+    qt, requests = online_project
+    qt.check('web_joint_series', variant)
+    folder = 'joint-runs' if variant == 'good' else 'joint-header-only'
+    assert {f'/{folder}/{file}' for file in JOINT_FILES} <= {path for path, _ in requests}, (
+        'The web joint-series route receives every bank of every authored run'
+    )
+
+
+def test_partly_refused_web_structure_folder_keeps_address(online_project):
+    qt, requests = online_project
+    qt.check('partial_structure_folder')
+    assert {f'/partial-structures/{file}' for file in REVIEW_FOLDERS['partial-structures']} <= {
+        path for path, _ in requests
+    }, 'The actual structure folder delivery attempts both the readable and truncated CIF'
 
 
 @pytest.mark.parametrize(('kind', 'leaf'), [('nexus', '01-q.h5'), ('gsas', '01-bank.gss')])

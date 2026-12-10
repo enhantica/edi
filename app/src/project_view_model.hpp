@@ -639,6 +639,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void watchExperimentRow(QObject* view, int row, bool on);
     // D12: add blocks from `.edi` files; on a refusal nothing changes and `refused` names the reason.
     Q_INVOKABLE bool loadStructure(const QUrl& file);
+    /// loadStructure for each file of a web folder, the others loaded whichever is refused: why each refused one was not,
+    /// beginning with its name, for the window that asked to show.
+    Q_INVOKABLE QStringList loadStructures(const QList<QUrl>& files);
     // The named experiment's instrument terms, by tag: {value, locked} (edi::instrument_terms). Empty when the project
     // holds no such experiment.
     Q_INVOKABLE bool loadExperiments(const QList<QUrl>& files);

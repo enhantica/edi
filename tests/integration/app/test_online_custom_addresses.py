@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from tests.fixtures.online_links.http import github_loopback_tls, serve_online_files
+from tests.fixtures.online_links.http import serve_online_files
 from tests.integration.app.online_load_host import ROOT, run_online_host
 
 KINDS = ('direct-structure', 'direct-experiment', 'direct-folder', 'github-file', 'github-folder')
@@ -13,17 +13,10 @@ GITHUB_PAYLOAD = f'/o/r/{COMMIT}/d/lbco.cif'
 
 
 @pytest.fixture
-def address_host(tmp_path):
-    github_tls, certificate = github_loopback_tls(tmp_path)
-    with (
-        serve_online_files(github_tls=github_tls) as (base, payloads, requests, _, _),
-        pytest.MonkeyPatch.context() as environment,
-    ):
-        environment.setenv('NO_PROXY', '127.0.0.1')
-        environment.setenv('no_proxy', '127.0.0.1')
-        # The scripted Qt manager resolves the address. The download worker uses its own manager.
-        for key in ('http_proxy', 'https_proxy', 'HTTP_PROXY', 'HTTPS_PROXY'):
-            environment.setenv(key, base)
+def address_host(tmp_path, monkeypatch):
+    with serve_online_files() as (base, payloads, requests, _, _):
+        monkeypatch.setenv('NO_PROXY', '127.0.0.1')
+        monkeypatch.setenv('no_proxy', '127.0.0.1')
         sample = ROOT / 'tests/fixtures/online_sources/easydiffraction'
         for url, path in {
             '/d/index.json': 'index.json',
@@ -36,9 +29,6 @@ def address_host(tmp_path):
         mailbox = tmp_path / 'online-address'
         mailbox.mkdir()
         (mailbox / 'web-address-origin').write_text(base, encoding='utf-8')
-        (mailbox / 'github-loopback-certificate').write_text(
-            certificate.as_uri(), encoding='utf-8'
-        )
         with run_online_host(
             mailbox,
             load_groups_only=True,
@@ -55,16 +45,16 @@ def test_custom_web_location_uses_existing_loader(address_host, kind):
     before = len(requests)
     qt.check('address', kind)
     expected = {
-        'direct-structure': {'/d/lbco.cif'},
-        'direct-experiment': {'/d/lbco_hrpt.edi'},
-        'direct-folder': {'/d/index.json', '/d/structures/lbco.cif'},
-        'github-file': {GITHUB_PAYLOAD},
-        'github-folder': {GITHUB_PAYLOAD},
+        'direct-structure': ['/d/lbco.cif'],
+        'direct-experiment': ['/d/lbco_hrpt.edi'],
+        'direct-folder': ['/d/index.json', '/d/structures/lbco.cif'],
+        'github-file': [GITHUB_PAYLOAD],
+        'github-folder': [GITHUB_PAYLOAD],
     }[kind]
-    paths = {path for path, _ in requests[before:]}
-    assert expected <= paths, 'The address window delivers the original payload from loopback'
-    if kind == 'github-folder':
-        assert paths == expected, 'The native download fetches the pinned direct member only'
+    assert [path for path, _ in requests[before:]] == expected, (
+        'The address window reads the folder index when applicable and downloads exactly '
+        'the selected payload, retaining the pinned GitHub path'
+    )
 
 
 @pytest.fixture

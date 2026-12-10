@@ -76,7 +76,8 @@ they are needed.
    or a folder's files. A GitHub `blob` address is read from `raw.githubusercontent.com`, a `tree` address is listed
    through the contents API, and a branch or tag is resolved to its commit, so a saved link never follows a moving
    ref. Any other folder is read through its edi `index.json`, else its HTTP directory listing, files of that folder
-   only. From web address… is its window (ADR-0068).
+   only. From web address… is its window (ADR-0068). A linked scan read again from a folder takes the files its load took:
+   the folder's measurements, or with an index the entry whose file list has the saved digest.
 
 5. **Large files are read in verified blocks.** A file is read through 4 MiB blocks. Its block table is a small text
    file: `edi-blocks/1`, then `<bytes> <sha256> <block size>`, then one SHA-256 per block. The table is bound to the

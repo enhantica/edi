@@ -1,82 +1,18 @@
 """Serve authored online data responses on a loopback port."""
 
-import os
-import ssl
-import subprocess
-import sys
 import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
-
-
-def github_loopback_tls(directory):
-    """Make a temporary TLS identity for the native GitHub download fixture."""
-    relative = 'Library/bin/openssl.exe' if os.name == 'nt' else 'bin/openssl'
-    openssl = Path(sys.prefix) / relative
-    config = directory / 'openssl.cnf'
-    certificate = directory / 'certificate.pem'
-    key = directory / 'key.pem'
-    config.write_text(
-        '[req]\ndistinguished_name = fixture_name\n[fixture_name]\n', encoding='utf-8'
-    )
-    subprocess.run(
-        [
-            str(openssl),
-            'req',
-            '-config',
-            str(config),
-            '-batch',
-            '-x509',
-            '-newkey',
-            'rsa:2048',
-            '-noenc',
-            '-days',
-            '1',
-            '-subj',
-            '/CN=raw.githubusercontent.com',
-            '-addext',
-            'subjectAltName=DNS:raw.githubusercontent.com',
-            '-addext',
-            'basicConstraints=critical,CA:TRUE',
-            '-addext',
-            'keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign',
-            '-keyout',
-            str(key),
-            '-out',
-            str(certificate),
-        ],
-        capture_output=True,
-        check=True,
-        timeout=10,
-    )
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(certificate, key)
-    return context, certificate
 
 
 @contextmanager
-def serve_online_files(*, github_tls=None):
+def serve_online_files():
     payloads = {}
     requests = []
     faults = {}
     offline = threading.Event()
 
     class Handler(BaseHTTPRequestHandler):
-        def do_CONNECT(self):
-            # Only the test server answers this tunnel. It never connects upstream.
-            if github_tls is None or self.path != 'raw.githubusercontent.com:443':
-                self.send_error(403)
-                return
-            self.send_response_only(200, 'Connection established')
-            self.end_headers()
-            self.wfile.flush()
-            self.rfile.close()
-            self.wfile.close()
-            self.request = github_tls.wrap_socket(self.connection, server_side=True)
-            self.setup()
-            self.close_connection = False
-
         def do_GET(self):
             requests.append((self.path, self.headers.get('Range')))
             if offline.is_set():

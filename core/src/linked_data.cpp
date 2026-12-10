@@ -252,6 +252,20 @@ std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, con
     return served;
 }
 
+// The files of the link's entry in a folder that serves an edi index, which lists entries and no plain files: the entry
+// whose file list has the saved digest.
+std::vector<LocatedFile> indexed_files(const Location& located, const DataLink& link) {
+    for (const Entry& entry : located.index->entries) {
+        if (static_cast<long long>(entry.files.size()) != link.file_count || !link.several()) continue;
+        if (file_list_digest(entry_members(entry)) != lower_digest(link.digest)) continue;
+        std::vector<LocatedFile> files;
+        for (const File& file : entry.files)
+            files.push_back({file_name(file), location_url(located.index_base, file.path), file.sha256, file.bytes});
+        return files;
+    }
+    throw std::invalid_argument("the collection at " + located.index_base + " no longer lists the files the project links");
+}
+
 // A scan linked by a folder's web address (P4, P5: a GitHub folder at its commit, or a folder an HTTP server lists):
 // from the cache when it holds exactly the linked files, else listed again from the address and each file read from
 // where the listing says, every file checked through the saved file list.
@@ -263,6 +277,7 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
     // A scan read on demand keeps the member fetch after this returns, so what it reads from is its own.
     struct Source {
         std::string url;
+        DataLink link;
         Transport transport;
         std::mutex lock;
         std::optional<Location> located;
@@ -272,11 +287,13 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
     };
     auto source = std::make_shared<Source>();
     source->url = url;
+    source->link = data_link(scan);
     source->transport = transport;
     const auto location = [](Source& from) -> Location {
         const std::lock_guard held(from.lock);
         if (!from.located) from.located = resolve_location(from.url, from.transport);
         if (!from.located->folder) throw std::invalid_argument(from.url + " is no longer a folder");
+        if (from.located->index && from.located->files.empty()) from.located->files = indexed_files(*from.located, from.link);
         return *from.located;
     };
     const auto read_file = [](const Source& from, const LocatedFile& file) {
@@ -293,9 +310,10 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
             project,
             [source, location, read_file, sample = scan.experiment_type.effective_sample_form()] {
                 std::vector<ListedFile> members;
-                for (const LocatedFile& file : location(*source).files) {
-                    // The files the load took: a folder's other files are none of the scan's.
-                    if (!is_folder_measurement(file.name, sample)) continue;
+                const Location located = location(*source);
+                for (const LocatedFile& file : located.files) {
+                    // The files the load took: all of an index's entry, and of a folder without one its measurements.
+                    if (!located.index && !is_folder_measurement(file.name, sample)) continue;
                     ListedFile member{file.name, file.sha256, file.bytes};
                     if (member.sha256.empty()) {
                         const MemberReply reply = read_file(*source, file);

@@ -101,6 +101,15 @@ QtObject {
                 delivery.datasetsReady(files, target, origins);
                 return;
             }
+            // A web folder's structures: those that load stay, and the window stays too, naming the others.
+            if (delivery.search.kind === "structure" && delivery.copyAsked) {
+                const reasons = delivery.project.loadStructures(files);
+                if (reasons.length === 0)
+                    delivery.delivered();
+                else
+                    delivery.refused((reasons.length < files.length ? [qsTr("%1 of %2 structures were loaded, the others were not:").arg(files.length - reasons.length).arg(files.length)] : []).concat(reasons).join("\n"));
+                return;
+            }
             // A folder's structures or experiments, each file as From file… loads it.
             const loaded = delivery.attempt(() => delivery.search.kind === "structure" ? files.filter(file => delivery.project.loadStructure(file)).length > 0 : delivery.project.loadExperiments(files));
             if (loaded)

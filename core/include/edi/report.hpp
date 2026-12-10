@@ -100,6 +100,9 @@ std::string power_form(const std::string& mantissa, int power);
 // the value is 0, else three significant digits, with `display` in their shorter form ("4680", "1.87×10⁻¹⁰") and on the
 // command line always as "4.68e3".
 std::string table_number(double value, const std::string& decimal, bool display);
+// A value without an s.u. in an input field, outside 0.001 to 1000: up to six significant digits, where a table has three,
+// in the form table_number would choose ("2401", "1.23457×10⁻⁶").
+std::string input_number(double value);
 // A value with its s.u., each already rounded by the s.u. under `su_rule` (`value_text`, `su_text`). With `display` those
 // digits are kept (156 with s.u. 80 stays 156 and 80) and each takes its own
 // shorter form, the s.u. never the value's power of ten: "4677.88" and "0.56". The command line keeps both in decimals

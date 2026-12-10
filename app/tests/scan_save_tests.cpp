@@ -214,6 +214,21 @@ private slots:
         QCOMPARE(QString::fromStdString(text), shown);
         QCOMPARE(QString::fromStdString(suText), shownSu);
     }
+    // An input keeps up to six digits where a table has three; a round number reads alike in both.
+    void anInputKeepsSixDigits() {
+        const auto input = [](double value) { return QString::fromStdString(edi::input_number(value)); };
+        QCOMPARE(input(2401), QStringLiteral("2401"));
+        QCOMPARE(input(-2401), QStringLiteral("-2401"));
+        QCOMPARE(input(1000), QStringLiteral("1000"));
+        QCOMPARE(input(22580.5), QStringLiteral("22580.5"));
+        QCOMPARE(input(22580.57), QStringLiteral("22580.6"));
+        QCOMPARE(input(100000), QStringLiteral("100000"));
+        QCOMPARE(input(1.25e8), QStringLiteral("1.25×10⁸"));
+        QCOMPARE(input(0.00012345), QStringLiteral("0.00012345"));
+        QCOMPARE(input(0.00000123456789), QStringLiteral("1.23457×10⁻⁶"));
+        for (const double value : {0.0001, 0.00056, 4680.0, 10000.0, 100000.0, 1.25e7, 1.25e8, 8.4e-6})
+            QCOMPARE(input(value), QString::fromStdString(edi::table_number(value, {}, true)));
+    }
     void axisTicksAndBracketsTakeTheirShorterForm() {
         const auto labels = [](const std::vector<double>& ticks) {
             QStringList out;

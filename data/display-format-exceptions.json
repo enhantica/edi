@@ -246,6 +246,11 @@
    "reason": "the displayed form of the same rule: three significant digits, written with a power of ten only where that is shorter"
   },
   {
+   "file": "core/src/report.cpp",
+   "match": "std::snprintf(written, sizeof(written), \"%.5e\", value);",
+   "reason": "the same rule in an input field: up to six significant digits, so a calibration of 2401 is not shown as 2400"
+  },
+  {
    "file": "app/qml/Base/Gui/Elements/Slider.qml",
    "match": "property string toolTipText: EaLogic.Utils.toDefaultPrecision(control.value)",
    "reason": "the generic base slider has no dictionary item; parameter sliders supply their selected parameter's fileValue explicitly"

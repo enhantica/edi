@@ -27,14 +27,23 @@ WebAddressSession {
         const dialog = openAddress(data.structure ? "structure" : "experiment");
         const filename = data.structure ? "lbco.cif" : "lbco_hrpt.edi";
         const commit = "7e21c52fdc7c25f68247244351f775b980ea35ba";
-        const base = origin() + "/d/";
+        const loopback = origin();
+        const base = loopback + "/d/";
         const raw = "https://raw.githubusercontent.com/o/r/" + commit + "/d/" + filename;
         let address = base + (data.folder ? "" : filename);
+        const search = Session.onlineSearch;
+        let routed = false;
+        let resultCount = 0;
+        const routePayload = () => {
+            if (!search.searched || search.busy)
+                return;
+            resultCount = search.results.count;
+            routed = OnlineHttpFixture.routeGitHubPayload(search, 0, raw, loopback);
+            if (!routed)
+                search.cancelLoads();
+        };
         if (data.github) {
-            const certificate = SettingsProof.fileObservation(mailbox, "github-loopback-certificate");
-            verify(certificate.exists && OnlineHttpFixture.trustGithubLoopback(certificate.text.trim()),
-                   "The native download trusts the synthetic TLS endpoint in this test process");
-            verify(OnlineHttpFixture.attach(Session.onlineSearch), "GitHub uses the isolated scripted transport");
+            verify(OnlineHttpFixture.attach(search), "GitHub uses the isolated scripted transport");
             OnlineHttpFixture.clear();
             address = data.folder ? "https://github.com/o/r/tree/v1/d"
                                   : "https://github.com/o/r/blob/main/d/" + filename;
@@ -47,10 +56,18 @@ WebAddressSession {
                     {type: "dir", name: "nested", path: "d/nested", download_url: null}
                 ]));
             }
+            // The address window starts the download as soon as the search finishes.
+            search.searchedChanged.connect(routePayload);
         }
-        submitAddress(dialog, address);
         const model = data.structure ? Session.project.structures : Session.project.experiments;
-        tryCompare(model, "count", 1, 5000, "The address delivers the file directly to the existing model parser");
+        try {
+            submitAddress(dialog, address);
+            tryCompare(model, "count", 1, 5000,
+                       "The address delivers the file directly to the existing model parser: " + search.message);
+        } finally {
+            if (data.github)
+                search.searchedChanged.disconnect(routePayload);
+        }
         if (data.structure)
             compare(Session.project.currentStructure.cell.lengthA.value, 3.88,
                     "The loaded CIF keeps its independently recorded lattice parameter");
@@ -58,11 +75,13 @@ WebAddressSession {
             compare(Session.project.currentExperiment.instrument.parameterNamed("setup_wavelength").value, 1.494,
                     "The loaded experiment keeps its independently recorded wavelength");
         if (data.github) {
+            verify(routed, "The worker gets a loopback URL only after the replay verifies the pinned GitHub URL");
             const requests = Array.from(OnlineHttpFixture.requests());
             const ref = data.folder ? "v1" : "main";
             compare(requests[0], "https://api.github.com/repos/o/r/commits/" + ref,
                     "The production address resolves the moving GitHub reference first");
             if (data.folder) {
+                compare(resultCount, 1, "The GitHub folder exposes only its direct file");
                 const listing = requests.find(url => url.startsWith("https://api.github.com/repos/o/r/contents/d?"));
                 verify(listing !== undefined, "A GitHub folder uses the contents API");
                 compare(OnlineHttpFixture.query(listing).ref, commit, "The folder listing is pinned to the same commit");

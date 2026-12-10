@@ -28,14 +28,15 @@ WebAddressSession {
         const before = project.experiments.count;
         submitFolder(origin() + "/folder/", true);
         const choice = openChoice("datasets.choice", "Load 2 datasets as");
-        MeasuredLoad.run(this, app, project, () => chooseOrganization(choice, false),
+        MeasuredLoad.run(this, app, project, () => chooseOrganization(choice, "separate"),
                          {uncheck: ["excludedRegions", "background", "scale"]});
         checkLoadedFolder(project, before, ["01-good.dat", "02-gsas.gss"], false);
     }
 
     function snapshot(project) {
         return [project.experiments.count, project.currentExperiment.text.inputText,
-                measured(), project.scan, project.canUndo, project.modified];
+                measured(), project.scan, project.series, project.seriesPointCount,
+                project.analysis.fittingMode, project.canUndo, project.modified];
     }
 
     function finishOptionsIfOffered(refused) {
@@ -75,8 +76,8 @@ WebAddressSession {
         return dialog;
     }
 
-    function chooseOrganization(question, scan, copy = true) {
-        const action = findChild(question.contentItem, scan ? "datasets.scan" : "datasets.separate");
+    function chooseOrganization(question, organization, copy = true) {
+        const action = findChild(question.contentItem, "datasets." + organization);
         verify(action?.visible && action.enabled, "The folder offers the requested load organization");
         click(action);
         const storage = storageControls(question)[0];
@@ -86,7 +87,7 @@ WebAddressSession {
             compare(storage.checked, storage.enabled ? copy : true,
                     "The folder keeps its requested storage mode or the mandated native copy");
         const ok = question.standardButton(Dialog.Ok);
-        verify(ok.enabled, "The selected folder route can be submitted for admission");
+        tryCompare(ok, "enabled", true, 4000, "The selected folder route can be submitted for admission");
         click(ok);
     }
 
@@ -98,7 +99,9 @@ WebAddressSession {
         const address = submitFolder(url, data.copy);
         const question = openChoice("datasets.choice", "Load 2 datasets as");
         tryCompare(address, "opened", false, 3000, "The address window closes while the folder choices are shown");
-        chooseOrganization(question, !data.separate, data.copy);
+        chooseOrganization(question, "scan", data.copy);
+        if (!data.copy && !data.nexus)
+            compare(project.startedDataLoad(), 0, "The linked scan refuses in the submit call");
         const specific = data.nexus ? text => /(?:NeXus|HDF5)/i.test(text) &&
                             /separate experiments/i.test(text) : text => /\bGSAS\b/i.test(text) &&
                             text.includes("02-gsas.gss") && /\.dat/i.test(text) && /separate experiments/i.test(text);
@@ -214,12 +217,12 @@ WebAddressSession {
             if (question)
                 compare(question.title, title, "The folder counts the measurement files and excludes the ancillary note");
             if (succeeds) {
-                MeasuredLoad.run(this, app, project, () => chooseOrganization(question, scan),
+                MeasuredLoad.run(this, app, project, () => chooseOrganization(question, data.organization),
                                  {uncheck: ["excludedRegions", "background", "scale"]});
                 checkLoadedFolder(project, before[0], files, scan);
             } else {
                 if (question)
-                    chooseOrganization(question, scan);
+                    chooseOrganization(question, data.organization);
                 if (address) {
                     addressRefusal(address, url, reasonMatches);
                     address.reject();
@@ -246,7 +249,10 @@ WebAddressSession {
             "03-different.xy": [[30, 100, 10], [45, 121, 11], [60, 144, 12]],
             "01-good.dat": [[20, 25, 5], [35, 36, 6], [50, 49, 7]],
             "01-text.txt": [[20, 25, 5], [35, 36, 6], [50, 49, 7]],
-            "02-text.txt": [[25, 9, 3], [40, 16, 4], [55, 25, 5]]
+            "02-text.txt": [[25, 9, 3], [40, 16, 4], [55, 25, 5]],
+            "run01.xye": [[20, 25, 5], [35, 36, 6], [50, 49, 7]],
+            "run02.xye": [[25, 9, 3], [40, 16, 4], [55, 25, 5]],
+            "run02.XYE": [[25, 9, 3], [40, 16, 4], [55, 25, 5]]
         };
         const gsas = [[12.5, 20, 2], [15, 48, 4], [17.5, 128, 8]];
         for (const leaf of ["04-bank.gss", "03-bank.h5", "02-gsas.gss", "03-gsas.txt", "01-powder.xye", "02-powder.xye"])
@@ -298,6 +304,162 @@ WebAddressSession {
             }
         }
         compare(snapshot(project), before, "The refused multi-file series publishes no partial project change");
+    }
+
+    function jointFiles(folder) {
+        return [1, 2].flatMap(run => [1, 2].map(bank =>
+            SettingsProof.childUrl(folder, "run0" + run + ".bank" + bank + ".xye")));
+    }
+
+    function namesEmptyPattern(text, leaf) {
+        return text.includes(leaf) && /\b(?:empty|no\b[^.\n]*(?:rows|points|observations|measurements|data))\b/i.test(text);
+    }
+
+    function check_header_only_pattern_data() {
+        return ["local-copied", "local-linked", "web-linked", "joint-local"].map(tag => ({tag}));
+    }
+
+    function check_header_only_pattern(data) {
+        prepareMeasured();
+        const project = Session.project;
+        const before = snapshot(project);
+        const joint = data.tag === "joint-local";
+        const leaf = joint ? "run02.bank2.xye" : "run02.xye";
+        const specific = text => namesEmptyPattern(text, leaf);
+        if (data.tag === "web-linked") {
+            const url = origin() + "/header-only/";
+            const address = submitFolder(url, false);
+            const question = openChoice("datasets.choice", "Load 2 datasets as");
+            tryCompare(address, "opened", false, 3000, "The address window gives way to the linked scan choice");
+            chooseOrganization(question, "scan", false);
+            addressRefusal(address, url, specific);
+            address.reject();
+        } else {
+            let refusal = "";
+            const record = message => refusal = message;
+            project.refused.connect(record);
+            try {
+                if (joint) {
+                    project.loadSeriesOfJointFits(project.currentExperiment,
+                                                  jointFiles(folderPath("joint-header-only")), true);
+                } else {
+                    project.loadDatasetFolder(project.currentExperiment, folderPath("header-only"),
+                                              data.tag === "local-copied");
+                }
+                finishOptionsIfOffered(() => refusal !== "");
+                tryVerify(() => specific(refusal), 10000,
+                          "The local refusal names the last same-extension file and says it has no measurements");
+            } finally {
+                project.refused.disconnect(record);
+            }
+        }
+        compare(snapshot(project), before, "An empty later pattern cannot publish a scan, series, or Undo entry");
+    }
+
+    function check_mixed_case_reopen_data() {
+        return [{tag: "copied", copy: true}, {tag: "linked", copy: false}];
+    }
+
+    function check_mixed_case_reopen(data) {
+        const location = prepareMeasured();
+        const project = Session.project;
+        const files = ["run01.xye", "run02.XYE"];
+        MeasuredLoad.run(this, app, project,
+                         () => project.loadDatasetFolder(project.currentExperiment, folderPath("mixed-case"), data.copy),
+                         {uncheck: ["excludedRegions", "background", "scale"]});
+        checkLoadedFolder(project, 0, files, true);
+        if (!data.copy)
+            project.includeDataOnSave = "linked";
+        verify(Session.save(), "The scan saves using the requested storage mode");
+        const analysis = SettingsProof.text(location, "analysis/analysis.edi");
+        const match = analysis.match(/^_sequential_fit\.data_dir\s+([^\r\n]+)$/m);
+        verify(match !== null, "The save declares the actual scan folder");
+        const folder = match[1].trim().replace(/^['"]|['"]$/g, "").replace(/\\/g, "/");
+        if (data.copy) {
+            verify(folder.startsWith("scans/") &&
+                   files.every(file => SettingsProof.fileObservation(location, folder + "/" + file).exists),
+                   "The copied scan saves both powder patterns in its own project");
+        } else {
+            verify(folder === "mixed-case" || folder.endsWith("/mixed-case"),
+                   "The linked scan still points at the source folder beside the reflection lists");
+        }
+        Session.closeProject();
+        verify(Session.openProject(location), "The saved mixed-case scan reopens");
+        checkLoadedFolder(Session.project, 0, files, true);
+    }
+
+    function check_web_joint_series_data() {
+        return [{tag: "good"}, {tag: "late-refusal", refuses: true}];
+    }
+
+    function check_web_joint_series(data) {
+        prepareMeasured();
+        const project = Session.project;
+        const before = snapshot(project);
+        const url = origin() + (data.refuses ? "/joint-header-only/" : "/joint-runs/");
+        const address = submitFolder(url, true);
+        const question = openChoice("datasets.choice", "Load 4 datasets as");
+        tryCompare(address, "opened", false, 3000, "The web folder hands its four files to the joint-series choice");
+        if (data.refuses) {
+            const settled = [];
+            const record = (id, loaded) => settled.push([id, loaded]);
+            project.dataLoadSettled.connect(record);
+            try {
+                chooseOrganization(question, "series");
+                const load = project.startedDataLoad();
+                verify(load > 0, "The late series refusal starts a numbered worker load");
+                addressRefusal(address, url, text => namesEmptyPattern(text, "run02.bank2.xye"));
+                tryVerify(() => settled.some(outcome => outcome[0] === load && outcome[1] === false),
+                          3000, "The same series worker ends with a refused settlement");
+                compare(snapshot(project), before, "The refused joint series leaves the original project and Undo intact");
+                address.reject();
+            } finally {
+                project.dataLoadSettled.disconnect(record);
+            }
+            return;
+        }
+        MeasuredLoad.run(this, app, project, () => chooseOrganization(question, "series"),
+                         {uncheck: ["excludedRegions", "background", "scale"]});
+        tryVerify(() => project.series && project.seriesPointCount === 2, 5000,
+                  "The downloaded joint series exposes exactly two runs");
+        compare(project.bankLabels.length, 2, "The series has one bank for each authored file pattern");
+        for (let run = 0; run < 2; ++run) {
+            compare(project.pointProblem(run), "", "Each run includes both of its bank files");
+            project.currentExperimentIndex = run;
+            for (let bank = 0; bank < 2; ++bank) {
+                project.currentBank = bank;
+                const offset = (run + 1) * 100 + (bank + 1) * 10;
+                const points = [[20, offset + 1, 2], [35, offset + 2, 3], [50, offset + 3, 4]];
+                tryVerify(() => {
+                    settle();
+                    return !project.calculating && Probe.datasetReady(project) &&
+                           JSON.stringify(measured()) === JSON.stringify(points);
+                }, 5000, "Each selected run and bank reads its own authored pattern");
+            }
+        }
+    }
+
+    function check_partial_structure_folder() {
+        resetProject(false);
+        const project = Session.project;
+        compare(project.structures.count, 0, "The structure folder starts from an empty project");
+        const address = openAddress("structure");
+        const url = origin() + "/partial-structures/";
+        let hidden = false;
+        const record = () => hidden = true;
+        address.aboutToHide.connect(record);
+        try {
+            submitAddress(address, url);
+            addressRefusal(address, url, text => text.includes("02-truncated.cif"));
+            verify(!hidden, "A partial structure load keeps the address window open continuously");
+            compare(project.structures.count, 1, "The valid CIF is the only structure admitted");
+            compare(project.currentStructure.cell.lengthA.value, 3.88,
+                    "The imported structure keeps the independently recorded cell length");
+        } finally {
+            address.aboutToHide.disconnect(record);
+            if (address.opened)
+                address.reject();
+        }
     }
 
     function measured() {

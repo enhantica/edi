@@ -41,13 +41,13 @@
       "tol_abs": 1e-09,
       "tol_rel": null
     },
-    "param.broad_lorentz_size.value": {
+    "param.microstructure.size_lorentz.value": {
       "value": 0.1511221238,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
-    "param.broad_gauss_size.value": {
+    "param.microstructure.size_gauss.value": {
       "value": 0.04147539741,
       "kind": "regression-pin",
       "tol_abs": 1e-06,

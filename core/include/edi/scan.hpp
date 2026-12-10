@@ -55,9 +55,10 @@ ScanDatasets scan_datasets(const Project& project);
 /// Copies a scan's data file into `directory` and returns the copy's name. A GSAS data file becomes a text file
 /// `<stem>.xye` of x, y and s.u., with its title and comments and, where it gives them, the lines
 /// `TEMP <K>` and `# detector_twotheta=<degrees>`; any other file is copied as it is. With `whole_name` the text file is
-/// `<name>.xye`, so files that differ in their extension alone stay apart. Throws IoError
-/// naming the file when it cannot be read or copied, holds several banks, or its name is taken in `directory`.
-std::string copy_scan_file(const std::string& from, const std::string& directory, BeamModeEnum beam_mode, bool whole_name = false);
+/// `<name>.xye`, so files that differ in their extension alone stay apart. `as` stands for
+/// the file's own name in the copy's, when given. Throws IoError naming the file when it cannot be read or copied, holds several banks, or its name is taken in `directory`.
+std::string copy_scan_file(const std::string& from, const std::string& directory, BeamModeEnum beam_mode, bool whole_name = false,
+                           const std::string& as = {});
 /// Why the files are not of one kind, or empty: some are GSAS data files by what they hold, and the others are not. The first
 /// file of the smaller part is named.
 std::string mixed_files_refusal(const std::vector<std::string>& paths);
@@ -71,6 +72,10 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths);
 /// project takes a scan asks this before it does, and a fit before it starts. Nothing for a project without a scan, with
 /// an HDF5 series, or whose files cannot be listed, which no reader reaches either. `stop` ends it early.
 void check_scan_files(const Project& project, const std::function<bool()>& stop = {});
+/// check_scan_files for a scan or a series being loaded, and each text file also needs a row the scan can read: a file with
+/// only a header is named here, before the project takes any. A fit does not ask it, so a saved scan keeps fitting the
+/// files before such a one.
+void check_new_scan_files(const Project& project, const std::function<bool()>& stop = {});
 /// The datasets of `project`'s scan as `demand`'s file list names them, before the project reads from it.
 ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand);
 

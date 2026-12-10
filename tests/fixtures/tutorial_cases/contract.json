@@ -31,13 +31,15 @@
     "sc-neut-cwl_tb2ti2o7-heidi_simulation"
   ],
   "facets": [
-    "purpose",
-    "fittingMode",
+    "structure",
     "sampleForm",
     "probe",
     "beamMode",
     "scatteringType",
-    "structure"
+    "dimensionality",
+    "polarisation",
+    "purpose",
+    "fittingMode"
   ],
   "tutorials": {
     "python": "docs/user/tutorials/{case}.ipynb",

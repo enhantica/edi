@@ -60,9 +60,9 @@ EaElements.ParamTextField {
     // dictionary does not know by the app's rule for numbers (NumberText).
     readonly property bool written: item !== null && item.fileValue !== ""
     readonly property string exactValue: written ? item.fileValue : item !== null ? NumberText.parameter(item.value, item.hasUncertainty ? item.uncertainty : 0) : ""
-    // On a page at most six significant digits without an s.u., as in a table cell. In the popup every digit stored, but
+    // On a page at most six significant digits without an s.u., at every size. In the popup every digit stored, but
     // a value symmetry fixes as its fraction and a size without broadening as ∞.
-    readonly property string pageValue: opensPopup ? NumberText.shown(item, 6) : refinable && exactValue !== "∞" ? editText : exactValue
+    readonly property string pageValue: opensPopup ? NumberText.entered(item) : exactValue !== "∞" && (refinable || NumberText.hidesDigits(item, exactValue)) ? editText : exactValue
     parameter: item ? {
         "value": pageValue,
         "error": written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",

@@ -1791,6 +1791,24 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
     return true;
 }
 
+QStringList ProjectViewModel::loadStructures(const QList<QUrl>& files) {
+    const QPointer<ProjectViewModel> self(this);
+    QStringList refused;
+    for (const QUrl& file : files) {
+        holdRefusals();
+        const bool loaded = loadStructure(file);
+        if (!self || retired_) return refused;
+        QString reason = releaseRefusals(loaded);
+        if (!self || retired_) return refused;
+        if (loaded) continue;
+        // The file is a temporary download: its name says which one, its folder nothing.
+        const QString name = QFileInfo(file.toLocalFile()).fileName();
+        reason.replace(file.toLocalFile(), name);
+        refused.append(reason.startsWith(name) ? reason : tr("%1: %2").arg(name, reason));
+    }
+    return refused;
+}
+
 bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QList<QUrl>& structures, const QString& label) {
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
     const PublicationScope publication(*this);
@@ -1895,6 +1913,14 @@ void ProjectViewModel::announceRefused(const QString& message) {
     if (second_phase_ && second_load_ == stored_load_ && second_load_ != 0) {
         emit storedLoadRefused(second_load_, message);
         return;
+    }
+    // The last step of a load from a window, while nothing of it is in the project yet.
+    if (publishing_load_ != 0 && publishing_load_ == stored_load_) {
+        const auto found = settling_loads_.find(publishing_load_);
+        if (found != settling_loads_.end() && !found->second.applied) {
+            emit storedLoadRefused(publishing_load_, message);
+            return;
+        }
     }
     if (held_refusals_) {
         if (!held_refusals_->contains(message)) held_refusals_->append(message);
@@ -2841,7 +2867,7 @@ QString ProjectViewModel::declareDataFolder(const QString& folder) {
     edi::Project next(*project_);
     next.sequential_fit.data_dir = declared_folder(project_->path, folder).toStdString();
     try {
-        edi::check_scan_files(next);
+        edi::check_new_scan_files(next);
     } catch (const std::exception& refusal) {
         const QString error = QString::fromUtf8(refusal.what());
         setLastError(error);
@@ -3849,6 +3875,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                 const edi::BeamModeEnum beam_mode = base->experiments.front()->effective_beam_mode();
                 // The groups stay as the dialog showed them: one kind of file in each, and extensions that tell groups
                 // apart stay in the copies' names.
+                std::set<std::string> extensions;
                 for (const edi::SeriesGroup& group : groups) {
                     std::vector<std::string> members;
                     for (const std::string& file : group.files) members.push_back(QDir(from).filePath(QString::fromStdString(file)).toStdString());
@@ -3856,21 +3883,27 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                         error = QString::fromStdString(refusal);
                         return;
                     }
+                    for (const std::string& file : group.files)
+                        extensions.insert(QString::fromStdString(std::filesystem::path(file).extension().string()).toLower().toStdString());
                 }
-                std::set<std::string> extensions;
-                for (const std::string& file : names) extensions.insert(std::filesystem::path(file).extension().string());
-                for (std::string& file : names) {
-                    if (cancelled->load()) {  // dropped: the result is only cleaned up
-                        error = tr("The series was cancelled");
-                        return;
-                    }
-                    try {
-                        const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
-                        file = edi::copy_scan_file(path, target.toStdString(), beam_mode, extensions.size() > 1);
-                        chosen[file] = path;
-                    } catch (const std::exception& problem) {
-                        error = QString::fromUtf8(problem.what());
-                        return;
+                names.clear();
+                for (const edi::SeriesGroup& group : groups) {
+                    // The copies of one experiment take the extension of its pattern, as a Joint fit finds its files by it.
+                    const std::string extension = std::filesystem::path(group.pattern).extension().string();
+                    for (const std::string& file : group.files) {
+                        if (cancelled->load()) {  // dropped: the result is only cleaned up
+                            error = tr("The series was cancelled");
+                            return;
+                        }
+                        const std::string spelled = extension.find('*') != std::string::npos ? file : file.substr(0, file.size() - extension.size()) + extension;
+                        try {
+                            const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
+                            names.push_back(edi::copy_scan_file(path, target.toStdString(), beam_mode, extensions.size() > 1, spelled));
+                            chosen[names.back()] = path;
+                        } catch (const std::exception& problem) {
+                            error = QString::fromUtf8(problem.what());
+                            return;
+                        }
                     }
                 }
                 groups = edi::group_series_files(names);  // a converted file has another name
@@ -4009,7 +4042,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                 // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
                 self->setLastError(refusal);
                 if (!self || self->retired_) return;
-                self->announceRefused(refusal);
+                self->announceLoadRefused(id, refusal);
                 if (self && !self->retired_) emit self->dataLoadSettled(id, false);
             },
             Qt::QueuedConnection);
@@ -4543,9 +4576,10 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         names.sort();
         const QString suffix = QFileInfo(names.front()).suffix();
-        const bool oneSuffix = !suffix.isEmpty() && std::all_of(names.begin(), names.end(), [&](const QString& n) { return QFileInfo(n).suffix() == suffix; });
+        const bool oneSuffix = !suffix.isEmpty() && std::all_of(names.begin(), names.end(), [&](const QString& n) { return QFileInfo(n).suffix().compare(suffix, Qt::CaseInsensitive) == 0; });
         const QString pattern = oneSuffix ? QStringLiteral("*.") + suffix : QStringLiteral("*");
-        QStringList held = QDir(parent).entryList(QStringList{pattern}, QDir::Files, QDir::Name);
+        QStringList held = QDir(parent).entryList(QStringList{pattern}, QDir::Files, QDir::Name);  // whatever the extension's case
+        held.sort();
         if (held != names)
             return refuse(tr("%1 holds other %2 files too; copy the chosen ones into the project instead").arg(parent, oneSuffix ? QStringLiteral(".") + suffix : QString()));
         edi::Project next(base);
@@ -5948,7 +5982,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
         QString error;
         try {
             // The scan's every file, not only the first one read for the chart, before the project takes any.
-            edi::check_scan_files(*next, [cancelled] { return cancelled->load(); });
+            edi::check_new_scan_files(*next, [cancelled] { return cancelled->load(); });
             for (std::size_t k = 0; k < produced.size() && !cancelled->load(); ++k) {
                 const std::size_t at = produced[k];
                 if (at >= next->experiments.size()) continue;
@@ -6018,7 +6052,7 @@ void ProjectViewModel::publishLoadPlan(int id, const LoadNotes& notes, const QSt
             releaseLoadCopy(id);  // nothing if the publication had applied: the project holds it then
             if (self && !retired_) {
                 setLastError(QString::fromUtf8(problem.what()));
-                announceRefused(last_error_);
+                announceLoadRefused(id, last_error_);
             }
         }
     }
@@ -6052,7 +6086,7 @@ bool ProjectViewModel::completePlanNow(LoadPlan plan) {
     const QPointer<ProjectViewModel> self(this);
     LoadNotes notes;
     try {
-        edi::check_scan_files(*plan.next);
+        edi::check_new_scan_files(*plan.next);
         for (std::size_t k = 0; k < plan.produced.size(); ++k) {
             const std::size_t at = plan.produced[k];
             if (at >= plan.next->experiments.size()) continue;
