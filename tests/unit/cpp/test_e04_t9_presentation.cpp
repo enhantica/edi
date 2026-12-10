@@ -202,26 +202,45 @@ TEST_CASE("E04-T9 gate 1 every CLI presentation equals crysta's independently lo
                                   " I16 upper bar is the independent measured plus one su");
                 }
             }
-            std::set<std::size_t> tick_rows;
-            for (const auto& s : p.series) if (s.kind == edi::SeriesKind::BraggTicks)
-                for (std::size_t i = 0; i < s.rows.size(); ++i) if (s.rows[i] < computed.refln().size()) {
-                    CHECK_MESSAGE((identical(s.points[i].x, computed.refln().position[s.rows[i]])),
-                                  " gate 1 ticks carry crysta reflection positions");
-                    tick_rows.insert(s.rows[i]);
+            const auto& reflections = computed.refln();
+            std::set<std::pair<std::size_t, bool>> tick_rows;
+            for (const auto& tick : p.series) {
+                if (tick.kind != edi::SeriesKind::BraggTicks) continue;
+                for (std::size_t i = 0; i < tick.rows.size(); ++i) {
+                    const auto row = tick.rows[i];
+                    if (row >= reflections.size()) continue;
+                    CHECK_MESSAGE(identical(tick.points[i].x, reflections.position[row]),
+                                  "Bragg tick positions match the independent Crysta reflections");
+                    tick_rows.emplace(row, tick.id.ends_with("/magnetic"));
                 }
-            std::set<std::size_t> visible_ticks;
+            }
+
+            std::set<std::pair<std::size_t, bool>> visible_ticks;
             const auto exclusions = crysta::excluded_region_ranges(experiment.excluded_regions);
-            for (std::size_t r=0;r<computed.refln().size();++r) {
-                const double position = computed.refln().position[r];
+            const bool has_contributions = reflections.f_squared_calc.size() == reflections.size() &&
+                                           reflections.f_m_perp_squared_calc.size() == reflections.size();
+            for (std::size_t row = 0; row < reflections.size(); ++row) {
+                const double position = reflections.position[row];
                 const bool excluded = std::any_of(exclusions.begin(), exclusions.end(), [=](const auto& bounds) {
                     return position >= std::min(bounds.first, bounds.second) &&
                            position <= std::max(bounds.first, bounds.second);
                 });
-                if (position>=data.grid[0] && position<=data.grid[data.grid.size()-1] && !excluded)
-                    visible_ticks.insert(r);
+                if (!(position >= data.grid[0] && position <= data.grid[data.grid.size() - 1]) || excluded) continue;
+                if (!has_contributions) {
+                    visible_ticks.emplace(row, false);
+                    continue;
+                }
+                const double nuclear = reflections.f_squared_calc[row];
+                const double magnetic = reflections.f_m_perp_squared_calc[row];
+                if ((!std::isfinite(nuclear) && !std::isfinite(magnetic)) || nuclear > 0.0) {
+                    visible_ticks.emplace(row, false);
+                }
+                if (magnetic > 0.0) {
+                    visible_ticks.emplace(row, true);
+                }
             }
-            CHECK_MESSAGE((tick_rows == visible_ticks),
-                          " gate 1 full-resolution Bragg ticks cover exactly the viewport reflections outside excluded regions (ADR-0044)");
+            CHECK_MESSAGE(tick_rows == visible_ticks,
+                          "Full-resolution Bragg ticks cover each visible positive contribution and each unsplit extraction row");
         }
     }
 }

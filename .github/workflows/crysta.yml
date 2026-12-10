@@ -419,6 +419,9 @@ jobs:
             python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/contract-$task.log" -- \
               pixi run -e cpp-ci "$task" || status=1
           done
+          tree=$(dirname "$(readlink -f build/crysta)")
+          python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/magnetic-witnesses.log" -- \
+            pixi run -e cpp-ci bash tools/ci/magnetic-witnesses.sh "$tree" || status=1
           exit "$status"
       - name: Runtime-manifest equality audit
         if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.platform == 'Linux') }}

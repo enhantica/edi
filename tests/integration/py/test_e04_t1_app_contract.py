@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e04_t1.project_actor import is_verification
+from tests.fixtures.e04_t1.project_actor import ORACLE, REGISTRY, is_verification
 from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
 from tests.fixtures.metadata_transition import d20_background
 from tests.fixtures.metadata_transition.source_bytes import read_previous
@@ -1145,9 +1145,6 @@ def oracle_input_bytes(path):
     # The two magnetic additions were first captured at their contemporary input
     # epoch. Earlier witnesses keep the exact archived metadata/stop-rule bridge.
     relative = path.relative_to(ROOT).parts
-    if relative[:4] == ('docs', 'user', 'cli', 'pd-neut-tof_ferrite-austenite-beer'):
-        # The BEER oracle pins the published fixture after the metadata migration.
-        return path.read_bytes()
     if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
         'pd-neut-tof_ferrite-austenite-beer',
         'pd-neut-tof_ho2bacuo5-wish',
@@ -1246,7 +1243,9 @@ def assert_nio_catalogue_input(nio, case):
 
 def registry_order_with_additions(oracle):
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
+        CEB6,
         D20_LINKED_SCAN,
+        HO_NI,
         LBCO_WEB,
         NIO_TYPE_IV,
     )
@@ -1254,6 +1253,8 @@ def registry_order_with_additions(oracle):
     expected_ids = [project['id'] for project in oracle['projects']]
     for predecessor, addition in [
         ('pd-neut-cwl_cosio-d20_2k', NIO_TYPE_IV),
+        (NIO_TYPE_IV, CEB6),
+        (CEB6, HO_NI),
         ('pd-neut-cwl_lbco-hrpt', LBCO_WEB),
         (LBCO_WEB, 'pd-neut-cwl_lbco-hrpt_nexus'),
         ('pd-neut-cwl_lbco-hrpt_nexus', 'pd-neut-cwl_lbco-hrpt_h5'),
@@ -1288,19 +1289,21 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     # all project-block values, other files and the complete registry stay pinned.
     # The Pr2NiO4 deb6c159 -> f46766cc zero-effect extinction normalization is
     # separately bounded by adapt_single_crystal_inputs.py; all other input pins remain.
-    text = (ROOT / 'tests/fixtures/e04_t1/oracle.js').read_text()
-    oracle = json.loads(text.split('var frozen = ', 1)[1].removesuffix(';\n'))
-    registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())
+    oracle = ORACLE
+    registry = REGISTRY
     ids = [p['id'] for p in registry['projects']]
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
         D20_LINKED_SCAN,
+        NEW_PROJECTS,
         NIO_TYPE_IV,
         public_case_ids,
     )
 
     expected_app_ids = public_case_ids()
     historic_app_ids = [
-        case for case in expected_app_ids if case not in {NIO_TYPE_IV, D20_LINKED_SCAN}
+        case
+        for case in expected_app_ids
+        if case not in {NIO_TYPE_IV, D20_LINKED_SCAN, *NEW_PROJECTS}
     ]
     app_only_ids = ['pd-neut-tof_ncaf-wish-5bank_synthetic-100p']
     assert oracle['app_only_ids'] == app_only_ids, (

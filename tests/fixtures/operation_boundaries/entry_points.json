@@ -380,6 +380,21 @@
           "proof": null,
           "overloads": 1
         },
+        "countFilePatterns": {
+          "domain": "dataset-admission",
+          "proof": "tests/integration/app/test_nexus_from_file.py",
+          "overloads": 1
+        },
+        "checkFilesTogether": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "loadFirstPattern": {
+          "domain": "dataset-admission",
+          "proof": "tests/integration/app/test_nexus_from_file.py",
+          "overloads": 1
+        },
         "filesBytes": {
           "domain": "read-only query",
           "proof": null,
@@ -776,6 +791,46 @@
           "overloads": 1
         },
         "findPropagationVectors": {
+          "domain": "query-generation",
+          "proof": "tests/system/py/test_query_operation_ownership.py",
+          "overloads": 1
+        },
+        "magneticStoredMembers": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticAnalysisInput": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "confirmedMagneticAnalysisInput": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticAddProgress": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "propagationSearchProgress": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "startMagneticAdd": {
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_operation_contracts.py",
+          "overloads": 1
+        },
+        "cancelMagneticAdd": {
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_operation_contracts.py",
+          "overloads": 1
+        },
+        "cancelPropagationSearch": {
           "domain": "query-generation",
           "proof": "tests/system/py/test_query_operation_ownership.py",
           "overloads": 1
