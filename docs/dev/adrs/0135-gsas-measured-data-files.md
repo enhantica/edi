@@ -45,8 +45,9 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
 6. **Normalisation.** Time-of-flight intensities are per µs, and every file is divided by its bin widths. The format holds the
    counts of each bin (manual, page 127), and GSAS-II divides every file too. Mantid's comment about multiplying changes
    nothing: the option brings a distribution to that form, and counts are saved without it. Mantid writes the same header for
-   data in other units, so no reader can tell when this is wrong. The app therefore says after each load, once for all
-   its files, that it divided them. Mantid does not multiply `ALT` records, so `ALT` with that comment is refused.
+   data in other units, so no reader can tell when this is wrong. The app therefore says after each load that
+   converted a file, once for all its files, that it divided the intensities and their uncertainties, and Python warns
+   once per call. Mantid does not multiply `ALT` records, so `ALT` with that comment is refused.
    Constant-wavelength intensities stay as written.
 7. **Points.** Fewer points than the `BANK` record says is a truncated bank and is refused. Further `FXY` and `FXYE` rows are kept.
    An intensity of zero or below is left out, as from every data file, and so is a positive one without an uncertainty.
@@ -55,9 +56,12 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
    monitor, is left out. Two banks of one number are refused.
 9. **Header values.** The angle and DIFC from Mantid's comment fill the instrument of an experiment without a calibration. They
    can be the plain geometry, so they never replace a calibration. Loaded into a dataset of several banks, a bank with
-   the number of an existing one keeps that bank's calibration and profile. A new bank starts as a new experiment does, without
+   the number of an existing one keeps that bank's calibration and profile. Every other bank starts as a new experiment does, without
    the calibration, instrument file, corrections, profile or special reflections of another detector, and takes the file's
-   values. The load asks for a DIFC the file does not give. An experiment with a calibration but no bank numbers gives it
+   values. At constant wavelength it keeps the beam: the wavelength, its second line and the polarisation. A message says
+   when settings were left out this way. The load asks for each DIFC the file does not give, one field per bank, and says
+   when an angle is missing and starts at 90°. A file of one bank is loaded into the experiment the user chose, whatever
+   its number, and keeps that setup. An experiment with a calibration but no bank numbers gives it
    to the one bank with a DIFC within 5 %. If several are that near, as on the two sides of an instrument, or the file
    gives no DIFC, replacing the data is refused; as a new experiment every bank takes the file's values. If none is
    that near, every bank takes the file's values too. A message says when the calibration was not used.
@@ -73,7 +77,8 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
     also holds the patterns in another type is refused as a scan by name. What a file holds counts: a GSAS `.txt` beside
     plain `.txt` files is refused too. A `.raw` file counts when it has a `BANK` record, because diffractometers write
     binary files of that name. A web folder's `.raw` files can be read only after their download, so they are fetched
-    when the folder has no other data, and then chosen by the same rule. In a series of joint fits the groups stay as
+    when the folder has no other data, and then chosen by the same rule. If the folder lists only one, a GSAS file is
+    loaded as one experiment. A folder with an edi index keeps all the files of its entry. In a series of joint fits the groups stay as
     the dialog showed them: files of several extensions are stored as `<name>.xye` with their extension kept in the
     name.
 12. **FullProf import.** It takes the records from the same reader and keeps FullProf's own units and normalisation (ADR-0096).
