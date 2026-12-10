@@ -337,24 +337,23 @@ std::optional<std::string> view_item(const Structure& s, const char* name) {
     return found != view.end() ? std::optional<std::string>(found->second) : std::nullopt;
 }
 
-// The cell freedom of `s` by crysta's one symmetry decision: its setting's, or no tie at all when
-// its magnetic operators form no table setting (edi ADR-0078). Throws when the group does not
-// resolve.
+// Type IV uses the written metric even when the spatial family matches a table setting.
 crysta::CellFreedom structure_freedom(const Structure& s, const crysta::SpaceGroup& space_group) {
-    // A type IV group ties its cell from its metric, when a CellFreedom can state it.
-    if (!s.magnetic->operations.empty() &&
-        crysta::operator_defined_symmetry(s.magnetic->operations, s.magnetic->centerings, space_group)) {
+    if (!s.magnetic->operations.empty()) {
         std::vector<std::string> operations;
         std::vector<std::string> centerings;
         for (const auto& [id, xyz] : s.magnetic->operations) operations.push_back(xyz);
         for (const auto& [id, xyz] : s.magnetic->centerings) centerings.push_back(xyz);
         if (crysta::holds_anti_translation(operations, centerings)) {
-            return crysta::metric_cell_freedom(operations, centerings).value_or(crysta::CellFreedom{});
+            return crysta::metric_cell_freedom(operations, centerings)
+                .value_or(crysta::CellFreedom{});
+        }
+        if (crysta::operator_defined_symmetry(s.magnetic->operations, s.magnetic->centerings,
+                                              space_group)) {
+            return {};
         }
     }
-    return crysta::operator_defined_symmetry(s.magnetic->operations, s.magnetic->centerings, space_group)
-               ? crysta::CellFreedom{}
-               : crysta::cell_freedom(space_group);
+    return crysta::cell_freedom(space_group);
 }
 
 crysta::KeptDeclaration saved_mode_families(const Structure& structure) {
@@ -400,13 +399,17 @@ void type_magnetic_family(const MagneticDescription& magnetic, crysta::Structure
     crysta::sync_mode_amplitudes(built, state);
 }
 
-crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family = true, bool infer_families = false) {
+enum class StructureModes { All, Nuclear, None };
+
+crysta::Structure to_crysta_structure(const Structure& s,
+                                      StructureModes modes = StructureModes::All,
+                                      bool infer_families = false) {
     crysta::SpaceGroup space_group = resolve_group(s);
     const crysta::CellFreedom freedom = structure_freedom(s, space_group);
     // Built in place: a crysta structure never moves.
     return crysta::Structure(to_completed_crysta_cell(s.cell, freedom), std::move(space_group),
                              detail::to_crysta_atom_sites(s.atom_sites),
-                             [&s, type_mode_family, infer_families](crysta::Structure& built) {
+                             [&s, modes, infer_families](crysta::Structure& built) {
                                  // Crysta proves a texture row's key against this identity
                                  built.name = s.name;
                                  built.fixed_target_uncertainty_companions =
@@ -439,6 +442,7 @@ crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family 
                                  // How its intensities are calculated (edi ADR-0114), so crysta's
                                  // writer saves a method that is not Rietveld and no other.
                                  built.calc_method = s.calc_method.value();
+                                 built.preserve_crystal_identity = s.preserve_crystal_identity;
                                  // The symmetry the host states (its saved site symmetry, else its
                                  // letters, else its coordinates as they stand) kept on the copy, for
                                  // every expansion, fit and save of it.
@@ -455,10 +459,10 @@ crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family 
                                  }
                                  if (!stated.empty()) built.kept_sites = std::move(stated);
                                  crysta::keep_type_iv_symmetry(built);
-                                 if (type_mode_family) {
-                                     // Apply strain and displacement before interpreting magnetic directions
-                                     // in the resulting cell and site positions.
+                                 if (modes != StructureModes::None) {
                                      type_distortion_amplitudes(s, built);
+                                 }
+                                 if (modes == StructureModes::All) {
                                      if (!s.magnetic->mode_family_refused) {
                                          type_magnetic_family(*s.magnetic, built);
                                      }
@@ -481,7 +485,7 @@ std::vector<ParameterTie> structure_ties(const Structure& s) {
     std::optional<crysta::CellFreedom> freedom;
     try {
         // crysta's one symmetry decision (an operator-defined magnetic cell has no ties).
-        freedom = crysta::cell_freedom(to_crysta_structure(s));
+        freedom = crysta::cell_freedom(to_crysta_structure(s, StructureModes::Nuclear));
     } catch (const std::exception&) {
         freedom.reset();
     }
@@ -498,7 +502,7 @@ std::vector<ParameterTie> structure_ties(const Structure& s) {
     }
     const std::size_t cell_rows = ties.size();
     try {
-        const crysta::Structure engine = to_crysta_structure(s);
+        const crysta::Structure engine = to_crysta_structure(s, StructureModes::Nuclear);
         const crysta::PositionalConstraints constraints = engine.positional_constraints();
         const auto& positions = constraints.sites();
         for (std::size_t i = 0; i < s.atom_sites.size(); ++i) {
@@ -552,7 +556,7 @@ std::vector<ParameterTie> structure_ties(const Structure& s) {
             rows.push_back({component});
         }
         try {
-            const crysta::Structure engine = to_crysta_structure(s);
+            const crysta::Structure engine = to_crysta_structure(s, StructureModes::Nuclear);
             for (const crysta::AtomSite& candidate : engine.atom_sites) {
                 if (candidate.site_id.value() != site->id.value()) {
                     continue;
@@ -578,7 +582,7 @@ std::vector<ParameterTie> structure_ties(const Structure& s) {
         // Each site's ties, or none when crysta refuses the structure or an operator.
         std::map<std::string, std::vector<crysta::MomentTie>> site_ties;
         try {
-            const crysta::Structure engine = to_crysta_structure(s);
+            const crysta::Structure engine = to_crysta_structure(s, StructureModes::Nuclear);
             for (const crysta::AtomSiteMoment& candidate : engine.atom_site_moment) {
                 site_ties[candidate.site_id.value()] = crysta::moment_ties(engine, candidate);
             }
@@ -649,14 +653,16 @@ bool same_mode_inputs(const Structure& before, const Structure& after) {
     const auto& after_magnetic = *after.magnetic;
     if (before_magnetic.kept_iso != after_magnetic.kept_iso ||
         before_magnetic.operations != after_magnetic.operations ||
-        before_magnetic.centerings != after_magnetic.centerings || before_magnetic.parent != after_magnetic.parent ||
+        before_magnetic.centerings != after_magnetic.centerings ||
+        before_magnetic.parent != after_magnetic.parent ||
         before_magnetic.transforms != after_magnetic.transforms ||
         before_magnetic.k_selection != after_magnetic.k_selection ||
         before_magnetic.propagation_vectors != after_magnetic.propagation_vectors ||
         before_magnetic.irrep_rows != after_magnetic.irrep_rows ||
         before_magnetic.space_group_declared != after_magnetic.space_group_declared ||
         before.space_group.name_h_m.value() != after.space_group.name_h_m.value() ||
-        before.space_group.coord_system_code.value() != after.space_group.coord_system_code.value() ||
+        before.space_group.coord_system_code.value() !=
+            after.space_group.coord_system_code.value() ||
         before.space_group.it_number != after.space_group.it_number) {
         return false;
     }
@@ -1008,13 +1014,17 @@ double coordinate_at_origin(const std::string& expression) {
 
 }  // namespace
 
+void detail::check_magnetic_parent_record(const crysta::ParentSpaceGroup& reference) {
+    crysta::validate_magnetic_parent_reference(reference);
+}
+
 void check_magnetic_acceptance(const Structure& structure) {
     crysta::check_magnetic_acceptance(to_crysta_structure(structure));
 }
 
 static std::optional<std::string> check_saved_mode_basis(Structure& structure, bool infer_families) {
     if (structure.magnetic->kept_iso.empty()) return std::nullopt;
-    crysta::Structure built = to_crysta_structure(structure, false, infer_families);
+    crysta::Structure built = to_crysta_structure(structure, StructureModes::None, infer_families);
     std::optional<std::string> why = crysta::type_kept_symmetry_mode_family(built);
     structure.magnetic.modify([&](MagneticDescription& magnetic) {
         magnetic.mode_family_refused = why.has_value();
@@ -1156,8 +1166,8 @@ LetterSource letter_source(const Structure& structure) {
         return LetterSource::Table;
     }
     try {
-        // The anti-translation decides the type IV route first, a family-equal group included.
-        const crysta::Structure engine = to_crysta_structure(structure);
+        // The operator route needs the geometry and signed operations only.
+        const crysta::Structure engine = to_crysta_structure(structure, StructureModes::None);
         if (crysta::type_iv_route(engine)) return LetterSource::Magnetic;
         return crysta::operator_defined_symmetry(engine) ? LetterSource::None : LetterSource::Table;
     } catch (const std::exception&) {
@@ -1719,6 +1729,9 @@ void sync_atom_site_aniso(Structure& s) {
 
 void complete_atom_site_aniso(Structure& s) {
     const crysta::CellMetric metric = crysta::CellMetric::from_cell(completed_cell(s));
+    if (s.atom_site_aniso.empty()) {
+        return;
+    }
     // A type IV structure's tensors are tied by crysta's one completion (ADR-0137 B3, B8), not site by site.
     std::unique_ptr<crysta::CompletedMagnetic> magnetic;
     if (letter_source(s) == LetterSource::Magnetic) {
@@ -2054,16 +2067,15 @@ std::vector<int> family_numbers(const MagneticDescription& magnetic) {
     };
     const std::string& bns = magnetic.group.number_bns;
     add(bns.substr(0, bns.find('.')));
-    if (!magnetic.parent.it_number.empty()) {
-        add(magnetic.parent.it_number);
-    } else if (!magnetic.parent.name_h_m_alt.empty()) {
-        try {
-            const auto parent = crysta::space_group_from_file(magnetic.parent.name_h_m_alt, std::nullopt);
+    try {
+        if (crysta::declares_magnetic_parent(magnetic.parent)) {
+            const auto parent = crysta::parent_group_of(magnetic.parent);
             add(std::to_string(parent.it_number));
-        } catch (const std::invalid_argument&) {
+        } else if (bns.empty() && magnetic.parent.empty()) {
+            numbers.push_back(1);
         }
-    } else if (bns.empty() && magnetic.parent.empty()) {
-        numbers.push_back(1);
+    } catch (const std::invalid_argument&) {
+        // A BNS family can still describe the child's own group.
     }
     return numbers;
 }
@@ -2133,12 +2145,22 @@ std::optional<SpaceGroupSettingName> family_setting(const MagneticDescription& m
     }
     return std::nullopt;
 }
+std::vector<std::string> texts(const std::vector<std::pair<std::string, std::string>>& rows) {
+    std::vector<std::string> out;
+    out.reserve(rows.size());
+    for (const auto& row : rows) out.push_back(row.second);
+    return out;
+}
 }  // namespace
 
 bool bns_transform_consistent(const MagneticDescription& magnetic) {
     std::optional<crysta::MagneticSettingTransform> transform;
+    std::string setting_text;
     for (const auto& row : magnetic.transforms) {
-        if (row.second.source == "BNS") transform = crysta::parse_setting_transform(row.second.pp_abc);
+        if (row.second.source == "BNS") {
+            setting_text = row.second.pp_abc;
+            transform = crysta::parse_setting_transform(setting_text);
+        }
     }
     const std::string& bns = magnetic.group.number_bns;
     if (!transform || magnetic.operations.empty() || bns.empty()) {
@@ -2160,6 +2182,15 @@ bool bns_transform_consistent(const MagneticDescription& magnetic) {
     if (const auto [end, error] = std::from_chars(first, last, number);
         error != std::errc() || end != last || number < 1 || number > 230) {
         return false;
+    }
+    // The signed BNS setting can have a different origin from its ordinary family table.
+    try {
+        if (crysta::magnetic_group_verifies(texts(magnetic.operations), texts(magnetic.centerings),
+                                            crysta::magnetic_space_group(bns), setting_text)) {
+            return true;
+        }
+    } catch (const std::invalid_argument&) {
+        // A number outside the magnetic table can still name an operators-only model.
     }
     for (const SpaceGroupSettingName& setting : space_group_settings()) {
         if (setting.it_number != number || setting.setting != 0) continue;
@@ -2199,13 +2230,6 @@ std::set<SignedKey> signed_group(const std::vector<std::string>& operations, con
             out.emplace(operation.rotation, t, operation.theta * shift.theta);
         }
     }
-    return out;
-}
-
-std::vector<std::string> texts(const std::vector<std::pair<std::string, std::string>>& rows) {
-    std::vector<std::string> out;
-    out.reserve(rows.size());
-    for (const auto& row : rows) out.push_back(row.second);
     return out;
 }
 
@@ -2362,7 +2386,7 @@ void identify_declared_magnetic_family(Structure& s) {
     identify_magnetic_group(s, setting);
 }
 
-bool adopt_magnetic_family_setting(Structure& s, bool reinfer_letters) {
+bool adopt_magnetic_family_setting(Structure& s, bool after_edit) {
     if (s.magnetic->operations.empty()) {
         return false;
     }
@@ -2394,12 +2418,11 @@ bool adopt_magnetic_family_setting(Structure& s, bool reinfer_letters) {
     s.space_group.name_h_m = setting->name_h_m;
     s.space_group.coord_system_code = setting->coord_system_code;
     identify_magnetic_group(s, *setting);
-    s.magnetic.modify([&setting](MagneticDescription& magnetic) {
+    s.magnetic.modify([&setting, after_edit](MagneticDescription& magnetic) {
         magnetic.space_group_declared = true;
-        // A structure without a parent space group gets the magnetic group's own (edi ADR-0078); a declared one stays,
-        // a parent given only by its reference setting too.
-        if (magnetic.parent.name_h_m_alt.empty() && magnetic.parent.it_number.empty() &&
-            magnetic.parent.reference_setting.empty()) {
+        // An edit can supply a parent for a new group. A loaded file keeps only its declared parent.
+        if (after_edit && !crysta::declares_magnetic_parent(magnetic.parent) &&
+            magnetic.parent.reference_structure.empty()) {
             magnetic.parent.name_h_m_alt = setting->name_h_m;
             magnetic.parent.it_number = std::to_string(setting->it_number);
             magnetic.derived.parent_inferred = true;
@@ -2411,7 +2434,7 @@ bool adopt_magnetic_family_setting(Structure& s, bool reinfer_letters) {
     });
     // The letters from the table again: every site's after an edit changed the setting, a missing one after a read.
     for (const auto& site : s.atom_sites) {
-        if (reinfer_letters || site->wyckoff_letter.value().empty() || site->wyckoff_letter.value() == ".") {
+        if (after_edit || site->wyckoff_letter.value().empty() || site->wyckoff_letter.value() == ".") {
             try {
                 site->wyckoff_letter = detail::inferred_wyckoff_letter(s, *site);
             } catch (const std::invalid_argument&) {
@@ -2625,7 +2648,7 @@ const std::vector<std::string>& distortion_mode_types() {
 static void read_mode_amplitude_rows(Structure& s, bool infer_families) {
     if (!s.magnetic->kept_iso.empty() || !s.mode_amplitudes.empty()) {
         s.mode_amplitudes.clear();
-        adopt_amplitude_rows(s, to_crysta_structure(s, true, infer_families));
+        adopt_amplitude_rows(s, to_crysta_structure(s, StructureModes::All, infer_families));
     }
     sync_mode_family_selection(s);
 }
@@ -2788,7 +2811,9 @@ bool magnetic_family_declaration(const crysta::KeptDeclaration& declaration) {
 }
 
 // The host's magnetic family text replaced by the copy's, every other `_iso_` declaration kept.
-void adopt_magnetic_family_text(Structure& s, const crysta::Structure& built) {
+void adopt_magnetic_family_text(Structure& s, const crysta::Structure& built,
+                                bool cleared_family = false) {
+    if (built.mode_amplitudes.empty() && !cleared_family) return;
     std::vector<crysta::KeptDeclaration> kept;
     for (const crysta::KeptDeclaration& declaration : s.magnetic->kept_iso) {
         if (!magnetic_family_declaration(declaration)) kept.push_back(declaration);
@@ -3084,7 +3109,7 @@ std::vector<std::string> detail::infer_mode_families(const Structure& structure)
 
 void detail::reconcile_text_magnetic_moments(Structure& s) {
     if (std::ranges::find(s.mode_families, "mag") == s.mode_families.end()) return;
-    auto built = to_crysta_structure(s, false);
+    auto built = to_crysta_structure(s, StructureModes::None);
     if (const auto refusal = crysta::type_kept_symmetry_mode_family(built, false)) {
         throw std::invalid_argument(*refusal);
     }
@@ -3750,7 +3775,7 @@ void change_adp_type(Structure& s, AtomSite& site, const std::string& adp_type) 
 // uncertainty presence. Runs between write_back and the completions, while every
 // non-representative axis still holds its pre-fit state, so the hand-off is lossless.
 void rebalance_positional_fit_state(Structure& s) {
-    const crysta::Structure engine = to_crysta_structure(s);
+    const crysta::Structure engine = to_crysta_structure(s, StructureModes::Nuclear);
     const crysta::PositionalConstraints constraints = engine.positional_constraints();
     const auto& positions = constraints.sites();
     for (std::size_t i = 0; i < s.atom_sites.size(); ++i) {
@@ -3824,7 +3849,7 @@ void rebalance_positional_fit_state(Structure& s) {
 // its OWN snapshot takes the restored axis's uncertainty (after a load only the designated
 // row exists); a fixed axis's uncertainty is never touched.
 void restore_positional_dependents(Structure& s, const std::set<const Parameter*>& restored) {
-    const crysta::Structure engine = to_crysta_structure(s);
+    const crysta::Structure engine = to_crysta_structure(s, StructureModes::Nuclear);
     const crysta::PositionalConstraints constraints = engine.positional_constraints();
     const auto& positions = constraints.sites();
     for (std::size_t i = 0; i < s.atom_sites.size(); ++i) {
@@ -3900,7 +3925,8 @@ void seed_positional_start_companions(
     std::map<const Parameter*, Home> homes;
     for (std::size_t k = 0; k < project.structures.size(); ++k) {
         Structure& s = *project.structures[k];
-        constraints.push_back(to_crysta_structure(s).positional_constraints());
+        constraints.push_back(
+            to_crysta_structure(s, StructureModes::Nuclear).positional_constraints());
         const auto& positions = constraints.back().sites();
         for (std::size_t i = 0; i < s.atom_sites.size(); ++i) {
             const crysta::SpecialPosition& position = positions[i].second;
@@ -7640,10 +7666,6 @@ std::vector<crysta::KeptDeclaration> kept_iso_declarations_of(const std::string&
     return kept;
 }
 
-std::vector<std::string> held_magnetic_mode_ids(const Structure& structure) {
-    return crysta::held_mode_ids(to_crysta_structure(structure));
-}
-
 // ADR-0016: crysta's identity table and representable-id domain, for the
 // loader (identity_bridge.hpp) — one decision for both products.
 const char* identity_category(const std::string& tag) {
@@ -7919,9 +7941,11 @@ void to_crysta_magnetic(const Structure& s, crysta::Structure& built) {
         built.magnetic_transforms = magnetic.transforms;
         built.magnetic_operations = magnetic.operations;
         built.magnetic_centerings = magnetic.centerings;
-        built.k_selection = magnetic.k_selection;
         built.propagation_vectors = magnetic.propagation_vectors;
         built.irrep_rows = magnetic.irrep_rows;
+        if (!magnetic.k_selection.empty()) {
+            built.k_selection = magnetic.k_selection;
+        }
         built.iso_mode_cell = magnetic.mode_family_cell;
         built.magnetic_radial_coefficients = magnetic.radial_coefficients;
         if (!magnetic.kept_iso.empty()) {
@@ -13320,8 +13344,12 @@ std::vector<std::string> detail::fullprof_magnetic_operations(const std::string&
 }
 
 std::string detail::fullprof_mode_k(const std::string& child_transform) {
-    const auto transform = crysta::parse_setting_transform(child_transform.empty() ? "a,b,c;0,0,0" : child_transform);
-    if (!transform) return "";
+    crysta::MagneticSettingTransform transform;
+    try {
+        transform = crysta::read_magnetic_child_transform(child_transform);
+    } catch (const std::invalid_argument&) {
+        return "";
+    }
     std::string found;
     int candidates = 0;
     for (int halves = 1; halves < 8; ++halves) {
@@ -13329,7 +13357,7 @@ std::string detail::fullprof_mode_k(const std::string& child_transform) {
         bool whole = true;
         for (std::size_t column = 0; column < 3 && whole; ++column) {
             double sum = 0.;
-            for (std::size_t row = 0; row < 3; ++row) sum += 0.5 * half[row] * transform->basis[row * 3 + column];
+            for (std::size_t row = 0; row < 3; ++row) sum += 0.5 * half[row] * transform.basis[row * 3 + column];
             whole = std::abs(sum - std::round(sum)) < 1e-9;
         }
         if (!whole) continue;
@@ -13921,6 +13949,268 @@ std::vector<std::string> magnetic_star_arms(const Structure& parent, const std::
     return crysta::star_of(crysta::symmetry_group(to_crysta_structure(parent)), k);
 }
 
+namespace {
+
+using FractionalPoint = std::array<double, 3>;
+
+bool same_fractional_point(const FractionalPoint& left, const FractionalPoint& right,
+                           double tolerance) {
+    for (std::size_t axis = 0; axis < left.size(); ++axis) {
+        if (!(std::abs(std::remainder(left[axis] - right[axis], 1.0)) <= tolerance)) return false;
+    }
+    return true;
+}
+
+template <class Scalar>
+FractionalPoint affine_point(const std::array<Scalar, 9>& basis, FractionalPoint image,
+                             const FractionalPoint& point) {
+    for (std::size_t axis = 0; axis < image.size(); ++axis) {
+        for (std::size_t column = 0; column < image.size(); ++column) {
+            image[axis] += basis[3 * axis + column] * point[column];
+        }
+    }
+    return image;
+}
+
+struct SiteImage {
+    std::string species;
+    double occupancy;
+    FractionalPoint position;
+};
+
+constexpr double kLatticeTolerance = 1e-9;
+constexpr double kParentPositionTolerance = 1e-4;
+constexpr double kParentOccupancyTolerance = 1e-6;
+
+std::vector<FractionalPoint> lattice_offsets(const std::array<double, 9>& basis,
+                                             std::size_t limit) {
+    std::vector<FractionalPoint> offsets(1);
+    for (std::size_t i = 0; i < offsets.size(); ++i) {
+        for (std::size_t generator = 0; generator < 3; ++generator) {
+            FractionalPoint offset = offsets[i];
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                offset[axis] = std::remainder(offset[axis] + basis[3 * axis + generator], 1.0);
+            }
+            if (std::none_of(offsets.begin(), offsets.end(), [&](const auto& previous) {
+                    return same_fractional_point(offset, previous, kLatticeTolerance);
+                })) {
+                if (offsets.size() == limit) return {};
+                offsets.push_back(offset);
+            }
+        }
+    }
+    return offsets;
+}
+
+bool same_site_images(const std::vector<SiteImage>& parent, const std::vector<SiteImage>& child) {
+    if (parent.size() != child.size()) return false;
+    const auto unmatched = parent.size();
+    std::vector<std::vector<std::size_t>> candidates(parent.size());
+    for (std::size_t i = 0; i < parent.size(); ++i) {
+        const auto& image = parent[i];
+        for (std::size_t j = 0; j < child.size(); ++j) {
+            const auto& other = child[j];
+            if (image.species == other.species &&
+                std::abs(image.occupancy - other.occupancy) <= kParentOccupancyTolerance &&
+                same_fractional_point(image.position, other.position, kParentPositionTolerance)) {
+                candidates[i].push_back(j);
+            }
+        }
+        if (candidates[i].empty()) return false;
+    }
+
+    // Distinct admitted images can coincide. Find a one-to-one assignment even
+    // when an image has several possible counterparts within the tolerance.
+    std::vector<std::size_t> owners(child.size(), unmatched);
+    const auto assign = [&](auto& visit, std::size_t i, std::vector<bool>& seen) -> bool {
+        for (const std::size_t j : candidates[i]) {
+            if (seen[j]) continue;
+            seen[j] = true;
+            if (owners[j] == unmatched || visit(visit, owners[j], seen)) {
+                owners[j] = i;
+                return true;
+            }
+        }
+        return false;
+    };
+    for (std::size_t i = 0; i < parent.size(); ++i) {
+        std::vector<bool> seen(child.size());
+        if (!assign(assign, i, seen)) return false;
+    }
+    return true;
+}
+
+bool parent_atoms_match(const crysta::Structure& parent, const crysta::Structure& child,
+                        const crysta::MagneticSettingTransform& transform) {
+    const auto parent_images = crysta::site_image_positions(parent);
+    const auto child_images = crysta::site_image_positions(child);
+    std::vector<SiteImage> child_atoms;
+    for (std::size_t i = 0; i < child_images.size(); ++i) {
+        const auto& site = child.atom_sites[i];
+        if (site.occupancy.value() <= 0) continue;
+        for (const auto& image : child_images[i]) {
+            child_atoms.push_back({site.type_symbol.get(), site.occupancy.value(), image});
+        }
+    }
+    if (child_atoms.empty()) return false;
+
+    std::size_t parent_count = 0;
+    for (std::size_t i = 0; i < parent_images.size(); ++i) {
+        if (parent.atom_sites[i].occupancy.value() > 0) {
+            parent_count += parent_images[i].size();
+        }
+    }
+    const auto& p = transform.basis;
+    std::array<double, 9> inverse{};
+    for (std::size_t row = 0; row < 3; ++row) {
+        for (std::size_t col = 0; col < 3; ++col) {
+            const std::size_t r1 = (col + 1) % 3, r2 = (col + 2) % 3;
+            const std::size_t c1 = (row + 1) % 3, c2 = (row + 2) % 3;
+            inverse[3 * row + col] = p[3 * r1 + c1] * p[3 * r2 + c2] - p[3 * r1 + c2] * p[3 * r2 + c1];
+        }
+    }
+    const double determinant = p[0] * inverse[0] + p[1] * inverse[3] + p[2] * inverse[6];
+    const double count = std::abs(determinant) * static_cast<double>(parent_count);
+    if (!std::isfinite(count) || std::abs(count - static_cast<double>(child_atoms.size())) > 1e-5) return false;
+    for (double& value : inverse) value /= determinant;
+
+    // Integer parent translations in child coordinates, and child translations
+    // modulo the conventional parent cell. The latter identify centring aliases
+    // within the same parent site when the child is in a primitive basis.
+    const auto shifts = lattice_offsets(inverse, child_atoms.size());
+    const auto folds = lattice_offsets(p, parent_count);
+    if (shifts.empty() || folds.empty()) return false;
+
+    FractionalPoint origin = transform.origin;
+    for (double& component : origin) component = -component;
+    const auto offset = affine_point(inverse, {}, origin);
+    std::vector<SiteImage> carried;
+    for (std::size_t i = 0; i < parent_images.size(); ++i) {
+        const auto& site = parent.atom_sites[i];
+        if (site.occupancy.value() <= 0) continue;
+        std::vector<FractionalPoint> representatives;
+        for (const auto& position : parent_images[i]) {
+            const bool alias = std::ranges::any_of(representatives, [&](const auto& previous) {
+                const FractionalPoint difference{position[0] - previous[0],
+                                                 position[1] - previous[1],
+                                                 position[2] - previous[2]};
+                // The zero fold does not identify distinct image representatives.
+                return std::any_of(folds.begin() + 1, folds.end(), [&](const auto& fold) {
+                    return same_fractional_point(difference, fold, kLatticeTolerance);
+                });
+            });
+            if (alias) continue;
+            representatives.push_back(position);
+            const auto base = affine_point(inverse, offset, position);
+            for (const auto& shift : shifts) {
+                const FractionalPoint image{base[0] + shift[0], base[1] + shift[1],
+                                            base[2] + shift[2]};
+                carried.push_back({site.type_symbol.get(), site.occupancy.value(), image});
+                if (carried.size() > child_atoms.size()) return false;
+            }
+        }
+    }
+    return same_site_images(carried, child_atoms);
+}
+
+bool parent_metric_matches(const Structure& parent, const Structure& child,
+                           const crysta::MagneticSettingTransform& transform) {
+    const auto tensor = [](const Structure& structure) {
+        const auto metric = crysta::CellMetric::from_cell(completed_cell(structure));
+        const auto [a, b, c] = metric.lengths();
+        const auto [alpha, beta, gamma] = metric.angles_deg();
+        constexpr double rad = std::numbers::pi / 180;
+        const double ab = a * b * std::cos(gamma * rad);
+        const double ac = a * c * std::cos(beta * rad);
+        const double bc = b * c * std::cos(alpha * rad);
+        return std::array<double, 9>{a * a, ab, ac, ab, b * b, bc, ac, bc, c * c};
+    };
+    const auto parent_metric = tensor(parent);
+    const auto child_metric = tensor(child);
+    for (std::size_t i = 0; i < 3; ++i) {
+        for (std::size_t j = i; j < 3; ++j) {
+            double carried = 0;
+            for (std::size_t m = 0; m < 3; ++m) {
+                for (std::size_t n = 0; n < 3; ++n) {
+                    carried += transform.basis[3 * m + i] * parent_metric[3 * m + n] *
+                               transform.basis[3 * n + j];
+                }
+            }
+            // Compare against the lengths of both child axes so a rounded right angle has the same
+            // tolerance.
+            if (std::abs(carried - child_metric[3 * i + j]) >
+                1e-3 * std::sqrt(child_metric[4 * i] * child_metric[4 * j]))
+                return false;
+        }
+    }
+    return true;
+}
+
+MagneticParentMatch match_parent(const Structure& child, const Structure& parent) {
+    const auto& declared = child.magnetic->parent;
+    if (!structure_magnetic(child) || structure_magnetic(parent) || declared.derived == "true" ||
+        child.magnetic->propagation_vectors.empty()) {
+        return MagneticParentMatch::None;
+    }
+    const auto parent_model = to_crysta_structure(parent, StructureModes::None);
+    if (!declared.reference_structure.empty()) {
+        return crysta::matches_magnetic_parent_reference(declared, parent_model)
+                   ? MagneticParentMatch::Exact
+                   : MagneticParentMatch::None;
+    }
+    if (!crysta::declares_magnetic_parent(declared)) {
+        return MagneticParentMatch::None;
+    }
+    try {
+        const auto transform = crysta::read_magnetic_child_transform(declared.child_transform_pp_abc);
+        const auto child_model = to_crysta_structure(child, StructureModes::None);
+        const auto setting = crysta::parent_group_of(child_model);
+        const auto& candidate = crysta::symmetry_group(parent_model);
+        if (setting.it_number == candidate.it_number &&
+            setting.coord_system_code == candidate.coord_system_code &&
+            parent_metric_matches(parent, child, transform) &&
+            parent_atoms_match(parent_model, child_model, transform)) {
+            return MagneticParentMatch::Exact;
+        }
+    } catch (const std::invalid_argument&) {
+        return MagneticParentMatch::None;
+    }
+    return MagneticParentMatch::None;
+}
+
+}  // namespace
+
+std::optional<SpaceGroupSettingName> magnetic_parent_setting(const Structure& structure) {
+    if (!crysta::declares_magnetic_parent(structure.magnetic->parent)) {
+        return std::nullopt;
+    }
+    crysta::Structure child(completed_cell(structure), resolve_group(structure), {});
+    child.parent_space_group = structure.magnetic->parent;
+    child.magnetic_operations = structure.magnetic->operations;
+    child.magnetic_centerings = structure.magnetic->centerings;
+    const auto group = crysta::parent_group_of(child);
+    return space_group_setting_for_code(group.it_number, group.coord_system_code);
+}
+
+std::vector<bool> magnetic_parent_asymmetric_sites(const Structure& structure) {
+    try {
+        if (crysta::declares_magnetic_parent(structure.magnetic->parent)) {
+            return crysta::parent_asymmetric_sites(to_crysta_structure(structure, StructureModes::None));
+        }
+    } catch (const std::invalid_argument&) {
+        // Without a resolved parent, keep the listed sites.
+    }
+    return std::vector<bool>(structure.atom_sites.size(), true);
+}
+
+MagneticParentMatch magnetic_parent_match(const Structure& child, const Structure& parent) {
+    return match_parent(child, parent);
+}
+
+bool magnetic_child_matches_parent(const Structure& child, const Structure& parent) {
+    return match_parent(child, parent) == MagneticParentMatch::Exact;
+}
+
 std::vector<MagneticModeLabel> magnetic_mode_labels(const Structure& structure) {
     std::vector<MagneticModeLabel> out;
     for (const crysta::KeptDeclaration& declaration : structure.magnetic->kept_iso) {
@@ -13951,7 +14241,7 @@ std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure) {
         std::string k = mode.k_text;
         if (mode.support.size() > 1) {
             k.clear();
-            for (const std::string& sector : mode.support) k += (k.empty() ? "" : "; ") + sector;
+            for (const std::string& sector : mode.support) k += (k.empty() ? "" : " + ") + sector;
         }
         MagneticModeLabel label;
         label.label = mode.name;
@@ -13992,6 +14282,7 @@ struct MagneticEngineGraph {
     explicit MagneticEngineGraph(const Structure& s) : parent(to_crysta_structure(s)) {}
     crysta::Structure parent;
     crysta::MagneticSubgroupGraph graph;
+    crysta::MagneticIrreps irreps;
 };
 
 std::string magnetic_parent_key(const Structure& structure) {
@@ -14033,6 +14324,31 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
                                                 bool with_zero_moment_groups) {
     return magnetic_candidate_graph(parent, std::vector<std::string>{k}, sites, with_zero_moment_groups);
 }
+
+namespace {
+std::string display_order_parameter(const crysta::MagneticIrreps& irreps,
+                                    const crysta::IsotropyEntry& entry) {
+    if (entry.blocks.empty()) return entry.irrep + " " + entry.direction;
+    std::string text;
+    std::size_t start = 0;
+    int parameter = 0;
+    for (const std::size_t block : entry.blocks) {
+        const std::size_t end = entry.direction.find('|', start);
+        std::string direction = entry.direction.substr(start, end - start);
+        int next = parameter;
+        for (char& ch : direction) {
+            if (ch >= 'a' && ch <= 'z') {
+                next = std::max(next, parameter + ch - 'a' + 1);
+                if (parameter + ch <= 'z') ch = static_cast<char>(parameter + ch);
+            }
+        }
+        text += (text.empty() ? "" : " + ") + irreps.irreps.at(block).label + " " + direction;
+        parameter = next;
+        start = end == std::string::npos ? entry.direction.size() : end + 1;
+    }
+    return text;
+}
+}  // namespace
 
 MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const std::vector<std::string>& ks,
                                                 const std::vector<std::string>& sites,
@@ -14095,7 +14411,8 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
     // A second call after the graph, so a refusal here leaves the graph itself intact: only the popup's
     // Isotropy mode reads it.
     try {
-        const crysta::MagneticIrreps irreps = crysta::magnetic_irreps(engine->parent, engine->graph, sites);
+        engine->irreps = crysta::magnetic_irreps(engine->parent, engine->graph, sites);
+        const auto& irreps = engine->irreps;
         std::set<std::string> inactive;
         for (const crysta::MagneticIrrep& irrep : irreps.irreps) {
             if (std::all_of(irrep.modes_per_orbit.begin(), irrep.modes_per_orbit.end(),
@@ -14112,7 +14429,8 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
         }
         for (std::size_t i = 0; i < out.nodes.size() && i < irreps.isotropy.size(); ++i) {
             for (const crysta::IsotropyEntry& entry : irreps.isotropy[i]) {
-                std::string text = entry.irrep + " " + entry.direction;
+                if (engine->graph.selection.members.size() > 1 && entry.member != 0) continue;
+                std::string text = display_order_parameter(irreps, entry);
                 if (inactive.count(entry.irrep) != 0) {
                     text += " · inactive";
                 }
@@ -14159,22 +14477,41 @@ bool names_structure(const Project& project, const std::string& id, const std::s
 void carry_free_flags(const Structure& parent, Structure& child);
 
 namespace {
-// What Add records of a class's order parameter: nothing for a single alternative unless the user restricts to it.
+// Add records the primary for a multi-arm selection, even if it is the only alternative.
+// The choice indexes this class's own alternatives; one that does not refuses rather than standing for another.
 crysta::OrderChoice order_choice(const std::vector<std::vector<crysta::IsotropyEntry>>& isotropy, std::size_t node,
-                                 bool chosen_order_only, std::size_t primary_choice) {
+                                 bool multi_arm, bool chosen_order_only, std::size_t primary_choice, const std::string& name) {
     crysta::OrderChoice out;
-    const std::size_t alternatives = node < isotropy.size() ? isotropy[node].size() : 0;
-    if (alternatives == 0 || (alternatives == 1 && !chosen_order_only)) return out;
-    out.primary_choice = primary_choice < alternatives ? primary_choice : 0;
+    std::size_t alternatives = 0;
+    std::optional<std::size_t> chosen;
+    if (node < isotropy.size()) {
+        const auto& entries = isotropy[node];
+        for (std::size_t i = 0; i < entries.size(); ++i) {
+            if (multi_arm && entries[i].member != 0) continue;
+            if (alternatives == primary_choice) chosen = i;
+            ++alternatives;
+        }
+    }
+    if (!chosen && !(alternatives == 0 && primary_choice == 0)) {
+        throw std::invalid_argument("order parameter " + std::to_string(primary_choice + 1) + " is not one of the " +
+                                    std::to_string(alternatives) + " of " + name);
+    }
+    if (alternatives == 0 || (alternatives == 1 && !multi_arm && !chosen_order_only)) return out;
+    out.primary_choice = chosen;
     if (chosen_order_only) out.admits = "listed";
     return out;
+}
+void check_magnetic_add_stop(std::stop_token stop) {
+    if (stop.stop_requested()) throw std::invalid_argument("magnetic candidate preparation cancelled");
 }
 }  // namespace
 
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent_index, const MagneticCandidateGraph& candidates,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only,
-    std::size_t primary_choice) {
+    const std::vector<std::size_t>& primary_choices, std::stop_token stop,
+    const std::function<void(std::size_t)>& progress) {
+    check_magnetic_add_stop(stop);
     if (!candidates.engine) {
         throw std::invalid_argument("no magnetic groups have been found");
     }
@@ -14183,6 +14520,11 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     }
     if (nodes.empty()) {
         throw std::invalid_argument("select at least one magnetic group to add");
+    }
+    // One order-parameter choice per selected group, or none at all.
+    if (!primary_choices.empty() && primary_choices.size() != nodes.size()) {
+        throw std::invalid_argument(std::to_string(primary_choices.size()) + " order-parameter choices were given for " +
+                                    std::to_string(nodes.size()) + " magnetic groups");
     }
     const Structure& parent = *project.structures[parent_index];
     const std::string parent_name = parent.name.value();
@@ -14228,19 +14570,9 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     }
     const std::array<long long, 3> m = graph.cell.multipliers;
     const double n = static_cast<double>(graph.cell.parent_cells);
-    // The irreps, computed once and only when an order is recorded.
-    std::optional<std::vector<std::vector<crysta::IsotropyEntry>>> isotropy;
-    const auto irreps_of = [&]() -> const std::vector<std::vector<crysta::IsotropyEntry>>& {
-        if (!isotropy) {
-            try {
-                isotropy = crysta::magnetic_irreps(engine, graph, sites).isotropy;
-            } catch (const std::invalid_argument&) {
-                isotropy.emplace();  // no irreps: every class is built with full order
-            }
-        }
-        return *isotropy;
-    };
+    const crysta::MagneticIrreps& irreps = candidates.engine->irreps;
     for (std::size_t i = 0; i < nodes.size(); ++i) {
+        check_magnetic_add_stop(stop);
         if (nodes[i] >= graph.classes.size()) {
             throw std::invalid_argument("no such magnetic group");
         }
@@ -14254,9 +14586,11 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
             name.append("_").append(bns).append("_").append(std::to_string(suffix));
         }
         names.insert(name);
-        const crysta::OrderChoice choice = order_choice(irreps_of(), nodes[i], chosen_order_only, primary_choice);
+        const crysta::OrderChoice choice = order_choice(irreps.isotropy, nodes[i], graph.selection.members.size() > 1, chosen_order_only,
+                                                        primary_choices.empty() ? 0 : primary_choices[i],
+                                                        c.name_bns + " " + c.number_bns);
         const std::string text =
-            crysta::magnetic_child_text(engine, graph, nodes[i], sites, start_moments, name, choice);
+            crysta::magnetic_child_text(engine, graph, nodes[i], sites, start_moments, name, choice, irreps);
         Structure child = structure_from_edi_text(text, name);
         // The first child, the enabled one, takes the parent's free flags where its parameters are the parent's: each
         // site's occupancy and ADPs, and the cell when it is the parent's. The parent's link is disabled and its
@@ -14306,8 +14640,11 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
                 prepared->textures.push_back(std::move(texture));
             }
         }
+        check_magnetic_add_stop(stop);
+        if (progress) progress(i + 1);
     }
     check_magnetic_candidates(project, *prepared);
+    check_magnetic_add_stop(stop);
     return prepared;
 }
 
@@ -14614,7 +14951,9 @@ std::vector<MagneticPeak> magnetic_unexplained_peaks(const Project& project, std
 }
 
 std::vector<std::string> magnetic_candidates_without_intensity(const Project& project,
-                                                               const PreparedMagneticCandidates& prepared) {
+                                                               const PreparedMagneticCandidates& prepared,
+                                                               std::stop_token stop) {
+    check_magnetic_add_stop(stop);
     const std::vector<std::shared_ptr<const Structure>> children = prepared.children();
     std::vector<std::size_t> experiments;
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
@@ -14632,6 +14971,7 @@ std::vector<std::string> magnetic_candidates_without_intensity(const Project& pr
     if (experiments.empty()) return out;
     const KEngine k(project, prepared.parent);  // bound to the phase
     for (const auto& candidate : children) {
+        check_magnetic_add_stop(stop);
         const crysta::Structure engine = to_crysta_structure(*candidate);
         bool none = true;
         for (const std::size_t e : experiments) {
@@ -14844,17 +15184,30 @@ MagneticPeak magnetic_peak_near(const Project& project, std::size_t experiment, 
     return exact;
 }
 
-std::vector<MagneticKRow> magnetic_k_search(const Project& project, std::size_t experiment, std::size_t parent,
-                                            const std::vector<MagneticPeak>& peaks, bool multi) {
+std::vector<MagneticKRow> magnetic_k_search(
+    const Project& project, std::size_t experiment, std::size_t parent,
+    const std::vector<MagneticPeak>& peaks, bool multi, std::stop_token stop,
+    const std::function<void(MagneticKProgress)>& progress, std::size_t multi_display_limit) {
+    crysta::PropagationSearchControl control{
+        .stop = stop,
+        .progress =
+            [&progress](const crysta::PropagationSearchProgress& update) {
+                if (progress) progress({update.considered, update.members, update.sets});
+            },
+        .record_traversal = false,
+    };
     require_experiment(project, experiment, parent);
     const KEngine k(project, project.structures[parent]->name.value());  // bound to the phase
-    const crysta::Structure& structure = engine_structure(k.engine, project.structures[parent]->name.value());
+    const crysta::Structure& structure =
+        engine_structure(k.engine, project.structures[parent]->name.value());
     std::vector<crysta::UnexplainedPeak> in;
     in.reserve(peaks.size());
-    for (const MagneticPeak& p : peaks) in.push_back({p.x, p.d, p.tolerance, p.significance, p.half_width, p.on_allowed_reflection});
+    for (const MagneticPeak& p : peaks)
+        in.push_back(
+            {p.x, p.d, p.tolerance, p.significance, p.half_width, p.on_allowed_reflection});
     std::vector<MagneticKRow> out;
-    for (const crysta::PropagationVectorRow& r :
-         crysta::search_propagation_vectors(structure, k.engine.experiments.at(experiment), in)) {
+    for (const crysta::PropagationVectorRow& r : crysta::search_propagation_vectors(
+             structure, k.engine.experiments.at(experiment), in, control)) {
         MagneticKRow row;
         row.k = r.k_text;
         row.label = r.label;
@@ -14874,43 +15227,51 @@ std::vector<MagneticKRow> magnetic_k_search(const Project& project, std::size_t 
         out.push_back(std::move(row));
     }
     if (!multi) return out;
-    // The candidates are the arms of every buildable row's star; crysta walks their sets across stars and scores
-    // each by the peaks its allowed sectors index, each peak once.
+    const std::size_t full_singles = static_cast<std::size_t>(std::count_if(
+        out.begin(), out.end(), [&](const MagneticKRow& row) {
+            return row.verdict == "buildable" && row.explained == peaks.size();
+        }));
+    // The candidates are the arms of every buildable row's star; crysta walks their sets across
+    // stars and scores each by the peaks its allowed sectors index, each peak once.
     const crysta::SpaceGroup group = crysta::symmetry_group(structure);
     std::vector<std::string> candidates;
     for (const MagneticKRow& single : out) {
         if (single.verdict != "buildable") continue;
         try {
-            for (const std::string& arm : crysta::star_of(group, single.k)) candidates.push_back(arm);
+            for (const std::string& arm : crysta::star_of(group, single.k))
+                candidates.push_back(arm);
         } catch (const std::invalid_argument&) {
             candidates.push_back(single.k);
         }
     }
-    if (candidates.empty()) return out;
+    control.minimum_ranked_members = 2;
+    if (multi_display_limit > full_singles) {
+        control.ranked_limit = multi_display_limit - full_singles;
+    }
     std::vector<MagneticKRow> sets;
-    for (const crysta::PropagationSetRow& r : crysta::search_propagation_sets(structure, candidates, in).rows) {
-        if (r.members.size() < 2) continue;  // a single k is the single search's own row
+    const bool need_sets = !candidates.empty() &&
+                           (multi_display_limit == 0 || full_singles < multi_display_limit);
+    const auto ranked = need_sets ? crysta::search_propagation_sets(structure, candidates, in, control).rows
+                                  : std::vector<crysta::PropagationSetRow>{};
+    for (const crysta::PropagationSetRow& r : ranked) {
         MagneticKRow set;
         set.k = r.members.front();
         set.members = r.members;
         set.explained = r.explained;
         set.parent_cells = r.parent_cells;
+        set.equally_good = r.equally_good;
         set.verdict = "buildable";
         sets.push_back(std::move(set));
     }
     const auto key = [](const MagneticKRow& r) {
-        return std::tuple(-static_cast<long long>(r.explained), r.members.size(), r.members.empty() ? 0LL : r.parent_cells);
+        return std::tuple(-static_cast<long long>(r.explained), r.members.size(),
+                          r.members.empty() ? 0LL : r.parent_cells);
     };
     out.insert(out.end(), sets.begin(), sets.end());
     // A single k keeps the search's own order among its equals.
-    std::stable_sort(out.begin(), out.end(), [&key](const MagneticKRow& a, const MagneticKRow& b) { return key(a) < key(b); });
-    // Sets alike in what they explain, their size and their cell are equally good.
-    for (std::size_t i = 0; i < out.size(); ++i) {
-        if (out[i].members.empty()) continue;
-        for (std::size_t j = 0; j < out.size(); ++j) {
-            if (i != j && !out[j].members.empty() && key(out[i]) == key(out[j])) out[i].equally_good = true;
-        }
-    }
+    std::stable_sort(out.begin(), out.end(), [&key](const MagneticKRow& a, const MagneticKRow& b) {
+        return key(a) < key(b);
+    });
     return out;
 }
 

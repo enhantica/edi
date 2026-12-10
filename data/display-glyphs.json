@@ -58,7 +58,7 @@
    "code": "U+00B0",
    "font": "Edi Sans",
    "sites": [
-    "app/qml/Components/DerivedCell.qml",
+    "crysta:data/dictionary/parameters.yaml",
     "app/qml/Components/KVectorPopup.qml",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
     "app/src/session.cpp",
@@ -76,8 +76,7 @@
     "app/tutorials/lessons/5.3.json",
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/6.1.json",
-    "core/src/adapter.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/adapter.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -87,9 +86,9 @@
    "code": "U+00B0",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/session.cpp",
     "core/src/adapter.cpp",
-    "crysta:data/dictionary/parameters.yaml",
     "crysta:src/core/magnetic_scattering.cpp",
     "crysta:src/core/model.cpp"
    ],
@@ -101,14 +100,13 @@
    "code": "U+00B1",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/qml/Pages/Structure/MagneticPopup.qml",
-    "app/qml/Pages/Structure/MagneticSubgroupGraph.qml",
     "app/src/assistant_native_tools.cpp",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.3.json",
-    "core/src/display.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/display.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -118,9 +116,9 @@
    "code": "U+00B1",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/assistant_native_tools.cpp",
     "core/src/display.cpp",
-    "crysta:data/dictionary/parameters.yaml",
     "crysta:src/core/k_search.cpp",
     "crysta:src/core/magnetic_modes.cpp",
     "crysta:src/core/magnetic_signed.cpp"
@@ -143,6 +141,7 @@
    "code": "U+00B2",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/qml/Components/ParameterGrid.qml",
     "app/qml/Components/PatternChart.qml",
@@ -183,6 +182,7 @@
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
     "app/tutorials/lessons/6.3.json",
@@ -198,8 +198,7 @@
     "core/src/fit_sequence.cpp",
     "core/src/report_html.cpp",
     "core/src/report_model.cpp",
-    "core/src/safe_names.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/safe_names.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -209,6 +208,7 @@
    "code": "U+00B2",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/analysis_view_model.cpp",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
@@ -220,7 +220,6 @@
     "core/src/report_html.cpp",
     "core/src/report_model.cpp",
     "core/src/safe_names.cpp",
-    "crysta:data/dictionary/parameters.yaml",
     "crysta:src/bindings/bind_model.cpp",
     "crysta:src/core/cif_import.cpp",
     "crysta:src/core/magnetic.cpp",
@@ -263,12 +262,12 @@
    "code": "U+00B5",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/tutorials/lessons/3.7.json",
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/3.9.json",
     "core/src/adapter.cpp",
-    "core/src/assistant.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/assistant.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -278,9 +277,9 @@
    "code": "U+00B5",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "core/src/adapter.cpp",
-    "core/src/assistant.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/assistant.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -301,6 +300,7 @@
    "code": "U+00B7",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/examples/metadata.json",
     "app/qml/Base/Gui/Components/ListViewParameter.qml",
     "app/qml/Base/Gui/Components/ProjectDescriptionDialog.qml",
@@ -325,7 +325,6 @@
     "app/qml/Globals/ParameterNames.qml",
     "app/qml/Pages/Analysis/FreeHeaderMenu.qml",
     "app/qml/Pages/Analysis/SharedHeaderMenu.qml",
-    "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Project/ExamplesGroup.qml",
     "app/qml/Pages/Structure/MagneticPopup.qml",
     "app/qml/Pages/Structure/MagneticSubgroupGraph.qml",
@@ -368,6 +367,8 @@
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.8.json",
+    "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
     "app/tutorials/lessons/6.3.json",
@@ -378,8 +379,7 @@
     "app/tutorials/lessons/7.2.json",
     "core/src/adapter.cpp",
     "core/src/report_json.cpp",
-    "core/src/report_model.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/report_model.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -389,6 +389,7 @@
    "code": "U+00B7",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/analysis_view_model.cpp",
     "app/src/app_info.cpp",
     "app/src/assistant_message_presentation.hpp",
@@ -402,8 +403,7 @@
     "core/src/adapter.cpp",
     "core/src/report.cpp",
     "core/src/report_json.cpp",
-    "core/src/report_model.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/report_model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -413,14 +413,14 @@
    "code": "U+00B9",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/5.6.json",
     "core/src/report_html.cpp",
-    "core/src/safe_names.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/safe_names.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -430,12 +430,12 @@
    "code": "U+00B9",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "core/src/report.cpp",
     "core/src/report_html.cpp",
-    "core/src/safe_names.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/safe_names.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -445,7 +445,9 @@
    "code": "U+00BC",
    "font": "Edi Sans",
    "sites": [
-    "app/src/structure_view_model.cpp"
+    "app/examples/metadata.json",
+    "app/src/structure_view_model.cpp",
+    "app/tutorials/lessons/5.8.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -466,7 +468,9 @@
    "font": "Edi Sans",
    "sites": [
     "app/examples/metadata.json",
-    "app/src/structure_view_model.cpp"
+    "app/src/structure_view_model.cpp",
+    "app/tutorials/lessons/5.8.json",
+    "app/tutorials/lessons/5.9.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -506,6 +510,7 @@
    "code": "U+00C5",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/qml/Pages/Structure/AppearanceGroup.qml",
     "app/qml/Pages/Structure/DistortionModesGroup.qml",
     "app/qml/Pages/Structure/PolyhedraGroup.qml",
@@ -534,8 +539,7 @@
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
     "core/src/nexus_read.cpp",
-    "core/src/presentation.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/presentation.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -545,12 +549,12 @@
    "code": "U+00C5",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
     "core/src/nexus_read.cpp",
     "core/src/presentation.cpp",
-    "crysta:data/dictionary/parameters.yaml",
     "crysta:src/core/magnetic.cpp",
     "crysta:src/core/magnetic_modes.cpp"
    ],
@@ -563,13 +567,11 @@
    "font": "Edi Sans",
    "sites": [
     "app/examples/metadata.json",
-    "app/qml/Components/NumberLabel.qml",
-    "app/qml/Components/ParameterCell.qml",
-    "app/qml/Components/TextCell.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/structure_view_controller.cpp",
     "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/6.5.json",
     "core/src/report_html.cpp"
    ],
@@ -615,13 +617,13 @@
    "code": "U+00E9",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/examples/metadata.json",
     "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
     "app/tutorials/lessons/3.6.json",
     "core/src/cryspy_export.cpp",
-    "core/src/fullprof_import.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/fullprof_import.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -631,9 +633,9 @@
    "code": "U+00E9",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "core/src/cryspy_export.cpp",
-    "core/src/fullprof_import.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/fullprof_import.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -700,10 +702,10 @@
    "code": "U+0394",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/qml/Components/SingleCrystalTable.qml",
-    "app/src/irrep_label.hpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/src/irrep_label.hpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -713,8 +715,8 @@
    "code": "U+0394",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "app/src/irrep_label.hpp",
     "crysta:data/dictionary/parameters.yaml",
+    "app/src/irrep_label.hpp",
     "crysta:src/core/magnetic_irreps.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -788,13 +790,13 @@
    "code": "U+03B1",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/examples/metadata.json",
     "app/qml/Pages/Structure/CellGroup.qml",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.14.json",
-    "app/tutorials/manifest.json",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/tutorials/manifest.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -814,13 +816,13 @@
    "code": "U+03B2",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/examples/metadata.json",
     "app/qml/Pages/Structure/CellGroup.qml",
     "app/src/parameter_item.cpp",
     "app/tutorials/lessons/2.4.json",
-    "app/tutorials/lessons/3.14.json",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/tutorials/lessons/3.14.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -830,8 +832,8 @@
    "code": "U+03B2",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "app/src/parameter_item.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/parameter_item.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -841,9 +843,9 @@
    "code": "U+03B3",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
-    "app/qml/Pages/Structure/CellGroup.qml",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/qml/Pages/Structure/CellGroup.qml"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -863,6 +865,7 @@
    "code": "U+03B8",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/ScanViewChart.qml",
@@ -886,8 +889,7 @@
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/7.3.json",
     "core/src/adapter.cpp",
-    "core/src/nexus_read.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/nexus_read.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -897,11 +899,11 @@
    "code": "U+03B8",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/demo_driver.cpp",
     "app/src/session.cpp",
     "core/src/adapter.cpp",
     "core/src/nexus_read.cpp",
-    "crysta:data/dictionary/parameters.yaml",
     "crysta:src/bindings/bind_model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -912,9 +914,9 @@
    "code": "U+03BA",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
-    "app/tutorials/lessons/3.14.json",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/tutorials/lessons/3.14.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -934,6 +936,7 @@
    "code": "U+03BB",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/ScanViewChart.qml",
@@ -942,8 +945,7 @@
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/4.3.json",
-    "app/tutorials/lessons/5.6.json",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/tutorials/lessons/5.6.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -953,8 +955,8 @@
    "code": "U+03BB",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "app/src/demo_driver.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/demo_driver.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -964,6 +966,7 @@
    "code": "U+03BC",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/qml/Pages/Structure/AppearanceGroup.qml",
     "app/qml/Pages/Structure/MagneticPopup.qml",
@@ -974,10 +977,11 @@
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.8.json",
+    "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
-    "app/tutorials/lessons/6.7.json",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/tutorials/lessons/6.7.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -987,8 +991,8 @@
    "code": "U+03BC",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "app/src/app_info.cpp",
     "crysta:data/dictionary/parameters.yaml",
+    "app/src/app_info.cpp",
     "crysta:src/core/diagnostic.cpp",
     "crysta:src/core/magnetic.cpp",
     "crysta:src/core/magnetic_modes.cpp",
@@ -1023,9 +1027,9 @@
    "code": "U+03C3",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
-    "app/src/project_view_model.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/src/project_view_model.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1035,8 +1039,8 @@
    "code": "U+03C3",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "app/src/project_view_model.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/project_view_model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1046,10 +1050,10 @@
    "code": "U+03C6",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
-    "app/src/demo_driver.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/src/demo_driver.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1059,8 +1063,8 @@
    "code": "U+03C6",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "app/src/demo_driver.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/src/demo_driver.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1080,6 +1084,7 @@
    "code": "U+03C7",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/qml/Components/StatusBar.qml",
     "app/qml/Components/TutorialPanel.qml",
@@ -1108,6 +1113,7 @@
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
     "app/tutorials/lessons/6.3.json",
@@ -1120,8 +1126,7 @@
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json",
     "core/src/display.cpp",
-    "core/src/report_model.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/report_model.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1131,12 +1136,12 @@
    "code": "U+03C7",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/analysis_view_model.cpp",
     "app/src/demo_driver.cpp",
     "app/src/project_view_model.cpp",
     "core/src/display.cpp",
-    "core/src/report_model.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/report_model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1237,6 +1242,7 @@
     "app/qml/Pages/Experiment/LinkedStructureGroup.qml",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
     "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
+    "app/qml/Pages/Structure/MagneticPopup.qml",
     "app/src/app_info.cpp",
     "app/src/fit_view_model.cpp",
     "core/include/edi/model.hpp",
@@ -1340,6 +1346,7 @@
    "code": "U+2026",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/qml/Components/AppPreferencesDialog.qml",
     "app/qml/Components/AssistantComposer.qml",
@@ -1382,6 +1389,7 @@
     "app/tutorials/lessons/3.5.json",
     "app/tutorials/lessons/3.9.json",
     "app/tutorials/lessons/4.1.json",
+    "app/tutorials/lessons/5.10.json",
     "app/tutorials/lessons/5.2.json",
     "app/tutorials/lessons/5.3.json",
     "app/tutorials/lessons/5.4.json",
@@ -1391,8 +1399,7 @@
     "app/tutorials/lessons/7.2.json",
     "app/tutorials/lessons/7.3.json",
     "app/tutorials/tour-sidebar.json",
-    "app/tutorials/tour-texts.json",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/tutorials/tour-texts.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1402,6 +1409,7 @@
    "code": "U+2026",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/assistant_view_model.cpp",
     "app/src/demo_driver.cpp",
@@ -1410,7 +1418,6 @@
     "app/src/project_view_model.cpp",
     "app/src/session.cpp",
     "core/src/report.cpp",
-    "crysta:data/dictionary/parameters.yaml",
     "crysta:include/crysta/magnetic_subgroups.hpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -1505,9 +1512,9 @@
    "code": "U+2074",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
-    "app/src/demo_driver.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/src/demo_driver.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1517,10 +1524,10 @@
    "code": "U+2074",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "core/src/report.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/report.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1668,6 +1675,7 @@
    "code": "U+207B",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/irrep_label.hpp",
@@ -1676,8 +1684,7 @@
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.7.json",
-    "core/src/report_html.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/report_html.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1687,12 +1694,12 @@
    "code": "U+207B",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/irrep_label.hpp",
     "core/src/report.cpp",
-    "core/src/report_html.cpp",
-    "crysta:data/dictionary/parameters.yaml"
+    "core/src/report_html.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1702,6 +1709,7 @@
    "code": "U+2080",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/examples/metadata.json",
     "app/qml/Components/MeasCalcChart.qml",
@@ -1720,8 +1728,7 @@
     "app/tutorials/lessons/7.1.json",
     "app/tutorials/lessons/7.2.json",
     "app/tutorials/tour-texts.json",
-    "app/tutorials/tour.json",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/tutorials/tour.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1741,6 +1748,7 @@
    "code": "U+2081",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/examples/metadata.json",
     "app/qml/Components/MeasCalcChart.qml",
@@ -1753,8 +1761,7 @@
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.4.json",
     "app/tutorials/lessons/6.5.json",
-    "app/tutorials/lessons/6.6.json",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/tutorials/lessons/6.6.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1774,6 +1781,7 @@
    "code": "U+2082",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/examples/metadata.json",
     "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
@@ -1793,12 +1801,13 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.6.json",
     "app/tutorials/lessons/6.7.json",
     "app/tutorials/lessons/6.8.json",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/tutorials/manifest.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1818,6 +1827,7 @@
    "code": "U+2083",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/examples/metadata.json",
     "app/qml/Pages/Structure/MagneticPopup.qml",
@@ -1843,8 +1853,7 @@
     "app/tutorials/lessons/7.1.json",
     "app/tutorials/lessons/7.2.json",
     "app/tutorials/tour-texts.json",
-    "app/tutorials/tour.json",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/tutorials/tour.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1864,6 +1873,7 @@
    "code": "U+2084",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/examples/metadata.json",
     "app/tutorials/lessons/2.3.json",
@@ -1879,8 +1889,7 @@
     "app/tutorials/lessons/6.5.json",
     "app/tutorials/lessons/6.6.json",
     "app/tutorials/lessons/6.7.json",
-    "app/tutorials/lessons/6.8.json",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/tutorials/lessons/6.8.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1912,8 +1921,10 @@
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/7.1.json",
     "app/tutorials/lessons/7.2.json",
+    "app/tutorials/manifest.json",
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json"
    ],
@@ -1925,11 +1936,14 @@
    "code": "U+2086",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/examples/metadata.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/3.7.json",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.8.json",
+    "app/tutorials/manifest.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -2216,6 +2230,8 @@
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
+    "app/tutorials/lessons/5.8.json",
+    "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json",
@@ -2299,10 +2315,10 @@
    "code": "U+22A5",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/qml/Pages/Experiment/ReflectionsGroup.qml",
-    "app/tutorials/lessons/5.1.json",
-    "crysta:data/dictionary/parameters.yaml"
+    "app/tutorials/lessons/5.1.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -2362,8 +2378,8 @@
    "code": "U+27E8",
    "font": "Edi Sans",
    "sites": [
-    "app/data/labels.tsv",
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -2383,8 +2399,8 @@
    "code": "U+27E9",
    "font": "Edi Sans",
    "sites": [
-    "app/data/labels.tsv",
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400

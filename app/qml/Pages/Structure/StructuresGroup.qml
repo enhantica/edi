@@ -36,7 +36,13 @@ SideBarGroup {
             sourceModel: group.project ? group.project.structures : null
             marksCurrentRow: true
             currentRow: group.project ? group.project.currentStructureIndex : -1
-            onRowActivated: row => ApplicationInfo.activateFormBlock(row, true)
+            onRowActivated: index => {
+                // Opening a Crystal row's magnetic analysis keeps the selected child available for its initial k set.
+                const kindFocused = table.Window.activeFocusItem?.objectName === `structures.kind.${index}`;
+                if (kindFocused && group.project?.currentStructure?.magnetic && group.project.structureAt(index)?.magnetic === false)
+                    return;
+                ApplicationInfo.activateFormBlock(index, true);
+            }
 
             // The Type column, right after the name, says how the structure is described. It is fixed by where the
             // structure comes from, so it is shown disabled (the owner, 2026-11-15): Mode-based for a structure whose
@@ -153,9 +159,21 @@ SideBarGroup {
                             // An atom-based Crystal structure opens the magnetic popup (edi ADR-0078); Cancel changes
                             // nothing.
                             if (index === 1) {
+                                const input = group.project.magneticAnalysisInput(row.index);
+                                if (input.parentChoices.length > 0) {
+                                    const dialog = magneticParentComponent.createObject(Overlay.overlay, {
+                                        project: group.project,
+                                        analysisComponent: magneticPopupComponent,
+                                        childIndex: input.child,
+                                        parentIndexes: input.parentChoices
+                                    }) as AppDialog;
+                                    dialog.open();
+                                    return;
+                                }
                                 const popup = magneticPopupComponent.createObject(Overlay.overlay, {
                                     project: group.project,
-                                    structureIndex: row.index,
+                                    structureIndex: input.parent,
+                                    initialMembers: input.members,
                                     structure: structure
                                 }) as AppDialog;
                                 popup.open();
@@ -213,6 +231,11 @@ SideBarGroup {
         Component {
             id: magneticPopupComponent
             MagneticPopup {}
+        }
+
+        Component {
+            id: magneticParentComponent
+            MagneticParentDialog {}
         }
 
         Component {

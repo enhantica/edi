@@ -1,0 +1,3455 @@
+
+
+        **********************************************************
+        ** PROGRAM FullProf.2k (Version 8.50 - Jun2026-ILL JRC) **
+        **********************************************************
+                       M U L T I -- P A T T E R N                 
+            Rietveld, Profile Matching & Integrated Intensity     
+                 Refinement of X-ray and/or Neutron Data
+
+
+    Date: 07/12/2026  Time: 08:48:22.154                              
+
+ => PCR file code: hob_mk_bas
+ => DAT file code: hobk                 -> Relative contribution: 1.0000                                                            
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  1
+
+ => Global Refinement of neutron powder data                                                                                        
+ => Title: Ho2BaNiO5 D1B 1.5K  (Magnetic part: Basis Functions in numerical form)  TSample:     1.42 K
+
+ => Number of phases:    2
+ => Number of excluded regions:    2
+ => Number of scattering factors supplied:    0
+ => Conventional weights: w=1.0/Variance(yobs)
+ => Asymmetry correction as in J.Appl.Cryst. 26,128(1993)
+ => Background refined by polynomial function
+ => The    5th default profile function was selected
+ => Pseudo-Voigt function (ETA variable)
+                 X-parameter correspond to: ETA=ETA0+X*2theta
+                       pV(x)= ETA*L(x)+(1-ETA)*G(x)
+
+ ==> INPUT/OUTPUT OPTIONS:
+
+ => Generate file *.PRF for plot
+ => Output Integrated Intensities
+ => Generate new input file *.PCR
+
+ => Data in D1B,D20 format for pattern:  1
+ => Plot pattern at each cycle
+ => Wavelengths:  2.52400 2.52400
+ => Alpha2/Alpha1 ratio:   1.0000
+ => Cos(Monochromator angle)=   0.0000
+ => Asymmetry correction for angles lower than    5.000 degrees
+ => Absorption correction (AC), muR-eff =   0.0000  0.0000
+ => Base of peaks: 2.0*HW*    5.00
+
+ => Number of cycles:   15
+ => Relaxation factors ==>    for coordinates:  1.00
+ => for anisotropic temperature factors:  1.00
+ => for halfwidth/strain/size/further parameters:  1.00
+ => for lattice constants and propagation vectors:  1.00
+ => EPS-value for convergence:    0.1
+
+ => Excluded regions for Pattern#  1
+    From     to
+      0.0000      8.0000
+     90.0000    180.0000
+
+ => Number of Least-Squares parameters varied:    22
+
+ =>--------------------------->
+ =>------->  PATTERN number:  1
+ =>--------------------------->
+ => Global parameters and codes ==>
+ => Zero-point:     0.0839  111.0000
+ => Background parameters and codes ==>
+ => Origin of polynomial at 2theta/TOF/E(KeV):   30.000  
+  7075.6     -156.60      460.24     -947.45      933.90     -293.35    
+       21.00       31.00       41.00        0.00        0.00        0.00
+ => Perpendicular Displacement parameter and code:     0.00    0.00
+ => Parallel      Displacement parameter and code:     0.00    0.00
+
+ => Reading Intensity data  =>>
+
+  -> Parameters from *.dat file:
+     Nset:    1
+12-OCT-90 15:55:51   REGINOJU AN  Ho2BaNiO5 SLOW HEATING                                              
+       1   11039
+     1572452.     600.   10.010  -69.110    0.000    0.000    0.000    0.000    0.200    1.400    1.488    1.422
+ 400  0.000E+00 0.000E+00 0.000E+00 0.000E+00 0.000E+00 CALIBRATED WITH VANA NUMORS :  9502 TO  9515                                     
+ -> Numor & Tsample:  11039  1.4220
+ => Number of data lines:    40
+
+ ==> Angular range, step and number of points:
+     2Thmin:      10.010000  2Thmax:      89.810005  Step:       0.200000  No. of points:    400
+ --------------------------------------------------------------------------------
+ => Phase  No. 1
+      Ho2BaNiO5      magph2                                                 
+ --------------------------------------------------------------------------------
+ =>-------> Pattern#  1
+ => Crystal Structure Refinement
+ => Preferred orientation vector:   0.0000  0.0000  1.0000
+
+ =>-------> Data for PHASE: 1
+ => Number of atoms:    5
+ => Number of distance  constraints:    0
+ => Number of angle     constraints:    0
+
+ => Symmetry information on space group: I m m m             
+ -> The multiplicity of the general position is:  16
+ -> The space group is Centric (-1 at origin)   
+ -> Lattice type  I: { 000; 1/2 1/2 1/2 }+                         
+ -> Reduced set of symmetry operators:
+
+  No.  IT   Symmetry symbol    Rotation part     Associated Translation
+   1: ( 1)   1            -->     ( x, y, z) + {  0.0000  0.0000  0.0000}
+   2: ( 4)   2 ( x, 0, 0) -->     ( x,-y,-z) + {  0.0000  0.0000  0.0000}
+   3: ( 3)   2 ( 0, y, 0) -->     (-x, y,-z) + {  0.0000  0.0000  0.0000}
+   4: ( 2)   2 ( 0, 0, z) -->     (-x,-y, z) + {  0.0000  0.0000  0.0000}
+
+
+        Information on Space Group: 
+        --------------------------- 
+
+ =>   Number of Space group:  71
+ =>  Hermann-Mauguin Symbol: I m m m
+ =>             Hall Symbol: -I 2 2
+ =>            Setting Type: IT (Generated from Hermann-Mauguin symbol)
+ =>          Crystal System: Orthorhombic
+ =>              Laue Class: mmm
+ =>             Point Group: mmm
+ =>         Bravais Lattice: I
+ =>          Lattice Symbol: oI
+ =>  Reduced Number of S.O.:   4
+ =>    General multiplicity:  16
+ =>          Centrosymmetry: Centric (-1 at origin)
+ =>  Generators (exc. -1&L):   2
+ =>         Asymmetric unit:  0.000 <= x <=  0.250
+                              0.000 <= y <=  0.500
+                              0.000 <= z <=  0.500
+ => Centring vectors:  1
+ => Latt( 1): (1/2,1/2,1/2)                                                                         
+
+ => List of all Symmetry Operators and Symmetry Symbols
+
+ => SYMM(  1): x,y,z                             Symbol: 1
+ => SYMM(  2): x,-y,-z                           Symbol: 2 x,0,0
+ => SYMM(  3): -x,y,-z                           Symbol: 2 0,y,0
+ => SYMM(  4): -x,-y,z                           Symbol: 2 0,0,z
+ => SYMM(  5): -x,-y,-z                          Symbol: -1 0,0,0
+ => SYMM(  6): -x,y,z                            Symbol: m 0,y,z
+ => SYMM(  7): x,-y,z                            Symbol: m x,0,z
+ => SYMM(  8): x,y,-z                            Symbol: m x,y,0
+ => SYMM(  9): x+1/2,y+1/2,z+1/2                 Symbol: t (1/2,1/2,1/2)
+ => SYMM( 10): x+1/2,-y+1/2,-z+1/2               Symbol: 2 (1/2,0,0) x,1/4,1/4
+ => SYMM( 11): -x+1/2,y+1/2,-z+1/2               Symbol: 2 (0,1/2,0) 1/4,y,1/4
+ => SYMM( 12): -x+1/2,-y+1/2,z+1/2               Symbol: 2 (0,0,1/2) 1/4,1/4,z
+ => SYMM( 13): -x+1/2,-y+1/2,-z+1/2              Symbol: -1 1/4,1/4,1/4
+ => SYMM( 14): -x+1/2,y+1/2,z+1/2                Symbol: n (0,1/2,1/2) 1/4,y,z
+ => SYMM( 15): x+1/2,-y+1/2,z+1/2                Symbol: n (1/2,0,1/2) x,1/4,z
+ => SYMM( 16): x+1/2,y+1/2,-z+1/2                Symbol: n (1/2,1/2,0) x,y,1/4
+
+ => Special Wyckoff Positions for I m m m
+ 
+    Multp     Site        Representative Coordinates (centring translations excluded)
+      8       n              x,y,0               x,-y,0              -x,y,0                                  
+                             -x,-y,0                                                                         
+ 
+      8       m              x,0,z               x,0,-z              -x,0,-z                                 
+                             -x,0,z                                                                          
+ 
+      8       l              0,y,z               0,-y,-z             0,y,-z                                  
+                             0,-y,z                                                                          
+ 
+      8       k              1/4,1/4,1/4         1/4,3/4,3/4         3/4,1/4,3/4                             
+                             3/4,3/4,1/4                                                                     
+ 
+      4       j              1/2,0,z             1/2,0,-z                                                    
+ 
+      4       i              0,0,z               0,0,-z                                                      
+ 
+      4       h              0,y,1/2             0,-y,1/2                                                    
+ 
+      4       g              0,y,0               0,-y,0                                                      
+ 
+      4       f              x,1/2,0             -x,1/2,0                                                    
+ 
+      4       e              x,0,0               -x,0,0                                                      
+ 
+      2       d              1/2,0,1/2                                                                       
+ 
+      2       c              1/2,1/2,0                                                                       
+ 
+      2       b              0,1/2,1/2                                                                       
+ 
+      2       a              0,0,0                                                                           
+ 
+
+ => Initial parameters ==>
+ Atom    Ntyp                  X         Y         Z         B         occ.         in  fin  Spc  Mult
+                             B11       B22       B33       B12       B13       B23
+ BA     BA                 0.50000   0.50000   0.00000   0.00000   0.12500           0    0    0    2
+                 Codes:    0.00000   0.00000   0.00000   0.00000   0.00000
+ HO     HO                 0.50000   0.00000   0.20263   0.00000   0.25000           0    0    0    4
+                 Codes:    0.00000   0.00000  81.00000   0.00000   0.00000
+ NI     NI                 0.00000   0.00000   0.00000   0.00000   0.12500           0    0    0    2
+                 Codes:    0.00000   0.00000   0.00000   0.00000   0.00000
+ O1     O                  0.00000   0.24390   0.14960   0.00000   0.50000           0    0    0    8
+                 Codes:    0.00000 101.00000  91.00000   0.00000   0.00000
+ O2     O                  0.50000   0.00000   0.00000   0.00000   0.12500           0    0    0    2
+                 Codes:    0.00000   0.00000   0.00000   0.00000   0.00000
+
+ => It is assumed that THE FIRST GIVEN SITE plus all the other atoms 
+    occupying THE SAME POSITION have a total full occupation (no vacancies!)
+  (if this is not the case, change the order of atoms to obtain correct values for the content of the unit cell)
+    The given occupation factors have been obtained mutiplying m/M by   0.1250
+      -> Atom: BA  ,  Chemical element: BA  Atomic Mass:   137.3400
+      -> Atom: HO  ,  Chemical element: HO  Atomic Mass:   164.9304
+      -> Atom: NI  ,  Chemical element: NI  Atomic Mass:    58.7000
+      -> Atom: O   ,  Chemical element: O   Atomic Mass:    15.9994
+      -> Atom: O   ,  Chemical element: O   Atomic Mass:    15.9994
+ => The given value of ATZ is       1211.80 the program has calculated:        1211.80
+    The value of ATZ given in the input PCR file will be used for quantitative analysis
+ => The chemical content of the unit cell is: 
+       2.0000 BA   +   4.0000 HO   +   2.0000 NI   +   8.0000 O    +   2.0000 O      
+ => The normalized site occupation numbers in % are: 
+     100.0000 BA     :      100.0000 HO     :      100.0000 NI     :      100.0000 O1     :      100.0000 O2       
+ => The density (volumic mass) of the compound is:    8.301 g/cm3
+
+ =>-------> PROFILE PARAMETERS FOR PATTERN:  1
+
+ => Overall scale factor:    59.2405    
+ => ETA (p-Voigt) OR M (Pearson VII):   0.0387
+ => Overall temperature factor:      0.53582
+ => Halfwidth U,V,W:      1.54955    -0.98883     0.33871
+ => X and Y parameters:       0.0000      0.0000
+ => Direct cell parameters:    3.7541   5.7300  11.2693  90.0000  90.0000  90.0000
+ => Preferred orientation parameters:   0.0000  0.0000
+ => Asymmetry parameters     :      0.06085     0.00000     0.00000     0.00000
+ => Strain parameters        :      0.00000     0.00000     0.00000
+ => Size   parameters        :      0.00000     0.00000
+
+ ==> CODEWORDS FOR PROFILE PARAMETERS of PATTERN#  1
+
+ => Overall scale factor:   11.000
+ => ETA (p-Voigt) OR M (Pearson VII):   61.000
+ => Overall temperature factor:   51.000
+ => Halfwidth U,V,W:  121.000 131.000 141.000
+ => X and Y parameters:    0.000   0.000
+ => Direct cell parameters:  171.000 161.000 151.000   0.000   0.000   0.000
+ => Preferred orientation parameters:    0.000   0.000
+ => Asymmetry parameters     :    0.000   0.000   0.000   0.000
+ => Strain parameters        :    0.000   0.000   0.000
+ => Size   parameters        :    0.000   0.000
+
+ => Cell constraints according to Laue symmetry: mmm  
+
+        Metric information:
+        -------------------
+
+ => Direct cell parameters:
+
+         a =       3.7541      b =       5.7300      c =      11.2693
+     alpha =       90.000   beta =       90.000  gamma =       90.000
+                        Direct Cell Volume =     242.4135
+
+ => Reciprocal cell parameters:
+
+         a*=     0.266374      b*=     0.174521      c*=     0.088737
+     alpha*=       90.000   beta*=       90.000  gamma*=       90.000
+                    Reciprocal Cell Volume =   0.00412518
+
+ => Direct and Reciprocal Metric Tensors:
+
+                   GD                                       GR
+     14.0935      0.0000      0.0000          0.070955    0.000000    0.000000
+      0.0000     32.8324      0.0000          0.000000    0.030458    0.000000
+      0.0000      0.0000    126.9972          0.000000    0.000000    0.007874
+
+ =>  Cartesian frame: x // a; z is along c*; y is within the ab-plane   
+
+     Crystal_to_Orthonormal_Matrix              Orthonormal_to_Crystal Matrix
+              Cr_Orth_cel                               Orth_Cr_cel  
+      3.7541      0.0000      0.0000          0.266374   -0.000000   -0.000000
+      0.0000      5.7300      0.0000          0.000000    0.174521   -0.000000
+      0.0000      0.0000     11.2693          0.000000    0.000000    0.088737
+
+     Busing-Levy B-matrix: Hc=B.H            Inverse of the Busing-Levy B-matrix
+                BL_M                                      BL_Minv  
+    0.266374    0.000000    0.000000            3.7541     -0.0000     -0.0000
+    0.000000    0.174521   -0.000000            0.0000      5.7300      0.0000
+    0.000000    0.000000    0.088737            0.0000      0.0000     11.2693
+
+ => Laue symmetry mmm   will be used to generate HKL for pattern#   1
+ => Reflections generated between S(1/d)min:  0.0691 A-1 and S(1/d)max:  0.6478 A-1
+ =>                                    dmax: 14.4654 A   and      dmin:  1.5438 A
+ => The number of reflections generated is:     31
+ => The max. scatt. variable (gen.ref.) is:       109.6660
+ => Scattering coefficients from internal table
+
+ => Scattering lengths:
+
+ BA     0.5070
+ HO     0.8010
+ NI     1.0300
+ O      0.5803
+ --------------------------------------------------------------------------------
+ => Phase  No. 2
+      Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model                     
+ --------------------------------------------------------------------------------
+ =>-------> Pattern#  1
+ => Magnetic Structure Refinement
+ => Preferred orientation vector:   0.0000  0.0000  1.0000
+
+ =>-------> Data for PHASE: 2
+ => Number of atoms:    4
+ => Number   of   distance    constraints:    0
+ => Number of magnetic moment constraints:    0
+
+ => Symmetry operators read from file
+
+  => NUMSPG:  1 NMAGR:  2
+
+ -> The multiplicity of the general position is:   2
+ -> The structure is treated as non-centrosymmetric
+
+  No.  IT   Symmetry symbol    Rotation part     Associated Translation
+   1: ( 1)   1            -->     ( x, y, z) + {  0.0000  0.0000  0.0000}
+   Basis Vectors (Real) : (  1.0000  0.0000  0.0000) (  0.0000  0.0000  1.0000) 
+   Basis Vectors (Real) : (  0.0000  1.0000  0.0000) (  0.0000  1.0000  0.0000) 
+   2: ( 3)   2 ( 0, y, 0) -->     (-x, y,-z) + {  0.0000  0.0000  0.0000}
+   Basis Vectors (Real) : (  1.0000  0.0000  0.0000) (  0.0000  0.0000  1.0000) 
+   Basis Vectors (Real) : (  0.0000  1.0000  0.0000) (  0.0000  1.0000  0.0000) 
+
+ => Real(0)-Imaginary(1) indicators of basis functions coefficients
+      C1:0,  C2:0,
+
+  --------------------------------------------------------------
+  GENERATED SPACE GROUP WITH OPERATORS GIVEN IN A MAGNETIC PHASE
+  --------------------------------------------------------------
+
+
+        Information on Space Group: 
+        --------------------------- 
+
+ =>   Number of Space group:   0
+ =>  Hermann-Mauguin Symbol: unknown
+ =>             Hall Symbol: unknown
+ =>    Table Setting Choice: Fixed
+ =>            Setting Type: Non-Conventional (user-given operators)
+ =>          Crystal System: 
+ =>              Laue Class: 2/m
+ =>             Point Group: 2
+ =>         Bravais Lattice: I
+ =>          Lattice Symbol: mP
+ =>  Reduced Number of S.O.:   2
+ =>    General multiplicity:   2
+ =>          Centrosymmetry: Acentric
+ =>  Generators (exc. -1&L):   1
+ =>         Asymmetric unit:  0.000 <= x <=  1.000
+                              0.000 <= y <=  1.000
+                              0.000 <= z <=  1.000
+ => Centring vectors:  0
+                                                                                                    
+
+ => List of all Symmetry Operators and Symmetry Symbols
+
+ => SYMM(  1): x,y,z                             Symbol: 1
+ => SYMM(  2): -x,y,-z                           Symbol: 2 0,y,0
+
+ => Initial parameters (Ci-> Coefficients of basis vectors) ==>
+ Atom    Ntyp   R-Mag          x         y         z         B      occ.       C1        C2        C3 
+                              C4        C5        C6        C7        C8       C9     MagPhase
+ Ho     JHO3      1   1    0.50000   0.00000   0.20249   0.00000   1.00000   0.15200   9.01400   0.00000
+                 Codes:       0.00      0.00     81.00      0.00      0.00     71.00    181.00      0.00
+                           0.00000   0.00000   0.00000   0.00000   0.00000   0.00000   0.00000
+                 Codes:       0.00      0.00      0.00      0.00      0.00      0.00      0.00
+ Ni     MNI2      1   1    0.00000   0.00000   0.00000   0.00000   0.50000   0.49500  -1.33900   0.00000
+                 Codes:       0.00      0.00      0.00      0.00      0.00    191.00    201.00      0.00
+                           0.00000   0.00000   0.00000   0.00000   0.00000   0.00000   0.00000
+                 Codes:       0.00      0.00      0.00      0.00      0.00      0.00      0.00
+ Ho     JHO3      2   2    0.50000   0.00000   0.20249   0.00000   1.00000   1.11100   0.00000   0.00000
+                 Codes:       0.00      0.00     81.00      0.00      0.00    211.00      0.00      0.00
+                           0.00000   0.00000   0.00000   0.00000   0.00000   0.00000   0.00000
+                 Codes:       0.00      0.00      0.00      0.00      0.00      0.00      0.00
+ Ni     MNI2      2   2    0.00000   0.00000   0.00000   0.00000   0.50000  -0.79400   0.00000   0.00000
+                 Codes:       0.00      0.00      0.00      0.00      0.00    221.00      0.00      0.00
+                           0.00000   0.00000   0.00000   0.00000   0.00000   0.00000   0.00000
+                 Codes:       0.00      0.00      0.00      0.00      0.00      0.00      0.00
+
+ => It is assumed that THE FIRST GIVEN SITE plus all the other atoms 
+    occupying THE SAME POSITION have a total full occupation (no vacancies!)
+  (if this is not the case, change the order of atoms to obtain correct values for the content of the unit cell)
+    The phase contains sites partially occupied
+      -> Atom: JHO3,  Chemical element: HO  Atomic Mass:   164.9304
+      -> Atom: MNI2,  Chemical element: NI  Atomic Mass:    58.7000
+      -> Atom: JHO3,  Chemical element: HO  Atomic Mass:   164.9304
+      -> Atom: MNI2,  Chemical element: NI  Atomic Mass:    58.7000
+ => The given value of ATZ is        388.56 the program has calculated:        1554.24
+    The value of ATZ given in the input PCR file will be used for quantitative analysis
+ => The chemical content of the unit cell is: 
+       1.0000 JHO3 +   0.5000 MNI2 +   1.0000 JHO3 +   0.5000 MNI2   
+ => The normalized site occupation numbers in % are: 
+      50.0000 Ho     :       50.0000 Ni     :       50.0000 Ho     :       50.0000 Ni       
+ => The density (volumic mass) of the compound is:    2.662 g/cm3
+
+ =>-------> PROFILE PARAMETERS FOR PATTERN:  1
+
+ => Overall scale factor:    59.2405    
+ => ETA (p-Voigt) OR M (Pearson VII):   0.0387
+ => Overall temperature factor:      0.53582
+ => Halfwidth U,V,W:      1.54955    -0.98883     0.33871
+ => X and Y parameters:       0.0000      0.0000
+ => Direct cell parameters:    3.7541   5.7300  11.2693  90.0000  90.0000  90.0000
+ => Preferred orientation parameters:   0.0000  0.0000
+ => Asymmetry parameters     :      0.06085     0.00000     0.00000     0.00000
+ => Strain parameters        :      0.00000     0.00000     0.00000
+ => Size   parameters        :      0.00000     0.00000
+
+ ==> CODEWORDS FOR PROFILE PARAMETERS of PATTERN#  1
+
+ => Overall scale factor:   11.000
+ => ETA (p-Voigt) OR M (Pearson VII):   61.000
+ => Overall temperature factor:   51.000
+ => Halfwidth U,V,W:  121.000 131.000 141.000
+ => X and Y parameters:    0.000   0.000
+ => Direct cell parameters:  171.000 161.000 151.000   0.000   0.000   0.000
+ => Preferred orientation parameters:    0.000   0.000
+ => Asymmetry parameters     :    0.000   0.000   0.000   0.000
+ => Strain parameters        :    0.000   0.000   0.000
+ => Size   parameters        :    0.000   0.000
+
+ => Cell constraints according to Laue symmetry: 2/m  
+
+        Metric information:
+        -------------------
+
+ => Direct cell parameters:
+
+         a =       3.7541      b =       5.7300      c =      11.2693
+     alpha =       90.000   beta =       90.000  gamma =       90.000
+                        Direct Cell Volume =     242.4135
+
+ => Reciprocal cell parameters:
+
+         a*=     0.266374      b*=     0.174521      c*=     0.088737
+     alpha*=       90.000   beta*=       90.000  gamma*=       90.000
+                    Reciprocal Cell Volume =   0.00412518
+
+ => Direct and Reciprocal Metric Tensors:
+
+                   GD                                       GR
+     14.0935      0.0000      0.0000          0.070955    0.000000    0.000000
+      0.0000     32.8324      0.0000          0.000000    0.030458    0.000000
+      0.0000      0.0000    126.9972          0.000000    0.000000    0.007874
+
+ =>  Cartesian frame: x // a; z is along c*; y is within the ab-plane   
+
+     Crystal_to_Orthonormal_Matrix              Orthonormal_to_Crystal Matrix
+              Cr_Orth_cel                               Orth_Cr_cel  
+      3.7541      0.0000      0.0000          0.266374   -0.000000   -0.000000
+      0.0000      5.7300      0.0000          0.000000    0.174521   -0.000000
+      0.0000      0.0000     11.2693          0.000000    0.000000    0.088737
+
+     Busing-Levy B-matrix: Hc=B.H            Inverse of the Busing-Levy B-matrix
+                BL_M                                      BL_Minv  
+    0.266374    0.000000    0.000000            3.7541     -0.0000     -0.0000
+    0.000000    0.174521   -0.000000            0.0000      5.7300      0.0000
+    0.000000    0.000000    0.088737            0.0000      0.0000     11.2693
+ k-vector:    1 ->    0.50000   0.00000   0.50000       IBZ:  1  Lattice: I  <=I -1                
+ k-vector:    2 ->   -0.50000   0.00000   0.50000       IBZ:  1  Lattice: I  <=I -1                
+
+ => Number of propagation vectors [K] =   2
+ => Vector [K]:   1  0.5000  0.0000  0.5000
+          Code:   1    0.00    0.00    0.00
+ => Vector [K]:   2 -0.5000  0.0000  0.5000
+          Code:   2    0.00    0.00    0.00
+
+ => Laue symmetry -1    will be used to generate HKL for pattern#   1
+  => Lattice symbol      I will be used to generate HKL for pattern#   1
+ => Reflections generated between S(1/d)min:  0.0691 A-1 and S(1/d)max:  0.7167 A-1
+ =>                                    dmax: 14.4654 A   and      dmin:  1.3952 A
+ => The number of reflections generated is:     93
+ => The max. scatt. variable (gen.ref.) is:       129.5220
+ => (hkl) progenitors generated from space group symbol
+     a file with hkl-satellites relevant to the present model
+     will be written
+
+ => Scattering coefficients from internal table
+
+
+ => Magnetic form-factor coeff. (A,a,B,b,C,c,D)
+
+ JHO3    0.0432   0.9101   0.2794   8.6834   0.6685   2.4175   0.0082
+ MNI2    0.0163  35.8826   0.3916  13.2233   0.6052   4.3388  -0.0133
+
+     --------------------------------------------------------------
+      SYMBOLIC NAMES AND INITIAL VALUES OF PARAMETERS TO BE VARIED:
+     --------------------------------------------------------------
+
+      ->  Parameter number    1   -> Symbolic Name:                                     Scale_ph1_pat1     59.240501    
+      ->  Parameter number    2   -> Symbolic Name:                                         Bck_0_pat1     7075.5850    
+      ->  Parameter number    3   -> Symbolic Name:                                         Bck_1_pat1    -156.59700    
+      ->  Parameter number    4   -> Symbolic Name:                                         Bck_2_pat1     460.23901    
+      ->  Parameter number    5   -> Symbolic Name:                                     Bover_ph1_pat1    0.53582001    
+      ->  Parameter number    6   -> Symbolic Name:                                     EtaPV_ph1_pat1    0.38670000E-01
+      ->  Parameter number    7   -> Symbolic Name:                                          C1_Ho_ph2    0.15200000    
+      ->  Parameter number    8   -> Symbolic Name:                                           Z_HO_ph1    0.20263000    
+      ->  Parameter number    9   -> Symbolic Name:                                           Z_O1_ph1    0.14960000    
+      ->  Parameter number   10   -> Symbolic Name:                                           Y_O1_ph1    0.24390000    
+      ->  Parameter number   11   -> Symbolic Name:                                          Zero_pat1    0.83939999E-01
+      ->  Parameter number   12   -> Symbolic Name:                                    U-Cagl_ph1_pat1     1.5495470    
+      ->  Parameter number   13   -> Symbolic Name:                                    V-Cagl_ph1_pat1   -0.98883098    
+      ->  Parameter number   14   -> Symbolic Name:                                    W-Cagl_ph1_pat1    0.33870801    
+      ->  Parameter number   15   -> Symbolic Name:                                    Cell_C_ph1_pat1     11.269302    
+      ->  Parameter number   16   -> Symbolic Name:                                    Cell_B_ph1_pat1     5.7299538    
+      ->  Parameter number   17   -> Symbolic Name:                                    Cell_A_ph1_pat1     3.7541251    
+      ->  Parameter number   18   -> Symbolic Name:                                          C2_Ho_ph2     9.0139999    
+      ->  Parameter number   19   -> Symbolic Name:                                          C1_Ni_ph2    0.49500000    
+      ->  Parameter number   20   -> Symbolic Name:                                          C2_Ni_ph2    -1.3390000    
+      ->  Parameter number   21   -> Symbolic Name:                                          C1_Ho_ph2     1.1109999    
+      ->  Parameter number   22   -> Symbolic Name:                                          C1_Ni_ph2   -0.79400003    
+  
+ 
+ => No optimization for routine tasks
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:    1
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20262-0.00001 0.00056  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24386-0.00004 0.00249  0.14959-0.00001 0.00083  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.299228668     0.058728304     1.282752633
+ => Eta(p-Voigt) or m(Pearson VII):   0.038819  0.000149  0.019510
+ => Overall tem. factor:     0.543942    0.008122    0.190888
+ => Halfwidth parameters: 
+         1.549348   -0.000199    0.075005
+        -0.989130   -0.000299    0.067937
+         0.338740    0.000031    0.013556
+ => Cell parameters: 
+        3.754135    0.000010    0.000339
+        5.729970    0.000017    0.000468
+       11.269284   -0.000018    0.001282
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20248-0.00001 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20248-0.00001 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.168976  0.016976  0.080473  9.027244  0.013244  0.072677  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.531885  0.036885  0.185855 -1.305338  0.033662  0.082836  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho      0.618629 -0.492371  0.448095  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni     -0.821840 -0.027840  0.803499  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.299228668     0.058728304     1.282752633
+ => Eta(p-Voigt) or m(Pearson VII):   0.038819  0.000149  0.019510
+ => Overall tem. factor:     0.543942    0.008122    0.190888
+ => Halfwidth parameters: 
+         1.549348   -0.000199    0.075005
+        -0.989130   -0.000299    0.067937
+         0.338740    0.000031    0.013556
+ => Cell parameters: 
+        3.754135    0.000010    0.000339
+        5.729970    0.000017    0.000468
+       11.269284   -0.000018    0.001282
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0841    0.0002    0.0028
+ => Background Polynomial Parameters ==>
+       7075.1    -0.47753      54.773    
+      -157.31    -0.71478      102.70    
+       461.43      1.1918      83.999    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   4.20      5.70     Chi2:  49.8     DW-Stat.:  0.9770   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.188E+05     Dev*:   49.65    
+ => GoF-index:  6.9         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2437E+06    0.5805E+07    0.5831E+07    0.5805E+07    0.1883E+05    0.1391E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   8.25      9.12      1.29      49.83    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2955E+07    0.2265E+07
+
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.30      5.81     Chi2:  55.9     DW-Stat.:  1.0008   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.183E+05     Dev*:   55.67    
+ => GoF-index:  7.2         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2339E+06    0.5442E+07    0.5465E+07    0.5442E+07    0.1839E+05    0.1391E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.91      9.01      1.21      55.89    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2958E+07    0.2265E+07
+
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   55.9    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.35    
+ =>    RF-factor     :  2.36    
+ => Phase:  2
+ => Magnetic R-factor:  2.80    
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:    2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20260-0.00002 0.00056  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24377-0.00009 0.00243  0.14958-0.00001 0.00082  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.211269379    -0.087960273     1.239828110
+ => Eta(p-Voigt) or m(Pearson VII):   0.038731 -0.000089  0.019196
+ => Overall tem. factor:     0.529990   -0.013951    0.184947
+ => Halfwidth parameters: 
+         1.550969    0.001621    0.074123
+        -0.990197   -0.001067    0.067162
+         0.339110    0.000370    0.013378
+ => Cell parameters: 
+        3.754143    0.000009    0.000334
+        5.729973    0.000002    0.000461
+       11.269316    0.000031    0.001265
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20246-0.00002 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20246-0.00002 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.158940 -0.010036  0.071713  9.019960 -0.007283  0.068134  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.576511  0.044626  0.166306 -1.271930  0.033408  0.065267  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho      0.212840 -0.405788  0.656212  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni     -0.831166 -0.009326  1.084270  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.211269379    -0.087960273     1.239828110
+ => Eta(p-Voigt) or m(Pearson VII):   0.038731 -0.000089  0.019196
+ => Overall tem. factor:     0.529990   -0.013951    0.184947
+ => Halfwidth parameters: 
+         1.550969    0.001621    0.074123
+        -0.990197   -0.001067    0.067162
+         0.339110    0.000370    0.013378
+ => Cell parameters: 
+        3.754143    0.000009    0.000334
+        5.729973    0.000002    0.000461
+       11.269316    0.000031    0.001265
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0841    0.0000    0.0027
+ => Background Polynomial Parameters ==>
+       7076.0     0.90452      53.653    
+      -154.48      2.8339      100.51    
+       459.44     -1.9908      82.118    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   4.08      5.59     Chi2:  48.0     DW-Stat.:  1.0034   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.182E+05     Dev*:   48.06    
+ => GoF-index:  6.7         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2369E+06    0.5805E+07    0.5819E+07    0.5805E+07    0.1813E+05    0.1365E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   8.02      8.95      1.29      47.97    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2955E+07    0.2265E+07
+
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.17      5.70     Chi2:  53.8     DW-Stat.:  1.0288   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.177E+05     Dev*:   53.84    
+ => GoF-index:  7.1         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2271E+06    0.5442E+07    0.5453E+07    0.5442E+07    0.1769E+05    0.1365E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.68      8.84      1.21      53.76    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2958E+07    0.2265E+07
+
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   53.8    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.34    
+ =>    RF-factor     :  2.36    
+ => Phase:  2
+ => Magnetic R-factor:  2.37    
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:    3
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20263 0.00003 0.00057  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24367-0.00010 0.00241  0.14959 0.00000 0.00081  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.141963959    -0.069305986     1.250415564
+ => Eta(p-Voigt) or m(Pearson VII):   0.038548 -0.000182  0.019071
+ => Overall tem. factor:     0.520315   -0.009675    0.188374
+ => Halfwidth parameters: 
+         1.548905   -0.002065    0.073851
+        -0.987759    0.002438    0.066991
+         0.338872   -0.000237    0.013340
+ => Cell parameters: 
+        3.754158    0.000015    0.000330
+        5.729971   -0.000001    0.000459
+       11.269349    0.000033    0.001259
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20249 0.00003 0.00057  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20249 0.00003 0.00057  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.144945 -0.013995  0.067349  9.010707 -0.009253  0.066666  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.603688  0.027177  0.164964 -1.265014  0.006916  0.079464  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho      0.026787 -0.186053  0.798186  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni     -0.341967  0.489199  1.073440  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.141963959    -0.069305986     1.250415564
+ => Eta(p-Voigt) or m(Pearson VII):   0.038548 -0.000182  0.019071
+ => Overall tem. factor:     0.520315   -0.009675    0.188374
+ => Halfwidth parameters: 
+         1.548905   -0.002065    0.073851
+        -0.987759    0.002438    0.066991
+         0.338872   -0.000237    0.013340
+ => Cell parameters: 
+        3.754158    0.000015    0.000330
+        5.729971   -0.000001    0.000459
+       11.269349    0.000033    0.001259
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0843    0.0001    0.0027
+ => Background Polynomial Parameters ==>
+       7077.9      1.8602      53.019    
+      -151.38      3.0961      99.377    
+       457.68     -1.7552      81.345    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   4.00      5.54     Chi2:  47.1     DW-Stat.:  1.0160   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.179E+05     Dev*:   47.32    
+ => GoF-index:  6.7         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2320E+06    0.5805E+07    0.5808E+07    0.5805E+07    0.1779E+05    0.1347E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.85      8.86      1.29      47.05    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2954E+07    0.2265E+07
+
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.08      5.64     Chi2:  52.7     DW-Stat.:  1.0423   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.174E+05     Dev*:   52.99    
+ => GoF-index:  7.0         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2223E+06    0.5442E+07    0.5442E+07    0.5442E+07    0.1734E+05    0.1347E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.51      8.75      1.21      52.70    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2958E+07    0.2264E+07
+
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   52.7    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.37    
+ =>    RF-factor     :  2.37    
+ => Phase:  2
+ => Magnetic R-factor:  2.10    
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:    4
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20266 0.00003 0.00056  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24361-0.00005 0.00241  0.14960 0.00001 0.00081  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.113437653    -0.028524768     1.259878516
+ => Eta(p-Voigt) or m(Pearson VII):   0.038459 -0.000089  0.019036
+ => Overall tem. factor:     0.517665   -0.002650    0.190416
+ => Halfwidth parameters: 
+         1.547209   -0.001696    0.073651
+        -0.986486    0.001273    0.066855
+         0.338649   -0.000223    0.013323
+ => Cell parameters: 
+        3.754167    0.000009    0.000330
+        5.729968   -0.000003    0.000458
+       11.269372    0.000023    0.001258
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20252 0.00003 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20252 0.00003 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.137594 -0.007350  0.068290  9.005464 -0.005243  0.066547  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.594033 -0.009655  0.171833 -1.271616 -0.006602  0.089003  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho     -0.124315 -0.151102  2.085980  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.357489  0.699457  2.489377  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.113437653    -0.028524768     1.259878516
+ => Eta(p-Voigt) or m(Pearson VII):   0.038459 -0.000089  0.019036
+ => Overall tem. factor:     0.517665   -0.002650    0.190416
+ => Halfwidth parameters: 
+         1.547209   -0.001696    0.073651
+        -0.986486    0.001273    0.066855
+         0.338649   -0.000223    0.013323
+ => Cell parameters: 
+        3.754167    0.000009    0.000330
+        5.729968   -0.000003    0.000458
+       11.269372    0.000023    0.001258
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0843    0.0000    0.0027
+ => Background Polynomial Parameters ==>
+       7077.7    -0.12972      52.738    
+      -152.25    -0.86990      98.931    
+       457.10    -0.58127      81.044    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   3.94      5.51     Chi2:  46.6     DW-Stat.:  1.0220   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.178E+05     Dev*:   47.01    
+ => GoF-index:  6.6         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2288E+06    0.5805E+07    0.5798E+07    0.5805E+07    0.1761E+05    0.1341E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.75      8.82      1.29      46.58    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2953E+07    0.2264E+07
+
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.02      5.62     Chi2:  52.2     DW-Stat.:  1.0487   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.173E+05     Dev*:   52.63    
+ => GoF-index:  7.0         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2190E+06    0.5442E+07    0.5432E+07    0.5442E+07    0.1716E+05    0.1341E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.41      8.71      1.21      52.16    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2957E+07    0.2264E+07
+
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   52.2    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.40    
+ =>    RF-factor     :  2.39    
+ => Phase:  2
+ => Magnetic R-factor:  1.95    
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:    5
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20264-0.00002 0.00056  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24357-0.00004 0.00240  0.14959-0.00001 0.00081  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.056491852    -0.056945220     1.236556649
+ => Eta(p-Voigt) or m(Pearson VII):   0.038446 -0.000013  0.019043
+ => Overall tem. factor:     0.507317   -0.010348    0.186499
+ => Halfwidth parameters: 
+         1.548146    0.000937    0.073616
+        -0.987682   -0.001195    0.066812
+         0.338800    0.000151    0.013311
+ => Cell parameters: 
+        3.754167    0.000000    0.000330
+        5.729961   -0.000007    0.000459
+       11.269391    0.000019    0.001256
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20250-0.00002 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20250-0.00002 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.132569 -0.005025  0.067253  9.002663 -0.002801  0.066275  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.598922  0.004889  0.162150 -1.261459  0.010156  0.074186  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho      0.709337  0.833652  1.785957  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.258809 -0.098680  2.537024  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.056491852    -0.056945220     1.236556649
+ => Eta(p-Voigt) or m(Pearson VII):   0.038446 -0.000013  0.019043
+ => Overall tem. factor:     0.507317   -0.010348    0.186499
+ => Halfwidth parameters: 
+         1.548146    0.000937    0.073616
+        -0.987682   -0.001195    0.066812
+         0.338800    0.000151    0.013311
+ => Cell parameters: 
+        3.754167    0.000000    0.000330
+        5.729961   -0.000007    0.000459
+       11.269391    0.000019    0.001256
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0842   -0.0000    0.0027
+ => Background Polynomial Parameters ==>
+       7077.6    -0.11878      52.682    
+      -151.87     0.38310      98.748    
+       455.63     -1.4739      80.794    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   3.93      5.50     Chi2:  46.5     DW-Stat.:  1.0234   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.178E+05     Dev*:   47.01    
+ => GoF-index:  6.6         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2280E+06    0.5805E+07    0.5795E+07    0.5805E+07    0.1758E+05    0.1335E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.72      8.81      1.29      46.50    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2954E+07    0.2265E+07
+
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.01      5.61     Chi2:  52.1     DW-Stat.:  1.0502   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.173E+05     Dev*:   52.63    
+ => GoF-index:  7.0         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2182E+06    0.5442E+07    0.5428E+07    0.5442E+07    0.1713E+05    0.1335E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.38      8.70      1.21      52.06    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2957E+07    0.2264E+07
+
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   52.1    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.43    
+ =>    RF-factor     :  2.40    
+ => Phase:  2
+ => Magnetic R-factor:  1.93    
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:    6
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20267 0.00004 0.00055  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24385 0.00027 0.00243  0.14962 0.00003 0.00081  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.243621826     0.187131360     1.296084523
+ => Eta(p-Voigt) or m(Pearson VII):   0.038742  0.000296  0.019065
+ => Overall tem. factor:     0.536956    0.029640    0.195728
+ => Halfwidth parameters: 
+         1.546316   -0.001830    0.073029
+        -0.985074    0.002607    0.066291
+         0.338418   -0.000382    0.013254
+ => Cell parameters: 
+        3.754145   -0.000022    0.000330
+        5.729953   -0.000008    0.000459
+       11.269300   -0.000091    0.001258
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20253 0.00004 0.00055  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20253 0.00004 0.00055  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.154749  0.022180  0.083101  9.019848  0.017185  0.074596  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.517163 -0.081758  0.187501 -1.290795 -0.029335  0.098327  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho      0.212143 -0.497194  0.616834  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.017097 -0.241712  1.030351  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.243621826     0.187131360     1.296084523
+ => Eta(p-Voigt) or m(Pearson VII):   0.038742  0.000296  0.019065
+ => Overall tem. factor:     0.536956    0.029640    0.195728
+ => Halfwidth parameters: 
+         1.546316   -0.001830    0.073029
+        -0.985074    0.002607    0.066291
+         0.338418   -0.000382    0.013254
+ => Cell parameters: 
+        3.754145   -0.000022    0.000330
+        5.729953   -0.000008    0.000459
+       11.269300   -0.000091    0.001258
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0841   -0.0001    0.0027
+ => Background Polynomial Parameters ==>
+       7075.2     -2.4098      52.839    
+      -157.05     -5.1841      99.075    
+       459.10      3.4657      81.414    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   3.97      5.53     Chi2:  46.9     DW-Stat.:  1.0177   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.179E+05     Dev*:   47.23    
+ => GoF-index:  6.7         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2303E+06    0.5805E+07    0.5804E+07    0.5805E+07    0.1773E+05    0.1345E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.80      8.85      1.29      46.90    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2954E+07    0.2265E+07
+
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.05      5.64     Chi2:  52.5     DW-Stat.:  1.0441   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.174E+05     Dev*:   52.89    
+ => GoF-index:  7.0         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2206E+06    0.5442E+07    0.5437E+07    0.5442E+07    0.1728E+05    0.1345E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.46      8.73      1.21      52.52    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2958E+07    0.2265E+07
+
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   52.5    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.41    
+ =>    RF-factor     :  2.39    
+ => Phase:  2
+ => Magnetic R-factor:  1.92    
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:    7
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20267-0.00001 0.00055  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24389 0.00005 0.00242  0.14961-0.00000 0.00081  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.339931488     0.096310571     1.295871615
+ => Eta(p-Voigt) or m(Pearson VII):   0.038920  0.000178  0.019045
+ => Overall tem. factor:     0.552060    0.015104    0.194850
+ => Halfwidth parameters: 
+         1.545748   -0.000569    0.072848
+        -0.985655   -0.000581    0.066126
+         0.338270   -0.000148    0.013232
+ => Cell parameters: 
+        3.754137   -0.000008    0.000330
+        5.729949   -0.000004    0.000458
+       11.269312    0.000011    0.001257
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20253-0.00001 0.00055  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20253-0.00001 0.00055  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.165322  0.010573  0.082242  9.027982  0.008134  0.073912  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.517781  0.000618  0.188197 -1.306430 -0.015636  0.099340  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho     -0.906781 -1.118924  2.071697  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni     -1.107352 -1.124449  3.739352  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.339931488     0.096310571     1.295871615
+ => Eta(p-Voigt) or m(Pearson VII):   0.038920  0.000178  0.019045
+ => Overall tem. factor:     0.552060    0.015104    0.194850
+ => Halfwidth parameters: 
+         1.545748   -0.000569    0.072848
+        -0.985655   -0.000581    0.066126
+         0.338270   -0.000148    0.013232
+ => Cell parameters: 
+        3.754137   -0.000008    0.000330
+        5.729949   -0.000004    0.000458
+       11.269312    0.000011    0.001257
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0841   -0.0001    0.0027
+ => Background Polynomial Parameters ==>
+       7075.1    -0.70662E-01  52.743    
+      -157.24    -0.18562      98.978    
+       460.81      1.7170      81.312    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   3.93      5.51     Chi2:  46.6     DW-Stat.:  1.0215   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.178E+05     Dev*:   47.01    
+ => GoF-index:  6.6         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2283E+06    0.5805E+07    0.5798E+07    0.5805E+07    0.1760E+05    0.1350E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.72      8.81      1.29      46.57    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2955E+07    0.2266E+07
+
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.01      5.61     Chi2:  52.1     DW-Stat.:  1.0481   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.173E+05     Dev*:   52.64    
+ => GoF-index:  7.0         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2185E+06    0.5442E+07    0.5432E+07    0.5442E+07    0.1716E+05    0.1350E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.38      8.70      1.21      52.15    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2959E+07    0.2265E+07
+
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   52.1    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.41    
+ =>    RF-factor     :  2.40    
+ => Phase:  2
+ => Magnetic R-factor:  1.83    
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:    8
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20262-0.00004 0.00058  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24396 0.00007 0.00252  0.14961 0.00000 0.00084  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.395366669     0.055436343     1.346924663
+ => Eta(p-Voigt) or m(Pearson VII):   0.039256  0.000337  0.019503
+ => Overall tem. factor:     0.559409    0.007349    0.202290
+ => Halfwidth parameters: 
+         1.547635    0.001887    0.075211
+        -0.987968   -0.002313    0.068001
+         0.338433    0.000162    0.013513
+ => Cell parameters: 
+        3.754119   -0.000018    0.000341
+        5.729917   -0.000031    0.000472
+       11.269225   -0.000087    0.001294
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20248-0.00004 0.00058  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20248-0.00004 0.00058  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.170862  0.005540  0.085814  9.029329  0.001347  0.075548  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.509887 -0.007894  0.190461 -1.318088 -0.011658  0.092776  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho      0.103751  1.010533  0.557892  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni     -0.804357  0.302995  0.694085  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.395366669     0.055436343     1.346924663
+ => Eta(p-Voigt) or m(Pearson VII):   0.039256  0.000337  0.019503
+ => Overall tem. factor:     0.559409    0.007349    0.202290
+ => Halfwidth parameters: 
+         1.547635    0.001887    0.075211
+        -0.987968   -0.002313    0.068001
+         0.338433    0.000162    0.013513
+ => Cell parameters: 
+        3.754119   -0.000018    0.000341
+        5.729917   -0.000031    0.000472
+       11.269225   -0.000087    0.001294
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0838   -0.0003    0.0028
+ => Background Polynomial Parameters ==>
+       7072.8     -2.3057      55.039    
+      -161.02     -3.7810      102.96    
+       462.80      1.9888      84.500    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   4.19      5.74     Chi2:  50.6     DW-Stat.:  0.9670   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.189E+05     Dev*:   50.11    
+ => GoF-index:  6.9         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2434E+06    0.5805E+07    0.5837E+07    0.5805E+07    0.1914E+05    0.1368E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   8.24      9.19      1.29      50.63    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2955E+07    0.2265E+07
+
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.29      5.86     Chi2:  56.8     DW-Stat.:  0.9901   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.185E+05     Dev*:   56.20    
+ => GoF-index:  7.3         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2336E+06    0.5442E+07    0.5471E+07    0.5442E+07    0.1869E+05    0.1368E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.90      9.08      1.21      56.81    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2958E+07    0.2265E+07
+
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   56.8    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.32    
+ =>    RF-factor     :  2.34    
+ => Phase:  2
+ => Magnetic R-factor:  2.50    
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:    9
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20264 0.00002 0.00056  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24378-0.00018 0.00241  0.14960-0.00001 0.00081  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.092899323    -0.302468300     1.266338229
+ => Eta(p-Voigt) or m(Pearson VII):   0.038341 -0.000915  0.019017
+ => Overall tem. factor:     0.514230   -0.045179    0.190443
+ => Halfwidth parameters: 
+         1.546909   -0.000726    0.073563
+        -0.987684    0.000284    0.066675
+         0.338640    0.000208    0.013270
+ => Cell parameters: 
+        3.754143    0.000024    0.000329
+        5.729938    0.000021    0.000458
+       11.269341    0.000116    0.001257
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20250 0.00002 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20250 0.00002 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.129336 -0.041527  0.067634  9.000353 -0.028976  0.066816  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.599934  0.090047  0.168931 -1.272906  0.045183  0.086575  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho     -0.133434 -0.237185  0.871619  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni     -0.228541  0.575816  1.078743  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.092899323    -0.302468300     1.266338229
+ => Eta(p-Voigt) or m(Pearson VII):   0.038341 -0.000915  0.019017
+ => Overall tem. factor:     0.514230   -0.045179    0.190443
+ => Halfwidth parameters: 
+         1.546909   -0.000726    0.073563
+        -0.987684    0.000284    0.066675
+         0.338640    0.000208    0.013270
+ => Cell parameters: 
+        3.754143    0.000024    0.000329
+        5.729938    0.000021    0.000458
+       11.269341    0.000116    0.001257
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0841    0.0003    0.0027
+ => Background Polynomial Parameters ==>
+       7075.4      2.5966      53.064    
+      -156.27      4.7539      99.518    
+       456.07     -6.7283      81.485    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   4.01      5.54     Chi2:  47.1     DW-Stat.:  1.0181   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.179E+05     Dev*:   47.32    
+ => GoF-index:  6.7         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2325E+06    0.5805E+07    0.5811E+07    0.5805E+07    0.1780E+05    0.1355E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.87      8.86      1.29      47.10    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2956E+07    0.2266E+07
+
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.09      5.65     Chi2:  52.8     DW-Stat.:  1.0443   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.174E+05     Dev*:   53.00    
+ => GoF-index:  7.0         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2227E+06    0.5442E+07    0.5445E+07    0.5442E+07    0.1736E+05    0.1355E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.53      8.75      1.21      52.76    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2959E+07    0.2265E+07
+
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   52.8    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.34    
+ =>    RF-factor     :  2.36    
+ => Phase:  2
+ => Magnetic R-factor:  1.92    
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:   10
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20263-0.00001 0.00056  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24390 0.00012 0.00242  0.14960-0.00000 0.00081  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.255428314     0.162530318     1.294230342
+ => Eta(p-Voigt) or m(Pearson VII):   0.038854  0.000513  0.019043
+ => Overall tem. factor:     0.538470    0.024240    0.195568
+ => Halfwidth parameters: 
+         1.548312    0.001403    0.073339
+        -0.988588   -0.000904    0.066581
+         0.338725    0.000085    0.013278
+ => Cell parameters: 
+        3.754132   -0.000011    0.000331
+        5.729952    0.000014    0.000457
+       11.269334   -0.000008    0.001257
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20249-0.00001 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20249-0.00001 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.150496  0.021160  0.081654  9.011771  0.011418  0.070393  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.544712 -0.055222  0.188697 -1.308502 -0.035596  0.091601  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho      1.519528  1.652962  3.455934  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni     -0.884926 -0.656385  3.829344  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.255428314     0.162530318     1.294230342
+ => Eta(p-Voigt) or m(Pearson VII):   0.038854  0.000513  0.019043
+ => Overall tem. factor:     0.538470    0.024240    0.195568
+ => Halfwidth parameters: 
+         1.548312    0.001403    0.073339
+        -0.988588   -0.000904    0.066581
+         0.338725    0.000085    0.013278
+ => Cell parameters: 
+        3.754132   -0.000011    0.000331
+        5.729952    0.000014    0.000457
+       11.269334   -0.000008    0.001257
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0839   -0.0002    0.0027
+ => Background Polynomial Parameters ==>
+       7072.9     -2.5826      52.675    
+      -163.18     -6.9145      98.672    
+       460.98      4.9095      80.962    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   3.92      5.50     Chi2:  46.4     DW-Stat.:  1.0247   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.178E+05     Dev*:   47.06    
+ => GoF-index:  6.6         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2274E+06    0.5805E+07    0.5789E+07    0.5805E+07    0.1755E+05    0.1341E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.69      8.80      1.29      46.43    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2956E+07    0.2266E+07
+
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.00      5.61     Chi2:  52.0     DW-Stat.:  1.0515   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.173E+05     Dev*:   52.69    
+ => GoF-index:  7.0         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2177E+06    0.5442E+07    0.5423E+07    0.5442E+07    0.1710E+05    0.1341E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.35      8.69      1.20      51.98    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2960E+07    0.2266E+07
+
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   52.0    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.47    
+ =>    RF-factor     :  2.42    
+ => Phase:  2
+ => Magnetic R-factor:  1.87    
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:   11
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20264 0.00000 0.00058  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24385-0.00005 0.00264  0.14960-0.00000 0.00088  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.349170685     0.093742035     1.367075443
+ => Eta(p-Voigt) or m(Pearson VII):   0.038740 -0.000114  0.020571
+ => Overall tem. factor:     0.552668    0.014198    0.203025
+ => Halfwidth parameters: 
+         1.547174   -0.001138    0.079385
+        -0.987696    0.000892    0.071887
+         0.338585   -0.000140    0.014338
+ => Cell parameters: 
+        3.754147    0.000015    0.000357
+        5.729986    0.000034    0.000493
+       11.269258   -0.000076    0.001349
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20250 0.00000 0.00058  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20250 0.00000 0.00058  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.173513  0.023017  0.087587  9.030501  0.018730  0.078324  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.520561 -0.024151  0.203620 -1.313473 -0.004971  0.094535  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho      0.433962 -1.085566  0.352186  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni     -0.783369  0.101557  0.640156  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.349170685     0.093742035     1.367075443
+ => Eta(p-Voigt) or m(Pearson VII):   0.038740 -0.000114  0.020571
+ => Overall tem. factor:     0.552668    0.014198    0.203025
+ => Halfwidth parameters: 
+         1.547174   -0.001138    0.079385
+        -0.987696    0.000892    0.071887
+         0.338585   -0.000140    0.014338
+ => Cell parameters: 
+        3.754147    0.000015    0.000357
+        5.729986    0.000034    0.000493
+       11.269258   -0.000076    0.001349
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0842    0.0002    0.0029
+ => Background Polynomial Parameters ==>
+       7074.4      1.5734      58.268    
+      -158.99      4.1884      109.22    
+       462.91      1.9246      89.373    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   4.44      6.05     Chi2:  56.2     DW-Stat.:  0.9017   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.209E+05     Dev*:   55.27    
+ => GoF-index:  7.3         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2577E+06    0.5805E+07    0.5855E+07    0.5805E+07    0.2125E+05    0.1422E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   8.71      9.68      1.29      56.21    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2957E+07    0.2267E+07
+
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.56      6.18     Chi2:  63.2     DW-Stat.:  0.9211   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.204E+05     Dev*:   62.12    
+ => GoF-index:  7.7         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2479E+06    0.5442E+07    0.5489E+07    0.5442E+07    0.2080E+05    0.1422E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   8.37      9.58      1.20      63.22    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2961E+07    0.2266E+07
+
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   63.2    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.43    
+ =>    RF-factor     :  2.42    
+ => Phase:  2
+ => Magnetic R-factor:  3.67    
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:   12
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20261-0.00003 0.00056  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24361-0.00024 0.00242  0.14959-0.00001 0.00081  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.208118439    -0.141053811     1.237405896
+ => Eta(p-Voigt) or m(Pearson VII):   0.038574 -0.000166  0.019097
+ => Overall tem. factor:     0.530162   -0.022506    0.185063
+ => Halfwidth parameters: 
+         1.548768    0.001593    0.073832
+        -0.989237   -0.001542    0.066907
+         0.339069    0.000484    0.013319
+ => Cell parameters: 
+        3.754152    0.000005    0.000331
+        5.729968   -0.000019    0.000459
+       11.269306    0.000049    0.001259
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20247-0.00003 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20247-0.00003 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.156560 -0.016952  0.068596  9.018766 -0.011735  0.067048  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.557939  0.037378  0.161113 -1.287953  0.025520  0.066216  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho     -0.256759 -0.690721  0.759905  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni     -0.681436  0.101933  1.182588  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.208118439    -0.141053811     1.237405896
+ => Eta(p-Voigt) or m(Pearson VII):   0.038574 -0.000166  0.019097
+ => Overall tem. factor:     0.530162   -0.022506    0.185063
+ => Halfwidth parameters: 
+         1.548768    0.001593    0.073832
+        -0.989237   -0.001542    0.066907
+         0.339069    0.000484    0.013319
+ => Cell parameters: 
+        3.754152    0.000005    0.000331
+        5.729968   -0.000019    0.000459
+       11.269306    0.000049    0.001259
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0841   -0.0001    0.0027
+ => Background Polynomial Parameters ==>
+       7077.0      2.5704      53.319    
+      -152.43      6.5628      99.883    
+       459.29     -3.6134      81.624    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   4.04      5.56     Chi2:  47.5     DW-Stat.:  1.0111   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.180E+05     Dev*:   47.61    
+ => GoF-index:  6.7         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2346E+06    0.5805E+07    0.5816E+07    0.5805E+07    0.1794E+05    0.1358E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.94      8.90      1.29      47.47    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2955E+07    0.2265E+07
+
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.13      5.67     Chi2:  53.2     DW-Stat.:  1.0369   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.175E+05     Dev*:   53.33    
+ => GoF-index:  7.1         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2248E+06    0.5442E+07    0.5449E+07    0.5442E+07    0.1750E+05    0.1358E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.60      8.79      1.21      53.18    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2958E+07    0.2265E+07
+
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   53.2    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.34    
+ =>    RF-factor     :  2.37    
+ => Phase:  2
+ => Magnetic R-factor:  2.17    
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:   13
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20266 0.00005 0.00056  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24377 0.00015 0.00243  0.14960 0.00002 0.00081  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.325580597     0.117460370     1.295019746
+ => Eta(p-Voigt) or m(Pearson VII):   0.038669  0.000096  0.019015
+ => Overall tem. factor:     0.549093    0.018931    0.195482
+ => Halfwidth parameters: 
+         1.547748   -0.001020    0.073480
+        -0.988022    0.001215    0.066637
+         0.338813   -0.000256    0.013270
+ => Cell parameters: 
+        3.754147   -0.000005    0.000331
+        5.729970    0.000002    0.000457
+       11.269302   -0.000004    0.001258
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20252 0.00005 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20252 0.00005 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.151537 -0.005023  0.076855  9.007898 -0.010868  0.067682  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.516710 -0.041229  0.190882 -1.337978 -0.050026  0.098188  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho      0.207531  0.464290  1.313909  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni     -0.512078  0.169358  1.351428  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.325580597     0.117460370     1.295019746
+ => Eta(p-Voigt) or m(Pearson VII):   0.038669  0.000096  0.019015
+ => Overall tem. factor:     0.549093    0.018931    0.195482
+ => Halfwidth parameters: 
+         1.547748   -0.001020    0.073480
+        -0.988022    0.001215    0.066637
+         0.338813   -0.000256    0.013270
+ => Cell parameters: 
+        3.754147   -0.000005    0.000331
+        5.729970    0.000002    0.000457
+       11.269302   -0.000004    0.001258
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0840   -0.0001    0.0027
+ => Background Polynomial Parameters ==>
+       7075.5     -1.5211      53.005    
+      -156.86     -4.4303      99.400    
+       464.41      5.1117      81.481    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   3.97      5.52     Chi2:  46.8     DW-Stat.:  1.0208   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.178E+05     Dev*:   47.08    
+ => GoF-index:  6.7         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2305E+06    0.5805E+07    0.5807E+07    0.5805E+07    0.1770E+05    0.1359E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.81      8.84      1.29      46.82    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2953E+07    0.2264E+07
+
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.06      5.63     Chi2:  52.4     DW-Stat.:  1.0473   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.173E+05     Dev*:   52.71    
+ => GoF-index:  7.0         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2208E+06    0.5442E+07    0.5441E+07    0.5442E+07    0.1725E+05    0.1359E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.47      8.73      1.21      52.43    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2957E+07    0.2264E+07
+
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   52.4    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.37    
+ =>    RF-factor     :  2.37    
+ => Phase:  2
+ => Magnetic R-factor:  1.84    
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:   14
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20263-0.00003 0.00056  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24366-0.00010 0.00240  0.14959-0.00001 0.00081  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.184776306    -0.140804142     1.238804579
+ => Eta(p-Voigt) or m(Pearson VII):   0.038600 -0.000070  0.019013
+ => Overall tem. factor:     0.526816   -0.022278    0.186048
+ => Halfwidth parameters: 
+         1.548524    0.000776    0.073430
+        -0.988942   -0.000920    0.066566
+         0.338953    0.000140    0.013251
+ => Cell parameters: 
+        3.754151    0.000004    0.000330
+        5.729959   -0.000011    0.000458
+       11.269335    0.000032    0.001255
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20249-0.00003 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20249-0.00003 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.133485 -0.018052  0.067144  9.003643 -0.004256  0.066366  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.560721  0.044011  0.160313 -1.299096  0.038882  0.071506  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho     -0.515356 -0.722887  1.226962  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni     -0.460149  0.051929  1.792787  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.184776306    -0.140804142     1.238804579
+ => Eta(p-Voigt) or m(Pearson VII):   0.038600 -0.000070  0.019013
+ => Overall tem. factor:     0.526816   -0.022278    0.186048
+ => Halfwidth parameters: 
+         1.548524    0.000776    0.073430
+        -0.988942   -0.000920    0.066566
+         0.338953    0.000140    0.013251
+ => Cell parameters: 
+        3.754151    0.000004    0.000330
+        5.729959   -0.000011    0.000458
+       11.269335    0.000032    0.001255
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0840   -0.0000    0.0027
+ => Background Polynomial Parameters ==>
+       7077.6      2.1127      52.805    
+      -151.31      5.5497      98.977    
+       459.69     -4.7184      80.932    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   3.95      5.51     Chi2:  46.7     DW-Stat.:  1.0240   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.178E+05     Dev*:   47.04    
+ => GoF-index:  6.6         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2296E+06    0.5805E+07    0.5801E+07    0.5805E+07    0.1765E+05    0.1342E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.77      8.83      1.29      46.68    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2953E+07    0.2264E+07
+
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.04      5.62     Chi2:  52.3     DW-Stat.:  1.0507   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.173E+05     Dev*:   52.66    
+ => GoF-index:  7.0         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2198E+06    0.5442E+07    0.5435E+07    0.5442E+07    0.1720E+05    0.1342E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.43      8.72      1.21      52.27    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2957E+07    0.2263E+07
+
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   52.3    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.38    
+ =>    RF-factor     :  2.38    
+ => Phase:  2
+ => Magnetic R-factor:  1.79    
+
+
+   Standard deviations have to be multiplied by: 1.6697
+   (correlated residuals) See references:
+  -J.F.Berar & P.Lelann, J. Appl. Cryst. 24, 1-5 (1991) 
+  -J.F.Berar, Acc. in Pow. Diff. II,NIST Sp.Pub. 846, 63(1992) 
+
+ ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ => CYCLE No.:   15
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  1 Name: Ho2BaNiO5      magph2
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ BA       0.50000 0.00000 0.00000  0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ HO       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20264 0.00001 0.00056  0.00000 0.00000 0.00000  0.25000 0.00000 0.00000
+ NI       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+ O1       0.00000 0.00000 0.00000  0.24387 0.00021 0.00243  0.14961 0.00002 0.00081  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ O2       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.12500 0.00000 0.00000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.418270111     0.233494595     1.299502373
+ => Eta(p-Voigt) or m(Pearson VII):   0.039142  0.000542  0.019028
+ => Overall tem. factor:     0.563188    0.036373    0.196208
+ => Halfwidth parameters: 
+         1.546761   -0.001763    0.073028
+        -0.987043    0.001899    0.066251
+         0.338646   -0.000307    0.013224
+ => Cell parameters: 
+        3.754130   -0.000021    0.000331
+        5.729949   -0.000010    0.000459
+       11.269287   -0.000048    0.001258
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => Phase  2 Name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ ------------------------------------------------------------------------------------------------------------------------------------
+ => New parameters, shifts, and standard deviations
+
+ Atom        x       dx      sx       y       dy      sy       z       dz      sz       B       dB      sB      occ.    docc.   socc.
+
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20250 0.00001 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+ Ho       0.50000 0.00000 0.00000  0.00000 0.00000 0.00000  0.20250 0.00001 0.00056  0.00000 0.00000 0.00000  1.00000 0.00000 0.00000
+ Ni       0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.00000 0.00000 0.00000  0.50000 0.00000 0.00000
+
+ =>   Coefficients of basis vectors, shifts, and standard deviations:
+ Atom        C1       dC1       sC1       C2       dC2       sC2        C3       dC3       sC3
+             C4       dC4       sC4       C5       dC5       sC5        C6       dC6       sC6
+             C7       dC7       sC7       C8       dC8       sC8        C9       dC9       sC9
+          MPhas     dMPhas   sMPhas
+
+   Ho      0.155364  0.021879  0.082947  9.019424  0.015781  0.073844  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni      0.512924 -0.047796  0.182819 -1.321211 -0.022115  0.091498  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ho      0.092733  0.608088  0.910644  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+   Ni     -0.502490 -0.042341  1.256262  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000  0.000000
+           0.000000  0.000000  0.000000
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Overall scale factor:     59.418270111     0.233494595     1.299502373
+ => Eta(p-Voigt) or m(Pearson VII):   0.039142  0.000542  0.019028
+ => Overall tem. factor:     0.563188    0.036373    0.196208
+ => Halfwidth parameters: 
+         1.546761   -0.001763    0.073028
+        -0.987043    0.001899    0.066251
+         0.338646   -0.000307    0.013224
+ => Cell parameters: 
+        3.754130   -0.000021    0.000331
+        5.729949   -0.000010    0.000459
+       11.269287   -0.000048    0.001258
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+       90.000000    0.000000    0.000000
+ => Preferred orientation: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Asymmetry parameters: 
+         0.060850    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => X and Y parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Strain parameters: 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+ => Size   parameters (G,L): 
+         0.000000    0.000000    0.000000
+         0.000000    0.000000    0.000000
+
+                                   Kx     dKx     sKx       Ky     dKy     sKy       Kz     dKz     sKz
+ => Propagation Vector  1 [K]=  0.5000  0.0000  0.0000   0.0000  0.0000  0.0000   0.5000  0.0000  0.0000  -> K equivalent to -K                            
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0838   -0.0002    0.0027
+ => Background Polynomial Parameters ==>
+       7076.0     -1.6029      52.768    
+      -154.89     -3.5776      98.836    
+       462.93      3.2410      81.207    
+      -947.45      0.0000      0.0000    
+       933.90      0.0000      0.0000    
+      -293.35      0.0000      0.0000    
+
+ => Cos(2theta)-shift parameter :   0.0000  0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+ => R-Factors:   3.96      5.52     Chi2:  46.8     DW-Stat.:  1.0223   Patt#:  1
+ => Expected :           0.807                                1.8029
+ => Deviance : 0.178E+05     Dev*:   47.11    
+ => GoF-index:  6.7         Sqrt(Residual/N)
+ => N-P+C:   378
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2297E+06    0.5805E+07    0.5803E+07    0.5805E+07    0.1769E+05    0.1338E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.78      8.84      1.29      46.80    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2953E+07    0.2264E+07
+
+ => N-sigma of the GoF:      629.604
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => R-Factors:   4.04      5.63     Chi2:  52.4     DW-Stat.:  1.0489   Patt#:
+ => Expected :           0.778                                1.7987
+ => Deviance : 0.174E+05     Dev*:   52.75    
+ => GoF-index:  7.0         Sqrt(Residual/N)
+ => N-P+C:   329
+
+ =>    SumYdif       SumYobs      SumYcal      SumwYobsSQ     Residual    Condition
+     0.2199E+06    0.5442E+07    0.5437E+07    0.5442E+07    0.1724E+05    0.1338E+17
+
+
+ => Conventional Rietveld Rp,Rwp,Re and Chi2:   7.44      8.73      1.21      52.40    
+ => (Values obtained using Ynet, but true sigma(y))
+ =>  SumYnet, Sum(w Ynet**2):     0.2956E+07    0.2263E+07
+
+ => N-sigma of the GoF:      659.298
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   52.4    
+
+ => ---------> Pattern#  1
+ => Phase:  1
+ =>    Bragg R-factor:  3.39    
+ =>    RF-factor     :  2.38    
+ => Phase:  2
+ => Magnetic R-factor:  1.75    
+
+ => Spherical components of Fourier Coefficients of Magnetic Moments
+
+    Atom      rMom       rPhi     rTheta      iMom       iPhi     iTheta    Phase(mod 2pi)
+
+      Ho        9.0208   89.0132   90.0000    0.0000    0.0000    0.0000    0.0000
+      Tcoeff: [   -0.0923   -5.3587    0.0000    0.1250    7.2549    0.0000 ]
+  T-spher: [    5.3595  -90.9869   90.0000    7.2560   89.0132   90.0000 ]
+      Ni        1.4173  -68.7826   90.0000    0.0000    0.0000    0.0000    0.0000
+      Tcoeff: [    0.5129   -1.3212    0.0000    0.0000    0.0000    0.0000 ]
+  T-spher: [    1.4173  -68.7826   90.0000    0.0000    0.0000    0.0000 ]
+      Ho        0.0927    0.0000   90.0000    0.0000    0.0000    0.0000    0.0000
+      Tcoeff: [   -0.0551    0.0000    0.0000    0.0746    0.0000    0.0000 ]
+  T-spher: [    0.0551 -180.0000   90.0000    0.0746    0.0000   90.0000 ]
+      Ni        0.5025  180.0000   90.0000    0.0000    0.0000    0.0000    0.0000
+      Tcoeff: [   -0.5025    0.0000    0.0000    0.0000    0.0000    0.0000 ]
+  T-spher: [    0.5025  180.0000   90.0000    0.0000    0.0000    0.0000 ]
+
+ --------------------------------------------------------------------------------------------------------------------------------------------------------
+ Pattern#  1 Phase No.:   1 Phase name: Ho2BaNiO5      magph2
+ --------------------------------------------------------------------------------------------------------------------------------------------------------
+
+   No.  Code     H   K   L  Mult      Hw      ETA/M    2theta/TOF     Icalc       Iobs      Sigma     StrFactor^2    d-hkl       CORR
+
+      1   1      0   0   2     2  0.439849  0.039142      25.885       34.7        8.2     23.994          0.0288  5.634667      0.991738
+      2   1      0   1   1     4  0.432977  0.039142      28.610    21019.4    21561.2     87.471         10.5962  5.107639      0.989954
+      3   1      1   0   1     4  0.431924  0.039142      41.504     2805.1     1789.7     74.382          2.8364  3.561718      0.979450
+      4   1      0   1   3     4  0.450685  0.039142      47.371      168.3      168.9      7.806          0.2155  3.141534      0.973663
+      5   1      1   1   0     4  0.450777  0.039142      47.392      954.2     1070.5     42.533          1.2229  3.140192      0.973641
+      6   1      0   2   0     2  0.475943  0.039142      52.271     2603.5     2844.1     47.401          7.9012  2.864980      0.968418
+      7   1      0   0   4     2  0.481855  0.039142      53.223      859.8      992.6     35.911          2.6902  2.817334      0.967359
+      8   1      1   1   2     8  0.492240  0.039142      54.785    24777.5    25387.5     87.003         20.3411  2.742989      0.965597
+      9   1      1   0   3     4  0.506542  0.039142      56.752     2351.7     2330.5      8.224          4.0926  2.655396      0.963332
+     10   1      0   2   2     4  0.526445  0.039142      59.229     4791.2     4004.7     43.624          8.9348  2.553819      0.960417
+     11   1      1   2   1     8  0.623304  0.039142      68.848    12213.7    12375.2     66.255         14.3179  2.232394      0.948517
+     12   1      0   1   5     4  0.687540  0.039142      73.981    11247.7    12572.2     70.975         29.1308  2.097440      0.941882
+     13   1      1   1   4     8  0.687760  0.039142      73.998      254.0      283.8      1.591          0.3290  2.097040      0.941860
+     14   1      0   2   4     4  0.741676  0.039142      77.841    30578.7    29556.3     91.812         84.5558  2.008789      0.936808
+     15   1      1   2   3     8  0.786428  0.039142      80.782    31705.8    31536.9     88.066         45.8469  1.947531      0.932909
+     16   1      1   0   5     4  0.798619  0.039142      81.549     3877.8     3927.3     37.468         11.3385  1.932362      0.931888
+     17   1      0   3   1     4  0.841707  0.039142      84.159     2625.4     2581.8     10.663          7.9521  1.883131      0.928412
+     18   1      0   0   6     2  0.846325  0.039142      84.430    12256.0    12304.7     27.242         74.5026  1.878222      0.928052
+     19   1      2   0   0     2  0.847413  0.039142      84.493    23991.2    24073.8     50.932        145.9506  1.877076      0.927967
+
+ --------------------------------------------------------------------------------------------------------------------------------------------------------
+ Pattern#  1 Phase No.:   2 Phase name: Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ --------------------------------------------------------------------------------------------------------------------------------------------------------
+
+   No.  Code     H   K   L  IVK  Mult      Hw      ETA/M    2theta/TOF     Icalc       Iobs      Sigma      H1     H2    H3      d-hkl     CORR
+
+      1   1      0   0   0    1     2  0.459469  0.039142      20.409    70150.2    71172.8    144.148  0.5000  0.0000  0.5000  7.123436      0.994822
+      2   1      0   0   0    2     2  0.459469  0.039142      20.409      601.6      610.3      1.236 -0.5000  0.0000  0.5000  7.123436      0.994822
+      3   1     -1   0   1    1     2  0.435542  0.039142      27.493    39537.7    39406.3    104.309 -0.5000  0.0000  1.5000  5.310793      0.990704
+      4   1      0   0  -2    2     2  0.435542  0.039142      27.493       80.9       80.7      0.214 -0.5000  0.0000 -1.5000  5.310793      0.990704
+      5   1      0   1  -1    1     2  0.426616  0.039142      32.838    17600.6    18124.8     57.933  0.5000  1.0000 -0.5000  4.464788      0.986873
+      6   1      0   1  -1    2     2  0.426616  0.039142      32.838        2.4        2.5      0.008 -0.5000  1.0000 -0.5000  4.464788      0.986873
+      7   1      0  -1  -1    1     2  0.426616  0.039142      32.838    17600.6    18124.8     57.933  0.5000 -1.0000 -0.5000  4.464788      0.986873
+      8   1      0  -1  -1    2     2  0.426616  0.039142      32.838        2.4        2.5      0.008 -0.5000 -1.0000 -0.5000  4.464788      0.986873
+      9   1      1   1  -2    2     2  0.426486  0.039142      37.810      157.8      156.7      0.310  0.5000  1.0000 -1.5000  3.895063      0.982788
+     10   1      1  -1  -2    2     2  0.426486  0.039142      37.810      157.8      156.7      0.310  0.5000 -1.0000 -1.5000  3.895063      0.982788
+     11   1      0  -1   1    1     2  0.426486  0.039142      37.810    36541.8    36294.8     71.738  0.5000 -1.0000  1.5000  3.895063      0.982788
+     12   1      0   1   1    1     2  0.426486  0.039142      37.810    36541.8    36294.8     71.738  0.5000  1.0000  1.5000  3.895063      0.982788
+     13   1      1   0  -3    2     2  0.426756  0.039142      38.118       22.2       24.0      0.246  0.5000  0.0000 -2.5000  3.864725      0.982519
+     14   1      0   0   2    1     2  0.426756  0.039142      38.118       75.9       82.1      0.839  0.5000  0.0000  2.5000  3.864725      0.982519
+     15   1     -1  -1   2    1     2  0.446683  0.039142      46.392      134.2       19.4     24.734 -0.5000 -1.0000  2.5000  3.204049      0.974668
+     16   1     -1   1   2    1     2  0.446683  0.039142      46.392      134.2       19.4     24.734 -0.5000  1.0000  2.5000  3.204049      0.974668
+     17   1      0   1  -3    2     2  0.446683  0.039142      46.392       13.9        2.0      2.565 -0.5000  1.0000 -2.5000  3.204049      0.974668
+     18   1      0  -1  -3    2     2  0.446683  0.039142      46.392       13.9        2.0      2.565 -0.5000 -1.0000 -2.5000  3.204049      0.974668
+     19   1     -1   0   3    1     2  0.465747  0.039142      50.487     4070.8     4092.6     63.772 -0.5000  0.0000  3.5000  2.959192      0.970368
+     20   1      0   0  -4    2     2  0.465747  0.039142      50.487      160.0      160.9      2.507 -0.5000  0.0000 -3.5000  2.959192      0.970368
+     21   1      1   2  -1    2     2  0.506072  0.039142      56.690        9.0        8.9      0.033  0.5000  2.0000 -0.5000  2.658054      0.963404
+     22   1      1  -2  -1    2     2  0.506072  0.039142      56.690        9.0        8.9      0.033  0.5000 -2.0000 -0.5000  2.658054      0.963404
+     23   1      0   2   0    1     2  0.506072  0.039142      56.690     8744.3     8626.7     32.068  0.5000  2.0000  0.5000  2.658054      0.963404
+     24   1      0  -2   0    1     2  0.506072  0.039142      56.690     8744.3     8626.7     32.068  0.5000 -2.0000  0.5000  2.658054      0.963404
+     25   1      1   1  -4    2     2  0.511296  0.039142      57.368       17.4       17.0      0.094  0.5000  1.0000 -3.5000  2.629263      0.962614
+     26   1      1  -1  -4    2     2  0.511296  0.039142      57.368       17.4       17.0      0.094  0.5000 -1.0000 -3.5000  2.629263      0.962614
+     27   1      0  -1   3    1     2  0.511296  0.039142      57.368     5043.6     4949.9     27.376  0.5000 -1.0000  3.5000  2.629263      0.962614
+     28   1      0   1   3    1     2  0.511296  0.039142      57.368     5043.6     4949.9     27.376  0.5000  1.0000  3.5000  2.629263      0.962614
+     29   1     -1  -2   1    1     2  0.533647  0.039142      60.066    12674.9    12573.2     39.956 -0.5000 -2.0000  1.5000  2.521476      0.959416
+     30   1     -1   2   1    1     2  0.533647  0.039142      60.066    12674.9    12573.2     39.956 -0.5000  2.0000  1.5000  2.521476      0.959416
+     31   1      0   2  -2    2     2  0.533647  0.039142      60.066        4.2        4.2      0.013 -0.5000  2.0000 -1.5000  2.521476      0.959416
+     32   1      0  -2  -2    2     2  0.533647  0.039142      60.066        4.2        4.2      0.013 -0.5000 -2.0000 -1.5000  2.521476      0.959416
+     33   1      1   0  -1    1     2  0.541722  0.039142      60.974     7409.6     7823.7     55.655  1.5000  0.0000 -0.5000  2.487478      0.958323
+     34   1     -1   0  -1    2     2  0.541722  0.039142      60.974       54.7       57.7      0.411 -1.5000  0.0000 -0.5000  2.487478      0.958323
+     35   1      1   0  -5    2     2  0.572425  0.039142      64.177        1.2        1.2      0.009  0.5000  0.0000 -4.5000  2.375639      0.954399
+     36   1      0   0   4    1     2  0.572425  0.039142      64.177      211.9      208.8      1.527  0.5000  0.0000  4.5000  2.375639      0.954399
+     37   1      2   0  -2    2     2  0.572780  0.039142      64.212       16.6       16.3      0.116  1.5000  0.0000 -1.5000  2.374479      0.954356
+     38   1      1   0   1    1     2  0.572780  0.039142      64.212    10704.6    10526.0     74.869  1.5000  0.0000  1.5000  2.374479      0.954356
+     39   1      1   2  -3    2     2  0.596882  0.039142      66.505        1.9        0.7      0.366  0.5000  2.0000 -2.5000  2.301542      0.951489
+     40   1      1  -2  -3    2     2  0.596882  0.039142      66.505        1.9        0.7      0.366  0.5000 -2.0000 -2.5000  2.301542      0.951489
+     41   1      0  -2   2    1     2  0.596882  0.039142      66.505       16.6        6.3      3.232  0.5000 -2.0000  2.5000  2.301542      0.951489
+     42   1      0   2   2    1     2  0.596882  0.039142      66.505       16.6        6.3      3.232  0.5000  2.0000  2.5000  2.301542      0.951489
+     43   1      2   1  -1    2     2  0.604064  0.039142      67.158        2.0        1.9      0.015  1.5000  1.0000 -0.5000  2.281746      0.950665
+     44   1      2  -1  -1    2     2  0.604064  0.039142      67.158        2.0        1.9      0.015  1.5000 -1.0000 -0.5000  2.281746      0.950665
+     45   1      1  -1   0    1     2  0.604064  0.039142      67.158     3997.2     3927.9     31.243  1.5000 -1.0000  0.5000  2.281746      0.950665
+     46   1      1   1   0    1     2  0.604064  0.039142      67.158     3997.2     3927.9     31.243  1.5000  1.0000  0.5000  2.281746      0.950665
+     47   1     -1  -1   4    1     2  0.639488  0.039142      70.209      983.4      967.4      3.426 -0.5000 -1.0000  4.5000  2.194505      0.946773
+     48   1     -1   1   4    1     2  0.639488  0.039142      70.209      983.4      967.4      3.426 -0.5000  1.0000  4.5000  2.194505      0.946773
+     49   1      0   1  -5    2     2  0.639488  0.039142      70.209       29.2       28.8      0.102 -0.5000  1.0000 -4.5000  2.194505      0.946773
+     50   1      0  -1  -5    2     2  0.639488  0.039142      70.209       29.2       28.8      0.102 -0.5000 -1.0000 -4.5000  2.194505      0.946773
+     51   1     -2  -1   1    1     2  0.639895  0.039142      70.243    11911.9    11839.4     42.150 -1.5000 -1.0000  1.5000  2.193590      0.946730
+     52   1     -2   1   1    1     2  0.639895  0.039142      70.243    11911.9    11839.4     42.150 -1.5000  1.0000  1.5000  2.193590      0.946730
+     53   1     -1   1  -2    2     2  0.639895  0.039142      70.243       62.5       62.1      0.221 -1.5000  1.0000 -1.5000  2.193590      0.946730
+     54   1     -1  -1  -2    2     2  0.639895  0.039142      70.243       62.5       62.1      0.221 -1.5000 -1.0000 -1.5000  2.193590      0.946730
+     55   1     -2   0   2    1     2  0.642343  0.039142      70.444        0.3        0.3      0.002 -1.5000  0.0000  2.5000  2.188127      0.946471
+     56   1     -1   0  -3    2     2  0.642343  0.039142      70.444        4.5        4.7      0.031 -1.5000  0.0000 -2.5000  2.188127      0.946471
+     57   1     -1  -2   3    1     2  0.710040  0.039142      75.630     6909.0     7036.0     34.975 -0.5000 -2.0000  3.5000  2.058347      0.939722
+     58   1     -1   2   3    1     2  0.710040  0.039142      75.630     6909.0     7036.0     34.975 -0.5000  2.0000  3.5000  2.058347      0.939722
+     59   1      0   2  -4    2     2  0.710040  0.039142      75.630       31.1       31.7      0.157 -0.5000  2.0000 -3.5000  2.058347      0.939722
+     60   1      0  -2  -4    2     2  0.710040  0.039142      75.630       31.1       31.7      0.157 -0.5000 -2.0000 -3.5000  2.058347      0.939722
+
+   No.  Code     H   K   L  IVK  Mult      Hw      ETA/M    2theta/TOF     Icalc       Iobs      Sigma      H1     H2    H3      d-hkl     CORR
+
+     61   1      2   1  -3    2     2  0.718727  0.039142      76.249        4.9        3.7      0.178  1.5000  1.0000 -2.5000  2.044150      0.938908
+     62   1      2  -1  -3    2     2  0.718727  0.039142      76.249        4.9        3.7      0.178  1.5000 -1.0000 -2.5000  2.044150      0.938908
+     63   1      1  -1   2    1     2  0.718727  0.039142      76.249      103.0       77.0      3.725  1.5000 -1.0000  2.5000  2.044150      0.938908
+     64   1      1   1   2    1     2  0.718727  0.039142      76.249      103.0       77.0      3.725  1.5000  1.0000  2.5000  2.044150      0.938908
+     65   1     -1   0   5    1     2  0.764277  0.039142      79.351      369.5      357.8      2.754 -0.5000  0.0000  5.5000  1.976689      0.934808
+     66   1      0   0  -6    2     2  0.764277  0.039142      79.351        3.1        3.0      0.023 -0.5000  0.0000 -5.5000  1.976689      0.934808
+     67   1      2   0  -4    2     2  0.764767  0.039142      79.384       57.8       55.5      0.423  1.5000  0.0000 -3.5000  1.976020      0.934765
+     68   1      1   0   3    1     2  0.764767  0.039142      79.384     6740.0     6468.8     49.326  1.5000  0.0000  3.5000  1.976020      0.934765
+     69   1      1   2  -1    1     2  0.846251  0.039142      84.425     3771.2     3786.2      8.419  1.5000  2.0000 -0.5000  1.878301      0.928057
+     70   1      1  -2  -1    1     2  0.846251  0.039142      84.425     3771.2     3786.2      8.419  1.5000 -2.0000 -0.5000  1.878301      0.928057
+     71   1     -1   2  -1    2     2  0.846251  0.039142      84.425       14.8       14.9      0.033 -1.5000  2.0000 -0.5000  1.878301      0.928057
+     72   1     -1  -2  -1    2     2  0.846251  0.039142      84.425       14.8       14.9      0.033 -1.5000 -2.0000 -0.5000  1.878301      0.928057
+     73   1      1   1  -6    2     2  0.855539  0.039142      84.965       26.0       26.0      0.081  0.5000  1.0000 -5.5000  1.868623      0.927338
+     74   1      1  -1  -6    2     2  0.855539  0.039142      84.965       26.0       26.0      0.081  0.5000 -1.0000 -5.5000  1.868623      0.927338
+     75   1      0  -1   5    1     2  0.855539  0.039142      84.965      799.9      801.3      2.501  0.5000 -1.0000  5.5000  1.868623      0.927338
+     76   1      0   1   5    1     2  0.855539  0.039142      84.965      799.9      801.3      2.501  0.5000  1.0000  5.5000  1.868623      0.927338
+     77   1     -2  -1   3    1     2  0.856089  0.039142      84.996     5183.2     5193.9     17.142 -1.5000 -1.0000  3.5000  1.868058      0.927296
+     78   1     -2   1   3    1     2  0.856089  0.039142      84.996     5183.2     5193.9     17.142 -1.5000  1.0000  3.5000  1.868058      0.927296
+     79   1     -1   1  -4    2     2  0.856089  0.039142      84.996       10.2       10.2      0.034 -1.5000  1.0000 -3.5000  1.868058      0.927296
+     80   1     -1  -1  -4    2     2  0.856089  0.039142      84.996       10.2       10.2      0.034 -1.5000 -1.0000 -3.5000  1.868058      0.927296
+     81   1      0   3  -1    1     2  0.879486  0.039142      86.326     2512.8     2412.0     19.227  0.5000  3.0000 -0.5000  1.844823      0.925523
+     82   1      0   3  -1    2     2  0.879486  0.039142      86.326        0.1        0.1      0.001 -0.5000  3.0000 -0.5000  1.844823      0.925523
+     83   1      0  -3  -1    1     2  0.879486  0.039142      86.326     2512.8     2412.0     19.227  0.5000 -3.0000 -0.5000  1.844823      0.925523
+     84   1      0  -3  -1    2     2  0.879486  0.039142      86.326        0.1        0.1      0.001 -0.5000 -3.0000 -0.5000  1.844823      0.925523
+     85   1      1   2  -5    2     2  0.896630  0.039142      87.276        0.6        0.6      0.003  0.5000  2.0000 -4.5000  1.828729      0.924258
+     86   1      1  -2  -5    2     2  0.896630  0.039142      87.276        0.6        0.6      0.003  0.5000 -2.0000 -4.5000  1.828729      0.924258
+     87   1      0  -2   4    1     2  0.896630  0.039142      87.276      854.1      840.6      3.895  0.5000 -2.0000  4.5000  1.828729      0.924258
+     88   1      0   2   4    1     2  0.896630  0.039142      87.276      854.1      840.6      3.895  0.5000  2.0000  4.5000  1.828729      0.924258
+     89   1      2   2  -2    2     2  0.897208  0.039142      87.307        6.0        5.9      0.028  1.5000  2.0000 -1.5000  1.828200      0.924215
+     90   1      2  -2  -2    2     2  0.897208  0.039142      87.307        6.0        5.9      0.028  1.5000 -2.0000 -1.5000  1.828200      0.924215
+     91   1      1  -2   1    1     2  0.897208  0.039142      87.307     6199.0     6053.4     28.608  1.5000 -2.0000  1.5000  1.828200      0.924215
+     92   1      1   2   1    1     2  0.897208  0.039142      87.307     6199.0     6053.4     28.608  1.5000  2.0000  1.5000  1.828200      0.924215
+     93   1      1   3  -2    2     2  0.932575  0.039142      89.203        4.7        5.1      0.022  0.5000  3.0000 -1.5000  1.797287      0.921692
+     94   1      1  -3  -2    2     2  0.932575  0.039142      89.203        4.7        5.1      0.022  0.5000 -3.0000 -1.5000  1.797287      0.921692
+     95   1      0  -3   1    1     2  0.932575  0.039142      89.203     7198.6     7878.0     33.497  0.5000 -3.0000  1.5000  1.797287      0.921692
+     96   1      0   3   1    1     2  0.932575  0.039142      89.203     7198.6     7878.0     33.497  0.5000  3.0000  1.5000  1.797287      0.921692
+
+     -----------------------------------------------------
+     BRAGG R-Factors and weight fractions for Pattern #  1
+     -----------------------------------------------------
+
+ => Phase:  1     Ho2BaNiO5      magph2
+ => Bragg R-factor:   3.39       Vol:  242.413( 0.040)  Fract(%):  100.00( 3.09)
+ => Rf-factor=  2.38             ATZ:        1211.796   Brindley:  1.0000
+
+ => Phase:  2     Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ => Magnetic R-factor:   1.75    
+
+     -----------------------------------------------------------------
+      SYMBOLIC NAMES AND FINAL VALUES AND SIGMA OF REFINED PARAMETERS:
+     -----------------------------------------------------------------
+
+      ->  Parameter number    1 :                                     Scale_ph1_pat1     59.418270    ( +/-     1.2995024     )
+      ->  Parameter number    2 :                                         Bck_0_pat1     7075.9839    ( +/-     52.767616     )
+      ->  Parameter number    3 :                                         Bck_1_pat1    -154.88684    ( +/-     98.836433     )
+      ->  Parameter number    4 :                                         Bck_2_pat1     462.92767    ( +/-     81.207428     )
+      ->  Parameter number    5 :                                     Bover_ph1_pat1    0.56318849    ( +/-    0.19620788     )
+      ->  Parameter number    6 :                                     EtaPV_ph1_pat1    0.39142009E-01( +/-    0.19028137E-01 )
+      ->  Parameter number    7 :                                          C1_Ho_ph2    0.15536436    ( +/-    0.82947008E-01 )
+      ->  Parameter number    8 :                                           Z_HO_ph1    0.20264405    ( +/-    0.55774878E-03 )
+      ->  Parameter number    9 :                                           Z_O1_ph1    0.14960645    ( +/-    0.80790359E-03 )
+      ->  Parameter number   10 :                                           Y_O1_ph1    0.24387468    ( +/-    0.24276718E-02 )
+      ->  Parameter number   11 :                                          Zero_pat1    0.83832473E-01( +/-    0.27029270E-02 )
+      ->  Parameter number   12 :                                    U-Cagl_ph1_pat1     1.5467607    ( +/-    0.73028356E-01 )
+      ->  Parameter number   13 :                                    V-Cagl_ph1_pat1   -0.98704290    ( +/-    0.66250809E-01 )
+      ->  Parameter number   14 :                                    W-Cagl_ph1_pat1    0.33864611    ( +/-    0.13224133E-01 )
+      ->  Parameter number   15 :                                    Cell_C_ph1_pat1     11.269287    ( +/-    0.12580152E-02 )
+      ->  Parameter number   16 :                                    Cell_B_ph1_pat1     5.7299490    ( +/-    0.45857043E-03 )
+      ->  Parameter number   17 :                                    Cell_A_ph1_pat1     3.7541299    ( +/-    0.33057100E-03 )
+      ->  Parameter number   18 :                                          C2_Ho_ph2     9.0194244    ( +/-    0.73844336E-01 )
+      ->  Parameter number   19 :                                          C1_Ni_ph2    0.51292425    ( +/-    0.18281895     )
+      ->  Parameter number   20 :                                          C2_Ni_ph2    -1.3212107    ( +/-    0.91498241E-01 )
+      ->  Parameter number   21 :                                          C1_Ho_ph2    0.92732549E-01( +/-    0.91064429     )
+      ->  Parameter number   22 :                                          C1_Ni_ph2   -0.50248998    ( +/-     1.2562621     )
+
+ ------------------------------------------------------------------
+ => Number of bytes for floating point variables: 4
+ => Dimensions of dynamic allocated arrays in this run of FullProf:
+ ------------------------------------------------------------------
+
+ => Total approximate array memory (dynamic + static): 132451053 bytes
+
+    MaxPOINT=    80000 Max.num. of points(+int. Inten.)/diffraction pattern       
+    MaxREFLT=    25000 Max.num. of reflections/diffraction pattern               
+    MaxPARAM=      500 Max.num. of refinable parameters                          
+    MaxOVERL=     9000 Max.num. of overlapping reflections                       
+
+ ----------------------------------------------------------
+ => Number of bytes for floating point arrays: 4
+ => Dimensions of fixed arrays in this release of FullProf:
+ ----------------------------------------------------------
+
+    NPATT   =       80 Max.num. of powder diffraction patterns                    
+    NATS    =      830 Max.num. of atoms (all kind) in asymmetric unit            
+    MPAR    =     1800 Max.num. of non atomic parameters/phase                    
+    IEXCL   =       30 Max.num. of excluded regions                               
+    IBACP   =      377 Max.num. of background points for interpolation            
+    NPHT    =       16 Max.num. of phases                                         
+    NMAGM   =        8 Max.num. of rotation-matrices sets for magnetic structure  
+    NBASIS  =       12 Max.num. of basis functions associated to a single atom    
+    NIREPS  =        9 Max.num. of irreducible representations to be combined     
+    N_EQ    =      384 Max.num. of user-supplied symmetry operators/propagation vectors
+    NGL     =      400 Max.num. of global parameters/diffraction pattern          
+    N_LINC  =       50 Max.num. of global linear restraints                        
+    NAT_P   =       80 Max.num. of atomic parameters per atom                     
+    NCONST  =     3500 Max.num. of slack constraints per phase                    
+    N_SPE   =       30 Max.num. of different chemical species                     
+    N_FORM  =       60 Max.num. of scattering factor values in a table            
+    NPR     =      150 Max.num. of points defining a numerical profile            
+    INPR    =       25 Max.num. of different numerical peak shapes                
+    NPRC    =      150 Max.num. of terms in the table for correcting intensities  
+    NSOL    =       10 Max.num. of solutions to be stored in Montecarlo searchs   
+
+ 
+              CPU Time:     0.230 seconds
+                            0.004 minutes
+
+ => Run finished at:     Date: 07/12/2026  Time: 08:48:22.384                              

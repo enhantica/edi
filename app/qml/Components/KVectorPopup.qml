@@ -12,8 +12,8 @@ import EasyApplication.Gui.Components as EaComponents
 import edi.app
 
 // The k-vector popup (owner, 2026-11-27): the propagation vectors that index the peaks marked on the pattern chart,
-// a short list with the commensurate special points first, and only k whose magnetic cell holds at most 24 parent
-// cells. Choosing one opens the magnetic symmetry popup with that k.
+// a short list with the commensurate special points first, and only k whose magnetic cell crysta can build
+// (ProjectViewModel.magneticCellLimit parent cells). Choosing one opens the magnetic symmetry popup with that k.
 AppDialog {
     id: popup
     objectName: "chart.kVectorPopup"
@@ -48,12 +48,21 @@ AppDialog {
     property bool multi: false
     function search() {
         searching = true;
+        searchProgress = qsTr("Searching…");
         refusal = "";
         rows = [];
         project.findPropagationVectors(snapshot.id, multi);
     }
     property bool searching: true
+    property string searchProgress: qsTr("Searching…")
     property string refusal: ""
+
+    Timer {
+        interval: 200
+        running: popup.searching
+        repeat: true
+        onTriggered: popup.searchProgress = popup.project.propagationSearchProgress(popup.snapshot.id)
+    }
 
     title: qsTr("Possible propagation vectors")
     leftPadding: EaStyle.Sizes.fontPixelSize * 2
@@ -65,8 +74,22 @@ AppDialog {
     // At most about 54 characters wide, in the font's units as the app's other dialogs.
     width: Math.round(parent ? Math.min(parent.width * 0.6, AppSizes.unit * 54) : AppSizes.unit * 50)
     height: Math.round(Math.min(maximumHeight, implicitHeight))
+    readonly property real listRoom: {
+        const header = implicitHeaderHeight > 0 ? implicitHeaderHeight + spacing : 0;
+        const footer = implicitFooterHeight > 0 ? implicitFooterHeight + spacing : 0;
+        let room = maximumHeight - topPadding - bottomPadding - header - footer;
+        for (const child of content.children) {
+            if (child !== list && child.visible)
+                room -= child.implicitHeight + content.spacing;
+        }
+        return Math.max(0, room);
+    }
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
-    onClosed: destroy()
+    onClosed: {
+        if (searching && project)
+            project.cancelPropagationSearch(snapshot.id);
+        destroy();
+    }
 
     Component.onCompleted: search()
 
@@ -77,15 +100,18 @@ AppDialog {
             if (id !== popup.snapshot.id)
                 return;
             popup.searching = false;
-            // Buildable only; special points first, each group in the engine's ranking; at most ten.
             const buildable = found.filter(r => r.verdict === "buildable");
-            const special = buildable.filter(r => r.stage === 1);
-            // Another k is offered only when it indexes more marked peaks than every special point does.
-            const best = special.reduce((most, r) => Math.max(most, r.explained), 0);
-            const other = buildable.filter(r => r.stage !== 1 && r.explained > best);
-            popup.rows = special.concat(other).slice(0, 10);
+            if (popup.multi) {
+                popup.rows = buildable.slice(0, 10);
+            } else {
+                const special = buildable.filter(r => r.stage === 1);
+                // A non-special single k is offered only when it indexes more peaks than every special point.
+                const best = special.reduce((most, r) => Math.max(most, r.explained), 0);
+                const other = buildable.filter(r => r.stage !== 1 && r.explained > best);
+                popup.rows = special.concat(other).slice(0, 10);
+            }
             if (popup.rows.length === 0)
-                popup.refusal = qsTr("No k with a magnetic cell of at most 24 parent cells indexes the marked peaks.");
+                popup.refusal = qsTr("No k with a magnetic cell of at most %1 parent cells indexes the marked peaks.").arg(popup.project ? popup.project.magneticCellLimit : 0);
         }
         function onPropagationVectorsRefused(message, id) {
             if (id !== popup.snapshot.id)
@@ -96,6 +122,7 @@ AppDialog {
     }
 
     ColumnLayout {
+        id: content
         anchors.fill: parent
         spacing: AppSizes.groupContentSpacing
 
@@ -122,22 +149,28 @@ AppDialog {
             color: EaStyle.Colors.red
             text: popup.refusal
         }
+        EaElements.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            visible: popup.searching
+            text: popup.searchProgress
+        }
         // The ranked vectors, in the app's table (DataTable, as Excluded regions and the parameter table): the row
         // number marks the chosen k, a click chooses it and a double click analyses it.
         DataTable {
             id: list
             objectName: "chart.kVectors"
             Layout.fillWidth: true
-            // All its rows, or whole rows and half the next where the dialog's height runs out (DataTable.roomHeight):
-            // the room is the tallest the dialog may be less what it holds besides the table.
-            roomHeight: popup.maximumHeight - (popup.height - height)
+            visible: !popup.searching
+            // Measure the room without depending on the table's fitted height.
+            roomHeight: popup.listRoom
             Layout.preferredHeight: shownHeight
             clip: true
             marksCurrentRow: true
             // The marker draws the base's currentRow: the row a click or the keys made current.
             currentRow: currentIndex
             sourceModel: popup.rows
-            defaultInfoText: popup.searching ? qsTr("Searching…") : qsTr("No propagation vector")
+            defaultInfoText: qsTr("No propagation vector")
             columnKinds: ["index", "short", "text", "number", "number", "text"]
             spreadColumns: [5]
             header: EaComponents.ListViewHeader {
@@ -319,7 +352,7 @@ AppDialog {
         EaElements.Button {
             objectName: "chart.kVectorPopup.cancel"
             fontIcon: "ed:close"
-            text: qsTr("Cancel")
+            text: popup.searching ? qsTr("Cancel search") : qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
         EaElements.Button {

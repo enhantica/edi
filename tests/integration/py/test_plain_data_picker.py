@@ -35,7 +35,9 @@ def require_picker(text, browser, scenario='accepted', *, sample_form='powder'):
     dialog = by_id(text, 'dataDialog')
     # Keep the old empty-target vectors as refusal controls: Create now owns creation.
     no_target = scenario in {'create-target', 'empty-cancelled', 'empty-failed'}
-    existing_scope = text.partition('    readonly property string dataFilter:')[2]
+    _, marker, existing_scope = text.partition('    readonly property string dataFilter:')
+    formats = '{\n' + marker + existing_scope.split('    function chooseData(', 1)[0] + '}'
+    data_types = block(formats, 'function dataTypes(')
     program = """
 let calls=[];
 const ExperimentViewModel={SingleCrystal:'single crystal'};
@@ -48,6 +50,7 @@ const original={currentExperimentIndex:4,currentExperiment:initiator,
         original.currentExperiment=initiator;
         return true;
     },
+    countFilePatterns:()=>0,
     loadDataInto:(experiment,file)=>calls.push(['loaded','original',experiment.id,file]),
     loadDataIntoNewExperiment:file=>calls.push(['loaded-new','original',file]),
     loadExperiments:files=>calls.push(['wrong-action',files])};
@@ -64,8 +67,14 @@ const WebFiles={available:BROWSER,
     openFiles:(filter,multiple)=>{calls.push(['web',filter,multiple]);return 41;}};
 const dataDialog={intent:null,experiment:null,project:null,visible:false,
     selectedFile:'chosen.dat',selectedFiles:['chosen.dat'],
+    get patterns() { return DIALOG_PATTERNS; },
     open:()=>calls.push(['desktop',dataDialog.experiment.id])};
 group.dataFilter=DATA_FILTER;
+group.webTypes=WEB_TYPES;
+group.reflectionTypes=REFLECTION_TYPES;
+group.patternTypes=PATTERN_TYPES;
+group.dataTypes=function(experiment) DATA_TYPES;
+group.loadDataFile=LOAD_DATA_FILE;
 group.chooseData=CHOOSE;
 group.chooseDataForSelected=function() { with(group) SELECTED }
 function click() { const row={experiment:original.currentExperiment}; if (ENABLED) { ACTION } }
@@ -106,7 +115,13 @@ console.log(JSON.stringify({calls,desktopFilters}));
     substitutions = {
         'BROWSER': json.dumps(browser),
         'SAMPLE_FORM': json.dumps(sample_form),
-        'DATA_FILTER': property_value(text, 'dataFilter'),
+        'DATA_FILTER': property_value(formats, 'dataFilter'),
+        'WEB_TYPES': property_value(formats, 'webTypes'),
+        'REFLECTION_TYPES': property_value(formats, 'reflectionTypes'),
+        'PATTERN_TYPES': property_value(formats, 'patternTypes'),
+        'DATA_TYPES': data_types[data_types.index('{') :],
+        'DIALOG_PATTERNS': property_value(dialog, 'patterns'),
+        'LOAD_DATA_FILE': block(text, 'function loadDataFile('),
         'CHOOSE': block(text, 'function chooseData('),
         'SELECTED': selected[selected.index('{') :],
         'BEFORE': 'original.currentExperiment=null;dataMenu.target=null;' if no_target else '',

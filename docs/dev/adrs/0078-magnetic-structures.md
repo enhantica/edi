@@ -115,9 +115,10 @@ without computing any of them itself.
   multiplicity is the operators' orbit), and an anisotropic site refused, with the reason, at load, at the type change
   and at the group selector, which then keeps the prior model. A type IV structure instead takes crysta's admitted
   site for each atom: its position, displacement and moment ties, its BNS Wyckoff letter (`.` when none applies) and
-  the cell ties the group's metric allows. Its BNS number and name stay while crysta verifies the operators against
-  that entry, a setting change carries the entry through the new transform, and FullProf export and new atoms take
-  their orbits from the operators.
+  the cell ties the group's metric allows, including when its spatial family matches a table setting. A table
+  family moved by a BNS transform uses the metric in its written axes. Its BNS number and name stay while crysta
+  verifies the operators against that entry. A setting change carries the entry through the new transform, and
+  FullProf export and new atoms take their orbits from the operators.
 - **One completion of an edit** (2026-11-27). Every magnetic edit (k, the group, a setting, and a coordinate, cell
   or displacement edit of a type IV structure) builds the structure as it would become and hands it to crysta's
   `complete_magnetic`. Only the completed result replaces the model; a refusal keeps the prior one.
@@ -136,17 +137,49 @@ without computing any of them itself.
   publication, Add resolves the candidate's k rows against the live parent through the engine's exact selection
   and checks that the candidate has the resulting cell. A texture axis component above 1000, a child that cannot
   be built, or a link to a single-crystal experiment refuses the whole Add, naming the reason.
+  Add reuses the graph's order parameters. The worker builds the children, checks magnetic intensities and validates
+  their constraints on a project snapshot. The application checks that snapshot before publishing the batch. Cancelling an
+  Add drops the pending request before it can publish.
+- **Analysis from a loaded magnetic file.** The Structure Tools action reads a typed result with the Crystal row,
+  ordered vectors and parent choices. It finds the Crystal row with the matching
+  parent group, setting and transformed cell. It matches the symmetry-expanded atoms one to one in the child cell
+  using the declared basis and origin, by species, occupancy and fractional position. The match accounts for
+  crystallographic multiplicity and translations into a supercell. It uses Crysta's admitted site images, including
+  separate type IV cosets at coincident positions. A primitive basis folds only aliases of a parent site related
+  by a child lattice translation. If several Crystal rows match, the user can launch Magnetic from the intended
+  row. Opening that chooser keeps the selected magnetic child's vector order. With no
+  matching child selected, the chooser takes the matching files' vectors when they agree and the crystal has none of
+  its own.
+  A derived child keeps a snapshot of its Crystal parent with the group, setting, cell, site IDs, species,
+  Wyckoff orbits and occupancies. Automatic discovery and confirmation use that snapshot through a fit and
+  reopen. The parent display, setting choices, crystal-site view and FullProf parent record use Crysta's resolved
+  setting for both kinds of file, including an IT-only declaration. The empty vector table reports a missing parent
+  when none is declared and uses the exact child transform when deciding whether to show Gamma. The recorded transform must agree with
+  the declared transform. When several rows match, Tools
+  offers a choice among them. An imported file without a parent snapshot uses the exact affine comparison
+  of the occupied images and the metric.
+- **ISO declarations on save.** Editing or fitting a mode family replaces its typed declarations.
+  Other imported families keep their lexemes, including a zero mode count. Converting a typed family
+  back to atom-based removes that family's declarations.
+- **Magnetic analysis toolbar.** The first line holds the structure and sites, a read-only cell field for the
+  selected vectors, and the arms selector and vector fields together with Remove and Add at the end. A single
+  vector uses `k`. A set names its fields `k1`, `k2`, and so on. Every special-point field includes its star
+  letter. The first field shows a committed custom vector while the graph is calculated and after a refusal.
+  If the first field is being edited, all toolbar actions that search require Enter before submitting that vector.
+  The second line holds the levels, net moment, isotropy and starting-moment controls, followed by the
+  graph/list toggle. The parent grey group card shows two lines.
+  The Symmetry modes table shows each mode's Fourier support in its k column, beside the site and amplitude.
 - **The irreps on the cards** (2026-11-30, the owner's direction of the same day). Every card of the magnetic popup
   carries a third line: the irrep of the little group on the arm ±k and the order-parameter direction (`mΓ1⁺ (a)`)
-  the group is the isotropy subgroup of, or, greyed, why it is none: the irreps it needs together (`needs mΓ5⁺ ⊕
-  mΓ7⁺`), the one it sits inside, or another arm of k. The card's tooltip says the same whole, and what a `~` means.
-  The toolbar's `isotropy: Any | Only` filter keeps every group or the isotropy subgroups of one irrep alone, in the
+  the group is the isotropy subgroup of, or, greyed, why it is none: the irreps it needs together (`needs mΓ5⁺ ⊕ mΓ7⁺`), the one it sits inside, or the missing arm by name (`only with k2`). A coupled order parameter puts each
+  irrep beside its direction, for example `mR1⁺ (a;0) + mR2⁺ (0;b)`. The card's tooltip includes the full text.
+  The toolbar's `isotropy: Any | Only` filter keeps every group or the isotropy subgroups with an order parameter, in the
   graph and the list, whose Irrep column always shows; the filter's tooltip carries the rule, and there is no note in
   the dialog. The lines stay the covering edges of the hovered or pinned card's lineage, as before; no line is drawn
   for its own sake. crysta computes the irreps and their isotropy subgroups in a second call after the subgroup graph,
   so a refusal there greys the irrep lines and disables the filter, the reason on their tooltips. The dialog shows
-  labels with Greek letters and superscript signs and keeps ISODISTORT's ASCII spelling (`mGM1+`) in files and
-  comparisons; a label with `~` is crysta's own numbering, not yet aligned with ISODISTORT.
+  published ISO-IR labels with Greek letters and superscript signs and keeps the ASCII spelling (`mGM1+`) in files
+  and comparisons. The app shows “Label unavailable” when the engine has no published label for the point.
 - **Mode tables.** Each row represents one mode from the CIF loop. The label supplies the irrep and
   its order-parameter direction, the short mode name, k, and, for site modes, Site and WP. The family
   group names the type and shows the parent group once. The Irrep cell's tooltip shows the total
@@ -223,7 +256,9 @@ without computing any of them itself.
   for the ticked ones by crysta's search. Only a buildable row can be chosen; it sets k. A row that exceeds the
   engine's parent-cell limit, is underdetermined or incommensurate at this resolution says so.
   On the experiment pattern, **Find k** applies the last pending plot tap before taking its search snapshot.
-  A double-click on the plot still resets the view.
+  A double-click on the plot still resets the view. The search dialog shows how many candidates or set extensions
+  it has examined. Closing the dialog, cancelling the search or changing the marks stops the worker and discards
+  its unfinished results.
   Stopping marking keeps the table. The chart then shows only the peak whose row is selected, until the
   selection is cleared or the user leaves the group. The search uses the current experiment's one linked
   and enabled Crystal structure, ignoring linked Magnetic structures.
@@ -237,6 +272,8 @@ without computing any of them itself.
   otherwise the refusal says to run the magnetic symmetry analysis again from the crystal structure it came from.
 - **Identity.** The magnetic description and the moments are inputs of the structure's geometry and of every
   calculation it takes part in; a structure without them keeps its identity and its saved bytes.
+  A PCR without a parent declaration keeps it absent. Edi preserves its propagation-vector
+  rows in PCR comments. FullProf fits the exported magnetic cell with `Nvk = 0`.
 
 ## Consequences
 
@@ -245,7 +282,7 @@ without computing any of them itself.
 
 ## Alternatives considered
 
-| Alternative | Verdict |
-|---|---|
+| Alternative                                                | Verdict                                                                                                 |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | Drawing moments from the site rows with edi's own symmetry | Rejected: edi computes no positions or symmetry images; crysta's moments in the cell are the one source |
-| The arrow length saved in the project | Rejected: how the app looks is an app setting, not project data |
+| The arrow length saved in the project                      | Rejected: how the app looks is an app setting, not project data                                         |

@@ -57,7 +57,9 @@
         "tests/system/py/test_tutorial_recipe_native_states.py",
         "tests/system/py/test_tutorial_assistant_create.py",
         "tests/system/slow/seeded_series.py",
-        "tests/system/slow/wish_mode_fullprof.py"
+        "tests/system/slow/wish_mode_fullprof.py",
+        "tests/system/slow/ho2banio5_cli_variants.py",
+        "tests/system/slow/fullprof_held_pawley.py"
       ],
       "app_builders": [
         "tests/fixtures/plain_data/build_probe.py",
@@ -71,7 +73,9 @@
       "gap_to_merge": "Full CI includes these files. The hosted fast route leaves them to full CI. app_builders names the only files that may compile an app.",
       "slow_paths": [
         "tests/system/slow/seeded_series.py",
-        "tests/system/slow/wish_mode_fullprof.py"
+        "tests/system/slow/wish_mode_fullprof.py",
+        "tests/system/slow/ho2banio5_cli_variants.py",
+        "tests/system/slow/fullprof_held_pawley.py"
       ],
       "slow_task": "slow-seeded-series",
       "report_only": {
