@@ -55,6 +55,78 @@ DatasetLoadSession {
                "Linked data has no bulk Download action");
     }
 
+    function checkStopOwnership(project, fitButton, progress) {
+        const path = Probe.repoUrl("tests/fixtures/online_sources/three_points.xye");
+        const assistant = ApplicationInfo.assistantBuilt ? Session.assistant : null;
+        const status = Ui.find(Ui.windowRoot(app), "statusBar", true);
+        let selection = "";
+        const settlements = [];
+        const record = (id, loaded) => settlements.push([id, loaded]);
+        project.dataLoadSettled.connect(record);
+        try {
+            if (assistant) {
+                selection = assistant.beginFileSelection(false);
+                verify(selection !== "" && assistant.canCancel,
+                       "An independent assistant file action is pending before the data operations overlap");
+                status.assistantManualTakeover = true;
+            }
+            SettingsProof.withBackgroundWorkHeld(() => {
+                verify(project.loadDatasets(project.currentExperiment, [path], false, false, []),
+                       "A local measured-data read starts alongside the held collection download: " + project.lastError);
+                const load = project.startedDataLoad();
+                verify(load > 0 && project.loadingData, "The local read has its own pending request ID");
+                project.fit.start();
+                tryCompare(project.fit, "waitingForData", true, 3000,
+                           "A separate fit request waits on the blocked collection transport");
+                tryVerify(() => project.readingData.includes("three_points.xye"), 3000,
+                          "The local read has passed its display delay as all operations overlap");
+                verify(project.downloadTotal > project.downloadLocal && !project.fit.running,
+                       "The transport is still downloading and the queued fit has not started running");
+                if (assistant)
+                    verify(assistant.canCancel && Ui.find(status, "assistant.stopVisibleAction", true),
+                           "The independent assistant action retains a separate visible Stop");
+
+                const buttonName = fitButton.Accessible.name;
+                const visibleProgress = progress();
+                verify(visibleProgress && Ui.rendered(visibleProgress) &&
+                       visibleProgress.Accessible.role === Accessible.ProgressBar,
+                       "One accessible progress bar is visible while the four operations overlap");
+                const visibleCaption = visibleProgress.Accessible.name;
+                const stopsLoad = visibleCaption.includes("three_points.xye");
+                verify(stopsLoad ? buttonName === "Stop" : buttonName.includes("Downloading") && buttonName.includes("Stop"),
+                       "The shared status action names the operation described by its displayed progress");
+                click(fitButton);
+                if (stopsLoad) {
+                    compare(settlements, [[load, false]], "One shared Stop cancels only the named local read");
+                    verify(project.fit.waitingForData, "Stopping the named read leaves the independent fit queued");
+                } else {
+                    compare(project.fit.waitingForData, false, "Downloading Stop disarms the queued fit");
+                    verify(project.loadingData && settlements.length === 0,
+                           "Stopping the queued fit leaves the independent local read pending");
+                }
+                verify(project.downloadTotal > project.downloadLocal,
+                       "The unrelated collection download remains pending after the shared Stop");
+                if (assistant) {
+                    verify(assistant.canCancel, "The shared Stop leaves the independent assistant action pending");
+                    click(Ui.find(status, "assistant.stopVisibleAction", true));
+                    tryCompare(assistant, "canCancel", false, 3000, "Assistant Stop retires only the assistant action");
+                    compare(project.fit.waitingForData, stopsLoad, "Assistant Stop preserves the independent queued-fit state");
+                    compare(project.loadingData, !stopsLoad, "Assistant Stop preserves the independent local-read state");
+                }
+            });
+        } finally {
+            if (project.loadingData)
+                project.cancelDataLoad();
+            if (project.fit.waitingForData)
+                project.fit.cancel();
+            if (assistant && selection !== "") {
+                assistant.cancelFileSelection(selection);
+                status.assistantManualTakeover = false;
+            }
+            project.dataLoadSettled.disconnect(record);
+        }
+    }
+
     function check_linked_read_ahead() {
         const input = JSON.parse(SettingsProof.fileObservation(mailbox, "online-link.json").text);
         const index = JSON.stringify(input.index);
@@ -143,6 +215,16 @@ DatasetLoadSession {
                         label.indexOf("2/" + input.count, label.indexOf(icon)) > label.indexOf(icon);
                 }, 10000, "Releasing two real files advances the fit percentage and the verified download count");
                 click(fitButton);
+                return;
+            }
+            if (input.stopOwnership) {
+                verify(OnlineHttpFixture.releaseExample(0),
+                       "The transport publishes the currently selected member for editing");
+                tryVerify(() => {
+                    settle();
+                    return Probe.datasetReady(project) && !project.calculating;
+                }, 10000, "The selected member settles while the rest of the collection is still held");
+                checkStopOwnership(project, fitButton, progress);
                 return;
             }
         }

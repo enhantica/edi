@@ -693,22 +693,33 @@ public:
             gate->release();
             pool->setMaxThreadCount(threads);
         });
-        (void)action.call();
+        const QJSValue result = action.call();
+        if (result.isError()) qjsEngine(this)->throwError(result);
     }
 
     Q_INVOKABLE QVariantList timeLeftSamples(double phase, double delay, const QList<double>& completionTimes,
                                              int ticks) const {
-        edi_app::TimeLeft estimate;
-        estimate.start(0.0);
-        QVariantList samples;
-        qsizetype next = 0;
-        for (int tick = 0; tick < ticks; ++tick) {
-            const double now = phase + tick;
-            while (next < completionTimes.size() && completionTimes[next] + delay <= now)
-                estimate.fitted(completionTimes[next++]);
-            samples.append(estimate.tick(now, static_cast<int>(completionTimes.size() - next)).value_or(-1));
-        }
-        return samples;
+        // Replay the same external clock before and after the estimator gained completion timestamps.
+        return [&]<typename Estimate>(Estimate estimate) {
+            constexpr bool recordsCompletionTime = requires { estimate.fitted(0.0); };
+            const int total = static_cast<int>(completionTimes.size());
+            if constexpr (recordsCompletionTime) estimate.start(0.0);
+            else estimate.start(0.0, 0);
+            QVariantList samples;
+            int next = 0;
+            for (int tick = 0; tick < ticks; ++tick) {
+                const double now = phase + tick;
+                while (next < total && completionTimes[next] + delay <= now) {
+                    if constexpr (recordsCompletionTime) estimate.fitted(completionTimes[next]);
+                    ++next;
+                }
+                std::optional<int> seconds;
+                if constexpr (recordsCompletionTime) seconds = estimate.tick(now, total - next);
+                else seconds = estimate.tick(now, next, total);
+                samples.append(seconds.value_or(-1));
+            }
+            return samples;
+        }(edi_app::TimeLeft{});
     }
 
     Q_INVOKABLE bool beginAnimationClock() {
