@@ -170,7 +170,10 @@ WorkflowPage {
     // on, read-only, a Preferences setting.
     settingsItem: Component {
         EaComponents.SideBarColumn {
-            ReflectionColumnsGroup {}
+            // A single crystal's reflection table has no size columns.
+            ReflectionColumnsGroup {
+                visible: !page.singleCrystal
+            }
             PerformanceGroup {
                 shows: "threads"
             }

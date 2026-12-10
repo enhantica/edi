@@ -57,8 +57,8 @@ to know where Qt puts it.
    Extras holds what the `.edi` project saves; Settings holds how the app runs and shows it (the owner, 2026-11-04).
    So each page's Settings tab also has a read-only Performance group naming the Preferences count that applies there,
    with a link that opens Preferences on its Performance tab (ADR-0017 §12): "Cores for fitting: …" on the Analysis
-   and Experiment pages. The Experiment page's Settings tab also has Reflection columns, above Performance: whether the
-   reflection table adds each reflection's sizes and strain (the owner's GUI rule of 2026-12-05, a view option on
+   and Experiment pages. For a powder the Experiment page's Settings tab also has Reflection columns, above Performance:
+   whether the reflection table adds each reflection's sizes and strain (the owner's GUI rule of 2026-12-05, a view option on
    Settings, laid out as the Analysis page's Parameters shown).
 3. **One ini file on the desktop.** The store is `QSettings` in `IniFormat` on every desktop platform, one file named
    after the organisation and the application: `~/.config/EasyDiffraction/EasyDiffraction.ini` on Linux and macOS,
