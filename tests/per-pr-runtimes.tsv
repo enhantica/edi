@@ -10,50 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T15:37:26Z
+# measured_utc = 2026-12-10T16:16:12Z
 #
-# Merged task and development runtime inventories by node and fixture key without remeasurement.
-# Task bank rendered 2026-12-10T04:46:15Z.
-# Task bank rendered 2026-12-10T04:31:40Z.
-# Task bank rendered 2026-12-09T21:56:26Z.
-# Task bank rendered 2026-12-09T16:21:46Z.
-# Rows merged by node id from two records, both kept:
-# Recorded from: scoped linked-scan red-first replay
-#   Collected tests: 287554; with a reported duration: 95817; Module-scoped fixture costs recorded: 247
-# Recorded from: focused Linux deferred NeXus and retained collection replay (final-edi-native.log, final-existing-collection.log)
-#   Collected tests: 288075; with a reported duration: 96030; Module-scoped fixture costs recorded: 248
-# Then merged with development rows (measured_utc 2026-12-09T05:03:03Z, "Merged task and development runtime inventories").
-# Magnetic structure actor rows reconciled to the merged native cases.
-# Development bank rendered 2026-12-09T06:37:29Z.
-# Combined bank from dd1976d3a and 3cb809d6b by node and fixture key, without remeasurement.
-# On overlapping measurements keep the newer bank, using dev on a date tie.
-# Development bank rendered 2026-12-09T23:23:30Z.
-# Recorded from: focused plain-data picker remeasurement, existing inventory carried
-# Collected tests: 288065; with a reported duration: 103737
-# Development bank rendered 2026-12-10T02:51:23Z.
-# Recorded from: focused NeXus chooser replay, existing inventory carried
-# Collected tests: 288065; with a reported duration: 103740
-# Module-scoped fixture costs recorded: 250
-# Development bank rendered 2026-12-10T04:02:44Z.
-# Recorded from: banked rows (nothing added; 9 stale row(s) dropped)
-# Collected tests: 295585; with a reported duration: 108770
-# Module-scoped fixture costs recorded: 251
-# The two overlapping magnetic actor holes retain the development failure reasons.
-# Join of this branch and Edi dev 5cbbb1d43: rows from both sides; both sides' receipts kept.
-# Three-way bank join of Edi 27bc79283 and 2fa68b3cb using 3cb809d6b as the base.
-# Retain the higher observed fixture cost when both parents changed the same key.
-# Keep existing measurement receipts and declared holes from both branches.
-# Recorded from: build/seq45-lamn-tests.log
-# Recorded from: focused seq49 fixed Edi Python replay (E04-T76-seq49-green.log)
-# D1B high-temperature scoped replay exceeded the integration timing bound.
-# Both parent inventories retained by case identity; overlapping timings use an observed parent value.
-# Three focused From web regression nodes failed on the pre-fix app; runtime stays unmeasured until green.
-# Banked join records and focused schema, profile and FullProf pytest receipts.
-# Final release train union by node and fixture key, keeping banked measurements and declared holes.
-# Joined test collection. Existing measurements were retained by identity.
-# Collected cases without a measurement are explicitly declared unmeasured.
-# Final release train union by node and fixture key, keeping banked measurements and declared holes.
-# Three HDF5 lifecycle cases were collected and left unmeasured during the static-only train join.
+# Recorded from: focused GSAS measured-data pre-feature replay (isolated.log)
+# Collected tests: 315746; with a reported duration: 116889
+# Module-scoped fixture costs recorded: 252
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -68,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315635
+# inventory_python = 315682
 # inventory_cpp = 64
-# inventory_measured = 222214
-# inventory_unmeasured = 93485
+# inventory_measured = 222219
+# inventory_unmeasured = 93527
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119567
+# inventory_pr_python = 119614
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -541,6 +502,12 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_e04_t1_ui_compare.py::t
 0.060	tests/integration/app/test_feedback_completion.py::test_website_confirmation_uses_the_open_attribute_fallback[201]
 0.060	tests/integration/app/test_feedback_completion.py::test_website_confirmation_uses_the_open_attribute_fallback[400]
 0.060	tests/integration/app/test_feedback_completion.py::test_website_confirmation_uses_the_open_attribute_fallback[429]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[bad_middle]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[calibrated]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[copy_scan]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[link_refused]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[two_banks]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[uncalibrated]
 0.003	tests/integration/app/test_legend_marks.py::test_actual_legend_marks_preserve_geometry_and_element_parity
 0.000	tests/integration/app/test_legend_marks.py::test_each_legend_boundary_executes_in_the_actual_host[jmol]
 0.000	tests/integration/app/test_legend_marks.py::test_each_legend_boundary_executes_in_the_actual_host[pattern]
@@ -203233,6 +203200,47 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.050	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res5-table]
 0.040	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res5]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res6-file]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_constant_tof_step_gives_the_last_bin_a_width
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_constant_wavelength_records[ALT]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_constant_wavelength_records[ESD]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_constant_wavelength_records[FXYE]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_constant_wavelength_records[FXY]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_constant_wavelength_records[STD]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_constant_wavelength_records[implicit-STD]
+0.000	tests/integration/py/test_gsas_measured_data.py::test_fullprof_gsas_regression_pin[CONST-ALT]
+0.000	tests/integration/py/test_gsas_measured_data.py::test_fullprof_gsas_regression_pin[RALF-ALT]
+0.010	tests/integration/py/test_gsas_measured_data.py::test_fullprof_gsas_regression_pin[RALF-FXYE]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_gsas_geometry_fills_an_unsupplied_python_calibration
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_mantid_alt_centres_use_counts_without_a_width_factor
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_mantid_centres_keep_all_bins[counts-per-bin]
+0.000	tests/integration/py/test_gsas_measured_data.py::test_mantid_centres_keep_all_bins[counts-per-us]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_multiple_banks_ignore_the_incident_monitor
+0.000	tests/integration/py/test_gsas_measured_data.py::test_plain_pattern_can_mention_bank_in_a_comment
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_tof_start_records_use_the_next_edge[RALF-ALT]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_tof_start_records_use_the_next_edge[RALF-FXYE]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_tof_start_records_use_the_next_edge[RALF-FXY]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_tof_start_records_use_the_next_edge[SLOG-ALT]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_tof_start_records_use_the_next_edge[SLOG-FXYE]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_tof_start_records_use_the_next_edge[SLOG-FXY]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_truncated_bank_names_file_and_both_point_counts
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_undecided_normalisation_refuses_the_whole_load[ALT-centres-without-unit-marker]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_undecided_normalisation_refuses_the_whole_load[Mantid-ALT-multiplied]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_undecided_normalisation_refuses_the_whole_load[Mantid-edges]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_undecided_normalisation_refuses_the_whole_load[RALF-ESD]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_undecided_normalisation_refuses_the_whole_load[SLOG-implicit-STD]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_undecided_normalisation_refuses_the_whole_load[TOF-as-CW]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_undecided_normalisation_refuses_the_whole_load[uneven-CONS]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_undecided_normalisation_refuses_the_whole_load[unknown-record]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_unsupported_layout_names_file_without_modifying_a_project[COND]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_unsupported_layout_names_file_without_modifying_a_project[CONQ]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_unsupported_layout_names_file_without_modifying_a_project[EDS]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_unsupported_layout_names_file_without_modifying_a_project[LOG6]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_unsupported_layout_names_file_without_modifying_a_project[LPSD]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_unsupported_layout_names_file_without_modifying_a_project[RALF-implicit]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_unsupported_layout_names_file_without_modifying_a_project[SLOG-implicit]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_unsupported_layout_names_file_without_modifying_a_project[TIME_MAP]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_unsupported_layout_names_file_without_modifying_a_project[unknown]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_zero_intensity_and_zero_error_do_not_create_weighted_points
 0.000	tests/integration/py/test_gsas_project_import.py::test_gsas_cw_import_uses_native_parameter_metadata_before_save
 0.020	tests/integration/py/test_gsas_project_import.py::test_gsas_free_axial_aperture_is_one_parameter_after_save
 0.030	tests/integration/py/test_gsas_project_import.py::test_gsas_powder_bundle_preserves_zero_weight_and_fit_range
