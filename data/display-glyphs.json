@@ -569,7 +569,6 @@
     "app/examples/metadata.json",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "app/src/project_view_model.cpp",
     "app/src/structure_view_controller.cpp",
     "app/tutorials/lessons/2.4.json",
@@ -587,7 +586,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "app/src/project_view_model.cpp",
     "app/src/structure_view_controller.cpp",
     "core/src/report.cpp",
