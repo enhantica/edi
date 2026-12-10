@@ -19,6 +19,7 @@ class TimeLeft {
         shown_.reset();
         behind_ = 0.0;
         growing_ = false;
+        rate_ = 1.0;
     }
 
     /// A file's fit ended at `at`, which may be told later.
@@ -44,8 +45,9 @@ class TimeLeft {
         const double high = std::max(near, far), low = std::min(near, far);
         const double over = *shown_ - (high * 1.08 + 1.0), under = low * 0.92 - 1.0 - *shown_;
         double rate = 1.0;
-        // Too much is caught up over a quarter of the time left.
-        if (over > 0.0) rate += over / std::max(5.0, high / 4.0);
+        // Too much is caught up over a third of the time left, faster only little by little.
+        if (over > 0.0) rate += over / std::max(5.0, high / 3.0);
+        rate_ = rate = std::min(rate, 1.15 * rate_ + 0.4);
         behind_ = under > 0.0 ? behind_ + step : 0.0;
         const double average = (ends_.back() - ends_.front()) / static_cast<double>(ends_.size() - 1);
         if (behind_ > std::max(25.0, 5.0 * average)) growing_ = true;
@@ -81,6 +83,7 @@ class TimeLeft {
     std::optional<double> shown_;
     double ticked_ = 0.0;
     bool growing_ = false;
+    double rate_ = 1.0;    // seconds counted down in the last one
     double behind_ = 0.0;  // how long the fit has been slower than shown
 };
 
