@@ -3,7 +3,10 @@
 import ast
 import re
 
-from tests.fixtures.example_catalogue.current_selection import CERIA_ROUND_ROBIN
+from tests.fixtures.example_catalogue.current_selection import (
+    CERIA_ROUND_ROBIN,
+    CERIA_ROUND_ROBIN_SAMPLE,
+)
 from tests.fixtures.example_catalogue.tutorial_assets import assets
 from tests.fixtures.tutorial_cases.install_cell import python_syntax
 
@@ -85,60 +88,60 @@ def _download_path(tree, load, argument):
     return '../cli/' + value.args[0].value + '/project'
 
 
-def _assert_ceria_downloads(code):
+def _assert_ceria_downloads(stem, code):
     tree = ast.parse(python_syntax(code))
     statements = [ast.unparse(node) for node in tree.body]
-    consumers = {
-        'annealed': 'project.structures.add_from_edi_path(path)',
-        'broadened': 'project.structures.add_from_edi_path(path)',
-        'standard': 'project.experiments.add_from_edi_path(path)',
-        'sample': """standard = project.experiments['standard']
-setup, _, _ = Path(path).read_text(encoding='utf-8').partition('\\nloop_\\n_data.two_theta\\n')""",
-        'sample-data': """observations = edi.ExperimentFactory.from_data_path(
-    name='sample_observations', data_path=path,
-    beam_mode='constant wavelength', radiation_probe='xray').data
-sample.data = observations
-project.experiments.add(sample)""",
-    }
-    downloads = [
-        ast.unparse(node)
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and ast.unparse(node.func) == 'edi.download_data'
-    ]
-    expected = [
-        f"edi.download_data('{CERIA_ROUND_ROBIN}-{role}', destination='data')"
-        for role in consumers
-    ]
-    assert sorted(downloads) == sorted(expected), (
-        'Ceria downloads both structures, the measured standard, sample setup and observations'
-    )
-    for (role, consumer), download in zip(consumers.items(), expected, strict=True):
-        load = f'path = {download}'
-        assert load in statements, f'The {role} download is assigned in the tutorial body'
-        start = statements.index(load) + 1
-        following = [ast.unparse(node) for node in ast.parse(consumer).body]
-        assert statements[start : start + len(following)] == following, (
-            f'The downloaded {role} input reaches its own model consumer before path is reused'
+    if stem == CERIA_ROUND_ROBIN:
+        workflow = (
+            f"""path = edi.download_data('{stem}-annealed', destination='data')
+project.structures.add_from_edi_path(path)""",
+            f"""path = edi.download_data('{stem}-standard', destination='data')
+project.experiments.add_from_edi_path(path)""",
+            "standard.save_instrument_file('lemans.irf')",
         )
-    workflow = [
-        f'path = {expected[-2]}',
-        "standard.save_instrument_file('lemans.irf')",
-        'sample = edi.ExperimentFactory.from_cif_str(setup)',
-        "sample.load_instrument_file('lemans.irf')",
-        f'path = {expected[-1]}',
-    ]
-    positions = [statements.index(step) for step in workflow if step in statements]
-    assert len(positions) == len(workflow) and positions == sorted(positions), (
-        'The sample loads its instrument before admitting its first observations'
-    )
+    else:
+        workflow = (
+            """irf = shutil.copy(
+    edi.download_data('tutorial-lemans', destination='data'), 'lemans.irf'
+)""",
+            f"""path = edi.download_data('{stem}-broadened', destination='data')
+project.structures.add_from_edi_path(path)""",
+            f"""sample.load_instrument_file(irf)
+path = edi.download_data('{stem}-sample-data', destination='data')
+sample.data = edi.ExperimentFactory.from_data_path(
+    name='observations', data_path=path, beam_mode='constant wavelength', radiation_probe='xray'
+).data""",
+            'project.experiments.add(sample)',
+        )
+
+    def downloads(tree):
+        return [
+            ast.unparse(node)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and ast.unparse(node.func) == 'edi.download_data'
+        ]
+
+    expected = [ast.parse(block) for block in workflow]
+    assert sorted(downloads(tree)) == sorted(
+        call for block in expected for call in downloads(block)
+    ), f'{stem} downloads exactly the authored measurement, structure and instrument inputs'
+    cursor = 0
+    for block in expected:
+        steps = [ast.unparse(node) for node in block.body]
+        assert steps[0] in statements[cursor:], f'{stem} retains the declared workflow order'
+        start = statements.index(steps[0], cursor)
+        cursor = start + len(steps)
+        assert statements[start:cursor] == steps, (
+            f'{stem} consumes each download before replacing its path or admitting observations'
+        )
 
 
 def assert_case_downloads(stem, code, root):
     """Require the case project or every declared asset to reach its model consumer."""
     paths = load_paths(code)
-    if stem == CERIA_ROUND_ROBIN:
-        assert not paths, 'The tutorial builds its standard and sample from separate inputs'
-        _assert_ceria_downloads(code)
+    if stem in {CERIA_ROUND_ROBIN, CERIA_ROUND_ROBIN_SAMPLE}:
+        assert not paths, 'Each Ceria tutorial builds its project from the declared inputs'
+        _assert_ceria_downloads(stem, code)
         return
     if paths:
         assert paths == [f'../cli/{stem}/project'], 'The tutorial loads its own project download'

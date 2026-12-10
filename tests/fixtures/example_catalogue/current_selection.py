@@ -14,6 +14,7 @@ D20_LINKED_SCAN = 'pd-neut-cwl_cosio-d20_scan-linked'
 LBCO_WEB = 'pd-neut-cwl_lbco-hrpt_web'
 WISH_MODE_FIT = 'pd-neut-tof_ho2bacuo5-wish'
 CERIA_ROUND_ROBIN = 'pd-xray-cwl_ceo2-round-robin'
+CERIA_ROUND_ROBIN_SAMPLE = 'pd-xray-cwl_ceo2-round-robin_sample'
 
 
 def current_cases():
@@ -40,5 +41,7 @@ def public_case_ids():
     result.insert(result.index('pd-neut-tof_si-sepd') + 1, SEPD_IKEDA_CARPENTER)
     result.insert(result.index('pd-neut-cwl_cosio-d20_scan-213f') + 1, D20_LINKED_SCAN)
     result.insert(result.index('pd-neut-tof_ncaf-wish') + 1, WISH_MODE_FIT)
-    result.insert(result.index('pd-xray-cwl_pbso4-lab') + 1, CERIA_ROUND_ROBIN)
+    # The split in 2d1e12f78 gives the calibration and sample consecutive public cases.
+    ceria_start = result.index('pd-xray-cwl_pbso4-lab') + 1
+    result[ceria_start:ceria_start] = [CERIA_ROUND_ROBIN, CERIA_ROUND_ROBIN_SAMPLE]
     return result

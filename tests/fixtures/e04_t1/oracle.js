@@ -8613,67 +8613,6 @@ var frozen = {
       }
     },
     {
-      "id": "pd-xray-cwl_ceo2-round-robin_sample",
-      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project",
-      "metadata": {
-        "_metadata.name": "pd-xray-cwl_ceo2-round-robin_sample",
-        "_metadata.title": "CeO₂ [Fm-3m] · Laboratory X-ray",
-        "_metadata.created": "05 Dec 2026 20:50:35",
-        "_metadata.last_modified": "05 Dec 2026 20:50:36",
-        "_metadata.timestamp": "?",
-        "_su_format.rule": "iucr_99",
-        "_edi.schema_version": {
-          "value": 3.0,
-          "free": false,
-          "uncertainty": 0.0
-        }
-      },
-      "analysis": {
-        "_fitting_mode.type": "single",
-        "_edi.schema_version": {
-          "value": 3.0,
-          "free": false,
-          "uncertainty": 0.0
-        }
-      },
-      "structures": [
-        {
-          "name": "broadened",
-          "atoms": 2,
-          "cellA": 5.411,
-          "displayCell": [
-            5.411,
-            5.411,
-            5.411,
-            90.0,
-            90.0,
-            90.0
-          ],
-          "spaceGroup": "F m -3 m",
-          "cell": [
-            5.411,
-            5.411,
-            5.411,
-            90.0,
-            90.0,
-            90.0
-          ]
-        }
-      ],
-      "experiments": [
-        "sample"
-      ],
-      "datasets": [],
-      "series": null,
-      "loaderWarning": "",
-      "files": {
-        "project.edi": "03433efd7dbadc83ac517270a41da8ea33181501460812699847766b26471647",
-        "structures/broadened.edi": "a44addf0bfa1efab8ac816288db55102dde8349c03a833c0dd27635517a58132",
-        "experiments/sample.edi": "3aeb97a9048ea2d3bad6b03aaf6de9f4c77d89b017265f9e5583b2f3aa7ce589",
-        "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9"
-      }
-    },
-    {
       "id": "pd-xray-cwl_pbso4-lab_pawley",
       "path": "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project",
       "metadata": {
@@ -10064,10 +10003,9 @@ var frozen = {
       "metadata": {
         "_metadata.name": "pd-xray-cwl_ceo2-round-robin",
         "_metadata.title": "CeO₂ [Fm-3m] · Laboratory X-ray",
-        "_metadata.description": "Size-strain round robin · instrument from a standard",
-        "_metadata.authors": ".",
-        "_metadata.created": "05 Dec 2026 20:50:36",
-        "_metadata.last_modified": "05 Dec 2026 20:50:37",
+        "_metadata.description": "Size-strain round robin · the standard",
+        "_metadata.created": "09 Dec 2026 22:33:00",
+        "_metadata.last_modified": "09 Dec 2026 22:33:01",
         "_metadata.timestamp": "?",
         "_su_format.rule": "iucr_99",
         "_edi.schema_version": {
@@ -10077,7 +10015,7 @@ var frozen = {
         }
       },
       "analysis": {
-        "_fitting_mode.type": "joint",
+        "_fitting_mode.type": "single",
         "_edi.schema_version": {
           "value": 3.0,
           "free": false,
@@ -10088,42 +10026,20 @@ var frozen = {
         {
           "name": "annealed",
           "atoms": 2,
-          "cellA": 5.411,
+          "cellA": 5.41153,
           "displayCell": [
-            5.411,
-            5.411,
-            5.411,
+            5.41153,
+            5.41153,
+            5.41153,
             90.0,
             90.0,
             90.0
           ],
           "spaceGroup": "F m -3 m",
           "cell": [
-            5.411,
-            5.411,
-            5.411,
-            90.0,
-            90.0,
-            90.0
-          ]
-        },
-        {
-          "name": "broadened",
-          "atoms": 2,
-          "cellA": 5.41293,
-          "displayCell": [
-            5.41293,
-            5.41293,
-            5.41293,
-            90.0,
-            90.0,
-            90.0
-          ],
-          "spaceGroup": "F m -3 m",
-          "cell": [
-            5.41293,
-            5.41293,
-            5.41293,
+            5.41153,
+            5.41153,
+            5.41153,
             90.0,
             90.0,
             90.0
@@ -10131,19 +10047,78 @@ var frozen = {
         }
       ],
       "experiments": [
-        "sample",
         "standard"
       ],
       "datasets": [],
       "series": null,
       "loaderWarning": "",
       "files": {
-        "project.edi": "b38c59120b8fc048349dccbba81d327a7ec00fef3bed747af3aea91bc0557fe8",
-        "structures/annealed.edi": "c64f5178ce0aa9c97aba60828805af53cf0b9df267d9c1588d0379f6d310880a",
-        "structures/broadened.edi": "75bd37e43bc9b7128ee564feb53a56aa9ea5e46770700f55d8a52523a704ec7c",
-        "experiments/sample.edi": "90f9b715d33fd7acdd18de104f54bfeb790e05c0cb62c6a16b99ef5c9374d088",
-        "experiments/standard.edi": "796919e8bb0a801a486f83373f5d691ecb02639fc052ad2ccf6f77da9eb17634",
-        "analysis/analysis.edi": "cdea477be41ba6b5e4ebf49dd7ef0f17601d2abd7290c0f070ed0b5bbb73f8f4"
+        "project.edi": "6b3f166a2240d19827d666c63d1503998948fa6cbc27e921ef9f38561ff0aeb4",
+        "structures/annealed.edi": "0585e963838d29cad6d7e512135a4ea4d282b69a45e86c0519a4e660e3a6dac3",
+        "experiments/standard.edi": "422cecd7a807a89089e3c371a10b01b978d6e55b1f1bb2d4aee77a6057565efa",
+        "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9"
+      }
+    },
+    {
+      "id": "pd-xray-cwl_ceo2-round-robin_sample",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project",
+      "metadata": {
+        "_metadata.name": "pd-xray-cwl_ceo2-round-robin_sample",
+        "_metadata.title": "CeO₂ [Fm-3m] · Laboratory X-ray",
+        "_metadata.description": "Size-strain round robin · the sample",
+        "_metadata.created": "09 Dec 2026 22:33:01",
+        "_metadata.last_modified": "09 Dec 2026 22:33:02",
+        "_metadata.timestamp": "?",
+        "_su_format.rule": "iucr_99",
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        }
+      },
+      "analysis": {
+        "_fitting_mode.type": "single",
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        }
+      },
+      "structures": [
+        {
+          "name": "broadened",
+          "atoms": 2,
+          "cellA": 5.41,
+          "displayCell": [
+            5.41,
+            5.41,
+            5.41,
+            90.0,
+            90.0,
+            90.0
+          ],
+          "spaceGroup": "F m -3 m",
+          "cell": [
+            5.41,
+            5.41,
+            5.41,
+            90.0,
+            90.0,
+            90.0
+          ]
+        }
+      ],
+      "experiments": [
+        "sample"
+      ],
+      "datasets": [],
+      "series": null,
+      "loaderWarning": "",
+      "files": {
+        "project.edi": "9e83060f04d6acf42e7833104938358f1bd6f98310b11004e68c438619fbb2aa",
+        "structures/broadened.edi": "5316ca61ef5be0636c7d8fcb2bf600e1d9886afa75c9a946497f56eab6f272a3",
+        "experiments/sample.edi": "73d37c9014589d06db7ff5e9b488f9a7e70addd04251e3c8c3444daa4898dca4",
+        "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9"
       }
     },
     {
@@ -288243,15 +288218,17 @@ var frozen = {
     {
       "project": "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project",
       "experiment": "sample",
-      "sha256": "3aeb97a9048ea2d3bad6b03aaf6de9f4c77d89b017265f9e5583b2f3aa7ce589",
-      "peakType": "cwl-tch-pseudo-voigt",
+      "sha256": "73d37c9014589d06db7ff5e9b488f9a7e70addd04251e3c8c3444daa4898dca4",
+      "peakType": "cwl-tch-pseudo-voigt-fcj",
       "mode": "cwl",
       "peakFields": [
         "broad_gauss_u",
         "broad_gauss_v",
         "broad_gauss_w",
         "broad_lorentz_x",
-        "broad_lorentz_y"
+        "broad_lorentz_y",
+        "asym_fcj_1",
+        "asym_fcj_2"
       ],
       "unusedFreeFields": [
         "broad_gauss_size",
@@ -288322,27 +288299,37 @@ var frozen = {
           "uncertainty": 0.0
         },
         "_peak.broad_gauss_u": {
-          "value": 0.000221222,
+          "value": -8.03533e-05,
           "free": false,
           "uncertainty": 0.0
         },
         "_peak.broad_gauss_v": {
-          "value": -0.00105734,
+          "value": 0.000375838,
           "free": false,
           "uncertainty": 0.0
         },
         "_peak.broad_gauss_w": {
-          "value": 0.0021076,
+          "value": 0.00101586,
           "free": false,
           "uncertainty": 0.0
         },
         "_peak.broad_lorentz_x": {
-          "value": 0.0354691,
+          "value": 0.0375782,
           "free": false,
           "uncertainty": 0.0
         },
         "_peak.broad_lorentz_y": {
-          "value": 0.013329,
+          "value": 0.0116211,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.asym_fcj_1": {
+          "value": 0.0198824,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.asym_fcj_2": {
+          "value": 0.0198824,
           "free": false,
           "uncertainty": 0.0
         },
@@ -288376,148 +288363,7 @@ var frozen = {
           "free": false,
           "uncertainty": 0.0
         },
-        "_peak.type": "cwl-tch-pseudo-voigt",
-        "_absorption.type": "none",
-        "_calculator.type": "crysta",
-        "_edi.schema_version": {
-          "value": 3.0,
-          "free": false,
-          "uncertainty": 0.0
-        }
-      },
-      "loops": {}
-    },
-    {
-      "project": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project",
-      "experiment": "sample",
-      "sha256": "90f9b715d33fd7acdd18de104f54bfeb790e05c0cb62c6a16b99ef5c9374d088",
-      "peakType": "cwl-tch-pseudo-voigt",
-      "mode": "cwl",
-      "peakFields": [
-        "broad_gauss_u",
-        "broad_gauss_v",
-        "broad_gauss_w",
-        "broad_lorentz_x",
-        "broad_lorentz_y"
-      ],
-      "unusedFreeFields": [],
-      "peakDefaults": {},
-      "instrumentFields": [
-        "setup_wavelength",
-        "calib_twotheta_offset",
-        "setup_polarization_coefficient",
-        "setup_monochromator_twotheta",
-        "setup_wavelength_2",
-        "setup_wavelength_2_to_1_ratio"
-      ],
-      "range": [
-        20.0,
-        150.0,
-        0.01,
-        13001
-      ],
-      "scalars": {
-        "_experiment_type.sample_form": "powder",
-        "_experiment_type.beam_mode": "constant wavelength",
-        "_experiment_type.radiation_probe": "xray",
-        "_experiment_type.scattering_type": "bragg",
-        "_instrument.setup_wavelength": {
-          "value": 1.54056,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_instrument.calib_twotheta_offset": {
-          "value": 0.0166924,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_instrument.setup_polarization_coefficient": {
-          "value": 0.5,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_instrument.setup_monochromator_twotheta": {
-          "value": 26.57,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_instrument.setup_wavelength_2": {
-          "value": 1.5444,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_instrument.setup_wavelength_2_to_1_ratio": {
-          "value": 0.5,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_background.type": "chebyshev",
-        "_background.x_min": {
-          "value": 20.0,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_background.x_max": {
-          "value": 150.0,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_peak.broad_gauss_u": {
-          "value": 0.004,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_peak.broad_gauss_v": {
-          "value": -0.002,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_peak.broad_gauss_w": {
-          "value": 0.002,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_peak.broad_lorentz_x": {
-          "value": 0.01,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_peak.broad_lorentz_y": {
-          "value": 0.02,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_peak.broad_gauss_size": {
-          "value": 0.03,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_peak.broad_gauss_strain": {
-          "value": 0.0,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_peak.broad_lorentz_size": {
-          "value": 0.1,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_peak.broad_lorentz_strain": {
-          "value": 0.0,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_peak.broad_lorentz_z": {
-          "value": 0.0,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_peak.cutoff_fwhm": {
-          "value": 30.0,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_peak.type": "cwl-tch-pseudo-voigt",
+        "_peak.type": "cwl-tch-pseudo-voigt-fcj",
         "_absorption.type": "none",
         "_calculator.type": "crysta",
         "_edi.schema_version": {
@@ -288531,21 +288377,24 @@ var frozen = {
     {
       "project": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project",
       "experiment": "standard",
-      "sha256": "796919e8bb0a801a486f83373f5d691ecb02639fc052ad2ccf6f77da9eb17634",
-      "peakType": "cwl-tch-pseudo-voigt",
+      "sha256": "422cecd7a807a89089e3c371a10b01b978d6e55b1f1bb2d4aee77a6057565efa",
+      "peakType": "cwl-tch-pseudo-voigt-fcj",
       "mode": "cwl",
       "peakFields": [
         "broad_gauss_u",
         "broad_gauss_v",
         "broad_gauss_w",
         "broad_lorentz_x",
-        "broad_lorentz_y"
+        "broad_lorentz_y",
+        "asym_fcj_1",
+        "asym_fcj_2"
       ],
       "unusedFreeFields": [],
       "peakDefaults": {},
       "instrumentFields": [
         "setup_wavelength",
         "calib_twotheta_offset",
+        "calib_sample_displacement",
         "setup_polarization_coefficient",
         "setup_monochromator_twotheta",
         "setup_wavelength_2",
@@ -288568,6 +288417,11 @@ var frozen = {
           "uncertainty": 0.0
         },
         "_instrument.calib_twotheta_offset": {
+          "value": 0.0,
+          "free": true,
+          "uncertainty": null
+        },
+        "_instrument.calib_sample_displacement": {
           "value": 0.0,
           "free": true,
           "uncertainty": null
@@ -288628,12 +288482,22 @@ var frozen = {
           "free": true,
           "uncertainty": null
         },
+        "_peak.asym_fcj_1": {
+          "value": 0.02,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.asym_fcj_2": {
+          "value": 0.02,
+          "free": true,
+          "uncertainty": null
+        },
         "_peak.cutoff_fwhm": {
           "value": 30.0,
           "free": false,
           "uncertainty": 0.0
         },
-        "_peak.type": "cwl-tch-pseudo-voigt",
+        "_peak.type": "cwl-tch-pseudo-voigt-fcj",
         "_absorption.type": "none",
         "_calculator.type": "crysta",
         "_edi.schema_version": {
@@ -288665,6 +288529,7 @@ var frozen = {
     "pd-neut-tof_ferrite-austenite-beer",
     "pd-xray-cwl_pbso4-lab",
     "pd-xray-cwl_ceo2-round-robin",
+    "pd-xray-cwl_ceo2-round-robin_sample",
     "pd-xray-cwl_lam7o3-p021",
     "pd-neut-xray-cwl_pbso4-d1a-lab",
     "pd-neut-cwl_cosio-d20_scan-213f",
@@ -288697,6 +288562,7 @@ var frozen = {
     "pd-neut-tof_ferrite-austenite-beer",
     "pd-xray-cwl_pbso4-lab",
     "pd-xray-cwl_ceo2-round-robin",
+    "pd-xray-cwl_ceo2-round-robin_sample",
     "pd-xray-cwl_lam7o3-p021",
     "pd-neut-xray-cwl_pbso4-d1a-lab",
     "pd-neut-cwl_cosio-d20_scan-213f",
