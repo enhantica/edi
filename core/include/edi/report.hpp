@@ -100,11 +100,13 @@ std::string power_form(const std::string& mantissa, int power);
 // the value is 0, else three significant digits, with `display` in their shorter form ("4680", "1.87×10⁻¹⁰") and on the
 // command line always as "4.68e3".
 std::string table_number(double value, const std::string& decimal, bool display);
-// A value with its s.u., each already rounded by the s.u. (`value_text`, `su_text`). With `display` each takes its own
+// A value with its s.u., each already rounded by the s.u. under `su_rule` (`value_text`, `su_text`). Those digits are kept:
+// 156 with s.u. 80 stays 156 and 80. With `display` each takes its own
 // shorter form, the s.u. never the value's power of ten: "4677.88" and "0.56". The command line keeps both in decimals
 // inside the range above and in the value's power of ten outside it.
 std::pair<std::string, std::string> table_value_su(double value, const std::string& value_text,
-                                                   const std::string& su_text, bool display);
+                                                   const std::string& su_text, bool display,
+                                                   const std::string& su_rule = kDefaultSuRule);
 // A table cell's number as written: a value with its s.u. in brackets in the shorter form, "4677.88(56)" or
 // "1.865(15)×10⁻¹⁰" (the bracket keeps its last-digit units); a value without one by table_number.
 std::string table_text(double value, const std::string& text, bool display);

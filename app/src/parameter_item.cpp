@@ -172,7 +172,7 @@ void ParameterItem::refreshFileText() {
         // A mode editor starts at the stored coefficient, even when its file spelling rounds to fewer digits.
         edit = QString::fromStdString(mode_amplitude ? edi::edit_text(number) : text.value);
         if (uncertainty.has_value() && *uncertainty != 0.0 && std::isfinite(*uncertainty)) {
-            const auto [shown, shown_su] = edi::table_value_su(number, text.value, text.su, true);
+            const auto [shown, shown_su] = edi::table_value_su(number, text.value, text.su, true, su_rule_);
             value = QString::fromStdString(shown);
             su = QString::fromStdString(shown_su);
         } else if (mode_amplitude) {

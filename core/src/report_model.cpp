@@ -1365,7 +1365,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
             const FileText text = file_text(parameter, rule);
             // A value with an s.u. keeps the rounding the s.u. gives it; one without has three significant digits.
             if (row.su && *row.su != 0.0 && std::isfinite(*row.su)) {
-                std::tie(row.value_cell, row.su_cell) = table_value_su(row.value, text.value, text.su, true);
+                std::tie(row.value_cell, row.su_cell) = table_value_su(row.value, text.value, text.su, true, rule);
             } else {
                 row.value_cell = table_number(row.value, text.value, true);
                 row.su_cell = text.su;

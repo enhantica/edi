@@ -3695,7 +3695,7 @@ QString Session::valueText(const QString& uid, double value, double su) const {
     }
     const std::string rule = project_ != nullptr ? project_->suRule().toStdString() : std::string(edi::kDefaultSuRule);
     const edi::FileText text = fitted(uid, value, su, rule);
-    return QString::fromStdString(edi::table_value_su(value, text.value, text.su, true).first);
+    return QString::fromStdString(edi::table_value_su(value, text.value, text.su, true, rule).first);
 }
 
 QString Session::suText(const QString& uid, double value, double su) const {
@@ -3704,7 +3704,7 @@ QString Session::suText(const QString& uid, double value, double su) const {
     }
     const std::string rule = project_ != nullptr ? project_->suRule().toStdString() : std::string(edi::kDefaultSuRule);
     const edi::FileText text = fitted(uid, value, su, rule);
-    return QString::fromStdString(edi::table_value_su(value, text.value, text.su, true).second);
+    return QString::fromStdString(edi::table_value_su(value, text.value, text.su, true, rule).second);
 }
 
 }  // namespace edi_app

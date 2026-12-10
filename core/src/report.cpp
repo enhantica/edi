@@ -285,16 +285,31 @@ std::optional<int> whole_su_place(const std::string& su) {
     return place;
 }
 
-// A plain decimal text in its shown form (shorter_form), with every digit it has down to the power of ten `place`, below
-// which a whole number holds only zeros. A zero or a text that is not a plain decimal is returned as it is.
-std::string shown_decimal(const std::string& text, std::optional<int> place) {
+// How many zeros end a whole number's text: a cut at that place never changes the number.
+int ending_zeros(const std::string& text) {
+    const std::size_t last = text.find_last_not_of('0');
+    return text.find('.') != std::string::npos || last == std::string::npos ? 0 : static_cast<int>(text.size() - 1 - last);
+}
+
+// The power of ten of the last digit `su_rule` keeps of a whole-number s.u. text: two digits under iucr_99, and under
+// iucr_19 for an s.u. starting with 1, else one. The text alone cannot say (80 is one digit or two).
+int ruled_su_place(const std::string& su, const std::string& su_rule) {
+    const std::size_t first = su.find_first_of("123456789");
+    if (first == std::string::npos || su.find('.') != std::string::npos) return 0;
+    const int digits = su_rule == "iucr_19" && su[first] != '1' ? 1 : 2;
+    return std::max(0, static_cast<int>(su.size() - first) - digits);
+}
+
+// A plain decimal text in its shown form (shorter_form). Its digits stay as given; only the zeros of a whole number below
+// the power of ten `place`, which the rounding left there, are not significant and may go. A zero or a text that is not a plain decimal is returned as it is.
+std::string shown_decimal(const std::string& text, int place) {
     const std::size_t start = !text.empty() && (text[0] == '-' || text[0] == '+') ? 1 : 0;
     const std::size_t first = text.find_first_of("123456789", start);
     if (first == std::string::npos || text.find_first_not_of("0123456789.", start) != std::string::npos) return text;
     const std::size_t dot = std::min(text.find('.'), text.size());
     const int power = first < dot ? static_cast<int>(dot - first) - 1 : -static_cast<int>(first - dot);
     std::string mantissa = shifted(text, power);
-    if (place.has_value()) mantissa = cut(mantissa, power - *place);
+    if (dot == text.size()) mantissa = cut(mantissa, power - std::min(place, ending_zeros(text)));
     return shorter_form(mantissa, power);
 }
 
@@ -343,12 +358,13 @@ std::string table_number(double value, const std::string& decimal, bool display)
 }
 
 std::pair<std::string, std::string> table_value_su(double value, const std::string& value_text,
-                                                   const std::string& su_text, bool display) {
+                                                   const std::string& su_text, bool display,
+                                                   const std::string& su_rule) {
     if (!std::isfinite(value)) return {value_text, su_text};
     const std::string number = expanded(value_text), su = expanded(su_text);
     if (display) {
-        const std::optional<int> place = whole_su_place(su);
-        return {shown_decimal(number, number.find('.') == std::string::npos ? place : std::nullopt), shown_decimal(su, place)};
+        const int place = ruled_su_place(su, su_rule);
+        return {shown_decimal(number, place), shown_decimal(su, place)};
     }
     if (in_decimal_range(value)) return {number, su};
     const int power = power_of(value);
@@ -358,8 +374,10 @@ std::pair<std::string, std::string> table_value_su(double value, const std::stri
     // A whole-number pair keeps the digits down to the s.u.'s last one, not the zeros after it.
     if (const std::optional<int> place = whole_su_place(su);
         place.has_value() && number.find('.') == std::string::npos) {
-        shown = cut(shown, power - *place);
-        shown_su = cut(shown_su, power - *place);
+        // Never a nonzero digit of the value: 1560 with s.u. 800 is 1.56e3.
+        const int last = std::min(*place, ending_zeros(number));
+        shown = cut(shown, power - last);
+        shown_su = cut(shown_su, power - last);
     }
     return {shown + exponent, shown_su.empty() ? shown_su : shown_su + exponent};
 }
