@@ -10,9 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T04:31:40Z
+# measured_utc = 2026-12-10T04:46:15Z
 #
 # Merged task and development runtime inventories by node and fixture key without remeasurement.
+# Task bank rendered 2026-12-10T04:31:40Z.
 # Task bank rendered 2026-12-09T21:56:26Z.
 # Task bank rendered 2026-12-09T16:21:46Z.
 # Rows merged by node id from two records, both kept:
@@ -28,6 +29,9 @@
 # Development bank rendered 2026-12-09T23:23:30Z.
 # Recorded from: focused plain-data picker remeasurement, existing inventory carried
 # Collected tests: 288065; with a reported duration: 103737
+# Development bank rendered 2026-12-10T02:51:23Z.
+# Recorded from: focused NeXus chooser replay, existing inventory carried
+# Collected tests: 288065; with a reported duration: 103740
 # Module-scoped fixture costs recorded: 250
 #
 # Breaches are decided PER TIER against the table
@@ -45,8 +49,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 288078
 # inventory_cpp = 41
-# inventory_measured = 207173
-# inventory_unmeasured = 80946
+# inventory_measured = 207176
+# inventory_unmeasured = 80943
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 97530
 
@@ -616,10 +620,10 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.480	tests/integration/app/test_measured_data_options.py::test_wish_load_offers_measured_tof_ends
 0.270	tests/integration/app/test_measured_data_options.py::test_xray_load_revalidates_both_fields_and_checks_main_tab_writes[ratio-first]
 0.310	tests/integration/app/test_measured_data_options.py::test_xray_load_revalidates_both_fields_and_checks_main_tab_writes[wavelength-first]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_from_file.py::test_from_file_hint_includes_the_dialog_formats
-UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[first]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[series]
-0.640	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[single]
+0.385	tests/integration/app/test_nexus_from_file.py::test_from_file_hint_includes_the_dialog_formats
+0.340	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[first]
+0.520	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[series]
+0.730	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[single]
 0.031	tests/integration/app/test_nexus_project_archive.py::test_native_hdf5_save_has_lossless_project
 0.020	tests/integration/app/test_nexus_project_archive.py::test_native_hdf5_save_has_plottable_data
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_capture.py::test_native_capture_is_accepted_by_the_preview_consumer
@@ -288199,7 +288203,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 10.317	tests/integration/app/test_legend_marks.py
 # module-cost: 9.753	tests/integration/app/test_magnetic_preview.py
 # module-cost: 2.087	tests/integration/app/test_measured_data_options.py
-# module-cost: 1.318	tests/integration/app/test_nexus_from_file.py
+# module-cost: 1.675	tests/integration/app/test_nexus_from_file.py
 # module-cost: 8.449	tests/integration/app/test_nexus_project_archive.py
 # module-cost: 0.959	tests/integration/app/test_online_copy_choice.py
 # module-cost: 0.982	tests/integration/app/test_online_custom_addresses.py

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtQuick.Controls
+import QtTest
+import Qt.labs.folderlistmodel
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
@@ -8,6 +10,8 @@ import "MeasuredLoad.js" as MeasuredLoad
 import "RenderedTable.js" as Render
 
 OnlineLoadSession {
+    SignalSpy { id: folderStatus; signalName: "statusChanged" }
+
     function fixtureInputs() {
         const input = SettingsProof.fileObservation(mailbox, "nexus.json");
         verify(input.exists, "The chooser test uses independently written HDF5 arrays");
@@ -24,10 +28,26 @@ OnlineLoadSession {
             item => item.fileMode !== undefined && /load measured/i.test(item.title));
         verify(chooser !== undefined, "The load group owns the measured-data chooser");
         chooser.currentFolder = input.directory;
-        chooser.selectedFile = file;
         click(action);
         tryCompare(chooser, "visible", true, 3000, "From file opens the real measured-data chooser");
-        compare(String(chooser.selectedFile), file, "The chooser carries the independent NeXus input");
+        tryVerify(() => findChild(app, "fileDialogListView") !== null, 3000,
+                  "The chooser exposes its file list");
+        const list = findChild(app, "fileDialogListView");
+        const model = list.model;
+        folderStatus.target = model;
+        folderStatus.clear();
+        if (model.status !== FolderListModel.Ready)
+            folderStatus.wait(3000);
+        tryCompare(model, "status", FolderListModel.Ready, 3000,
+                   "The chooser's folder model has finished listing the input folder");
+        folderStatus.target = null;
+        const index = model.indexOf(file);
+        verify(index >= 0, "The chooser lists the independent NeXus input under its active filter");
+        list.positionViewAtIndex(index, ListView.Contain);
+        tryVerify(() => list.itemAtIndex(index) !== null, 3000, "The chooser renders the requested input row");
+        click(list.itemAtIndex(index));
+        tryVerify(() => String(chooser.selectedFile) === file, 3000,
+                  "The chooser publishes the exact NeXus file selected from its ready list");
         return {project, chooser, hint};
     }
 
