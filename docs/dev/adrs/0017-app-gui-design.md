@@ -1381,11 +1381,12 @@ the Text tab and the files agree. The rule is a project setting: the Project pag
 uncertainties**, saved in `project.edi` as `_su_format.rule`, and Preferences (Projects) only sets it for new
 projects (the owner, 2026-10-13).
 
-Every number the app and the report show, axis ticks included, is written in plain decimals unless the same digits times
+Every number the app and the report show is written in plain decimals unless the same digits times
 a power of ten are strictly shorter as shown, each superscript character counting one; a tie stays plain (the owner,
 2026-12-10). So 4677.88 with s.u. 0.56, 4680, 10000 and 0.00056 are plain, so is 12500000, and 125000000 is `1.25×10⁸`. A value without an
 s.u. has three significant digits outside 0.001 to 1000. A value and its s.u. each take their own shorter form; an s.u. is
-never written in its value's power of ten. One core function makes the choice (`edi::shorter_form`). The saved files and
+never written in its value's power of ten. A chart axis writes all its ticks in one form, with a power of ten only when
+that makes its longest label strictly shorter (25000 to 100000 stay plain). One core function makes the choice (`edi::shorter_form`). The saved files and
 the command line keep their own forms.
 
 A number that does not fit its table cell is never cut short (the owner, 2026-10-22). When the text the rule writes is

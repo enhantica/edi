@@ -93,6 +93,9 @@ inline constexpr std::string_view kUndefinedSuNote =
 // unless "×10ⁿ" is strictly shorter as shown, each superscript counting one ("4680", "10000", "0.00056", but
 // "1.25×10⁸"; the owner, 2026-12-10).
 std::string shorter_form(const std::string& mantissa, int power);
+// The two forms themselves, for a chart axis, which writes all its ticks in one.
+std::string plain_form(const std::string& mantissa, int power);
+std::string power_form(const std::string& mantissa, int power);
 // A parameter table's number: `decimal` (the number as the table writes it, in decimals) when 0.001 <= |value| < 1000 or
 // the value is 0, else three significant digits, with `display` in their shorter form ("4680", "1.87×10⁻¹⁰") and on the
 // command line always as "4.68e3".

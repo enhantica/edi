@@ -40,7 +40,7 @@ QString axis_label(double value, const AxisLabels& format) {
     if (!std::isfinite(value)) return QString::number(value);
     if (value == 0.0) return QStringLiteral("0");
     const double size = std::fabs(value);
-    if (in_decimal_range(size)) {
+    if (!format.scientific && in_decimal_range(size)) {
         QString text = QString::number(value, 'f', format.decimals);
         return text;
     }
@@ -54,11 +54,15 @@ QString axis_label(double value, const AxisLabels& format) {
         while (mantissa.endsWith(u'0')) mantissa.chop(1);
         if (mantissa.endsWith(u'.')) mantissa.chop(1);
     }
-    return QString::fromStdString(edi::shorter_form(mantissa.toStdString(), power));
+    return QString::fromStdString(format.scientific ? edi::power_form(mantissa.toStdString(), power)
+                                                    : edi::plain_form(mantissa.toStdString(), power));
 }
 
-AxisLabels axis_labels(const std::vector<double>& ticks) {
+namespace {
+// The format of `ticks` all written with a power of ten, or all plainly.
+AxisLabels labels_in_form(const std::vector<double>& ticks, bool scientific) {
     AxisLabels format;
+    format.scientific = scientific;
     double largest = 0.0;
     for (const double tick : ticks) {
         if (std::isfinite(tick)) largest = std::max(largest, std::fabs(tick));
@@ -75,13 +79,14 @@ AxisLabels axis_labels(const std::vector<double>& ticks) {
             return !std::isfinite(value) || value == 0.0 || test(value);
         });
     };
-    // Decimals for the ticks inside the decimal range, significant digits for the others.
+    const auto decimal = [&](double v) { return !scientific && in_decimal_range(std::fabs(v)); };
+    // Decimals for the plain ticks inside the decimal range, significant digits for the others.
     while (format.decimals < 6 && !all([&](double v) {
-               return !in_decimal_range(std::fabs(v)) || exact(v, 1.0, format.decimals, format.quantum);
+               return !decimal(v) || exact(v, 1.0, format.decimals, format.quantum);
            }))
         ++format.decimals;
     while (format.digits < 6 && !all([&](double v) {
-               if (in_decimal_range(std::fabs(v))) return true;
+               if (decimal(v)) return true;
                const double power = std::pow(10.0, std::floor(std::log10(std::fabs(v))));
                return exact(v / power, power, format.digits - 1, format.quantum);
            }))
@@ -93,17 +98,31 @@ AxisLabels axis_labels(const std::vector<double>& ticks) {
     return format;
 }
 
+}  // namespace
+
+AxisLabels axis_labels(const std::vector<double>& ticks) {
+    const auto longest = [&](const AxisLabels& format) {
+        qsizetype length = 0;
+        for (const double tick : ticks) length = std::max(length, axis_label(tick, format).size());
+        return length;
+    };
+    const AxisLabels plain = labels_in_form(ticks, false);
+    const AxisLabels scientific = labels_in_form(ticks, true);
+    return longest(scientific) < longest(plain) ? scientific : plain;
+}
+
 QString axis_labels_text(const AxisLabels& format) {
-    return QStringLiteral("%1|%2|%3").arg(format.decimals).arg(format.digits).arg(format.quantum, 0, 'g', 17);
+    return QStringLiteral("%1|%2|%3|%4").arg(format.decimals).arg(format.digits).arg(format.quantum, 0, 'g', 17).arg(format.scientific ? 1 : 0);
 }
 
 AxisLabels axis_labels_from_text(const QString& text) {
     AxisLabels format;
     const QStringList parts = text.split(u'|');
-    if (parts.size() == 3) {
+    if (parts.size() == 4) {
         format.decimals = parts[0].toInt();
         format.digits = parts[1].toInt();
         format.quantum = parts[2].toDouble();
+        format.scientific = parts[3] == QLatin1String("1");
     }
     return format;
 }

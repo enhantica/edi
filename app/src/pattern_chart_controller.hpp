@@ -26,13 +26,14 @@
 
 namespace edi_app {
 
-// How an axis writes its tick labels, by the rule for numbers (ADR-0017 §21): each tick on its own, in decimals unless a
-// power of ten is shorter (edi::shorter_form), trailing zeros dropped. `decimals` and `digits` are the fewest that write every tick exactly, or else tell them apart;
+// How an axis writes its tick labels, by the rule for numbers (ADR-0017 §21): all its ticks in decimals, or all with a
+// power of ten when that makes the longest label shorter, trailing zeros dropped. `decimals` and `digits` are the fewest that write every tick exactly, or else tell them apart;
 // `quantum` is the size below which a tick is zero (the rounding left in a computed tick).
 struct AxisLabels {
     int decimals = 0;
     int digits = 3;
     double quantum = 0.0;
+    bool scientific = false;
 };
 AxisLabels axis_labels(const std::vector<double>& ticks);
 QString axis_label(double value, const AxisLabels& format);

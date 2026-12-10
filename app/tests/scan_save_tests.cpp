@@ -221,6 +221,11 @@ private slots:
         };
         QCOMPARE(labels({0, 500, 1000, 1500}), QStringLiteral("0 500 1000 1500"));
         QCOMPARE(labels({10000, 20000}), QStringLiteral("10000 20000"));
+        QCOMPARE(labels({0, 25000, 50000, 75000, 100000}), QStringLiteral("0 25000 50000 75000 100000"));
+        QCOMPARE(labels({0, 1e6, 2e6}), QStringLiteral("0 1×10⁶ 2×10⁶"));
+        QCOMPARE(labels({100, 1e8}), QStringLiteral("1×10² 1×10⁸"));
+        const auto kept = edi_app::axis_labels_from_text(edi_app::axis_labels_text(edi_app::axis_labels({100, 1e8})));
+        QCOMPARE(edi_app::axis_label(100, kept), QStringLiteral("1×10²"));
         QCOMPARE(labels({1e8, 1.25e8}), QStringLiteral("1×10⁸ 1.25×10⁸"));
         QCOMPARE(labels({0.0005, 0.001}), QStringLiteral("0.0005 0.001"));
         QCOMPARE(QString::fromStdString(edi::table_text(4677.88, "4677.88(56)", true)), QStringLiteral("4677.88(56)"));

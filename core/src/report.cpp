@@ -300,9 +300,13 @@ std::string shown_decimal(const std::string& text, std::optional<int> place) {
 
 }  // namespace
 
+std::string plain_form(const std::string& mantissa, int power) { return shifted(mantissa, -power); }
+
+std::string power_form(const std::string& mantissa, int power) { return mantissa + exponent_text(power, true); }
+
 std::string shorter_form(const std::string& mantissa, int power) {
-    const std::string plain = shifted(mantissa, -power);
-    const std::string scientific = mantissa + exponent_text(power, true);
+    const std::string plain = plain_form(mantissa, power);
+    const std::string scientific = power_form(mantissa, power);
     return shown_width(scientific) < shown_width(plain) ? scientific : plain;
 }
 

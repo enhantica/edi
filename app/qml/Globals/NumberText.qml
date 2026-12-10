@@ -91,8 +91,9 @@ QtObject {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberPlain, value, width, undefined, undefined);
     }
 
-    // How an axis writes its ticks, each on its own by the rule above, trailing zeros dropped (500, 1000, 1×10⁵), with
-    // the fewest digits that write every tick exactly, or else tell neighbours apart. `shared` is not used.
+    // How an axis writes its ticks: all plainly, or all with a power of ten when that makes the longest label shorter
+    // (25000 to 100000, 1×10⁸ to 3×10⁸), trailing zeros dropped, with the fewest digits that write every tick exactly, or
+    // else tell neighbours apart. `shared` is not used.
     function axisFormat(ticks, shared) {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberAxisFormat, ticks, shared, undefined, undefined);
     }

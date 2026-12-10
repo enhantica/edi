@@ -9069,7 +9069,7 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
         if (!finiteNumber(su) || su.toNumber() <= 0.0) return QJSValue(QString());
         return QJSValue(finiteNumber(number) ? shownPair(number, su, QJSValue()).second : ownSu(su.toNumber()));
     };
-    // Axis labels, each tick written on its own by the rule (pattern_chart_controller.hpp: axis_labels).
+    // Axis labels, every tick of an axis in one form (pattern_chart_controller.hpp: axis_labels).
     if (operation == NumberAxisFormat) {
         std::vector<double> ticks;
         const int count = value.property(QStringLiteral("length")).toInt();
