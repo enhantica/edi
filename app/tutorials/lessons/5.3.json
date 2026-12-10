@@ -159,14 +159,14 @@
         },
         {
           "title": "Keep the maximal groups",
-          "text": "Choose **levels: Maximal only**. For k = 0, each of these 8 groups comes from one irrep (irreducible representation) of Pnma: one of the independent ways moments can change under its symmetry operations. Each box names its group, and its third line gives the moment components the group allows on each magnetic site.",
+          "text": "Choose **levels: Maximal only**. For k = 0, each of these 8 groups comes from one irrep (irreducible representation) of Pnma: one of the independent ways moments can change under its symmetry operations. Each box names its group; hold the pointer over a box to see the moment components the group allows on each magnetic site.",
           "page": "structure",
           "target": "magnetic.levels",
           "check": "pick:magnetic.levels=Maximal only"
         },
         {
           "title": "Read the Pnma box",
-          "text": "Each box gives a group's name, then its BNS number and its type, then the moment components it allows on each site. BNS is the Belov–Neronova–Smirnova numbering of magnetic space groups. The **Pnma** box, **62.441 · type I**, keeps every symmetry of the crystal structure: type I means none of its operations includes time reversal. Its operations are those of Pnma alone. With **parameters: Symmetry modes**, the third line names the irrep instead.",
+          "text": "Each box gives a group's name, then its BNS number and its type. BNS is the Belov–Neronova–Smirnova numbering of magnetic space groups. The **Pnma** box, **62.441 · type I**, keeps every symmetry of the crystal structure: type I means none of its operations includes time reversal. Its operations are those of Pnma alone. With **parameters: Symmetry modes**, a third line names the irrep.",
           "page": "structure",
           "target": "magnetic.node.15.card"
         },

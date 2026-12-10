@@ -11088,6 +11088,9 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     try {
         preview_->apply(change, applied, applied_result);
         result.applied = *applied;
+        // A change the user made to a project that calculates: its calculation decides whether it stays.
+        if (result.applied && !restoring && !applying_view_ && load == 0 && !scan_projection && !calculation_refused_)
+            edit_calculation_ = EditCalculation{action_undo_base_, preview_->newest_request()};
         // A load's publication applied: its copied folder is the project's from here, whatever is announced next
         // (edi ADR-0126, the copy's states).
         if (result.applied && load != 0) settleApplied(load);
@@ -12930,6 +12933,13 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     registry_->setSpellingDeferred(false);
     if (retired_) return;
     if (view) refreshSpellingLater();
+    // The calculation of a change the user just made, refused: the change goes back once this is published.
+    std::optional<EditCalculation> refused_edit;
+    if (edit_calculation_ && result.generation >= edit_calculation_->generation) {
+        if (!result.refusal.empty() && !finishing_scan) refused_edit = edit_calculation_;
+        edit_calculation_.reset();
+    }
+    calculation_refused_ = !result.refusal.empty();
     // The project holds the calculation now (or its refusal, with every computed category cleared): the
     // tables, the charts, the texts and the report follow, once.
     const QString error = QString::fromStdString(result.refusal);
@@ -12958,6 +12968,29 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     if (retired_) return;
     if (finishing_scan)
         fit_->finishScanProjection(view_request, projected_dataset_, error.isEmpty(), error);
+    if (refused_edit) undoRefusedEdit(*refused_edit, error);
+}
+
+void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QString& reason) {
+    // Queued, as Undo is an edit and this runs inside a publication. Only a change that added one undo step of its
+    // own goes back, and only if nothing changed the project since; otherwise the chart says why it is empty.
+    const QPointer<ProjectViewModel> self(this);
+    const quint64 revision = revision_;
+    QMetaObject::invokeMethod(
+        this,
+        [self, edit, reason, revision] {
+            if (!self || self->retired_ || self->revision_ != revision) return;
+            if (self->undo_history_.size() != edit.undo_base + 1) return;
+            const bool loaded = std::holds_alternative<LoadedData>(self->undo_history_.back());
+            self->undo();
+            if (!self || self->retired_ || self->undo_history_.size() != edit.undo_base) return;
+            self->announceRefused(
+                loaded ? ProjectViewModel::tr("The data were not loaded, as the pattern cannot be calculated with them: %1")
+                             .arg(reason)
+                       : ProjectViewModel::tr("The change was undone, as the pattern cannot be calculated with it: %1")
+                             .arg(reason));
+        },
+        Qt::QueuedConnection);
 }
 
 void ProjectViewModel::publishRegistry() {

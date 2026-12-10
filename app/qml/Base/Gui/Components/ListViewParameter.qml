@@ -146,17 +146,11 @@ EaElements.TextInput {
         id: menuArea
         anchors.fill: parent
         cursorShape: undefined //Qt.PointingHandCursor
-        acceptedButtons: control.clickOpensMenu ? Qt.LeftButton | Qt.RightButton : Qt.RightButton
+        // A click opens the popup where the cell offers one (the owner, 2026-11-22: no right click needed).
+        enabled: control.clickOpensMenu
+        acceptedButtons: Qt.LeftButton
         onClicked: mouse => {
-            if (mouse.button === Qt.RightButton || control.clickOpensMenu) {
-                control.openContextMenu(menuArea);
-            }
-            mouse.accepted = false;
-        }
-        onPressAndHold: mouse => {
-            if (mouse.source === Qt.MouseEventNotSynthesized) {
-                control.openContextMenu(menuArea);
-            }
+            control.openContextMenu(menuArea);
             mouse.accepted = false;
         }
         // Menu

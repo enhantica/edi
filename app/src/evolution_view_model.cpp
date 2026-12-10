@@ -543,6 +543,14 @@ void EvolutionViewModel::addRow(int dataset, const std::vector<std::string>& cel
         rebuild();
         return;
     }
+    if (rebuilding_) {
+        pending_rows_.push_back({dataset, cells, static_cast<std::int64_t>(session_->index().end)});
+        return;
+    }
+    appendRow(dataset, cells);
+}
+
+void EvolutionViewModel::appendRow(int dataset, const std::vector<std::string>& cells) {
     // Per experiment the row's points are in results_experiments.csv, written before the point's row: that point's
     // rows alone are read (edi ADR-0089 point 7), as the rebuild would read them.
     if (per_experiment_) {
@@ -712,6 +720,8 @@ void EvolutionViewModel::rebuild() {
     rebuild_owed_ = false;
     const std::uint64_t request = ++rebuild_request_;
     wanted_rebuild_->store(request);
+    pending_rows_.clear();  // the read covers every row so far
+    // Not announced: the chart keeps its last drawing until the read is in.
     points_.clear();
     template_point_ = per_experiment_ ? std::nullopt : templatePoint();
     if (template_point_) {
@@ -808,12 +818,11 @@ void EvolutionViewModel::rebuild() {
                     return;  // a newer read was asked for, or the view is gone
                 }
                 self->rebuilding_ = false;
-                if (self->session_ != nullptr && self->session_->index().end != end) {
-                    self->rebuild();
-#if EDI_UI_INSTRUMENTATION
-                    if (work) EDI_UI_TRACE("discard", evolution_work(request));
-#endif
-                    return;
+                // Rows the fit added during the read are appended after it, not read again: a whole read of a long
+                // series takes longer than the next row, so starting over would never finish.
+                std::vector<PendingRow> later;
+                for (PendingRow& row : std::exchange(self->pending_rows_, {})) {
+                    if (row.end > end) later.push_back(std::move(row));
                 }
                 self->points_ = std::move(points);
 #if EDI_UI_INSTRUMENTATION
@@ -841,6 +850,14 @@ void EvolutionViewModel::rebuild() {
                 if (work) self->traceDeliverRebuild(request, before);
                 EDI_UI_TRACE("view-publication", self->traceViewState());
 #endif
+                for (const PendingRow& row : later) {
+                    if (!self || request != self->rebuild_request_) return;  // deleted, or a row asked for a new read
+                    if (self->rebuilding_) {
+                        self->pending_rows_.push_back(row);
+                    } else {
+                        self->appendRow(row.dataset, row.cells);
+                    }
+                }
             };
 #if EDI_UI_INSTRUMENTATION
         if (work) {

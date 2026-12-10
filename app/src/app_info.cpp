@@ -11910,17 +11910,6 @@ QJSValue ApplicationInfo::parameterFieldValue(bool error) const {
     }
     return panelUsageRead(f, panelUsageContextRead(f, "parameter"), field);
 }
-void ApplicationInfo::parameterFieldMenu(const QJSValue& parent) const {
-    const auto f = panelUsageEngine(this);
-    if (panelUsageContextRead(f, "contextMenu").isNull()) {
-        const auto component = panelUsageContextRead(f, "contextMenuComponent"); panelUsageContextWrite(f, "contextMenu", panelUsageMemberCall(f, component, "createObject", {parent}));
-    }
-    projectInvoke(f, "contextMenu", "popup");
-}
-void ApplicationInfo::parameterFieldMouse(const QJSValue& mouse, bool hold) const {
-    const auto f = panelUsageEngine(this); const auto actual = panelUsageRead(f, mouse, hold ? "source" : "button"), wanted = assistantContextField(f, "Qt", hold ? "MouseEventNotSynthesized" : "RightButton");
-    if (actual.strictlyEquals(wanted)) { const auto control = panelUsageContextRead(f, "control"); panelUsageDeferredMemberCall(f, control, "openContextMenu", [&] { return QJSValueList{panelUsageContextRead(f, "menuArea")}; }); }
-}
 #if EDI_APP_ASSISTANT
 QJSValue ApplicationInfo::assistantPlanDescription() const {
     const auto f = panelUsageEngine(this); const auto plan = assistantContextField(f, "card", "assistant"); const auto actual = panelUsageRead(f, plan, "pendingPlan");

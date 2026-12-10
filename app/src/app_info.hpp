@@ -913,8 +913,6 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void aboutPopulateComponents() const;
     Q_INVOKABLE QJSValue aboutComponentsWidth() const;
     Q_INVOKABLE QJSValue parameterFieldValue(bool error) const;
-    Q_INVOKABLE void parameterFieldMenu(const QJSValue& parent) const;
-    Q_INVOKABLE void parameterFieldMouse(const QJSValue& mouse, bool hold) const;
 #if EDI_APP_ASSISTANT
     Q_INVOKABLE QJSValue assistantPlanDescription() const;
     Q_INVOKABLE QJSValue assistantSkillsIndex() const;

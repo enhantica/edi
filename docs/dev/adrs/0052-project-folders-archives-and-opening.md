@@ -444,7 +444,9 @@ is an external panel-service issue; no alternate picker or speculative provider 
 
 A processed scan's stage can generate analysis/scan-run.json even when no earlier run record exists. The staged
 save records that actual write before sealing its carried-file receipt, so its own output is not mistaken for
-an unexpected added file. Existing carried files still undergo the ordinary receipt checks.
+an unexpected added file. Existing carried files still undergo the ordinary receipt checks. The save sequence's second
+write (after the read-back) can update the carried run record's template digest too; the files it reports join
+the same list, so a scan fitted first as one dataset and then as a scan still saves.
 
 - [Qt QFileDialog native platform behavior](https://doc.qt.io/qt-6/qfiledialog.html)
 

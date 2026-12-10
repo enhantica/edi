@@ -153,7 +153,10 @@ AppDialog {
             objectName: "webAddress.progress"
             visible: dialog.showWork
             width: parent.width
+            // As tall as the status bar's progress bar (FitStatusItem.frameHeight) and in its font.
+            height: Math.round(EaStyle.Sizes.fontPixelSize * 2)
             fitting: true
+            fontFamily: EaStyle.Fonts.ptMono.name
             indeterminate: dialog.reading || dialog.search.progressShare < 0
             fraction: Math.max(0, dialog.search.progressShare)
             text: dialog.reading ? qsTr("Reading the file") : dialog.search.progress !== "" ? dialog.search.progress : qsTr("Reading the address")

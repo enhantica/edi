@@ -42,7 +42,8 @@ Flickable {
     // the lines stay the covering edges of the hovered or pinned card's lineage. `isotropyOnly` hides the cards
     // without an order parameter on the current selection.
     property bool isotropyOnly: false
-    // With Moments (ADR-0078) the third line gives each site's allowed moment components and no irrep is shown.
+    // With Moments (ADR-0078) a card has two lines; its tooltip gives each site's allowed moment components, and no
+    // irrep is shown (the owner, 2026-12-10).
     property bool symmetryModes: false
     // crysta's reason when the irreps were not computed: every card is then greyed.
     property string isotropyRefusal: ""
@@ -94,7 +95,7 @@ Flickable {
         }).filter(text => text !== "").join(" · ");
     }
     function thirdLineOf(n) {
-        return symmetryModes ? irrepLineOf(n) : momentsLineOf(n);
+        return symmetryModes ? irrepLineOf(n) : "";
     }
     function thirdToolTipOf(n) {
         return symmetryModes ? irrepToolTipOf(n) : momentsLineOf(n).split(" · ").join("\n");
@@ -292,7 +293,7 @@ Flickable {
     }
     readonly property real twoLineHeight: cardMargin + nameMetrics.height + cardSpacing + lineMetrics.height + cardPadding
     readonly property int rootHeight: Math.ceil(twoLineHeight)
-    readonly property int nodeHeight: Math.ceil(twoLineHeight + cardSpacing + lineMetrics.height)
+    readonly property int nodeHeight: Math.ceil(symmetryModes ? twoLineHeight + cardSpacing + lineMetrics.height : twoLineHeight)
     // About twice the earlier spacing between cards, in the font's units as the app's other spacings.
     readonly property int gap: Math.round(EaStyle.Sizes.fontPixelSize * 1.4)
     readonly property int headerHeight: Math.round(EaStyle.Sizes.fontPixelSize * 2)
@@ -809,7 +810,7 @@ Flickable {
                 // The card's third line explained on hover: its labels whole, or why the group is greyed (the owner,
                 // 2026-11-30), and what a `~` means.
                 Loader {
-                    active: cardArea.containsMouse && !eyeArea.containsMouse && !pinArea.containsMouse && graph.thirdLineOf(node.data_) !== ""
+                    active: cardArea.containsMouse && !eyeArea.containsMouse && !pinArea.containsMouse && graph.thirdToolTipOf(node.data_) !== ""
                     sourceComponent: EaElements.ToolTip {
                         parent: node
                         text: graph.thirdToolTipOf(node.data_)
@@ -895,7 +896,8 @@ Flickable {
                 font.pixelSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.85)
                 horizontalAlignment: Text.AlignLeft
                 // Greyed when the group is no irrep's isotropy subgroup (the owner, 2026-11-30).
-                color: !graph.symmetryModes || graph.isIsotropy(look.data_) ? look.ink : EaStyle.Colors.themeForegroundDisabled
+                visible: graph.symmetryModes
+                color: graph.isIsotropy(look.data_) ? look.ink : EaStyle.Colors.themeForegroundDisabled
                 text: graph.thirdLineOf(look.data_)
             }
         }

@@ -14,7 +14,7 @@ import edi.app
 // `background`: one line with the type selector over the core's supported types, the manual/auto choice of the
 // estimate and, for `polynomial`, its origin or, for `chebyshev`, its domain; then that type's table — for
 // `line-segment` the point list (id, position, intensity), for the others the term list (id, order, coefficient),
-// each with append and remove. Every type has Estimate, from the measured pattern with the settings in Extras
+// each with append and remove. Every type has Estimate, from the measured pattern with the settings in Tools
 // (BackgroundExtrasGroup, ADR-0040).
 // Another type replaces the background, as diffraction-lib's does: the new type starts empty, so a background that
 // holds rows asks first.
@@ -30,8 +30,8 @@ Column {
     // and the buttons below it are disabled until the mode is manual (the owner, 2026-10-20).
     readonly property bool automatic: experiment !== null && experiment.backgroundEstimateMode === "auto"
     // Why those buttons are disabled, in place of what they do.
-    readonly property string autoPointsTip: qsTr("Auto estimates the points before each calculation. Choose Manual to edit or estimate them yourself.")
-    readonly property string autoTermsTip: qsTr("Auto estimates the terms before each calculation. Choose Manual to edit or estimate them yourself.")
+    readonly property string autoPointsTip: qsTr("Auto estimates the points before each calculation. Choose Manual in Tools to edit or estimate them yourself.")
+    readonly property string autoTermsTip: qsTr("Auto estimates the terms before each calculation. Choose Manual in Tools to edit or estimate them yourself.")
     // Estimate works on the measured pattern: without one it is disabled, its tooltip saying why (the owner, 2026-10-27).
     readonly property bool measured: experiment !== null && !experiment.calculationOnly
     readonly property string needsDataTip: qsTr("Estimate needs measured data: load data into this experiment first")
@@ -73,13 +73,13 @@ Column {
 
     spacing: AppSizes.groupContentSpacing
 
-    // One line above the table (the owner, 2026-10-20): the type and the estimation mode, then a polynomial's origin
-    // or a Chebyshev series' domain, all of one width.
+    // One line above the table (the owner, 2026-10-20): the type, then a polynomial's origin or a Chebyshev series'
+    // domain, all of one width. The estimation mode is an advanced choice, on Tools beside the method (the owner, 2026-12-10).
     EaElements.GroupRow {
         id: settingsRow
 
         readonly property string kind: group.experiment ? group.experiment.backgroundType : ""
-        readonly property int fields: kind === "chebyshev" ? 4 : kind === "polynomial" ? 3 : 2
+        readonly property int fields: kind === "chebyshev" ? 3 : 2
         readonly property real fieldWidth: (EaStyle.Sizes.sideBarContentWidth - (fields - 1) * spacing) / fields
 
         spacing: AppSizes.inputSpacing
@@ -91,17 +91,6 @@ Column {
             options: group.experiment ? group.experiment.backgroundTypeOptions : null
             token: group.experiment ? group.experiment.backgroundType : ""
             onSelected: token => group.chooseType(token)
-        }
-        // Manual keeps the points or terms as they are and lets them be edited; auto re-estimates them when the data
-        // or the estimate settings change, and keeps them from hand edits (ADR-0040).
-        SelectorField {
-            objectName: "background_estimate.mode"
-            width: settingsRow.fieldWidth
-            uid: "background_estimate.mode"
-            options: group.experiment ? group.experiment.backgroundEstimateModes : null
-            token: group.experiment ? group.experiment.backgroundEstimateMode : ""
-            onSelected: token => group.experiment.backgroundEstimateMode = token
-            helpText: qsTr("Manual: you edit the background, and Estimate replaces it when you ask. Auto: it is estimated again when the data or the Extra settings change; choose Manual to edit it.")
         }
         ValueField {
             objectName: "background.origin"
@@ -287,7 +276,7 @@ Column {
                 EstimateButton {
                     width: pointButtons.buttonWidth
                     active: group.measured && !group.automatic
-                    toolTip: group.automatic ? group.autoPointsTip : group.measured ? qsTr("Estimate the points from the measured pattern, with the settings in Extras") : group.needsDataTip
+                    toolTip: group.automatic ? group.autoPointsTip : group.measured ? qsTr("Estimate the points from the measured pattern, with the settings in Tools") : group.needsDataTip
                 }
             }
         }
@@ -420,7 +409,7 @@ Column {
                 EstimateButton {
                     width: termButtons.buttonWidth
                     active: group.measured && !group.automatic
-                    toolTip: group.automatic ? group.autoTermsTip : group.measured ? qsTr("Estimate the terms from the measured pattern, with the settings in Extras") : group.needsDataTip
+                    toolTip: group.automatic ? group.autoTermsTip : group.measured ? qsTr("Estimate the terms from the measured pattern, with the settings in Tools") : group.needsDataTip
                 }
             }
         }
