@@ -180,6 +180,50 @@ private slots:
         QVERIFY(QFileInfo(root.filePath("analysis/results.csv")).size() > 0);
     }
 
+    // A scan fitted first as one dataset, then as a scan: the save's second write updates the run record's template
+    // digest, and Save As still lands (lesson 6.5 stopped here: the copy was refused as changed while saving).
+    void saveAsLandsAfterASingleFitThenAScan() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_latp-bm01_scan/project"));
+        const QString folder = root.filePath(QStringLiteral("project"));
+        for (const auto& relative : {"project.edi", "structures/alpo4_c2221.edi", "structures/alpo4_p63mc.edi",
+                                     "structures/latp.edi", "experiments/bm01.edi", "experiments/bm01_scan/latp_240.dat",
+                                     "experiments/bm01_scan/latp_241.dat", "experiments/bm01_scan/latp_242.dat",
+                                     "experiments/bm01_scan/latp_312.dat", "analysis/analysis.edi"}) {
+            const auto target = QDir(folder).filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QVERIFY(QFile::copy(source.filePath(QString::fromUtf8(relative)), target));
+        }
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
+        auto* fit = project->fit();
+        QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
+        const auto runAs = [&](const QString& mode) {
+            project->analysis()->setFittingMode(mode);
+            QCOMPARE(project->analysis()->fittingMode(), mode);
+            QSignalSpy ended(fit, mode == QLatin1String("single") ? &edi_app::FitViewModel::finished
+                                                                   : &edi_app::FitViewModel::scanFinished);
+            fit->start();
+            QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 300000);
+            QTRY_VERIFY_WITH_TIMEOUT(project->saveRefusal().isEmpty(), 20000);
+        };
+        runAs(QStringLiteral("single"));
+        if (QTest::currentTestFailed()) return;
+        runAs(QStringLiteral("sequential"));
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(QFileInfo::exists(QDir(folder).filePath("analysis/scan-run.json")));
+        const QString saved = root.filePath(QStringLiteral("latp_scan"));
+        QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session->lastError()));
+        QCOMPARE(QFileInfo(session->projectLocation()).canonicalFilePath(), QFileInfo(saved).canonicalFilePath());
+        QVERIFY(QFileInfo::exists(QDir(saved).filePath("analysis/scan-run.json")));
+    }
+
     // ADR-0017 §21: plain decimals unless the power of ten is strictly shorter, lengths counted by hand.
     void numbersTakeTheirShorterForm_data() {
         QTest::addColumn<double>("value");

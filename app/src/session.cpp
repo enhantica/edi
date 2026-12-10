@@ -1573,7 +1573,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
             if (const QString changed = project_->seriesFileChanged(operation.inputs, false); !changed.isEmpty())
                 throw edi::IoError(changed.toStdString());
         }
-        edi::adopt_saved_project(*copy, staged.folder.toStdString());
+        edi::adopt_saved_project(*copy, staged.folder.toStdString(), &migratedResults);
         staged.project = std::move(copy);
     } catch (const std::exception& refusal) {
         if (!staged.root.isEmpty()) {

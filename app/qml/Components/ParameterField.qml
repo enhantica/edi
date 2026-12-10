@@ -28,14 +28,6 @@ EaElements.ParamTextField {
     readonly property bool refinable: item === null || item.refinable
     // The fit toggle where a fit can vary the value, or while it is free so the flag can be cleared (edi ADR-0053).
     readonly property bool canFit: item === null || item.fittable || item.free
-    // Without measured data in any experiment nothing is fitted, so the free toggle is disabled (edi ADR-0046).
-    readonly property bool measured: Session.project === null || Session.project.fit.measured
-    Binding {
-        target: field.fitCheckBox
-        when: field.fitCheckBox !== null
-        property: "enabled"
-        value: field.measured
-    }
     // A value outside its range (a fit writes its values unchecked) is red with the range, as in a table cell.
     readonly property bool outsideRange: item !== null && item.outsideRange
     readonly property string warningText: refusal !== "" ? refusal : outsideRange ? qsTr("Outside its range, %1 to %2").arg(item.minimum).arg(item.maximum) : item !== null ? item.domainWarning : ""
@@ -224,5 +216,4 @@ EaElements.ParamTextField {
     function commit() {
         ApplicationInfo.editorCommit(ApplicationInfo.ParameterFieldEditor);
     }
-    onFitToggled: checked => ApplicationInfo.parameterEditorFitToggled(checked)
 }
