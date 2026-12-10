@@ -47,6 +47,29 @@ struct FitWorkProgress {
 };
 using FitWorkCallback = std::function<void(const FitWorkProgress&)>;
 
+/// The unit of work the solver is in, from its start to its end: one Jacobian, the step after it, the statistics.
+/// Two of one stage in a row are two units, each with its own time.
+class FitWorkUnit {
+   public:
+    using TimePoint = std::chrono::steady_clock::time_point;
+    void note(const FitWorkProgress& progress, TimePoint now) {
+        const bool same = progress_ && progress.stage == progress_->stage && progress.done != 0 &&
+                          progress.total == progress_->total && progress.done >= progress_->done;
+        if (!same) since_ = now;
+        progress_ = progress;
+        if (progress.total != 0 && progress.done >= progress.total) progress_.reset();  // a counted unit's end
+    }
+    void end() { progress_.reset(); }
+    /// The unit, once it has run for `at_least`.
+    std::optional<FitWorkProgress> running_for(std::chrono::milliseconds at_least, TimePoint now) const {
+        return progress_ && now - since_ >= at_least ? progress_ : std::nullopt;
+    }
+
+   private:
+    std::optional<FitWorkProgress> progress_;
+    TimePoint since_;
+};
+
 /// A thread-safe sample of the joint solver clock (ADR-0045), in milliseconds.
 class FitSolverClock {
    public:
@@ -62,9 +85,10 @@ class FitSolverClock {
     std::optional<TimePoint> end_;
 };
 
-/// While alive, forwards joint fit work on the calling thread. The clock must outlive the scope.
+/// While alive, forwards fit work on the calling thread. The clock, which a joint fit runs, must outlive the scope.
 class FitWorkScope {
    public:
+    explicit FitWorkScope(FitWorkCallback callback);
     FitWorkScope(FitWorkCallback callback, FitSolverClock& clock);
     ~FitWorkScope();
     FitWorkScope(const FitWorkScope&) = delete;
@@ -141,6 +165,8 @@ class FitJob {
         std::function<void(const ParametricIterate&)> parametric_iterate;
         /// Work progress from a joint fit, paced before delivery on the owner thread.
         std::function<void(const FitWorkProgress&)> work_progress;
+        // Once, when the last descent is done and the uncertainties, the results or a scan's rows remain.
+        std::function<void()> finishing;
     };
     // Test instrumentation: production constructs a FitJob without it.
     struct Seams {
@@ -184,6 +210,8 @@ class FitJob {
     work::Ticket ticket() const noexcept;
     /// The joint solver's elapsed time, absent until the solver starts.
     std::optional<double> solver_elapsed_ms() const;
+    // The solver's current unit of work, once it has itself run for `at_least`: none for a scan.
+    std::optional<FitWorkProgress> long_work(std::chrono::milliseconds at_least) const;
 
    private:
     struct State;

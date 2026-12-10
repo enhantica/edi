@@ -14,6 +14,7 @@
 #include <QtQml/qqmlregistration.h>
 #include <cstdint>
 #include <deque>
+#include <chrono>
 #include <memory>
 #include <functional>
 #include <map>
@@ -186,7 +187,7 @@ class FitViewModel : public QObject {
     // order. A stage inside one of them is named, with its count, only while it has run for over two seconds
     // (longStage).
     Q_PROPERTY(QString stepText READ stepText NOTIFY stepTextChanged)
-    Q_PROPERTY(bool longStage READ longStage NOTIFY longStageChanged)
+    Q_PROPERTY(bool longStage READ longStage NOTIFY workStageChanged)
     Q_PROPERTY(QString goodnessOfFit READ goodnessOfFit NOTIFY goodnessOfFitChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString outcome READ outcome NOTIFY outcomeChanged)
@@ -285,7 +286,7 @@ class FitViewModel : public QObject {
     int workDone() const { return work_progress_ ? static_cast<int>(work_progress_->done) : 0; }
     int workTotal() const { return work_progress_ ? static_cast<int>(work_progress_->total) : 0; }
     QString stepText() const { return step_text_; }
-    bool longStage() const { return long_stage_; }
+    bool longStage() const { return work_progress_.has_value(); }
     QString goodnessOfFit() const { return goodness_of_fit_; }
     QString status() const { return status_; }
     QString outcome() const { return outcome_; }
@@ -392,7 +393,6 @@ class FitViewModel : public QObject {
     void workDoneChanged();
     void workTotalChanged();
     void stepTextChanged();
-    void longStageChanged();
     void goodnessOfFitChanged();
     void statusChanged();
     void outcomeChanged();
@@ -573,15 +573,16 @@ class FitViewModel : public QObject {
     bool viewReady() const;
     // The running fit's clock, shown once a second.
     QElapsedTimer clock_;
+    std::chrono::steady_clock::time_point scan_began_;  // the files' end times are told on this clock
+    double sinceScanBegan(std::chrono::steady_clock::time_point at) const;
     QTimer clock_timer_;
-    std::optional<edi::FitWorkProgress> work_progress_;
-    // The fit's step as the status bar names it, and the two seconds a stage takes to be named in it.
+    std::optional<edi::FitWorkProgress> work_progress_;  // a long stage's
+    // The fit's step as the status bar names it, and the stage inside it that has run for two seconds.
     enum class FitStep { Preparing, Fitting, Finishing };
-    void setLongStage(bool shown);
+    void startFitStep(FitStep step);
     void syncStepText();
     FitStep fit_step_ = FitStep::Preparing;
     QTimer stage_timer_;
-    bool long_stage_ = false;
     QString step_text_;
     // The running scan's time left, told once a second.
     void showTimeLeft();

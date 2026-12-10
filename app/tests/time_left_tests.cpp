@@ -13,11 +13,22 @@ namespace {
 using Progress = std::function<int(double)>;
 constexpr int kNone = -1;
 
-std::vector<int> shown(const Progress& done, int total, int seconds, int resumed = 0) {
+// The clock ticks `phase` seconds after each whole one; a file is told at the first tick `late` seconds past its end.
+std::vector<int> shown(const Progress& done, int total, int seconds, int resumed = 0, double phase = 0.0,
+                       double late = 0.0) {
     edi_app::TimeLeft left;
-    left.start(0.0, resumed);
+    left.start(0.0);
     std::vector<int> out{kNone};
-    for (int t = 1; t <= seconds; ++t) out.push_back(left.tick(t, done(t), total).value_or(kNone));
+    int ended = resumed;
+    std::vector<double> ends;
+    std::size_t told = 0;
+    for (int t = 1; t <= seconds; ++t) {
+        const double now = t + phase;
+        for (int i = 999; i >= 0; --i)
+            for (const double at = now - 0.001 * i; ended < std::min(total, done(at + 1e-6)); ++ended) ends.push_back(at);
+        for (; told < ends.size() && ends[told] + late <= now; ++told) left.fitted(ends[told]);
+        out.push_back(left.tick(now, total - resumed - static_cast<int>(told)).value_or(kNone));
+    }
     return out;
 }
 
@@ -42,6 +53,22 @@ class TimeLeftTests : public QObject {
         QVERIFY(values[2] != kNone);
         QVERIFY(calm(values, 0, 2));
         for (int t = 3; t < 95; ++t) QVERIFY2(std::abs(values[t] - (100 - t)) <= 2, qPrintable(QString::number(t)));
+    }
+    void aSteadyPaceTicksWithTheClock() {
+        // Files of a steady length, whatever the clock's phase and the delivery's delay: a second a second, every one.
+        for (double length : {0.7, 1.4, 3.3, 3.7}) {
+            for (double phase : {0.0, 0.35, 0.8}) {
+                for (double late : {0.0, 0.9}) {
+                    const int files = static_cast<int>(200 / length);
+                    const auto values = shown([&](double t) { return static_cast<int>(t / length); }, files, 190, 0,
+                                              phase, late);
+                    for (int t = 12; t < 185; ++t)
+                        QVERIFY2(values[t - 1] - values[t] == 1,
+                                 qPrintable(QStringLiteral("%1 s files, phase %2, late %3, at %4: %5 then %6")
+                                                .arg(length).arg(phase).arg(late).arg(t).arg(values[t - 1]).arg(values[t])));
+                }
+            }
+        }
     }
     void slowFilesCountDownBetweenThem() {
         // 20 files of 8 s each: between two of them the count goes on.
@@ -88,9 +115,12 @@ class TimeLeftTests : public QObject {
     }
     void twoTicksInOneMomentChangeNothing() {
         edi_app::TimeLeft left;
-        left.start(0.0, 0);
-        for (int t = 1; t <= 5; ++t) left.tick(t, t, 100);
-        QCOMPARE(left.tick(5.0, 50, 100), left.tick(5.0, 51, 100));
+        left.start(0.0);
+        for (int t = 1; t <= 5; ++t) {
+            left.fitted(t);
+            left.tick(t, 100 - t);
+        }
+        QCOMPARE(left.tick(5.0, 50), left.tick(5.0, 49));
     }
 };
 

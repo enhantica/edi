@@ -3,83 +3,84 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <optional>
 #include <vector>
 
 namespace edi_app {
 
-// The time a sequential fit still needs, as the status bar counts it down. Told once a second how many files are
-// done; a file alone never moves it. It follows the recent pace gently and grows only when the fit has been slower for
-// a while, so a short pause does not move it. Seconds come from the caller's clock.
+// The time a sequential fit still needs, as the status bar counts it down. Told when each file ended, and once a second
+// how many are left. It counts a second a second while the recent pace agrees with it, is drawn gently to the pace's
+// estimate when not, and grows only once the fit has been slower for a while. Seconds come from the caller's clock.
 class TimeLeft {
    public:
-    /// Starts over, with the files an earlier run already fitted.
-    void start(double now, int done) {
-        samples_.assign(1, {now, done});
+    void start(double now) {
+        ends_.assign(1, now);
+        ticked_ = now;
         shown_.reset();
         behind_ = 0.0;
-        last_done_ = now;
+    }
+
+    /// A file's fit ended at `at`, which may be told later.
+    void fitted(double at) {
+        if (ends_.empty()) start(at);
+        ends_.push_back(std::max(at, ends_.back()));
     }
 
     /// One second's update; the whole seconds to show, or nothing yet.
-    std::optional<int> tick(double now, int done, int total) {
-        if (samples_.empty()) start(now, done);
-        const double step = now - samples_.back().at;
+    std::optional<int> tick(double now, int left) {
+        if (ends_.empty()) start(now);
+        double step = now - ticked_;
         if (step <= 0.0) return text();
-        const Sample first = samples_.front();
-        if (done > samples_.back().done) last_done_ = now;
-        samples_.push_back({now, done});
-        const int fitted = done - first.done, left = total - done;
-        if (fitted <= 0 || left <= 0) return text();
-        const double average = (now - first.at) / fitted;  // seconds a file, over the whole run
-        // A file in hand has had part of its time.
-        const double remaining = left - std::min(0.9, (now - last_done_) / average);
-        const double near = pace(now, std::max(10.0, 5.0 * average)) * remaining;
-        const double far = pace(now, std::max(30.0, 10.0 * average)) * remaining;
-        const double low = std::min(near, far), high = std::max(near, far);
+        ticked_ = now;
+        // The caller's timer is a little early or late; its seconds are whole ones.
+        if (const double whole = std::round(step); whole > 0.0 && std::abs(step - whole) < 0.2) step = whole;
+        if (ends_.size() < 2 || left <= 0) return text();
+        const double near = remaining(now, left, 5, 10.0), far = remaining(now, left, 10, 30.0);
         if (!shown_) {
-            const double estimate = std::isfinite(far) ? far : average * remaining;
-            if (now - first.at >= kFirstAfter && estimate > kFirstAbove) shown_ = estimate;
+            if (now - ends_.front() >= kFirstAfter && far > kFirstAbove) shown_ = far;
             return text();
         }
-        double next = *shown_ - step;
-        if (low > *shown_ * 1.1 + 1.0) {
-            // Slower than shown: it counts down more slowly, and grows once that has lasted.
+        const double high = std::max(near, far) * 1.05 + 1.0, low = std::min(near, far) * 0.95 - 1.0;
+        const double most = std::max(2.0, 0.05 * *shown_);  // of a second's correction
+        double rate = 1.0;
+        if (*shown_ > high) rate += std::min(0.1 * (*shown_ - high), most);
+        if (low > *shown_) {
             behind_ += step;
-            if (behind_ > std::max(20.0, 5.0 * average))
-                next = std::isfinite(low) ? *shown_ + (low - *shown_) * std::min(1.0, 0.1 * step) : *shown_;
-            else next = *shown_ - 0.5 * step;
+            rate = std::max(0.5, 1.0 - 0.1 * (low - *shown_));
+            const double average = (ends_.back() - ends_.front()) / static_cast<double>(ends_.size() - 1);
+            if (behind_ > std::max(20.0, 5.0 * average) && low > *shown_ * 1.1)
+                rate = -std::min(0.1 * (low - *shown_), most);
         } else {
             behind_ = 0.0;
-            if (high < *shown_) next -= (*shown_ - high) * std::min(1.0, 0.1 * step);
         }
-        shown_ = std::max(next, 1.0);
+        shown_ = std::max(*shown_ - rate * step, 1.0);
         return text();
     }
 
    private:
-    struct Sample {
-        double at;
-        int done;
-    };
     static constexpr double kFirstAfter = 2.0, kFirstAbove = 3.0;
 
     std::optional<int> text() const {
         return shown_ ? std::optional<int>(static_cast<int>(std::ceil(*shown_ - 1e-9))) : std::nullopt;
     }
-    // Seconds a file over the last `window` seconds, infinite while none was done in them.
-    double pace(double now, double window) const {
-        const auto from = std::find_if(samples_.begin(), samples_.end(),
-                                       [&](const Sample& sample) { return sample.at >= now - window; });
-        const int files = samples_.back().done - from->done;
-        return files > 0 ? (now - from->at) / files : std::numeric_limits<double>::infinity();
+    // By the pace of the last files: at least `files` of them, and those that ended in the last `window` seconds.
+    double remaining(double now, int left, std::size_t files, double window) const {
+        const std::size_t last = ends_.size() - 1;
+        std::size_t from = last > files ? last - files : 0;
+        while (from > 0 && ends_[from] > now - window) --from;
+        const double hand = now - ends_.back();  // spent on the file in hand
+        double pace = (ends_[last] - ends_[from]) / static_cast<double>(last - from);
+        // One well past the pace slows it; a little past may be the delay in telling its end.
+        const double due = 2.0 * pace + 1.0;
+        const double spent = std::min(hand, due);
+        pace += std::max(0.0, hand - due) / static_cast<double>(last - from + 1);
+        return std::max(0.0, pace * left - spent);
     }
 
-    std::vector<Sample> samples_;
+    std::vector<double> ends_;  // the start, then each file's end
     std::optional<double> shown_;
+    double ticked_ = 0.0;
     double behind_ = 0.0;  // how long the fit has been slower than shown
-    double last_done_ = 0.0;
 };
 
 }  // namespace edi_app

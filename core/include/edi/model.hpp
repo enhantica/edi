@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -4972,6 +4973,8 @@ struct ScanFileRecord {
         double rwp = 0.0;
     };
     std::vector<Factors> factors;
+    // When its fit ended, on the steady clock; set by the job that fits the scan.
+    std::chrono::steady_clock::time_point completed_at{};
 };
 
 // Optional per-file completion subscriber. Passing none costs nothing: with no

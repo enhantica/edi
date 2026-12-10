@@ -12902,6 +12902,8 @@ struct FitWorkScope::Held {
     FitSolverClock* previous = joint_solver_clock;
 };
 
+FitWorkScope::FitWorkScope(FitWorkCallback callback) : held_(std::make_unique<Held>(std::move(callback))) {}
+
 FitWorkScope::FitWorkScope(FitWorkCallback callback, FitSolverClock& clock)
     : held_(std::make_unique<Held>(std::move(callback))) {
     joint_solver_clock = &clock;
