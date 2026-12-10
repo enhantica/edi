@@ -136,13 +136,13 @@ steps:
     files: true
     check: files-saved
   - title: Open the Load menu
-    text: In **Structures**, click **Load**. The button opens a menu.
+    text: In **Structures**, click **Load structure**. The button opens a menu.
     page: structure
     target: structures.load
     tab: basic
     check: menu:structures.load.web
-  - title: Choose From web
-    text: Choose **From web…**.
+  - title: Choose the online database
+    text: Choose **From online database…**.
     page: structure
     target: structures.load.web
     tab: basic
@@ -174,22 +174,29 @@ steps:
     check: page:experiment
     tab: basic
   - title: Create the sample's experiment
-    text: Click **Create experiment**. The App adds and selects the new row.
+    text: Click **Create experiment**. A dialog asks the type of the new experiment.
     page: experiment
     target: experiments.create
-    check: rows:experiments.create=1;current:experiments.list=0
+    check: shown:experiments.createDialog.type
     tab: basic
+  - title: Set the radiation
+    text: 'In **Probe**, choose **X-ray**. **Powder** and **Constant wavelength** are already chosen. Leave **Data** and **Instrument
+      file**: the next steps load them.'
+    page: experiment
+    target: experiments.createDialog.type.radiationProbe
+    tab: basic
+    check: token:experiments.createDialog.type.radiationProbe=xray
+  - title: Create it
+    text: Click **Create**. The app adds and selects the new row.
+    page: experiment
+    target: experiments.createDialog.create
+    tab: basic
+    check: rows:experiments.createDialog.create=1;current:experiments.list=0
   - title: Name the sample
     text: Name the new row **sample**.
     page: experiment
     target: experiments.name.0
     check: field:experiments.name.0=sample
-    tab: basic
-  - title: Set the radiation
-    text: In **Experiment type**, choose **X-ray**. The new row is already **Powder** and **Constant wavelength**.
-    page: experiment
-    target: experimentType.radiationProbe
-    check: token:experimentType.radiationProbe=xray
     tab: basic
   - title: Open the instrument menu
     text: Click **Load** in the **Instrument file** cell of the sample's row.
@@ -204,7 +211,7 @@ steps:
     check: menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf
     tab: basic
   - title: Set the peak window
-    text: In **Extras**, set the peak window to **30** FWHM, as in the standard.
+    text: On the **Extra** tab, set **Cutoff widths** to **30**, as in the standard.
     page: experiment
     target: peak_profile.cutoff_widths
     check: field:peak_profile.cutoff_widths=30
@@ -221,8 +228,8 @@ steps:
     target: experiments.loadData.0
     check: menu:experiments.load.dataWeb
     tab: basic
-  - title: Choose From web
-    text: Choose **From web…** to find the sample's pattern.
+  - title: Choose the online database
+    text: Choose **From online database…** to find the sample's pattern.
     page: experiment
     target: experiments.load.dataWeb
     check: web-dialog:data

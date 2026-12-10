@@ -67,7 +67,8 @@ steps:
     grep '^_fitting_mode.type' hexaferrite/analysis/analysis.edi
   callouts:
   - title: Start on the Project page
-    text: Click **Start**. Have the extracted `hexaferrite_superhrpd` folder ready.
+    text: 'This lesson opens a project from your computer. Download [the fitted hexaferrite project](https://easydiffraction.org/assets/lessons/hexaferrite_superhrpd.zip)
+      and extract it: you get the folder `hexaferrite_superhrpd`. Then click **Start** to open the Project page.'
     page: home
     target: home.start
     check: page:project

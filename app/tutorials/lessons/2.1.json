@@ -44,7 +44,22 @@
           "page": "structure",
           "target": "structures.create",
           "tab": "basic",
-          "check": "rows:structures.create=1"
+          "check": "shown:structures.createDialog.type"
+        },
+        {
+          "title": "Keep the structure type",
+          "text": "A dialog asks what to create. Keep **Crystal** and **Rietveld**: a crystal structure whose peak intensities are calculated from its atoms.",
+          "page": "structure",
+          "target": "structures.createDialog.type",
+          "tab": "basic"
+        },
+        {
+          "title": "Create it",
+          "text": "Click **Create**.",
+          "page": "structure",
+          "target": "structures.createDialog.create",
+          "tab": "basic",
+          "check": "rows:structures.createDialog.create=1"
         },
         {
           "title": "Name the structure lbco",
@@ -239,15 +254,15 @@
         },
         {
           "title": "Open the Load menu",
-          "text": "In **Experiments**, click **Load**. The button opens a menu.",
+          "text": "In **Experiments**, click **Load experiment**. The button opens a menu.",
           "page": "experiment",
           "target": "experiments.load",
           "tab": "basic",
           "check": "menu:experiments.load.experimentWeb"
         },
         {
-          "title": "Choose From web",
-          "text": "Choose **From web…**.",
+          "title": "Choose the online database",
+          "text": "Choose **From online database…**",
           "page": "experiment",
           "target": "experiments.load.experimentWeb",
           "tab": "basic",
