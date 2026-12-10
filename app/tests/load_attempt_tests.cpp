@@ -974,6 +974,58 @@ private slots:
         QVERIFY(std::abs(two_theta->front() - 14.084019367344904) < 1e-9);
     }
 
+    void replacesTheDatasetOfTheSelectedBank() {
+        Session session(nullptr);
+        const QUrl example = QUrl::fromLocalFile(QStringLiteral(
+            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project"));
+        QVERIFY2(session.openProject(example), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const edi::Project& model = project->project();
+        QCOMPARE(model.experiments.size(), std::size_t(2));
+        QCOMPARE(model.experiments[1]->name.value(), std::string("wish_5_6"));
+
+        const QUrl single = QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/tof_bank.h5"));
+        const QUrl banks = QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/tof_two_banks.h5"));
+        project->setDataJoin(project->currentExperiment());
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), single), false, 15000),
+                 qPrintable(project->lastError()));
+        QCOMPARE(model.experiments.size(), std::size_t(3));
+
+        project->setCurrentExperimentIndex(0);
+        project->setCurrentBank(1);
+        QCOMPARE(project->currentExperiment()->name(), QStringLiteral("wish_5_6"));
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), banks), false, 15000),
+                 qPrintable(project->lastError()));
+        const auto groups = edi::experiment_groups(model);
+        QCOMPARE(groups.size(), std::size_t(1));
+        QCOMPARE(groups[0].name, std::string("wish"));
+        QCOMPARE(groups[0].datasets.size(), std::size_t(2));
+        QCOMPARE(groups[0].datasets[0].name, std::string("wish"));
+        QCOMPARE(groups[0].datasets[0].blocks, (std::vector<std::size_t>{0, 1}));
+        QCOMPARE(groups[0].datasets[1].name, std::string("tof_bank"));
+        QCOMPARE(model.experiments.size(), std::size_t(3));
+        QCOMPARE(model.experiments[0]->name.value(), std::string("wish_bank1"));
+        QCOMPARE(model.experiments[1]->name.value(), std::string("wish_bank2"));
+        QVERIFY(model.experiments[0]->data && model.experiments[1]->data && model.experiments[2]->data);
+        QCOMPARE(model.experiments[0]->data->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
+        QCOMPARE(model.experiments[1]->data->intensity_meas.get(), (std::vector<double>{25.0, 81.0}));
+        QCOMPARE(model.experiments[2]->data->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
+
+        QVERIFY2(wait_for_load_answered(*project, project->loadData(1, single), false, 15000), qPrintable(project->lastError()));
+        QCOMPARE(model.experiments.size(), std::size_t(2));
+        QCOMPARE(model.experiments[0]->name.value(), std::string("wish_bank2"));
+        QCOMPARE(edi::experiment_groups(model)[0].datasets[0].name, std::string("wish"));
+        project->undo();
+        QCOMPARE(model.experiments.size(), std::size_t(3));
+        QVERIFY(model.experiments[1]->data);
+        QCOMPARE(model.experiments[1]->data->intensity_meas.get(), (std::vector<double>{25.0, 81.0}));
+        project->undo();
+        QCOMPARE(model.experiments.size(), std::size_t(3));
+        QCOMPARE(model.experiments[0]->name.value(), std::string("wish_4_7"));
+        QCOMPARE(model.experiments[1]->name.value(), std::string("wish_5_6"));
+        QCOMPARE(model.experiments[2]->name.value(), std::string("tof_bank"));
+    }
+
     // What the browser stores or downloads for a place named .h5 is a NeXus project holding the folder's files; any
     // other name gets the .zip (ADR-0130).
     void browserArchiveFollowsThePlaceName() {
