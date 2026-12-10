@@ -122,6 +122,19 @@ Item {
             return line.segments.find(piece => piece.chip)?.chip.glyph;
         }
 
+        // An empty Datasets and an empty Instrument file cell read alike: Load, and what happens without a file.
+        function test_empty_cells_read_load() {
+            open(root.wish);
+            verify(Session.project.createExperiment(), Session.project.lastError);
+            const row = Session.project.experimentGroups.count - 1;
+            for (const [name, tip] of [["loadData", "Without data, edi calculates a pattern"], ["loadInstrument", "Without a file, you enter the instrument values yourself"]]) {
+                tryVerify(() => findChild(experimentsTable, `experiments.${name}.${row}`)?.visible);
+                const cell = findChild(experimentsTable, `experiments.${name}.${row}`);
+                compare(cell.text, "Load");
+                compare(cell.toolTip, tip);
+            }
+        }
+
         function test_extension_and_passive_ring() {
             open(root.scan);
             tryVerify(() => fileCell(0) && start(0));

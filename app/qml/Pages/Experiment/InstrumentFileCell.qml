@@ -4,7 +4,7 @@ import QtQuick
 import edi.app
 
 // A row's Instrument file cell in Experiments and Banks (edi ADR-0129): the loaded file's name as a selector, else
-// None, each opening the instrument menu; empty for an experiment without an instrument resolution.
+// Load, each opening the instrument menu; empty for an experiment without an instrument resolution.
 Item {
     id: cell
 
@@ -32,8 +32,7 @@ Item {
         objectName: `${cell.prefix}.loadInstrument.${cell.rowIndex}`
         anchors.fill: parent
         visible: cell.holds && cell.experiment.instrumentFile === ""
-        text: qsTr("None")
-        toolTip: qsTr("Instrument file options for %1").arg(cell.experiment ? cell.experiment.name : "")
+        toolTip: qsTr("Without a file, you enter the instrument values yourself")
         onClicked: anchor => cell.menuRequested(anchor)
     }
 }

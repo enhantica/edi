@@ -130,7 +130,7 @@ SideBarGroup {
                     // A file's ▾ after it as LoadCellButton places it (the caret and its 1.25 em), or the button that
                     // loads one.
                     const tail = role === "name" ? 0 : caretMetrics.advanceWidth(caretShape.text) + EaStyle.Sizes.fontPixelSize * 1.25;
-                    widest = Math.max(widest, role === "file" && table.empty(row) ? advance(qsTr("Load data…")) + tail : shown + tail);
+                    widest = Math.max(widest, role === "file" && table.empty(row) ? advance(qsTr("Load")) + tail : shown + tail);
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
             }
@@ -355,7 +355,7 @@ SideBarGroup {
                     onCommitted: text => row.experiment.name = text
                 }
                 // The data's file: the experiment's own `.edi`, which holds its data, or a scan dataset's file;
-                // Load data… ▾ without data, the file and ▾ to replace it with data
+                // Load ▾ without data, the file and ▾ to replace it with data
                 // (the owner, 2026-11-16). A series' row: its summary.
                 Item {
                     id: fileCell
@@ -368,11 +368,11 @@ SideBarGroup {
                         objectName: fileCell.empty ? `datasets.loadData.${row.index}` : `datasets.dataMore.${row.index}`
                         anchors.fill: parent
                         elide: Text.ElideMiddle
-                        text: fileCell.empty ? qsTr("Load data…") : row.fileLabel
+                        text: fileCell.empty ? qsTr("Load") : row.fileLabel
                         caretVisible: row.experiment !== null && (group.scan || row.experiment.canLoadData)
                         enabled: caretVisible && (!group.scan || loadData.enabled)
                         labelObjectName: fileCell.empty ? "" : `datasets.file.${row.index}`
-                        toolTip: fileCell.empty ? qsTr("Load measured data into %1 from a file, a folder of a series or the web").arg(row.name) : row.file
+                        toolTip: fileCell.empty ? qsTr("Without data, edi calculates a pattern") : row.file
                         onClicked: anchor => group.dataMenuRequested(group.scan ? group.project.currentExperiment : row.experiment, anchor, !group.scan && !fileCell.empty, false)
                     }
                 }

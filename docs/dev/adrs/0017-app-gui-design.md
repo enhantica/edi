@@ -1273,9 +1273,9 @@ are required; source repair is not final browser or scientific acceptance.
   app bar's Undo.
 - **An experiment without data is a simulation**: its pattern is calculated over a grid whose start, end and step
   (2θ or TOF) are editable, from defaults per beam mode (2θ 10–150° by 0.05°, TOF 2000–20000 µs by 10 µs).
-- **Load data…** (the owner, 2026-10-06) is in the File cell of an experiment made with Create
+- **Load ▾** (the owner, 2026-10-06; its one word 2026-12-10) is in the Datasets cell of an experiment made with Create
   experiment; once data is loaded the button shows the file's name and loads another file in its place. An
-  experiment loaded from `.edi` shows its file, or a disabled Load data… when it is a simulation. It
+  experiment loaded from `.edi` shows its file, or a disabled Load ▾ when it is a simulation. It
   opens a file dialog for *Data files (\*.xye \*.xy \*.dat \*.txt \*.csv)* or *All files*, or the browser's file
   chooser in the web app, and reads the file with crysta's plain-data reader: two or three
   columns `x y [σ]`, x in the experiment's unit (2θ in degrees, TOF in µs). The rows replace the simulation's
@@ -1590,7 +1590,7 @@ existing hidden-chart/hidden-text policy to the original sidebar trees; it adds 
 ## Amendment, 2026-12: experiments, datasets and selector lines (ADR-0134)
 
 The Experiments table lists one row per experiment: number, colour, Fit, Name, Type (tag chips), Datasets (×N in the
-fitting mode's chip, or Load… ▾ without data), Resolution and remove. A Datasets group under it lists the current
+fitting mode's chip, or Load ▾ without data), Resolution and remove. A Datasets group under it lists the current
 experiment's datasets when it has several, with one Load data button. Above the chart an experiment selector and, for
 several datasets, a dataset selector replace the series' point selector (§7). A selector line repeats the table row's
 left part (§10): an experiment's ends with its ×N chip, the chips of an open list in one column. Short of room the box

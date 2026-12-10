@@ -829,7 +829,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t17-76-free-header-fixed", {"parameters.freeHeader.fixed"}});
     // Clear returns to Home with no project (ADR-0017 §13).
     steps_.push_back({"t17-77-reset", {"appBar.button.reset"}});
-    // 8: a created experiment's Load data… button, left-aligned under Data file.
+    // 8: a created experiment's Load button, left-aligned under Datasets.
     steps_.push_back({"t17-24-load-data", start + open_example("pd-neut-cwl_cosio-d20")
                                               + QStringList{experiment, basic, "expand:group.experiments", "experiments.create", "choose:Create"}});
     steps_.push_back({"t17-24b-load-data-dark", {"theme:dark"}});
@@ -932,6 +932,10 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 steps_.push_back({name + "3-loaded", {"instrumentBanks.ok", "wait-settled", "banks.name.2", "wait-settled"}});
                 steps_.push_back({name + "4-menu", {"banks.loadInstrument.0"}});
                 steps_.push_back({name + "5-undone", {"key:Escape", "appBar.button.undo", "wait-settled"}});
+                // An experiment without data: its empty Datasets and Instrument file cells.
+                steps_.push_back({name + "6-empty", {"experiments.create", "wait-settled"}});
+                steps_.push_back({name + "7-removed", {"appBar.button.undo", "wait-settled"}});
+                steps_.back().capture = false;
                 first = false;
             }
         }
@@ -1465,7 +1469,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"examplecheck-2-experiment", {"appBar.tab.experiment", basic}});
         steps_.push_back({"examplecheck-3-stacked", {"mainArea.tab.stacked"}});
     }
-    // An experiment without data shows Load data… in its row: its menu, open, from a fresh start
+    // An experiment without data shows Load in its row: its menu, open, from a fresh start
     // (`--demo-only datamenu-`).
     if (only.startsWith(QLatin1String("datamenu-"))) {
         steps_.push_back({"datamenu-1-open", QStringList{"resize:1480x800", "home.start", "expand:group.examples"} +

@@ -64,7 +64,7 @@
         },
         {
           "title": "Open the Load data menu",
-          "text": "Click **Load data…** in the **Data file** cell of `hrpt_measured`. The button opens a menu.",
+          "text": "Click **Load** in the **Datasets** cell of `hrpt_measured`. The button opens a menu.",
           "page": "experiment",
           "target": "experiments.loadData.1",
           "check": "menu:experiments.load.dataWeb"
