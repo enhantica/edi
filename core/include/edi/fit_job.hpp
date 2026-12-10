@@ -65,6 +65,7 @@ class FitWorkUnit {
         if (progress.total != 0 && progress.done >= progress.total) progress_.reset();  // a counted unit's end
     }
     void end() { progress_.reset(); }
+    TimePoint since() const { return since_; }
     /// The unit, once it has run for `at_least`.
     std::optional<FitWorkProgress> running_for(std::chrono::milliseconds at_least, TimePoint now) const {
         return progress_ && now - since_ >= at_least ? progress_ : std::nullopt;
