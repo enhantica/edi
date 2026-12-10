@@ -63,9 +63,8 @@ def test_e02_parameter_state_and_nontrivial_model_round_trip() -> None:
         'scattering_lengths_fm': {'Na': 3.63},
     })
     experiment = edi.ExperimentFactory.from_dict({
-        'peak': {
-            'type': 'tof_jorgensen',
-            'cutoff_fwhm': 17.5,
+        'peak_profile': {'function': 'tof_jorgensen', 'cutoff_widths': 17.5},
+        'instrument_profile': {
             'broad_gauss_sigma_2': {
                 'value': 14.2,
                 'uncertainty': 0.31,

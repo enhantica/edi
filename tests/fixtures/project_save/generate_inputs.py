@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from tests.fixtures.c34_t28_baseline.generate_bytes import hashes as reference_hashes
 from tests.fixtures.cwl_family.historical import original_tokens
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -13,6 +14,10 @@ ADDITIONS = (
     'lam7o3-p021',
     'single-crystal-joint-larson',
     'single-crystal-senju-taurine-converged',
+)
+CATALOGUE_ADDITIONS = (
+    'pd-neut-cwl_cosio-d20_2k',
+    'pd-neut-cwl_cosio-d20_scan-213f',
 )
 
 
@@ -31,7 +36,8 @@ def main(selected=()):
     previous = baseline['post_feature_fixed_points']
     prior = json.loads((FOLDER / 'input-transitions.json').read_text()) if selected else {}
     cases = dict(prior.get('cases', {}))
-    eligible = set(previous) | {'corpus:' + name + '/project' for name in ADDITIONS}
+    catalogue = {'repo:docs/user/cli/' + name + '/project' for name in CATALOGUE_ADDITIONS}
+    eligible = set(previous) | {'corpus:' + name + '/project' for name in ADDITIONS} | catalogue
     if not set(selected) <= eligible:
         message = 'An input capture may select only an existing declared fixed-point witness'
         raise ValueError(message)
@@ -51,6 +57,13 @@ def main(selected=()):
         if identity in previous or identity in baseline['cases']:
             raise ValueError('An added input cannot replace a historical witness')
         cases[identity] = {'before': None, 'after': {'input_sha256': hashes(folder)}}
+    for identity in sorted(catalogue):
+        if selected and identity not in selected:
+            continue
+        if identity in previous or identity in baseline['cases']:
+            raise ValueError('A catalogue addition cannot replace a historical witness')
+        folder = ROOT / identity.removeprefix('repo:')
+        cases[identity] = {'before': None, 'after': {'input_sha256': reference_hashes(folder)}}
     record = {
         **prior,
         'claim': 'REGRESSION PIN: committed input bytes, with the historical witness retained; '

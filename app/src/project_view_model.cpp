@@ -3415,7 +3415,7 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
         filled = true;
     }
     const QPointer<ProjectViewModel> self(this);
-    if (!prepared.scan_folder.empty()) {
+    if (!prepared.scan_folder.empty() || (filled && !prepared.series_file.empty())) {
         publishPreparedScan();
         filled = false;  // published already
     } else if (filled) {
@@ -3521,7 +3521,13 @@ void ProjectViewModel::downloadCollectionData() {
 }
 
 void ProjectViewModel::prepareLinkedScan() {
-    if (!edi::linked_scans_on_demand() || !linkedScanPending()) return;
+    // A series from a collection or a web address opens as a scan when the cache holds its file.
+    const edi::BraggPdExperiment* series = edi::hdf5_series_experiment(*project_);
+    const bool cached = series != nullptr && project_->linked_series_file.empty() && !download_source(*series).empty() &&
+                        edi::online::is_digest(series->data_digest) &&
+                        QFileInfo::exists(QDir(QString::fromStdString(edi::online::cache_entry(series->data_digest)))
+                                              .filePath(QString::fromStdString(edi::online::linked_cache_name(*series))));
+    if (!cached && (!edi::linked_scans_on_demand() || !linkedScanPending())) return;
     const QPointer<ProjectViewModel> self(this);
     fetchCollectionData([self](const QString& error) {
         if (!self || self->retired_ || error.isEmpty()) return;
@@ -7650,9 +7656,11 @@ void ProjectViewModel::loadScan() {
 
 std::string ProjectViewModel::scanDeclaration(const edi::Project& project) {
     const edi::SequentialFitConfig& scan = project.sequential_fit;
-    // The prepared folder of a linked scan too: its datasets are listed once its files are in the cache (ADR-0130).
+    // The prepared folder of a linked scan too, and whether a linked series' file is ready: the datasets are listed once
+    // their files are in the cache (ADR-0130).
     std::string declared = scan.data_dir + '\x1f' + scan.file_pattern + '\x1f' + (scan.reverse ? "1" : "0") + '\x1f' +
-                           scan.template_file + '\x1f' + project.linked_scan_folder;
+                           scan.template_file + '\x1f' + project.linked_scan_folder + '\x1f' +
+                           (project.linked_series_file.empty() ? "" : "series");
     for (const auto& bank : scan.experiments) {
         declared += '\x1e' + bank->experiment_id.value() + '\x1f' + bank->file_pattern.value();
     }
