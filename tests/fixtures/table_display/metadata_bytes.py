@@ -349,6 +349,46 @@ def restore(source, destination):
     return destination
 
 
+def with_archived_fields(live, archived, fields):
+    old_lines = archived.splitlines(keepends=True)
+    records = [
+        b''.join(old_lines[start:end]) for _, _, start, end in record_spans(archived, fields)
+    ]
+    return remainder(live, fields) + b''.join(records)
+
+
+def description_control(source, archived, destination):
+    """Change only the metadata on a second copy of the exact current scientific input."""
+    shutil.copytree(source, destination)
+    project = destination / 'project.edi'
+    project.write_bytes(
+        with_archived_fields(
+            project.read_bytes(), (archived / 'project.edi').read_bytes(), SAVED_FIELDS
+        )
+    )
+    packed = experiment_blocks.packed_experiment(source, root=ROOT)
+    if packed is None:
+        for path in (destination / 'experiments').glob('*.edi'):
+            old = archived / path.relative_to(destination)
+            path.write_bytes(
+                with_archived_fields(path.read_bytes(), old.read_bytes(), EXPERIMENT_DESCRIPTORS)
+            )
+        return destination
+    target = destination / packed.relative_to(source)
+    old_banks = experiment_blocks.unpack((archived / packed.relative_to(source)).read_bytes())
+    live_banks = experiment_blocks.unpack(target.read_bytes())
+    assert tuple(old_banks) == tuple(live_banks), (
+        'The descriptive control must keep every current bank in its authored order'
+    )
+    target.write_bytes(
+        b'\n'.join(
+            with_archived_fields(data, old_banks[name], EXPERIMENT_DESCRIPTORS)
+            for name, data in live_banks.items()
+        )
+    )
+    return destination
+
+
 def expand_saved_banks(live_input, old, new):
     packed = experiment_blocks.packed_experiment(live_input, root=ROOT)
     if packed is None:

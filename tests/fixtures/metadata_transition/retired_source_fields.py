@@ -60,6 +60,10 @@ def saved_absorption(data, source):
     original = experiment_blocks.read_source(source)
     if source.is_relative_to(ROOT):
         original = previous_live_bytes(source.relative_to(ROOT).as_posix(), original)
+    return saved_fixed_zero_absorption(data, original)
+
+
+def saved_fixed_zero_absorption(data, original):
     pattern = rb'(?m)^_absorption\.abscor2[^\r\n]*\r?\n'
     retired = re.findall(pattern, original)
     if not retired:
