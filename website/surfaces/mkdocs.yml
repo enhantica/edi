@@ -136,6 +136,7 @@ nav:
       - Magnetic space group: application/structure/magnetic-space-group.md
       - Propagation vectors: application/structure/propagation-vectors.md
       - Symmetry modes: application/structure/symmetry-modes.md
+      - Mode types: application/structure/mode-types.md
       - Magnetic moments: application/structure/magnetic-moments.md
       - Scattering lengths: application/structure/scattering-lengths.md
       - Magnetic form factors: application/structure/magnetic-form-factors.md

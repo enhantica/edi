@@ -5012,7 +5012,8 @@ void ApplicationInfo::formFilesOpened(const QJSValue& request, const QJSValue& f
     }
     if (!experiments || data) {
         const auto first = panelUsageIndex(f, files, 0);
-        panelUsageMemberCall(f, project, experiments ? "loadDataInto" : "loadStructure", experiments ? QJSValueList{experiment, first} : QJSValueList{first});
+        if (experiments) projectInvoke(f, "group", "loadDataFile", {experiment, first});
+        else panelUsageMemberCall(f, project, "loadStructure", {first});
     } else panelUsageMemberCall(f, project, "loadExperiments", {files});
 }
 void ApplicationInfo::formFilesCancelled(const QJSValue& request, bool experiments) const {
@@ -5029,9 +5030,8 @@ void ApplicationInfo::acceptExperimentDataFile() const {
     panelUsageContextWrite(f, "intent", consentNull());
     if (!editorLife(f, life) || !panelUsageContextRead(f, "intent").isNull() || original.isNull()
         || panelUsageRead(f, original, "experiment").isNull() || !pickerProject(f, original)) return;
-    const auto project = panelUsageRead(f, original, "project");
     const auto experiment = panelUsageRead(f, original, "experiment");
-    panelUsageMemberCall(f, project, "loadDataInto", {experiment, file});
+    projectInvoke(f, "group", "loadDataFile", {experiment, file});
 }
 void ApplicationInfo::formPickerDestroyed() const {
     const auto f = panelUsageEngine(this);

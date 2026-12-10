@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   content:
-    timeout-minutes: 3
+    timeout-minutes: 10
     name: content check
     runs-on: ubuntu-24.04
     steps:

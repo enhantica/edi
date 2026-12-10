@@ -4,7 +4,7 @@ icon: fa5/file-code
 
 # Data formats
 
-EasyDiffraction keeps a saved analysis as an **Edi project**. It reads crystal structures and experiments from **CIF**, imports measured patterns from plain text, and exports reports as readable documents. Use the complete project to continue an analysis; use the other formats to bring data in or to share a result.
+EasyDiffraction keeps a saved analysis as an **Edi project**. It reads crystal structures and experiments from **CIF**, imports measured patterns from plain text and NeXus files, and exports reports as readable documents. Use the complete project to continue an analysis; use the other formats to bring data in or to share a result.
 
 ## Edi and CIF
 
@@ -16,7 +16,7 @@ In short, Edi round-trips the whole project — structures, experiments, data, a
 
 ## In a project, only Edi
 
-A saved project contains only `.edi` files:
+A saved project folder contains only `.edi` files:
 
 ```text
 project/
@@ -27,9 +27,9 @@ project/
 └── reports/
 ```
 
-`project.edi` carries the project-level information; the other folders hold the structures, experiments and fitting settings, and the reports when you ask for them. The folder can be packaged as a `.zip` archive, and the app, Python and Command line all accept a project folder, its `project.edi`, or an archive.
+`project.edi` carries the project-level information; the other folders hold the structures, experiments and fitting settings, and the reports when you ask for them. The folder can be packaged as a `.zip` archive or saved as one NeXus (HDF5) `.h5` file, which holds the same files beside a NeXus description of the data. The desktop and web apps and Python save and open all three, and both command lines accept a project folder, its `project.edi`, a `.zip` or a `.h5` file.
 
-You can still bring in data from other formats for convenience — a crystal structure or an experiment from CIF, and measured points from a text file — but EasyDiffraction writes everything back as `.edi` when it saves. If a folder holds both `lbco.edi` and `lbco.cif`, the `.edi` file is read and a warning names the `.cif` one, so a saved project never keeps CIF files.
+You can still bring in data from other formats for convenience — a crystal structure or an experiment from CIF, and measured points from a text or NeXus file — but EasyDiffraction writes everything back as `.edi` when it saves. If a folder holds both `lbco.edi` and `lbco.cif`, the `.edi` file is read and a warning names the `.cif` one, so a saved project never keeps CIF files.
 
 | Format | What you use it for |
 | --- | --- |
@@ -37,6 +37,7 @@ You can still bring in data from other formats for convenience — a crystal str
 | Structure from CIF or `.edi` | Import one crystal structure into the project, for convenience |
 | Experiment from CIF or `.edi` | Import one experiment with its settings and any stored data, for convenience |
 | Measured-pattern text file | Supply observations to an experiment, for convenience |
+| NeXus or HDF5 pattern (`.nxs`, `.nx5`, `.h5`, `.hdf5`) | Supply one pattern, one per bank, or a series of patterns to an experiment |
 | HTML, PDF or CIF report | Export a readable account of the analysis to share |
 
 A structure imported from CIF is a starting point. It still needs an experiment, instrument settings and measured data or a calculation range before it describes a complete analysis.
@@ -119,13 +120,16 @@ JSON suits structured data in programming, but for crystallographic data it is m
 
 ## Projects from other programs {#other-programs}
 
-On the Project page, **Get started > Load project** lists **Import cryspy...**, **Import FullProf...**
-and **Import GSAS-II...** under *Import from another program*. The import creates a new, unsaved
+In the desktop app, on the Project page, **Get started > Load project** lists **Import cryspy...**, **Import FullProf...**
+and **Import GSAS-II...** under *Import from another program*. The web app cannot import these files: import and save
+the project in the desktop app or in Python, then open the saved EasyDiffraction project in the web app. The import creates a new, unsaved
 project named after the file. Its description says where it came from. Save it with **Save project
 as**. The original files are not changed. If the open project has unsaved changes, you are asked
 to save them first. When the source uses something EasyDiffraction does not have, the import stops
 and names it. Where EasyDiffraction calculates an item differently from the source program, the
 import says so in a warning. Each program's design record lists what is not supported.
+Python's `edi.Project.load` and both command lines read the same `.rcif`, `.pcr` and `.gpx` files through the same
+importers; there too the imported project is saved only when you save it, as the FullProf example below shows.
 
 ### cryspy
 
@@ -137,16 +141,53 @@ calculated output in the file is not read.
 
 ### FullProf
 
-Select the `.pcr` file. Keep the measured powder data, single-crystal `.int` and any instrument
-resolution file beside it, with the file names FullProf expects. The import reads single- and
-multi-pattern files for supported X-ray and neutron powder models and neutron single-crystal
-experiments, in the XYDATA, stepped, ILL, GSAS ALT and ISIS RALF/FXYE data formats. An INT file can
-hold several reflection datasets with their own wavelength or scale. Compatible commensurate
-magnetic phases become EasyDiffraction magnetic structures. A profile-matching phase (`Jbt=2`)
-becomes a Le Bail structure, with its atoms when it has any; a magnetic one written by EasyDiffraction
-imports back with its magnetic group and reflection file (`Irf=1`). An intensity file it reads (`Irf=2`)
-is not read, so its intensities start again. FullProf codewords become free parameters and
-constraints.
+Select the `.pcr` file. Keep the files it names beside it, with the file names FullProf expects: the measured powder
+data, a single-crystal `.int`, any instrument resolution file, and the `.hkl` reflection or intensity file of each phase
+that uses one (`<pcr name><phase>.hkl`, or `<pcr name><phase>_<pattern>.hkl` in a file of several patterns). The import
+reads single- and multi-pattern files for supported X-ray and neutron powder models and neutron single-crystal
+experiments, in the XYDATA, stepped, ILL, GSAS ALT and ISIS RALF/FXYE data formats. An INT file can hold several
+reflection datasets with their own wavelength or scale. Compatible commensurate magnetic phases become EasyDiffraction
+magnetic structures. FullProf codewords become free parameters and constraints.
+
+- **Profile matching (`Jbt=2`)** becomes a Le Bail structure, with its atoms when it has any; a magnetic one written by
+  EasyDiffraction imports back with its magnetic group and reflection file (`Irf=1`). An intensity file of a `Jbt=2`
+  phase (`Irf=2`) is not read, so its intensities start again.
+- **Profile matching with constant relative intensities (`Jbt=3`)** is read for a constant-wavelength neutron powder
+  pattern with `Ilo=0`, and needs its intensity file (`Irf=2`). It becomes a Pawley structure whose intensities are all
+  held. Each held value is the file's intensity divided by the reflection's multiplicity and the Lorentz factor at the
+  starting cell, so it is an F², comparable with the **Reflections** table and the Python API rather than with the
+  numbers in the `.hkl` file. Held intensities have no s.u. The phase scale keeps its FullProf codeword and can be
+  fitted when that codeword frees it. Any other `Jbt=3` pattern
+  is refused with the reason.
+- **Symmetry-mode phases** in an orthogonal cell (all angles 90°) become structures with displacive and magnetic mode
+  families, the atoms at their reference positions: `Jbt=-6` with `Isy=2` reads nuclear and magnetic modes (`V_MODES`,
+  `A_MODES`, `M_MODES`, `MA_MODES`), its group and parent from FullProf's database, and a file in the classic
+  single-pattern layout (not the multi-pattern layout, even with one dataset) reads `Jbt=6` with `Isy=0` as the
+  displacive modes of a nuclear phase in its own space group. A mode phase in a cell that is not orthogonal is
+  refused. See [Mode types](../application/structure/mode-types.md).
+- **Peak widths per phase.** Each powder phase keeps its own fixed peak coefficients when they differ from the other
+  phases of its pattern. Phases of one pattern with different peak profile families, or one coefficient refined
+  separately in several phases, are refused, and need converting by hand.
+
+For FullProf, in Python and on the command line:
+
+```python
+import easydiffraction as edi
+
+project = edi.Project.load('input.pcr')
+project.analysis.fit()
+project.save_as('converted-project')
+```
+
+```sh
+python -m edi fit input.pcr --output fitted-project   # fit and save the result in a new folder
+edi fit input.pcr --output fitted-project
+edi fit input.pcr --dry                               # a trial fit that writes nothing
+```
+
+`python -m edi fit --dry` needs a saved project: for a trial fit with the Python package, first convert the file once
+(`python -m edi fit input.pcr --output converted-project`, or `save_as` in Python) and run
+`python -m edi fit converted-project --dry`. The same holds for `.rcif` and `.gpx` files.
 
 ### GSAS-II
 
@@ -211,7 +252,18 @@ Powder observations can be supplied as plain text columns for `x`, intensity, an
 - For time-of-flight data, `x` is time of flight in microseconds.
 - A supplied uncertainty is used as the observation's standard uncertainty. Check it as carefully as the intensity.
 
-After loading, the measured data are stored in the experiment's `.edi` file. The project keeps the source filename as context but does not depend on that original text file to reopen the stored measurement.
+After loading, the measured data are stored in the experiment's `.edi` file. The project keeps the source filename as context but does not depend on that original text file to reopen the stored measurement. In the desktop app you can instead link the file, so the project reads it where it is (see the documentation's guide *Copy or link online data*).
+
+## NeXus pattern files {#nexus}
+
+A NeXus file gives the pattern of its entry's default `NXdata` group: the signal, the x axis its `axes` attribute names, and the errors when there are any. The axis may be 2θ in degrees, time of flight in µs, or Q in Å⁻¹, which becomes 2θ through the wavelength the file gives. The file's wavelength, and for time-of-flight data each bank's d-to-TOF calibration and 2θ, preset the experiment's values, which stay editable. MAX IV DanMAX azimuthal integration files are read too.
+
+- A time-of-flight file of several banks loads as one experiment per bank in the app, or with `ExperimentFactory.banks_from_data_path` in Python, named after `bank<k>` or the NXdata group.
+- A signal with two dimensions is a series, one pattern per row. When you choose such a file with **From file…**, the app asks whether to load all its patterns for a sequential fit, which needs a project with one experiment and turns it into a scan, or the first pattern only. Choose the file on its own; together with other files it is refused. After loading all patterns, choose Sequential fitting to fit every row. Python's `ExperimentFactory.from_data_path` gives the first pattern only. A project whose scan already declares the file reads only the rows it shows or fits, and `Project.load` followed by `project.analysis.fit()` fits it from Python when its fitting mode is sequential or independent. A first load from a web address reads the whole file; a project that already links it can read a larger file in checked blocks where the host allows it.
+- The desktop app opens NeXus files from your computer. The web app's file chooser lists text formats only, so load NeXus data there from the collection or a web address, or open a project that holds it.
+- `python -m edi` and the standalone `edi fit` fit a project prepared this way.
+
+The documentation's guide *A project from scratch in the app* gives the full reading rules.
 
 !!! note "Check the imported pattern"
 

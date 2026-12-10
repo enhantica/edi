@@ -56,6 +56,47 @@ The powder reader accepts plain `x y` or `x y sigma` rows, separated by whitespa
 
 The factory creates the experiment and reads its data. You still need to choose its instrument/profile settings and link a structure before treating it as a complete model.
 
+`from_data_path` also reads a NeXus or HDF5 pattern (`.nxs`, `.nx5`, `.h5`, `.hdf5`), with the wavelength or the bank's d-to-TOF calibration the file gives. For a series (a signal with two dimensions) it reads the first pattern only; to fit a series point by point, open a project whose scan already declares the file, for example one set up in the desktop app, and fit it in a scan mode:
+
+```python
+project = edi.Project.load('series-project')
+project.analysis.fitting_mode = 'sequential'
+project.analysis.fit()
+```
+
+ A time-of-flight file of several banks gives one experiment per bank:
+
+```python
+banks = edi.ExperimentFactory.banks_from_data_path(
+    name='measurement',
+    data_path='measurement.nxs',
+    beam_mode='time-of-flight',
+    radiation_probe='neutron',
+)
+```
+
+Each experiment is named `<name>_bank<k>` (for a group `data_bank<k>`) or `<name>_<group>` after its NXdata group, with its own pattern and calibration.
+
+## Values the data file cannot supply
+
+A measured-data file does not say everything the experiment needs: a plain pattern names no wavelength, and a time-of-flight pattern holds times, not the bank's d-to-TOF conversion. `essential_values()` lists these values, as the app's loading popup asks them:
+
+```python
+for value in experiment.essential_values():
+    print(value['label'], value['value'], value['unit'], 'known' if value['known'] else 'to set')
+```
+
+Each row is a dict with `item`, `label`, `unit`, `value`, `known` (set by you, a file or a project, not the start value of a new experiment), `present` and `optional`. For X-ray powder data the list also has the second wavelength and its ratio, which may stay empty. Set a value through its parameter, for example `experiment.instrument.setup_wavelength.value = 1.494`.
+
+The app's automatic starting steps are available too:
+
+```python
+experiment.excluded_regions.auto_detect()  # the direct beam of CW data, the noisy ends of TOF data
+experiment.background.auto_estimate()
+```
+
+`auto_detect()` replaces the excluded regions with the detected ones and returns them; when it finds none, the regions stay as they are. Single-crystal data have no detected regions.
+
 ## Read an experiment from CIF
 
 ```python

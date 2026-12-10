@@ -7,8 +7,9 @@ and calculated patterns as NeXus data that other programs can plot.
 
 ## Three ways to run it
 
-- **Command line:** `python -m edi fit docs/user/cli/pd-neut-cwl_lbco-hrpt_h5/project.h5`. The command does not change
-  the file; `--output DIRECTORY` writes the fitted project to a folder.
+- **Command line:** `python -m edi fit docs/user/cli/pd-neut-cwl_lbco-hrpt_h5/project.h5 --output DIRECTORY` writes the
+  fitted project to a folder and leaves the file as it was; `--dry` fits without writing anything. Without either,
+  `python -m edi fit` saves a successful fit back into `project.h5`.
 - **App:** **Load project › Open project zip…** opens it. **Save project as › As NeXus file…** saves any project this
   way.
 - **Python:**
