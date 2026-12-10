@@ -1075,7 +1075,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE int structureIndex(const QString& name) const;
 
     QString apply(const edi::Edit& change, bool structural) override;
-    QString apply_undoable(const edi::Edit& change) override;
+    QString apply_undoable(const edi::Edit& change) override { return apply_undoable(change, {}); }
+    QString apply_undoable(const edi::Edit& change, const std::function<void(edi::Project&)>& to_template) override;
     QString assign_parameter_value(edi::Parameter& parameter, double value) override;
     QString assign_parameter_free(edi::Parameter& parameter, bool free) override;
     bool parameter_shared(const edi::Parameter& parameter) const override;
@@ -1677,6 +1678,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct AppliedText {
         std::shared_ptr<const edi::Project> before;
         QString file;  // the Text tab's file, when the change was its apply
+        std::shared_ptr<const edi::Project> scan_template = nullptr;  // the scan's, when the change was made there too
     };
     struct EmptyPopulationUndo { std::shared_ptr<edi::EmptyProjectPopulation> prepared; };
     using UndoRecord = std::variant<std::monostate, edi::RelationsUndo, AddedExperiments, AddedExperimentsWithStructures, ScanRun, LoadedData,
@@ -1789,6 +1791,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     ScanSession* scan_session_ = nullptr;
     int current_dataset_ = -1;
     std::optional<edi::Project> scan_template_;
+    std::function<void(edi::Project&)> template_change_;  // what the edit being applied changes in the template itself
     bool applying_view_ = false;
     bool applying_setting_ = false;
     // The newest dataset view asked for, and the last request shown or refused.

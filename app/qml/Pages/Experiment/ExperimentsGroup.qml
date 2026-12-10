@@ -567,8 +567,8 @@ SideBarGroup {
             Session.reportRefusal(plan.error);
         else if (!plan.direct)
             banksDialog.openFor(path, plan);
-        else if (!experiment.loadInstrumentFile(path, ""))
-            Session.reportRefusal(experiment.lastError);
+        else if (!project.loadInstrumentBanks(path, blocks, [plan.sources[0].bank]))
+            Session.reportRefusal(project.lastError);
     }
     InstrumentBanksDialog {
         id: banksDialog
