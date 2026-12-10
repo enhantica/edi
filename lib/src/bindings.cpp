@@ -4358,7 +4358,7 @@ NB_MODULE(_edi, m) {
         experiment_type.def_prop_rw(
             name,
             [effective](const TypeNode& node) { return (node.storage().*effective)(); },
-            [member, effective](TypeNode& node, Enum value) {
+            [member](TypeNode& node, Enum value) {
                 auto& type = node.storage();
                 if (node.experiment && type.*member != value && edi::has_instrument_calibration(*node.experiment)) {
                     throw std::invalid_argument(edi::experiment_type_refusal(*node.experiment));
