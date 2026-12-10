@@ -976,7 +976,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The Experiment page's Download for data not here yet.
     Q_INVOKABLE void downloadCollectionData();
     // A linked scan read on demand, once its fetchers are set: its file list and its template file, so the views
-    // and Fit work at once (the owner, 2026-12-09). Nothing for any other project, or in the browser.
+    // and Fit work at once (the owner, 2026-12-09). An HDF5 series whose file is in the cache is read from there.
+    // Nothing for any other project, or for a scan's files in the browser.
     void prepareLinkedScan();
     /// Reads collection entry `id`'s file `member` (or a web address, with `member` empty), never more than `limit`
     /// bytes.
