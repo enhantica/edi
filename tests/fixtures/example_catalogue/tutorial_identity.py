@@ -101,8 +101,8 @@ project.experiments.add_from_edi_path(path)""",
         )
     else:
         workflow = (
-            """irf = shutil.copy(
-    edi.download_data('tutorial-lemans', destination='data'), 'lemans.irf'
+            f"""irf = shutil.copy(
+    edi.download_data('{stem}-lemans', destination='data'), 'lemans.irf'
 )""",
             f"""path = edi.download_data('{stem}-broadened', destination='data')
 project.structures.add_from_edi_path(path)""",
