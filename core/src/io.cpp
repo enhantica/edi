@@ -4105,8 +4105,8 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
         return value;  // NOLINT(bugprone-return-const-ref-from-parameter): called only on the project's own names
     };
     if(selected)slots.reserve(1);
-    const ExperimentBase* owner = nullptr;  // the experiment being walked
-    const auto add = [&slots,&owner,selected,scratch_bytes,scratch_limit](ParameterPtr parameter,const auto& names) {
+    const ExperimentBase* walked = nullptr;  // the experiment whose slots are being added
+    const auto add = [&slots,&walked,selected,scratch_bytes,scratch_limit](ParameterPtr parameter,const auto& names) {
         if(selected && parameter!=selected)return; // No unrelated member formatting/allocation.
         if(selected && !slots.empty())throw std::invalid_argument("Parameter spelling member is ambiguous");
         if(scratch_bytes && scratch_limit-*scratch_bytes<8*sizeof(std::string)+std::size_t{8}*64)throw std::length_error("Relation spelling scratch exceeds capacity");
@@ -4118,7 +4118,7 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             for(unsigned copy=0;copy<4;++copy){add_bytes(pair.first.size()+1);add_bytes(pair.second.size()+1);}
             return;
         }
-        slots.push_back({std::move(pair.first),std::move(pair.second),parameter,owner});
+        slots.push_back({std::move(pair.first),std::move(pair.second),parameter,walked});
     };
     const auto structure_name = [rename,&source](const std::string& name) -> const std::string& {
         const bool renamed =
@@ -4199,7 +4199,7 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
     }
     for (auto& experiment_item : project.experiments) {
         auto& experiment = *experiment_item;
-        owner = &experiment;
+        walked = &experiment;
         // ADR-0016: the canonical datablock key, as crysta's writer composes it.
         const auto prefix = [&] {return datablock_key(source(experiment_name(experiment)), "experiment") + ".";};
         // A link with no structure id names its scale by the project's structure, as crysta's walk
