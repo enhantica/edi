@@ -158,7 +158,6 @@
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_models.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/2.1.json",
     "app/tutorials/lessons/2.3.json",
@@ -214,7 +213,6 @@
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_models.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "app/src/project_view_model.cpp",
     "core/src/display.cpp",
     "core/src/fit_sequence.cpp",
@@ -239,14 +237,7 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
-    "app/tutorials/lessons/1.2.json",
-    "app/tutorials/lessons/2.1.json",
-    "app/tutorials/lessons/2.2.json",
-    "app/tutorials/lessons/3.1.json",
-    "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/4.3.json",
-    "app/tutorials/lessons/6.4.json",
     "core/src/report_html.cpp",
     "core/src/safe_names.cpp"
    ],
@@ -260,7 +251,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "core/src/report.cpp",
     "core/src/report_html.cpp",
     "core/src/safe_names.cpp"
@@ -425,7 +415,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/5.6.json",
@@ -443,7 +432,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "core/src/report.cpp",
     "core/src/report_html.cpp",
     "core/src/safe_names.cpp",
@@ -580,16 +568,8 @@
     "app/qml/Components/TextCell.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "app/src/structure_view_controller.cpp",
-    "app/tutorials/lessons/1.2.json",
-    "app/tutorials/lessons/2.1.json",
-    "app/tutorials/lessons/2.2.json",
     "app/tutorials/lessons/2.4.json",
-    "app/tutorials/lessons/3.1.json",
-    "app/tutorials/lessons/3.8.json",
-    "app/tutorials/lessons/4.3.json",
-    "app/tutorials/lessons/6.4.json",
     "app/tutorials/lessons/6.5.json",
     "core/src/report_html.cpp"
    ],
@@ -603,7 +583,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "app/src/structure_view_controller.cpp",
     "core/src/report.cpp",
     "core/src/report_html.cpp"
@@ -1504,8 +1483,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/src/app_info.cpp",
-    "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp"
+    "app/src/demo_driver.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1517,7 +1495,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "core/src/report.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -1530,10 +1507,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
-    "app/tutorials/lessons/2.4.json",
-    "app/tutorials/lessons/3.8.json",
-    "app/tutorials/lessons/6.5.json",
     "crysta:data/dictionary/parameters.yaml"
    ],
    "drawn_by": "Edi Sans",
@@ -1546,7 +1519,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "core/src/report.cpp",
     "crysta:data/dictionary/parameters.yaml"
    ],
@@ -1560,7 +1532,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "app/tutorials/lessons/2.4.json"
    ],
    "drawn_by": "Edi Sans",
@@ -1573,7 +1544,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "core/src/report.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -1585,8 +1555,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/src/app_info.cpp",
-    "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp"
+    "app/src/demo_driver.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1598,7 +1567,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "core/src/report.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -1610,8 +1578,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/src/app_info.cpp",
-    "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp"
+    "app/src/demo_driver.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1623,7 +1590,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "core/src/report.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -1636,7 +1602,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "app/tutorials/lessons/6.5.json"
    ],
    "drawn_by": "Edi Sans",
@@ -1649,7 +1614,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "core/src/report.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -1661,8 +1625,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/src/app_info.cpp",
-    "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp"
+    "app/src/demo_driver.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1674,7 +1637,6 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp",
     "core/src/report.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -1709,13 +1671,11 @@
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/irrep_label.hpp",
-    "app/src/pattern_chart_controller.cpp",
     "app/tutorials/lessons/2.4.json",
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/6.5.json",
     "core/src/report_html.cpp",
     "crysta:data/dictionary/parameters.yaml"
    ],
@@ -1730,7 +1690,6 @@
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/irrep_label.hpp",
-    "app/src/pattern_chart_controller.cpp",
     "core/src/report.cpp",
     "core/src/report_html.cpp",
     "crysta:data/dictionary/parameters.yaml"
