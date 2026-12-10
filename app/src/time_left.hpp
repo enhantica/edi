@@ -42,15 +42,15 @@ class TimeLeft {
             return text();
         }
         const double high = std::max(near, far), low = std::min(near, far);
-        const double most = std::max(2.0, 0.05 * *shown_);  // of a second's correction
         const double over = *shown_ - (high * 1.08 + 1.0), under = low * 0.92 - 1.0 - *shown_;
         double rate = 1.0;
-        if (over > 0.0) rate += std::min(0.1 * over, most);
+        // Too much is caught up over a quarter of the time left.
+        if (over > 0.0) rate += over / std::max(5.0, high / 4.0);
         behind_ = under > 0.0 ? behind_ + step : 0.0;
         const double average = (ends_.back() - ends_.front()) / static_cast<double>(ends_.size() - 1);
         if (behind_ > std::max(25.0, 5.0 * average)) growing_ = true;
         if (low * 0.98 <= *shown_) growing_ = false;
-        if (growing_) rate = -std::clamp(0.1 * (low - *shown_), 1.0, most);
+        if (growing_) rate = -std::max(1.0, (low - *shown_) / std::max(5.0, low / 10.0));
         else if (under > 0.0) rate = 0.8;
         shown_ = std::max(*shown_ - rate * step, 1.0);
         return text();
@@ -67,6 +67,7 @@ class TimeLeft {
         const std::size_t last = ends_.size() - 1;
         std::size_t from = last > files ? last - files : 0;
         while (from > 0 && ends_[from] > now - window) --from;
+        if (last > 5) from = std::max<std::size_t>(from, 1);  // the first file's time holds the start's own
         const double hand = now - ends_.back();  // spent on the file in hand
         double pace = (ends_[last] - ends_[from]) / static_cast<double>(last - from);
         // One well past the pace slows it; a little past may be the delay in telling its end.

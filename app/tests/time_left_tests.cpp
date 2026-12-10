@@ -70,6 +70,18 @@ class TimeLeftTests : public QObject {
             }
         }
     }
+    void aSlowFirstFileIsCaughtUpGently() {
+        // 8 s for the first file, then one a second: 400 files.
+        const auto values = shown([](double t) { return t < 8 ? 0 : static_cast<int>(t - 7); }, 400, 380);
+        QVERIFY(values[8] > 2000);
+        for (int t = 20; t < 380; ++t) QVERIFY(values[t] < values[t - 1]);
+        QVERIFY(std::abs(values[330] - 77) <= 12);
+    }
+    void filesToldLateKeepTheirOwnTimes() {
+        // One a second, told 3 s late: never up, and never far from the clock's fall.
+        const auto values = shown([](double t) { return static_cast<int>(t); }, 120, 110, 0, 0.0, 3.0);
+        QVERIFY(calm(values, 0, 2));
+    }
     void slowFilesCountDownBetweenThem() {
         // 20 files of 8 s each: between two of them the count goes on.
         const auto values = shown([](double t) { return static_cast<int>(t / 8); }, 20, 159);
