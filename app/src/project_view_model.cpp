@@ -8122,7 +8122,7 @@ void ProjectViewModel::markTemplateChanged() {
 
 QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
     const PublicationScope publication(*this);
-    if (const QString critical = criticalEditRefusal(); !critical.isEmpty()) return critical;
+    if (const QString critical = criticalEditRefusal(false, fit_ && fit_->fitWriting()); !critical.isEmpty()) return critical;
     if (fit_ != nullptr && fit_->running()) return tr("A fit is running");
     if (const QString refusal = scanRefusal(); !refusal.isEmpty()) return refusal;
     if (project_->path.empty() && project_->scan_data_root.empty())
@@ -9260,12 +9260,13 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
         result.message = message;
         return result;
     };
-    if (fit_ != nullptr && fit_->running() && !(applying_view_ && fit_->scanning()))
+    const bool scan_projection = applying_view_ && fit_ != nullptr && fit_->scanning();
+    if (fit_ != nullptr && fit_->running() && !scan_projection)
         return refuse(tr("The project cannot be edited while a fit is running"));
     // Reentrancy and an uncertain prior publication are unconditional fences,
     // including while a scan projection is being applied. Only a real Undo may
     // recover the publication fence; dataset readiness remains authoritative.
-    if (const QString critical = criticalEditRefusal(restoring); !critical.isEmpty())
+    if (const QString critical = criticalEditRefusal(restoring, scan_projection); !critical.isEmpty())
         return refuse(critical);
     if (const QString pending = editReadinessRefusal(restoring); !applying_view_ && !pending.isEmpty())
         return refuse(pending);

@@ -20,7 +20,11 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include "engine_setup.hpp"
 #include "session.hpp"
+#include "assistant_data.hpp"
+#include "edi/assistant.hpp"
+#include "edi/assistant_limits.hpp"
 #include "edi/duration_text.hpp"
+#include "edi/io.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
 #include "structure_view_model.hpp"
@@ -132,6 +136,100 @@ private slots:
         QCOMPARE(fit->results()->text(1, "value"), duration + " s");
         for (const double time : runningTimes) QVERIFY(time <= duration.toDouble());
     }
+    void nativeScanCompletesAfterResultsArePublished() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential"));
+        for (const auto& relative : {"project.edi", "structures/phase.edi", "experiments/bank.edi",
+                                     "experiments/scan/01.xy", "experiments/scan/02.xy", "analysis/analysis.edi"}) {
+            const auto target = root.filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QVERIFY(QFile::copy(source.filePath(QString::fromUtf8(relative)), target));
+        }
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(root.path())), qPrintable(session->lastError()));
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 10000);
+        auto* fit = project->fit();
+        fit->setPatternUpdates(3);
+        QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
+        QSignalSpy finished(fit, &edi_app::FitViewModel::scanFinished);
+        QSignalSpy automatic(fit, &edi_app::FitViewModel::automaticResultsRequested);
+        QSignalSpy refused(fit, &edi_app::FitViewModel::refused);
+        int completions = 0;
+        fit->startNative([&](const edi::FitReport& report, bool presented) {
+            ++completions;
+            QVERIFY(report.scan);
+            QVERIFY(report.adopted());
+            QVERIFY2(presented, qPrintable(project->lastError()));
+            QCOMPARE(finished.count(), 1);
+            QVERIFY(!fit->running());
+            QCOMPARE(fit->scanCounts().files, 2);
+            QCOMPARE(fit->scanCounts().fitted, 2);
+        });
+        QVERIFY2(fit->nativeRunning(), refused.isEmpty() ? "The scan did not start" : qPrintable(refused.first().first().toString()));
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 15000);
+        QCOMPARE(automatic.count(), 0);
+        QVERIFY(QFileInfo(root.filePath("analysis/results.csv")).size() > 0);
+    }
+
+    void denseFixedBackgroundDoesNotCrowdOutProjectContext() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
+        auto& anchors = project.experiment().background;
+        QCOMPARE(anchors.size(), std::size_t(3194));
+        anchors.back()->intensity.free = true;
+        edi::work::Worker worker([](edi::work::Delivery) {});
+        edi::assistant::Controller assistant(worker, {});
+        QVERIFY(assistant.attach(&project, "fcj").ok);
+
+        const auto selection = QJsonDocument::fromJson(QByteArray::fromStdString(assistant.selected_file_context())).object();
+        QVERIFY(selection.value("files").isArray());
+        QVERIFY(selection.value("files").toArray().isEmpty());
+        const QByteArray context = QByteArray::fromStdString(assistant.context());
+        QVERIFY(static_cast<std::uint64_t>(context.size()) < edi::assistant::Limits::scientific_context_bytes);
+        const auto dataset = QJsonDocument::fromJson(context).object().value("datasets").toArray().at(0).toObject();
+        const auto background = dataset.value("background").toObject();
+        QCOMPARE(background.value("fixed_anchors_omitted").toInt(), 3193);
+        QCOMPARE(background.value("anchors").toArray().size(), 1);
+        const auto page = edi_app::assistant_data::background(project.experiment(), 3192, 2);
+        QCOMPARE(page.value("total").toInt(), 3194);
+        const auto rows = page.value("rows").toArray();
+        QCOMPARE(rows.size(), 2);
+        QCOMPARE(rows.at(0).toObject().value("position").toDouble(), anchors[3192]->position.get());
+        QCOMPARE(rows.at(1).toObject().value("intensity").toDouble(), anchors[3193]->intensity.value.get());
+        QCOMPARE(rows.at(1).toObject().value("free").toBool(), true);
+
+        for (const auto& point : anchors) point->intensity.free = true;
+        const auto oversized = QJsonDocument::fromJson(QByteArray::fromStdString(assistant.context())).object();
+        QVERIFY(oversized.contains("error"));
+        QCOMPARE(QJsonDocument::fromJson(QByteArray::fromStdString(assistant.selected_file_context())).object(), selection);
+    }
+
+    void jointSequenceKeepsAliasesOutsideTheCellAnchor() {
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project");
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
+        bool scale_accepted = false;
+        const auto before = project.aliases.size();
+        const auto banks = project.experiments.size();
+        edi::FitSequenceCallbacks callbacks;
+        callbacks.should_cancel = [&] { return scale_accepted; };
+        callbacks.on_stage = [&](const edi::FitSequenceStageOutcome& stage) {
+            if (stage.name != "scale") return;
+            scale_accepted = stage.status == "accepted" || stage.status == "reduced";
+            QCOMPARE(stage.residual_windows.size(), banks);
+            QVERIFY(stage.cell_anchors.empty());
+        };
+        const auto report = edi::run_fit_sequence(project, {}, callbacks);
+        QVERIFY2(scale_accepted, report.reason.c_str());
+        QCOMPARE(project.aliases.size(), before);
+    }
+
     void finalProjectionFailureSettlesScan_data() {
         QTest::addColumn<bool>("follow");
         QTest::newRow("async-dataset-read") << true;

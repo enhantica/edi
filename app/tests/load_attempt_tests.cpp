@@ -8,6 +8,9 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -15,6 +18,8 @@
 #include <QtTest/QtTest>
 #include <cmath>
 
+#include "edi/assistant.hpp"
+#include "edi/io.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
 #include "edi/project_archive.hpp"
@@ -22,6 +27,7 @@
 #include "engine_setup.hpp"
 #include "example_list_model.hpp"
 #include "experiment_view_model.hpp"
+#include "fit_view_model.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
 #include "session.hpp"
@@ -367,6 +373,50 @@ private slots:
         QVERIFY(!session.openProject(fixture(QStringLiteral("bad_structure"))));
         // The nested failure is announced inside the first one, so the spy, connected first, sees the first first.
         QCOMPARE(loadFailures(failed), (QStringList{"phase.edi", "bank.edi"}));
+    }
+
+    void nativeFitPreparesDeclaredWebData() {
+        QTemporaryDir cache;
+        QTemporaryDir project_dir;
+        QVERIFY(cache.isValid());
+        QVERIFY(project_dir.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const auto input = bytes(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_sources/easydiffraction/data/lbco_hrpt.xye"));
+        QVERIFY(!input.isEmpty());
+        RangeServer host(input);
+        host.serves_whole = true;
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project");
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
+        auto& experiment = project.experiment();
+        experiment.data_url = host.url(QStringLiteral("pattern.xye")).toStdString();
+        experiment.data_digest = QCryptographicHash::hash(input, QCryptographicHash::Sha256).toHex().toStdString();
+        experiment.data_bytes = static_cast<std::uint64_t>(input.size());
+        project.minimizer_max_iterations = 1;
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
+        QVERIFY(model.needsCollectionData());
+
+        edi::work::Worker worker([](edi::work::Delivery) {});
+        edi::assistant::Controller assistant(worker, {});
+        QVERIFY(assistant.attach(model.assistantProject(), "linked").ok);
+        const auto dataset = QJsonDocument::fromJson(QByteArray::fromStdString(assistant.context()))
+            .object().value("datasets").toArray().at(0).toObject();
+        QCOMPARE(dataset.value("data_status").toString(), QStringLiteral("linked_pending"));
+        QCOMPARE(dataset.value("observations").toObject().value("intensity_count").toInt(), 0);
+
+        int completions = 0;
+        model.fit()->startNative([&](const edi::FitReport& report, bool presented) {
+            ++completions;
+            QVERIFY2(report.adopted(), report.refusal.c_str());
+            QVERIFY(presented);
+            QVERIFY(report.result && report.result->n_points_fitted > 0);
+        });
+        QVERIFY(model.fit()->waitingForData());
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 15000);
+        QVERIFY(!model.needsCollectionData());
+        QVERIFY(!host.requests.isEmpty());
     }
 
     // A series linked from a web address, saved with its data copied in: the file goes to scans/<experiment>/, the

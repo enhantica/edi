@@ -493,6 +493,21 @@ void set_free(Project& project, const std::set<std::string>& free) {
         if (entry.parameter && in_scope(project, entry, experiments)) entry.parameter->free = free.contains(entry.path);
 }
 
+bool anchor_keeps_aliases(const Project& seed) {
+    if (seed.aliases.empty()) return true;
+    // The single-bank fit builds its parameter namespace from measured experiments only.
+    Project measured(seed);
+    std::vector<ItemVec<BraggPdExperiment>::Ptr> kept;
+    for (const auto& bank : measured.experiments)
+        if (!bank->calculation_only && (bank->data || bank->reflections)) kept.push_back(bank);
+    measured.experiments.assign(std::move(kept));
+    std::set<std::string> names;
+    for (const auto& slot : named_slots(measured)) names.insert(slot.unique_name);
+    return std::all_of(seed.aliases.begin(), seed.aliases.end(), [&](const auto& alias) {
+        return names.contains(alias->parameter_unique_name.value());
+    });
+}
+
 std::map<std::string, double> values_of(Project& project) {
     std::map<std::string, double> out;
     for (auto& entry : parameter_entries(project))
@@ -1115,6 +1130,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             }
         }
         std::optional<FitResultBase> pre_seed;
+        outcome.cell_anchors.clear();
         try {
             if (!accepted_result && !stage.cell_anchors.empty()) {
                 Project baseline(*candidate);
@@ -1130,6 +1146,8 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
                 FitSequenceOptions anchor_scope_options;
                 anchor_scope_options.experiments = {anchor.bank};
                 select_scope(seed, anchor_scope_options);
+                // The joint step can keep relations whose targets the one-bank seed cannot see.
+                if (!anchor_keeps_aliases(seed)) continue;
                 const auto anchor_scope = fitted_experiments(seed);
                 for (auto& entry : parameter_entries(seed))
                     if (entry.parameter && (!in_scope(seed, entry, anchor_scope) ||
@@ -1148,6 +1166,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
                             return "check_unavailable:cell_anchor:" + anchor.bank;
                         entry.parameter->value = value->second;
                     }
+                outcome.cell_anchors.push_back(anchor);
             }
             fitted = fit_once(*candidate, callbacks, joint);
         } catch (const std::exception& error) {
@@ -1204,7 +1223,6 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         outcome.name = stage.name;
         outcome.scope = stage.scope;
         outcome.tried = stage.paths;
-        outcome.cell_anchors = stage.cell_anchors;
         outcome.chi_square_before = prior_chi_square();
         if (!stage.skipped.empty()) {
             outcome.status = "skipped";
