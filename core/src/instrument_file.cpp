@@ -1471,19 +1471,18 @@ std::vector<std::string> constraints_on_changed_terms(const Project& project, co
     for (const auto& constraint : project.constraints) {
         if (!constraint->enabled.get()) continue;
         const std::string& text = constraint->expression.value();
-        std::string word;
+        // The aliases it sets and reads, by crysta's own grammar; a text that is no constraint names none.
+        std::vector<std::string> names;
+        try {
+            names = detail::constraint_names(text);
+        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) the relation check reports it
+        }
         std::vector<std::string> terms;
-        for (std::size_t i = 0; i <= text.size(); ++i) {
-            const bool part = i < text.size() && (std::isalnum(static_cast<unsigned char>(text[i])) != 0 || text[i] == '_');
-            if (part) {
-                word += text[i];
-                continue;
-            }
-            const auto found = changed.find(word);
+        for (const std::string& name : names) {
+            const auto found = changed.find(name);
             if (found != changed.end() && std::find(terms.begin(), terms.end(), found->second) == terms.end()) {
                 terms.push_back(found->second);
             }
-            word.clear();
         }
         for (const std::string& term : terms) {
             named.push_back("constraint '" + constraint->id.value() + "' (" + text + ") uses " + term);
