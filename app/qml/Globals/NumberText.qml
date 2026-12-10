@@ -96,13 +96,23 @@ QtObject {
                 return shorter;
         }
         for (let digits = most; digits >= Math.min(most, 2); --digits) {
-            const powered = exponent(value, digits);
+            const powered = poweredDigits(value, digits);
             if (fits(powered))
                 return powered;
         }
         const plain = plainDigits(value, least);
-        const powered = exponent(value, Math.min(most, 2));
+        const powered = poweredDigits(value, Math.min(most, 2));
         return renderedWidth(powered, metrics) < renderedWidth(plain, metrics) ? powered : plain;
+    }
+
+    // `value` with `digits` significant digits times a power of ten, as the app writes one (5.1×10⁻⁶).
+    function poweredDigits(value, digits) {
+        const text = exponent(value, digits);
+        const parts = /^(.*)[eE]([-+]?)0*([0-9]+)$/.exec(text);
+        if (parts === null)
+            return text;
+        const raised = parts[3].split("").map(digit => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)]).join("");
+        return parts[1] + "×10" + (parts[2] === "-" ? "⁻" : "") + raised;
     }
 
     // `value` rounded to `digits` significant digits, in plain decimals.
