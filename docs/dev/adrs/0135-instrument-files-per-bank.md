@@ -41,6 +41,12 @@ picking a bank from a menu, once per bank. The numbers do not help: Bank 1 of th
    leaves each bank its own (FullProf, ADR-0129 item 7).
 7. **The column** is **Instrument file** in both tables. Experiments shows it only when an experiment can hold an
    instrument file; a single crystal's cell is empty.
+8. **A series' data files go to their banks the same way.** Several files chosen in a project of two or more
+   time-of-flight experiments, each a bank, are grouped by name (ADR-0088) and each group goes to the bank at the
+   angle its GSAS headers state. The groups of no bank are named in the dialog, and again after loading, and left out.
+   A bank without files, or an unclear match, refuses the load. The experiments keep their model: nothing is
+   estimated again. A FullProf import holds its ISIS intensities per ms (ADR-0096) and other files are per µs,
+   so then the scales and the background are divided by 1000.
 
 ## Consequences
 

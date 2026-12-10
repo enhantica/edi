@@ -2,13 +2,18 @@
 // ADR-0088 point 1: grouping a selection of data files into a series of joint fits by their names alone.
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstddef>
 #include <functional>
+#include <filesystem>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "edi/gsas_data.hpp"
+#include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/scan.hpp"
 
@@ -96,6 +101,21 @@ std::vector<SeriesGroup> group_series_files(const std::vector<std::string>& name
 namespace {
 
 // The series itself, on a project already checked; the caller undoes it on a throw.
+void set_series_files(Project& project, const std::string& data_dir, const std::vector<SeriesGroup>& groups,
+                      const std::function<std::string(std::size_t)>& experiment) {
+    project.sequential_fit.data_dir = data_dir;
+    // The one-experiment declaration's pattern and template file belong to the scan this replaces.
+    project.sequential_fit.file_pattern = "*";
+    project.sequential_fit.template_file.clear();
+    project.sequential_fit.experiments.clear();
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        SequentialFitExperiment member;
+        member.experiment_id = experiment(g);
+        member.file_pattern = groups[g].pattern;
+        project.sequential_fit.experiments.push_back(member);
+    }
+}
+
 std::vector<std::string> declare_series_unchecked(Project& project, BraggPdExperiment& source,
                                                   const std::string& data_dir, const std::vector<SeriesGroup>& groups,
                                                   const std::string& set_id,
@@ -115,17 +135,7 @@ std::vector<std::string> declare_series_unchecked(Project& project, BraggPdExper
         names.push_back(copy.name);
         project.experiments.push_back(std::move(copy));
     }
-    project.sequential_fit.data_dir = data_dir;
-    // The one-experiment declaration's pattern and template file belong to the scan this replaces.
-    project.sequential_fit.file_pattern = "*";
-    project.sequential_fit.template_file.clear();
-    project.sequential_fit.experiments.clear();
-    for (std::size_t g = 0; g < groups.size(); ++g) {
-        SequentialFitExperiment member;
-        member.experiment_id = names[g];
-        member.file_pattern = groups[g].pattern;
-        project.sequential_fit.experiments.push_back(member);
-    }
+    set_series_files(project, data_dir, groups, [&names](std::size_t g) { return names[g]; });
     ExperimentSet set;
     set.id = set_id;
     set.template_experiment_id = names.front();
@@ -140,6 +150,90 @@ std::vector<std::string> declare_series_unchecked(Project& project, BraggPdExper
 }
 
 }  // namespace
+
+BankSeries group_series_by_bank(const std::vector<SeriesBank>& banks, const std::string& folder,
+                                const std::vector<std::string>& names) {
+    std::vector<SeriesGroup> found = group_series_files(names);
+    std::vector<std::optional<double>> angles;
+    for (const SeriesGroup& group : found) {
+        std::optional<double> angle;
+        for (const std::string& file : group.files) {
+            std::optional<double> own;
+            try {
+                const GsasHeader header = read_gsas_header((std::filesystem::path(folder) / file).string());
+                if (header.banks.size() == 1) own = header.banks.front().twotheta;
+            } catch (const IoError&) {
+                own.reset();  // not a GSAS file: it states no angle
+            }
+            if (&file == &group.files.front()) {
+                angle = own;
+            } else if (own.has_value() != angle.has_value() ||
+                       (own && std::abs(*own - *angle) > detector_angle_tolerance)) {
+                throw std::invalid_argument(file + " and " + group.files.front() +
+                                            " are named alike but state different detector angles");
+            }
+        }
+        angles.push_back(angle);
+    }
+    std::vector<std::optional<double>> wanted;
+    for (const SeriesBank& bank : banks) wanted.push_back(bank.angle);
+    const std::vector<BankMatch> matches = match_detector_banks(wanted, angles);
+    BankSeries out;
+    std::vector<bool> used(found.size(), false);
+    for (std::size_t i = 0; i < banks.size(); ++i) {
+        if (!matches[i].source) {
+            throw std::invalid_argument(
+                matches[i].unclear
+                    ? "more than one group of files, or of banks, is at the detector angle of " + banks[i].experiment
+                    : "no file states the detector angle of " + banks[i].experiment);
+        }
+        out.groups.push_back(found[*matches[i].source]);
+        used[*matches[i].source] = true;
+    }
+    for (std::size_t g = 0; g < found.size(); ++g) {
+        if (!used[g]) out.left_out.push_back({found[g], angles[g]});
+    }
+    return out;
+}
+
+void declare_series_on_banks(Project& project, const std::string& data_dir, const std::vector<SeriesGroup>& groups) {
+    if (groups.size() != project.experiments.size()) {
+        throw std::invalid_argument("a series needs one group of files for each experiment");
+    }
+    set_series_files(project, data_dir, groups, [&project](std::size_t g) { return project.experiments[g]->name.value(); });
+}
+
+bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before) {
+    // The areas over the range both cover: a pattern per ms has 1000 times the area of one per µs.
+    constexpr double fullprof = 1000.;
+    const auto x_of = [](const PdDataBase& data) -> const std::vector<double>* {
+        return data.time_of_flight.get() ? &*data.time_of_flight.get() : nullptr;
+    };
+    if (!experiment.data) return false;
+    const auto* old_x = x_of(before);
+    const auto* new_x = x_of(*experiment.data);
+    if (old_x == nullptr || new_x == nullptr || old_x->size() < 2 || new_x->size() < 2) return false;
+    const double low = std::max(old_x->front(), new_x->front());
+    const double high = std::min(old_x->back(), new_x->back());
+    const auto area = [low, high](const std::vector<double>& x, const std::vector<double>& y) {
+        double sum = 0.;
+        for (std::size_t i = 1; i < x.size(); ++i) {
+            if (x[i - 1] >= low && x[i] <= high) sum += .5 * (y[i] + y[i - 1]) * (x[i] - x[i - 1]);
+        }
+        return sum;
+    };
+    const double held = area(*old_x, before.intensity_meas.get());
+    const double loaded = area(*new_x, experiment.data->intensity_meas.get());
+    if (!(held > 0.) || !(loaded > 0.) || std::abs(std::log10(held / loaded / fullprof)) > .5) return false;
+    const auto divide = [](Parameter& parameter) {
+        parameter.value = parameter.value.get() / fullprof;
+        if (const auto su = parameter.uncertainty.get()) parameter.uncertainty = *su / fullprof;
+    };
+    for (const auto& link : experiment.linked_structures) divide(link->scale);
+    for (const auto& point : experiment.background) divide(point->intensity);
+    for (const auto& term : experiment.background_terms) divide(term->coef);
+    return true;
+}
 
 std::vector<std::string> declare_series_of_joint_fits(Project& project, const std::string& template_experiment,
                                                       const std::string& data_dir,

@@ -258,6 +258,33 @@ std::vector<std::string> declare_series_of_joint_fits(Project& project, const st
                                                       const std::vector<SeriesGroup>& groups,
                                                       const std::string& set_id);
 
+/// The files of a series given to the detector banks a project already has (edi ADR-0135): grouped by name as above,
+/// then each group to the bank its GSAS headers' detector angle names (match_detector_banks).
+struct SeriesBank {
+    std::string experiment;
+    std::optional<double> angle;  ///< detector_angle of the experiment
+};
+struct BankSeries {
+    std::vector<SeriesGroup> groups;  ///< one per bank, in the banks' order
+    struct LeftOut {
+        SeriesGroup group;
+        std::optional<double> angle;  ///< empty when the files state none
+    };
+    std::vector<LeftOut> left_out;  ///< the groups of no bank
+};
+/// Throws std::invalid_argument when a bank gets no group, a match is unclear, or the files of one group state
+/// different angles. Only the files' headers are read.
+BankSeries group_series_by_bank(const std::vector<SeriesBank>& banks, const std::string& folder,
+                                const std::vector<std::string>& names);
+
+/// Declares `project` a series over the folder `data_dir`, its experiments as they are, in order, each reading its
+/// group's file pattern. No data file is read.
+void declare_series_on_banks(Project& project, const std::string& data_dir, const std::vector<SeriesGroup>& groups);
+
+/// After measured data replaced `before` in `experiment`: the scales and the background follow when the new intensities
+/// are per µs and the old ones were FullProf's, per ms (ADR-0096). Returns whether they did.
+bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before);
+
 /// Crysta's series layout for the current model and its historical result names. The current header and refusal rule
 /// describe a fit now. Recorded names describe the columns a saved fit actually wrote. Copies share the model layout.
 class SeriesBankRule {

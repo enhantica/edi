@@ -1006,13 +1006,16 @@ SideBarGroup {
     function openDatasets(experiment, files, origins, series) {
         // Copied by default for a small set, linked above 20 files or 50 MB (the owner, 2026-11-04). Files from a data
         // collection carry their entry and digest (`origins`): linked, they are downloaded again when a fit needs them.
+        // Several experiments take many files as a series: a scan has one.
+        const banks = group.project.experiments.count > 1 && files.length > 5;
+        const joins = group.project.joinsData(experiment);
         const dialog = datasetsComponent.createObject(Overlay.overlay, {
             experiment: experiment,
             files: files,
             origins: origins,
-            joining: !series && group.project.joinsData(experiment),
-            asScan: !series && !group.project.joinsData(experiment) && files.length > 5,
-            asSeries: series,
+            joining: !series && joins,
+            asScan: !series && !joins && !banks && files.length > 5,
+            asSeries: series || (banks && !joins),
             copy: files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024
         }) as AppDialog;
         dialog.open();
