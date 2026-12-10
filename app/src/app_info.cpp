@@ -7998,6 +7998,13 @@ void ApplicationInfo::tableDestroyed() const {
             return panelUsageReady(f);
         });
     });
+    // The header and the rows keep their heights: a header that shrank as it lost its table would scroll the view, which
+    // would then make rows from a model whose project may already be gone.
+    panelUsageEach(f, rows, [&](const QJSValue& row) {
+        if (owns(row))
+            if (auto* item = qobject_cast<QQuickItem*>(row.toQObject())) item->setHeight(item->height());
+        return panelUsageReady(f);
+    });
     panelUsageEach(f, rows, [&](const QJSValue& row) { if (owns(row)) assistantMemberWrite(f, row, "listView", consentNull()); return panelUsageReady(f); });
 }
 QJSValue ApplicationInfo::tableTextWidth(int row, const QString& role) const {
