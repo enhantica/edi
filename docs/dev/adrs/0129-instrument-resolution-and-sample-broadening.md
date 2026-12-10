@@ -59,21 +59,23 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    table and no law fields. An old project's TCH X and Y move to each phase's Isotropic terms when it loads, and
    its instrument X, Y and Z are then 0. Both groups lay out as the other sidebar groups do (ADR-0017): the same
    selector rows, field grid, captions and states, and no extra notes.
-   The Experiments table's **Instrument file** cell and its menu follow one state table for every row, as the Data
-   file cell shows Load data… until it holds a file and then the file's name. The menu always has the same two
-   sections in the same order; an item that cannot act is disabled, never hidden, so the menu keeps its shape.
+   The Experiments table's **Instrument file** cell and its menu follow one state table for every row. The cell
+   shows the loaded file's name, or None, as the Data file cell shows its file's name. The menu has the same two
+   items in every row, under the heading Instrument file.
 
-   | Row's instrument | Cell | Instrument file · From file… | Export instrument · Export instrument as… |
+   | Row's instrument | Cell | Load instrument file… | Save instrument file as… |
    | --- | --- | --- | --- |
-   | none yet: a new experiment without observations or an instrument file | Load instrument… ▾ | enabled | enabled |
-   | loaded from a file, locked or unlocked | the file's name ▾ | disabled | enabled |
-   | fitted or edited in the project, no file | Export instrument… ▾ | disabled | enabled |
+   | loaded from a file, locked or unlocked | the file's name ▾ | enabled | enabled |
+   | any other powder instrument: a new experiment's, or fitted or edited in the project | None ▾ | enabled | enabled |
    | no instrument resolution (single crystal) | empty, no menu | none | none |
    | a scan's rows | no Instrument file column | none | none |
 
-   "From file…" is enabled exactly when the core allows a first instrument file (`can_load_instrument_file`); its tool
-   tip says why when it is not. "Export instrument as…" is enabled whenever the row holds an instrument resolution.
-7. **Instrument sources.** Use "Load instrument…" to set up a new experiment before loading its observations.
+   "Load instrument file…" is enabled whenever the core allows a file (`can_load_instrument_file`: a powder Bragg
+   experiment). A file loaded over an instrument replaces it, whether it came from another file or a fit, and keeps
+   the measured data, for example to start a new calibration from last month's file. "Save instrument file as…" is
+   enabled whenever the row holds an instrument resolution.
+7. **Instrument sources.** Use "Load instrument file…" to set up a new experiment, before or after loading its
+   observations, or to replace an experiment's instrument.
    The supported sources are other programs' files and a CIF with an instrument block, of which edi takes only the instrument part
    (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),
    recorded and locked as in item 3. Every instrument file states the whole resolution and every format takes one path.
@@ -84,7 +86,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    shifts' sum finite; under the crossover law the polynomial quadratic and rates are 0 and fixed). The SDK's
    table rule also applies when a whole experiment enters the project, when it is calculated or fitted, and
    when it is saved or exported. CW Gaussian FWHM is positive. TOF Gaussian variance and Lorentzian FWHM can
-   be zero. Loading applies the checked profile to the new experiment and preserves its other settings.
+   be zero. Loading applies the checked profile to the experiment and preserves its other settings.
    Each instrument field has one role in the profile:
    - **Offset**: the 2θ, d→TOF and thermal zeros and the CW line shifts, where the sample sits in the beam. One the
      file states is taken, its free state the experiment's, never locked; one it does not (absent, `?` or `.`) stays
@@ -248,17 +250,18 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    truncation, a model or radiation kind, a monochromator angle, the polarisation ratio) given several values is
    refused, and a flag is `true` or `false`; a `data_` token opens a block wherever it stands on its line. A
    MAUD tube is unpolarised (MAUD's default polarisation ratio 0); a stated nonzero ratio is refused, and the
-   monochromator angle is taken only when the file gives one. "Export instrument as…" writes FullProf `.irf`
+   monochromator angle is taken only when the file gives one. "Save instrument file as…" writes FullProf `.irf`
    and GSAS-II `.instprm`.
    A standalone instrument export writes a calibration snapshot in IRF, INSTPRM or CIF. Where a correction and
    the source law use the same basis, the snapshot includes their sum. Export names a correction the format
    cannot express, including a width correction on a lookup table or on a different angular basis.
    A native experiment import adds a new name with the declarations in that experiment file. Project relations
-   are read when opening their native project. Instrument replacement, measurement swaps and cross-project
-   calibration transfer are left to a later change. To fit another sample, export the standard's fitted instrument and
+   are read when opening their native project. Measurement swaps and cross-project calibration transfer are left
+   to a later change. To fit another sample, export the standard's fitted instrument and
    load it into a new experiment before loading the sample's observations.
    Set the experiment type before loading its instrument or observations. Unlock allows refinement of instrument
-   values. Changing the profile of a file calibration or clearing a calibrated term requires a new experiment.
+   values. Changing the profile of a file calibration or clearing a calibrated term takes another instrument file or a
+   new experiment.
 8. **FullProf.** A standalone IRF reads its heading's Res or IRESO declaration, including the
    equals and colon spellings. A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes

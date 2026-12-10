@@ -60,7 +60,7 @@ struct InstrumentFile {
 
 // One instrument file format: its key (written to `_instrument_file.format`), the program as users see it, the
 // suffixes it claims (lower case, with the dot, the longest wins across formats), and its reader and writer. A
-// format without a writer is read only; the writers are the "Export instrument as…" formats.
+// format without a writer is read only; the writers are the "Save instrument file as…" formats.
 struct InstrumentFormat {
     std::string key;
     std::string program;
@@ -80,7 +80,8 @@ InstrumentFile read_instrument_file(const std::string& path);
 // and left free; FullProf's is not instrumental and is not taken. `bank` may be empty only for a one-bank file. Refuses a beam-mode or probe
 // mismatch and a bank the file does not hold.
 void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank = {});
-// User setup takes one instrument file before the experiment acquires observations or calibration provenance.
+// A powder Bragg experiment takes an instrument file at any time; it replaces the instrument the experiment holds,
+// from a file or a fit, and keeps its measured data.
 bool can_load_instrument_file(const ExperimentBase& experiment);
 void load_initial_instrument(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank = {});
 // Writes the experiment's instrument part with the named format's writer: exactly the instrument items, without

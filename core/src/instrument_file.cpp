@@ -1427,13 +1427,14 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
 }
 
 bool can_load_instrument_file(const ExperimentBase& experiment) {
-    return can_load_initial_measurements(experiment) && !has_instrument_calibration(experiment);
+    return experiment.experiment_type.effective_sample_form() == SampleFormEnum::POWDER &&
+           experiment.experiment_type.effective_scattering_type() == ScatteringTypeEnum::BRAGG;
 }
 
 void load_initial_instrument(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank) {
     if (!can_load_instrument_file(experiment)) {
         throw std::invalid_argument("experiment '" + experiment.name +
-                                    "': load an instrument file into a new experiment before loading measurements");
+                                    "' has no instrument resolution to load a file into");
     }
     apply_instrument_file(experiment, file, bank);
 }

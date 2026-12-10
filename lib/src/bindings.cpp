@@ -4742,7 +4742,8 @@ NB_MODULE(_edi, m) {
                 edi::load_initial_instrument(self, edi::read_instrument_file(path), chosen);
             },
             "path"_a, "bank"_a = nb::none(),
-            "Load and lock the instrument of a new experiment. Use bank to select one bank of a multi-bank file.")
+            "Load and lock the instrument, replacing the one the experiment holds. Use bank to select one bank of a\n"
+            "multi-bank file.")
         .def(
             "save_instrument_file",
             [](const edi::ExperimentBase& self, const std::string& path) {

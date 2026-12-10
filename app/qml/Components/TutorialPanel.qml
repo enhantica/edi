@@ -2042,7 +2042,7 @@ Popup {
         case "saved-as":
             return qsTr("Save the project as %1 in the file dialog first.").arg(argument);
         case "instrument-exported":
-            return qsTr("Export the instrument as %1 in the file dialog first.").arg(argument);
+            return qsTr("Save the instrument file as %1 in the file dialog first.").arg(argument);
         case "instrument-file":
             return qsTr("Load %1 from Instrument file ▾ first.").arg(argument);
         case "data-file":
@@ -2193,7 +2193,7 @@ Popup {
     // Data loads from the selected calculation-only experiment's Load data button.
     function menuButton(entry) {
         const row = Session.project ? Session.project.currentExperimentIndex : -1;
-        // The Instrument file menu opens from the row's Load instrument… button, or its file's name once one is loaded.
+        // The Instrument file menu opens from the row's None button, or its file's name once one is loaded.
         if (entry.startsWith("experiments.instrument.")) {
             const load = panel.locate(`experiments.loadInstrument.${row}`) as T.AbstractButton;
             return load !== null && load.visible ? load : panel.locate(`experiments.instrument.${row}`) as T.AbstractButton;

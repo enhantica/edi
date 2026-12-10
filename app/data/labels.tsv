@@ -371,8 +371,8 @@ experiments.cancelReading	Cancel
 experiments.create	Create experiment	Create	plus-circle
 experiments.downloadData	Download		
 experiments.duplicate	Duplicate experiment	Duplicate	clone
-experiments.instrument.export	Export instrument as…		ed:save
-experiments.instrument.fromFile	From file…		ed:settings-file
+experiments.instrument.export	Save instrument file as…		ed:save
+experiments.instrument.fromFile	Load instrument file…		ed:settings-file
 experiments.load	Load		upload
 experiments.load.dataFile	From file…		file
 experiments.load.dataFolder	Folder as a series…		folder-open

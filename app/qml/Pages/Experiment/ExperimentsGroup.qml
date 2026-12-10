@@ -16,9 +16,8 @@ import edi.app
 // the table the selected experiment's type (ExperimentTypeGroup), then Create experiment (a new experiment without
 // data, a simulation) and Load experiment (`.edi` block files, several at once, each with its type, data and
 // parameters). Each row's Data file cell shows Load data… until it has measurements, then the filename. The Instrument file
-// cell takes the instrument resolution from another program's file (edi ADR-0129, its state table): Load instrument… ▾
-// while one can be loaded, the file's name ▾ once one is, and Export instrument… ▾ for an instrument fitted or edited
-// in the project; every row's menu has the same two sections, an item that cannot act disabled. A series of joint fits lists a row per run, "5 banks" in its
+// cell shows the instrument file's name ▾, or None ▾ (edi ADR-0129, its state table); every row's menu has the same
+// two items, Load instrument file… and Save instrument file as…. A series of joint fits lists a row per run, "5 banks" in its
 // Data file cell; its banks are chosen with the Bank selector in the main view. Start marks the experiment a scan starts from. Create, Load and Load data are each one undoable step.
 SideBarGroup {
     id: group
@@ -140,8 +139,8 @@ SideBarGroup {
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
             }
             readonly property real nameLeast: widestText("name", qsTr("Datablock"), true)
-            // The Instrument file column (none in a scan): its title, Load instrument… with its caret, or a file's name cut
-            // as the data files' are, with its caret.
+            // The Instrument file column (none in a scan): its title, None with its caret, or a file's name cut as the
+            // data files' are, with its caret.
             readonly property real instrumentColumnWidth: {
                 if (group.scan)
                     return 0;
@@ -151,7 +150,7 @@ SideBarGroup {
                     if (experiment === null || !experiment.holdsInstrument)
                         continue;
                     const text = experiment.instrumentFile;
-                    const shown = text === "" ? advance(group.instrumentAction(experiment)) + EaStyle.Sizes.fontPixelSize * 1.2 : Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) + EaStyle.Sizes.fontPixelSize * 0.5 + EaStyle.Sizes.smallIconPixelSize;
+                    const shown = text === "" ? advance(qsTr("None")) + EaStyle.Sizes.fontPixelSize * 1.2 : Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) + EaStyle.Sizes.fontPixelSize * 0.5 + EaStyle.Sizes.smallIconPixelSize;
                     widest = Math.max(widest, shown);
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
@@ -400,9 +399,9 @@ SideBarGroup {
                     onActiveFocusChanged: ApplicationInfo.finishUiEvent(12, undefined)
                     onCommitted: text => row.experiment.name = text
                 }
-                // The instrument resolution's file (edi ADR-0129): its name as a selector once there is one, otherwise the
-                // action the row's instrument allows, each opening the instrument menu; nothing for an experiment without
-                // an instrument resolution (a single crystal).
+                // The instrument resolution's file (edi ADR-0129): its name as a selector once there is one, otherwise
+                // None, each opening the instrument menu; nothing for an experiment without an instrument resolution (a
+                // single crystal).
                 Item {
                     id: instrumentCell
 
@@ -421,7 +420,7 @@ SideBarGroup {
                         file: row.experiment ? row.experiment.instrumentFile : ""
                         onClicked: group.openInstrumentMenu(row.experiment, instrumentSelector)
                     }
-                    // Load instrument… ▾, as Load data… ▾ is drawn.
+                    // None ▾, as Load data… ▾ is drawn.
                     EaElements.Button {
                         id: loadInstrumentButton
                         objectName: `experiments.loadInstrument.${row.index}`
@@ -429,7 +428,7 @@ SideBarGroup {
                         x: AppSizes.tableCellMargin
                         anchors.verticalCenter: parent.verticalCenter
                         height: parent.height * 0.85
-                        text: group.instrumentAction(row.experiment)
+                        text: qsTr("None")
                         rightPadding: loadInstrumentCaret.width + EaStyle.Sizes.fontPixelSize * 1.25
                         EaElements.Label {
                             id: loadInstrumentCaret
@@ -664,27 +663,20 @@ SideBarGroup {
         }
     }
 
-    // One instrument menu for every row (edi ADR-0129): load the resolution from a file, then export it for another program.
+    // One instrument menu for every row (edi ADR-0129): load the resolution from a file, replacing the row's, or save
+    // it for another program.
     function openInstrumentMenu(experiment, anchor) {
         instrumentMenu.target = experiment;
         instrumentMenu.popup(anchor, 0, anchor.height);
-    }
-    function canLoadInstrument(experiment) {
-        return experiment !== null && experiment.canLoadInstrument;
-    }
-    // The cell's words for a row without an instrument file: what its menu can do first.
-    function instrumentAction(experiment) {
-        return group.canLoadInstrument(experiment) ? qsTr("Load instrument…") : qsTr("Export instrument…");
     }
     EaElements.Menu {
         id: instrumentMenu
         objectName: "experiments.instrumentMenu"
         property ExperimentViewModel target: null
-        readonly property bool canLoad: group.canLoadInstrument(target)
+        readonly property bool canLoad: target !== null && target.canLoadInstrument
         bottomPadding: 0
         width: dataMenu.width
-        // The same sections in the same order for every row; an item that cannot act is disabled, never hidden, so
-        // the menu keeps its shape (edi ADR-0129 state table).
+        // The same two items for every row (edi ADR-0129 state table).
         LoadMenuHeader {
             first: true
             text: Session.categoryTitle("instrument_file")
@@ -694,9 +686,9 @@ SideBarGroup {
             enabled: instrumentMenu.canLoad
             labelWidth: dataMenu.labelWidth
             fontIcon: "ed:settings-file"
-            text: qsTr("From file…")
+            text: qsTr("Load instrument file…")
             hint: ".irf .prm .instprm .par .cif"
-            toolTip: instrumentMenu.canLoad ? qsTr("The instrument resolution from FullProf, GSAS, GSAS-II, MAUD or a CIF with an instrument block, locked") : qsTr("An instrument file loads into a new experiment, before its data")
+            toolTip: qsTr("Replace the instrument resolution with one from FullProf, GSAS, GSAS-II, MAUD or a CIF with an instrument block, locked")
             onTriggered: {
                 instrumentDialog.experiment = instrumentMenu.target;
                 // In a browser the page's own file chooser copies the file into memory (WebFiles).
@@ -708,16 +700,13 @@ SideBarGroup {
                 }
             }
         }
-        // Any instrument exports, a fitted one as well as a loaded one: a standard's calibration is saved this way.
-        LoadMenuHeader {
-            text: qsTr("Export instrument")
-        }
+        // Any instrument saves, a fitted one as well as a loaded one: a standard's calibration is saved this way.
         LoadMenuItem {
             objectName: "experiments.instrument.export"
             enabled: instrumentMenu.target !== null && instrumentMenu.target.holdsInstrument
             labelWidth: dataMenu.labelWidth
             fontIcon: "ed:save"
-            text: qsTr("Export instrument as…")
+            text: qsTr("Save instrument file as…")
             hint: ".irf .instprm"
             toolTip: qsTr("Write the instrument resolution as a FullProf or GSAS-II file")
             onTriggered: {
@@ -733,14 +722,14 @@ SideBarGroup {
             }
         }
     }
-    // The browser's export: each format the instrument can be written as, the file named after the experiment.
+    // The browser's save: each format the instrument can be written as, the file named after the experiment.
     EaElements.Menu {
         id: exportFormatMenu
         objectName: "experiments.instrumentExportMenu"
         property ExperimentViewModel target: null
         LoadMenuHeader {
             first: true
-            text: qsTr("Export instrument as")
+            text: qsTr("Save instrument file as")
         }
         Repeater {
             model: exportFormatMenu.target ? exportFormatMenu.target.instrumentExportFilters : []
@@ -817,10 +806,10 @@ SideBarGroup {
     FileDialog {
         id: exportInstrumentDialog
         property ExperimentViewModel experiment: null
-        title: qsTr("Export the instrument resolution")
+        title: qsTr("Save the instrument resolution")
         nameFilters: experiment ? experiment.instrumentExportFilters : []
         fileMode: FileDialog.SaveFile
-        acceptLabel: qsTr("Export")
+        acceptLabel: qsTr("Save")
         currentFolder: DialogFolders.folder("loadInstrument", "")
         onAccepted: {
             DialogFolders.remember("loadInstrument", selectedFile);

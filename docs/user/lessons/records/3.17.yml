@@ -192,13 +192,13 @@ steps:
     check: token:experimentType.radiationProbe=xray
     tab: basic
   - title: Open the instrument menu
-    text: Click **Load instrument…** in the sample's row.
+    text: Click **None** in the **Instrument file** cell of the sample's row.
     page: experiment
     target: experiments.loadInstrument.0
     check: menu:experiments.instrument.fromFile
     tab: basic
   - title: Load the instrument file
-    text: Choose **From file…** and open `lemans.irf`.
+    text: Choose **Load instrument file…** and open `lemans.irf`.
     page: experiment
     target: experiments.instrument.fromFile
     check: menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf;token:peak.instrumentLock=locked
