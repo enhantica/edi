@@ -6007,14 +6007,24 @@ bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment) {
 }
 
 namespace {
-// Takes a detector's calibration, corrections and profile out of a time-of-flight experiment, so another detector starts
-// from the values of a new experiment, its DIFC one to ask for. The sample's terms stay.
+// Takes a detector's calibration, corrections and profile out of an experiment, so another detector starts from the values
+// of a new experiment, its DIFC one to ask for. The sample's terms stay, and so does the beam of constant wavelength.
 void clear_detector(BraggPdExperiment& experiment) {
-    const BraggPdExperiment fresh = simulation_experiment("fresh", {"powder", "time-of-flight", "neutron", "bragg"}, std::vector<std::string>{});
+    const bool cw = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
+    const bool xray = experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
+    const BraggPdExperiment fresh = simulation_experiment(
+        "fresh", {"powder", cw ? "constant wavelength" : "time-of-flight", xray ? "xray" : "neutron", "bragg"}, std::vector<std::string>{});
+    const InstrumentBase held(experiment.instrument);
     // Lorentzian terms stay possible, because the size and strain of a phase can need them.
-    const bool lorentzian = experiment.peak.type && *experiment.peak.type != "tof_jorgensen";
+    const bool lorentzian = !cw && experiment.peak.type && *experiment.peak.type != "tof_jorgensen";
     experiment.peak = fresh.peak;
     experiment.instrument = fresh.instrument;
+    if (cw) {
+        for (OptionalParameter InstrumentBase::*beam :
+             {&InstrumentBase::setup_wavelength, &InstrumentBase::setup_wavelength_2, &InstrumentBase::setup_wavelength_2_to_1_ratio,
+              &InstrumentBase::setup_polarization_coefficient, &InstrumentBase::setup_monochromator_twotheta})
+            experiment.instrument.*beam = held.*beam;
+    }
     experiment.peak_table.assign({});
     experiment.instrument_file_name.clear();
     experiment.instrument_file_format.clear();
@@ -6025,6 +6035,23 @@ void clear_detector(BraggPdExperiment& experiment) {
     experiment.special_reflections.assign({});
     for (const auto& link : experiment.linked_structures) link->fixed_peak_profile = std::string{};
     if (lorentzian) select_peak_profile(experiment, "tof_jorgensen_von_dreele");
+}
+
+// Whether clear_detector takes anything out of `experiment`.
+bool has_detector_settings(const BraggPdExperiment& experiment) {
+    const auto state = [](BraggPdExperiment& of) {
+        std::vector<std::pair<double, bool>> values;
+        for (const Parameter* parameter : of.instrument.parameters()) values.emplace_back(parameter->value, parameter->free);
+        for (const Parameter* parameter : of.peak.parameters()) values.emplace_back(parameter->value, parameter->free);
+        return values;
+    };
+    if (!experiment.instrument_file_name.empty() || !experiment.peak_table.empty() || !experiment.special_reflections.empty()) return true;
+    for (const auto& link : experiment.linked_structures)
+        if (!link->fixed_peak_profile.get().empty()) return true;
+    BraggPdExperiment before(experiment), after(experiment);
+    clear_detector(after);
+    return before.peak.type != after.peak.type || before.instrument.calib_d_to_tof_law != after.instrument.calib_d_to_tof_law ||
+           state(before) != state(after);
 }
 }  // namespace
 
@@ -6151,6 +6178,9 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
                           "' is for. Nothing was changed. Create a new experiment and load the file there.");
         load.calibration_left_out = matched == nullptr;
     }
+    // Constant wavelength has no DIFC to go by, and an experiment without a calibration none to compare.
+    load.settings_left_out = read.gsas && !rows.banks.empty() && !known && banks.blocks.empty() && !banks.made_for_file &&
+                             has_detector_settings(experiment);
     const auto keep_calibration = [&](BraggPdExperiment& into, PlainDataRows& pattern) {
         if (!read.gsas) return;
         const auto own = pattern.bank.empty() ? banks.blocks.end() : banks.blocks.find(pattern.bank);
@@ -6158,13 +6188,12 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
             into = BraggPdExperiment(*own->second);
             for_new_data(into);
         }
-        if (cw) {
-            pattern.preset = {};
-        } else if (own != banks.blocks.end() || pattern.bank.empty() || &pattern == matched) {
-            if (experiment_calibration(into).d_to_tof_linear) pattern.preset = {};
-        } else if (known || !banks.blocks.empty() || !into.instrument_file_name.empty()) {
-            clear_detector(into);
-        }
+        const bool keeps = own != banks.blocks.end() || pattern.bank.empty() || &pattern == matched || banks.made_for_file;
+        if (!keeps) clear_detector(into);
+        const bool calibrated = !cw && experiment_calibration(into).d_to_tof_linear.has_value();
+        if (cw || (keeps && calibrated)) pattern.preset = {};
+        if (!cw && !calibrated && !pattern.preset.twotheta_bank && into.instrument.setup_twotheta_bank.value == kStartTwothetaBank)
+            load.start_angle = true;
     };
     keep_calibration(load.experiment, rows);
     load.experiment.name = blank.name.value();

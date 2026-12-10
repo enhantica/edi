@@ -58,8 +58,11 @@ AppDialog {
                 refusals[refusal.item] = refusal.message;
         essentialRefusals = refusals;
     }
+    function essentialTitle(value) {
+        return value.bank === "" ? Session.label(value.name) : `${Session.label(value.name)}, ${value.bank}`;
+    }
     // The refusals of the typed values, each named by its field's title when there are several fields.
-    readonly property string essentialsRefusal: essentials.filter(e => (essentialRefusals[e.item] ?? "") !== "").map(e => essentials.length > 1 ? `${Session.label(e.item)}: ${essentialRefusals[e.item]}` : essentialRefusals[e.item]).join("\n")
+    readonly property string essentialsRefusal: essentials.filter(e => (essentialRefusals[e.item] ?? "") !== "").map(e => essentials.length > 1 ? `${essentialTitle(e)}: ${essentialRefusals[e.item]}` : essentialRefusals[e.item]).join("\n")
 
     function openFor(asked) {
         question = asked;
@@ -149,11 +152,12 @@ AppDialog {
 
         // The values the files cannot supply, first (ADR-0126 §1), for the experiments that lack them: one row of the
         // sidebar's fields, title above and unit inside, sharing the row equally from the check boxes' left edge, with no
-        // heading above it (the owner, 2026-12-03).
-        Row {
+        // heading above it (the owner, 2026-12-03). The banks of a GSAS file, one field each, can need more rows.
+        Grid {
             id: essentialRow
 
-            readonly property int boxes: Math.max(1, dialog.essentials.length)
+            readonly property int boxes: Math.max(1, Math.min(3, dialog.essentials.length))
+            columns: boxes
             readonly property real boxWidth: (width - (boxes - 1) * spacing) / boxes
 
             // Lined up with the check boxes themselves (the owner, 2026-12-03); the scale box shows for every load.
@@ -177,8 +181,8 @@ AppDialog {
                             "error": 0,
                             "enabled": true,
                             "fittable": false,
-                            "shortPrettyName": Session.label(essentialField.item),
-                            "units": Session.units(essentialField.item)
+                            "shortPrettyName": dialog.essentialTitle(essentialField.modelData),
+                            "units": Session.units(essentialField.modelData.name)
                         })
                     placeholderText: essentialField.modelData.optional === true ? qsTr("optional") : ""
                     // A value an instrument file supplied is shown for an OK, not typed into (edi ADR-0129).

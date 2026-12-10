@@ -721,11 +721,16 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     std::optional<std::string> banked_dataset{};  // the dataset name before adding bank suffixes
     bool bin_counts = false;  // a GSAS time-of-flight file: taken as counts per bin and divided by the bin widths
     bool calibration_left_out = false;  // a GSAS file's banks took none of the experiment's calibration
+    // A GSAS file's banks took none of the detector settings of an experiment without a d-to-TOF calibration, and it had some.
+    bool settings_left_out = false;
+    bool start_angle = false;  // a GSAS time-of-flight file gives no angle for some bank, which keeps the start value
 };
 /// A dataset's detector banks by their names in the file (`bank1`), and whether the file becomes a new experiment beside it.
 struct DatasetBanks {
     std::map<std::string, std::shared_ptr<const BraggPdExperiment>> blocks{};
     bool separate = false;
+    // The experiment was made for this file: its settings are every bank's, not those of one detector.
+    bool made_for_file = false;
 };
 /// The banks of the dataset `experiment` is a block of, as their blocks are named (`<dataset>_bank1`): empty when it is no
 /// dataset of several banks. With `separate`, as a new experiment starts from them (experiment_copy).

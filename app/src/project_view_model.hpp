@@ -1957,15 +1957,19 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<std::pair<double, double>> regions;
         std::vector<edi::EssentialValue> missing;
         bool copy_only = false;  // a GSAS file's pattern, which a project never links
+        QString bank{};  // its name in a time-of-flight GSAS file of several banks
     };
     // What a load of GSAS files says once, however many it has, after all of them are in (edi ADR-0135).
     struct GsasNotes {
         bool bin_counts = false;        // some file was converted as PlainDataLoad::bin_counts
         QString experiment;             // whose detector the files below did not use
-        QStringList calibration;        // PlainDataLoad::calibration_left_out
+        QStringList calibration, settings;  // PlainDataLoad::calibration_left_out, settings_left_out
+        QStringList start_angle;        // PlainDataLoad::start_angle
         void add(const edi::PlainDataLoad& load, const QString& file) {
             bin_counts = bin_counts || load.bin_counts;
             if (load.calibration_left_out) calibration.append(file);
+            if (load.settings_left_out) settings.append(file);
+            if (load.start_angle) start_angle.append(file);
         }
     };
     // What a route's first phase makes of its reads (edi ADR-0126): the project as the load leaves it, before the

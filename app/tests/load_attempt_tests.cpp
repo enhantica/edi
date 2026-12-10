@@ -1173,6 +1173,93 @@ private slots:
         QCOMPARE(own.instrument_file_name, std::string("detector"));
     }
 
+    // So does a bank of an experiment whose DIFC nobody set yet, and one at constant wavelength, which keeps the beam.
+    void everyBankWithoutAMatchStartsAnew() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = root.filePath(QStringLiteral("two.gsa"));
+        const QByteArray rows = "    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        QVERIFY(write(path, "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n" + rows + "BANK 2 3 1 CONST 1000 2 0 0 ESD\n" + rows));
+        const auto made = [](const char* beam, const char* probe) {
+            return edi::simulation_experiment("run", {"powder", beam, probe, "bragg"}, std::vector<std::string>{});
+        };
+        edi::BraggPdExperiment tof = made("time-of-flight", "neutron");
+        QVERIFY(!edi::experiment_with_plain_data(tof, path.toStdString(), false).settings_left_out);
+        tof.instrument.setup_twotheta_bank.value = 61;
+        tof.instrument.calib_d_to_tof_offset.value = 7;
+        tof.peak.broad_gauss_sigma_1.value = 999;
+        const edi::PlainDataLoad banks = edi::experiment_with_plain_data(tof, path.toStdString(), false);
+        QCOMPARE(banks.more.size(), std::size_t{1});
+        QVERIFY(banks.settings_left_out && banks.start_angle && !banks.calibration_left_out);
+        for (const edi::BraggPdExperiment* bank : {&banks.experiment, &banks.more.front()}) {
+            QCOMPARE(bank->instrument.setup_twotheta_bank.value, 90.0);
+            QCOMPARE(bank->instrument.calib_d_to_tof_offset.value, 0.0);
+            QVERIFY(bank->instrument.calib_d_to_tof_linear.placeholder);
+            QVERIFY(bank->peak.broad_gauss_sigma_1.value != 999.0);
+        }
+
+        edi::BraggPdExperiment cw = made("constant wavelength", "xray");
+        cw.instrument.setup_wavelength = edi::Parameter(1.5);
+        cw.instrument.setup_wavelength_2 = edi::Parameter(1.6);
+        cw.instrument.setup_wavelength_2_to_1_ratio = edi::Parameter(0.4);
+        cw.instrument.setup_polarization_coefficient = edi::Parameter(0.7);
+        cw.instrument.setup_monochromator_twotheta = edi::Parameter(26.0);
+        cw.instrument.calib_twotheta_offset = edi::Parameter(0.3);
+        cw.peak.broad_gauss_u.value = 9;
+        cw.instrument_file_name = "detector";
+        // The dataset has bank 1 already, and bank 2 is new.
+        edi::DatasetBanks held;
+        held.blocks["bank1"] = std::make_shared<const edi::BraggPdExperiment>(cw);
+        const edi::PlainDataLoad next = edi::experiment_with_plain_data(cw, path.toStdString(), path.toStdString(), false, held);
+        QCOMPARE(next.more.size(), std::size_t{1});
+        QCOMPARE(next.experiment.instrument.calib_twotheta_offset->value, 0.3);
+        QCOMPARE(next.experiment.peak.broad_gauss_u.value, 9.0);
+        const edi::BraggPdExperiment& added = next.more.front();
+        QCOMPARE(added.instrument.calib_twotheta_offset->value, 0.0);
+        QVERIFY(added.peak.broad_gauss_u.value != 9.0);
+        QVERIFY(added.instrument_file_name.empty());
+        QCOMPARE(added.instrument.setup_wavelength->value, 1.5);
+        QCOMPARE(added.instrument.setup_wavelength_2->value, 1.6);
+        QCOMPARE(added.instrument.setup_wavelength_2_to_1_ratio->value, 0.4);
+        QCOMPARE(added.instrument.setup_polarization_coefficient->value, 0.7);
+        QCOMPARE(added.instrument.setup_monochromator_twotheta->value, 26.0);
+    }
+
+    // Each bank without a DIFC is asked for its own, and the load says that no angle was given.
+    void everyBankIsAskedForItsOwnDifc() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = root.filePath(QStringLiteral("three.gsa"));
+        const QByteArray rows = "    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        QVERIFY(write(path, "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n" + rows + "BANK 2 3 1 CONST 1000 2 0 0 ESD\n" + rows +
+                                "# Total flight path 42.0m, tth 60.0deg, DIFC 2000.0\nBANK 3 3 1 CONST 1000 2 0 0 ESD\n" + rows));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        QSignalSpy information(project, &ProjectViewModel::information);
+        const bool started = project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(path));
+        const int load = project->startedDataLoad();
+        QVERIFY2(wait_for_load_question(*project, started) == LoadWait::asking, qPrintable(project->lastError()));
+        QStringList asked;
+        for (const DataLoadEssential& value : project->dataLoadQuestion().essentials) asked.append(value.item);
+        const QString difc = QStringLiteral("instrument.calib_d_to_tof_linear");
+        QCOMPARE(asked, (QStringList{difc + QStringLiteral("@bank1"), difc + QStringLiteral("@bank2")}));
+        // A refused value is named at its own bank's field.
+        const QList<DataLoadRefusal> refused = project->essentialDraftRefusals({project->dataLoadAnswer(asked[0], 1500), project->dataLoadAnswer(asked[1], -1)});
+        QCOMPARE(refused.size(), 1);
+        QCOMPARE(refused.front().item, asked[1]);
+        QVERIFY(project->applyDataLoad({project->dataLoadAnswer(asked[0], 1500), project->dataLoadAnswer(asked[1], 2500)}, false, false, false, true));
+        QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+        const auto& experiments = project->project().experiments;
+        QCOMPARE(experiments.size(), std::size_t{3});
+        QCOMPARE(experiments[0]->instrument.calib_d_to_tof_linear.value, 1500.0);
+        QCOMPARE(experiments[1]->instrument.calib_d_to_tof_linear.value, 2500.0);
+        QCOMPARE(experiments[2]->instrument.calib_d_to_tof_linear.value, 2000.0);
+        QCOMPARE(std::ranges::count_if(information, [](const QList<QVariant>& one) { return one.front().toString().contains(QStringLiteral("No detector angle")); }), 1);
+    }
+
     // A worker looks at a downloaded file before it is linked. A new address, or the experiment's removal, comes first: the
     // file is not loaded, and nothing is said about it under the new address.
     void aNewAddressEndsTheCheckOfTheOneBefore() {

@@ -21,6 +21,8 @@ namespace edi {
 /// placeholders (Parameter::placeholder) until somebody sets them.
 inline constexpr double kStartWavelength = 1.0;
 inline constexpr double kStartDtofLinear = 7000.0;
+/// A new time-of-flight experiment's starting detector angle, in degrees. A load says when a detector keeps it.
+inline constexpr double kStartTwothetaBank = 90.0;
 
 /// One value an experiment's type needs that a measured-data file cannot supply (ADR-0126 §1). A type's values are a
 /// set read from one source (an X-ray tube's lines, a bank's d-to-TOF conversion): the first is the one a calculation

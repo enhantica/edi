@@ -151,6 +151,34 @@ bool divides_bin_counts(const std::string& path, edi::BeamModeEnum beam_mode) {
     return beam_mode == edi::BeamModeEnum::TIME_OF_FLIGHT && edi::is_gsas_data_file(path);
 }
 
+// An answer for one detector bank is keyed `<item>@<bank>`. A block is its bank's when its name ends with the bank's, perhaps
+// with a number after it that keeps the name apart from another.
+bool is_block_of_bank(const std::string& block, const std::string& bank) {
+    const std::size_t at = block.rfind('_' + bank);
+    if (at == std::string::npos) return false;
+    const std::string rest = block.substr(at + 1 + bank.size());
+    return rest.empty() || (rest.size() > 1 && rest.front() == '_' && rest.find_first_not_of("0123456789", 1) == std::string::npos);
+}
+
+// The answers that are for the experiment named `block`, as {item, value} with each one's key: its bank's own before one for all.
+struct BlockAnswer {
+    std::string key, item;
+    double value = 0.0;
+};
+std::vector<BlockAnswer> answers_for(const std::vector<std::pair<std::string, double>>& answers, const std::string& block) {
+    std::vector<BlockAnswer> found;
+    for (const bool own : {true, false}) {
+        for (const auto& [key, value] : answers) {
+            const std::size_t at = key.find('@');
+            if ((at != std::string::npos) != own || (own && !is_block_of_bank(block, key.substr(at + 1)))) continue;
+            const std::string item = key.substr(0, at);
+            if (std::ranges::none_of(found, [&item](const BlockAnswer& answer) { return answer.item == item; }))
+                found.push_back({key, item, value});
+        }
+    }
+    return found;
+}
+
 // Replacing a banked dataset takes out all its blocks, even when the file has only one pattern (ADR-0134).
 std::vector<std::size_t> replace_banked_dataset(edi::Project& next, std::size_t target, edi::PlainDataLoad& load) {
     using ExperimentKey = edi::KeyTraits<edi::BraggPdExperiment>;
@@ -1421,6 +1449,12 @@ void ProjectViewModel::noteLoaded(const LoadNotes& notes, const GsasNotes& gsas)
     if (!gsas.calibration.isEmpty())
         say(tr("The calibration of '%1' was not used for %2: it needs one detector bank, and only one, with a DIFC within "
                "5 % of it. Each bank has the values its file gives.").arg(gsas.experiment, named(gsas.calibration)));
+    if (!gsas.settings.isEmpty())
+        say(tr("The detector settings of '%1' were not used for %2: it has several detector banks, and nothing shows which one "
+               "they are for. Each bank starts with those of a new experiment.").arg(gsas.experiment, named(gsas.settings)));
+    if (!gsas.start_angle.isEmpty())
+        say(tr("No detector angle was found for at least one bank of %1. It starts at %2°: set it in the Instrument group.")
+                .arg(named(gsas.start_angle)).arg(edi::kStartTwothetaBank));
 }
 // What a load's options did to an experiment, in Messages (edi ADR-0126): each essential value set, each region added,
 // the background estimate, and the common scale factor's own notes.
@@ -5786,9 +5820,11 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                 try {
                     edi::PlainDataLoad load =
                         edi::experiment_with_read(*wanted.base, edi::DataFileRead(*outcome.read), wanted.take_file_name, wanted.banks);
-                    const auto add = [&outcome, &wanted](edi::BraggPdExperiment&& experiment) {
+                    const std::string dataset = outcome.read->gsas && wanted.kind.beam_mode == edi::BeamModeEnum::TIME_OF_FLIGHT ? load.banked_dataset.value_or(std::string()) : std::string();
+                    const auto add = [&outcome, &wanted, &dataset](edi::BraggPdExperiment&& experiment) {
+                        const QString bank = dataset.empty() ? QString() : QString::fromStdString(experiment.name.value().substr(dataset.size() + 1));
                         auto snapshot = std::make_shared<const edi::BraggPdExperiment>(std::move(experiment));
-                        ReadPreview preview{wanted.reader, std::move(snapshot), {}, {}, outcome.read->gsas};
+                        ReadPreview preview{wanted.reader, std::move(snapshot), {}, {}, outcome.read->gsas, bank};
                         for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
                             preview.regions.emplace_back(found.start, found.end);
                         preview.missing = edi::missing_essential_values(*preview.experiment);
@@ -5949,7 +5985,7 @@ edi::DataLoadOptions ProjectViewModel::optionsFor(const std::optional<LoadChoice
                                                   const edi::ExperimentBase& loaded) {
     if (!choices) return edi::default_load_options(loaded);
     edi::DataLoadOptions options;
-    options.essentials = choices->essentials;
+    for (const BlockAnswer& answer : answers_for(choices->essentials, loaded.name.value())) options.essentials.emplace_back(answer.item, answer.value);
     options.excluded_regions = choices->excluded_regions;
     if (const auto found = choices->regions.find(file); found != choices->regions.end()) options.regions = found->second;
     options.background = choices->background;
@@ -6182,12 +6218,18 @@ QList<DataLoadRefusal> ProjectViewModel::essentialDraftRefusals(const QList<Data
     }
     for (const ReadPreview& preview : pending_load_->previews) {
         edi::DataLoadOptions options;
-        for (const auto& [item, value] : answers.essentials) {
-            const std::string& wanted = item;
+        std::map<std::string, QString> keys;  // the field each item was typed in
+        for (const BlockAnswer& answer : answers_for(answers.essentials, preview.experiment->name.value())) {
             if (std::any_of(preview.missing.begin(), preview.missing.end(),
-                            [&wanted](const edi::EssentialValue& missing) { return missing.item == wanted; }))
-                options.essentials.emplace_back(item, value);
+                            [&answer](const edi::EssentialValue& missing) { return missing.item == answer.item; })) {
+                options.essentials.emplace_back(answer.item, answer.value);
+                keys[answer.item] = QString::fromStdString(answer.key);
+            }
         }
+        const auto key_of = [&keys](const std::string& item) {
+            const auto found = keys.find(item);
+            return found == keys.end() ? QString::fromStdString(item) : found->second;
+        };
         if (options.essentials.empty()) continue;
         try {
             edi::Project copy(*project_);
@@ -6201,11 +6243,11 @@ QList<DataLoadRefusal> ProjectViewModel::essentialDraftRefusals(const QList<Data
             copy.experiments.assign(std::move(held));
             copy.adopt_experiments();
             for (const auto& [item, refusal] : edi::load_option_refusals(copy, at, options)) {
-                const QString name = QString::fromStdString(item);
+                const QString name = key_of(item);
                 if (!refused.contains(name)) refused.insert(name, QString::fromUtf8(refusal.c_str()));
             }
         } catch (const std::exception& refusal) {
-            const QString name = QString::fromStdString(options.essentials.front().first);
+            const QString name = key_of(options.essentials.front().first);
             if (!refused.contains(name)) refused.insert(name, QString::fromUtf8(refusal.what()));
         }
     }
@@ -6231,10 +6273,13 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
     QSet<QString> seen;
     for (const ReadPreview& preview : previews) {
         for (const edi::EssentialValue& value : preview.missing) {
-            const QString item = QString::fromStdString(value.item);
+            const QString name = QString::fromStdString(value.item);
+            // Every detector bank has a DIFC of its own, so each is asked for its one; the terms beside it start at zero.
+            if (!preview.bank.isEmpty() && name != QStringLiteral("instrument.calib_d_to_tof_linear")) continue;
+            const QString item = preview.bank.isEmpty() ? name : name + u'@' + preview.bank;
             if (seen.contains(item)) continue;
             seen.insert(item);
-            question.essentials.append(DataLoadEssential{item, value.value, value.present, value.optional, {}});
+            question.essentials.append(DataLoadEssential{item, value.value, value.present, value.optional, {}, name, preview.bank});
         }
         // The values an instrument file supplied, shown filled for an OK (edi ADR-0129).
         for (const edi::EssentialValue& value : edi::essential_values(*preview.experiment)) {
@@ -6242,7 +6287,7 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
             if (value.source.empty() || seen.contains(item)) continue;
             seen.insert(item);
             question.essentials.append(DataLoadEssential{item, value.value, value.present, value.optional,
-                                                         QString::fromStdString(value.source)});
+                                                         QString::fromStdString(value.source), item, {}});
         }
         const edi::BraggPdExperiment& experiment = *preview.experiment;
         const bool powder = experiment.experiment_type.effective_sample_form() == edi::SampleFormEnum::POWDER;

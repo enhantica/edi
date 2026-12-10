@@ -1335,7 +1335,9 @@ static void warn_python(const std::string& message) {
 // A data file read into an experiment just made for it.
 static edi::PlainDataLoad load_made_for_file(const edi::BraggPdExperiment& experiment, const std::string& path) {
     const std::string file = core_path_text(path);
-    edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, file, false);
+    edi::DatasetBanks banks;
+    banks.made_for_file = true;
+    edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, file, file, false, banks);
     if (load.bin_counts) warn_python(edi::kGsasBinCountsNote);
     return load;
 }
