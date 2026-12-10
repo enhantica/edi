@@ -61,6 +61,7 @@
 # Recorded from: focused ADR-0134 grouped WISH calculator round-trip at Edi f165758f4.
 # Recorded from: six scoped Edi CLI cases on a535553ac using the 6f60fd0b9 extension; five expected-red rows await green measurements.
 # Three focused instrument Banks App gates failed on the pre-fix route and remain unmeasured.
+# Recorded from: focused Qt linked-scan progress replay with pytest --durations=0
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -77,8 +78,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 315878
 # inventory_cpp = 68
-# inventory_measured = 222290
-# inventory_unmeasured = 93656
+# inventory_measured = 222291
+# inventory_unmeasured = 93655
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 119810
 
@@ -711,7 +712,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_views
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_embeds_verified_scan_members[False]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_embeds_verified_scan_members[True]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-open]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-progress]
+21.630	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-progress]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[44000-example]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[five-bank-points]
 0.199	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[20-52428800-True]

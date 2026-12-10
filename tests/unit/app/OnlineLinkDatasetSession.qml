@@ -173,8 +173,11 @@ DatasetLoadSession {
         OnlineHttpFixture.exampleText(200, index);
         const pointWidth = input.banks.length || 1;
         const window = 5 * pointWidth;
-        for (let request = 0; request < 3 * window + 1; ++request)
+        for (let request = 0; request < 3 * window + 1; ++request) {
             verify(OnlineHttpFixture.exampleFile(200, input.pattern, true), "The transport holds each measured body until released");
+            if (input.progress && request === 0)
+                OnlineHttpFixture.exampleText(200, index, true); // Fit rechecks the listing.
+        }
 
         if (input.archive)
             verify(Session.openExample("pd-neut-cwl_cosio-d20_scan-linked"),
@@ -212,37 +215,42 @@ DatasetLoadSession {
                     words(bar).indexOf(icon) >= 0 && words(bar).indexOf("0/" + input.count) > words(bar).indexOf(icon);
             }, 2000, "The idle status bar shows its download icon and zero verified members");
             if (input.progress) {
-                click(fitButton);
+                fitButton.pressAccessibleAction();
                 const minimizer = Style.Fonts.icon("ed:minimizer").text;
-                tryVerify(() => {
-                    settle();
-                    const bar = progress();
-                    if (!bar || !project.fit.running) return false;
+                const showsCounts = (bar, fitted, downloaded) => {
                     const label = words(bar);
                     const start = label.indexOf(minimizer);
-                    const fitted = label.indexOf("0/" + input.count, start);
-                    const percent = label.indexOf("0%", fitted);
+                    const count = label.indexOf(fitted + "/" + input.count, start);
+                    const percent = label.indexOf(Math.round(100 * fitted / input.count) + "%", count);
                     const download = label.indexOf(icon, percent);
-                    return start >= 0 && fitted > start && percent > fitted && download > percent &&
-                        label.indexOf("0/" + input.count, download) > download && !/\.xye\b/.test(label);
-                }, 3000, "The running fit shows its icon, fit count, percent and download count without a file name");
-                for (let held = 0; held < 2; ++held) {
-                    tryVerify(() => {
-                        settle();
-                        return requests().length > held && OnlineHttpFixture.releaseExample(held);
-                    }, 5000, "The operating fit uses the same held member transport as read-ahead");
-                }
+                    return start >= 0 && count > start && percent > count && download > percent &&
+                        label.indexOf(downloaded + "/" + input.count, download) > download && !/\.xye\b/.test(label);
+                };
                 tryVerify(() => {
                     settle();
                     const bar = progress();
-                    if (!bar || project.fit.scanProcessed < 2) return false;
-                    const count = project.fit.scanProcessed;
-                    const percent = Math.round(100 * count / input.count);
-                    const label = words(bar);
-                    return label.indexOf(count + "/" + input.count) >= 0 && label.includes(percent + "%") &&
-                        label.indexOf("2/" + input.count, label.indexOf(icon)) > label.indexOf(icon);
-                }, 10000, "Releasing two real files advances the fit percentage and the verified download count");
-                click(fitButton);
+                    return bar && project.fit.waitingForData && !project.fit.running &&
+                        fitButton.Accessible.name === "Downloading… Stop" &&
+                        showsCounts(bar, 0, 0);
+                }, 3000, "A fit queued behind the held download offers Downloading… Stop and shows both zero counters");
+                verify(OnlineHttpFixture.releaseExample(0), "The first held scan member reaches the app");
+                tryVerify(() => {
+                    settle();
+                    return OnlineHttpFixture.releaseExample(1);
+                }, 5000, "The queued fit receives its checked collection listing");
+                tryVerify(() => {
+                    settle();
+                    return requests().length >= 2 && OnlineHttpFixture.releaseExample(2);
+                }, 5000, "The fit and read-ahead share the held transport for the next member");
+                tryVerify(() => {
+                    settle();
+                    const bar = progress();
+                    return bar && project.fit.running && !project.fit.waitingForData &&
+                        fitButton.Accessible.name === "Stop" &&
+                        project.fit.scanProcessed >= 2 && project.fit.scanFitted === 2 &&
+                        project.downloadLocal === 2 && showsCounts(bar, 2, 2);
+                }, 10000, "Two released files start the fit and advance its displayed percentage and verified download count");
+                fitButton.pressAccessibleAction();
                 return;
             }
             if (input.stopOwnership) {
@@ -297,12 +305,16 @@ DatasetLoadSession {
                 return false;
             }, 5000, "A later out-of-window member also reaches the transport");
             verify(OnlineHttpFixture.releaseExample(bad), "The wrong equal-length body is delivered for its recorded digest");
-            tryVerify(() => {
-                settle();
-                return /digest|checksum|SHA/i.test(project.lastError + " " + Session.lastError);
-            }, 5000, "The app refuses an equal-size body with the wrong SHA-256");
-            verify(!SettingsProof.fileObservation(input.cache, input.bad).exists,
-                   "A rejected member is never published in the verified cache");
+            try {
+                tryVerify(() => {
+                    settle();
+                    const error = project.lastError + " " + Session.lastError;
+                    return error.includes(input.bad) && /digest|checksum|SHA/i.test(error);
+                }, 5000, "The app identifies the member refused for its wrong SHA-256");
+            } finally {
+                verify(!SettingsProof.fileObservation(input.cache, input.bad).exists,
+                       "A rejected member is never published in the verified cache");
+            }
         }
     }
 
