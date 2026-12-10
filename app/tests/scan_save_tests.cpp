@@ -377,6 +377,51 @@ private slots:
         hover();
         QTRY_COMPARE(tips(true), QStringList{help ? full + "\nHelp" : full});
     }
+    // A row of fields shows a value with at most four significant digits, before and after a fit, in its own font; a
+    // narrow field shows fewer digits, never fewer than two, instead of a smaller font (the owner, 2026-11-23 and
+    // 2026-12-10). Before this a field kept up to six digits and drew a long fitted value smaller, as a table cell does.
+    void fieldRowsShowFourDigitsInTheirFont() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")),
+                 qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import edi.app; Item { property alias field: made; ParameterField { id: made; width: 400; "
+                          "item: Session.project.parameterNamed(\"lbco.cell.length_a\") } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* field = holder->property("field").value<QQuickItem*>();
+        QVERIFY(field);
+        // The significant digits of a shown number, its sign, s.u. and power of ten left out.
+        const auto digits = [](QString text) {
+            text.remove(QRegularExpression(QStringLiteral("^[-−+]")));
+            text = text.section(QRegularExpression(QStringLiteral("[(×eE]")), 0, 0).remove(u'.');
+            return static_cast<int>(text.remove(QRegularExpression(QStringLiteral("^0+"))).size());
+        };
+        const int full = field->property("font").value<QFont>().pixelSize();
+        QCoreApplication::processEvents();
+        QVERIFY2(digits(field->property("text").toString()) <= 4, qPrintable(field->property("text").toString()));
+        auto* fit = session->project()->fit();
+        QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
+        QSignalSpy done(fit, &edi_app::FitViewModel::finished);
+        fit->start();
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 120000);
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QCoreApplication::processEvents();
+        const QString fitted = field->property("text").toString();
+        QVERIFY2(digits(fitted) >= 2 && digits(fitted) <= 4, qPrintable(fitted));
+        QCOMPARE(field->property("font").value<QFont>().pixelSize(), full);
+        // Narrower than four digits need: fewer digits in the same font.
+        const double padding = field->property("leftPadding").toDouble() + field->property("rightPadding").toDouble();
+        field->setWidth(padding + field->property("contentWidth").toDouble() * 0.7);
+        QCoreApplication::processEvents();
+        const QString narrow = field->property("text").toString();
+        QVERIFY2(digits(narrow) >= 2 && digits(narrow) < digits(fitted), qPrintable(narrow));
+        QCOMPARE(field->property("font").value<QFont>().pixelSize(), full);
+    }
     // A cell too narrow for its number keeps the text and draws it smaller; at its own width it has the full size.
     void narrowCellsKeepTheirNumber_data() {
         QTest::addColumn<QByteArray>("cell");
@@ -386,7 +431,6 @@ private slots:
         QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; height: 20") << "-12.34567";
         QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"123.4567°\"; height: 20") << "123.4567°";
         QTest::newRow("parameter") << QByteArray("ParameterCell { item: Session.project.parameterNamed(\"lbco.cell.length_a\"); height: 20") << QString();
-        QTest::newRow("field") << QByteArray("ParameterField { item: Session.project.parameterNamed(\"lbco.cell.length_a\")") << QString();
     }
     void narrowCellsKeepTheirNumber() {
         QFETCH(QByteArray, cell);

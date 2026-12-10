@@ -60,9 +60,10 @@ EaElements.ParamTextField {
     // dictionary does not know by the app's rule for numbers (NumberText).
     readonly property bool written: item !== null && item.fileValue !== ""
     readonly property string exactValue: written ? item.fileValue : item !== null ? NumberText.parameter(item.value, item.hasUncertainty ? item.uncertainty : 0) : ""
-    // On a page at most six significant digits without an s.u., at every size. In the popup every digit stored, but
+    // On a page, as every row of fields shows a value: at most four significant digits, fewer only where four do not
+    // fit, and never a smaller font (NumberText.rowValue; the owner, 2026-11-23). In the popup every digit stored, but
     // a value symmetry fixes as its fraction and a size without broadening as ∞.
-    readonly property string pageValue: opensPopup ? NumberText.entered(item) : exactValue !== "∞" && (refinable || NumberText.hidesDigits(item, exactValue)) ? editText : exactValue
+    readonly property string pageValue: opensPopup ? NumberText.rowValue(item, room, fullMetrics) : exactValue !== "∞" && (refinable || NumberText.hidesDigits(item, exactValue)) ? editText : exactValue
     parameter: item ? {
         "value": pageValue,
         "error": written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
@@ -77,7 +78,8 @@ EaElements.ParamTextField {
         "units": item.displayUnits
     } : ({})
 
-    // A value wider than the field is drawn smaller while it is not edited, its text unchanged (ADR-0017 §21).
+    // In the popup's editor a value wider than the field is drawn smaller while it is not edited, its text unchanged
+    // (ADR-0017 §21); a page field keeps its font and shows fewer digits instead (pageValue).
     readonly property string valueText: value
     readonly property real room: width - leftPadding - rightPadding - badgeSpace
     property string shownValue: valueText
@@ -86,7 +88,7 @@ EaElements.ParamTextField {
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         font.bold: field.font.bold
     }
-    font.pixelSize: activeFocus ? EaStyle.Sizes.fontPixelSize : NumberText.fittedPixelSize(shownValue, room, fullMetrics)
+    font.pixelSize: activeFocus || opensPopup ? EaStyle.Sizes.fontPixelSize : NumberText.fittedPixelSize(shownValue, room, fullMetrics)
     function refit() {
         ApplicationInfo.parameterFieldRefit();
     }

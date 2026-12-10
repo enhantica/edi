@@ -77,6 +77,34 @@ QtObject {
         return size === 0 || !isFinite(size) ? text : ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, item.value, undefined, undefined, undefined);
     }
 
+    // A parameter's value in a row of fields while it is not edited (the owner, 2026-11-23, "field rows reduce
+    // precision, then wrap" and "field rows to 4 digits"): at most four significant digits, before and after a fit,
+    // with or without an s.u.; fewer only where four do not fit `room` at the field's own font, never fewer than two.
+    // The rows wrap before that (AppSizes.fieldColumns), the font never shrinks, and the popup keeps every digit.
+    function rowValue(item, room, metrics) {
+        const text = shown(item, 6);
+        if (item === null || !/[0-9]/.test(text) || text.indexOf("/") >= 0 || text === "∞")
+            return text;
+        for (let digits = 4; digits > 2; --digits) {
+            const shorter = rowDigits(item, digits);
+            if (room <= 0 || renderedWidth(shorter, metrics) <= room)
+                return shorter;
+        }
+        return rowDigits(item, 2);
+    }
+
+    // `item`'s value with at most `digits` significant digits and no s.u.: the file's spelling where it has no more,
+    // else the value rounded to them first and written as a field writes a number (`entered`), so 2401 stays 2401.
+    function rowDigits(item, digits) {
+        if (item.fileValue !== "" && !(item.hasUncertainty && item.uncertainty > 0) && significantDigitsOf(item.fileValue) <= digits)
+            return item.fileValue;
+        const rounded = Number(Number(item.value).toPrecision(digits));
+        const size = Math.abs(rounded);
+        if (size === 0 || !isFinite(size) || size >= 0.001 && size < 1000)
+            return parameter(rounded, 0, digits);
+        return ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, rounded, undefined, undefined, undefined);
+    }
+
     // The number a shown text stands for: without its s.u. and its unit sign, its power of ten read.
     function numberOf(text) {
         const digits = "⁰¹²³⁴⁵⁶⁷⁸⁹";
