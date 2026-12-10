@@ -7815,7 +7815,8 @@ QString ProjectViewModel::pointProblem(int point) const {
 
 namespace {
 QString angle_text(std::optional<double> angle) {
-    return angle ? QString::number(*angle, 'f', 2) + QChar(0x00b0) : QString();
+    if (!angle) return {};
+    return QString::fromStdString(edi::display_text("instrument.setup_twotheta_bank", *angle)) + QChar(0x00b0);
 }
 }  // namespace
 
