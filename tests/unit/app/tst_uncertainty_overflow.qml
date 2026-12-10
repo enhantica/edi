@@ -22,6 +22,7 @@ TestCase {
         id: application
         Main {}
     }
+    Component { id: widthOverride; Binding { restoreMode: Binding.RestoreBindingOrValue } }
     TextMetrics {
         id: metrics
     }
@@ -318,19 +319,21 @@ TestCase {
     }
     function test_latp_own_exponent(data) {
         openLatp(data.rule);
-        if (data.layout === "narrow") {
-            const columns = table.columns.slice();
-            columns[5] = 35;
-            table.columns = columns;
-            table.forceLayout();
-            verify(waitForPolish(table), "The actual LATP uncertainty column finishes its narrower live layout");
-        }
         const rows = Probe.rows(table.sourceModel), failures = [];
         let overflow = 0;
         rows.forEach((row, index) => {
             const ref = latpReference(row.parameter, data.rule);
+            const value = cellAt(index, "value");
             const cell = cellAt(index, "su");
             const wanted = chosen(ref, "su");
+            let binding = null;
+            if (data.layout === "narrow") {
+                const narrowRoom = Math.floor(ordinaryWidth(cell, wanted) * 0.6);
+                const width = narrowRoom + cell.leftPadding + cell.rightPadding;
+                binding = createTemporaryObject(widthOverride, cell, {target: cell, property: "width", value: width});
+                verify(binding !== null, "The real LATP uncertainty delegate accepts a narrower width");
+                tryCompare(cell, "width", width, 2000, "The LATP uncertainty reaches its narrower live layout");
+            }
             const exceeds = ordinaryWidth(cell, wanted) > room(cell) + 0.5;
             if (exceeds)
                 overflow++;
@@ -338,12 +341,13 @@ TestCase {
                 failures.push(ref.phase + ": " + cell.text + " expected " + wanted);
             if (exceeds && cell.font.pixelSize >= Style.Sizes.fontPixelSize)
                 failures.push(ref.phase + ": the narrow uncertainty did not scale");
-            const value = cellAt(index, "value");
             if (value.text !== chosen(ref, "value"))
                 failures.push(ref.phase + ": value lost its independently rounded token");
             for (const number of [cell, value])
                 if (number.truncated === true || /…|\.\./.test(number.text) || number.contentWidth > room(number) + 0.5)
                     failures.push(ref.phase + ": LATP numeric glyphs exceed their actual column");
+            if (binding !== null)
+                binding.when = false;
         });
         if (data.layout === "narrow")
             verify(overflow > 0, "The forced-narrow LATP column has less room than a full-size selected token needs");
