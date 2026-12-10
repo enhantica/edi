@@ -2833,13 +2833,7 @@ void ProjectViewModel::adoptIncludedData(const edi::Project& linkedState, const 
             edi::DataSourceCategory::columns);
     }
     if (edi::linked_scan_experiment(linkedState) != nullptr && edi::linked_scan_experiment(*project_) == nullptr) {
-        // A scan linked online names a folder of the project that is not there (check_linked_scan_declaration), and the
-        // copies can now be in the one it named.
-        const std::string& named = linkedState.sequential_fit.data_dir;
-        std::string folder = named;
-        const QDir root(QString::fromStdString(project_->path));
-        for (int n = 2; root.exists(QString::fromStdString(folder)); ++n) folder = named + "_" + std::to_string(n);
-        before->sequential_fit.data_dir = folder;
+        before->sequential_fit.data_dir = linkedState.sequential_fit.data_dir;  // keepSavedPlace finds it a free name
         changed = true;
     } else if (!linkedScan.isEmpty()) {
         before->sequential_fit.data_dir = declared_folder(project_->path, linkedScan).toStdString();
@@ -5465,7 +5459,8 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
         } else {
             const edi::BraggPdExperiment& target = *live.experiments[static_cast<std::size_t>(index)];
             LoadedData record{&target, std::make_shared<const edi::BraggPdExperiment>(target),
-                              live.fit_result.result_kind.empty() ? nullptr : std::make_shared<const edi::Project>(live)};
+                              live.fit_result.result_kind.empty() ? nullptr : std::make_shared<const edi::Project>(live),
+                              live.path.empty() ? live.scan_data_root : live.path};
             // Own the original experiment snapshot/history node before core publication.
             // experimentReplaced updates this same record with the actual new member.
             undo_history_.reserve(undo_history_.size() + 1);
@@ -11511,8 +11506,13 @@ void ProjectViewModel::undo() {
             setLastError(tr("undo: the loaded experiment is no longer in the project"));
         } else {
             const LoadedData record = *loaded;
-            const QString error = replaceData(static_cast<int>(found - project_->experiments.begin()),
-                                              edi::BraggPdExperiment(*record.before), true);
+            edi::BraggPdExperiment earlier(*record.before);
+            // Saved elsewhere since: the same linked file, seen from the folder the project is in now.
+            if (!earlier.data_path.empty() && !project_->path.empty() && record.root != project_->path) {
+                const QString file = QString::fromStdString(edi::linked_data_file(record.root, earlier.data_path));
+                if (outside_project(record.root, file)) earlier.data_path = declared_folder(project_->path, file).toStdString();
+            }
+            const QString error = replaceData(static_cast<int>(found - project_->experiments.begin()), std::move(earlier), true);
             undone = error.isEmpty();
             // The fit result the load cleared comes back with the data it described.
             if (undone) {
@@ -11539,7 +11539,18 @@ void ProjectViewModel::undo() {
         undone = restore(edi::Edit::restore_structures(*project_, *structures), true);
     } else if (const auto* text = std::get_if<AppliedText>(&undo_history_.back())) {
         edited = text->file;
-        undone = apply(edi::Edit::replace_project(*project_, edi::Project(*text->before)), true).isEmpty();
+        edi::Project before(*text->before);
+        keepSavedPlace(before);
+        // The reports saved since are still in the project.
+        if (edited != QLatin1String("reports/report.edi")) before.report_files = project_->report_files;
+        if (text->applied) {
+            // What the text changed in the project's own record goes back, unless it was changed again since.
+            for (const auto field : {&edi::ProjectMetadata::name, &edi::ProjectMetadata::title,
+                                     &edi::ProjectMetadata::description, &edi::ProjectMetadata::authors}) {
+                if (project_->metadata.*field == (*text->applied).*field) before.metadata.*field = text->before->metadata.*field;
+            }
+        }
+        undone = apply(edi::Edit::replace_project(*project_, std::move(before)), true).isEmpty();
     } else if (const auto* report = std::get_if<edi::ReportSettingsState>(&undo_history_.back())) {
         undone = write_report_settings(edi::Edit::report_settings(*project_, *report)).isEmpty();
     } else if (const auto* rules = std::get_if<ExtractRules>(&undo_history_.back())) {
@@ -11652,12 +11663,9 @@ void ProjectViewModel::undo() {
                 rows.push_back(std::make_shared<edi::FitParameterCorrelation>(row));
             }
             project_->fit_result.correlations.assign(std::move(rows));
-            // What was saved since the fit is not the fit's to undo: the project's folder, metadata and data root, and
-            // the saved reports' rows, stay the open project's.
+            // What was saved since the fit is not the fit's to undo, the saved reports' rows included.
             if (std::optional<edi::Project>& stash = fit_template_undo_->stash) {
-                stash->path = project_->path;
-                stash->metadata = project_->metadata;
-                stash->scan_data_root = project_->scan_data_root;
+                keepSavedPlace(*stash);
                 stash->report_files = project_->report_files;
             }
             scan_template_ = std::move(fit_template_undo_->stash);
@@ -11829,6 +11837,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
         return error;
     }
     undo_history_.emplace_back(AppliedText{std::move(before), file});
+    if (file == QLatin1String("project.edi")) std::get<AppliedText>(undo_history_.back()).applied = project_->metadata;
     syncUndo();
     if (retired_) return {};
     // Messages follow the state the project took, never a refused one.
@@ -11863,16 +11872,30 @@ void ProjectViewModel::reportFileWarnings(const QString& file) {
     emit fileWarnings(file, files, texts);
 }
 
+void ProjectViewModel::keepSavedPlace(edi::Project& earlier) const {
+    if (!project_->path.empty()) {
+        // Saved since: what it links is found from the folder the last save wrote, what it holds is in that folder.
+        if (earlier.path != project_->path || (!earlier.scan_data_root.empty() && project_->scan_data_root.empty()))
+            edi::adopt_save_location(earlier, project_->path);
+        // A scan linked online names a folder of the project that is not there (check_linked_scan_declaration), and a
+        // save can have put copies in the one it named.
+        if (edi::linked_scan_experiment(earlier) != nullptr) {
+            const std::string named = earlier.sequential_fit.data_dir;
+            const QDir root(QString::fromStdString(project_->path));
+            for (int n = 2; root.exists(QString::fromStdString(earlier.sequential_fit.data_dir)); ++n)
+                earlier.sequential_fit.data_dir = named + "_" + std::to_string(n);
+        }
+    }
+    earlier.metadata = project_->metadata;
+}
+
 QString ProjectViewModel::restoreProject(const edi::Project& accepted) {
     const PublicationScope publication(*this);
     // Automatic rollback must leave a failed publication for Undo to recover.
     if (const QString pending = editReadinessRefusal(false, true); !pending.isEmpty()) return pending;
     auto before = std::make_shared<const edi::Project>(*project_);
-    // Where the project is saved, and what its last Save recorded, stay as they are: a restore is scientific state.
     edi::Project restored(accepted);
-    restored.path = project_->path;
-    restored.metadata = project_->metadata;
-    restored.scan_data_root = project_->scan_data_root;
+    keepSavedPlace(restored);
     const auto result = applyEdit(edi::Edit::replace_project(*project_, std::move(restored)), true, true);
     QString error = result.applied ? QString{} : result.message;
     if (!error.isEmpty()) return error;

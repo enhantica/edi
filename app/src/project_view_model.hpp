@@ -778,6 +778,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The whole project put back to `accepted` (an assistant trial's rollback, edi ADR-0055): one structural edit
     // and one Undo step, as a Text tab apply is, so a later Undo cannot split it. Empty, or why it was refused.
     QString restoreProject(const edi::Project& accepted);
+    // `earlier`, about to be put back whole, where the project is saved now: no Undo moves it or undoes what a save wrote.
+    void keepSavedPlace(edi::Project& earlier) const;
     EditOutcome changeBackgroundPoint(edi::ExperimentBase&, const edi::BackgroundPointInput&, bool native_bounded = false);
     BackgroundOutcome edit_background_point(edi::ExperimentBase&, const edi::BackgroundPointInput&) override;
     QString rename_background_point(edi::ExperimentBase&, edi::LineSegment&, const std::string&) override;
@@ -1643,6 +1645,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // The fit result and every bank's share before the load. Undo restores them with their data, or restores
         // their absence, even if the replacement data were fitted meanwhile.
         std::shared_ptr<const edi::Project> fit_state;
+        std::string root;  // the folder its linked file's path was relative to
     };
     // The table header's free or fixed: each parameter's flag as it was, by unique name.
     struct FreeFlags {
@@ -1677,6 +1680,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct AppliedText {
         std::shared_ptr<const edi::Project> before;
         QString file;  // the Text tab's file, when the change was its apply
+        std::optional<edi::ProjectMetadata> applied{};  // the metadata the apply of project.edi left
     };
     struct EmptyPopulationUndo { std::shared_ptr<edi::EmptyProjectPopulation> prepared; };
     using UndoRecord = std::variant<std::monostate, edi::RelationsUndo, AddedExperiments, AddedExperimentsWithStructures, ScanRun, LoadedData,
