@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtTest
 import edi.app
+import EdiAcceptance 1.0
 import EdiOnlineHttpFixture 1.0
 import ReportAcceptance 1.0
 import "RenderedTable.js" as Render
