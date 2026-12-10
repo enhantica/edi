@@ -894,7 +894,7 @@ SideBarGroup {
                 if (fileSeries.asScan)
                     group.project.loadDatasets(fileSeries.experiment, [fileSeries.file], true, fileSeries.copy);
                 else
-                    group.project.loadFirstPattern(fileSeries.experiment, fileSeries.file);
+                    group.project.loadFirstPattern(fileSeries.experiment, fileSeries.file, fileSeries.copy);
             }
 
             Column {
@@ -907,9 +907,14 @@ SideBarGroup {
                     objectName: "datasets.fileSeries.all"
                     width: fileSeriesColumn.width
                     enabled: fileSeries.scanPossible
-                    text: qsTr("Sequential fit: one experiment for all %1 patterns").arg(fileSeries.patterns)
+                    text: qsTr("Sequential fit: one experiment for all patterns")
                     checked: fileSeries.asScan
                     onClicked: fileSeries.firstOnly = false
+                }
+                ChoiceNote {
+                    objectName: "datasets.fileSeries.all.note"
+                    box: allPatterns
+                    text: fileSeries.scanPossible ? qsTr("First fit the first pattern in Single mode. When it is ready, choose Sequential in Analysis to fit them all. Evolution is available as soon as the scan is loaded.") : qsTr("A sequential fit takes one experiment. To load all patterns, keep only the template experiment in the project.")
                 }
                 ChoiceRadioButton {
                     objectName: "datasets.fileSeries.first"
@@ -918,17 +923,14 @@ SideBarGroup {
                     checked: !fileSeries.asScan
                     onClicked: fileSeries.firstOnly = true
                 }
-                EaElements.Label {
-                    width: fileSeriesColumn.width
-                    wrapMode: Text.Wrap
-                    visible: fileSeries.asScan || !fileSeries.scanPossible
-                    text: fileSeries.scanPossible ? qsTr("First fit the first pattern in Single mode. When it is ready, choose Sequential in Analysis to fit them all. Evolution is available as soon as the scan is loaded.") : qsTr("A sequential fit takes one experiment. To load all patterns, keep only the template experiment in the project.")
+                Item {
+                    width: 1
+                    height: EaStyle.Sizes.fontPixelSize * 0.5
                 }
-                // The first pattern's own load asks this with its other options.
+                // For either choice: Load measured data does not ask it again.
                 EaElements.CheckBox {
                     objectName: "datasets.fileSeries.copy"
-                    visible: fileSeries.asScan
-                    ToolTip.text: fileSeries.copy ? qsTr("The file is copied into the project's folder.") : qsTr("The scan reads the file where it is; the project keeps the file's location.")
+                    ToolTip.text: fileSeries.asScan ? (fileSeries.copy ? qsTr("The file is copied into the project's folder.") : qsTr("The scan reads the file where it is; the project keeps the file's location.")) : (fileSeries.copy ? qsTr("The experiment holds its data in the project.") : qsTr("The experiment reads its file where it is; the project keeps the file's location."))
                     height: allPatterns.height
                     text: qsTr("Copy data into the project")
                     checked: fileSeries.copy
@@ -1025,6 +1027,7 @@ SideBarGroup {
                     }
                 }
                 ChoiceRadioButton {
+                    id: scanChoice
                     objectName: "datasets.scan"
                     visible: !datasetsChoice.joining
                     width: datasetsColumn.width
@@ -1035,7 +1038,14 @@ SideBarGroup {
                         datasetsChoice.asSeries = false;
                     }
                 }
+                ChoiceNote {
+                    objectName: "datasets.scan.note"
+                    visible: !datasetsChoice.joining
+                    box: scanChoice
+                    text: qsTr("First fit the template dataset in Single mode. When it is ready, choose Sequential in Analysis to fit the folder. Evolution is available as soon as the scan is loaded.")
+                }
                 ChoiceRadioButton {
+                    id: seriesChoice
                     objectName: "datasets.series"
                     visible: !datasetsChoice.joining
                     width: datasetsColumn.width
@@ -1046,25 +1056,23 @@ SideBarGroup {
                         datasetsChoice.asScan = false;
                     }
                 }
-                EaElements.Label {
-                    width: datasetsColumn.width
-                    wrapMode: Text.Wrap
-                    visible: datasetsChoice.asScan
-                    text: qsTr("First fit the template dataset in Single mode. When it is ready, choose Sequential in Analysis to fit the folder. Evolution is available as soon as the scan is loaded.")
+                ChoiceNote {
+                    objectName: "datasets.series.note"
+                    visible: !datasetsChoice.joining
+                    box: seriesChoice
+                    text: qsTr("Each experiment shows its first point. Choose Sequential in Analysis to fit the points one after another.")
                 }
-                EaElements.Label {
+                // The groups found, or why the files make none.
+                ChoiceNote {
                     objectName: "datasets.series.groups"
-                    width: datasetsColumn.width
-                    wrapMode: Text.Wrap
                     visible: datasetsChoice.asSeries
+                    box: seriesChoice
                     color: datasetsChoice.previewValid || datasetsChoice.previewText === "" ? EaStyle.Colors.themeForeground : EaStyle.Colors.red
                     text: datasetsChoice.previewText === "" ? qsTr("Grouping the files by name") : datasetsChoice.previewText
                 }
-                EaElements.Label {
-                    width: datasetsColumn.width
-                    wrapMode: Text.Wrap
-                    visible: datasetsChoice.asSeries
-                    text: qsTr("Each experiment shows its first point. Choose Sequential in Analysis to fit the points one after another.")
+                Item {
+                    width: 1
+                    height: EaStyle.Sizes.fontPixelSize * 0.5
                 }
                 EaElements.CheckBox {
                     id: copyBox

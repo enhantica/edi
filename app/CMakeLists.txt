@@ -221,6 +221,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/OnlineLoadDialog.qml
         ${EDI_APP_ASSISTANT_QML}
         qml/Components/BlockSelector.qml
+        qml/Components/ChoiceNote.qml
         qml/Components/ChoiceRadioButton.qml
         qml/Components/CategoryGroup.qml
         qml/Components/SideBarGroup.qml

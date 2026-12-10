@@ -293,13 +293,16 @@ data_source.member	Data member
 data_source.path	Data path		
 data_source.url	Data address		
 datasets.copy	Copy data into the project		
+datasets.fileSeries.all	Sequential fit: one experiment for all patterns		
 datasets.fileSeries.copy	Copy data into the project		
 datasets.fileSeries.first	First pattern only		
 datasets.header.fitted	Fitted		
 datasets.load	Load data		ed:upload
 datasets.replaceScan	Replace the scan		
 datasets.scan	Sequential fit: one experiment for all datasets		
+datasets.scan.note	First fit the template dataset in Single mode. When it is ready, choose Sequential in Analysis to fit the folder. Evolution is available as soon as the scan is loaded.		
 datasets.series	Series of joint fits: one experiment per file name pattern, each point fitted jointly		
+datasets.series.note	Each experiment shows its first point. Choose Sequential in Analysis to fit the points one after another.		
 diagnostics	Diagnostics		
 edi	File header		file-code
 edi.schema_version	Schema version		
