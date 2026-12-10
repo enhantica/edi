@@ -18,6 +18,7 @@ class TimeLeft {
         ticked_ = now;
         shown_.reset();
         behind_ = 0.0;
+        growing_ = false;
     }
 
     /// A file's fit ended at `at`, which may be told later.
@@ -40,19 +41,17 @@ class TimeLeft {
             if (now - ends_.front() >= kFirstAfter && far > kFirstAbove) shown_ = far;
             return text();
         }
-        const double high = std::max(near, far) * 1.05 + 1.0, low = std::min(near, far) * 0.95 - 1.0;
+        const double high = std::max(near, far), low = std::min(near, far);
         const double most = std::max(2.0, 0.05 * *shown_);  // of a second's correction
+        const double over = *shown_ - (high * 1.08 + 1.0), under = low * 0.92 - 1.0 - *shown_;
         double rate = 1.0;
-        if (*shown_ > high) rate += std::min(0.1 * (*shown_ - high), most);
-        if (low > *shown_) {
-            behind_ += step;
-            rate = std::max(0.5, 1.0 - 0.1 * (low - *shown_));
-            const double average = (ends_.back() - ends_.front()) / static_cast<double>(ends_.size() - 1);
-            if (behind_ > std::max(20.0, 5.0 * average) && low > *shown_ * 1.1)
-                rate = -std::min(0.1 * (low - *shown_), most);
-        } else {
-            behind_ = 0.0;
-        }
+        if (over > 0.0) rate += std::min(0.1 * over, most);
+        behind_ = under > 0.0 ? behind_ + step : 0.0;
+        const double average = (ends_.back() - ends_.front()) / static_cast<double>(ends_.size() - 1);
+        if (behind_ > std::max(25.0, 5.0 * average)) growing_ = true;
+        if (low * 0.98 <= *shown_) growing_ = false;
+        if (growing_) rate = -std::clamp(0.1 * (low - *shown_), 1.0, most);
+        else if (under > 0.0) rate = 0.8;
         shown_ = std::max(*shown_ - rate * step, 1.0);
         return text();
     }
@@ -80,6 +79,7 @@ class TimeLeft {
     std::vector<double> ends_;  // the start, then each file's end
     std::optional<double> shown_;
     double ticked_ = 0.0;
+    bool growing_ = false;
     double behind_ = 0.0;  // how long the fit has been slower than shown
 };
 
