@@ -1021,7 +1021,7 @@ MomentEdit moment_edit(const Project& project, const Structure& s, const AtomSit
     if (moved > 1e-9 * scale) {
         out.refusal = kept_differs ? "The site symmetry does not allow this direction" +
                                          (moment.symmform.value().empty() ? std::string()
-                                                                          : " (" + moment.symmform.value() + ")")
+                                                                          : " (" + crysta::printed_symmform(moment.symmform.value()) + ")")
                                    : std::string("A constraint on this moment or its cell does not allow this edit");
         return out;
     }
@@ -16929,7 +16929,7 @@ std::string magnetic_candidate_moments(const MagneticCandidateGraph& graph, std:
     for (const auto& [label, form] : crysta::magnetic_child_moment_forms(
              graph.engine->parent, graph.engine->graph, node, graph.sites)) {
         if (!out.empty()) out += " · ";
-        out.append(label).append(" ").append(form);
+        out.append(label).append(" ").append(crysta::printed_symmform(form));
     }
     return out;
 }
