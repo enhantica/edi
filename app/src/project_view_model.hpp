@@ -1912,7 +1912,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Shows a dataset: its projection is read off the GUI thread and applied when ready. `refresh`: again, even
     // when it is the shown one (its results row changed).
     bool viewDataset(int index, bool refresh = false);
-    void refuseDatasetView(std::uint64_t request, int index, const QString& refusal);
+    void refuseDatasetView(std::uint64_t request, int index, const QString& refusal, bool awaited = false);
     // A dataset's projection, read off the GUI thread: its data, the values it is shown with and, while a scan
     // runs, its calculated pattern; or the refusal.
     struct DatasetView {
