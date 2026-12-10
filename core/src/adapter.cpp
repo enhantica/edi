@@ -10898,26 +10898,28 @@ namespace {
 // size model starts when the phase had no size, so the switch leaves the pattern as it was.
 constexpr double kNoWidthSize = 1.e9;
 
-std::optional<std::pair<double, double>> isotropic_size_widths(const ExperimentBase& experiment,
-                                                               const SampleBroadening& row) {
-    const double gauss = row.broad_gauss_size.value.get();
-    const double lorentz = row.broad_lorentz_size.value.get();
-    double fwhm_l = 0.;
-    double fwhm_g2 = 0.;
+// The beam's scale an isotropic size converts with: DIFC on time of flight, the wavelength on constant wavelength.
+// Empty when it is unknown.
+std::optional<double> isotropic_size_scale(const ExperimentBase& experiment) {
     if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
         const double difc = experiment.instrument.calib_d_to_tof_linear.value.get();
         if (!(difc > 0.)) return std::nullopt;
-        fwhm_l = lorentz / difc;
-        fwhm_g2 = 8. * std::numbers::ln2 * gauss / (difc * difc);
-    } else {
-        if (!experiment.instrument.setup_wavelength.has_value()) return std::nullopt;
-        const double wavelength = experiment.instrument.setup_wavelength->value.get();
-        if (!(wavelength > 0.)) return std::nullopt;
-        const double factor = std::numbers::pi / 180. / wavelength;
-        fwhm_l = lorentz * factor;
-        fwhm_g2 = gauss * factor * factor;
+        return difc;
     }
-    return std::pair{fwhm_l, std::sqrt(std::max(0., fwhm_g2))};
+    if (!experiment.instrument.setup_wavelength.has_value()) return std::nullopt;
+    const double wavelength = experiment.instrument.setup_wavelength->value.get();
+    if (!(wavelength > 0.)) return std::nullopt;
+    return wavelength;
+}
+
+std::optional<std::pair<double, double>> isotropic_size_widths(const ExperimentBase& experiment,
+                                                               const SampleBroadening& row) {
+    const auto scale = isotropic_size_scale(experiment);
+    if (!scale) return std::nullopt;
+    const auto fwhm = crysta::isotropic_fwhms(
+        crysta::IsotropicPart::Size, row.broad_gauss_size.value.get(), row.broad_lorentz_size.value.get(),
+        experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT, *scale);
+    return std::pair{fwhm[0], std::sqrt(std::max(0., fwhm[1]))};
 }
 
 // The volume-weighted size (nm) an Isotropic size model's terms give: 1/β of the Voigt of its widths. NaN when the
@@ -10925,17 +10927,7 @@ std::optional<std::pair<double, double>> isotropic_size_widths(const ExperimentB
 double isotropic_size_lvol(const ExperimentBase& experiment, const SampleBroadening& row) {
     const auto widths = isotropic_size_widths(experiment, row);
     if (!widths) return std::numeric_limits<double>::quiet_NaN();
-    const double fwhm_l = widths->first;
-    const double fwhm_g2 = widths->second * widths->second;
-    const double beta_l = 0.5 * std::numbers::pi * fwhm_l;
-    const double beta_g = std::sqrt(std::max(0., fwhm_g2) * std::numbers::pi / (4. * std::numbers::ln2));
-    double beta_v = beta_l;
-    if (beta_g > 0.) {
-        const double x = beta_l / (std::sqrt(std::numbers::pi) * beta_g);
-        // exp(x²)·erfc(x), by its asymptotic series where exp(x²) would overflow.
-        const double erfcx = x < 25. ? std::exp(x * x) * std::erfc(x) : 1. / (x * std::sqrt(std::numbers::pi));
-        beta_v = beta_g / erfcx;
-    }
+    const double beta_v = crysta::voigt_breadths(widths->first, widths->second * widths->second)[1];
     return 0.1 / beta_v;
 }
 // A Uniaxial's axis as the app writes it, "[001]" or "[1 -1 0]": its three indices, or nothing.
@@ -10969,16 +10961,10 @@ std::optional<std::array<int, 3>> parse_axis(const std::string& text) {
 // when the beam's scale is unknown.
 std::optional<std::array<double, 2>> isotropic_terms_of(const ExperimentBase& experiment, double fwhm_l,
                                                          double fwhm_g) {
-    if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
-        const double difc = experiment.instrument.calib_d_to_tof_linear.value.get();
-        if (!(difc > 0.)) return std::nullopt;
-        return std::array<double, 2>{fwhm_g * fwhm_g * difc * difc / (8. * std::numbers::ln2), fwhm_l * difc};
-    }
-    if (!experiment.instrument.setup_wavelength.has_value()) return std::nullopt;
-    const double wavelength = experiment.instrument.setup_wavelength->value.get();
-    if (!(wavelength > 0.)) return std::nullopt;
-    const double factor = std::numbers::pi / 180. / wavelength;
-    return std::array<double, 2>{fwhm_g * fwhm_g / (factor * factor), fwhm_l / factor};
+    const auto scale = isotropic_size_scale(experiment);
+    if (!scale) return std::nullopt;
+    return crysta::isotropic_terms(crysta::IsotropicPart::Size, fwhm_l, fwhm_g * fwhm_g,
+                                   experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT, *scale);
 }
 
 // Whether a carry between the Isotropic terms and a size model cannot hold both lines of a CW doublet: the Isotropic
@@ -11029,24 +11015,9 @@ std::optional<std::array<double, 2>> sphere_terms(const ExperimentBase& experime
         if (!(length > 0.) || length >= 1.e11 || !(tau > 0.)) return std::nullopt;
         const double beta_l = 0.1 * 3. / (4. * length);  // 1/Å
         const double beta_v = 16. * beta_l / (9. * tau);
-        // βV = βG / erfcx(βL / (√π βG)) rises with βG from βL; solve for βG by bisection.
-        double beta_g = 0.;
-        if (beta_v > beta_l) {
-            const auto voigt = [beta_l](double g) {
-                const double x = beta_l / (std::sqrt(std::numbers::pi) * g);
-                const double erfcx = x < 25. ? std::exp(x * x) * std::erfc(x) : 1. / (x * std::sqrt(std::numbers::pi));
-                return g / erfcx;
-            };
-            double low = 0.;
-            double high = beta_v;
-            for (int step = 0; step < 200; ++step) {
-                const double mid = 0.5 * (low + high);
-                (voigt(mid) < beta_v ? low : high) = mid;
-            }
-            beta_g = 0.5 * (low + high);
-        }
-        return isotropic_terms_of(experiment, beta_l / (0.5 * std::numbers::pi),
-                                  beta_g / std::sqrt(std::numbers::pi / (4. * std::numbers::ln2)));
+        // The Voigt with these breadths; none wider in βV than βL has no Gaussian part.
+        const auto fwhm = crysta::voigt_fwhms(beta_l, beta_v);
+        return isotropic_terms_of(experiment, fwhm[0], std::sqrt(fwhm[1]));
     }
     return std::nullopt;
 }
@@ -11159,8 +11130,9 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
                                             "' has an isotropic size with no positive apparent size to start a "
                                             "crystallite shape from; set its terms to 0 and fixed first");
             }
-            const double beta_v = 0.1 / lvol;  // 1/Å
-            const double beta_l = 0.5 * std::numbers::pi * widths->first;
+            const auto breadths = crysta::voigt_breadths(widths->first, widths->second * widths->second);  // 1/Å
+            const double beta_l = breadths[0];
+            const double beta_v = breadths[1];
             const double tau = beta_l > 0. ? 16. * beta_l / (9. * beta_v) : 0.;
             if (tau >= 1.) {
                 start = 0.1 * 3. / (4. * beta_l);
