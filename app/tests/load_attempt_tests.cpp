@@ -1021,14 +1021,14 @@ private slots:
         edi::online::set_cache_root(cache.path().toStdString());
         const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
         // At other depths, so a link relative to one folder names nothing from another.
-        for (const char* folder : {"source", "one", "two/more"}) QVERIFY(QDir(root.path()).mkpath(QString::fromLatin1(folder)));
+        for (const char* folder : {"source/a", "source/b", "one", "two/more"}) QVERIFY(QDir(root.path()).mkpath(QString::fromLatin1(folder)));
         const QDir places(QFileInfo(root.path()).canonicalFilePath());
         const bool scan = step != QStringLiteral("file load");
         const bool load = step.endsWith(QStringLiteral("load"));
         const auto written = [&](const QString& name, int count, const QByteArray& text) {
             QList<QUrl> files;
             for (int i = 1; i <= count; ++i) {
-                const QString path = root.filePath(QStringLiteral("source/%1_%2.xye").arg(name).arg(i));
+                const QString path = root.filePath(QStringLiteral("source/%1/%1_%2.xye").arg(name).arg(i));
                 if (write(path, text)) files.append(QUrl::fromLocalFile(path));
             }
             return files;
