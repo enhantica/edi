@@ -98,6 +98,10 @@ AppDialog {
         copy: copyBox.checked
         onDelivered: dialog.close()
         onRefused: reason => dialog.showRefusal(reason)
+        onCopyNeeded: reason => {
+            copyBox.checked = true;
+            dialog.showRefusal(reason);
+        }
         onDatasetsReady: (files, experiment, origins) => dialog.datasetsReady(files, experiment, origins, dialog.joining, copyBox.checked)
         onSeriesReady: (file, experiment, patterns) => dialog.seriesReady(file, experiment, patterns, copyBox.checked)
     }

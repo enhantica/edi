@@ -1082,6 +1082,7 @@ SideBarGroup {
             asScan: !series && !group.project.joinsData(experiment) && files.length > 5,
             asSeries: series,
             fromAddress: copy !== null,
+            gsas: group.project.holdGsasData(files),
             copy: copy ?? (files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024)
         }) as AppDialog;
         dialog.open();
@@ -1247,7 +1248,9 @@ SideBarGroup {
             // A collection entry of several files (a folder's row) links only whole, as one scan (ADR-0130); so does a
             // web folder's row, by the folder's address (P4, P5).
             readonly property bool oneEntry: datasetsChoice.origins.length > 1 && (datasetsChoice.origins.every(origin => origin.id !== "" && origin.id === datasetsChoice.origins[0].id && origin.url === "") || datasetsChoice.origins.every(origin => (origin.folder ?? "") !== "" && origin.folder === datasetsChoice.origins[0].folder))
-            readonly property bool mustCopy: datasetsChoice.origins.length > 0 && (datasetsChoice.asSeries || (datasetsChoice.asScan && !datasetsChoice.oneEntry))
+            // GSAS files are converted when they are loaded, so they are always copied (ADR-0135).
+            property bool gsas: false
+            readonly property bool mustCopy: datasetsChoice.gsas || (datasetsChoice.origins.length > 0 && (datasetsChoice.asSeries || (datasetsChoice.asScan && !datasetsChoice.oneEntry)))
             title: qsTr("Load %1 datasets as").arg(files.length)
             standardButtons: Dialog.Ok | Dialog.Cancel
             contentWidth: AppSizes.messagesDialogContentWidth
@@ -1259,7 +1262,7 @@ SideBarGroup {
                     return;
                 const origins = datasetsChoice.origins;
                 const start = () => datasetsChoice.asSeries ? group.project.loadSeriesOfJointFits(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.copy || datasetsChoice.mustCopy) : group.project.loadDatasets(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.asScan, datasetsChoice.copy || datasetsChoice.mustCopy, origins);
-                const started = datasetsChoice.fromAddress ? webAddress.loadAsked(start, datasetsChoice.copy) : start();
+                const started = datasetsChoice.fromAddress ? webAddress.loadAsked(start, datasetsChoice.copy || datasetsChoice.gsas) : start();
                 group.settleOnlineEntries(started, origins);
             }
 
@@ -1338,13 +1341,20 @@ SideBarGroup {
                     id: copyBox
                     objectName: "datasets.copy"
                     // What the choice means is its tool tip (the owner, 2026-11-04).
-                    ToolTip.text: datasetsChoice.asSeries ? (datasetsChoice.copy ? qsTr("The files are copied into the project's folder, a folder of the series' own.") : qsTr("The series reads the files where they are; the project keeps their folder's location.")) : datasetsChoice.asScan ? (datasetsChoice.copy ? qsTr("The files are copied into the project's folder; the project must be saved and hold this one experiment.") : datasetsChoice.oneEntry ? qsTr("The scan keeps its collection entry and the checksum of its file list; the files stay in the data cache and are downloaded again when a fit needs them.") : qsTr("The scan reads the files where they are; the project keeps their folder's location.")) : (datasetsChoice.copy ? qsTr("Each experiment holds its data in the project.") : datasetsChoice.origins.length > 0 ? qsTr("Each experiment keeps its collection entry and downloads the file again when a fit needs it.") : qsTr("Each experiment reads its file where it is; the project keeps the file's location."))
+                    ToolTip.text: datasetsChoice.asSeries ? (copyBox.checked ? qsTr("The files are copied into the project's folder, a folder of the series' own.") : qsTr("The series reads the files where they are; the project keeps their folder's location.")) : datasetsChoice.asScan ? (copyBox.checked ? qsTr("The files are copied into the project's folder; the project must be saved and hold this one experiment.") : datasetsChoice.oneEntry ? qsTr("The scan keeps its collection entry and the checksum of its file list; the files stay in the data cache and are downloaded again when a fit needs them.") : qsTr("The scan reads the files where they are; the project keeps their folder's location.")) : (copyBox.checked ? qsTr("Each experiment holds its data in the project.") : datasetsChoice.origins.length > 0 ? qsTr("Each experiment keeps its collection entry and downloads the file again when a fit needs it.") : qsTr("Each experiment reads its file where it is; the project keeps the file's location."))
                     // The same spacing as between the two choices.
                     height: jointChoice.height
                     text: qsTr("Copy data into the project")
                     enabled: !datasetsChoice.mustCopy
                     checked: datasetsChoice.copy || datasetsChoice.mustCopy
                     onToggled: datasetsChoice.copy = checked
+                }
+                ChoiceNote {
+                    objectName: "datasets.copy.note"
+                    visible: datasetsChoice.gsas
+                    box: copyBox
+                    width: datasetsColumn.width - indent
+                    text: qsTr("GSAS data files are converted when they are loaded, so they are always copied.")
                 }
             }
         }

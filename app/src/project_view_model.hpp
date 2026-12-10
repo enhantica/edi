@@ -886,6 +886,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void noteDownloaded(const QUrl& file, const edi_app::CollectionOrigin& origin);
     /// The files' total size in bytes, for the Copy data into the project default (20 files, 50 MB).
     Q_INVOKABLE qint64 filesBytes(const QList<QUrl>& files) const;
+    /// Whether one of the files is a GSAS data file by what it holds, which a project copies and never links (ADR-0135).
+    /// Reads the files' headers, up to the first one found.
+    Q_INVOKABLE bool holdGsasData(const QList<QUrl>& files) const;
     // Asked while `refused` is announced: the file the load making that refusal failed on, for the error popup to
     // attach when the user sends the problem (edi ADR-0062), or empty (a refusal after the file was read, such as a
     // name clash, or one no load makes). `message` is not read.

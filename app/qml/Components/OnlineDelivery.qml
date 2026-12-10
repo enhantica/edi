@@ -23,6 +23,8 @@ QtObject {
     signal delivered
     // A load with copy or link asked was refused, at once or after the window had closed.
     signal refused(string reason)
+    // A file to be linked turned out to be a GSAS data file, which is always copied: nothing was loaded yet.
+    signal copyNeeded(string reason)
     signal datasetsReady(var files, var experiment, var origins)
     signal seriesReady(url file, var experiment, int patterns)
 
@@ -155,6 +157,10 @@ QtObject {
         delivery.delivered();
     }
     function loadInto(target, file, entry) {
+        if (delivery.copyAsked && !delivery.copy && delivery.project.holdGsasData([file])) {
+            delivery.copyNeeded(qsTr("This is a GSAS data file. It is converted when it is loaded, so it is always copied into the project. Press OK to copy it."));
+            return;
+        }
         delivery.project.setDataJoin(delivery.joining ? target : null);
         const started = delivery.attempt(() => delivery.copyAsked ? delivery.project.loadDataStored(target, file, entry.origin, delivery.copy) : delivery.project.loadDataInto(target, file, entry.origin));
         if (started)

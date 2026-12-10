@@ -1929,6 +1929,10 @@ qint64 ProjectViewModel::filesBytes(const QList<QUrl>& files) const {
     return total;
 }
 
+bool ProjectViewModel::holdGsasData(const QList<QUrl>& files) const {
+    return std::ranges::any_of(files, [](const QUrl& file) { return edi::is_gsas_data_file(file.toLocalFile().toStdString()); });
+}
+
 namespace {
 // A folder as a project at `projectPath` declares it: relative when the project has a folder and the path stays on
 // its drive, absolute otherwise (ADR-0069).
@@ -3591,7 +3595,9 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
         }
         const QString refusal = files.size() < 2 ? tr("The folder must contain at least two dataset files (.xye, .xy, .dat, .txt, .csv, or GSAS data files)")
                                                  : QString::fromStdString(edi::scan_folder_refusal(paths));
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, files = std::move(files), refusal, copy] {
+        // All of one kind by now, and GSAS files are always copied.
+        const bool copied = copy || (refusal.isEmpty() && edi::is_gsas_data_file(paths.front()));
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, files = std::move(files), refusal, copied] {
             if (!self || self->retired_) return;
             self->listing_dataset_folder_ = false;
             emit self->listingDatasetFolderChanged();
@@ -3601,7 +3607,7 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
                 if (self && !self->retired_) self->announceRefused(self->last_error_);
                 return;
             }
-            self->loadDatasets(target, files, true, copy);
+            self->loadDatasets(target, files, true, copied);
         }, Qt::QueuedConnection);
     });
 }
