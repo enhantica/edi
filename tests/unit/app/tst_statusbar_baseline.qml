@@ -44,6 +44,29 @@ Item {
             EaGlobals.Vars.appBarCurrentIndex = savedPage;
             EaStyle.Colors.theme = savedTheme;
         }
+        function test_live_scan_values_use_the_status_formatter() {
+            const bar = createTemporaryObject(barComponent, parent);
+            verify(bar !== null, "The fixture creates the production status bar");
+            const area = findChild(bar, "statusBar.fit");
+            const values = findChild(bar, "statusBar.fit.values");
+            verify(area && values, "The production status bar exposes its fit items and formatted values");
+            const readings = {
+                "χ²": "CHI",
+                "Files": "",
+                "OK": "7",
+                "Failed": "2",
+                "Iterations": "",
+                "Time": "TIME",
+                "ETA": "ETA"
+            };
+            for (const item of area.items) {
+                const expected = readings[item.keyText];
+                item.shown = expected === undefined || expected !== "";
+                item.valueText = expected || "EXCLUDED";
+            }
+            compare(values.text, "CHI 7 2 TIME ETA",
+                    "The production formatter skips the outcome and hidden metrics and preserves the visible values in order");
+        }
         function test_fitted_numbers_share_rendered_baseline_and_arrow_ink() {
             verify(Examples.bundled(this, Session, "pd-neut-cwl_lbco-hrpt"), "The independent bundled baseline fixture opens through the real Session: " + Session.lastError);
             const fit = Session.project.fit;
