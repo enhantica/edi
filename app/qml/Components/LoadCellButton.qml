@@ -50,10 +50,12 @@ Item {
             anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
             anchors.verticalCenter: parent.verticalCenter
             // The combo box's caret: its glyph, size and colours (the owner, 2026-12-08).
-            font.family: EaStyle.Fonts.iconsFamily
+            readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
             font.pixelSize: EaStyle.Sizes.smallIconPixelSize
             color: !button.enabled ? EaStyle.Colors.themeForegroundDisabled : button.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
-            text: "\uf0d7"
+            text: resolvedIcon.text
         }
         ToolTip.text: cell.toolTip
         onClicked: cell.clicked(button)

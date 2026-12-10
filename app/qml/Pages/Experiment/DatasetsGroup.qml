@@ -116,15 +116,24 @@ SideBarGroup {
                     const shown = cut && text.length > 12 && !(role === "file" && text.startsWith(".")) ? Math.min(whole, advance(text.slice(0, 6) + "…" + text.slice(-6))) : whole;
                     // A file's ▾ after it as LoadCellButton places it (the caret and its 1.25 em), or the button that
                     // loads one.
-                    const tail = role === "name" ? 0 : caretMetrics.advanceWidth("\uf0d7") + EaStyle.Sizes.fontPixelSize * 1.25;
+                    const tail = role === "name" ? 0 : caretMetrics.advanceWidth(caretShape.text) + EaStyle.Sizes.fontPixelSize * 1.25;
                     widest = Math.max(widest, role === "file" && table.empty(row) ? advance(qsTr("Load data…")) + tail : shown + tail);
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
             }
+            // The caret as LoadCellButton draws it, measured in the font it is drawn in.
+            EaElements.Label {
+                id: caretShape
+                visible: false
+                readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                text: resolvedIcon.text
+            }
             FontMetrics {
                 id: caretMetrics
-                font.family: EaStyle.Fonts.iconsFamily
-                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                font: caretShape.font
             }
             readonly property real nameLeast: widestText("name", qsTr("Name"), true)
             // The data file column at its narrowest, and with every file's name whole (T5), each as its cell shows it (only
