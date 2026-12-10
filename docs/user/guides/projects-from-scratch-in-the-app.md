@@ -49,26 +49,26 @@ project holding only that experiment; with several experiments only the first pa
 **Copy data into the project** copies the file, under `scans/<name>/` once the project is saved;
 unticked, the scan reads the file where it is. The box starts ticked for a file of up to 50 MB. Choose
 **Sequential** on the Analysis page to fit the points. The first pattern only replaces the experiment's
-data, and Messages says how many patterns the file holds. In a scan made from such a file
-the experiment refers to the file and the signal dataset (`_data_source.path` and `_data_source.member`), its points
-are the rows, keyed `0`, `1`, … (zero-padded to the same width, `00000` to `43801` for 43 802 rows), and the first point is the
+data, and Messages says how many patterns the file holds. Choose such a file on its own: together with
+other files it is refused. In a scan made from such a file the experiment refers to the file and the
+signal dataset (`_data_source.path` and `_data_source.member`), its points are the rows, keyed `0`,
+`1`, … (zero-padded to the same width, `00000` to `43801` for 43 802 rows), and the first point is the
 template. A MAX IV DanMAX file (an `NXazint1d` entry, or the older `data1d` and `dataxrd1d` groups)
 names its points as plaid-xrd exports them, `<file name>_0`, `<file name>_1`, … in the order of the
 rows. Without stored errors, its uncertainties are √(I / norm), from the `norm` dataset beside the
-intensities, and the bins no detector pixel reached are left out. The scan reads only the rows it
-shows or fits, a whole chunk of the file at a time. A load from **From web…** into a scan reads the
-whole file first, which the web app allows up to 50 MB, and copies it the same way. A saved project
-can also link a series from the data collection or a web address, by its entry or address and the
-file's checksum instead of a path. Where the host answers range requests and the file has a
-checked block table (saved with the project, or `<address>.blocks` beside the file), the series is
-read in 4 MiB blocks, each checked against the table, and only the blocks of the rows a fit reads are
-downloaded. Otherwise the desktop app, Python and both command lines download the whole file once
-into the data cache, check it, and read the points from there; the web app refuses such a file over
-50 MB. **Save project as…** with
-**Copy into the project** writes the series file into the project's `scans/<name>/` folder and links
-that copy, so the project opens without the original file or the cache; the copy is checked against
-the saved checksum, or against the original file, before the link goes. The scan has no extract
-rules: there are no data files for them to read.
+intensities, and the bins no detector pixel reached are left out. The scan reads only the rows it shows
+or fits, a whole chunk of the file at a time. A load from **From web…** into a scan reads the whole
+file first, which the web app allows up to 50 MB, and copies it the same way. A saved project can also
+link a series from the data collection or a web address, by its entry or address and the file's
+checksum instead of a path. Where the host answers range requests and the file has a checked block
+table (saved with the project, or `<address>.blocks` beside the file), the series is read in 4 MiB
+blocks, each checked against the table, and only the blocks of the rows a fit reads are downloaded.
+Otherwise the desktop app, Python and both command lines download the whole file once into the data
+cache, check it, and read the points from there; the web app refuses such a file over 50 MB. **Save
+project as…** with **Copy into the project** writes the series file into the project's `scans/<name>/`
+folder and links that copy, so the project opens without the original file or the cache; the copy is
+checked against the saved checksum, or against the original file, before the link goes. The scan has no
+extract rules: there are no data files for them to read.
 
 A time-of-flight NeXus file of several banks (one `NXdata` group per bank, its calibration under
 `instrument/<group>`, or `instrument/bank<k>` for a group named `data_bank<k>`) loads as one

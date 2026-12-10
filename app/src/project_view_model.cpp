@@ -3258,6 +3258,39 @@ int ProjectViewModel::countFilePatterns(const QUrl& file) {
     return request;
 }
 
+int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files) {
+    QStringList paths;
+    for (const QUrl& file : files)
+        if (edi::nexus::has_hdf5_extension(file.toLocalFile().toStdString())) paths.append(file.toLocalFile());
+    if (retired_ || paths.isEmpty()) return 0;
+    static int requests = 0;
+    const int request = ++requests;
+    const QPointer<ProjectViewModel> self(this);
+    run_in_background([self, request, paths] {
+        QString refusal;
+        for (const QString& path : paths) {
+            try {
+                const std::size_t patterns = edi::nexus::layout(path.toStdString()).points();
+                if (patterns < 2) continue;
+                refusal = tr("%1 holds a series of %2 patterns, which cannot be loaded together with other files. Choose "
+                             "it on its own with From file… to load all its patterns or the first only.")
+                              .arg(QFileInfo(path).fileName()).arg(patterns);
+                break;
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the load reads the file again and says why
+            }
+        }
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, refusal] {
+            if (!self || self->retired_) return;
+            if (!refusal.isEmpty()) {
+                self->setLastError(refusal);
+                if (self && !self->retired_) self->announceRefused(refusal);
+            }
+            if (self && !self->retired_) emit self->filesChecked(request, refusal.isEmpty());
+        }, Qt::QueuedConnection);
+    });
+    return request;
+}
+
 std::optional<edi::nexus::Layout> ProjectViewModel::seriesLayout(const std::string& path) const {
     if (!edi::nexus::has_hdf5_extension(path)) return std::nullopt;
     std::optional<edi::nexus::Layout> layout;
@@ -4240,6 +4273,8 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
     for (const auto& structure : project.structures) structures.emplace_back(structure->name.value());
     // Everything that can refuse happens before the project changes: the type, then the file.
     std::optional<edi::PlainDataLoad> read;
+    // Asked before the read below takes the job's outcome.
+    const std::optional<edi::nexus::Layout> series = seriesLayout(file.toLocalFile().toStdString());
     try {
         const edi::BraggPdExperiment fresh = edi::simulation_experiment(freeExperimentName(), type, structures);
         attempt.reading(file.toLocalFile());
@@ -4285,7 +4320,10 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
         return refuse(QString::fromUtf8(refusal.what()));
     }
     plan.files.assign(plan.produced.size(), file.toLocalFile().toStdString());
-    plan.publish = [this, self, refuse](const LoadPlan& done, const LoadNotes& notes) {
+    const std::size_t patterns = series && batch.size() == 1 ? series->points() : 1;
+    const QString loaded = QString::fromStdString(plan.next->experiments[plan.produced.front()]->name.value());
+    plan.publish = [this, self, refuse, patterns, loaded, name = QFileInfo(file.toLocalFile()).fileName()](
+                       const LoadPlan& done, const LoadNotes& notes) {
         edi::Project& live = *project_;
         std::vector<edi::BraggPdExperiment> prepared;
         for (const std::size_t at : done.produced)
@@ -4301,6 +4339,8 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
         if (!error.isEmpty()) return refuse(error);
         noteAddedExperiments(before);
         noteLoaded(notes);
+        if (!self || retired_) return true;
+        if (patterns > 1) noteFirstPattern(name, patterns, loaded);
         if (!self || retired_) return true;
         setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
         return true;

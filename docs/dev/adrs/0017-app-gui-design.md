@@ -1269,6 +1269,7 @@ are required; source repair is not final browser or scientific acceptance.
   The menu's hint and the dialog's filter read one list of file types, NeXus and HDF5 included. A NeXus file holding
   a series (ADR-0130) is asked about before it loads: all its patterns as a scan, through the route several files
   take, or the first pattern only, which Messages then says. The count comes from the file's layout, not its data.
+  Among several files a series is refused, since those choices take one pattern per file.
 - **Experiments with and without data mix** (the owner, 2026-10-06): Create experiment is always available outside
   a scan project. A calculation covers every experiment; a fit leaves out those without data.
 - **Create structure** adds a structure named `structure1`, `structure2`, … holding easydiffractionbeta's default

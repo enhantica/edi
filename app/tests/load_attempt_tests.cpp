@@ -473,6 +473,30 @@ private slots:
         QCOMPARE(project->countFilePatterns(QUrl::fromLocalFile(fixtures + QStringLiteral("pattern.xye"))), 0);
     }
 
+    // Several files chosen together give one pattern each: a series among them is refused by name with its row count,
+    // files of one pattern are accepted, and a choice of text files is not checked.
+    void aSeriesAmongSeveralFilesIsRefused() {
+        const QString fixtures = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/");
+        const auto url = [&](const char* name) { return QUrl::fromLocalFile(fixtures + QString::fromLatin1(name)); };
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QSignalSpy checked(project, &ProjectViewModel::filesChecked);
+        QSignalSpy refused(project, &ProjectViewModel::refused);
+        int request = project->checkFilesTogether({url("centres.h5"), url("series.h5")});
+        QVERIFY(request != 0);
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 1, 15000);
+        QCOMPARE(checked.constFirst(), (QVariantList{request, false}));
+        QCOMPARE(refused.size(), 1);
+        const QString message = refused.constFirst().constFirst().toString();
+        QVERIFY2(message.contains(QStringLiteral("series.h5")) && message.contains(QStringLiteral("43802")), qPrintable(message));
+        request = project->checkFilesTogether({url("centres.h5"), url("edges.h5")});
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 2, 15000);
+        QCOMPARE(checked.constLast(), (QVariantList{request, true}));
+        QCOMPARE(refused.size(), 1);
+        QCOMPARE(project->checkFilesTogether({url("a.xye"), url("b.xye")}), 0);
+    }
+
     // The first pattern of a series, into an ordinary experiment and in place of a scan: one pattern, no scan, and one
     // entry in Messages naming the file's patterns.
     void firstPatternOfASeriesSaysSo() {

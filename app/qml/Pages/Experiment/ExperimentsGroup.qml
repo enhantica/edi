@@ -904,9 +904,39 @@ SideBarGroup {
         group.seriesWanted = true;
         group.askDatasets(group.project.currentExperiment, files);
     }
+    // Every choice of several files comes here, from the desktop's or the browser's chooser or the web. NeXus files among
+    // them are checked on a worker first: one holding a series is refused, as these choices take one pattern per file.
+    property var checkedFiles: null
     function askDatasets(experiment, files, origins = []) {
         const series = group.seriesWanted;
         group.seriesWanted = false;
+        group.checkedFiles = null;
+        const request = group.project.checkFilesTogether(files);
+        if (request === 0) {
+            group.openDatasets(experiment, files, origins, series);
+            return;
+        }
+        group.checkedFiles = {
+            request: request,
+            project: group.project,
+            experiment: experiment,
+            files: files,
+            origins: origins,
+            series: series
+        };
+    }
+    Connections {
+        target: group.checkedFiles !== null ? group.checkedFiles.project : null
+        function onFilesChecked(request: int, accepted: bool) {
+            const checked = group.checkedFiles;
+            if (checked === null || request !== checked.request)
+                return;
+            group.checkedFiles = null;
+            if (accepted && checked.project === group.project)
+                group.openDatasets(checked.experiment, checked.files, checked.origins, checked.series);
+        }
+    }
+    function openDatasets(experiment, files, origins, series) {
         // Copied by default for a small set, linked above 20 files or 50 MB (the owner, 2026-11-04). Files from a data
         // collection carry their entry and digest (`origins`): linked, they are downloaded again when a fit needs them.
         const dialog = datasetsComponent.createObject(Overlay.overlay, {
