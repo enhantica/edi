@@ -5214,7 +5214,11 @@ QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacem
     // 2026-11-19).
     if (!restoring && !project.fit_result.result_kind.empty()) {
         edi::clear_fit_result(project);
-        if (fit_ != nullptr) fit_->sync();
+        if (fit_ != nullptr) {
+            fit_->sync();
+            if (!self || retired_) return error;
+            fit_->showRestoredRecord();
+        }
         if (!self || retired_) return error;
     }
     if (!self || retired_) return error;
@@ -11662,7 +11666,11 @@ void ProjectViewModel::undo() {
                         }
                     }
                 }
-                if (fit_ != nullptr) fit_->sync();
+                if (fit_ != nullptr) {
+                    fit_->sync();
+                    if (!self || retired_) return;
+                    if (record.fit_state) fit_->showRestoredRecord();
+                }
                 if (!self || retired_) return;
                 syncDatasets();
             }
