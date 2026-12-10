@@ -128,7 +128,7 @@ steps:
   - title: Read the time-of-flight axis
     text: 'The **Pattern** view plots the measured and calculated intensity against time of flight (TOF), in µs: the time
       each neutron takes from the source to the detector. Reflections from planes far apart, with a long d spacing, arrive
-      late, on the right: the tallest peak, Si 111, sits near 23000 µs.'
+      late, on the right: the tallest peak, Si 111, sits near 23 400 µs.'
     page: experiment
     target: chart.view.main
   explain: The 5600 measured points run from 2000 to 29995 µs. The tallest measured point is at 23435 µs, on the Si 111 peak.
@@ -189,8 +189,8 @@ steps:
   callouts:
   - title: Read the d-to-TOF coefficients
     text: 'The four fields convert d to time of flight: TOF = **TOF offset** + **TOF linear** · d + **TOF quadratic** · d²
-      + **TOF reciprocal** / d. Here they read 0 µs, 7480 µs/Å, −1.54 µs/Å² and 0 µs·Å, so the linear term carries most
-      of it: Si 111 at 3.14 Å lands near 23000 µs.'
+      + **TOF reciprocal** / d. Here they read 0 µs, 7476.91 µs/Å, −1.54 µs/Å² and 0 µs·Å, so the linear term carries most
+      of it: Si 111 at 3.14 Å lands near 23 400 µs.'
     page: experiment
     tab: basic
     target: group.instrument
@@ -206,7 +206,7 @@ steps:
   cli: grep '^_peak_profile.function' si/experiments/sepd.edi
   callouts:
   - title: Read the peak profile
-    text: '**Profile** names the peak shape: **Jorgensen-Von Dreele**, a time-of-flight profile with a sharp rise and a slower
+    text: '**Function** names the peak shape: **Jorgensen-Von Dreele**, a time-of-flight profile with a sharp rise and a slower
       decay.'
     page: experiment
     target: peak_profile.function
@@ -267,12 +267,12 @@ steps:
   - title: Read the fitted TOF offset
     text: '**TOF offset** has moved from 0 to about −8.416 µs, the value the fit found. On the TOF axis it moves every calculated
       peak 8.4 µs earlier, the same at every d. On the d-spacing axis, converted from TOF with these coefficients, the measured
-      points move by 8.4 µs ÷ 7480 µs/Å, about 0.001 Å.'
+      points move by 8.4 µs ÷ 7476.91 µs/Å, about 0.001 Å.'
     page: experiment
     target: instrument.calib_d_to_tof_offset
     tab: basic
   - title: Read the fixed TOF linear
-    text: '**TOF linear** was held fixed, so it still reads 7480 µs/Å. Next: lesson 3.9, **3.9. Calibrate with a standard**,
+    text: '**TOF linear** was held fixed, so it still reads 7476.91 µs/Å. Next: lesson 3.9, **3.9. Calibrate with a standard**,
       in **Home › Tutorials**.'
     page: experiment
     target: instrument.calib_d_to_tof_linear

@@ -149,11 +149,11 @@ steps:
 
     grep ''_fit_result.prof_wr_factor '' lbco/analysis/analysis.edi'
   callouts:
-  - title: Read Rwp
-    text: The line above the chart repeats the fit's **Rwp**, 7.23 %, and **reduced χ²**, 1.30. Rwp, the weighted profile
-      R factor, is lower the closer the calculated pattern follows the measured one.
+  - title: Read reduced χ²
+    text: The status bar repeats the fit's **reduced χ²**, 1.30. **Rwp**, the weighted profile R factor, 7.23 % here, is in
+      the fit results and in the report. Both are lower the closer the calculated pattern follows the measured one.
     page: analysis
-    target: mainArea.blocks
+    target: statusBar.fit.values
   explain: Rwp, the weighted profile R factor, compares the calculated pattern with the measured one, point by point, weighted
     by the measured uncertainties. Here it is 7.23 %; the lower, the closer the fit.
 - id: step-04

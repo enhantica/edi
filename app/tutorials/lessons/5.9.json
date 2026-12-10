@@ -138,14 +138,14 @@
         },
         {
           "title": "Refit with one arm",
-          "text": "Press **Fit** with the two b-component amplitudes held at zero.",
+          "text": "Modes 1 and 4, the b components you set to zero, are what the second arm adds. Press **Fit** without them.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
-          "title": "Compare the residuals",
-          "text": "Rwp is again about 5.49%. Compare it with the first fit, then close the results with **OK**.",
+          "title": "Compare the fits",
+          "text": "Rwp is again about 5.49%, so these data do not need the second arm. Close the results with **OK**. Next: lesson 5.10, **5.10. Refine four patterns for a W-type hexaferrite**, in **Home › Tutorials**.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed",

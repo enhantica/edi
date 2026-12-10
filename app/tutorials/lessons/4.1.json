@@ -199,7 +199,7 @@
         },
         {
           "title": "Check the eraser for 4 0 0",
-          "text": "In **Reflections**, scroll to **4 0 0** and check for the eraser in **Fit**. Lesson 4.2 opens a fresh copy and fits all 220 reflections.",
+          "text": "In **Reflections**, scroll to **4 0 0** and check for the eraser in **Fit**. Next: lesson 4.2, **4.2. Your first single-crystal fit**, opens a fresh copy and fits all 220 reflections.",
           "page": "experiment",
           "target": "singleCrystal.reflections.fitUse:4 0 0",
           "tab": "extras"

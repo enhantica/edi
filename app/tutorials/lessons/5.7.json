@@ -61,8 +61,8 @@
         },
         {
           "title": "Read the fit results",
-          "expectChi2": 5.73,
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.73. Then close the results with **OK** in the dialog.",
+          "expectChi2": 22.93,
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 22.93. Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"

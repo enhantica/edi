@@ -150,7 +150,7 @@
         {
           "title": "Read the background-stage result",
           "expectChi2": 2.95,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95. It was 3.87: the five background intensities, added to the free set, lower the base line.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95. It started at 3.88, slightly above the last fit's 3.87, as more free parameters leave fewer degrees of freedom. The five background intensities, added to the free set, lower the base line.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -285,7 +285,7 @@
         },
         {
           "title": "Inspect the residual",
-          "text": "The lower panel of the **Pattern** view shows the residual, measured minus calculated. After the last stage it stays flat and within about ±250 of zero, with small spikes at the tallest peaks. The line above the chart reads Rwp 7.23 % and reduced χ² 1.30.",
+          "text": "The lower panel of the **Pattern** view shows the residual, measured minus calculated. After the last stage it stays flat and within about ±250 of zero, with small spikes at the tallest peaks. The status bar shows reduced χ² ending at 1.30.",
           "page": "analysis",
           "target": "chart.view.residual"
         },

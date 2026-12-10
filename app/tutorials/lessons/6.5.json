@@ -33,13 +33,13 @@
         },
         {
           "title": "Find the scan selector",
-          "text": "The example comes with its scan loaded: the selector above the chart picks one of its 73 files. For your own scan, open **Load** and choose **Folder as a series…** in **Experiments** on the Experiment page.",
+          "text": "The example comes with its scan loaded: the selector above the chart picks one of its 73 files. For your own scan, click **Load experiment** and choose **Folder as a series…** in **Experiments** on the Experiment page.",
           "page": "analysis",
           "target": "mainArea.blocks.box"
         },
         {
           "title": "Find the template",
-          "text": "The first file, **latp_312.dat**, carries the **Start** mark in the selector: it is the template, whose fitted values the scan starts from. The **Start** column of the **Experiments** table on the Experiment page moves the mark.",
+          "text": "The first file, **latp_312**, carries the **Start** mark in the selector: it is the template, whose fitted values the scan starts from. The **Start** column of the **Experiments** table on the Experiment page moves the mark.",
           "page": "analysis",
           "target": "mainArea.blocks"
         },
@@ -157,7 +157,7 @@
         },
         {
           "title": "Check the location",
-          "text": "**Location** now ends in `latp_scan`: the open project is that folder on disk, with its scan results. The status bar then reads **Outdated** although no parameter changed; the counts beside it, 73/73 and 73 converged, are still those of this scan. Next: lesson 6.6, Series of joint fits.",
+          "text": "**Location** now ends in `latp_scan`: the open project is that folder on disk, with its scan results. The counts in the status bar, 73/73 and 73 converged, are those of this scan. Next: lesson 6.6, Series of joint fits.",
           "page": "project",
           "target": "project.location",
           "tab": "basic"
