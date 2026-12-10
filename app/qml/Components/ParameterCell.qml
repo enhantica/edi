@@ -133,7 +133,8 @@ EaComponents.ListViewParameter {
     readonly property bool popupOpen: contextMenu?.visible ?? false
     // The cell's one ordinary popup (edi ADR-0076 point 6), on hover without focus and never while warned: a caller's
     // help where it sets `helpToolTip`, else the item's label and `.edi` name (edi ADR-0051). While the cell draws the value
-    // smaller or cut, every digit of the value shows instead of the name, and above a caller's help.
+    // smaller or cut, every digit of the value shows instead of the name, and above a caller's help where the tooltip level
+    // allows help.
     // It is made only when it can show: a table makes and drops whole rows to measure them, and a popup per cell was a
     // third of a row's cost.
     readonly property bool reduced: !activeFocus && (shownValue !== valueText || contentWidth > width || font.pixelSize < EaStyle.Sizes.fontPixelSize)
@@ -143,10 +144,12 @@ EaComponents.ListViewParameter {
         active: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
         sourceComponent: Component {
             EaElements.ToolTip {
-                text: cell.helpToolTip && cell.ToolTip.text !== "" ? EaGlobals.Vars.toolTipComposed(cell.ToolTip.text, cell.fullValue, cell.reduced) : cell.reduced ? cell.fullValue : cell.item !== null ? cell.item.toolTip : ""
+                readonly property bool ownHelp: cell.helpToolTip && cell.ToolTip.text !== ""
+                readonly property bool valueAlone: cell.reduced && !(ownHelp && EaGlobals.Vars.toolTipAllowed(selfExplanatory, !cell.enabled))
+                text: valueAlone ? cell.fullValue : ownHelp ? EaGlobals.Vars.toolTipComposed(cell.ToolTip.text, cell.fullValue, cell.reduced) : cell.item !== null ? cell.item.toolTip : ""
                 requested: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
-                // The value in full is data; the help text alone follows the tooltip level.
-                data: cell.reduced
+                // The value in full is data, shown at every tooltip level; help follows the level.
+                data: valueAlone
             }
         }
     }

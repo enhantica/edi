@@ -285,14 +285,22 @@ private slots:
                      QStringLiteral("0 1×10⁻⁶ 2×10⁻⁶ 3×10⁻⁶ 4×10⁻⁶ 5×10⁻⁶ 6×10⁻⁶ 7×10⁻⁶ 8×10⁻⁶ 9×10⁻⁶ 1×10⁻⁵"));
         QTRY_COMPARE(labels("evolution.yTick").join(u' '), QStringLiteral("0 2×10⁻⁶ 4×10⁻⁶ 6×10⁻⁶ 8×10⁻⁶ 1×10⁻⁵"));
     }
-    // Hovering a parameter drawn smaller to fit shows every digit of its value; at its own width it does not.
-    void narrowParametersShowTheirValueOnHover_data() {
+    // Hovering a number drawn smaller to fit opens its tooltip with every digit at every tooltip level; help follows the
+    // level (ADR-0076).
+    void narrowNumbersShowTheirValueOnHover_data() {
         QTest::addColumn<QByteArray>("type");
-        QTest::newRow("cell") << QByteArray("ParameterCell");
-        QTest::newRow("field") << QByteArray("ParameterField");
+        QTest::addColumn<QString>("level");
+        const QByteArray item = "item: Session.project.parameterNamed(\"lbco.cell.length_a\"); property string full: NumberText.plainFull(item.value);";
+        for (const auto* level : {"All", "Important", "Off"}) {
+            QTest::addRow("cell with help, %s", level) << "ParameterCell { helpToolTip: true; ToolTip.text: \"Help\"; " + item << level;
+            QTest::addRow("field, %s", level) << "ParameterField { hint: \"Help\"; " + item << level;
+            QTest::addRow("text cell, %s", level)
+                << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; ToolTip.text: \"Help\"; property string full: \"-12.34567\";") << level;
+        }
     }
-    void narrowParametersShowTheirValueOnHover() {
+    void narrowNumbersShowTheirValueOnHover() {
         QFETCH(QByteArray, type);
+        QFETCH(QString, level);
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
@@ -300,36 +308,41 @@ private slots:
         QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")),
                  qPrintable(session->lastError()));
         QQmlComponent component(&engine);
-        component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { width: 600; height: 300; visible: true;"
-                          "property alias cell: made; property string full: NumberText.plainFull(made.item.value);" + type +
-                          " { id: made; x: 100; y: 100; width: 400; height: 24; item: Session.project.parameterNamed(\"lbco.cell.length_a\") } }", QUrl());
+        component.setData("import QtQuick; import QtQuick.Controls; import EasyApplication.Gui.Globals as EaGlobals; import edi.app;"
+                          "ApplicationWindow { width: 600; height: 300; visible: true; property alias cell: made;"
+                          "function setLevel(level) { EaGlobals.Vars.toolTipLevel = level; EaGlobals.Vars.toolTipDelay = 0 }" + type +
+                          " id: made; x: 100; y: 100; width: 400; height: 24 } }", QUrl());
         QScopedPointer<QObject> holder(component.create());
         QVERIFY2(holder, qPrintable(component.errorString()));
         auto* window = qobject_cast<QQuickWindow*>(holder.data());
         QVERIFY(window);
+        QVERIFY(QMetaObject::invokeMethod(window, "setLevel", Q_ARG(QVariant, level)));
         QVERIFY(QTest::qWaitForWindowExposed(window));
         auto* cell = window->property("cell").value<QQuickItem*>();
         QVERIFY(cell);
-        const QString full = window->property("full").toString();
+        const QString full = cell->property("full").toString();
         QVERIFY(!full.isEmpty());
         const double content = cell->property("contentWidth").toDouble();
         const double padding = cell->property("leftPadding").toDouble() + cell->property("rightPadding").toDouble();
-        const auto hovered = [&] {
-            QTest::mouseMove(window, QPoint(5, 5));
-            QTest::mouseMove(window, cell->mapToScene(QPointF(cell->width() / 2, cell->height() / 2)).toPoint());
-        };
-        // The text of the tooltip asked for, or a null string while none is.
-        const auto tip = [&] {
+        // The tooltips the hover asked for and, of them, the texts of the open ones.
+        const auto tips = [cell](bool open) {
+            QStringList out;
             for (auto* object : cell->findChildren<QObject*>())
-                if (object->property("requested").toBool()) return object->property("text").toString() + u'\n';
-            return QString();
+                if (object->property("requested").toBool() && (!open || object->property("opened").toBool())) out << object->property("text").toString();
+            return out;
         };
-        hovered();
-        QTRY_VERIFY(!tip().isNull());
-        QVERIFY2(!tip().split(u'\n').contains(full), qPrintable(tip()));
+        const auto hover = [&] {
+            QTest::mouseMove(window, QPoint(5, 5));
+            QTRY_VERIFY(tips(false).isEmpty());
+            QTest::mouseMove(window, cell->mapToScene(QPointF(cell->width() / 2, cell->height() / 2)).toPoint());
+            QTRY_VERIFY(!tips(false).isEmpty());
+        };
+        const bool help = level != QLatin1String("Off");
+        hover();
+        QTRY_COMPARE(tips(true), help ? QStringList{"Help"} : QStringList());
         cell->setWidth(padding + content * 0.6);
-        hovered();
-        QTRY_VERIFY2(tip().split(u'\n').contains(full), qPrintable(tip()));
+        hover();
+        QTRY_COMPARE(tips(true), QStringList{help ? full + "\nHelp" : full});
     }
     // A cell too narrow for its number keeps the text and draws it smaller; at its own width it has the full size.
     void narrowCellsKeepTheirNumber_data() {
