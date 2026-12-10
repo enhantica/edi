@@ -298,7 +298,7 @@ void fixed_fields(const Bank& bank, std::size_t per_line, std::size_t width, con
         bank.refuse("is truncated: " + std::to_string(read) + " points, and its BANK record says " + std::to_string(channels));
 }
 
-GsasColumns alt_points(const Bank& bank) {
+GsasColumns alt_points(const Bank& bank, bool mantid) {
     GsasColumns points = detail::gsas_alt_columns(bank.records, bank.where);
     const std::size_t channels = bank.records.channels;
     if (points.x.size() < channels)
@@ -308,7 +308,8 @@ GsasColumns alt_points(const Bank& bank) {
         if (points.x[i] != 0. || points.x.size() - channels > 3)
             bank.refuse("has " + std::to_string(points.x.size()) + " points, and its BANK record says " + std::to_string(channels));
     for (auto* column : {&points.x, &points.y, &points.sigma}) column->resize(channels);
-    // Written without a decimal point, the intensities and their uncertainties are in thousandths.
+    // Written without a decimal point, the intensities and their uncertainties have four implied decimals by the GSAS
+    // manual, and three in Mantid's files.
     bool pointed = false, whole = false;
     for (const std::string& line : bank.records.lines) {
         for (std::size_t start = 0; start + 20 <= line.size(); start += 20) {
@@ -322,11 +323,11 @@ GsasColumns alt_points(const Bank& bank) {
     if (pointed && whole) bank.refuse("writes some intensities with a decimal point and some without, so their scale is not decided");
     if (whole)
         for (auto* column : {&points.y, &points.sigma})
-            for (double& value : *column) value /= 1000.;
+            for (double& value : *column) value /= mantid ? 1000. : 10000.;
     return points;
 }
 
-Bank read_points(const GsasBankRecords& records, const std::string& where) {
+Bank read_points(const GsasBankRecords& records, const std::string& where, bool mantid) {
     Bank bank{records, in_bank(where, records), {}, {}};
     if (records.channels == 0) bank.refuse("has no points");
     const std::string& type = records.type;
@@ -354,7 +355,7 @@ Bank read_points(const GsasBankRecords& records, const std::string& where) {
             points.sigma.push_back(number(trimmed(field.substr(std::min<std::size_t>(8, field.size()))), bank.where));
         });
     } else if (type == "ALT") {
-        points = alt_points(bank);
+        points = alt_points(bank, mantid);
         for (const std::string& line : records.lines)
             for (std::size_t start = 0; start + 20 <= line.size(); start += 20)
                 bank.rounding.see(trimmed(std::string_view(line).substr(start, 8)));
@@ -487,12 +488,8 @@ void to_time_of_flight(Bank& bank, bool mantid, bool multiplied) {
     }
     if (mantid && type == "ALT" && multiplied)
         bank.refuse("is said to be multiplied by the bin widths, which Mantid does not do for ALT records" + std::string(undecided));
-    if (mantid && !multiplied) {
-        // Written as it was, per microsecond.
-        if (!centres)
-            for (std::size_t i = 0; i < x.size(); ++i) x[i] += 0.5 * widths[i];
-        return;
-    }
+    // The format holds the counts of each bin, so every file is divided by the widths, whether or not Mantid says that it
+    // multiplied by them.
     if (centres) {
         if (type == "ALT") bank.refuse("rounds the centres of its bins to 1/32 µs, too coarse for their widths" + std::string(undecided));
         widths = widths_of_centres(bank, x);
@@ -555,7 +552,7 @@ GsasData read_gsas_data(const std::string& path, BeamModeEnum beam_mode, const s
     auto header = data.header.banks.begin();
     for (const GsasBankRecords& found : records.banks) {
         if (found.number == 0) continue;  // the incident beam monitor
-        Bank bank = read_points(found, where);
+        Bank bank = read_points(found, where, mantid);
         if (beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH) to_two_theta(bank);
         else to_time_of_flight(bank, mantid, multiplied);
         GsasPattern pattern;
