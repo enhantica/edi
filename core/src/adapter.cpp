@@ -12043,12 +12043,13 @@ void require_auto_background_for(const ExperimentBase& experiment, const std::ve
 }
 
 // A single or Joint fit records itself in the two results files, from the
-// engine project that holds its fitted values. Nothing reads the record back as the model.
+// engine project that holds its fitted values and the patterns calculated from them, whose agreement factors the
+// files carry. Nothing reads the record back as the model.
 // A project opened from a zip without a folder of its own (the web app's) works in the folder it was unpacked into;
 // the record goes there, where its Save reads the project from.
 void write_engine_fit_record(const Project& model, crysta::Project& engine, const crysta::FitResultBase& result) {
     const std::string& root = model.path.empty() ? model.scan_data_root : model.path;
-    if (root.empty() || model.sequential_fit.declared()) {
+    if (root.empty() || model.sequential_fit.declared() || detail::WithoutFitRecord::active()) {
         return;
     }
     engine.path = root;
@@ -12284,8 +12285,9 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 }
                 return staged;
             };
+            std::optional<crysta::Project> calculated;  // the fitted project with its patterns, for the record
             const auto measure = [&] {
-                crysta::Project engine_copy(project);  // the engine project itself stays as the trial left it
+                crysta::Project& engine_copy = calculated.emplace(project);  // `project` stays as the trial left it
                 return std::make_pair(crysta_correlations(project, result),
                                       fitted_quality(engine_copy,
                                                      single_crystal ? std::deque<crysta::PdDataBase>{}
@@ -12294,7 +12296,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             };
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
-            write_engine_fit_record(*this, project, result);
+            write_engine_fit_record(*this, calculated.value(), result);
             return outcome;
         };
         if (single_crystal) {
@@ -13451,14 +13453,15 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 }
                 return staged;
             };
+            std::optional<crysta::Project> calculated;  // the fitted project with its patterns, for the record
             const auto measure = [&] {
-                crysta::Project engine_copy(project);  // the engine project itself stays as the trial left it
+                crysta::Project& engine_copy = calculated.emplace(project);  // `project` stays as the trial left it
                 return std::make_pair(crysta_correlations(project, result),
                                       fitted_quality(engine_copy, fitted_patterns, fitted_columns(outcome)));
             };
             auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
-            write_engine_fit_record(*this, project, result);
+            write_engine_fit_record(*this, calculated.value(), result);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
             // up that way), so `experiment` never reports stale values after a joint refinement.
             // `experiment()` IS the first bank now, so nothing is copied back: that
