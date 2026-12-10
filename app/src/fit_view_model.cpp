@@ -913,11 +913,8 @@ bool FitViewModel::undo() {
     const bool whole = input && target.accepted && target.owned;
     std::optional<edi::Project> back;
     if (whole) {
-        // A restore is scientific state: where the project is saved, and what its last Save recorded, stay.
         back.emplace(*target.accepted);
-        back->path = project.path;
-        back->metadata = project.metadata;
-        back->scan_data_root = project.scan_data_root;
+        owner_.keepSavedPlace(*back);
     }
     auto edit = whole ? edi::Edit::replace_project(project, std::move(*back))
                 : input ? edi::Edit::undo_fit_to(project, target.before, nullptr) : edi::Edit::undo_fit(project);
