@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T18:45:49Z
+# measured_utc = 2026-12-10T23:34:05Z
 #
 # Recorded from: final.log (20 scoped catalogue fixed-point nodes; previous bank retained)
 # Recorded from: edi-timings.txt at f5d62ac7b (26 scoped nodes; prior bank retained)
@@ -60,6 +60,7 @@
 # Recorded from: focused ADR-0134 grouped WISH calculator round-trip at Edi f165758f4.
 # Recorded from: six scoped Edi CLI cases on a535553ac using the 6f60fd0b9 extension; five expected-red rows await green measurements.
 # Three focused instrument Banks App gates failed on the pre-fix route and remain unmeasured.
+# Recorded from: focused Qt linked-scan progress replay with pytest --durations=0
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -76,8 +77,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 315696
 # inventory_cpp = 64
-# inventory_measured = 222261
-# inventory_unmeasured = 93499
+# inventory_measured = 222262
+# inventory_unmeasured = 93498
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 119628
 
@@ -687,7 +688,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_views
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_embeds_verified_scan_members[False]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_embeds_verified_scan_members[True]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-open]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-progress]
+21.630	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-progress]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[44000-example]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[five-bank-points]
 0.199	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[20-52428800-True]
