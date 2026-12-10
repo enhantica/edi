@@ -179,7 +179,7 @@ TestCase {
     }
     function loadResult(row) { click(onlineControl("id." + row)); }
 
-    function menuAction(data) {
+    function loadMenu(data) {
         const load = openPage(data);
         const measured = data.action.startsWith("data");
         if (measured) {
@@ -195,9 +195,15 @@ TestCase {
         verify(menu !== null, "The workflow page owns the Load menu");
         renderedLoadMenu = menu;
         tryCompare(menu, "opened", true, 3000, "The actual Load menu opens");
+        return menu;
+    }
+
+    function menuAction(data) {
+        const menu = loadMenu(data);
         const name = data.group + ".load." + data.action;
+        const database = ["web", "experimentWeb", "dataWeb"].includes(data.action);
         const action = Array.from({length: menu.count}, (_, index) => menu.itemAt(index))
-            .find(item => item.objectName === name);
+            .find(item => database ? item.text === "From online database…" : item.objectName === name);
         verify(action !== undefined, "The chosen Load group offers its requested action");
         return action;
     }
@@ -306,9 +312,9 @@ TestCase {
         const menu = findChild(pageItem(), data.group + ".load.menu");
         verify(menu !== null, "The current page owns a Load menu");
         tryCompare(menu, "opened", true, 3000, "The Load menu opens over the current page");
-        compare(menu.count, 3 * data.groups.length, "Only the declared headers and actions occupy the menu");
+        compare(menu.count, 4 * data.groups.length, "Only the declared headers and actions occupy the menu");
         for (const [index, group] of data.groups.entries()) {
-            const header = menu.itemAt(3 * index);
+            const header = menu.itemAt(4 * index);
             compare(header.text, group[0], "The menu names the kind of input it accepts");
             verify(typeof header.triggered !== "function" && typeof header.clicked !== "function",
                    "Group headings are inert labels without an item action");
@@ -320,13 +326,18 @@ TestCase {
             settle();
             verify(menu.opened, "Clicking a section label leaves the Load menu open");
             verify(menu.currentIndex === heldIndex || menu.currentIndex === -1, "Clicking a section label does not select another menu action");
-            for (const [offset, labelText] of [[1, "From file…"], [2, "From web…"]]) {
-                const action = menu.itemAt(3 * index + offset);
-                compare(action.text, labelText, "The group presents file and web actions in order");
+            const actions = [
+                ["From file…", group[1]],
+                ["From online database…", group[2]],
+                ["From web address…", "Link to a file or folder"]
+            ];
+            for (const [offset, [labelText, hint]] of actions.entries()) {
+                const action = menu.itemAt(4 * index + offset + 1);
+                compare(action.text, labelText, "The group presents the file, database and address actions in order");
                 const glyph = Style.Fonts.icon(action.fontIcon);
                 const labels = Render.texts(action.contentItem).filter(
                     item => Ui.rendered(item) && !(item.font.family === glyph.family && item.text === glyph.text));
-                compare(labels.map(item => item.text), [labelText, group[offset]],
+                compare(labels.map(item => item.text), [labelText, hint],
                         "The action displays only its name and its own formats or sources");
                 compare(String(labels[1].color), String(Style.Colors.themeForegroundMinor),
                         "The format or source hint uses the secondary text colour");
@@ -347,14 +358,16 @@ TestCase {
             compare(dataMenu.target, Session.project.currentExperiment,
                     "The row's measured-data menu targets its own experiment");
             compare(Array.from({length: dataMenu.count - 1}, (_, index) => dataMenu.itemAt(index + 1).text),
-                    ["From file…", "Several files as a series…", "Folder as a series…", "From web…"],
+                    ["From file…", "Several files as a series…", "Folder as a series…", "From online database…", "From web address…"],
                     "The measured-data menu offers the exact file, folder and web actions");
-            for (const [name, hint] of [["dataFile", ".xye .xy .dat .txt .csv · .int .hkl"],
-                                       ["dataWeb", "EasyDiffraction"]]) {
-                const action = findChild(dataMenu.contentItem, "experiments.load." + name);
-                verify(action && action.enabled, "The dataset menu exposes its own file and web entry: " + name);
+            for (const [label, hint] of [["From file…", ".xye .xy .dat .txt .csv · .int .hkl"],
+                                        ["From online database…", "EasyDiffraction"],
+                                        ["From web address…", "Link to a file or folder"]]) {
+                const action = Array.from({length: dataMenu.count}, (_, index) => dataMenu.itemAt(index))
+                    .find(item => item.text === label);
+                verify(action && action.enabled, "The dataset menu offers the named action: " + label);
                 verify(Render.texts(action.contentItem).some(item => item.text === hint),
-                       "The dataset menu shows the format or source for " + name);
+                       "The dataset menu shows the format or source for " + label);
             }
             dataMenu.close();
             tryVerify(() => {
@@ -380,10 +393,7 @@ TestCase {
         const selector = openOnline(data);
         try {
             const sources = Array.from({length: selector.count}, (_, index) => selector.textAt(index));
-            compare(sources.filter(source => source === "Web address").length, 1,
-                    "From web offers one custom address on each route");
-            compare(sources.filter(source => source !== "Web address"),
-                    data.sources, "From web retains the enabled collection sources in order");
+            compare(sources, data.sources, "The database window lists only the enabled collections in order");
             compare(selector.currentText, data.sources[0], "The source selector shows the default database");
             const content = onlineDialog.contentItem;
             const fields = Render.descendants(content).filter(
@@ -723,8 +733,7 @@ TestCase {
             for (const id of disabled)
                 sources.setEnabled(id, false);
             const selector = openOnline(route);
-            compare(selector.count, 1, "Disabling collections leaves only the direct web source");
-            compare(selector.textAt(0), "Web address", "The remaining source takes a typed URL");
+            compare(selector.count, 0, "Disabling collections leaves the database window without a source");
             if (data.dispatch) {
                 search.sourceId = "easydiffraction";
                 search.setField("id", "lbco-hrpt");
@@ -732,8 +741,9 @@ TestCase {
                 verify(!search.busy, "Dispatch refuses a stale disabled id before starting work");
                 compare(search.results.count, 0, "A disabled source cannot return its known matching entry");
             } else {
-                verify(onlineControl("field.address").visible,
-                       "The remaining source requires an address instead of collection filters");
+                verify(!Render.descendants(onlineDialog.contentItem).some(item =>
+                           item.visible && item.objectName === "onlineLoad.field.address"),
+                       "Disabling all collections never exposes an address field in the database dialog");
             }
         } finally {
             for (const id of disabled)

@@ -1926,24 +1926,27 @@ void Session::fetchTutorialFiles(const QStringList& names,
     }
     const QPointer<Session> receiver(this);
     auto fetched = std::make_shared<QList<QPair<QString, QByteArray>>>();
+    // The step holds itself weakly: only a fetch under way keeps it, so it is freed once all ended.
     auto step = std::make_shared<std::function<void(int)>>();
-    *step = [receiver, wanted, fetched, step, done](int index) {
-        if (!receiver) return;
+    const std::weak_ptr<std::function<void(int)>> itself = step;
+    *step = [receiver, wanted, fetched, itself, done](int index) {
+        const std::shared_ptr<std::function<void(int)>> running = itself.lock();
+        if (!receiver || !running) return;
         if (index == wanted->size()) {
             done(*fetched, {});
             return;
         }
         const QString id = (*wanted)[index].first, name = (*wanted)[index].second;
-        receiver->collection_examples_->whenRead(id, [receiver, fetched, step, done, index, id, name] {
+        receiver->collection_examples_->whenRead(id, [receiver, fetched, running, done, index, id, name] {
             if (!receiver) return;
-            receiver->collection_examples_->fetchBytes(id, [receiver, fetched, step, done, index, name](const QByteArray& bytes, const QString& error) {
+            receiver->collection_examples_->fetchBytes(id, [receiver, fetched, running, done, index, name](const QByteArray& bytes, const QString& error) {
                 if (!receiver) return;
                 if (!error.isEmpty()) {
                     done({}, tr("%1 could not be fetched: %2").arg(name, error));
                     return;
                 }
                 fetched->append({name, bytes});
-                (*step)(index + 1);
+                (*running)(index + 1);
             });
         });
     };

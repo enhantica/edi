@@ -3,7 +3,7 @@
 - **Status:** Proposed
 - **Date:** 2026-12-05
 - **Implementation:** 🟡 Partially implemented — the link record, the file-list digest, the block table, the shared
-  cache and its Preferences row, web addresses in From web, scans published as one entry of files, the new
+  cache and its Preferences row, From web address…, scans published as one entry of files, the new
   `_data_source` tags with the meaning table's refusals, linked collection scans (`prepare_scan`,
   `scan_runtime_config`, the template checked by source), web-address links of one file and the storage row in the
   load popup are in place, and the app reads a linked collection scan from the cache at open or downloads it with
@@ -41,6 +41,17 @@ they are needed.
    as the last row of ADR-0126's popup; a load of several keeps it in Load N datasets as. Structures, experiments and
    projects from the web are always copied.
 
+   A NeXus file whose x is Q or d is linked only when it has its own wavelength or d-to-TOF calibration
+   (2026-12-10). Otherwise x would come from the experiment's, which a fit changes, and the data would move when the
+   project is opened again. Such a file is refused (`edi::moving_axis_refusal`) with Copy data into the project as the
+   remedy. Its series is refused copied too, since a copied series is still read from its file: the calibration has to
+   be in the file, or one pattern is copied as data. A project saved with such a link opens without those data, says
+   why, and keeps the link; its other links are read, from this computer or online (`edi::linked_data_refusal`).
+
+   A scan of separate files reads text files. One made of NeXus or HDF5 files is refused before the project takes it
+   (`edi::check_scan_files`, which every load passes with every file of the scan, 2026-12-10): the files are loaded as
+   separate experiments, or their patterns put in one file as a series.
+
 2. **A link names one source and one content identity** (`edi::online::DataLink`, `core/include/edi/online_link.hpp`):
    - the source is `_data_source.url` or `_data_source.collection_id`, never both;
    - `digest` is the lowercase SHA-256 of the file, or of the file list for a source of several files, and `bytes` the
@@ -65,7 +76,8 @@ they are needed.
    or a folder's files. A GitHub `blob` address is read from `raw.githubusercontent.com`, a `tree` address is listed
    through the contents API, and a branch or tag is resolved to its commit, so a saved link never follows a moving
    ref. Any other folder is read through its edi `index.json`, else its HTTP directory listing, files of that folder
-   only. From web gains a "Web address" source row for it.
+   only. From web address… is its window (ADR-0068). A linked scan read again from a folder takes the files its load took:
+   the folder's measurements, or with an index the entry whose file list has the saved digest.
 
 5. **Large files are read in verified blocks.** A file is read through 4 MiB blocks. Its block table is a small text
    file: `edi-blocks/1`, then `<bytes> <sha256> <block size>`, then one SHA-256 per block. The table is bound to the

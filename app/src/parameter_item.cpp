@@ -181,15 +181,15 @@ void ParameterItem::refreshFileText() {
     if (own_ != nullptr) {
         const std::string text = edi::display_text(uid_.toStdString(), value_);
         value = QString::fromStdString(edi::table_number(value_, text, true));
-        edit = QString::fromStdString(text);
+        edit = QString::fromStdString(edi::edit_text(value_));
     } else if (parameter_->spec != nullptr && !su_rule_.empty()) {
         const edi::FileText text = edi::file_text(*parameter_, su_rule_, exact_);
         const double number = parameter_->value.get();
         const std::optional<double> uncertainty = parameter_->uncertainty.get();
         const bool mode_amplitude = category_.startsWith(QLatin1String("iso_")) &&
                                     category_.endsWith(QLatin1String("mode"));
-        // A mode editor starts at the stored coefficient, even when its file spelling rounds to fewer digits.
-        edit = QString::fromStdString(mode_amplitude ? edi::edit_text(number) : text.value);
+        // An editor starts from the stored number, also where the file spells it with fewer digits.
+        edit = QString::fromStdString(edi::edit_text(number));
         if (uncertainty.has_value() && *uncertainty != 0.0 && std::isfinite(*uncertainty)) {
             const auto [shown, shown_su] = edi::table_value_su(number, text.value, text.su, true, su_rule_);
             value = QString::fromStdString(shown);

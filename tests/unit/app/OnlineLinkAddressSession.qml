@@ -6,10 +6,9 @@ import edi.app
 import EdiAcceptance 1.0
 import EdiOnlineHttpFixture 1.0
 import ReportAcceptance 1.0
-import "RenderedTable.js" as Render
 import "MeasuredLoad.js" as MeasuredLoad
 
-OnlineLoadSession {
+WebAddressSession {
     function check_address_data() {
         return [
             {tag: "direct-structure", folder: false, github: false, structure: true},
@@ -21,36 +20,31 @@ OnlineLoadSession {
     }
 
     function check_address(data) {
-        const server = SettingsProof.fileObservation(mailbox, "custom-address.json");
-        verify(server.exists, "The selected payload is served to the worker over loopback HTTP");
-        const origin = JSON.parse(server.text).base;
         if (data.structure)
             resetProject(false);
         else
             prepare({kind: "Experiment"});
-        const search = Session.onlineSearch;
-        verify(OnlineHttpFixture.attach(search), "The web route uses an isolated scripted transport");
-        OnlineHttpFixture.clear();
-        const selector = openOnline({
-            page: data.structure ? AppState.Page.Structure : AppState.Page.Experiment,
-            group: data.structure ? "structures" : "experiments",
-            action: data.structure ? "web" : "experimentWeb"
-        });
-        const sources = Array.from({length: selector.count}, (_, index) => selector.textAt(index));
-        const source = sources.indexOf("Web address");
-        verify(source >= 0, "From web includes the custom address source");
-        selector.currentIndex = source;
-        selector.activated(source);
-        settle();
-        const fields = Render.descendants(onlineDialog.contentItem).filter(
-            item => item.visible && typeof item.selectAll === "function" && item.readOnly === false);
-        compare(fields.length, 1, "The custom address source has one editable input");
+        const dialog = openAddress(data.structure ? "structure" : "experiment");
         const filename = data.structure ? "lbco.cif" : "lbco_hrpt.edi";
         const commit = "7e21c52fdc7c25f68247244351f775b980ea35ba";
-        const base = origin + "/d/";
+        const loopback = origin();
+        const base = loopback + "/d/";
         const raw = "https://raw.githubusercontent.com/o/r/" + commit + "/d/" + filename;
         let address = base + (data.folder ? "" : filename);
+        const search = Session.onlineSearch;
+        let routed = false;
+        let resultCount = 0;
+        const routePayload = () => {
+            if (!search.searched || search.busy)
+                return;
+            resultCount = search.results.count;
+            routed = OnlineHttpFixture.routeGitHubPayload(search, 0, raw, loopback);
+            if (!routed)
+                search.cancelLoads();
+        };
         if (data.github) {
+            verify(OnlineHttpFixture.attach(search), "GitHub uses the isolated scripted transport");
+            OnlineHttpFixture.clear();
             address = data.folder ? "https://github.com/o/r/tree/v1/d"
                                   : "https://github.com/o/r/blob/main/d/" + filename;
             OnlineHttpFixture.enqueue(200, JSON.stringify({
@@ -62,67 +56,48 @@ OnlineLoadSession {
                     {type: "dir", name: "nested", path: "d/nested", download_url: null}
                 ]));
             }
-        } else if (data.folder) {
-            const original = SettingsProof.fileObservation(fixture({file: "easydiffraction/"}), "index.json");
-            verify(original.exists, "The folder serves the existing offline collection fixture");
-            OnlineHttpFixture.enqueue(200, original.text);
+            // The address window starts the download as soon as the search finishes.
+            search.searchedChanged.connect(routePayload);
         }
-        fields[0].forceActiveFocus();
-        verify(SettingsProof.type(fields[0], address), "The address is entered into the ordinary input");
-        click(onlineControl("search"));
         const model = data.structure ? Session.project.structures : Session.project.experiments;
-        tryVerify(() => {
-            settle();
-            return onlineDialog.opened && !search.busy && search.results.count > 0;
-        }, 5000, "The custom address returns a selectable result in the From web table");
-        if (data.github) {
-            if (data.folder)
-                compare(search.results.count, 1, "A GitHub folder exposes only its direct files");
-            verify(OnlineHttpFixture.routeGitHubPayload(search, 0, raw, origin),
-                   "The selected payload URL names the resolved GitHub commit before routing to loopback");
+        try {
+            submitAddress(dialog, address);
+            tryCompare(model, "count", 1, 5000,
+                       "The address delivers the file directly to the existing model parser: " + search.message);
+        } finally {
+            if (data.github)
+                search.searchedChanged.disconnect(routePayload);
         }
-        loadResult(0);
-        tryCompare(model, "count", 1, 5000, "The selected file reaches the existing model parser: " + search.message);
         if (data.structure)
             compare(Session.project.currentStructure.cell.lengthA.value, 3.88,
                     "The loaded CIF keeps its independently recorded lattice parameter");
         else
             compare(Session.project.currentExperiment.instrument.parameterNamed("setup_wavelength").value, 1.494,
                     "The loaded experiment keeps its independently recorded wavelength");
-        const requests = Array.from(OnlineHttpFixture.requests());
-        if (data.github && data.folder) {
-            const listing = requests.find(url => url.startsWith("https://api.github.com/repos/o/r/contents/d?"));
-            verify(listing !== undefined, "A GitHub folder uses the contents API");
-            compare(OnlineHttpFixture.query(listing).ref, commit, "The folder listing is pinned to the same commit");
-            verify(requests.every(url => !url.includes("/nested")), "A folder loads direct members only");
-        } else if (data.folder) {
-            verify(requests.includes(base + "index.json"), "The supplied direct folder's index is read");
+        if (data.github) {
+            verify(routed, "The worker gets a loopback URL only after the replay verifies the pinned GitHub URL");
+            const requests = Array.from(OnlineHttpFixture.requests());
+            const ref = data.folder ? "v1" : "main";
+            compare(requests[0], "https://api.github.com/repos/o/r/commits/" + ref,
+                    "The production address resolves the moving GitHub reference first");
+            if (data.folder) {
+                compare(resultCount, 1, "The GitHub folder exposes only its direct file");
+                const listing = requests.find(url => url.startsWith("https://api.github.com/repos/o/r/contents/d?"));
+                verify(listing !== undefined, "A GitHub folder uses the contents API");
+                compare(OnlineHttpFixture.query(listing).ref, commit, "The folder listing is pinned to the same commit");
+                verify(requests.every(url => !url.includes("/nested")), "A folder loads direct members only");
+            }
         }
     }
 
-    function measuredAddressSource() {
-        resetProject();
-        const selector = openOnline({
-            page: AppState.Page.Experiment,
-            group: "experiments",
-            action: "dataWeb"
-        });
-        const source = Array.from({length: selector.count}, (_, index) => selector.textAt(index))
-            .indexOf("Web address");
-        verify(source >= 0, "From web offers a direct address for measured patterns");
-        selector.currentIndex = source;
-        selector.activated(source);
-        settle();
-        tryVerify(() => onlineControl("field.address").visible, 3000,
-                  "The chosen source presents the direct address input");
-        return selector;
-    }
-
     function check_address_source_caption() {
-        const selector = measuredAddressSource();
-        compare(onlineDialog.search.sourceId, "web", "The chosen source key is the Web address");
-        tryCompare(selector, "displayText", "Web address", 3000,
-                   "The closed source selector names its chosen Web address entry");
+        resetProject();
+        const dialog = openAddress("data");
+        compare(dialog.title, "Load measured data from web address",
+                "The typed-address route names its source in the dedicated window title");
+        dialog.reject();
+        tryCompare(dialog, "opened", false, 3000, "Closing the address window returns to its Load menu");
+        check_database({tag: "data"});
     }
 
     function check_measured_address_data() {
@@ -133,21 +108,12 @@ OnlineLoadSession {
         const record = SettingsProof.fileObservation(mailbox, "measured-address.json");
         verify(record.exists, "The measured address uses the live loopback HTTP fixture");
         const fixture = JSON.parse(record.text);
-        measuredAddressSource();
-        const search = onlineDialog.search;
+        prepareMeasured();
+        const dialog = openAddress("data");
         const project = Session.project;
         const filename = "measured." + data.extension;
-        const address = onlineControl("field.address");
-        address.forceActiveFocus();
-        verify(SettingsProof.type(address, fixture.base + "/" + filename),
-               "The local NeXus URL is entered into the ordinary address control");
-        click(onlineControl("search"));
-        tryVerify(() => {
-            settle();
-            return !search.busy && (search.results.count > 0 || search.message !== "");
-        }, 5000, "The direct address returns a result or its actual refusal");
-        compare(search.results.count, 1, "The measured-data page admits the NeXus address: " + search.message);
-        MeasuredLoad.run(this, app, project, () => loadResult(0),
+        MeasuredLoad.run(this, app, project,
+                         () => submitAddress(dialog, fixture.base + "/" + filename),
                          {uncheck: ["excludedRegions", "background", "scale"]});
         compare(project.currentExperiment.dataFile, filename, "The experiment names the served file");
         const expected = fixture.axis.map((x, i) => [x, fixture.counts[i]]).sort((a, b) => a[0] - b[0]);

@@ -23,7 +23,7 @@ load several files at once and to keep large data where it is. crysta now lets a
 
 ## Decision
 
-1. Load measured data From file… and From web… take several files. For more than one, "Load N datasets as" offers
+1. Load measured data From file…, From online database… and From web address… take several files. For more than one, "Load N datasets as" offers
    separate experiments, each a copy of the selected experiment's setup named after its file, or one experiment with a
    scan, the selected experiment its template. Up to five files default to separate experiments, more to a scan.
 2. A scan's files are copied into `scans/<name>` in the saved project, or linked: the scan reads their own folder.

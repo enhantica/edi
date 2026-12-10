@@ -560,6 +560,7 @@ PatternSource single_crystal_pattern(const Project& project, std::size_t experim
     PatternSource source;
     const ExperimentBase& experiment = *project.experiments[experiment_index];
     source.experiment_place = experiment_index;
+    source.single_crystal = true;
     if (!experiment.reflections.has_value() ||
         (axis != PatternAxis::Q && axis != PatternAxis::SinThetaOverLambda)) {
         return source;
@@ -1043,6 +1044,8 @@ PatternPresentation present_pattern(const PatternSource& given, const PatternVie
         }
         for (std::size_t k = 0; k < series.points.size() && counted(series.id); ++k) {
             cover(out.y_main, any_main, series.points[k].y);
+            // A powder pattern's range is its values' alone, so a few large uncertainties do not stretch it.
+            if (!source.single_crystal) continue;
             cover(out.y_main, any_main, series.bar_low[k]);
             cover(out.y_main, any_main, series.bar_high[k]);
         }

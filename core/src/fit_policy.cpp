@@ -57,6 +57,17 @@ void validate_fit_request(const std::vector<double>& grid, const std::vector<dou
     }
 }
 
+void require_shared_names(const Project& project) {
+    if (project.sequential_fit.declared() || project.sequential_fit.shared.empty()) return;
+    const bool undeclared = project.fitting_mode.empty() && project.experiments.size() > 1;
+    if (project.fitting_mode != "joint" && !undeclared) return;
+    for (const auto& experiment : project.experiments) {
+        if (experiment->name.value().find('.') == std::string::npos) continue;
+        throw std::invalid_argument("the experiment name '" + experiment->name.value() +
+                                    "' has a dot, which shared parameters do not support; rename the experiment");
+    }
+}
+
 void validate_joint_request(const Project& project,
                             const ItemVec<BraggPdExperiment>& experiments,
                             const std::vector<PdDataBase>& patterns) {
@@ -701,6 +712,7 @@ FitResultBase Project::fit() { return fit(IterationCallback{}); }
 FitResultBase Project::fit_joint(const IterationCallback& on_iteration,
                                  const PreambleCallback& on_start,
                                  const CancelCallback& should_cancel) {
+    detail::require_shared_names(*this);
     refresh_background_estimates(*this);  // ADR-0040: auto background mode re-estimates first
     // Review-1 F4: the third native entry point gets the same refusal as fit(). A scan
     // project reaching fit_joint() would fit the template's banks once and write no

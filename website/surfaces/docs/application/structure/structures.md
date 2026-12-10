@@ -14,7 +14,7 @@ template: gui.html
 On **Structure → Main**, expand **Structures** and select a row to make it current.
 
 - **Create structure** adds a starting model. Replace its initial symmetry, cell and atom sites with those of your sample.
-- **Load ▾ → From file…** imports a CIF or `.edi` structure file; **From web…** searches COD or EasyDiffraction's collection.
+- **Load ▾ → From file…** imports a CIF or `.edi` structure file; **From online database…** searches COD or EasyDiffraction's collection, and **From web address…** loads the file at an address you paste.
 - **Duplicate structure** copies the selected model. Link the copy to an experiment when you want it to contribute.
 
 The **Modes** column says how each structure is described: a chip for each family of symmetry modes that supplies its values through mode amplitudes, or **none** for a structure described by its atom sites alone. Its menu switches each family; see [Mode types](mode-types.md).

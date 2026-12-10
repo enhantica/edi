@@ -94,6 +94,7 @@ WorkflowPage {
     // and, for a scan, how many of its files are fitted at once (read-only, a Preferences setting).
     // The chart's own choices are on the chart. Both are about fitting, so both are hidden while no experiment has
     // measured data (edi ADR-0046), as the table's free column is.
+    settingsFilled: measured
     settingsItem: Component {
         EaComponents.SideBarColumn {
             ShownParametersGroup {

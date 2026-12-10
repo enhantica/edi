@@ -317,9 +317,12 @@ Rectangle {
                             required property int index
                             required property string name
                             required property var datasetsTag
+                            required property ExperimentViewModel experiment
                             required property int datasetCount
                             required property int bankCount
                             required property int firstDataset
+                            // No ×N without measured data, as in the Experiments table.
+                            readonly property bool counted: tab.project.scan || group.experiment === null || !group.experiment.calculationOnly
                             objectName: `project.experiments.${index}`
                             // As tall as a chip and a little more, so the lines are evenly apart and chips never touch.
                             height: Math.ceil(EaStyle.Sizes.fontPixelSize * 1.75)
@@ -332,12 +335,12 @@ Rectangle {
                                     "text": group.name,
                                     "fixed": tab.experimentNameWidth
                                 }
-                            ].concat(tab.chipPieces(tab.typeTags(group.index), tab.typeColumnWidth), [
+                            ].concat(tab.chipPieces(tab.typeTags(group.index), tab.typeColumnWidth), group.counted ? [
                                 {
                                     "chip": group.datasetsTag,
                                     "fixed": tab.chipWidth(group.datasetsTag)
                                 }
-                            ])
+                            ] : [])
                         }
                     }
                 }

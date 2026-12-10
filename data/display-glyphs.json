@@ -154,6 +154,7 @@
     "app/qml/Components/SingleCrystalTable.qml",
     "app/qml/Components/StatusBar.qml",
     "app/qml/Components/TutorialPanel.qml",
+    "app/qml/Globals/NumberText.qml",
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Experiment/PeakGroup.qml",
     "app/qml/Pages/Experiment/PeakSampleGroup.qml",
@@ -249,6 +250,8 @@
    "code": "U+00B3",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_view_model.cpp",
@@ -440,6 +443,7 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_view_model.cpp",
@@ -1648,6 +1652,7 @@
    "code": "U+2070",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
    ],
@@ -1672,6 +1677,7 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_view_model.cpp"
@@ -1698,6 +1704,7 @@
    "code": "U+2075",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/tutorials/lessons/2.4.json"
@@ -1722,6 +1729,8 @@
    "code": "U+2076",
    "font": "Edi Sans",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
    ],
@@ -1745,6 +1754,7 @@
    "code": "U+2077",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
    ],
@@ -1768,6 +1778,7 @@
    "code": "U+2078",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/tutorials/lessons/6.5.json"
@@ -1792,6 +1803,7 @@
    "code": "U+2079",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
    ],
@@ -2492,6 +2504,7 @@
    "code": "U+221E",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Components/ParameterField.qml",
     "app/src/parameter_item.cpp",
     "app/tutorials/lessons/3.16.json"
    ],

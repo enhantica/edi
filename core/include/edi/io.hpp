@@ -140,6 +140,10 @@ std::vector<BraggPdExperiment> experiment_copies(const Project& project, const s
 // Add a loaded structure: refused when the project already holds one (edi persists one structure
 // per project — load_project reads one, save_project refuses more).
 void add_loaded_structure(Project& project, Structure structure);
+// Whether two structures have the same symmetry, cell, sites, moments and modes by their stored numbers, not as a save
+// rounds them. Names, view settings, bond cutoffs, s.u. and free flags do not count. Each is first completed by its
+// symmetry, as an open project completes it.
+bool same_structure_content(const Structure& one, const Structure& other);
 // Refuses an experiment that links a structure the project does not hold, before a project-aware
 // import adds it: `where` leads the message, and `source` names the file it came from. A detached
 // experiment, from a factory, is checked when it is saved or calculated instead.
@@ -353,9 +357,36 @@ inline std::string experiment_type_refusal(const ExperimentBase& experiment) {
     }
     return {};
 }
+/// Why the project cannot keep reading the NeXus file at `path` as this experiment's data, or empty: its x is Q or d and
+/// the file has no wavelength (constant wavelength) or d-to-TOF calibration (time of flight) to convert it. The
+/// experiment's own would do it once, but a fit changes them, and the data would move when the project is opened again.
+std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::string& path);
+/// Why the file at `path` is not read as measured data, or empty: it has a GSAS BANK record in its header, whatever its
+/// name. Read as plain columns its intensities stay multiplied by the bin width and several banks become one pattern.
+/// Every reader of a pattern or of reflections asks this first; the FullProf import has a GSAS reader of its own. The
+/// text names the file `name`, when the one at `path` is a copy of it.
+std::string gsas_data_refusal(const std::string& path, const std::string& name = {});
+/// The kind of measured data a file's name says it holds, by its extension in either case.
+enum class MeasuredFileType {
+    None,         ///< no measured data
+    Text,         ///< columns of numbers: a pattern, or a single crystal's reflections
+    Reflections,  ///< .int and .hkl, reflections only
+    Hdf5,         ///< NeXus and HDF5 patterns
+    Gsas          ///< .gss, .gsa, .gda, .gsas or .fxye, refused by gsas_data_refusal where it has a BANK record
+};
+/// The extensions of MeasuredFileType::Text and Reflections, with their dots.
+const std::vector<std::string>& text_data_extensions();
+MeasuredFileType measured_file_type(const std::string& name);
+/// The one rule for which files of a folder are its measurements, for a folder on this computer and at a web address,
+/// when it is loaded and when a linked one is listed again: every file but None. A folder loaded as powder data leaves out
+/// Reflections too: FullProf writes them beside the patterns.
+bool is_folder_measurement(const std::string& name, SampleFormEnum sample);
+/// Either of the two for a file a saved project links, from this computer or downloaded: the project opens without those
+/// data, keeps the link and says why, and its other links are read.
+std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path);
 /// Reads the linked file at `path` into `experiment` as its measured data, its declarations kept: a powder's pattern
 /// or a single crystal's reflections. Throws IoError when it cannot be read, or holds several datasets (a FullProf
-/// file's codes), which are copied into the project as separate experiments instead. A powder grid is held to the
+/// file's codes), which are copied into the project as separate experiments instead, or is refused by moving_axis_refusal. A powder grid is held to the
 /// Ikeda-Carpenter domain (refuse_ikeda_carpenter_domain, naming `where`, else `path`) before the experiment takes it.
 void read_linked_file(BraggPdExperiment& experiment, const std::string& path, const std::string& where = {});
 /// Refuses an Ikeda-Carpenter experiment outside crysta's profile domain over its own time-of-flight grid, as every
@@ -713,7 +744,7 @@ DataKind data_kind(const BraggPdExperiment& experiment);
 /// naming the value still missing or a point the wavelength does not reach.
 void convert_pending_axis(BraggPdExperiment& experiment);
 /// The experiment's own wavelength and d-to-TOF conversion, each left empty while it is the start value nobody set
-/// (ADR-0126): what a NeXus axis conversion falls back on.
+/// (ADR-0126) or zero: what a NeXus axis conversion falls back on.
 InstrumentPreset experiment_calibration(const BraggPdExperiment& experiment);
 struct ReflectionRead;
 struct DataFileRead {

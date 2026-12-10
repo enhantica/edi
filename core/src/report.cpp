@@ -359,6 +359,18 @@ std::string table_number(double value, const std::string& decimal, bool display)
     return text + exponent_text(power, display);
 }
 
+std::string input_number(double value) {
+    char written[32];
+    std::snprintf(written, sizeof(written), "%.5e", value);
+    const std::string text = written;
+    const std::size_t e = text.find('e');
+    std::string mantissa = text.substr(0, e);
+    // At least three digits, as in a table: the two then write a round number alike.
+    const std::size_t shortest = mantissa.find('.') + 3;
+    while (mantissa.size() > shortest && mantissa.back() == '0') mantissa.pop_back();
+    return shorter_form(mantissa, std::stoi(text.substr(e + 1)));
+}
+
 std::pair<std::string, std::string> table_value_su(double value, const std::string& value_text,
                                                    const std::string& su_text, bool display,
                                                    const std::string& su_rule) {

@@ -77,6 +77,9 @@ struct PreparedData {
     // What the user should hear though nothing failed: a damaged cache copy deleted while the experiment kept the
     // data it already held.
     std::vector<std::string> warnings;
+    // The links whose file came and is not read (linked_data_refusal), each with its experiment and the reason, also in
+    // `warnings`. `files` is empty there.
+    std::vector<std::string> refused;
 };
 
 /// The one way linked data reaches a fit, a view, a load or a copy (ADR-0130), whatever the interface: every call
