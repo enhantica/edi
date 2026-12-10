@@ -1,8 +1,11 @@
 """Replay HTTP responses through the existing From web surfaces."""
 
+import json
+
 import pytest
 
-from tests.integration.app.online_load_host import run_online_host
+from tests.integration.app.online_load_host import ROOT, run_online_host
+from tests.system.py.test_online_link_delivery import host as host
 
 
 @pytest.fixture(scope='module')
@@ -23,3 +26,38 @@ def address_host(tmp_path_factory):
 )
 def test_custom_web_location_uses_existing_loader(address_host, kind):
     address_host.check('address', kind)
+
+
+@pytest.fixture
+def measured_address_host(tmp_path, monkeypatch, host):
+    base, payloads, requests, _, _ = host
+    monkeypatch.setenv('NO_PROXY', '127.0.0.1')
+    monkeypatch.setenv('no_proxy', '127.0.0.1')
+    data = ROOT / 'tests/fixtures/online_links'
+    archive = (data / 'public_replay.h5').read_bytes()
+    for extension in ('h5', 'nxs'):
+        payloads[f'/measured.{extension}'] = archive
+    reference = json.loads((data / 'public_nexus.json').read_text())
+    mailbox = tmp_path / 'online-measured'
+    mailbox.mkdir()
+    (mailbox / 'measured-address.json').write_text(json.dumps({'base': base, **reference}))
+    with run_online_host(
+        mailbox,
+        load_groups_only=True,
+        session_type='OnlineLinkAddressSession',
+        failure_entries=False,
+    ) as online:
+        yield online, requests
+
+
+@pytest.mark.parametrize('extension', ['nxs', 'h5'])
+def test_nexus_and_hdf5_web_addresses_reach_measured_data_loader(measured_address_host, extension):
+    online, requests = measured_address_host
+    online.check('measured_address', extension)
+    assert any(path == f'/measured.{extension}' for path, _ in requests), (
+        'The app must read the measured source from the loopback HTTP server'
+    )
+
+
+def test_from_web_source_selector_displays_web_address(address_host):
+    address_host.check('address_source_caption')
