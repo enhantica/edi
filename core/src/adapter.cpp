@@ -12822,11 +12822,13 @@ void Project::publish_calculation(DueEstimates due) {
             constraints.record(), detail::relation_inputs(aliases, constraints)}));
     }
     const SetAside aside = set_aside(*this);
+    // Within a fit's last publication (kept_engine) the engine its trial calculated is reused when this project has
+    // the same values: the trial is a copy, so every write identity differs and only the values can be compared.
     std::vector<std::string> inputs;
-    inputs.reserve(sources.size() * 2);
-    for (const auto& source : sources) {
-        inputs.push_back(source->inputs);
-        inputs.push_back(source->relations);
+    if (kept_engine != nullptr) {
+        inputs.reserve(experiments.size() + 1);
+        for (const auto& bank_item : experiments) inputs.push_back(detail::calculation_values(structures, *bank_item));
+        inputs.push_back(detail::relation_values(aliases, constraints));
     }
     std::unique_ptr<crysta::Project> built;
     const bool reuse = kept_engine != nullptr && kept_engine->engine && kept_engine->inputs == inputs;
