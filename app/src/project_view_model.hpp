@@ -2247,6 +2247,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void fetchCollectionFor(CollectionWaiter waiter);
     std::vector<CollectionWaiter> collection_waiters_;  // told once when the fetch ends
     std::vector<CollectionWaiter> collection_later_;    // need more than the fetch under way
+    QString refused_links_;  // the links the last preparation left without data (PreparedData::refused), or empty
     std::vector<CollectionTarget> collection_fetch_targets_;  // what the fetch under way fills
     // The cached copy of an experiment's collection file (its digest names it), and filling the experiment from a file
     // whose digest was checked; whether it filled.

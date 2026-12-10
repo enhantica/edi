@@ -3363,6 +3363,9 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
     served_series_ = prepared.served ? prepared.series_file : std::string();
     // Held while this project is open, so cache upkeep and Clear in Preferences keep what it reads from.
     holdCacheEntries();
+    QStringList refused;
+    for (const std::string& link : prepared.refused) refused.append(QString::fromStdString(link));
+    refused_links_ = refused.join(QLatin1Char('\n'));
     for (const std::string& warning : prepared.warnings) emit message(QString::fromStdString(warning));
     for (edi::Project* held : {&target, project_.get()}) {
         held->linked_series_file = prepared.series_file;
@@ -3484,6 +3487,11 @@ void ProjectViewModel::fetchCollectionFor(CollectionWaiter waiter) {
                     continue;
                 }
                 if (!collectionTargetsFilled(held.targets)) {
+                    // A link whose file is refused stays without its data: another fetch would bring the same file.
+                    if (!refused_links_.isEmpty()) {
+                        if (held.done) held.done(refused_links_);
+                        continue;
+                    }
                     later.push_back(held);
                     continue;
                 }

@@ -46,7 +46,11 @@ they are needed.
    project is opened again. Such a file is refused (`edi::moving_axis_refusal`) with Copy data into the project as the
    remedy. Its series is refused copied too, since a copied series is still read from its file: the calibration has to
    be in the file, or one pattern is copied as data. A project saved with such a link opens without those data, says
-   why, and keeps the link.
+   why, and keeps the link; its other links are read, from this computer or online (`edi::linked_data_refusal`).
+
+   A scan of separate files reads text files. One made of NeXus or HDF5 files is refused before the project takes it
+   (`edi::check_scan_files`, which every load passes with every file of the scan, 2026-12-10): the files are loaded as
+   separate experiments, or their patterns put in one file as a series.
 
 2. **A link names one source and one content identity** (`edi::online::DataLink`, `core/include/edi/online_link.hpp`):
    - the source is `_data_source.url` or `_data_source.collection_id`, never both;

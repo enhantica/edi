@@ -5010,7 +5010,10 @@ std::string gsas_data_refusal(const std::string& path, const std::string& name) 
 }
 
 std::string scan_file_refusal(const std::string& path) {
-    return gsas_data_refusal(path);
+    if (!nexus::has_hdf5_extension(path)) return gsas_data_refusal(path);
+    return std::filesystem::path(path).filename().string() +
+           " is a NeXus or HDF5 file, and a scan of separate files reads text files only. Load the files as separate "
+           "experiments, or put the patterns in one NeXus file as a series and load that.";
 }
 
 std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::string& path) {
@@ -5036,6 +5039,11 @@ std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::
     return why + (series || !experiment.data_member.empty()
                       ? "add it to the file, or load the first pattern only with Copy data into the project"
                       : "choose Copy data into the project");
+}
+
+std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path) {
+    const std::string refusal = moving_axis_refusal(experiment, path);
+    return refusal.empty() ? gsas_data_refusal(path) : refusal;
 }
 
 void read_linked_file(BraggPdExperiment& experiment, const std::string& path,

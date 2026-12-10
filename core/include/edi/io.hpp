@@ -362,6 +362,9 @@ std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::
 /// Every reader of a pattern or of reflections asks this first; the FullProf import has a GSAS reader of its own. The
 /// text names the file `name`, when the one at `path` is a copy of it.
 std::string gsas_data_refusal(const std::string& path, const std::string& name = {});
+/// Either of the two for a file a saved project links, from this computer or downloaded: the project opens without those
+/// data, keeps the link and says why, and its other links are read.
+std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path);
 /// Reads the linked file at `path` into `experiment` as its measured data, its declarations kept: a powder's pattern
 /// or a single crystal's reflections. Throws IoError when it cannot be read, or holds several datasets (a FullProf
 /// file's codes), which are copied into the project as separate experiments instead, or is refused by moving_axis_refusal. A powder grid is held to the

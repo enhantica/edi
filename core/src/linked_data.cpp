@@ -671,6 +671,24 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
                                             " no longer matches the SHA-256 checksum the project saved");
             path = publish_file(experiment.data_digest, keep, experiment.data_digest, reply.bytes);
         }
+        // Left without its data rather than with wrong ones, as a file on this computer is; the other links are read.
+        const std::string refusal = [&] {
+            const nexus::ServingScope pin(*path, series ? prepared.series_serving : 0);
+            return linked_data_refusal(experiment, *path);
+        }();
+        if (!refusal.empty()) {
+            prepared.refused.push_back("experiment '" + experiment.name + "': its data was not read: " + refusal);
+            prepared.warnings.push_back(prepared.refused.back());
+            if (series) {
+                prepared.served = false;
+                prepared.serving.reset();
+                prepared.series_serving = 0;
+                project.linked_series_file.clear();
+                project.linked_series_file_hold.reset();
+                project.linked_series_serving = 0;
+            }
+            continue;
+        }
         prepared.files[at] = *path;
         if (series) {
             // A file read whole is read through a private link to the verified file, never the shared cache entry.
