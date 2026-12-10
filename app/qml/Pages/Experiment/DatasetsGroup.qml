@@ -81,7 +81,9 @@ SideBarGroup {
                 return place < rowsRead / 2 ? place : count - rowsRead + place;
             }
             function readRow(row: int): string {
-                const rows = group.project.datasets;
+                const rows = group.project?.datasets;
+                if (!rows)
+                    return "";
                 return rows.text(row, "name") + "\n" + rows.text(row, "file") + (table.empty(row) ? "\n" : "");
             }
             onCountChanged: rowTexts = group.project ? Array.from({

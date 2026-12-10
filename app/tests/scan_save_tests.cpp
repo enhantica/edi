@@ -1688,6 +1688,104 @@ private slots:
         QVERIFY(QFileInfo(run).isFile());
         QVERIFY2(session->save(), qPrintable(session->lastError()));
     }
+private:
+    // The datasets of one HDF5 file outside the project, loaded as a linked series or copied in.
+    static QString openWithSeries(edi_app::Session& session, const QString& file, bool copy) {
+        if (session.project() == nullptr &&
+            !session.openProject(QUrl::fromLocalFile(
+                QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_ceo2-round-robin/project"))))
+            return session.lastError();
+        auto* project = session.project();
+        if (!QTest::qWaitFor([project] { return project->readyForEdit(); }, 60000)) return QStringLiteral("not ready");
+        project->setAskDataLoadOptions(false);
+        const bool started = project->loadDatasets(project->currentExperiment(), {QUrl::fromLocalFile(file)}, true, copy);
+        if (!edi_app::wait_for_load(*project, started)) return QStringLiteral("load: ") + project->lastError();
+        return QTest::qWaitFor([project] { return project->readyForEdit(); }, 60000) ? QString() : QStringLiteral("not ready");
+    }
+
+private slots:
+    void saveCopiesALinkedSeriesIntoTheProject() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("run.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithSeries(session, source, false), QString());
+        session.project()->setIncludeDataOnSave(QStringLiteral("all"));
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
+        // The open project reads the copy now; one Undo links the original again.
+        auto* open = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(open->readyForEdit(), 10000);
+        QVERIFY(QString::fromStdString(open->project().experiments.front()->data_path).startsWith(QStringLiteral("scans/")));
+        QCOMPARE(open->datasets()->rowCount(), 3);
+        QVERIFY(open->canUndo());
+        open->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(open->readyForEdit(), 10000);
+        QCOMPARE(QFileInfo(QString::fromStdString(edi::linked_data_file(
+                               open->project().path, open->project().experiments.front()->data_path))).canonicalFilePath(),
+                 QFileInfo(source).canonicalFilePath());
+        QCOMPARE(open->datasets()->rowCount(), 3);
+        QVERIFY(QFile::remove(source));
+        edi_app::Session reopened(nullptr);
+        QVERIFY2(reopened.openProject(QUrl::fromLocalFile(saved)), qPrintable(reopened.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(reopened.project()->readyForEdit(), 60000);
+        QCOMPARE(reopened.project()->datasets()->rowCount(), 3);
+        QVERIFY(reopened.project()->seriesFileChanged(reopened.project()->linkedInputsKey(true), true).isEmpty());
+    }
+
+    // The copied file has the planned size, so only the time it last changed tells that it was written meanwhile.
+    void saveRefusesASeriesFileWrittenDuringTheCopy() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("run.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithSeries(session, source, false), QString());
+        session.project()->setIncludeDataOnSave(QStringLiteral("all"));
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const QString receipt = project->linkedInputsKey(true);
+        const QString stage = root.filePath(QStringLiteral("stage"));
+        QCOMPARE(project->copyFolderAs(saved, stage), QString());
+        QCOMPARE(project->carriedBytesDiffer(receipt, stage, {}, true), QString());
+        QDirIterator files(saved, {QStringLiteral("*.h5")}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(files.hasNext());
+        QFile carried(files.next());
+        QVERIFY(carried.open(QIODevice::ReadWrite));
+        const QDateTime later = QFileInfo(carried).lastModified().addSecs(2);
+        QVERIFY(carried.setFileTime(later, QFileDevice::FileModificationTime));
+        carried.close();
+        QVERIFY(project->carriedBytesDiffer(receipt, stage, {}, true).contains(QStringLiteral("run.h5 changed")));
+    }
+
+    // Two files of one name in two folders, and one file that grew, each list their own datasets.
+    void anotherSeriesFileOfTheSameNameIsListedAnew() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString first = root.filePath(QStringLiteral("first/run.h5"));
+        const QString second = root.filePath(QStringLiteral("second/run.h5"));
+        QVERIFY(QDir(root.path()).mkpath(QStringLiteral("first")) && QDir(root.path()).mkpath(QStringLiteral("second")));
+        const QString three = QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5");
+        QVERIFY(QFile::copy(three, first));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_2_patterns.h5"), second));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithSeries(session, first, false), QString());
+        auto* project = session.project();
+        QCOMPARE(project->datasets()->rowCount(), 3);
+        QCOMPARE(openWithSeries(session, second, false), QString());
+        QCOMPARE(project->datasets()->rowCount(), 2);
+        project->undo();
+        QTRY_COMPARE_WITH_TIMEOUT(project->datasets()->rowCount(), 3, 60000);
+        QCOMPARE(openWithSeries(session, second, false), QString());
+        QCOMPARE(project->datasets()->rowCount(), 2);
+        QVERIFY(QFile::remove(second) && QFile::copy(three, second));
+        QCOMPARE(openWithSeries(session, second, false), QString());
+        QCOMPARE(project->datasets()->rowCount(), 3);
+    }
+
     // A Pawley structure's intensities are always fitted: with nothing else free and its saved rows unmarked, the Fit
     // button still starts (edi ADR-0114 §5).
     void pawleyIntensitiesAloneCanFit() {
