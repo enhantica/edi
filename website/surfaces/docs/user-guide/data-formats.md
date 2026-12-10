@@ -265,14 +265,15 @@ A GSAS data file has a title line and a `BANK` record before the points of each 
 | `RALF`, `SLOG` | `ALT`, `FXY`, `FXYE` | Time of flight |
 
 - Choose the experiment's beam mode before you load the file. At constant wavelength, `x` becomes 2θ in degrees. For time of flight it becomes the centre of each bin in microseconds, and the intensity and its uncertainty are per microsecond.
-- A file written by Mantid says whether its intensities were multiplied by the bin width, and they are divided only then. In any other time-of-flight file they are counts per bin and are divided by the bin width.
+- Time-of-flight intensities in a GSAS file are the counts of each bin, so they are always divided by the bin width. A file that was written with intensities per microsecond instead, against the format's definition, gets a wrong scale here, as it does in GSAS and GSAS-II: export it again as counts, or as a text file.
 - A file of several banks gives one dataset per bank. Bank 0, the incident beam monitor, is left out.
 - Points with an intensity of zero or below, or without an uncertainty, are left out.
-- The detector angle and DIFC are taken from the file when it gives them. For a file of one bank they do not replace a calibration the experiment already has.
-- The data are always copied into the project, never linked. Files loaded as a scan are stored as text files of `x`, intensity and standard uncertainty. They keep the source's comments and add the lines `# ambient_temperature=` and `# detector_twotheta=` where the file gives those values, so an extraction rule can read them.
+- The detector angle and DIFC are taken from the file when it gives them. They never replace a calibration you already have: a bank keeps the calibration and the peak profile of the bank with the same number, and only a new bank takes the file's values. If your experiment is calibrated but has no bank numbers, the first bank in the file keeps its calibration.
+- The data are always copied into the project, never linked. Files loaded as a scan are stored as text files of `x`, intensity and standard uncertainty. They keep the source's comments and add the lines `TEMP` (in kelvin) and `# detector_twotheta=` where the file gives those values. A new extraction rule of the scan reads the temperature as it is.
+- The load dialogs tick **Copy data into the project** for GSAS files, also when you choose many files at once.
 - A scan, and a series of joint fits, takes one pattern from each file. A GSAS file with several banks is refused there: load such files as separate experiments.
 - A scan or series also refuses a GSAS file with an uncertainty below 0.0001 after the conversion, because the sequential fit would replace that uncertainty with 1. Load the files as separate experiments, which keep it.
-- A folder loaded as a scan must hold its patterns in one file type. One with the same patterns as `.dat` and `.gss` files is refused, and the message names a file. `.raw` files in a folder are left out: choose them with **From file…**.
+- A folder loaded as a scan must hold its patterns in one file type. One with the same patterns as `.dat` and `.gss` files is refused, and the message names a file. A `.raw` file counts only if it is a GSAS file. In a folder at a web address, `.raw` files are used only when the folder has no other data.
 
 Any other layout is refused, and so is a truncated bank or a file that does not show how wide its bins are. The message names the file and the reason. Export each bank of such a file to a text file instead, with the intensity per microsecond for time of flight.
 
