@@ -1115,7 +1115,7 @@ const std::set<std::string>& known_covered_tags() {
         // built-in table applies by element lookup)
         "_scattering_length.length_fm", "_scattering_length.type_symbol",
         // _structure (how the structure's intensities are calculated, edi ADR-0114)
-        "_structure.calc_method",
+        "_structure.calc_method", "_edi_crystal_identity.preserve",
         // _extracted_intensity (the intensities a Le Bail or Pawley fit holds)
         "_extracted_intensity.structure_id", "_extracted_intensity.index_h", "_extracted_intensity.index_k",
         "_extracted_intensity.index_l", "_extracted_intensity.f_squared",
@@ -1211,9 +1211,9 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                        {}};
     // The retired flag is not kept, but a supplied one is still read whole, as the CIF readers read it: anything but
     // true or false refuses, a quoted empty value included (only a bare ? or . gives no flag).
-    if (const std::string* derived = block.find("_parent_space_group.derived");
-        derived != nullptr && !block.bare_markers.contains("_parent_space_group.derived") && *derived != "true" &&
-        *derived != "false") {
+    const std::string* derived = block.find("_parent_space_group.derived");
+    const bool has_derived = derived != nullptr && !block.bare_markers.contains("_parent_space_group.derived");
+    if (has_derived && *derived != "true" && *derived != "false") {
         fail_domain(where, "malformed-parent-derived", "_parent_space_group.derived '" + *derived + "' is neither true nor false");
     }
     const auto id_text = [&](const char* id_tag, const char* text_tag) {
@@ -1229,9 +1229,38 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                                   "_space_group_symop_magn_operation.xyz");
     magnetic.centerings = id_text("_space_group_symop_magn_centering.id",
                                   "_space_group_symop_magn_centering.xyz");
-    magnetic.k_selection = {text("_edi_k_selection.admits")};
+    static constexpr const char* parent_record = "_edi_parent_identity.record";
+    if (block.loop_with(parent_record)) {
+        fail_domain(where, "invalid-parent-record",
+                    "_edi_parent_identity.record must be a scalar text field");
+    }
+    if (const auto* record = block.find(parent_record)) {
+        const auto count = std::ranges::count_if(
+            block.items, [](const auto& item) { return item.first == parent_record; });
+        if (count != 1 || magnetic.operations.empty()) {
+            fail_domain(where, "invalid-parent-record",
+                        "_edi_parent_identity.record requires one record and signed operations");
+        }
+        // A semicolon on its own line contributes a leading newline in this reader.
+        magnetic.parent.reference_structure =
+            record->starts_with('\n') ? record->substr(1) : *record;
+        constexpr const char* setting_tag = "_parent_space_group.transform_Pp_abc";
+        if (const auto* setting = block.find(setting_tag);
+            setting != nullptr && setting->empty() && !block.bare_markers.contains(setting_tag)) {
+            magnetic.parent.transform_pp_abc = "a,b,c;0,0,0";
+        }
+        if (has_derived) magnetic.parent.derived = *derived;
+        try {
+            detail::check_magnetic_parent_record(magnetic.parent);
+        } catch (const std::invalid_argument& error) {
+            fail_domain(where, "invalid-parent-record", error.what());
+        }
+        magnetic.parent.derived.clear();
+    }
     magnetic.propagation_vectors =
         id_text("_parent_propagation_vector.id", "_parent_propagation_vector.kxkykz");
+    // The order parameter Add chose and its restriction, each cell as written, as crysta reads them.
+    magnetic.k_selection = {text("_edi_k_selection.admits")};
     if (const Loop* loop = block.loop_with("_irrep_id")) {
         for (const auto& row : loop->rows) {
             const auto cell = [&](const char* tag) {
@@ -1663,6 +1692,13 @@ Structure structure_from_block(const Block& block, const std::string& where,
         } catch (const std::exception& error) {
             fail_domain(where, "unknown-calc-method", "_structure.calc_method '" + *method + "': " + error.what());
         }
+    }
+
+    if (const std::string* identity = block.find("_edi_crystal_identity.preserve")) {
+        if (*identity != "yes") {
+            fail_domain(where, "invalid-crystal-identity", "_edi_crystal_identity.preserve must be yes");
+        }
+        structure.preserve_crystal_identity = true;
     }
 
     // A Le Bail or Pawley structure needs no atoms (edi ADR-0114); a Rietveld one does.
@@ -4402,48 +4438,16 @@ void refuse_older(const std::string& name, const std::regex& older) {
 // experiment's `<experiment>.scale`, `.march_r`, `.march_random_fract`) is refused, naming it: the project was saved
 // by an older version. Any other name is left to the caller's own resolution. The loader checks every alias and
 // `_fit_parameter.id`, and each correlation endpoint with refuse_older_correlation_name.
-bool check_saved_parameter_name(Project& project, const std::string& name) {
+void refuse_older_parameter_name(Project& project, const std::string& name) {
     for (auto& slot : parameter_slots(project)) {
         if (slot.id == name || slot.unique_name == name) {
-            return true;
+            return;
         }
     }
     static const std::regex older(
         R"(^[^.]+\.(background\[[0-9]+\](\.[a-z_]+)?|background\.[0-9]+\.(coef|intensity))"
         R"(|(linked_structure|preferred_orientation)\.[0-9]+\.[a-z_]+|scale|march_r|march_random_fract)$)");
     refuse_older(name, older);
-    return false;
-}
-
-void refuse_held_mode_alias(const Project& project, const std::string& name, const std::string& alias,
-                            const std::string& where) {
-    constexpr std::string_view category = ".iso_magneticmode.";
-    constexpr std::string_view field = ".value";
-    const std::size_t at = name.find(category);
-    if (at == std::string::npos || !name.ends_with(field) || name.size() <= at + category.size() + field.size()) {
-        return;
-    }
-    const std::string_view prefix = std::string_view(name).substr(0, at);
-    const std::string id = name.substr(at + category.size(), name.size() - at - category.size() - field.size());
-    for (const auto& structure : project.structures) {
-        if (structure->magnetic->k_selection.admits != "listed") {
-            continue;
-        }
-        const std::string block = datablock_key(structure->name, "structure");
-        const std::string fit_prefix = project.structures.size() > 1 ? "structure." + block : "structure";
-        if (prefix != block && prefix != fit_prefix) {
-            continue;
-        }
-        const auto held = detail::held_magnetic_mode_ids(*structure);
-        if (std::ranges::find(held, id) != held.end()) {
-            std::string message = "alias '";
-            message.append(alias).append("' names mode ").append(id);
-            message.append(" of structure '").append(structure->name.value());
-            message.append("', which its listed order parameters hold at 0 (selection_held_binding)");
-            throw DomainValidationError({Diagnostic{
-                "crysta.domain.selection_held_binding", Severity::Error, where, std::move(message), {}, "crysta"}});
-        }
-    }
 }
 
 // A fit correlation's endpoint may name a parameter the project no longer has: the coefficient is history. Only the
@@ -4557,19 +4561,6 @@ void ProjectMetadata::update_last_modified() {
     const std::optional<std::time_t> stored = star_timestamp_seconds(last_modified);
     last_modified =
         star_timestamp_format(stored.has_value() && now <= *stored ? *stored + 1 : now);
-}
-
-// The bare element symbol from a CIF `_atom_site_type_symbol`, dropping any oxidation-state
-// suffix so a CIF structure's scattering species matches the
-// `.edi` twin's plain element symbol. Falls back to the raw token when there is no leading
-// alphabetic run.
-std::string element_from_type_symbol(const std::string& type_symbol) {
-    std::size_t end = 0;
-    while (end < type_symbol.size() &&
-           std::isalpha(static_cast<unsigned char>(type_symbol[end])) != 0) {
-        ++end;
-    }
-    return end == 0 ? type_symbol : type_symbol.substr(0, end);
 }
 
 // ---- One way in for structure and experiment files ------------------------------------------
@@ -5786,9 +5777,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 ParameterAlias alias;
                 alias.id = loop_cell(*aliases, row, "_alias.id", analysis_file.string());
                 const std::string name = loop_cell(*aliases, row, "_alias.parameter_unique_name", analysis_file.string());
-                if (!check_saved_parameter_name(project, name)) {
-                    refuse_held_mode_alias(project, name, alias.id.value(), analysis_file.string());
-                }
+                // An older file's position name is refused, never guessed.
+                refuse_older_parameter_name(project, name);
                 alias.parameter_unique_name = name;
                 project.aliases.push_back(alias);
             }
@@ -6059,7 +6049,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             for (const auto& row : fit_rows->rows) {
                 // An older file's position name is refused, never guessed.
                 const std::string id = loop_cell(*fit_rows, row, "_fit_parameter.id", analysis_file.string());
-                check_saved_parameter_name(project, id);
+                refuse_older_parameter_name(project, id);
                 const auto slot = slot_map.find(id);
                 if (slot == slot_map.end()) {
                     throw IoError("analysis.edi: _fit_parameter row '" + id +
@@ -6448,9 +6438,18 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         try {
             refresh_relations(project, warn, true);
         } catch (const std::exception& refusal) {
-            // The app opens such a project as an edit leaves one, saying why at once: the calculation waits until
-            // the relations are fixed. The whole-project load (the CLI, a calculation) still refuses.
-            if (whole) {
+            const auto* validation = dynamic_cast<const ValidationError*>(&refusal);
+            const bool selection_binding =
+                validation != nullptr &&
+                std::ranges::any_of(validation->diagnostics(), [](const Diagnostic& diagnostic) {
+                    return diagnostic.code == "crysta.domain.selection_binding_unknown" ||
+                           diagnostic.code == "crysta.domain.selection_held_binding" ||
+                           diagnostic.code == "crysta.domain.selection_family_binding";
+                });
+            // The app opens such a project as an edit leaves one, saying why at once: the
+            // calculation waits until the relations are fixed. A forbidden magnetic binding
+            // refuses at every project entrance.
+            if (whole || selection_binding) {
                 throw;
             }
             relations_hold = false;

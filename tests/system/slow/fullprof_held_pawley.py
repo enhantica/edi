@@ -12,7 +12,7 @@ from pathlib import Path
 
 import edi
 
-_D1B = Path(__file__).resolve().parent / 'fixtures' / 'symmetry_mode_fitting' / 'd1b'
+_D1B = Path(__file__).resolve().parents[2] / 'fixtures' / 'symmetry_mode_fitting' / 'd1b'
 
 
 def _rows(project):
@@ -24,9 +24,16 @@ def _rows(project):
 
 
 def test_held_pawley_rows_keep_their_values_through_a_fit(tmp_path):
-    for part in ('Sequential-Modes', 'Data-D1B'):
-        shutil.copytree(_D1B / part, tmp_path / part)
-    control = tmp_path / 'Sequential-Modes' / 'HoBaCuO-HT_y0modes.pcr'
+    inputs = tmp_path / 'Sequential-Modes'
+    inputs.mkdir()
+    control = inputs / 'HoBaCuO-HT_y0modes.pcr'
+    shutil.copyfile(_D1B / 'Sequential-Modes' / control.name, control)
+    shutil.copyfile(_D1B / 'Sequential-Modes' / 'hkl2_1.hkl', inputs / 'hkl2_1.hkl')
+    shutil.copyfile(_D1B / 'Data-D1B' / 'hog_62.dat', inputs / 'hog_62.dat')
+    observed = tmp_path / 'Data-D1B'
+    observed.mkdir()
+    # The PCR's relative path must reach the same observed bytes the fit policy checks.
+    (observed / 'hog_62.dat').symlink_to('../Sequential-Modes/hog_62.dat')
     project = edi.Project.load(str(control))
     before = _rows(project)
     assert len(before) == 2, 'the vanadium phase gives its two reflections'

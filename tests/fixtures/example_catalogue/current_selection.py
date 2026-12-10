@@ -15,6 +15,10 @@ LBCO_WEB = 'pd-neut-cwl_lbco-hrpt_web'
 WISH_MODE_FIT = 'pd-neut-tof_ho2bacuo5-wish'
 CERIA_ROUND_ROBIN = 'pd-xray-cwl_ceo2-round-robin'
 CERIA_ROUND_ROBIN_SAMPLE = 'pd-xray-cwl_ceo2-round-robin_sample'
+CEB6 = 'pd-neut-cwl_ceb6-d20'
+HO_NI = 'pd-neut-cwl_ho2banio5-d1b'
+HEXAFERRITE = 'pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd'
+NEW_PROJECTS = (CEB6, HO_NI)
 
 
 def current_cases():
@@ -38,6 +42,8 @@ def current_cases():
 def public_case_ids():
     result = [row['id'] for row in current_cases()]
     result.insert(result.index('pd-neut-cwl_cosio-d20_2k') + 1, NIO_TYPE_IV)
+    after_nio = result.index(NIO_TYPE_IV) + 1
+    result[after_nio:after_nio] = NEW_PROJECTS
     result.insert(result.index('pd-neut-tof_si-sepd') + 1, SEPD_IKEDA_CARPENTER)
     result.insert(result.index('pd-neut-cwl_cosio-d20_scan-213f') + 1, D20_LINKED_SCAN)
     result.insert(result.index('pd-neut-tof_ncaf-wish') + 1, WISH_MODE_FIT)

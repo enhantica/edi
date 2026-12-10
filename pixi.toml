@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "e80340942512e7e3b8cf47084a746472477de33f"
+CRYSTA_COMMIT = "e9fecb4b48152c56947b282ddf1805bc4fc23ebc"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -449,6 +449,8 @@ nightly-only-tests = { cmd = [
     "tests/system/py/test_tutorial_assistant_create.py",
     "tests/system/slow/seeded_series.py",
     "tests/system/slow/wish_mode_fullprof.py",
+    "tests/system/slow/ho2banio5_cli_variants.py",
+    "tests/system/slow/fullprof_held_pawley.py",
     "-q",
 ], depends-on = ["core-build"] }
 # The weekly-only group is the CIF import matrix: about 140,000 short tests, two hours serial.

@@ -1508,16 +1508,8 @@ void load_initial_instrument(ExperimentBase& experiment, const InstrumentFile& f
                                         [&](const auto& row) { return row->name.value() == experiment.name.value(); });
         if (found != candidate.experiments.end()) {
             apply_instrument_file(**found, file, bank);
-            std::vector<std::string> before = relation_and_sharing_problems(*project);
-            std::vector<std::string> added;
-            for (std::string& problem : relation_and_sharing_problems(candidate)) {
-                const auto kept = std::find(before.begin(), before.end(), problem);
-                if (kept != before.end()) {
-                    before.erase(kept);
-                } else {
-                    added.push_back(std::move(problem));
-                }
-            }
+            const std::vector<std::string> added =
+                added_problems(relation_and_sharing_problems(*project), relation_and_sharing_problems(candidate));
             const std::vector<std::string> constraints = constraints_on_changed_terms(*project, candidate);
             if (!constraints.empty() || !added.empty()) {
                 std::string message = "loading " + file.name + " would lock or remove a term the project's relations use";

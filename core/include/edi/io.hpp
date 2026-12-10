@@ -412,6 +412,9 @@ std::string relation_problem(const Project& project);
 // Every problem the same check reports, each as crysta renders it (a conversion failure as one): what Add compares
 // as a multiset, so a new problem behind a retained one is still seen.
 std::vector<std::string> relation_problems(const Project& project);
+// The problems of `after` that `before` does not hold, each occurrence counted: what a change adds. A problem held
+// before is the user's to repair and does not refuse the change.
+std::vector<std::string> added_problems(std::vector<std::string> before, const std::vector<std::string>& after);
 
 // Undo's half: apply_relations, then each dependent's e.s.d. back to the one it held before the
 // fit (kept in memory by the fit's write-back, or seeded by the loader from a legacy file); one in

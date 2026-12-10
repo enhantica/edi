@@ -1,0 +1,33 @@
+data_primitive_child
+_edi.schema_version 3
+_cell.length_a 3.4641016151377544
+_cell.length_b 3.4641016151377544
+_cell.length_c 3.4641016151377544
+_cell.angle_alpha 109.47122063449069
+_cell.angle_beta 109.47122063449069
+_cell.angle_gamma 109.47122063449069
+_space_group.name_h_m 'P 1'
+_parent_space_group.name_H-M_alt 'I m -3 m'
+_parent_space_group.IT_number 229
+_parent_space_group.transform_Pp_abc 'a,b,c;0,0,0'
+_parent_space_group.child_transform_Pp_abc '-1/2a+1/2b+1/2c,1/2a-1/2b+1/2c,1/2a+1/2b-1/2c;0,0,0'
+loop_
+_parent_propagation_vector.id
+_parent_propagation_vector.kxkykz
+k1 0,0,0
+loop_
+_space_group_symop_magn_operation.id
+_space_group_symop_magn_operation.xyz
+1 x,y,z,+1
+2 x,y,z,-1
+
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Fe1 Fe 0 0 0 1 .2 Biso

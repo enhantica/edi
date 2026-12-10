@@ -29,8 +29,10 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
+#include <stop_token>
 #include <string>
 #include <utility>
 #include <variant>
@@ -93,6 +95,25 @@ struct SaveDataPlan {
     QVariant value(const QString& key) const;
     operator QVariantMap() const;
 };
+
+// The Crystal parent and propagation vectors for magnetic symmetry analysis.
+struct MagneticAnalysisInput {
+    Q_GADGET
+    QML_VALUE_TYPE(magneticAnalysisInput)
+    Q_PROPERTY(int parent MEMBER parent CONSTANT)
+    Q_PROPERTY(QStringList members MEMBER members CONSTANT)
+    Q_PROPERTY(bool ambiguousParent MEMBER ambiguousParent CONSTANT)
+    Q_PROPERTY(int child MEMBER child CONSTANT)
+    Q_PROPERTY(QList<int> parentChoices MEMBER parentChoices CONSTANT)
+
+   public:
+    int parent = -1;
+    QStringList members{};
+    bool ambiguousParent = false;
+    int child = -1;
+    QList<int> parentChoices{};
+};
+
 class OptionListModel;
 class RangeFetcher;
 
@@ -187,6 +208,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QML_ELEMENT
     QML_UNCREATABLE("Opened through Session")
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY nameChanged)
+    // The largest magnetic cell crysta builds, in parent cells; the k-vector popup names it.
+    Q_PROPERTY(int magneticCellLimit READ magneticCellLimit CONSTANT)
     Q_PROPERTY(QString title READ title WRITE setTitle NOTIFY titleChanged)
     Q_PROPERTY(QString description READ description WRITE setDescription NOTIFY descriptionChanged)
     // The project's authors, one text separated by "; " (project.edi `_metadata.authors`).
@@ -331,6 +354,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     ~ProjectViewModel() override;
 
     QString name() const;
+    static int magneticCellLimit();
     void setName(const QString& name);
     QString title() const;
     void setTitle(const QString& title);
@@ -584,6 +608,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE QList<edi_app::MagneticSite> magneticSites(int index) const;
     // The arms of k's star for structure `index`, k first, one per ±k; empty when k does not read.
     Q_INVOKABLE QStringList magneticArms(int index, const QString& k) const;
+    Q_INVOKABLE QStringList magneticStoredMembers(int index) const;
+    Q_INVOKABLE edi_app::MagneticAnalysisInput magneticAnalysisInput(int index) const;
+    Q_INVOKABLE edi_app::MagneticAnalysisInput confirmedMagneticAnalysisInput(int child, int parent) const;
     // Whether a magnetic group or k-vector search is running on its worker (the fast replay waits for it).
     bool magneticSearchRunning() const;
     // Finds the magnetic groups the propagation vectors `members` allow for structure `index` (one k, or several arms
@@ -603,10 +630,15 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // snapshot if any and the nodes' meaning, comes from that graph, which must still be the one held and, from Find k,
     // still current; otherwise it refuses and nothing changes.
     Q_INVOKABLE bool addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool select = true);
-    // The same, recording the order parameter: `chosenOrderOnly` restricts each class with a primary to its alternative
-    // `primaryChoice` (start: chosen order only); a class with several alternatives records the chosen one either way.
+    // The same, recording the order parameter: `chosenOrderOnly` restricts each class with a primary to its own
+    // alternative `primaryChoices[i]`, one per node (start: chosen order only); a class with several alternatives records
+    // its chosen one either way. A choice that is not one of its class's alternatives refuses.
     Q_INVOKABLE bool addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
-                                           int primaryChoice, bool select);
+                                           const QList<int>& primaryChoices, bool select);
+    Q_INVOKABLE int startMagneticAdd(int graph, const QList<int>& nodes, bool startMoments,
+                                     bool chosenOrderOnly, const QList<int>& primaryChoices, bool select);
+    Q_INVOKABLE void cancelMagneticAdd(int request);
+    Q_INVOKABLE QString magneticAddProgress(int request) const;
     edi_app::KSearchState kSearch() const;
     // Turns marking on for the current experiment (its parent, its candidate peaks, the pre-marks) or off.
     Q_INVOKABLE void setKSearchActive(bool on);
@@ -661,6 +693,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // the same id, a stale snapshot's search with a refusal.
     // `multi`: the sets of arms of each candidate star join the ranking (edi::magnetic_k_search).
     Q_INVOKABLE void findPropagationVectors(qint64 id, bool multi = false);
+    Q_INVOKABLE void cancelPropagationSearch(qint64 id);
+    Q_INVOKABLE QString propagationSearchProgress(qint64 id) const;
     // Called when a fit is kept: the inputs of every experiment it calculated.
     void recordFitAdoption();
     // The parameter table's "free" header: free or fix every one of `parameters` (the rows the filters show) that can
@@ -1053,6 +1087,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void edited();
     void refused(const QString& message);
     void magneticGroupsFound(const edi_app::MagneticGraph& graph);
+    void magneticCandidatesAdded(int request, int count);
+    void magneticCandidatesRefused(int request, const QString& message);
     void magneticGroupsRefused(const QString& message, int request);
     void propagationVectorsFound(const QList<edi_app::KVectorRow>& rows, qint64 snapshot);
     void kSearchChanged();
@@ -1120,6 +1156,18 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<edi::MagneticCandidateGraph> magnetic_graph_;
     int magnetic_graph_structure_ = -1;
     unsigned magnetic_search_ = 0;
+    struct MagneticAddJob {
+        int request = 0;
+        std::size_t total = 0;
+        std::atomic<std::size_t> completed{0};
+        std::atomic<bool> validating{false};
+        std::stop_source stop;
+    };
+    int magnetic_add_request_ = 0;
+    std::shared_ptr<MagneticAddJob> magnetic_add_job_;
+    void validateMagneticAdd(int graph) const;
+    bool publishMagneticAdd(qint64 snapshot, const std::shared_ptr<const edi::PreparedMagneticCandidates>& prepared,
+                            const std::vector<std::string>& withoutIntensity, bool select, const edi::Edit& change);
     // Find k: the inputs hash of each experiment at its last kept fit, by name, and the last search's snapshot.
     std::map<std::string, std::uint64_t> fit_stamps_;
     std::string last_magnetic_added_;  // the first structure the last magnetic Add made
@@ -1140,6 +1188,14 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     std::shared_ptr<const KSnapshot> k_snapshot_;  // the last extraction (the Structure page's data route)
     unsigned k_search_ = 0;
+    struct KSearchJob {
+        qint64 snapshot = 0;
+        std::stop_source stop;
+        std::mutex mutex;
+        edi::MagneticKProgress progress;
+    };
+    std::shared_ptr<KSearchJob> k_search_job_;
+    void stopPropagationSearch() noexcept;
     void takeKSnapshot(int index, int experiment, std::vector<edi::MagneticPeak> peaks);
     // The current experiment's k search: its parent, candidate peaks, marks and the roles the last current search
     // gave them. Any edit retires the marks. The one owner of marking state: whether marking is on, its experiment
@@ -1186,7 +1242,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     std::map<qint64, std::shared_ptr<const KSearchSnapshot>> k_snapshots_;
     // The rows each snapshot's search ranked, by their k, kept with the snapshot.
-    std::map<qint64, std::vector<std::string>> k_rows_;
+    std::map<qint64, std::vector<QStringList>> k_rows_;
     std::map<qint64, std::vector<QStringList>> k_row_roles_;  // each ranked row's roles for the snapshot's marks
     qint64 k_next_snapshot_ = 0;
     int magnetic_graph_id_ = 0;  // the request the held graph answered

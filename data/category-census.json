@@ -1641,6 +1641,20 @@
       ]
     },
     {
+      "name": "_edi_crystal_identity",
+      "form": "one row",
+      "columns": [
+        {
+          "member": "Structure::preserve_crystal_identity",
+          "type": "bool",
+          "items": [
+            "preserve"
+          ]
+        }
+      ],
+      "owner": "Structure"
+    },
+    {
       "name": "_experiment_type",
       "form": "one row",
       "columns": [
@@ -3682,6 +3696,11 @@
       "why": "held as written in the structure's magnetic description; crysta checks it"
     },
     {
+      "name": "_edi_parent_identity",
+      "form": "derived",
+      "why": "the Crystal parent as it was when the magnetic child was derived"
+    },
+    {
       "name": "_edi_k_selection",
       "form": "derived",
       "why": "held as written in the structure's magnetic description; crysta checks it"
@@ -4826,11 +4845,6 @@
       "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
     },
     {
-      "member": "MagneticDescription::k_selection",
-      "type": "crysta::KSelectionRestriction",
-      "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
-    },
-    {
       "member": "MagneticDescription::propagation_vectors",
       "type": "std::vector<std::pair<std::string, std::string>>",
       "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
@@ -4838,6 +4852,11 @@
     {
       "member": "MagneticDescription::irrep_rows",
       "type": "std::vector<std::pair<std::string, crysta::IrrepRow>>",
+      "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
+    },
+    {
+      "member": "MagneticDescription::k_selection",
+      "type": "crysta::KSelectionRestriction",
       "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
     },
     {
@@ -5208,6 +5227,11 @@
       "member": "Structure::calc_method",
       "type": "detail::WrittenText",
       "category": "_structure"
+    },
+    {
+      "member": "Structure::preserve_crystal_identity",
+      "type": "bool",
+      "category": "_edi_crystal_identity"
     },
     {
       "member": "Structure::mode_families",
@@ -8313,6 +8337,9 @@
     "_edi_cell": [
       "_cell"
     ],
+    "_edi_crystal_identity": [
+      "_edi_crystal_identity"
+    ],
     "_edi_extracted_intensity": [
       "_extracted_intensity"
     ],
@@ -8324,6 +8351,9 @@
     ],
     "_edi_magnetic_form_factor": [
       "_magnetic_form_factor"
+    ],
+    "_edi_parent_identity": [
+      "_edi_parent_identity"
     ],
     "_edi_peak_correction": [
       "_peak_correction"

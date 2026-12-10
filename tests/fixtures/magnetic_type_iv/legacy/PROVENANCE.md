@@ -19,3 +19,8 @@ every background value independently of the finite origin. The
 generator yielded exactly this one exported field change in each pin.
 The rest of the observations, including the reimport outcome, are
 checked byte for byte.
+
+The parentless inputs now preserve that absence through FullProf export and
+reimport. The comparison removes the synthesized P1 declaration and identity
+mapping from the frozen expectations. The observed editor output and every
+other byte of the original pins are compared directly.

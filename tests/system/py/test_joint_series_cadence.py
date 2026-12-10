@@ -18,14 +18,19 @@ from tests.fixtures.joint_series import prepare_seeded
 
 ROOT = Path(__file__).resolve().parents[3]
 SLOW = 'tests/system/slow/seeded_series.py'
-SLOW_PATHS = (SLOW, 'tests/system/slow/wish_mode_fullprof.py')
+SLOW_PATHS = (
+    SLOW,
+    'tests/system/slow/wish_mode_fullprof.py',
+    'tests/system/slow/ho2banio5_cli_variants.py',
+    'tests/system/slow/fullprof_held_pawley.py',
+)
 GROUP = 'nightly-only'
 
 
 def require_isolation(policy, patterns):
     group = policy['groups'][GROUP]
     assert group['slow_paths'] == list(SLOW_PATHS), (
-        'The slow cadence selects the declared seeded-series and WISH fits'
+        'The slow cadence selects every declared full-fit case'
     )
     for path in SLOW_PATHS:
         assert path in group['paths'], 'Every slow fit retains its declared cadence authority'
@@ -166,10 +171,13 @@ def test_slow_ci_steps_are_schedule_or_manual_only():
         ('system', 'system-macos'),
         (
             'pixi run slow-seeded-series',
-            ("${{ !cancelled() && matrix.part == 1 && (needs.changes.outputs.mode == 'full') }}"),
+            (
+                '${{ !cancelled() && matrix.part == 1 '
+                "&& needs.changes.outputs.test_cadence == 'night' }}"
+            ),
         ),
     )
-    assert actual == expected, 'Slow fits execute on the first shard of each full CI platform'
+    assert actual == expected, 'Slow fits execute on the first system shard at night cadence'
     bad = copy.deepcopy(actual)
     key = next(iter(bad))
     bad[key] = (bad[key][0], '${{ true }}')

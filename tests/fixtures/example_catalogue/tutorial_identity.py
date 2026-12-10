@@ -4,8 +4,10 @@ import ast
 import re
 
 from tests.fixtures.example_catalogue.current_selection import (
+    CEB6,
     CERIA_ROUND_ROBIN,
     CERIA_ROUND_ROBIN_SAMPLE,
+    HEXAFERRITE,
 )
 from tests.fixtures.example_catalogue.tutorial_assets import assets
 from tests.fixtures.tutorial_cases.install_cell import python_syntax
@@ -143,6 +145,11 @@ def assert_case_downloads(stem, code, root):
         assert not paths, 'Each Ceria tutorial builds its project from the declared inputs'
         _assert_ceria_downloads(stem, code)
         return
+    if stem == HEXAFERRITE:
+        assert paths == ['hexaferrite_superhrpd'], (
+            'The prepared lesson loads the project folder named in the released archive'
+        )
+        return
     if paths:
         assert paths == [f'../cli/{stem}/project'], 'The tutorial loads its own project download'
         return
@@ -156,7 +163,10 @@ def assert_case_downloads(stem, code, root):
             for field in ('_data.intensity_meas', '_refln.intensity_meas')
         )
     }
-    if stem != 'pd-neut-cwl_lbco-hrpt':
+    if stem == CEB6:
+        # The difference pattern fits the magnetic child. The CLI project also houses its parent.
+        required.add(CEB6 + '-ceb6_55_360')
+    elif stem != 'pd-neut-cwl_lbco-hrpt':
         required.update(stem + '-' + path.stem for path in (project / 'structures').glob('*.edi'))
     analysis = project / 'analysis/analysis.edi'
     if analysis.is_file() and re.search(

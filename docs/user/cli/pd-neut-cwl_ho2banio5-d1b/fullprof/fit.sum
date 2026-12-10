@@ -1,0 +1,221 @@
+
+
+        **********************************************************
+        ** PROGRAM FullProf.2k (Version 8.50 - Jun2026-ILL JRC) **
+        **********************************************************
+                       M U L T I -- P A T T E R N                 
+            Rietveld, Profile Matching & Integrated Intensity     
+                 Refinement of X-ray and/or Neutron Data
+
+
+    Date: 07/12/2026  Time: 08:48:22.154                              
+
+ => PCR file code: hob_mk_bas
+ => DAT file code: hobk                 -> Relative contribution: 1.0000                                                            
+ => Title: Ho2BaNiO5 D1B 1.5K  (Magnetic part: Basis Functions in numerical form)  TSample:     1.42 K
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  1
+
+ => Global Refinement of neutron powder data                                                                                        
+ => The    5th default profile function was selected
+
+ => Data in D1B,D20 format for pattern:  1
+ => Wavelengths:  2.52400 2.52400
+ => Cos(Monochromator angle)=   0.0000
+ => Absorption correction (AC), muR-eff =   0.0000  0.0000
+ => Base of peaks: 2.0*HW*    5.00
+ => Numor & Tsample:  11039    1.42
+ ==> Angular range, step and number of points:
+     2Thmin:      10.010000  2Thmax:      89.810005  Step:       0.200000  No. of points:    400
+ =>-------> Pattern#  1
+ => Crystal Structure Refinement for phase: 1
+ => The density (volumic mass) of phase 1 is:    8.301 g/cm3
+ =>-------> Pattern#  1
+ => Magnetic Structure Refinement for phase: 2
+ => The density (volumic mass) of phase 2 is:    2.662 g/cm3
+ => Scor: 1.6697
+
+ ==> RESULTS OF REFINEMENT:
+
+
+ => No. of fitted parameters:   22
+
+
+------------------------------------------------------------------------------
+ => Phase No.  1 Ho2BaNiO5      magph2                                I m m m          
+------------------------------------------------------------------------------
+
+ =>  No. of reflections for pattern#:   1:    31  
+
+
+ ==> ATOM PARAMETERS:
+
+  Name      x     sx       y     sy       z      sz      B   sB   occ. socc.  Mult
+ BA      0.50000(   0)  0.50000(   0)  0.00000(   0)  0.000(  0)  0.125(  0)    2
+ HO      0.50000(   0)  0.00000(   0)  0.20264(  55)  0.000(  0)  0.250(  0)    4
+ NI      0.00000(   0)  0.00000(   0)  0.00000(   0)  0.000(  0)  0.125(  0)    2
+ O1      0.00000(   0)  0.24387( 242)  0.14961(  80)  0.000(  0)  0.500(  0)    8
+ O2      0.50000(   0)  0.00000(   0)  0.00000(   0)  0.000(  0)  0.125(  0)    2
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Cell parameters      :
+                              3.75413   0.00033
+                              5.72995   0.00046
+                             11.26929   0.00126
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+ => overall scale factor :   59.41827      1.299502    
+ => Eta(p-v) or m(p-vii) :    0.03914   0.01903
+ => Overall tem. factor  :    0.56319   0.19621
+ => Halfwidth parameters :    1.54676   0.07303
+                             -0.98704   0.06625
+                              0.33865   0.01322
+ => Preferred orientation:    0.00000   0.00000
+                              0.00000   0.00000
+ => Asymmetry parameters :    0.06085   0.00000
+                              0.00000   0.00000
+                              0.00000   0.00000
+                              0.00000   0.00000
+ => X and y parameters   :    0.00000   0.00000
+                              0.00000   0.00000
+ => Strain parameters    :    0.00000   0.00000
+                              0.00000   0.00000
+                              0.00000   0.00000
+ => Size parameters (G,L):    0.00000   0.00000
+                              0.00000   0.00000
+
+------------------------------------------------------------------------------
+ => Phase No.  2 Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model    I -1             
+------------------------------------------------------------------------------
+
+ =>  No. of reflections for pattern#:   1:   184  
+
+
+ ==> ATOM PARAMETERS:
+
+  Name      x     sx       y     sy       z      sz      B   sB   occ. socc.  Mult
+ Ho      0.50000(   0)  0.00000(   0)  0.20250(  55)  0.000(  0)  1.000(  0)    2
+ Ni      0.00000(   0)  0.00000(   0)  0.00000(   0)  0.000(  0)  0.500(  0)    1
+ Ho      0.50000(   0)  0.00000(   0)  0.20250(  55)  0.000(  0)  1.000(  0)    2
+ Ni      0.00000(   0)  0.00000(   0)  0.00000(   0)  0.000(  0)  0.500(  0)    1
+
+
+ ==>  COEFFICIENTS OF BASIS VECTORS: 
+
+  =>  Real(0)-Imaginary(1) indicators of basis functions coefficients
+        C1:0    C2:0  
+ 
+   Ho     C1=   0.1554( 829) C2=   9.0194( 738) C3=   0.0000(   0)
+          C4=   0.0000(   0) C5=   0.0000(   0) C6=   0.0000(   0)
+          C7=   0.0000(   0) C8=   0.0000(   0) C9=   0.0000(   0)
+          Phase/2pi=   0.0000(   0)
+   Ni     C1=   0.5129(1828) C2=  -1.3212( 915) C3=   0.0000(   0)
+          C4=   0.0000(   0) C5=   0.0000(   0) C6=   0.0000(   0)
+          C7=   0.0000(   0) C8=   0.0000(   0) C9=   0.0000(   0)
+          Phase/2pi=   0.0000(   0)
+   Ho     C1=   0.0927(9106) C2=   0.0000(   0) C3=   0.0000(   0)
+          C4=   0.0000(   0) C5=   0.0000(   0) C6=   0.0000(   0)
+          C7=   0.0000(   0) C8=   0.0000(   0) C9=   0.0000(   0)
+          Phase/2pi=   0.0000(   0)
+   Ni     C1=  -0.5025(****) C2=   0.0000(   0) C3=   0.0000(   0)
+          C4=   0.0000(   0) C5=   0.0000(   0) C6=   0.0000(   0)
+          C7=   0.0000(   0) C8=   0.0000(   0) C9=   0.0000(   0)
+          Phase/2pi=   0.0000(   0)
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Cell parameters      :
+                              3.75413   0.00033
+                              5.72995   0.00046
+                             11.26929   0.00126
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Propagation vectors [K]:
+
+    1   0.50000   0.00000   0.50000 -> K equivalent to -K                               
+        0.00000   0.00000   0.00000
+    2  -0.50000   0.00000   0.50000 -> K equivalent to -K                               
+        0.00000   0.00000   0.00000
+ 
+ => overall scale factor :   59.41827      1.299502    
+ => Eta(p-v) or m(p-vii) :    0.03914   0.01903
+ => Overall tem. factor  :    0.56319   0.19621
+ => Halfwidth parameters :    1.54676   0.07303
+                             -0.98704   0.06625
+                              0.33865   0.01322
+ => Preferred orientation:    0.00000   0.00000
+                              0.00000   0.00000
+ => Asymmetry parameters :    0.06085   0.00000
+                              0.00000   0.00000
+                              0.00000   0.00000
+                              0.00000   0.00000
+ => X and y parameters   :    0.00000   0.00000
+                              0.00000   0.00000
+ => Strain parameters    :    0.00000   0.00000
+                              0.00000   0.00000
+                              0.00000   0.00000
+ => Size parameters (G,L):    0.00000   0.00000
+                              0.00000   0.00000
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:     0.0838    0.0027
+ => Background Polynomial Parameters ==>
+                               7076.0      52.768    
+                              -154.89      98.836    
+                               462.93      81.207    
+                              -947.45      0.0000    
+                               933.90      0.0000    
+                              -293.35      0.0000    
+ 
+ => Cos(2theta)-shift parameter :   0.0000  0.0000
+ => Sin(2theta)-shift parameter :   0.0000  0.0000
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+  => Cycle: 15 => MaxCycle: 15
+ => N-P+C:   378
+ =>  R-factors (not corrected for background) for Pattern:  1
+ => Rp:  3.96     Rwp:  5.52     Rexp:    0.81 Chi2:  46.8      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  1
+ => Rp:  7.78     Rwp:  8.84     Rexp:    1.29 Chi2:  46.8    
+ => Deviance:  0.178E+05     Dev*  :   47.11    
+ => DW-Stat.:    1.0223     DW-exp:     1.8029
+ => N-sigma of the GoF:      629.604
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => N-P+C:   329
+ =>  R-factors (not corrected for background) for Pattern:  1
+ => Rp:  4.04     Rwp:  5.63     Rexp:    0.78 Chi2:  52.4      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  1
+ => Rp:  7.44     Rwp:  8.73     Rexp:    1.21 Chi2:  52.4    
+ => Deviance:  0.174E+05     Dev*  :   52.75    
+ => DW-Stat.:    1.0489     DW-exp:     1.7987
+ => N-sigma of the GoF:      659.298
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   52.4    
+
+     -----------------------------------------------------
+     BRAGG R-Factors and weight fractions for Pattern #  1
+     -----------------------------------------------------
+
+ => Phase:  1     Ho2BaNiO5      magph2
+ => Bragg R-factor:   3.39       Vol:  242.413( 0.040)  Fract(%):  100.00( 3.09)
+ => Rf-factor=  2.38             ATZ:        1211.796   Brindley:  1.0000
+
+ => Phase:  2     Ho2BaNiO5    (Irep 3 from BasIreps) Multi-k model
+ => Magnetic R-factor:   1.75    
+
+ 
+              CPU Time:     0.230 seconds
+                            0.004 minutes
+
+ => Run finished at:     Date: 07/12/2026  Time: 08:48:22.384                              
