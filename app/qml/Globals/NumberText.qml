@@ -77,32 +77,39 @@ QtObject {
         return size === 0 || !isFinite(size) ? text : ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, item.value, undefined, undefined, undefined);
     }
 
-    // A parameter's value in a row of fields while it is not edited (the owner, 2026-11-23, "field rows reduce
-    // precision, then wrap" and "field rows to 4 digits"): at most four significant digits, before and after a fit,
-    // with or without an s.u.; fewer only where four do not fit `room` at the field's own font, never fewer than two.
-    // The rows wrap before that (AppSizes.fieldColumns), the font never shrinks, and the popup keeps every digit.
-    function rowValue(item, room, metrics) {
-        const text = shown(item, 6);
-        if (item === null || !/[0-9]/.test(text) || text.indexOf("/") >= 0 || text === "∞")
-            return text;
-        for (let digits = 4; digits > 2; --digits) {
-            const shorter = rowDigits(item, digits);
-            if (room <= 0 || renderedWidth(shorter, metrics) <= room)
+    // A parameter's value in a row of fields while it is not edited, by the owner's digits table (2026-12-10 23:41): the
+    // popup's text (`popup`) where it fits `room` at the field's own font, else fewer significant digits, never fewer
+    // than two and never a digit before the decimal point dropped (563 stays 563); a power of ten only where the plain
+    // form does not fit. The font never shrinks: the rows wrap before that (AppSizes.fieldColumns).
+    function rowValue(item, popup, room, metrics) {
+        const value = item === null ? NaN : Number(item.value);
+        if (!isFinite(value) || value === 0 || !/^[-+]?[0-9]*\.?[0-9]+$/.test(popup))
+            return popup;
+        const fits = text => room <= 0 || renderedWidth(text, metrics) <= room;
+        if (fits(popup))
+            return popup;
+        const most = significantDigitsOf(popup);
+        const least = Math.min(most, Math.max(2, Math.floor(Math.log10(Math.abs(value))) + 1));
+        for (let digits = most - 1; digits >= least; --digits) {
+            const shorter = plainDigits(value, digits);
+            if (fits(shorter))
                 return shorter;
         }
-        return rowDigits(item, 2);
+        for (let digits = most; digits >= Math.min(most, 2); --digits) {
+            const powered = exponent(value, digits);
+            if (fits(powered))
+                return powered;
+        }
+        const plain = plainDigits(value, least);
+        const powered = exponent(value, Math.min(most, 2));
+        return renderedWidth(powered, metrics) < renderedWidth(plain, metrics) ? powered : plain;
     }
 
-    // `item`'s value with at most `digits` significant digits and no s.u.: the file's spelling where it has no more,
-    // else the value rounded to them first and written as a field writes a number (`entered`), so 2401 stays 2401.
-    function rowDigits(item, digits) {
-        if (item.fileValue !== "" && !(item.hasUncertainty && item.uncertainty > 0) && significantDigitsOf(item.fileValue) <= digits)
-            return item.fileValue;
-        const rounded = Number(Number(item.value).toPrecision(digits));
-        const size = Math.abs(rounded);
-        if (size === 0 || !isFinite(size) || size >= 0.001 && size < 1000)
-            return parameter(rounded, 0, digits);
-        return ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, rounded, undefined, undefined, undefined);
+    // `value` rounded to `digits` significant digits, in plain decimals.
+    function plainDigits(value, digits) {
+        const rounded = Number(value.toPrecision(digits));
+        const place = Math.floor(Math.log10(Math.abs(rounded)));
+        return rounded.toFixed(Math.min(100, Math.max(0, digits - 1 - place)));
     }
 
     // The number a shown text stands for: without its s.u. and its unit sign, its power of ten read.

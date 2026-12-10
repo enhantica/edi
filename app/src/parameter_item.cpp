@@ -176,6 +176,7 @@ void ParameterItem::refreshFileText() {
     QString value;
     QString su;
     QString edit;
+    QString saved;
     // Each number in its shorter form, as every parameter table writes it (ADR-0017 §21): a value with an s.u. keeps its
     // rounding, one without has three significant digits outside 0.001 to 1000.
     if (own_ != nullptr) {
@@ -190,8 +191,10 @@ void ParameterItem::refreshFileText() {
                                     category_.endsWith(QLatin1String("mode"));
         // An editor starts from the stored number, also where the file spells it with fewer digits.
         edit = QString::fromStdString(edi::edit_text(number));
+        saved = edit;
         if (uncertainty.has_value() && *uncertainty != 0.0 && std::isfinite(*uncertainty)) {
             const auto [shown, shown_su] = edi::table_value_su(number, text.value, text.su, true, su_rule_);
+            saved = QString::fromStdString(text.value);
             value = QString::fromStdString(shown);
             su = QString::fromStdString(shown_su);
         } else if (mode_amplitude) {
@@ -214,9 +217,11 @@ void ParameterItem::refreshFileText() {
             value = QStringLiteral("∞");
         }
     }
-    if (value != file_value_ || edit != file_edit_value_) {
+    if (saved.isEmpty()) saved = edit;
+    if (value != file_value_ || edit != file_edit_value_ || saved != file_saved_value_) {
         file_value_ = value;
         file_edit_value_ = edit;
+        file_saved_value_ = saved;
         emit fileValueChanged();
         emit fileEditValueChanged();
     }

@@ -92,6 +92,9 @@ class ParameterItem : public QObject {
     Q_PROPERTY(QString fileSu READ fileSu NOTIFY fileSuChanged)
     // The file's value as typed into a field to edit it: plain digits, never a power of ten written as ×10.
     Q_PROPERTY(QString fileEditValue READ fileEditValue NOTIFY fileEditValueChanged)
+    // The value as the parameter popup shows it (the owner, 2026-12-10): with an s.u., rounded as the .edi writes it,
+    // without the bracket; without one, every digit as loaded or typed. Plain digits, never ×10.
+    Q_PROPERTY(QString fileSavedValue READ fileSavedValue NOTIFY fileEditValueChanged)
     // The value before the last fit and how far the fit moved it, as the report's fit table writes them (start and
     // change, owner record 2026-11-10); both empty before a fit.
     Q_PROPERTY(QString startText READ startText NOTIFY startTextChanged)
@@ -216,6 +219,7 @@ class ParameterItem : public QObject {
     QString fileValue() const { return file_value_; }
     QString fileSu() const { return file_su_; }
     QString fileEditValue() const { return file_edit_value_; }
+    QString fileSavedValue() const { return file_saved_value_; }
     QString startText() const { return start_text_; }
     QString changeText() const { return change_text_; }
     int changeDirection() const { return change_direction_; }
@@ -312,7 +316,7 @@ class ParameterItem : public QObject {
     QString domain_warning_;
     QString last_error_;
     QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, mode_label_, name_, coefficient_label_, display_name_, display_units_,
-        short_name_, category_icon_, element_symbol_, variant_, file_value_, file_su_, file_edit_value_,
+        short_name_, category_icon_, element_symbol_, variant_, file_value_, file_su_, file_edit_value_, file_saved_value_,
         start_text_, change_text_, su_reason_;
     std::string su_rule_;
     bool exact_ = false;
