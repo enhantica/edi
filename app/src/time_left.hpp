@@ -36,7 +36,8 @@ class TimeLeft {
         ticked_ = now;
         // The caller's timer is a little early or late; its seconds are whole ones.
         if (const double whole = std::round(step); whole > 0.0 && std::abs(step - whole) < 0.2) step = whole;
-        if (ends_.size() < 2 || left <= 0) return text();
+        // The first file's time holds the start's own, so its pace alone is told only of a scan of a few files.
+        if (ends_.size() < (left > 10 ? 3U : 2U) || left <= 0) return text();
         const double near = remaining(now, left, 5, 10.0), far = remaining(now, left, 10, 30.0);
         if (!shown_) {
             if (now - ends_.front() >= kFirstAfter && far > kFirstAbove) shown_ = far;
@@ -45,14 +46,15 @@ class TimeLeft {
         const double high = std::max(near, far), low = std::min(near, far);
         const double over = *shown_ - (high * 1.08 + 1.0), under = low * 0.92 - 1.0 - *shown_;
         double rate = 1.0;
-        // Too much is caught up over a third of the time left, faster only little by little.
+        // Too much is caught up over a third of the time left, faster only little by little and never by much:
+        // one hundredth of an estimate that was far too long.
         if (over > 0.0) rate += over / std::max(5.0, high / 3.0);
-        rate_ = rate = std::min(rate, 1.15 * rate_ + 0.4);
+        rate_ = rate = std::min({rate, 1.15 * rate_ + 0.4, std::max(kFastest, 0.01 * *shown_)});
         behind_ = under > 0.0 ? behind_ + step : 0.0;
         const double average = (ends_.back() - ends_.front()) / static_cast<double>(ends_.size() - 1);
         if (behind_ > std::max(25.0, 5.0 * average)) growing_ = true;
         if (low * 0.98 <= *shown_) growing_ = false;
-        if (growing_) rate = -std::max(1.0, (low - *shown_) / std::max(5.0, low / 10.0));
+        if (growing_) rate = -std::clamp((low - *shown_) / std::max(5.0, low / 10.0), 1.0, std::max(kFastest, 0.01 * *shown_));
         else if (under > 0.0) rate = 0.8;
         shown_ = std::max(*shown_ - rate * step, 1.0);
         return text();
@@ -60,6 +62,7 @@ class TimeLeft {
 
    private:
     static constexpr double kFirstAfter = 2.0, kFirstAbove = 3.0;
+    static constexpr double kFastest = 5.0;  // seconds a second, up or down
 
     std::optional<int> text() const {
         return shown_ ? std::optional<int>(static_cast<int>(std::ceil(*shown_ - 1e-9))) : std::nullopt;
@@ -69,7 +72,7 @@ class TimeLeft {
         const std::size_t last = ends_.size() - 1;
         std::size_t from = last > files ? last - files : 0;
         while (from > 0 && ends_[from] > now - window) --from;
-        if (last > 5) from = std::max<std::size_t>(from, 1);  // the first file's time holds the start's own
+        if (last > 1) from = std::max<std::size_t>(from, 1);
         const double hand = now - ends_.back();  // spent on the file in hand
         double pace = (ends_[last] - ends_[from]) / static_cast<double>(last - from);
         // One well past the pace slows it; a little past may be the delay in telling its end.
