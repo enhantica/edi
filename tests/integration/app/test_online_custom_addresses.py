@@ -5,7 +5,9 @@ import json
 import pytest
 
 from tests.integration.app.online_load_host import ROOT, run_online_host
-from tests.system.py.test_online_link_delivery import host as host
+from tests.system.py import test_online_link_delivery
+
+loopback_host = test_online_link_delivery.host
 
 
 @pytest.fixture(scope='module')
@@ -29,8 +31,8 @@ def test_custom_web_location_uses_existing_loader(address_host, kind):
 
 
 @pytest.fixture
-def measured_address_host(tmp_path, monkeypatch, host):
-    base, payloads, requests, _, _ = host
+def measured_address_host(tmp_path, monkeypatch, loopback_host):
+    base, payloads, requests, _, _ = loopback_host
     monkeypatch.setenv('NO_PROXY', '127.0.0.1')
     monkeypatch.setenv('no_proxy', '127.0.0.1')
     data = ROOT / 'tests/fixtures/online_links'
