@@ -96,22 +96,36 @@ TestCase {
             verify(waitForRendering(app.contentItem), "The real pointer action produces its rendered result");
         }
     }
-    function typeChoice() {
+    function structureChip(index) {
         const table = findChild(Ui.page(app), "structures.list");
-        verify(table && table.count > 0, "The Structures table has a real current row");
-        table.positionViewAtIndex(Session.project.currentStructureIndex, ListView.Contain);
+        verify(table && index >= 0 && index < table.count, "The Structures table has the requested Crystal row");
+        table.positionViewAtIndex(index, ListView.Contain);
         table.forceLayout();
-        const row = table.itemAtIndex(Session.project.currentStructureIndex);
-        const choices = Render.descendants(row).filter(item => item.visible && typeof item.textAt === "function" && Array.from({
-                length: item.count
-            }, (_, i) => item.textAt(i)).includes("Crystal") && Array.from({
-                length: item.count
-            }, (_, i) => item.textAt(i)).includes("Magnetic"));
-        compare(choices.length, 1, "An atom-based structure offers one Crystal or Magnetic choice");
-        const oldType = Render.descendants(row).find(item => item.value === "Atom-based");
-        verify(oldType, "The original atom-based Type column remains visible");
-        verify(choices[0].mapToItem(row, 0, 0).x > oldType.mapToItem(row, 0, 0).x, "The Crystal or Magnetic column follows the original Type column");
-        return choices[0];
+        const row = table.itemAtIndex(index);
+        const chips = Render.descendants(row).filter(item => item.visible && item.objectName === "structures.structure." + index);
+        compare(chips.length, 1, "The Crystal row has one rendered Structure chip");
+        const calculation = findChild(row, "structures.calculation." + index);
+        verify(calculation?.visible, "The structure's Calculation chip remains separately visible");
+        verify(chips[0].mapToItem(row, 0, 0).x < calculation.mapToItem(row, 0, 0).x, "The Structure column precedes Calculation");
+        return chips[0];
+    }
+    function chooseMagneticStructure(index) {
+        const chip = structureChip(index);
+        press(chip);
+        const menu = findChild(chip, chip.objectName + ".menu");
+        tryCompare(menu, "opened", true, 2000, "Pointer input opens the Structure menu");
+        const options = Array.from({
+            length: menu.count
+        }, (_, i) => menu.itemAt(i));
+        compare(options.map(item => item.text), ["Crystal", "Magnetic"], "The Structure menu offers Crystal and Magnetic");
+        const magnetic = options[1];
+        compare(magnetic.objectName, chip.objectName + ".option.magnetic", "The Magnetic choice belongs to the requested row");
+        press(magnetic);
+        tryCompare(menu, "opened", false, 2000, "The Structure menu closes after pointer selection");
+        tryCompare(menu, "visible", false, 2000, "The closed menu releases its popup pointer surface");
+        const confirmation = () => Probe.objectsWithProperty(app, "opened").find(item => item.opened && item.objectName === "structures.typeDialog.confirm");
+        tryVerify(() => !!confirmation(), 2000, "Choosing Magnetic opens the conversion confirmation");
+        press(confirmation().standardButton(Dialog.Ok));
     }
     function choose(combo, label) {
         const index = Array.from({
@@ -148,7 +162,7 @@ TestCase {
     function openPopup(name = "popup", prepare = null) {
         openInput(name, true, prepare);
         Session.project.currentStructureIndex = Session.project.structureIndex("parent");
-        choose(typeChoice(), "Magnetic");
+        chooseMagneticStructure(Session.project.currentStructureIndex);
         tryVerify(() => !!popup(), 1000, "Choosing Magnetic opens the parent-to-child popup");
         compare(Session.project.currentStructure.magnetic, false, "Opening the popup keeps the nuclear parent intact");
         return popup();
@@ -740,13 +754,7 @@ Co1 Co a .13 .23 .31 1 .17 Biso
             press(action);
         } else {
             Ui.click(test, Probe, app, "sideBar.tab.basic");
-            const table = findChild(Ui.page(app), "structures.list");
-            table.positionViewAtIndex(index, ListView.Contain);
-            table.forceLayout();
-            const parent = table.itemAtIndex(index);
-            const kind = findChild(parent, "structures.kind." + index);
-            verify(kind, "The declared Crystal parent's structure-kind chooser is rendered");
-            choose(kind, "Magnetic");
+            chooseMagneticStructure(index);
         }
         tryVerify(() => !!popup(), 3000, "The desktop launch opens analysis over the Structure page");
         compare(popup().structureIndex, index, "The analysis uses the intended Crystal row");
@@ -922,6 +930,8 @@ Co1 Co a .13 .23 .31 1 .17 Biso
             Session.project.currentStructureIndex = index;
             launchMagneticAnalysis(data.route);
             comparePopupMembers(order);
+            compare(Session.project.currentStructureIndex, index, "Opening analysis on the Crystal parent preserves the selected magnetic child");
+            compare(Probe.rows(Session.project.currentStructure.propagationVectors).map(row => row.vector), order, "The selected child keeps its distinct propagation order while analysis is open");
             popup().close();
             tryVerify(() => !popup(), 2000, "The selection closes before analysing the other child");
         }
