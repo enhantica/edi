@@ -419,6 +419,7 @@ Popup {
             "background.append": "background.list",
             "excludedRegions.append": "excludedRegions.list",
             "structures.create": "structures.list",
+            "structures.createDialog.create": "structures.list",
             "experiments.create": "experiments.list",
             "experiments.createDialog.create": "experiments.list",
             "background.appendTerm": "background.terms",
@@ -586,7 +587,8 @@ Popup {
                 // "lbco_copy", "lbco.zip" or "lbco.h5": saved as a user saves it in the file dialog, into the
                 // tutorial's own folder, which a later "opened" step reads back (the dialog itself Next cannot fill in).
                 const zip = panel.isArchiveName(argument);
-                Session.saveProjectAs(panel.projectSaveFolder + "/" + argument, zip, false);
+                if (!Session.saveProjectAs(panel.projectSaveFolder + "/" + argument, zip, false) && Session.lastError !== "")
+                    RunLog.note(`tutorial save ${argument}: ${Session.lastError}`);
                 return;
             }
         case "opened-local":
@@ -901,12 +903,13 @@ Popup {
                 // "structures.load.web": the Load ▾ menu holding that entry, opened by its button.
                 const button = panel.menuButton(argument);
                 if (button !== null && button.enabled)
-                    button.click();
+                    panel.press(button);
                 return;
             }
         case "web-dialog":
             {
-                // "structure", "experiment" or "data": the menu's From web… entry chosen. The status bar's Next is a
+                // "structure", "experiment" or "data": the menu's From online database… entry chosen, or "address": the
+                // data menu's From web address…. The status bar's Next is a
                 // press outside the menu, which closes it, so the menu is opened again first when it has closed.
                 const name = panel.webEntries[argument];
                 const entry = panel.locate(name) as T.AbstractButton;
@@ -916,7 +919,7 @@ Popup {
                 }
                 const button = panel.menuButton(name);
                 if (button !== null && button.enabled) {
-                    button.click();
+                    panel.press(button);
                     Qt.callLater(() => {
                         const opened = panel.locate(name) as T.AbstractButton;
                         if (opened !== null && opened.visible)
@@ -1421,6 +1424,8 @@ Popup {
             }
         case "web-dialog":
             {
+                if (argument === "address")
+                    return panel.locate("webAddress.address") !== null;
                 const dialog = panel.onlineDialog();
                 return dialog !== null && dialog.kind === argument;
             }
@@ -1874,7 +1879,9 @@ Popup {
         const reflection = name.startsWith("singleCrystal.reflections.fitUse:");
         const parameter = name.startsWith("parameters.") && name.includes("@");
         // A virtual row may not exist yet. Open the group through its list, then bring the row into that list's viewport.
-        const container = examplesRow ? "examples.list" : reflection ? "singleCrystal.reflections" : parameter ? "parameters.list" : name;
+        // A folded Aliases or Constraints group has no rows to find: it is opened through its Append button.
+        const relation = name.match(/^(alias|constraint)\.remove\./);
+        const container = relation ? (relation[1] === "alias" ? "aliases.append" : "constraints.append") : examplesRow ? "examples.list" : reflection ? "singleCrystal.reflections" : parameter ? "parameters.list" : name;
         const visible = panel.locate(container, false);
         const host = ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`);
         const candidates = host?.parent ? panel.named(host.parent, container) : [];
@@ -1904,7 +1911,7 @@ Popup {
                     }
                 }
             }
-        } else if (reflection || parameter) {
+        } else if (reflection || parameter || relation) {
             target = panel.locate(name, true);
         }
         if (!target || !target.visible)
@@ -1918,7 +1925,8 @@ Popup {
     function scrollToControl(item) {
         for (let parent = item.parent; parent !== null; parent = parent.parent) {
             const viewport = parent as Flickable;
-            if (!viewport || !panel.isWithin(item, viewport.contentItem))
+            // Never a tab view's own list: moved while it slides, it would stay between two tabs.
+            if (!viewport || parent.parent instanceof SwipeView || !panel.isWithin(item, viewport.contentItem))
                 continue;
             const point = item.mapToItem(viewport.contentItem, 0, 0);
             const scroll = (current, start, size, view, origin, content) => {
@@ -2136,7 +2144,9 @@ Popup {
         case "project":
             return qsTr("Create the project with OK first.");
         case "web-dialog":
-            return argument === "data" ? qsTr("Choose From the web… in the Load data menu first.") : qsTr("Choose From web… in the Load menu first.");
+            if (argument === "address")
+                return qsTr("Choose From web address… in the Load menu first.");
+            return qsTr("Choose From online database… in the Load menu first.");
         case "web-search":
             {
                 const id = argument.slice(argument.indexOf(":") + 1);
@@ -2259,7 +2269,8 @@ Popup {
     readonly property var webEntries: ({
             structure: "structures.load.web",
             experiment: "experiments.load.experimentWeb",
-            data: "experiments.load.dataWeb"
+            data: "experiments.load.dataWeb",
+            address: "experiments.load.dataAddress"
         })
     // The button whose menu holds `entry`: the group's Load ▾ ("structures.load" of "structures.load.web"); measured
     // Data loads from the selected calculation-only experiment's Load data button.
@@ -2267,13 +2278,14 @@ Popup {
         const row = Session.project ? Session.project.currentExperimentIndex : -1;
         // The Instrument file menu opens from the row's None button, or its file's name once one is loaded.
         if (entry.startsWith("experiments.instrument.")) {
-            const load = panel.locate(`experiments.loadInstrument.${row}`) as T.AbstractButton;
-            return load !== null && load.visible ? load : panel.locate(`experiments.instrument.${row}`) as T.AbstractButton;
+            const load = panel.locate(`experiments.loadInstrument.${row}`);
+            return load !== null && load.visible ? load : panel.locate(`experiments.instrument.${row}`);
         }
         if (!entry.startsWith("experiments.load.data"))
             return panel.locate(entry.split(".").slice(0, 2).join(".")) as T.AbstractButton;
-        const load = panel.locate(`experiments.loadData.${row}`) as T.AbstractButton;
-        return load !== null && load.visible ? load : null;
+        // The Load… button, or the chip of the data already there.
+        const load = panel.locate(`experiments.loadData.${row}`);
+        return load !== null && load.visible ? load : panel.locate(`experiments.datasets.${row}`);
     }
     // The sidebar's tabs, in their order.
     // In the sidebar's order (WorkflowPage), as a SwipeView index reads them.
@@ -2307,7 +2319,10 @@ Popup {
     // A control pressed as a click presses it: a button's click(), or the clicked signal of one drawn by hand (a chart
     // toolbar's ChartToolButton).
     function press(control) {
-        if (typeof control.click === "function")
+        const table = control instanceof TableRow ? control.ListView.view as DataTable : null;
+        if (table !== null)
+            table.currentIndex = control.index;
+        else if (typeof control.click === "function")
             control.click();
         else if (typeof control.clicked === "function")
             control.clicked();
@@ -3566,7 +3581,7 @@ Popup {
                 AppState.open(panel.pages[job.kind === "structure" ? "structure" : "experiment"]);
                 const load = panel.menuButton(panel.webEntries[job.kind]);
                 if (load !== null && load.enabled && ItemLocator.shown(load)) {
-                    load.click();
+                    panel.press(load);
                     RunLog.note(`tutorial download ${job.kind} ${job.entry}: Load menu opened`);
                     job.stage = 1;
                     job.since = tries;
