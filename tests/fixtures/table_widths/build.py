@@ -24,5 +24,5 @@ def write_scan(path, count, offset):
 if __name__ == '__main__':
     folder = Path(__file__).resolve().parent
     write_scan(folder / 'small' / 'width-small.h5', 1201, 100)
-    write_scan(folder / 'large' / 'width-large.h5', 4097, 500)
+    write_scan(folder / 'large' / 'wide-measurements-for-an-independent-scan.h5', 4097, 500)
     write_scan(folder / 'series' / 'twelve-series.h5', 12, 100)
