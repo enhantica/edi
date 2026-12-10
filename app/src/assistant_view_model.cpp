@@ -19573,6 +19573,9 @@ struct AssistantViewModel::State {
             QObject::connect(target, &ProjectViewModel::projectEdited, &owner, [this, receiver, binding, bound_project, active] {
                 if (!receiver || receiver->state_.get() != this || generation != binding || (active && !*active) || !bound_project || project != bound_project) return;
 #ifndef __EMSCRIPTEN__
+                // Following and showing the completed dataset belong to the scan that owns this call.
+                if (generic_mode && native_fit && native_fit == bound_project->fit() &&
+                    native_fit->scanning() && bound_project->applying_view_) return;
                 // What the app does of itself after the assistant's own edit (a second experiment's fitting mode) belongs to
                 // that edit: the call goes on, with the project as it now is.
                 if (bound_project->followUpEdit() && !applying_own_edit() && generic_mode && native_call && !native_call->record->answered) {

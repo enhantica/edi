@@ -158,17 +158,19 @@ private slots:
         QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
         QSignalSpy finished(fit, &edi_app::FitViewModel::scanFinished);
         QSignalSpy automatic(fit, &edi_app::FitViewModel::automaticResultsRequested);
+        QSignalSpy refused(fit, &edi_app::FitViewModel::refused);
         int completions = 0;
         fit->startNative([&](const edi::FitReport& report, bool presented) {
             ++completions;
             QVERIFY(report.scan);
             QVERIFY(report.adopted());
-            QVERIFY(presented);
+            QVERIFY2(presented, qPrintable(project->lastError()));
             QCOMPARE(finished.count(), 1);
             QVERIFY(!fit->running());
             QCOMPARE(fit->scanCounts().files, 2);
             QCOMPARE(fit->scanCounts().fitted, 2);
         });
+        QVERIFY2(fit->nativeRunning(), refused.isEmpty() ? "The scan did not start" : qPrintable(refused.first().first().toString()));
         QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 15000);
         QCOMPARE(automatic.count(), 0);
         QVERIFY(QFileInfo(root.filePath("analysis/results.csv")).size() > 0);
