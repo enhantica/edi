@@ -70,9 +70,7 @@ def assert_measurement_asset(folder, output, case, bank, original):
         assert [line.split() for line in target.read_text(encoding='utf-8').splitlines()] == [
             list(row) for row in original.find(columns)
         ], 'Actual measured asset writer retains the project observations.'
-    sidecar = json.loads(
-        target.with_name(target.name + '.meta.json').read_text(encoding='utf-8')
-    )
+    sidecar = json.loads(target.with_name(target.name + '.meta.json').read_text(encoding='utf-8'))
     assert sidecar == {'id': identity + '-data', 'name': 'Measured β'}, (
         'Actual measured asset writer retains the project observations.'
     )
