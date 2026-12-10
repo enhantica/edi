@@ -101,10 +101,9 @@ Rectangle {
         // owner, 2026-10-02): the cell edges grey, the axes red, green and blue, the labels in the foreground
         // colour over a halo of the background. Lighting and atom colours are diffraction-lib's.
         edgeColor: view.colors.isDarkPalette ? view.colors.themeForeground : view.colors.grey
-        // a, b and c in red, green and blue, as crystallography draws them (the owner, 2026-11-16), lighter on dark.
-        axisColorA: view.colors.isDarkPalette ? "#ef5350" : "#d32f2f"
-        axisColorB: view.colors.isDarkPalette ? "#66bb6a" : "#2e7d32"
-        axisColorC: view.colors.isDarkPalette ? "#42a5f5" : "#1565c0"
+        axisColorA: view.colors.axisA
+        axisColorB: view.colors.axisB
+        axisColorC: view.colors.axisC
         labelColor: view.colors.themeForeground
         haloColor: view.colors.chartBackground
         viewportWidth: view.width

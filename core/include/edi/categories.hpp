@@ -38,7 +38,7 @@ struct Category {
     bool is_loop = false;
     std::size_t rows = 0;                    // loop rows (0 for a scalar category)
     std::vector<CategoryField> fields{};     // parameter fields in `.edi` order
-    std::vector<CategoryField> asymmetry{};  // peak only: the `_peak.asym_*` subheading
+    std::vector<CategoryField> asymmetry{};  // peak only: the `_instrument_profile.asym_*` subheading
     bool admitted = true;                    // false: shown only because the block carries it
 };
 
@@ -58,22 +58,19 @@ inline void mark_dependents(std::vector<Category>& categories) {
     }
 }
 
-// The TOF peak coefficients in the crysta writer's `.edi` order, and their storage.
+// The TOF peak coefficients in the order every listing shows them (owner, 2026-12-06): the widths, Gaussian then
+// Lorentzian, before the back-to-back exponentials, as the Experiment page has them; and their storage.
 inline std::vector<std::pair<const char*, Parameter PeakBase::*>> tof_peak_fields() {
-    return {{"rise_alpha_0", &PeakBase::rise_alpha_0},
-            {"rise_alpha_1", &PeakBase::rise_alpha_1},
-            {"decay_beta_0", &PeakBase::decay_beta_0},
-            {"decay_beta_1", &PeakBase::decay_beta_1},
-            {"broad_gauss_sigma_0", &PeakBase::broad_gauss_sigma_0},
+    return {{"broad_gauss_sigma_0", &PeakBase::broad_gauss_sigma_0},
             {"broad_gauss_sigma_1", &PeakBase::broad_gauss_sigma_1},
             {"broad_gauss_sigma_2", &PeakBase::broad_gauss_sigma_2},
-            {"broad_gauss_size", &PeakBase::broad_gauss_size},
-            {"broad_gauss_strain", &PeakBase::broad_gauss_strain},
             {"broad_lorentz_gamma_0", &PeakBase::broad_lorentz_gamma_0},
             {"broad_lorentz_gamma_1", &PeakBase::broad_lorentz_gamma_1},
             {"broad_lorentz_gamma_2", &PeakBase::broad_lorentz_gamma_2},
-            {"broad_lorentz_size", &PeakBase::broad_lorentz_size},
-            {"broad_lorentz_strain", &PeakBase::broad_lorentz_strain}};
+            {"rise_alpha_0", &PeakBase::rise_alpha_0},
+            {"rise_alpha_1", &PeakBase::rise_alpha_1},
+            {"decay_beta_0", &PeakBase::decay_beta_0},
+            {"decay_beta_1", &PeakBase::decay_beta_1}};
 }
 
 // Which TOF coefficients each profile declares (diffraction-lib 0ffba46f peak/tof.py: Jorgensen =
@@ -83,16 +80,13 @@ inline std::vector<std::pair<const char*, Parameter PeakBase::*>> tof_peak_field
 inline bool tof_profile_declares(const std::string& profile, const std::string& field) {
     const bool back_to_back = field.rfind("rise_alpha", 0) == 0 || field.rfind("decay_beta", 0) == 0;
     const bool lorentzian = field.rfind("broad_lorentz", 0) == 0;
-    if (profile == "tof-jorgensen") {
+    if (profile == "tof_jorgensen") {
         return !lorentzian;
     }
-    if (profile == "tof-pseudo-voigt") {
+    if (profile == "tof_pseudo_voigt") {
         return !back_to_back;
     }
-    if (profile == "tof-ikeda-carpenter") {
-        return field != "decay_beta_1";  // kappa takes its place
-    }
-    return true;  // tof-jorgensen-von-dreele and registered extensions
+    return true;  // tof_jorgensen_von_dreele and registered extensions: every coefficient
 }
 
 inline void add_optional(std::vector<CategoryField>& fields, const char* name,
@@ -125,8 +119,15 @@ void add_crossover_fields(Category& category, const Slots& resolution_slots, Own
 // The peak category's parameter fields and asymmetry subheading for the experiment's profile. With `every_carried`
 // a time-of-flight experiment lists the coefficients its profile does not use too, as the Analysis table does
 // (edi ADR-0053); the Experiment page shows those only while free.
-inline Category peak_category(ExperimentBase& experiment, bool every_carried = false) {
-    Category category{"peak"};
+inline Category peak_profile_category(ExperimentBase& experiment) {
+    Category category{"peak_profile"};
+    detail::add_optional(category.fields, "mixing_eta_0", experiment.peak.mixing_eta_0);
+    detail::add_optional(category.fields, "mixing_eta_1", experiment.peak.mixing_eta_1);
+    return category;
+}
+
+inline Category instrument_profile_category(ExperimentBase& experiment, bool every_carried = false) {
+    Category category{"instrument_profile"};
     PeakBase& peak = experiment.peak;
     const bool constant_wavelength = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
     const std::string profile = effective_peak_type(experiment);
@@ -137,25 +138,20 @@ inline Category peak_category(ExperimentBase& experiment, bool every_carried = f
         detail::add_optional(category.fields, "broad_lorentz_x", peak.broad_lorentz_x);
         detail::add_optional(category.fields, "broad_lorentz_y", peak.broad_lorentz_y);
         detail::add_optional(category.fields, "broad_lorentz_z", peak.broad_lorentz_z);
-        detail::add_optional(category.fields, "mixing_eta_0", peak.mixing_eta_0);
-        detail::add_optional(category.fields, "mixing_eta_1", peak.mixing_eta_1);
-        detail::add_optional(category.asymmetry, "asym_fcj_1", peak.asym_fcj_1);
-        detail::add_optional(category.asymmetry, "asym_fcj_2", peak.asym_fcj_2);
-        detail::add_optional(category.asymmetry, "asym_beba_a0", peak.asym_beba_a0);
-        detail::add_optional(category.asymmetry, "asym_beba_b0", peak.asym_beba_b0);
-        detail::add_optional(category.asymmetry, "asym_beba_a1", peak.asym_beba_a1);
-        detail::add_optional(category.asymmetry, "asym_beba_b1", peak.asym_beba_b1);
-        detail::add_optional(category.asymmetry, "asym_beba_limit", peak.asym_beba_limit);
-        // The sample's size and strain terms are crysta's trailing CW slots (ADR-0129), engaged once one says anything,
-        // so the list of what a fit can vary (`every_carried`) holds them to free; the other time-of-flight coefficients
-        // are inert on CW: only if free.
-        for (const auto& [name, member] : detail::tof_peak_fields()) {
-            const std::string_view field = name;
-            const bool sample = field.ends_with("_size") || field.ends_with("_strain");
-            detail::add_if_shown(category.fields, name, peak.*member, sample && every_carried);
+        detail::add_optional(category.asymmetry, "asym_fcj_sl", peak.asym_fcj_1);
+        detail::add_optional(category.asymmetry, "asym_fcj_dl", peak.asym_fcj_2);
+        detail::add_optional(category.asymmetry, "asym_bb_a0", peak.asym_beba_a0);
+        detail::add_optional(category.asymmetry, "asym_bb_b0", peak.asym_beba_b0);
+        detail::add_optional(category.asymmetry, "asym_bb_a1", peak.asym_beba_a1);
+        detail::add_optional(category.asymmetry, "asym_bb_b1", peak.asym_beba_b1);
+        detail::add_optional(category.asymmetry, "asym_bb_limit", peak.asym_beba_limit);
+        for (const auto& [name, member] : detail::tof_peak_fields()) {  // inert on CW: only if free
+            detail::add_if_shown(category.fields, name, peak.*member, false);
         }
     } else {
-        const bool kappa = profile == "tof-ikeda-carpenter";
+        // The fourth slot is kappa on Ikeda-Carpenter and beta_1 on every other profile, never both, so every list
+        // of the experiment's values names the one its file, fit and Python view carry.
+        const bool kappa = profile == "tof_ikeda_carpenter";
         const bool crossover = experiment.instrument.calib_d_to_tof_law == "crossover";
         for (const auto& [name, member] : detail::tof_peak_fields()) {
             const std::string_view item = name;
@@ -291,7 +287,8 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
         categories.push_back(data);
     }
     categories.push_back(instrument_category(experiment));
-    categories.push_back(peak_category(experiment, every_carried));
+    categories.push_back(peak_profile_category(experiment));
+    categories.push_back(instrument_profile_category(experiment, every_carried));
     if (every_carried) {
         // What a fit can vary also holds the engaged resolution slots (edi ADR-0129): the crossover law's terms and
         // the corrections to an instrument file's terms, each by the name its label resolves (a correction by its
@@ -309,7 +306,7 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
                     {correction ? kind + "." + slot.spec->name : std::string(slot.spec->name), &*field, true});
             }
         };
-        engaged(categories[categories.size() - 2], detail::instrument_resolution_slots(), experiment.instrument);
+        engaged(categories[categories.size() - 3], detail::instrument_resolution_slots(), experiment.instrument);
         engaged(categories.back(), detail::peak_resolution_slots(), experiment.peak);
     }
     // The declared model's rows — the line-segment points, or a polynomial or Chebyshev model's
@@ -344,6 +341,71 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
             texture.fields.push_back({"march_random_fract", &row->march_random_fract, true});
         }
         categories.push_back(texture);
+    }
+    // ADR-0129: each structure's crystallite shape, its size and strain model, the fields its models read,
+    // then the models' coefficients. A field no model reads is shown only while it is free.
+    namespace names = edi::microstructure;
+    const auto shaped = [&experiment](const std::string& id) {
+        for (const auto& row : experiment.sample_broadening) {
+            if (row->structure_id.value() == id) return row->size_model.value() == "shape";
+        }
+        return false;
+    };
+    if (!experiment.microstructure_shape.empty()) {
+        Category shape{std::string(names::kShapeCategory), true, experiment.microstructure_shape.size()};
+        for (const auto& row : experiment.microstructure_shape) {
+            const bool used = shaped(row->structure_id.value());
+            const std::pair<const char*, Parameter*> fields[7] = {
+                {"length_1", &row->length_1}, {"length_2", &row->length_2}, {"length_3", &row->length_3},
+                {"angle_1", &row->angle_1},   {"angle_2", &row->angle_2},   {"angle_3", &row->angle_3},
+                {"size_tau", &row->size_tau}};
+            for (const auto& [name, parameter] : fields) {
+                if (used || parameter->free.get()) shape.fields.push_back({name, parameter, used});
+            }
+        }
+        categories.push_back(shape);
+    }
+    if (!experiment.sample_broadening.empty()) {
+        Category broadening{std::string(names::kCategory), true, experiment.sample_broadening.size()};
+        for (const auto& row : experiment.sample_broadening) {
+            // A kind's isotropic terms are its Isotropic model; with none they read as it (an older file's terms).
+            const auto isotropic = [](const std::string& model, const Parameter& gauss, const Parameter& lorentz) {
+                return model == "isotropic" || reads_as_isotropic(model, gauss, lorentz);
+            };
+            const std::string& size_model = row->size_model.value();
+            const std::string& strain_model = row->strain_model.value();
+            // FullProf's platelet/needle model reads the isotropic size beside its own term (Y + LorSiz f).
+            const bool size_iso =
+                isotropic(size_model, row->broad_gauss_size, row->broad_lorentz_size) || reads_isotropic_size(*row);
+            const bool strain_iso =
+                isotropic(strain_model, row->broad_gauss_strain, row->broad_lorentz_strain);
+            const bool size = crysta::microstructure::has_own_model(size_model) && size_model != "shape";
+            const bool strain = crysta::microstructure::has_own_model(strain_model);
+            const std::pair<const char*, Parameter*> fields[6] = {
+                {"size_mixing", &row->size_mixing},
+                {"size_gauss", &row->broad_gauss_size},
+                {"size_lorentz", &row->broad_lorentz_size},
+                {"strain_mixing", &row->strain_mixing},
+                {"strain_gauss", &row->broad_gauss_strain},
+                {"strain_lorentz", &row->broad_lorentz_strain}};
+            for (std::size_t i = 0; i < 6; ++i) {
+                const bool used = i == 0 ? size : i < 3 ? size_iso : i == 3 ? strain : strain_iso;
+                if (used || fields[i].second->free.get()) {
+                    broadening.fields.push_back({fields[i].first, fields[i].second, used});
+                }
+            }
+        }
+        categories.push_back(broadening);
+    }
+    if (!experiment.size_coefficients.empty()) {
+        Category size{std::string(names::kSizeCoefficientCategory), true, experiment.size_coefficients.size()};
+        for (const auto& row : experiment.size_coefficients) size.fields.push_back({"value", &row->value, true});
+        categories.push_back(size);
+    }
+    if (!experiment.strain_coefficients.empty()) {
+        Category strain{std::string(names::kStrainCoefficientCategory), true, experiment.strain_coefficients.size()};
+        for (const auto& row : experiment.strain_coefficients) strain.fields.push_back({"value", &row->value, true});
+        categories.push_back(strain);
     }
     categories.push_back({"scattering_source"});
     // The file's reflections, read-only: the calculation's while a save writes it, else those the file carried.

@@ -102,10 +102,14 @@ def _instrument_model(histogram) -> dict:
         set(instrument) <= {*INSTRUMENT, 'Type', 'Z', 'Polariz.', 'Azimuth', 'Source', 'Bank'},
         'Unsupported instrument parameter',
     )
-    require(instrument['Z'][1:] == [0, 0], 'Instrument Z must be fixed at zero')
     for name in ('Lam', 'SH/L'):
         require(not instrument[name][2], f'Instrument {name} must be fixed')
-    return {name: [float(instrument[name][1]), bool(instrument[name][2])] for name in INSTRUMENT}
+    values = {name: [float(instrument[name][1]), bool(instrument[name][2])] for name in INSTRUMENT}
+    if 'Z' in instrument:
+        _, value, refine = instrument['Z']
+        if value or refine:
+            values['Z'] = [float(value), bool(refine)]
+    return values
 
 
 def _observations(histogram) -> np.ndarray:

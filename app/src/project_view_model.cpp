@@ -4567,7 +4567,7 @@ bool ProjectViewModel::setSameForAllExperiments(int index, const QString& path, 
 }
 
 namespace {
-// A table row's parameter by its unique name without the datablock (`peak.broad_gauss_u`), empty when it is not an
+// A table row's parameter by its unique name without the datablock (`instrument_profile.broad_gauss_u`), empty when it is not an
 // experiment's parameter a constraint can name.
 QString shared_path(const edi::Project& project, const ParameterItem* item) {
     if (item == nullptr || item->blockKind() != QLatin1String("experiment")) {
@@ -7171,8 +7171,13 @@ void ProjectViewModel::loadScan() {
     // there but does not read is no such run: its results are shown out of date, and the reason given.
     if (scan_session_->run().invalid) {
         setLastError(scan_session_->run().error);
-    } else if (scan_session_->run().identity.empty() && scanProcessed()) {
-        scan_session_->assumeIdentity(ScanSession::templateIdentity(project));
+    } else if (scanProcessed()) {
+        auto identity = templateIdentityOf(project);
+        if (scan_session_->run().identity.empty()) {
+            scan_session_->assumeIdentity(std::move(identity));
+        } else {
+            scan_session_->migrateRunIdentity(project, std::move(identity));
+        }
     }
     syncScanAdmission();
 }
@@ -8427,12 +8432,8 @@ void ProjectViewModel::syncOutOfDate() {
     out_of_date_held_ = false;
     // Results are out of date when the provenance the run wrote names another template than the one held now.
     // Results from a provenance file that does not read, or from more than one template, are out of date too.
-    bool stale = false;
-    const ScanSession::Run& run = scan_ ? scan_session_->run() : ScanSession::Run{};
-    if (scan_ && scanProcessed()) {
-        stale = run.invalid || run.mixed ||
-                (!run.identity.empty() && run.identity != templateIdentityOf(scanTemplateOrModel()));
-    }
+    const bool stale = scan_ && scanProcessed() && scan_session_->outOfDate(
+        [this] { return templateIdentityOf(scanTemplateOrModel()); });
     fit_->setOutOfDate(stale);
     evolution_->setOutOfDate(stale);
 }
@@ -10842,27 +10843,23 @@ void ProjectViewModel::notifyProjectEdited(std::uint64_t origin) {
     emit projectEdited();
 }
 
-QString ProjectViewModel::stageScan(const QString& directory, const edi::Project& staged, StagedScan& scan) {
+QString ProjectViewModel::stageScan(const edi::Project& staged, StagedScan& scan) {
     if (scan_session_ == nullptr) {
         return {};
     }
     settleHeld();
-    // A processed scan's results are part of what a save writes: written into a staged save's folder before it is
-    // published, so taking the save afterwards writes nothing.
-    if (scanProcessed() && !scan_session_->run().identity.empty()) {
-        edi::Project shown = *project_;
-        shown.path = directory.toStdString();
-        shown.metadata.path = shown.path;
-        shown.scan_data_root.clear();
-        if (const QString refusal = scan_session_->writeRun(shown, scan_session_->run()); !refusal.isEmpty()) {
+    scan.listing = std::make_shared<ScanSession>(nullptr);
+    // What the project will read there, read now: the folder's listing, and the shown dataset's values over the
+    // staged copy, which is what the template takes.
+    scan.refusal = scan.listing->load(staged);
+    // The writer carries recorded runs. A scan that had no record can still have an identity held by the App.
+    if (scanProcessed() && !scan_session_->run().identity.empty() &&
+        !scan.listing->run().invalid && scan.listing->run().identity.empty()) {
+        if (const QString refusal = scan.listing->writeRun(staged, scan_session_->run()); !refusal.isEmpty()) {
             return refusal;
         }
         scan.wroteRun = true;
     }
-    // What the project will read there, read now: the folder's listing, and the shown dataset's values over the
-    // staged copy, which is what the template takes.
-    scan.listing = std::make_shared<ScanSession>(nullptr);
-    scan.refusal = scan.listing->load(staged);
     if (scan_template_ && current_dataset_ >= 0 && project_->experiment().data && scan.refusal.isEmpty()) {
         try {
             const int start = startDataset(staged, scan.listing->index(), current_dataset_);
@@ -11644,9 +11641,8 @@ void ProjectViewModel::makeTextsLater() {
         std::string identity;
         try {
             files = SavedFiles{edi::project_edi_files(*copy), {}};
-            // The scan's template identity from the same files, so a fit's start finds it made (edi ADR-0089
-            // point 7: no save of the whole project on the GUI thread as a run starts).
-            identity = ScanSession::templateIdentity(files.files);
+            // Compute the scan identity here so a fit can start without serializing on the GUI thread.
+            identity = ScanSession::templateIdentity(*copy);
         } catch (const std::exception& refusal) {
             files = refused_save(*copy, refusal.what());
         }

@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import edi
+import gemmi
 import pytest
 
 from tests.fixtures import calibration_transitions as proof
@@ -15,38 +16,36 @@ from tests.fixtures import instrument_cif_source as witness
 
 FIXTURES = Path(__file__).resolve().parents[2] / 'fixtures'
 HEADER = """data_bank
-_edi.schema_version 3
+_edi.schema_version 6
 _experiment_type.sample_form powder
 _experiment_type.scattering_type bragg
 _experiment_type.radiation_probe neutron
-_peak.cutoff_fwhm 12
+_peak_profile.cutoff_widths 12
 """
 CW = """_experiment_type.beam_mode 'constant wavelength'
-_peak.type cwl-tch-pseudo-voigt-fcj
+_peak_profile.function cwl_tch_pseudo_voigt_fcj
 _instrument.setup_wavelength 1.54056
 _instrument.calib_twotheta_offset 0.125
-_peak.broad_gauss_u 0.007
-_peak.broad_gauss_v -0.003
-_peak.broad_gauss_w 0.027
-_peak.broad_lorentz_x 0
-_peak.broad_lorentz_y 0.019
-_peak.asym_fcj_1 0.039
-_peak.asym_fcj_2 0.039
+_instrument_profile.broad_gauss_u 0.007
+_instrument_profile.broad_gauss_v -0.003
+_instrument_profile.broad_gauss_w 0.027
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0.019
+_instrument_profile.asym_fcj_sl 0.039
+_instrument_profile.asym_fcj_dl 0.039
 """
 TOF = """_experiment_type.beam_mode 'time-of-flight'
 _instrument.calib_d_to_tof_linear 34622.11
 _instrument.calib_d_to_tof_offset 8
 _instrument.calib_d_to_tof_quadratic 14.96
 _instrument.setup_twotheta_bank 90
-_peak.broad_gauss_sigma_0 25
-_peak.broad_gauss_sigma_1 150
-_peak.broad_gauss_sigma_2 0
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.rise_alpha_0 0
-_peak.rise_alpha_1 0.1272
-_peak.decay_beta_0 0.026
-_peak.decay_beta_1 0.008
+_instrument_profile.broad_gauss_sigma_0 25
+_instrument_profile.broad_gauss_sigma_1 150
+_instrument_profile.broad_gauss_sigma_2 0
+_instrument_profile.rise_alpha_0 0
+_instrument_profile.rise_alpha_1 0.1272
+_instrument_profile.decay_beta_0 0.026
+_instrument_profile.decay_beta_1 0.008
 """
 CROSSOVER = """_instrument.calib_d_to_tof_law crossover
 _instrument.calib_d_to_tof_thermal_offset 2.5
@@ -54,14 +53,14 @@ _instrument.calib_d_to_tof_thermal_linear 34600
 _instrument.calib_d_to_tof_thermal_reciprocal 9
 _instrument.calib_crossover_position 1.264
 _instrument.calib_crossover_width 2.363
-_peak.rise_epithermal_0 1.4705
-_peak.decay_epithermal_0 2.483
-_peak.rise_epithermal_1 -0.8533
-_peak.decay_epithermal_1 9.298
-_peak.rise_thermal_0 7.387
-_peak.decay_thermal_0 27.18
-_peak.rise_thermal_1 4.0124
-_peak.decay_thermal_1 4.733
+_instrument_profile.rise_time_epithermal_0 1.4705
+_instrument_profile.decay_time_epithermal_0 2.483
+_instrument_profile.rise_time_epithermal_1 -0.8533
+_instrument_profile.decay_time_epithermal_1 9.298
+_instrument_profile.rise_time_thermal_0 7.387
+_instrument_profile.decay_time_thermal_0 27.18
+_instrument_profile.rise_time_thermal_1 4.0124
+_instrument_profile.decay_time_thermal_1 4.733
 """
 LOCKED = """_instrument_file.name source.cif
 _instrument_file.locked yes
@@ -71,41 +70,51 @@ _instrument_file_item.value
 """
 
 
-@pytest.mark.parametrize('selection', ['cwl-gaussian', edi.PeakProfileTypeEnum.CWL_GAUSSIAN, None])
+@pytest.mark.parametrize(
+    'selection',
+    [pytest.param('cwl_gaussian', id='cwl-gaussian'), edi.PeakProfileTypeEnum.CWL_GAUSSIAN, None],
+)
 def test_locked_resolution_rejects_profile_replacement(selection):
     experiment = edi.ExperimentFactory.from_cif_str(HEADER + CW)
     experiment.instrument_locked = True
-    fitted = experiment.peak.type, experiment.peak.asym_fcj_1.value
+    fitted = experiment.peak_profile.function, experiment.instrument_profile.asym_fcj_sl.value
     with pytest.raises((edi.IoError, ValueError, RuntimeError), match=r'(?i)lock'):
-        experiment.peak.type = selection
-    assert (experiment.peak.type, experiment.peak.asym_fcj_1.value) == fitted, (
-        'A refused profile edit must preserve the original type and locked aperture.'
-    )
+        experiment.peak_profile.function = selection
+    assert (
+        experiment.peak_profile.function,
+        experiment.instrument_profile.asym_fcj_sl.value,
+    ) == fitted, 'A refused profile edit must preserve the original type and locked aperture.'
     assert experiment.instrument_locked, 'Refusing a profile change must preserve the lock.'
     experiment.instrument_locked = False
-    experiment.peak.type = selection
+    experiment.peak_profile.function = selection
 
 
 @pytest.mark.parametrize(
     ('body', 'tag', 'value'),
     [
         (CW, '_instrument.calib_twotheta_offset', 0.125),
-        (TOF + '_peak.type tof-jorgensen\n', '_instrument.calib_d_to_tof_offset', 8),
+        (TOF + '_peak_profile.function tof_jorgensen\n', '_instrument.calib_d_to_tof_offset', 8),
         (
             TOF
             .replace(
                 '_instrument.calib_d_to_tof_quadratic 14.96',
                 '_instrument.calib_d_to_tof_quadratic 0',
             )
-            .replace('_peak.rise_alpha_1 0.1272', '_peak.rise_alpha_1 0')
-            .replace('_peak.decay_beta_0 0.026', '_peak.decay_beta_0 0')
-            .replace('_peak.decay_beta_1 0.008', '_peak.decay_beta_1 0')
-            + '_peak.type tof-jorgensen\n'
+            .replace(
+                '_instrument_profile.rise_alpha_1 0.1272', '_instrument_profile.rise_alpha_1 0'
+            )
+            .replace(
+                '_instrument_profile.decay_beta_0 0.026', '_instrument_profile.decay_beta_0 0'
+            )
+            .replace(
+                '_instrument_profile.decay_beta_1 0.008', '_instrument_profile.decay_beta_1 0'
+            )
+            + '_peak_profile.function tof_jorgensen\n'
             + CROSSOVER,
             '_instrument.calib_d_to_tof_thermal_offset',
             2.5,
         ),
-        (CW, '_peak.broad_gauss_size', 0.125),
+        (CW, '_microstructure.size_gauss', 0.125),
         (CW, '_unknown.instrument_item', 2),
     ],
     ids=['cw-zero', 'tof-zero', 'tof-thermal-zero', 'sample-width', 'unknown'],
@@ -115,6 +124,64 @@ def test_native_lock_admission_refuses_ineligible_provenance(body, tag, value):
         (edi.IoError, ValueError, RuntimeError), match=r'(?i)(instrument|offset|lock)'
     ):
         edi.ExperimentFactory.from_cif_str(HEADER + body + LOCKED + f"'{tag}' {value}\n")
+
+
+def test_schema_three_instrument_load_writes_schema_six(tmp_path):
+    legacy = tmp_path / 'legacy.cif'
+    legacy.write_text(
+        'data_bank\n'
+        '_edi.schema_version 3\n'
+        '_experiment_type.beam_mode "constant wavelength"\n'
+        '_experiment_type.radiation_probe neutron\n'
+        '_peak.type cwl-tch-pseudo-voigt\n'
+        '_instrument.setup_wavelength 1.37\n'
+        '_peak.broad_gauss_u 0.011\n'
+        '_peak.broad_gauss_v -0.02\n'
+        '_peak.broad_gauss_w 0.039\n'
+        '_peak.broad_lorentz_x 0.024\n'
+        '_peak.broad_lorentz_y 0.017\n'
+    )
+    receiver = edi.ExperimentFactory.from_cif_str(HEADER + CW)
+    receiver.load_instrument_file(str(legacy))
+    expected = (1.37, 0.011, -0.02, 0.039, 0.024, 0.017)
+
+    def values(experiment):
+        profile = experiment.instrument_profile
+        return (
+            experiment.instrument.setup_wavelength.value,
+            profile.broad_gauss_u.value,
+            profile.broad_gauss_v.value,
+            profile.broad_gauss_w.value,
+            profile.broad_lorentz_x.value,
+            profile.broad_lorentz_y.value,
+        )
+
+    assert values(receiver) == pytest.approx(expected), (
+        'A schema 3 instrument file must load each authored coefficient into the live instrument'
+    )
+    assert receiver.instrument_file == legacy.name and receiver.instrument_locked, (
+        'Loading a schema 3 file must retain its source and set the instrument lock'
+    )
+    current = tmp_path / 'current.cif'
+    receiver.save_instrument_file(str(current))
+    block = gemmi.cif.read_file(str(current)).sole_block()
+    assert block.find_value('_edi.schema_version') == '6', (
+        'The standalone instrument writer must declare schema 6'
+    )
+    assert (
+        gemmi.cif.as_string(block.find_value('_peak_profile.function')) == 'cwl_tch_pseudo_voigt'
+    ), 'The schema 6 instrument writer must persist the current profile function token'
+    assert block.find_value('_peak.broad_gauss_w') is None, (
+        'The schema 6 instrument writer must omit the retired width item'
+    )
+    assert float(block.find_value('_instrument_profile.broad_gauss_w')) == expected[3], (
+        'The schema 6 instrument writer must use the current item for W'
+    )
+    reopened = edi.ExperimentFactory.from_cif_str(HEADER + CW)
+    reopened.load_instrument_file(str(current))
+    assert values(reopened) == pytest.approx(expected), (
+        'The saved schema 6 file must load the same incoming instrument coefficients'
+    )
 
 
 def test_instrument_replacement_clears_the_previous_width_correction(tmp_path):
@@ -141,8 +208,18 @@ def test_instrument_replacement_clears_the_previous_width_correction(tmp_path):
 @pytest.mark.parametrize(
     ('profile', 'format_suffix', 'diagnostic'),
     [
-        ('tof-pseudo-voigt', '.irf', r'(?i)(pseudo.voigt|profile)'),
-        ('tof-jorgensen', '.instprm', r'(?i)(jorgensen|profile)'),
+        pytest.param(
+            'tof_pseudo_voigt',
+            '.irf',
+            r'(?i)(pseudo.voigt|profile)',
+            id='tof-pseudo-voigt-.irf-(?i)(pseudo.voigt|profile)',
+        ),
+        pytest.param(
+            'tof_jorgensen',
+            '.instprm',
+            r'(?i)(jorgensen|profile)',
+            id='tof-jorgensen-.instprm-(?i)(jorgensen|profile)',
+        ),
         ('cw-displacement', '.instprm', r'(?i)displacement'),
         ('cw-transparency', '.instprm', r'(?i)transparency'),
         ('cw-table', '.irf', r'(?i)(wavelength|asymmetry|polarization|aperture|res.?4)'),
@@ -153,18 +230,21 @@ def test_standalone_export_refuses_to_drop_effective_calibration(
 ):
     if profile == 'cw-table':
         body = CW + (
-            '_peak.resolution_kind table\nloop_\n_peak_table.two_theta\n'
-            '_peak_table.broad_gauss_fwhm\n_peak_table.broad_lorentz_fwhm\n'
+            '_instrument_profile.kind table\nloop_\n_instrument_profile_table.two_theta\n'
+            '_instrument_profile_table.broad_gauss_fwhm\n_instrument_profile_table.broad_lorentz_fwhm\n'
             '40 0.1 0.04\n80 0.2 0.06\n'
         )
     elif profile.startswith('cw-'):
         field = profile.removeprefix('cw-')
         body = CW + f'_instrument.calib_sample_{field} 0.217\n'
     else:
-        body = TOF + f'_peak.type {profile}\n'
-        if profile == 'tof-pseudo-voigt':
-            body += '_peak.broad_lorentz_gamma_0 4\n_peak.broad_lorentz_gamma_1 0\n'
-            body += '_peak.broad_lorentz_gamma_2 0\n'
+        body = TOF + f'_peak_profile.function {profile}\n'
+        if profile == 'tof_pseudo_voigt':
+            body += (
+                '_instrument_profile.broad_lorentz_gamma_0 4\n'
+                '_instrument_profile.broad_lorentz_gamma_1 0\n'
+                '_instrument_profile.broad_lorentz_gamma_2 0\n'
+            )
     experiment = edi.ExperimentFactory.from_cif_str(HEADER + body)
     target = tmp_path / f'instrument{format_suffix}'
     with pytest.raises((edi.IoError, ValueError, RuntimeError), match=diagnostic):
@@ -225,7 +305,9 @@ def test_pdcif_calibration_loop_transfers_supplied_powers(tmp_path):
         + 'loop_\n_pd_calib_d_to_tof.power\n_pd_calib_d_to_tof.coeff\n'
         '0 17.25\n1 31654.25\n2 -0.75\n'
     )
-    receiver = edi.ExperimentFactory.from_cif_str(HEADER + TOF + '_peak.type tof-jorgensen\n')
+    receiver = edi.ExperimentFactory.from_cif_str(
+        HEADER + TOF + '_peak_profile.function tof_jorgensen\n'
+    )
     receiver.load_instrument_file(str(source))
     instrument = receiver.instrument
     assert instrument.calib_d_to_tof_linear.value == 31654.25, (

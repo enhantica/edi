@@ -21,6 +21,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 
 #include "edi/categories.hpp"
@@ -770,8 +771,10 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                                      ""});
             }
             add_fields(next.rows, listed.fields, rule);
-        } else if (listed.id == "peak") {
-            next.rows.push_back({label("peak.type"), option_label("peak.type", effective_peak_type(experiment)), ""});
+        } else if (listed.id == "peak_profile") {
+            next.rows.push_back({label("peak_profile.function"), option_label("peak_profile.function", effective_peak_type(experiment)), ""});
+            add_fields(next.rows, listed.fields, rule);
+        } else if (listed.id == "instrument_profile") {
             add_fields(next.rows, listed.fields, rule);
             add_fields(next.rows, listed.asymmetry, rule);
         } else if (listed.id == "background") {
@@ -821,6 +824,50 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                 next.table.rows.push_back({row->structure_id.value(), value_of(row->march_r, rule).text,
                                            value_of(row->march_random_fract, rule).text});
             }
+        } else if (listed.id == edi::microstructure::kCategory || listed.id == edi::microstructure::kShapeCategory) {
+            // ADR-0129: one row per field a structure's models read, or a free one, as the page shows them.
+            namespace names = edi::microstructure;
+            const std::string category_id(listed.id);
+            const bool shape = listed.id == names::kShapeCategory;
+            next.table.columns = {header(category_id + ".structure_id"), "Parameter", "Value"};
+            const auto token = [&](const std::string& structure, const char* item, const std::string& value) {
+                const std::string uid = names::label(item);
+                next.table.rows.push_back({structure, label(uid), option_label(uid, value)});
+            };
+            const auto fields = [&](const auto& rows) {
+                for (const auto& row : rows) {
+                    if constexpr (std::is_same_v<std::decay_t<decltype(*row)>, MicrostructureShape>) {
+                        token(row->structure_id.value(), "shape", row->shape.value());
+                    } else {
+                        token(row->structure_id.value(), "size_model", row->size_model.value());
+                        token(row->structure_id.value(), "strain_model", row->strain_model.value());
+                    }
+                }
+                for (const CategoryField& field : listed.fields) {
+                    if (field.parameter == nullptr || (!field.used_by_profile && !field.parameter->free.get())) continue;
+                    for (const auto& row : rows) {
+                        const std::vector<Parameter*> owned = row->parameters();
+                        if (std::find(owned.begin(), owned.end(), field.parameter) == owned.end()) continue;
+                        next.table.rows.push_back({row->structure_id.value(), header(names::label(field.name)),
+                                                   value_of(*field.parameter, rule).text});
+                    }
+                }
+            };
+            if (shape) fields(experiment.microstructure_shape);
+            else fields(experiment.sample_broadening);
+        } else if (listed.id == edi::microstructure::kSizeCoefficientCategory ||
+                   listed.id == edi::microstructure::kStrainCoefficientCategory) {
+            const std::string category_id(listed.id);
+            next.table.columns = {header(category_id + ".structure_id"), header(category_id + ".basis_label"),
+                                  header(category_id + ".value")};
+            const auto rows = [&](const auto& loop) {
+                for (const auto& row : loop) {
+                    next.table.rows.push_back(
+                        {row->structure_id.value(), row->label.value(), value_of(row->value, rule).text});
+                }
+            };
+            if (listed.id == edi::microstructure::kSizeCoefficientCategory) rows(experiment.size_coefficients);
+            else rows(experiment.strain_coefficients);
         } else if (listed.id == "scattering_source") {
             const std::pair<const char*, const std::optional<std::string>*> sources[] = {
                 {"scattering_source.xray_form_factor", &experiment.xray_form_factor},
@@ -884,6 +931,14 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
             next.table.columns.push_back(header("refln.f_squared_total_calc"));
         }
         next.table.columns.push_back(header(position_uid));
+        // ADR-0129: a phase's apparent sizes and strain after the position, when some phase models them.
+        const bool sized = refln.size_lvol.size() == refln.size() && refln.size_larea.size() == refln.size() &&
+                           refln.strain.size() == refln.size();
+        if (sized) {
+            next.table.columns.push_back(header("refln.size_lvol"));
+            next.table.columns.push_back(header("refln.size_larea"));
+            next.table.columns.push_back(header("refln.strain"));
+        }
         for (std::size_t row = 0; row < refln.size(); ++row) {
             std::vector<std::string> cells{refln.structure_id[row],
                                            formatted("refln.d_spacing", refln.d_spacing[row]),
@@ -898,6 +953,11 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                 cells.push_back(formatted("refln.f_squared_total_calc", refln.f_squared_total_calc[row]));
             }
             cells.push_back(formatted(position_uid, refln.position[row]));
+            if (sized) {
+                cells.push_back(formatted("refln.size_lvol", refln.size_lvol[row]));
+                cells.push_back(formatted("refln.size_larea", refln.size_larea[row]));
+                cells.push_back(formatted("refln.strain", refln.strain[row]));
+            }
             next.table.rows.push_back(std::move(cells));
         }
         out.categories.push_back(std::move(next));

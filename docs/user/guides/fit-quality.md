@@ -81,6 +81,9 @@ counts are below 1, its factors carry that rounding.
 | [`pd-neut-cwl_ho2banio5-d1b`](../cli/pd-neut-cwl_ho2banio5-d1b/index.md) | edi | 400 | 16 | 3.92 | 5.49 | 0.81 | 45.62 |
 |  | FullProf | 400 | 22 | 3.96 | 5.52 | 0.81 | 46.8 |
 |  | diffraction-lib | – | – | – | – | – | not compared¹ |
+| [`pd-neut-cwl_lamn-3t2`](../cli/pd-neut-cwl_lamn-3t2/index.md) | edi | 2279 | 27 | 5.29 | 6.25 | 3.97 | 2.476 |
+|  | FullProf | 2279 | 27 | 5.29 | 6.25 | 3.97 | 2.48 |
+|  | diffraction-lib | – | – | – | – | – | not compared¹ |
 | [`pd-neut-cwl_lmo-echidna`](../cli/pd-neut-cwl_lmo-echidna/index.md) | edi | 3002 | 24 | 3.90 | 4.99 | 3.23 | 2.386 |
 |  | FullProf | 3002 | 24 | 4.00 | 5.07 | 3.23 | 2.457 |
 |  | diffraction-lib | 3002 | 24 | 4.04 | 5.13 | 3.23 | 2.52 |
@@ -145,6 +148,7 @@ counts are below 1, its factors carry that rounding.
 - [`pd-neut-cwl_ceb6-d20`](../cli/pd-neut-cwl_ceb6-d20/index.md), FullProf: FullProf's curve is not captured yet: its fit of these data with the same profile is in the case's fullprof/ folder (Rwp 3.97 %, PROVENANCE.md), without the profile file this page compares.
 - [`pd-neut-cwl_ceb6-d20`](../cli/pd-neut-cwl_ceb6-d20/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
 - [`pd-neut-cwl_ho2banio5-d1b`](../cli/pd-neut-cwl_ho2banio5-d1b/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
+- [`pd-neut-cwl_lamn-3t2`](../cli/pd-neut-cwl_lamn-3t2/index.md), diffraction-lib: The comparison uses a phase-specific Stephens strain model. The diffraction-lib comparison supports isotropic sample broadening.
 - [`pd-neut-cwl_yalo3-al2o3-spodi`](../cli/pd-neut-cwl_yalo3-al2o3-spodi/index.md), diffraction-lib: Bérar-Baldinozzi asymmetry: diffraction-lib's profile carries the TCH widths X and Y beside it, edi's a pseudo-Voigt mixing eta, so the two programs fit different models and their minima are not compared.
 - [`pd-neut-tof_si-sepd_ikeda-carpenter`](../cli/pd-neut-tof_si-sepd_ikeda-carpenter/index.md), FullProf: Fourier cosine background: FullProf's fit of these data (its Examples/arg_si, Rwp 5.52 %) uses a seven-term Fourier cosine background, which edi does not have; edi fits a 14-point line segment.
 - [`pd-neut-tof_si-sepd_ikeda-carpenter`](../cli/pd-neut-tof_si-sepd_ikeda-carpenter/index.md), diffraction-lib: Profile: diffraction-lib has no Ikeda-Carpenter profile.
@@ -185,6 +189,7 @@ Examples whose programs free different numbers of parameters:
 | `pd-neut-cwl_ceb6-d20` | ceb6_55_360 | 16.54810, 8.27406 | – | – |
 | `pd-neut-cwl_ho2banio5-d1b` | Ho2BaNiO5 | 3.75413, 5.72995, 11.26930 | 3.75413, 5.72995, 11.26929 | – |
 | `pd-neut-cwl_ho2banio5-d1b` | Ho2BaNiO5_14_80 | 7.50825, 5.72995, 22.53860 | – | – |
+| `pd-neut-cwl_lamn-3t2` | LaMnO3 | 5.535820(85), 5.746334(95), 7.69162(12) | 5.53586, 5.74638, 7.69168 | – |
 | `pd-neut-cwl_lmo-echidna` | lmo | 2.874880(62), 14.18191(37) | 2.87516, 14.18333 | 2.875718(17), 14.18651(15) |
 | `pd-neut-cwl_y2o3-spodi` | y2o3 | 10.604451(72) | 10.60445 | 10.604524(71) |
 | `pd-neut-cwl_yalo3-al2o3-spodi` | Al2O3 | 4.75840(43), 12.9668(22) | 4.75674, 12.97262 | – |

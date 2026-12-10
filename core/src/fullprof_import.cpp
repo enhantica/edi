@@ -21,6 +21,7 @@
 #include <sstream>
 #include <string_view>
 
+#include "crysta/broadening_bases.hpp"
 #include "crysta/magnetic.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
@@ -33,6 +34,7 @@
 #include "edi/selectors.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
+#include "fullprof_broadening.hpp"
 #include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
 
@@ -293,8 +295,11 @@ struct Pattern {
     double hi = 0.;
     double step = 0.;
     double scale_factor = 1.;
-    std::vector<Row> profile_rows;
-    std::map<std::string, std::vector<Row>> phase_profile_rows;
+    std::vector<Row> instrument_profile_rows;
+    Row tof_absorption;
+    std::map<std::string, std::vector<Row>> cw_source_profiles;
+    // The phase whose Y and LorSiz beside a quadratic size went into this pattern's TCH Y (quadratic_size).
+    std::string instrument_y_phase;
     std::map<std::string, Coded> overall_displacements;
     std::vector<Coded> reflection_scales;
     std::vector<Coded> reflection_extinction;
@@ -1051,6 +1056,24 @@ Coded rotated_code(const PCR& pcr, double value, const Row& codes, const Row& fa
     return {value, code, direction / shift(code)};
 }
 
+// (plus, minus) turned by `angle`: plus' = c plus - s minus, minus' = s plus + c minus. Two independent directions
+// still span the pair; one direction drives both.
+std::array<Coded, 2> turned_pair(const PCR& pcr, Refinement& refine, Coded plus, Coded minus, double angle,
+                                 std::size_t line) {
+    const double c = std::cos(angle), s = std::sin(angle);
+    const double plus_value = c * plus.value - s * minus.value;
+    const double minus_value = s * plus.value + c * minus.value;
+    const auto group = [](double code) { return std::floor(std::abs(code) / 10.); };
+    if (plus.code != 0. && minus.code != 0. && (group(plus.code) == 0. || group(plus.code) != group(minus.code))) {
+        refine.transformed_independent_pairs.emplace_back(plus.code, minus.code);
+        return {Coded{plus_value, plus.code, plus.multiplier}, Coded{minus_value, minus.code, minus.multiplier}};
+    }
+    if (plus.code == 0.) minus.code = refine.shared_code(minus.code);
+    if (minus.code == 0.) plus.code = refine.shared_code(plus.code);
+    return {rotated_code(pcr, plus_value, {plus.code, minus.code}, {c * plus.multiplier, -s * minus.multiplier}, line),
+            rotated_code(pcr, minus_value, {plus.code, minus.code}, {s * plus.multiplier, c * minus.multiplier}, line)};
+}
+
 std::array<Coded, 2> profile_pair(const PCR& pcr, Refinement& refine, Coded a, Coded b,
                                   double first, double coupled, double second) {
     if (a.code == 0.) {
@@ -1372,7 +1395,7 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
     const auto zero = pcr.after(calibration, end, pattern.tof() ? 7 : 9);
     if (pattern.tof()) {
         pattern.background_origin = values[0];
-        exp.peak.cutoff_fwhm = values[1];
+        exp.peak.cutoff_fwhm = native_tof_cutoff_from_fullprof(values[1]);
         pattern.absorption = integer(values[2], pcr.path.string());
         if (zero.size() != 7 && zero.size() != 9) {
             pcr.fail("Unexpected FullProf TOF calibration columns", calibration);
@@ -1538,12 +1561,6 @@ void cw_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
     const bool file_fcj = file != nullptr && source_peak.asym_fcj_1 &&
                           (source_peak.asym_fcj_1->value.get() != 0. || source_peak.asym_fcj_2->value.get() != 0.);
     const bool fcj_from_pcr = shape.values.size() >= 8 && shape.codes.size() >= 8 && (nonzero(6) || nonzero(7));
-    pcr.zero(width.values, 7, width.values.size(), "CWL anisotropic size model");
-    if (width.codes.size() > 7) pcr.zero(width.codes, 7, width.codes.size(), "CWL size model refinement");
-    if (pattern.profile != 7) {
-        pcr.zero(width.values, 5, 7, "non-TCH size coefficients");
-        pcr.zero(width.codes, 5, std::min<std::size_t>(7, width.codes.size()), "non-TCH size refinement");
-    }
     if (file_fcj && fcj_from_pcr) {
         pcr.fail("FullProf FCJ asymmetry in both the pcr and the resolution file " + pattern.resolution->name);
     }
@@ -1553,10 +1570,10 @@ void cw_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
     }
     std::string profile;
     switch (pattern.profile) {
-        case 0: profile = "cwl-gaussian"; break;
-        case 1: profile = "cwl-lorentzian"; break;
-        case 5: profile = beba ? "cwl-pseudo-voigt-berar-baldinozzi" : "cwl-pseudo-voigt"; break;
-        case 7: profile = fcj ? "cwl-tch-pseudo-voigt-fcj" : "cwl-tch-pseudo-voigt"; break;
+        case 0: profile = "cwl_gaussian"; break;
+        case 1: profile = "cwl_lorentzian"; break;
+        case 5: profile = beba ? "cwl_pseudo_voigt_berar_baldinozzi" : "cwl_pseudo_voigt"; break;
+        case 7: profile = fcj ? "cwl_tch_pseudo_voigt_fcj" : "cwl_tch_pseudo_voigt"; break;
         default: pcr.fail("Unsupported FullProf CW profile Npr=" + std::to_string(pattern.profile));
     }
     if (fcj && pattern.profile != 7) {
@@ -1576,37 +1593,19 @@ void cw_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
             conform_peak_slots(peak, profile);
         }
     }
-    // FullProf's pcr widths are on the tan basis of the sample terms: U tan²θ is the Gaussian strain, GauSiz/cos²θ the
-    // Gaussian size, X tanθ the Lorentzian strain, Y/cosθ (with the isotropic LorSiz) the Lorentzian size. Beside a
-    // resolution file they are the sample's, and the pcr's V and W the instrument correction; without one, U, V, W,
-    // X, Y stay the instrument's as before and GauSiz and LorSiz are the sample's sizes (ADR-0129, no folding).
-    const auto sizes = [&](std::size_t column) {
-        return width.values.size() > column ? Coded{width.values[column], width.codes.size() > column ? width.codes[column] : 0.}
-                                            : Coded{};
-    };
-    const auto add = [&](Coded a, const Coded& b, const char* what) {
-        if (a.code != 0. && b.code != 0.) pcr.fail(std::string("FullProf ") + what + " both vary");
-        a.value += b.value;
-        if (a.code == 0.) a.code = b.code, a.multiplier = b.multiplier;
-        return a;
-    };
+    // FullProf's pcr widths are on the tan basis of the sample terms: U tan²θ is the Gaussian strain, X tanθ the
+    // Lorentzian strain and Y/cosθ the Lorentzian size. X and Y are each phase's own, read with the phase; so is U
+    // beside a resolution file, where V and W are the instrument's corrections (ADR-0129).
     if (pattern.profile == 7) {
-        const Coded gauss_size = sizes(5), lorentz_size = sizes(6);
         if (file != nullptr) {
-            refine.set(peak.broad_gauss_strain, width.at(0));
-            refine.set(peak.broad_gauss_size, gauss_size);
-            refine.set(peak.broad_lorentz_strain, width.at(3));
-            refine.set(peak.broad_lorentz_size, add(width.at(4), lorentz_size, "Y and LorSiz"));
             correct(exp, refine, peak.correction_broad_gauss_v, width.at(1));
             correct(exp, refine, peak.correction_broad_gauss_w, width.at(2));
         } else {
             refine.set(peak.broad_gauss_u, spec::peak_broad_gauss_u, width.at(0));
             refine.set(peak.broad_gauss_v, spec::peak_broad_gauss_v, width.at(1));
             refine.set(peak.broad_gauss_w, spec::peak_broad_gauss_w, width.at(2));
-            refine.set(peak.broad_lorentz_x, width.at(3));
-            refine.set(peak.broad_lorentz_y, width.at(4));
-            refine.set(peak.broad_gauss_size, gauss_size);
-            refine.set(peak.broad_lorentz_size, lorentz_size);
+            refine.set(peak.broad_lorentz_x, Coded{});
+            refine.set(peak.broad_lorentz_y, Coded{});
         }
     } else {
         const auto width_at = [&](std::size_t column) { return width.at(column); };
@@ -1676,19 +1675,17 @@ void tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
                  const CodedRow& thermal, const CodedRow& absorption) {
     std::string profile;
     switch (pattern.profile) {
-        case 7: profile = "tof-pseudo-voigt"; break;
-        case 9: profile = "tof-jorgensen-von-dreele"; break;
+        case 7: profile = "tof_pseudo_voigt"; break;
+        case 9: profile = "tof_jorgensen_von_dreele"; break;
         // Npr 10 is the same profile with the thermal/epithermal crossover law (FullProf TOF manual, Panels 9-10).
-        case 10: profile = "tof-jorgensen-von-dreele"; break;
-        case 13: profile = "tof-ikeda-carpenter"; break;
+        case 10: profile = "tof_jorgensen_von_dreele"; break;
+        case 13: profile = "tof_ikeda_carpenter"; break;
         default: pcr.fail("Unsupported FullProf TOF profile Npr=" + std::to_string(pattern.profile));
     }
     select_peak_profile(exp, profile);
     auto& peak = exp.peak;
     pcr.zero(sigma.values, 3, 4, "TOF Sigma-Q");
     pcr.zero(sigma.codes, 3, 4, "TOF Sigma-Q code");
-    pcr.zero(sigma.values, 6, 8, "anisotropic TOF size");
-    pcr.zero(sigma.codes, 6, 7, "anisotropic TOF size code");
     // FullProf adds each isotropic size and strain column to the width row on the same power of d (fp2k 8.50: Iso-GStrain
     // 12 draws as Sigma-1 + 12, likewise Iso-GSize, Iso-LorStrain and Iso-LorSize), so the rows are the instrument's and
     // the columns the sample's. Beside a resolution file the file's terms are locked and the pcr's rows are the
@@ -1705,13 +1702,9 @@ void tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
     instrument_term(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2, sigma.at(0));
     instrument_term(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1, sigma.at(1));
     instrument_term(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0, sigma.at(2));
-    refine.set(peak.broad_gauss_strain, sigma.at(4));
-    refine.set(peak.broad_gauss_size, sigma.at(5));
     instrument_term(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2, gamma.at(0));
     instrument_term(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1, gamma.at(1));
     instrument_term(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0, gamma.at(2));
-    refine.set(peak.broad_lorentz_strain, gamma.at(3));
-    refine.set(peak.broad_lorentz_size, gamma.at(4));
     if (pattern.profile == 10) {
         // Times, reciprocal to Npr 9's rates: the crossover items, never the rate items (ADR-0129).
         const auto rate = [&](OptionalParameter& correction, OptionalParameter& own, const ParameterSpec& spec,
@@ -1722,14 +1715,14 @@ void tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
                 refine.set(own, spec, coded);
             }
         };
-        rate(peak.correction_rise_epithermal_0, peak.rise_epithermal_0, spec::peak_rise_epithermal_0, shape.at(2));
-        rate(peak.correction_decay_epithermal_0, peak.decay_epithermal_0, spec::peak_decay_epithermal_0, shape.at(3));
-        rate(peak.correction_rise_epithermal_1, peak.rise_epithermal_1, spec::peak_rise_epithermal_1, shape.at(4));
-        rate(peak.correction_decay_epithermal_1, peak.decay_epithermal_1, spec::peak_decay_epithermal_1, shape.at(5));
-        rate(peak.correction_rise_thermal_0, peak.rise_thermal_0, spec::peak_rise_thermal_0, thermal.at(0));
-        rate(peak.correction_decay_thermal_0, peak.decay_thermal_0, spec::peak_decay_thermal_0, thermal.at(1));
-        rate(peak.correction_rise_thermal_1, peak.rise_thermal_1, spec::peak_rise_thermal_1, thermal.at(2));
-        rate(peak.correction_decay_thermal_1, peak.decay_thermal_1, spec::peak_decay_thermal_1, thermal.at(3));
+        rate(peak.correction_rise_time_epithermal_0, peak.rise_time_epithermal_0, spec::peak_rise_time_epithermal_0, shape.at(2));
+        rate(peak.correction_decay_time_epithermal_0, peak.decay_time_epithermal_0, spec::peak_decay_time_epithermal_0, shape.at(3));
+        rate(peak.correction_rise_time_epithermal_1, peak.rise_time_epithermal_1, spec::peak_rise_time_epithermal_1, shape.at(4));
+        rate(peak.correction_decay_time_epithermal_1, peak.decay_time_epithermal_1, spec::peak_decay_time_epithermal_1, shape.at(5));
+        rate(peak.correction_rise_time_thermal_0, peak.rise_time_thermal_0, spec::peak_rise_time_thermal_0, thermal.at(0));
+        rate(peak.correction_decay_time_thermal_0, peak.decay_time_thermal_0, spec::peak_decay_time_thermal_0, thermal.at(1));
+        rate(peak.correction_rise_time_thermal_1, peak.rise_time_thermal_1, spec::peak_rise_time_thermal_1, thermal.at(2));
+        rate(peak.correction_decay_time_thermal_1, peak.decay_time_thermal_1, spec::peak_decay_time_thermal_1, thermal.at(3));
         pcr.zero(shape.values, 6, shape.values.size(), "TOF wavelength-dependent shape terms");
         pcr.zero(shape.codes, 6, shape.codes.size(), "TOF wavelength-dependent shape code");
     } else if (pattern.profile != 7) {
@@ -1782,6 +1775,443 @@ std::string element(std::string type) {
     return type;
 }
 
+// A TOF phase's own isotropic size and strain terms, in edi's order (Gaussian size, strain, Lorentzian size, strain):
+// FullProf's Iso-GSize, Iso-GStrain, Iso-LorSize and Iso-LorStrain, which it adds to the width rows.
+std::array<Coded, 4> tof_sample_terms(const CodedRow& sigma, const CodedRow& gamma) {
+    return {sigma.at(5), sigma.at(4), gamma.at(4), gamma.at(3)};
+}
+
+// The TOF width rows without the phase's own size and strain columns (ADR-0129): what the phases share.
+void tof_instrument_part(CodedRow& sigma, CodedRow& gamma) {
+    const auto clear = [](CodedRow& row, std::size_t from) {
+        for (std::size_t column = from; column < row.values.size(); ++column) row.values[column] = 0.;
+        for (std::size_t column = from; column < row.codes.size(); ++column) row.codes[column] = 0.;
+    };
+    clear(sigma, 4);
+    clear(gamma, 3);
+}
+
+// The CW width row without GauSiz, LorSiz and Size-Model, which are the phase's own (ADR-0129).
+CodedRow cw_instrument_part(CodedRow width) {
+    for (std::size_t column = 5; column < width.values.size(); ++column) width.values[column] = 0.;
+    for (std::size_t column = 5; column < width.codes.size(); ++column) width.codes[column] = 0.;
+    return width;
+}
+
+// The phase's broadening row in a pattern, made when it has none.
+SampleBroadening& broadening_row(Pattern& pattern, const Structure& structure) {
+    const auto key = datablock_key(structure.name.value(), "structure");
+    for (const auto& row : pattern.model->sample_broadening) {
+        if (datablock_key(row->structure_id.value(), "structure") == key) return *row;
+    }
+    auto row = std::make_shared<SampleBroadening>();
+    row->structure_id = structure.name.value();
+    pattern.model->sample_broadening.push_back(row);
+    return *row;
+}
+
+Row fullprof_size_axis(const PCR& pcr, std::size_t begin, std::size_t limit) {
+    // LINE 36, Sz1 Sz2 Sz3: under a "platelet" heading, or a line naming it after its three numbers (FullProf
+    // reads it by position, so both forms occur).
+    std::vector<double> axis;
+    if (const auto line = pcr.header("platelet", begin, limit); line != limit) {
+        axis = pcr.after(line, limit, 3);
+    } else {
+        for (std::size_t i = begin; i < limit && axis.empty(); ++i) {
+            const Words tokens = words(pcr.lines[i].text);
+            if (tokens.size() > 3 && lower(pcr.lines[i].text).find("platelet") != std::string::npos) {
+                axis = numbers(Words(tokens.begin(), tokens.begin() + 3), pcr.path.string());
+            }
+        }
+        if (axis.empty()) pcr.fail("Missing FullProf platelet or needle vector (LINE 36)", begin);
+    }
+    return axis;
+}
+
+CodedRow fullprof_size_harmonic_row(const PCR& pcr, std::size_t begin, std::size_t limit,
+                                  const std::vector<std::string>& names) {
+    // The heading's first word is the line's first harmonic; a line may hold a single one (Size-Model 16's Y66+).
+    std::size_t heading = limit;
+    for (std::size_t i = begin; i < limit && heading == limit; ++i) {
+        const Words heading_words = words(pcr.lines[i].comment);
+        if (!heading_words.empty() && heading_words.front() == lower(names.front())) heading = i;
+    }
+    if (heading == limit) pcr.fail("Missing FullProf " + names.front() + " heading (LINE 36)", begin);
+    return pair_after(pcr, heading, limit, names.size());
+}
+
+// FullProf's anisotropic size of one phase (Size-Model, LINE 36) as crysta's harmonic or axial
+// model (ADR-0129). `lorentz_size` is CW LorSiz or TOF Ani-LSize, the platelet's SZ.
+// Returns whether it took `lorentz_size`, which is then not the phase's isotropic term.
+bool anisotropic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const Structure& structure,
+                      std::size_t begin, std::size_t limit, double model, const Coded& lorentz_size) {
+    if (model == 0.) return false;
+    const int size_model = integer(model, pcr.path.string());
+    const bool tof = pattern.tof();
+    SampleBroadening& row = broadening_row(pattern, structure);
+    if (size_model == 1 || size_model == -1) {
+        const auto axis = fullprof_size_axis(pcr, begin, limit);
+        row.size_model = "uniaxial";
+        row.axial_form = size_model == 1 ? "platelet" : "needle";
+        // The axis admission every entry point shares, with the structure's Laue class.
+        std::array<int, 3> admitted{};
+        try {
+            admitted = edi::admit_structure_axis(structure, {axis[0], axis[1], axis[2]});
+        } catch (const std::invalid_argument& error) {
+            pcr.fail(std::string("FullProf platelet or needle vector: ") + error.what(), begin);
+        }
+        row.axis_h = admitted[0];
+        row.axis_k = admitted[1];
+        row.axis_l = admitted[2];
+        // FullProf's axial width is wholly Lorentzian, and SZ carries the ks scale as the harmonic coefficients do
+        // (checked against fp2k), so p is SZ.
+        row.size_mixing.value = 1.;
+        auto coefficient = std::make_shared<SizeCoefficient>(structure.name.value(), "p");
+        pattern.model->size_coefficients.push_back(coefficient);
+        refine.set(coefficient->value, lorentz_size);
+        return true;
+    }
+    const auto lines = fullprof_broadening::harmonic_lines(size_model);
+    if (lines.empty()) {
+        pcr.fail("Unsupported FullProf Size-Model " + std::to_string(size_model) +
+                     ": EasyDiffraction reads the harmonic models 15-22 and the platelet and needle models 1 and -1",
+                 begin);
+    }
+    if ((tof || pattern.profile != 7) && (lorentz_size.value != 0. || lorentz_size.code != 0.)) {
+        pcr.fail("FullProf " + std::string(tof ? "Ani-LSize" : "LorSiz") + " beside the harmonic Size-Model " +
+                     std::to_string(size_model) + " is not read",
+                 begin);
+    }
+    row.size_model = "harmonic";
+    row.size_mixing.value = 1.;
+    const auto labels = detail::sample_broadening_size_labels(structure, row);
+    const auto applied = fullprof_broadening::applied_harmonics(size_model);
+    std::vector<std::pair<std::string, Coded>> read;
+    for (std::size_t line = 0; line < lines.size(); ++line) {
+        const auto& names = lines[line];
+        const auto values = fullprof_size_harmonic_row(pcr, begin, limit, names);
+        for (std::size_t i = 0; i < names.size(); ++i) read.emplace_back(applied[line][i], values.at(i));
+    }
+    // A monoclinic pair (Ym+, Ym-) in FullProf's frame is the native pair turned by m times the frames' angle.
+    double turn = 0.;
+    try {
+        turn = detail::fullprof_harmonic_turn(structure);
+    } catch (const std::invalid_argument& error) {
+        pcr.fail(std::string("FullProf Size-Model ") + std::to_string(size_model) + ": " + error.what(), begin);
+    }
+    for (auto& [plus_name, plus] : read) {
+        if (turn == 0. || plus_name.back() != '+') continue;
+        const std::string minus_name = plus_name.substr(0, plus_name.size() - 1) + "-";
+        const auto minus = std::find_if(read.begin(), read.end(), [&](const auto& entry) { return entry.first == minus_name; });
+        if (minus == read.end()) continue;
+        const double angle = (plus_name[2] - '0') * turn;
+        const auto turned = turned_pair(pcr, refine, plus, minus->second, angle, begin);
+        plus = turned[0];
+        minus->second = turned[1];
+    }
+    for (const auto& [name, coded] : read) {
+        if (std::find(labels.begin(), labels.end(), name) == labels.end()) {
+            if (coded.value != 0. || coded.code != 0.) {
+                pcr.fail("FullProf size harmonic " + name + " of phase '" + structure.name.value() +
+                             "' is not invariant in its Laue class",
+                         begin);
+            }
+            continue;
+        }
+        auto coefficient = std::make_shared<SizeCoefficient>(structure.name.value(), name);
+        pattern.model->size_coefficients.push_back(coefficient);
+        refine.set(coefficient->value, coded);
+    }
+    return true;
+}
+
+// A phase's Stephens strain (Str=1), on constant wavelength or time of flight: the S_HKL lines, named by their
+// headers, and the Lorentzian fraction. FullProf's Gaussian width is (1 - xi) sqrt(8 ln 2) 10^-4 d^2 sqrt(sum S_HKL
+// h^H k^K l^L) / 2 as a fraction of d on both, measured with fp2k; crysta's is (1 - xi) 10^-6 d^2 sqrt(sum), so each
+// S is scaled by 2 ln 2 10^4. The form is read into the phase's native basis; a term the Laue class does not keep is
+// refused, and the codewords' directions become the native coefficients' (native_free_set).
+void stephens_strain(const PCR& pcr, Pattern& pattern, Refinement& refine, const Structure& structure,
+                     std::size_t begin, std::size_t limit) {
+    const double scale = fullprof_broadening::stephens_scale();
+    const std::string laue = detail::laue_class_name_of(structure);
+    // The S_HKL lines (two for the monoclinic and triclinic classes), each a heading, values and codes.
+    const auto xi_header = pcr.require("lorentzian strain", begin, limit);
+    // The S_HKL headings, spelled S_400 (FullProf's own) or S400.
+    const auto shkl = [](const std::string& word) {
+        const std::string w = lower(word);
+        const std::string digits = w.rfind("s_", 0) == 0 ? w.substr(2) : w.rfind('s', 0) == 0 ? w.substr(1) : "";
+        return digits.size() == 3 && std::all_of(digits.begin(), digits.end(), [](char c) { return c >= '0' && c <= '4'; })
+                   ? digits
+                   : std::string();
+    };
+    std::vector<std::size_t> heading_lines;
+    for (std::size_t i = begin; i < xi_header; ++i) {
+        const Words heading = words(pcr.lines[i].original_comment);
+        if (!heading.empty() && !shkl(heading.front()).empty()) heading_lines.push_back(i);
+    }
+    if (heading_lines.empty()) pcr.fail("Missing FullProf S_HKL block", begin);
+    const auto header = heading_lines.front();
+    std::vector<std::string> names;
+    std::vector<detail::HklTerm> form;
+    std::vector<Coded> values;
+    for (const auto line : heading_lines) {
+        std::vector<std::string> here;
+        for (const auto& word : words(pcr.lines[line].original_comment)) {
+            const std::string digits = shkl(word);
+            if (digits.empty()) pcr.fail("Unexpected FullProf S_HKL heading '" + word + "'", line);
+            detail::HklTerm term;
+            for (std::size_t i = 0; i < 3; ++i) term.powers[i] = digits[i] - '0';
+            here.push_back("S" + digits);
+            form.push_back(term);
+        }
+        const auto row = pair_after(pcr, line, xi_header, here.size());
+        for (std::size_t i = 0; i < here.size(); ++i) {
+            names.push_back(here[i]);
+            values.push_back(row.at(i));
+        }
+    }
+    // Each S_HKL is CrysFML's sum over the class's index permutations (h and k in the tetragonal classes, all three
+    // in the cubic ones), one plain monomial in the others.
+    const auto term_of = [&](std::size_t i, double coefficient) {
+        std::vector<detail::HklTerm> out;
+        for (const auto& powers : fullprof_broadening::stephens_monomials(laue, names[i])) {
+            out.push_back({powers, coefficient});
+        }
+        return out;
+    };
+    form.clear();
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        for (const auto& term : term_of(i, values[i].value * scale)) form.push_back(term);
+    }
+    const detail::NativeForm native = detail::native_broadening_form(structure, 4, form);
+    if (!native.invariant) {
+        pcr.fail("FullProf strain term " + native.outside + " of phase '" + structure.name.value() +
+                     "' is not invariant in its Laue class " + native.laue_class,
+                 header);
+    }
+    SampleBroadening& row = broadening_row(pattern, structure);
+    row.strain_model = "stephens";
+    // FullProf's fit varies one direction per codeword parameter number (terms sharing it move together, by their
+    // shifts); a free term with no number is a direction of its own. The native coefficients take those directions.
+    const auto group_of = [](double code) { return static_cast<int>(std::floor(std::abs(code) / 10.)); };
+    std::vector<int> groups;
+    std::vector<std::vector<double>> source;
+    std::vector<std::string> named;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        const double code = values[i].code;
+        if (code == 0.) continue;
+        const int group = group_of(code);
+        const double shift = std::copysign(std::abs(code) - 10. * group, code);
+        if (shift == 0.) pcr.fail("Invalid FullProf refinement codeword " + number_text(code), header);
+        auto at = std::find(groups.begin(), groups.end(), group);
+        if (group == 0 || at == groups.end()) {
+            groups.push_back(group);
+            source.emplace_back(15, 0.);
+            named.push_back(names[i]);
+            at = groups.end() - 1;
+        }
+        const auto add = detail::monomial_vector(4, term_of(i, shift * scale));
+        auto& direction = source[static_cast<std::size_t>(at - groups.begin())];
+        for (std::size_t k = 0; k < direction.size(); ++k) direction[k] += add[k];
+    }
+    std::vector<std::vector<double>> basis;
+    for (std::size_t t = 0; t < native.labels.size(); ++t) {
+        std::vector<double> unit(native.labels.size(), 0.);
+        unit[t] = 1.;
+        basis.push_back(detail::monomial_vector(4, detail::engine_broadening_form(structure, 4, unit)));
+    }
+    const auto mapped = detail::native_free_set(source, std::vector<bool>(source.size(), true), basis, [&](std::size_t j) {
+        pcr.fail("Free FullProf strain term " + named[j] + " of phase '" + structure.name.value() +
+                     "' varies a direction its Laue class " + native.laue_class +
+                     " cannot repeat; fix it or free its class terms with shared codewords",
+                 header);
+    });
+    for (std::size_t t = 0; t < native.labels.size(); ++t) {
+        Coded coded{native.coefficients[t], 0., 1.};
+        for (std::size_t j = 0; j < source.size(); ++j) {
+            const double weight = mapped.weights[j][t];
+            if (weight == 0.) continue;
+            if (coded.code != 0. && (groups[j] == 0 ? group_of(coded.code) != 0 : true)) {
+                pcr.fail("FullProf strain coefficient " + native.labels[t] + " of phase '" + structure.name.value() +
+                             "' takes two independent FullProf codewords; give its class terms one codeword",
+                         header);
+            }
+            coded.code = groups[j] == 0 ? 1. : 10. * groups[j] + 1.;
+            coded.multiplier = weight;
+        }
+        auto coefficient = std::make_shared<StrainCoefficient>(structure.name.value(), native.labels[t]);
+        pattern.model->strain_coefficients.push_back(coefficient);
+        refine.set(coefficient->value, coded);
+    }
+    const auto xi = pcr.after(xi_header, limit, 2);
+    refine.set(row.strain_mixing, {xi[0], pcr.refinement_enabled ? xi[1] : 0.});
+}
+
+// FullProf's quadratic size form (Str=2 or -1; LINE 37 SZ1-SZ6): H_L = ks d² (SZ1 h² + SZ2 k² + SZ3 l² + 2 SZ4 kl +
+// 2 SZ5 hl + 2 SZ6 hk) / cos θ (2θ) or d² times it (TOF), ks = 360/π² λ 10⁻³ or 2/π Dtt1 10⁻³. The manual writes the
+// cross terms without the 2; fp2k applies it. That is crysta's quadratic model, b = (2/π) 10⁻³ d² Σ (ADR-0129),
+// read into the phase's native basis as Stephens' terms are. `isotropic`, a Lorentzian size in the pattern's width
+// units (Y + LorSiz), is a width over cos θ that does not depend on the cell. Folded into the quadratic form it would
+// keep the import's metric and wavelength through a later cell or wavelength fit, so it is kept as the pattern's TCH
+// Y, which holds it for every cell; a pattern with another phase is refused where the patterns are finished.
+void quadratic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const Structure& structure, std::size_t begin,
+                    std::size_t limit, const Coded& isotropic) {
+    const auto header = pcr.require("sz1", begin, limit);
+    const auto values = pair_after(pcr, header, limit, 6);
+    const bool tof = pattern.tof();
+    const auto& instrument = pattern.model->instrument;
+    const auto& scale = tof ? instrument.calib_d_to_tof_linear : instrument.setup_wavelength;
+    if (!scale || !(scale->value.get() > 0.)) {
+        pcr.fail("FullProf quadratic size needs the pattern's " + std::string(tof ? "Dtt1" : "wavelength"), begin);
+    }
+    static const std::array<std::array<int, 3>, 6> kPowers{{{2, 0, 0}, {0, 2, 0}, {0, 0, 2}, {0, 1, 1}, {1, 0, 1}, {1, 1, 0}}};
+    std::vector<std::string> names;
+    std::vector<std::vector<detail::HklTerm>> unit;  // each source term's form per unit of its value
+    std::vector<Coded> coded;
+    for (std::size_t i = 0; i < 6; ++i) {
+        names.push_back("SZ" + std::to_string(i + 1));
+        // fp2k doubles the cross terms (checked on a monoclinic cell), as a metric's off-diagonal entries are.
+        unit.push_back({{kPowers[i], i < 3 ? 1. : 2.}});
+        coded.push_back(values.at(i));
+    }
+    if (isotropic.value != 0. || isotropic.code != 0.) {
+        auto& y = pattern.model->peak.broad_lorentz_y;
+        if (tof || !y) {
+            pcr.fail("FullProf phase '" + structure.name.value() + "' has " +
+                         (tof ? "an isotropic Lorentzian size" : "LorSiz") +
+                         " beside its quadratic size, which EDI keeps only as the TCH Y of a CW pattern",
+                     begin);
+        }
+        if (!pattern.instrument_y_phase.empty()) {
+            pcr.fail("FullProf phases '" + pattern.instrument_y_phase + "' and '" + structure.name.value() +
+                         "' each have Y or LorSiz beside a quadratic size; EDI keeps that width as the pattern's one "
+                         "TCH Y",
+                     begin);
+        }
+        refine.set(y, Coded{y->value.get() + isotropic.value, isotropic.code, isotropic.multiplier});
+        pattern.instrument_y_phase = structure.name.value();
+    }
+    std::vector<detail::HklTerm> form;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        for (auto term : unit[i]) {
+            term.coefficient *= coded[i].value;
+            form.push_back(term);
+        }
+    }
+    const detail::NativeForm native = detail::native_broadening_form(structure, 2, form);
+    if (!native.invariant) {
+        pcr.fail("FullProf size term " + native.outside + " of phase '" + structure.name.value() +
+                     "' is not invariant in its Laue class " + native.laue_class,
+                 header);
+    }
+    SampleBroadening& row = broadening_row(pattern, structure);
+    // FullProf's quadratic form is an Ellipsoid on FullProf's law, linear in the direction's quadratic form, so the
+    // imported pattern is FullProf's (ADR-0129).
+    row.size_model = "ellipsoid";
+    row.ellipsoid_basis = "quadratic_hkl";
+    row.size_mixing.value = 1.;  // FullProf's quadratic size is Lorentzian
+    // As for Stephens' terms: one fitted direction per codeword parameter number, taken by the native coefficients.
+    const auto group_of = [](double code) { return static_cast<int>(std::floor(std::abs(code) / 10.)); };
+    std::vector<int> groups;
+    std::vector<std::vector<double>> source;
+    std::vector<std::string> named;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        const double code = coded[i].code;
+        if (code == 0.) continue;
+        const int group = group_of(code);
+        const double shift = std::copysign(std::abs(code) - 10. * group, code);
+        if (shift == 0.) pcr.fail("Invalid FullProf refinement codeword " + number_text(code), header);
+        auto at = std::find(groups.begin(), groups.end(), group);
+        if (group == 0 || at == groups.end()) {
+            groups.push_back(group);
+            source.emplace_back(6, 0.);
+            named.push_back(names[i]);
+            at = groups.end() - 1;
+        }
+        std::vector<detail::HklTerm> step = unit[i];
+        for (auto& term : step) term.coefficient *= shift;
+        const auto add = detail::monomial_vector(2, step);
+        auto& direction = source[static_cast<std::size_t>(at - groups.begin())];
+        for (std::size_t k = 0; k < direction.size(); ++k) direction[k] += add[k];
+    }
+    std::vector<std::vector<double>> basis;
+    for (std::size_t t = 0; t < native.labels.size(); ++t) {
+        std::vector<double> one(native.labels.size(), 0.);
+        one[t] = 1.;
+        basis.push_back(detail::monomial_vector(2, detail::engine_broadening_form(structure, 2, one)));
+    }
+    const auto mapped = detail::native_free_set(source, std::vector<bool>(source.size(), true), basis, [&](std::size_t j) {
+        pcr.fail("Free FullProf size term " + named[j] + " of phase '" + structure.name.value() +
+                     "' varies a direction its Laue class " + native.laue_class +
+                     " cannot repeat; fix it or free its class terms with shared codewords",
+                 header);
+    });
+    for (std::size_t t = 0; t < native.labels.size(); ++t) {
+        Coded out{native.coefficients[t], 0., 1.};
+        for (std::size_t j = 0; j < source.size(); ++j) {
+            const double weight = mapped.weights[j][t];
+            if (weight == 0.) continue;
+            if (out.code != 0. && (groups[j] == 0 ? group_of(out.code) != 0 : true)) {
+                pcr.fail("FullProf size coefficient " + native.labels[t] + " of phase '" + structure.name.value() +
+                             "' takes two independent FullProf codewords; give its class terms one codeword",
+                         header);
+            }
+            out.code = groups[j] == 0 ? 1. : 10. * groups[j] + 1.;
+            out.multiplier = weight;
+        }
+        auto coefficient = std::make_shared<SizeCoefficient>(structure.name.value(), native.labels[t]);
+        pattern.model->size_coefficients.push_back(coefficient);
+        refine.set(coefficient->value, out);
+    }
+}
+
+// A Lorentzian size in the pattern's width units (Y + LorSiz) beside FullProf's harmonic size: the harmonic form's
+// isotropic term (K00 or Y00, constant 1) takes it, b = (2/π) 10⁻³ Σ, as LorSiz would be read.
+void isotropic_into_harmonic(const PCR& pcr, Pattern& pattern, Refinement& refine, const Structure& structure,
+                             std::size_t begin, const Coded& isotropic) {
+    const bool tof = pattern.tof();
+    const auto& instrument = pattern.model->instrument;
+    const auto& scale = tof ? instrument.calib_d_to_tof_linear : instrument.setup_wavelength;
+    const auto key = datablock_key(structure.name.value(), "structure");
+    SizeCoefficient* constant = nullptr;
+    for (const auto& row : pattern.model->size_coefficients) {
+        if (datablock_key(row->structure_id.value(), "structure") == key &&
+            (row->label.value() == "K00" || row->label.value() == "Y00")) {
+            constant = row.get();
+        }
+    }
+    if (constant == nullptr || !scale || !(scale->value.get() > 0.)) {
+        pcr.fail("FullProf Y and LorSiz beside the harmonic size of phase '" + structure.name.value() +
+                     "' need its K00 or Y00 term and the pattern's wavelength",
+                 begin);
+    }
+    // FullProf's platelet SZ is a Lorentzian width per unit breadth; crysta reads the breadth.
+    const double factor = 1. / crysta::size_width_per_breadth(tof, scale->value.get());
+    Parameter& parameter = constant->value;
+    const auto held = refine.codes.find(&parameter);
+    if (held != refine.codes.end() && isotropic.code != 0.) {
+        pcr.fail("FullProf varies both " + constant->label.value() + " and Y or LorSiz of phase '" +
+                     structure.name.value() + "', which are one isotropic size term in EDI",
+                 begin);
+    }
+    const double value = parameter.value.get() + isotropic.value * factor;
+    if (held != refine.codes.end()) {
+        Coded kept = held->second;
+        kept.value = value;
+        refine.codes.erase(held);
+        refine.set(parameter, kept);
+    } else {
+        refine.set(parameter, {value, isotropic.code, factor});
+    }
+}
+
+// CW Bérar–Baldinozzi A coefficients undo a coupled sum.
+bool same_profile_value(const ParameterSpec* parameter, double a, double b) {
+    if (a == b) return true;
+    const bool coupled = parameter == &spec::peak_asym_beba_a0 || parameter == &spec::peak_asym_beba_a1;
+    return coupled && std::abs(a - b) <= 1e-9 * std::max({1., std::abs(a), std::abs(b)});
+}
+
 std::vector<Row> profile_signature(const CodedRow& width, const CodedRow& shape, const CodedRow& gamma) {
     // Preferred orientation and absorption are handled separately.
     return {width.values, width.codes, Row(shape.values.begin() + 2, shape.values.end()),
@@ -1791,14 +2221,13 @@ std::vector<Row> profile_signature(const CodedRow& width, const CodedRow& shape,
 template <typename ReadPeak>
 void import_phase_peak(const PCR& pcr, Pattern& pattern, LinkedStructure& link, Refinement& refine,
                        std::vector<Row> signature, std::size_t line, const ReadPeak& read_peak) {
-    pattern.phase_profile_rows.emplace(link.structure_id.value(), signature);
     auto& experiment = *pattern.model;
-    if (pattern.profile_rows.empty()) {
+    if (pattern.instrument_profile_rows.empty()) {
         read_peak(experiment, refine);
-        pattern.profile_rows = std::move(signature);
+        pattern.instrument_profile_rows = std::move(signature);
         return;
     }
-    if (pattern.profile_rows == signature) {
+    if (pattern.instrument_profile_rows == signature) {
         link.fixed_peak_profile = experiment.linked_structures.front()->fixed_peak_profile;
         return;
     }
@@ -1840,8 +2269,8 @@ void import_phase_peak(const PCR& pcr, Pattern& pattern, LinkedStructure& link, 
         auto* shared_parameter = shared.at(name);
         const auto common = source_code(refine, shared_parameter);
         const auto specific = source_code(phase_refine, parameter);
-        if (specific.value == common.value && specific.code == common.code &&
-            specific.multiplier == common.multiplier) {
+        if (specific.code == common.code && specific.multiplier == common.multiplier &&
+            same_profile_value(parameter->spec, specific.value, common.value)) {
             continue;
         }
         if (specific.code == 0.) {
@@ -1864,6 +2293,28 @@ void import_phase_peak(const PCR& pcr, Pattern& pattern, LinkedStructure& link, 
     refine.transformed_independent_pairs.insert(refine.transformed_independent_pairs.end(),
                                                 phase_refine.transformed_independent_pairs.begin(),
                                                 phase_refine.transformed_independent_pairs.end());
+}
+
+std::vector<Row> cw_profile_signature(const CodedRow& width, const CodedRow& shape, const CodedRow& scale) {
+    return {width.values, width.codes, shape.values, shape.codes, {scale.values[1], scale.codes[1]}};
+}
+
+std::vector<Row> classic_cw_source_signature(const PCR& pcr, std::size_t begin, std::size_t end,
+                                             const CodedRow& width, const CodedRow& shape, const CodedRow& scale,
+                                             double strain_model) {
+    auto signature = cw_profile_signature(width, shape, scale);
+    signature.push_back({strain_model});
+    const int size_model = width.values.size() > 7 ? integer(width.values[7], pcr.path.string()) : 0;
+    if (size_model == 1 || size_model == -1) {
+        signature.push_back(fullprof_size_axis(pcr, begin, end));
+    } else {
+        for (const auto& names : fullprof_broadening::harmonic_lines(size_model)) {
+            auto row = fullprof_size_harmonic_row(pcr, begin, end, names);
+            signature.push_back(std::move(row.values));
+            signature.push_back(std::move(row.codes));
+        }
+    }
+    return signature;
 }
 
 struct MagneticType {
@@ -2832,16 +3283,26 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     // Profile matching with a constant scale (Jbt=2) is a Le Bail fit (ADR-0114). It needs no
     // atoms; atoms it has give the intensities FullProf starts from.
     const bool le_bail = options[jbt] == 2.;
-    // Profile matching with constant relative intensities (Jbt=3): the intensities come from the
-    // phase's .hkl file (Irf=2) and stay fixed while its scale is refined. That is a Pawley
-    // structure with every row held.
+    // Jbt=3 takes fixed relative intensities from the phase's .hkl file (Irf=2)
+    // and refines the phase scale.
     const bool fixed_intensities = !magnetic && options[jbt] == 3.;
+    // Str=3 is the quadratic size with FullProf's generalised strain (STR4-STR15), which EDI has no model for.
+    const double str = options[isy + 1];
+    if (str == 3.) {
+        pcr.fail("FullProf's generalised strain (Str=3, STR4-STR15) is not read; EDI reads Stephens strain (Str=1 or "
+                 "-1) and the quadratic size (Str=2 or -1)",
+                 phase);
+    }
     if (count < (le_bail || fixed_intensities ? 0 : 1) ||
         (!magnetic &&
          ((options[jbt] != 0. && !le_bail && !fixed_intensities && !nuclear_mode_phase) || options[isy] != 0.)) ||
-        options[isy + 1] != 0. || options[nvk] != 0.) {
+        (str != 0. && str != 1. && str != 2. && str != -1.) || options[nvk] != 0.) {
         pcr.fail("Unsupported FullProf phase type, symmetry operators or propagation vectors", phase);
     }
+    // Str=1 or -1: the phase's strain is Stephens' quartic form (S_HKL); Str=2 or -1: its size is the quadratic form
+    // (SZ1-SZ6). Both are read per pattern below.
+    const bool stephens = str == 1. || str == -1.;
+    const bool quadratic = str == 2. || str == -1.;
     if (le_bail) {
         structure->calc_method = "le_bail";
     } else if (fixed_intensities) {
@@ -3324,8 +3785,9 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             continue;
         }
         const auto scale = pair_after(pcr, pcr.require("scale ", begin, limit), limit, 6, 5);
-        pcr.zero(scale.values, 3, scale.values.size(), "phase strain");
-        pcr.zero(scale.codes, 3, scale.codes.size(), "phase strain code");
+        const std::size_t strain_end = stephens ? std::min<std::size_t>(6, scale.values.size()) : scale.values.size();
+        pcr.zero(scale.values, 3, strain_end, "phase strain");
+        pcr.zero(scale.codes, 3, std::min(strain_end, scale.codes.size()), "phase strain code");
         const auto bov = scale.at(2);
         if (pattern.enabled && overall_b &&
             (overall_b->value != bov.value || overall_b->code != bov.code)) {
@@ -3364,7 +3826,10 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         if (pattern.tof()) {
             const auto sigma = pair_after(pcr, pcr.require("sigma-2 ", begin, limit), limit, 7);
             const auto gamma = pair_after(pcr, pcr.require("gamma-2 ", begin, limit), limit, 5);
-            auto signature = profile_signature(sigma, shape, gamma);
+            CodedRow sigma_instrument = sigma;
+            CodedRow gamma_instrument = gamma;
+            tof_instrument_part(sigma_instrument, gamma_instrument);
+            auto signature = profile_signature(sigma_instrument, shape, gamma_instrument);
             const auto shape_start = pcr.require("pref1 ", begin, limit);
             auto shape_codes = pcr.next(pcr.next(shape_start + 1, limit) + 1, limit);
             CodedRow thermal;
@@ -3391,7 +3856,14 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                     absorption.values[3] = 0.;
                 }
             }
-            signature.push_back(absorption.values.empty() ? Row(4, 0.) : absorption.values);
+            const bool first = pattern.instrument_profile_rows.empty();
+            const auto absorption_values = absorption.values.empty() ? Row(4, 0.) : absorption.values;
+            if (first) {
+                pattern.tof_absorption = absorption_values;
+            } else if (pattern.tof_absorption != absorption_values) {
+                note("FullProf absorption of phase '" + structure->name.value() + "' in experiment '" +
+                     pattern.model->name.value() + "' differs from the first phase's absorption");
+            }
             // The special reflections follow: h k l nvk, then D-HG^2, D-HL, Shift, Del_alpha and Del_beta, each with
             // its code. They add to sigma_0^2, gamma_0 and the zero of their reflection.
             auto special_line = absorption_line != last && !absorption.values.empty()
@@ -3425,24 +3897,139 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 pattern.model->special_reflections.push_back(row);
                 ++special_line;
             }
-            const bool first = pattern.profile_rows.empty();
-            if (!first && pattern.profile_rows.back() != signature.back()) {
-                note("FullProf absorption of phase '" + structure->name.value() + "' in experiment '" +
-                     pattern.model->name.value() + "' differs from the first phase's absorption");
-            }
             import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
                               [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
                                   tof_profile(pcr, pattern, experiment, profile_refine, sigma, gamma, shape, thermal,
                                               first ? absorption : CodedRow{});
                               });
+            const auto terms = tof_sample_terms(sigma, gamma);
+            anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
+                             sigma.values.size() > 7 ? sigma.values[7] : 0., sigma.at(6));
+            if (quadratic) {
+                if (sigma.values.size() > 7 && sigma.values[7] != 0.) {
+                    pcr.fail("FullProf phase '" + structure->name.value() +
+                                 "' has both the quadratic size (Str) and a Size-Model; EDI reads one size model",
+                             begin);
+                }
+                if ((terms[0].value != 0. || terms[0].code != 0. || terms[2].value != 0. || terms[2].code != 0.)) {
+                    pcr.fail("FullProf isotropic size of phase '" + structure->name.value() +
+                                 "' beside its quadratic size is not read on time of flight",
+                             begin);
+                }
+                quadratic_size(pcr, pattern, refine, *structure, begin, limit, {});
+            }
+            // TOF Str=1 is the constant-wavelength form in d* (measured with fp2k), so the same reader serves.
+            if (stephens) stephens_strain(pcr, pattern, refine, *structure, begin, limit);
+            // The phase's own isotropic size and strain terms; a code two phases share ties them.
+            if (std::any_of(terms.begin(), terms.end(),
+                            [](const Coded& term) { return term.value != 0. || term.code != 0.; })) {
+                SampleBroadening& row = broadening_row(pattern, *structure);
+                refine.set(row.broad_gauss_size, terms[0]);
+                refine.set(row.broad_gauss_strain, terms[1]);
+                refine.set(row.broad_lorentz_size, terms[2]);
+                refine.set(row.broad_lorentz_strain, terms[3]);
+            }
         } else {
             const auto width = pair_after(pcr, pcr.require("u ", begin, limit), limit, 7);
-            auto signature = profile_signature(width, shape, {});
+            pcr.zero(width.values, 8, width.values.size(), "CWL width row");
+            if (pattern.profile != 7) {
+                pcr.zero(width.values, 5, 7, "non-TCH size coefficients");
+                pcr.zero(width.codes, 5, 6, "non-TCH size refinement");
+            }
+            CodedRow shared = cw_instrument_part(width);
+            if (pattern.profile == 7) {
+                // TCH X and Y are the phase's Lorentzian strain and size, so phases may differ in them.
+                for (std::size_t column = 3; column < 5 && column < shared.values.size(); ++column) {
+                    shared.values[column] = 0.;
+                }
+                for (std::size_t column = 3; column < 5 && column < shared.codes.size(); ++column) {
+                    shared.codes[column] = 0.;
+                }
+                // Beside a resolution file U is the phase's Gaussian strain.
+                if (pattern.resolution_bank() != nullptr) {
+                    shared.values[0] = 0.;
+                    if (!shared.codes.empty()) shared.codes[0] = 0.;
+                }
+            }
+            auto signature = profile_signature(shared, shape, {});
             signature.push_back({scale.values[1], scale.codes[1]});
             import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
                               [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
                                   cw_profile(pcr, pattern, experiment, profile_refine, scale, width, shape);
                               });
+            const Coded gauss_size = width.at(5);
+            Coded lorentz_size = width.at(6);
+            if (anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
+                                 width.values.size() > 7 ? width.values[7] : 0., lorentz_size)) {
+                lorentz_size = {};
+            }
+            const auto set = [](const Coded& term) { return term.value != 0. || term.code != 0.; };
+            const double size_model = width.values.size() > 7 ? width.values[7] : 0.;
+            if (quadratic && size_model != 0.) {
+                pcr.fail("FullProf phase '" + structure->name.value() +
+                             "' has both the quadratic size (Str) and a Size-Model; EDI reads one size model",
+                         begin);
+            }
+            if (quadratic && pattern.profile != 7) {
+                quadratic_size(pcr, pattern, refine, *structure, begin, limit, lorentz_size);
+                lorentz_size = {};
+            }
+            if (pattern.profile == 7) {
+                // FullProf's H_L = X tan θ + (Y + LorSiz) / cos θ: X is the phase's Lorentzian strain, and Y and
+                // LorSiz add into its Lorentzian size, one of them at most varying. A harmonic or quadratic size,
+                // Lorentzian too, takes that isotropic size into its own form.
+                // Beside a resolution file U is the phase's Gaussian strain.
+                const Coded x = width.at(3);
+                const Coded y = width.at(4);
+                const Coded u = pattern.resolution_bank() != nullptr ? width.at(0) : Coded{};
+                if (stephens && set(x)) {
+                    pcr.fail("FullProf X of phase '" + structure->name.value() +
+                                 "' beside its Stephens strain is not read: X tan θ is an isotropic Lorentzian strain, "
+                                 "which EDI's Stephens model does not add; set X to 0 or Str to 0",
+                             begin);
+                }
+                if (stephens && set(u)) {
+                    pcr.fail("FullProf U of phase '" + structure->name.value() +
+                                 "' beside a resolution file and its Stephens strain is not read: U tan²θ is an isotropic "
+                                 "Gaussian strain, which EDI's Stephens model does not add; set U to 0 or Str to 0",
+                             begin);
+                }
+                if (y.code != 0. && lorentz_size.code != 0.) {
+                    pcr.fail("FullProf varies both Y and LorSiz of phase '" + structure->name.value() +
+                                 "', which are one Lorentzian size in EDI",
+                             begin);
+                }
+                Coded size{y.value + lorentz_size.value, y.code != 0. ? y.code : lorentz_size.code,
+                           y.code != 0. ? y.multiplier : lorentz_size.multiplier};
+                const bool harmonic = size_model != 0. && size_model != 1. && size_model != -1.;
+                if (quadratic || harmonic) {
+                    if (set(gauss_size)) {
+                        pcr.fail("FullProf GauSiz of phase '" + structure->name.value() + "' beside its " +
+                                     (quadratic ? "quadratic" : "harmonic") +
+                                     " size is not read: that size is Lorentzian",
+                                 begin);
+                    }
+                    if (quadratic) {
+                        quadratic_size(pcr, pattern, refine, *structure, begin, limit, size);
+                    } else if (set(size)) {
+                        isotropic_into_harmonic(pcr, pattern, refine, *structure, begin, size);
+                    }
+                    size = {};
+                }
+                if (set(gauss_size) || set(size) || set(x) || set(u)) {
+                    SampleBroadening& row = broadening_row(pattern, *structure);
+                    refine.set(row.broad_gauss_size, gauss_size);
+                    refine.set(row.broad_lorentz_size, size);
+                    refine.set(row.broad_lorentz_strain, x);
+                    if (set(u)) refine.set(row.broad_gauss_strain, u);
+                }
+            }
+            if (stephens) stephens_strain(pcr, pattern, refine, *structure, begin, limit);
+            if (!multi && !pattern.xray() && !magnetic) {
+                // A classic magnetic overlay must match its nuclear phase's full source profile.
+                pattern.cw_source_profiles.emplace(
+                    structure->name.value(), classic_cw_source_signature(pcr, begin, limit, width, shape, scale, str));
+            }
         }
     }
     if (profile_number != profiles.size()) {
@@ -3475,8 +4062,6 @@ void classic_magnetic_overlay(const PCR& pcr, Project& project, Pattern& pattern
     const auto scale = pair_after(pcr, pcr.require("scale ", profile, end), end, 6, 5);
     const auto width = pair_after(pcr, pcr.require("u ", profile, end), end, 7);
     const auto shape = pair_after(pcr, pcr.require("pref1 ", profile, end), end, 6);
-    auto signature = profile_signature(width, shape, {});
-    signature.push_back({scale.values[1], scale.codes[1]});
     pcr.zero(scale.values, 3, scale.values.size(), "magnetic overlay strain");
     pcr.zero(scale.codes, 3, scale.codes.size(), "magnetic overlay strain code");
     const auto bov = scale.at(2);
@@ -3516,7 +4101,9 @@ void classic_magnetic_overlay(const PCR& pcr, Project& project, Pattern& pattern
         pcr.fail("FullProf magnetic overlay has no nuclear phase with matching scale, cell and overall B", phase);
     }
     auto& structure = *matched;
-    if (signature != pattern.phase_profile_rows.at(structure.name.value())) {
+    const auto nuclear_profile = pattern.cw_source_profiles.find(structure.name.value());
+    if (nuclear_profile == pattern.cw_source_profiles.end() ||
+        nuclear_profile->second != classic_cw_source_signature(pcr, profile, end, width, shape, scale, options[9])) {
         pcr.fail("FullProf magnetic and nuclear overlays use different powder profiles", profile);
     }
     const auto count_line = pcr.require("nsym cen laue magmat", phase + 1, atom_header);
@@ -4060,6 +4647,25 @@ double fullprof_range_tolerance(double value) {
     return std::isfinite(representable) ? std::max(1.e-6, static_cast<double>(representable - stored)) : 1.e-6;
 }
 
+static double tof_window_padding(double cutoff) {
+    // Measure the Hann ramp's lost Lorentzian tail area as a width at the peak's unit height.
+    // The ramp averages one half, and the unit-height, unit-FWHM Lorentzian integrates to atan(2x)/2.
+    const double core = detail::peak_window_core(cutoff);
+    return 0.25 * (std::atan(2.0 * cutoff) - std::atan(2.0 * core));
+}
+
+double native_tof_cutoff_from_fullprof(double cutoff) {
+    double native = cutoff;
+    for (int step = 0; step < 16; ++step) {
+        native = cutoff + tof_window_padding(native);
+    }
+    return native;
+}
+
+double fullprof_tof_cutoff_from_native(double cutoff) {
+    return cutoff - tof_window_padding(cutoff);
+}
+
 double fullprof_powder_scale_in_native_units(const Structure& structure) {
     // For nuclear diffraction in explicit rhombohedral axes, FullProf retains
     // the factor of three in its reflection amplitude. Native amplitudes on
@@ -4178,6 +4784,11 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
             if (exp.linked_structures.empty()) {
                 pcr.fail("No FullProf phase contributes to " + exp.name.value());
             }
+            if (!pattern.instrument_y_phase.empty() && exp.linked_structures.size() > 1) {
+                pcr.fail("FullProf phase '" + pattern.instrument_y_phase + "' has Y or LorSiz beside its quadratic "
+                         "size, which EDI keeps as the TCH Y of " + exp.name.value() +
+                         "; that Y would widen the pattern's other phases too");
+            }
             if (pattern.single_crystal()) {
                 reflection_data(pcr, pattern, refine, project);
             } else {
@@ -4186,6 +4797,13 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
                     Edit::data_range(exp, pattern.lo, pattern.hi, pattern.step)();
                 } else {
                     powder_data(pcr, pattern);
+                }
+                try {
+                    settle_isotropic_models(*pattern.model);
+                } catch (const std::invalid_argument& error) {
+                    pcr.fail(std::string("FullProf adds isotropic and anisotropic broadening of one kind, which EDI "
+                                         "keeps apart: ") +
+                             error.what());
                 }
                 project.experiments.push_back(pattern.model);
             }

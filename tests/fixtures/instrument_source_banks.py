@@ -22,11 +22,11 @@ TRANSPARENCY = '_instrument.calib_sample_transparency'
 POLARIZATION = '_instrument.setup_polarization_coefficient'
 MONOCHROMATOR = '_instrument.setup_monochromator_twotheta'
 BANK_ANGLE = '_instrument.setup_twotheta_bank'
-FCJ = ('_peak.asym_fcj_1', '_peak.asym_fcj_2')
-TYPE = '_peak.type'
+FCJ = ('_instrument_profile.asym_fcj_sl', '_instrument_profile.asym_fcj_dl')
+TYPE = '_peak_profile.function'
 PROBE = '_experiment_type.radiation_probe'
-GAUSS = '_peak.gauss_law'
-LORENTZ = '_peak.lorentz_law'
+GAUSS = '_instrument_profile.broad_gauss_law'
+LORENTZ = '_instrument_profile.broad_lorentz_law'
 RECIPROCAL = '_instrument.calib_d_to_tof_reciprocal'
 CW_OFFSETS = {native.CW_ZERO: 0.125, DISPLACEMENT: 0.08, TRANSPARENCY: 0.06}
 TOF_OFFSETS = {native.TOF_ZERO: 13.5, THERMAL: 6.75}
@@ -117,7 +117,7 @@ def cif_cases():
     ):
         framed = cw
         if name == 'schema-text':
-            framed = framed.replace('_edi.schema_version 3\n', '')
+            framed = framed.replace('_edi.schema_version 6\n', '')
         framed = framed.replace('data_bank\n', 'data_bank\n' + text_value, 1)
         yield cif_case(f'cif-framing-{name}', native.CW_LAW, text=framed)
 
@@ -185,10 +185,10 @@ def cif_cases():
         yield cif_case(f'cif-{geometry}-table-with-id', fields, knots={'id': (1, 2), **knots})
         table = native.cif_text(fields, knots)
         for tag, tail in (
-            ('auxiliary-id', 'loop_\n_peak_table.id\n1\n'),
+            ('auxiliary-id', 'loop_\n_instrument_profile_table.id\n1\n'),
             (
                 'wrong-axis',
-                'loop_\n_peak_table.'
+                'loop_\n_instrument_profile_table.'
                 + ('two_theta' if geometry == 'tof' else 'd_spacing')
                 + '\n1\n',
             ),
@@ -220,8 +220,8 @@ def fullprof_cases():
     )
     # FullProf Res=1 uses native angular widths; its CTHM is cos²(2θ_m).
     cw_expected = native.CW_LAW | {
-        TYPE: 'cwl-tch-pseudo-voigt-fcj',
-        '_peak.broad_gauss_v': 0.001,
+        TYPE: 'cwl_tch_pseudo_voigt_fcj',
+        '_instrument_profile.broad_gauss_v': 0.001,
         FCJ[0]: 0.021,
         FCJ[1]: 0.037,
         POLARIZATION: 0.5,
@@ -247,7 +247,7 @@ def fullprof_tof_cases():
     dtt_t, inverse, x_cross, width = numbers(raw, 'D2TOT')
     rates = (*numbers(raw, 'ALFBE'), *numbers(raw, 'ALFBT'))
     ordered_rates = tuple(
-        f'_peak.{kind}_{branch}_{order}'
+        f'_instrument_profile.{kind}_time_{branch}_{order}'
         for branch in ('epithermal', 'thermal')
         for order in range(2)
         for kind in ('rise', 'decay')
@@ -276,7 +276,7 @@ def fullprof_tof_cases():
     first = raw[raw.index('TOFRG') :]
     second = first.replace('7478.332', '7541.25').replace('32.000', '37.500')
     multi = 'NPROF 10\n' + first + 'NPROF 10\n' + second
-    chosen = expected | {native.DIFC: 7541.25, '_peak.broad_gauss_sigma_1': 37.5}
+    chosen = expected | {native.DIFC: 7541.25, '_instrument_profile.broad_gauss_sigma_1': 37.5}
     yield Case('irf-crossover-bank-2', '.irf', 'fullprof-irf', multi, chosen, '2', ('1', '2'))
     yield Case(
         'irf-ambiguous-bank',
@@ -320,10 +320,10 @@ def gsas_expected(text, bank):
             native.TOF_ZERO: zero,
             BANK_ANGLE: angle,
             RECIPROCAL: 0,
-            '_peak.rise_alpha_0': 0,
-            '_peak.rise_alpha_1': alpha,
-            '_peak.decay_beta_0': beta0,
-            '_peak.decay_beta_1': beta1,
+            '_instrument_profile.rise_alpha_0': 0,
+            '_instrument_profile.rise_alpha_1': alpha,
+            '_instrument_profile.decay_beta_0': beta0,
+            '_instrument_profile.decay_beta_1': beta1,
         }
     )
 
@@ -388,17 +388,17 @@ def gsas_cases():
     text = '#GSAS-II instrument\n#Bank 1:\n' + block(other) + '#Bank 2:\n' + block(raw)
     gaussian_variance_to_fwhm_squared = 8 * np.log(2) / 10_000
     valid = native.CW_LAW | {
-        TYPE: 'cwl-tch-pseudo-voigt-fcj',
+        TYPE: 'cwl_tch_pseudo_voigt_fcj',
         PROBE: 'neutron',
         native.WAVELENGTH: raw['Lam'],
         native.CW_ZERO: raw['Zero'],
         native.RATIO: 0,
-        '_peak.broad_gauss_u': raw['U'] * gaussian_variance_to_fwhm_squared,
-        '_peak.broad_gauss_v': raw['V'] * gaussian_variance_to_fwhm_squared,
+        '_instrument_profile.broad_gauss_u': raw['U'] * gaussian_variance_to_fwhm_squared,
+        '_instrument_profile.broad_gauss_v': raw['V'] * gaussian_variance_to_fwhm_squared,
         native.WIDTH: raw['W'] * gaussian_variance_to_fwhm_squared,
-        '_peak.broad_lorentz_x': raw['Y'] / 100,
-        '_peak.broad_lorentz_y': raw['X'] / 100,
-        '_peak.broad_lorentz_z': raw['Z'] / 100,
+        '_instrument_profile.broad_lorentz_x': raw['Y'] / 100,
+        '_instrument_profile.broad_lorentz_y': raw['X'] / 100,
+        '_instrument_profile.broad_lorentz_z': raw['Z'] / 100,
         FCJ[0]: raw['SH/L'] / 2,
         FCJ[1]: raw['SH/L'] / 2,
     }
@@ -467,16 +467,16 @@ def maud_expected(wavelength, *, active, offset=None):
     # axis, so the offset applied to the calculated peak position has the opposite sign.
     values = {tag: native.CW_SETUP[tag] for tag in ('_experiment_type.beam_mode', PROBE)}
     values |= {
-        TYPE: 'cwl-pseudo-voigt-fcj' if active else 'cwl-pseudo-voigt',
+        TYPE: 'cwl_pseudo_voigt_fcj' if active else 'cwl_pseudo_voigt',
         native.WAVELENGTH: wavelength,
         native.RATIO: 0,
         POLARIZATION: 0.5,
-        GAUSS: 'tan',
+        GAUSS: 'tan_theta',
         native.WIDTH: 0.00252935,
-        '_peak.broad_gauss_v': 0.002716717,
-        '_peak.broad_gauss_u': 0.002312246,
-        '_peak.mixing_eta_0': 0,
-        '_peak.mixing_eta_1': 0.005,
+        '_instrument_profile.broad_gauss_v': 0.002716717,
+        '_instrument_profile.broad_gauss_u': 0.002312246,
+        '_peak_profile.mixing_eta_0': 0,
+        '_peak_profile.mixing_eta_1': 0.005,
     }
     if offset is not None:
         values[native.CW_ZERO] = -offset
@@ -700,7 +700,12 @@ def assert_values(case, fields, block, receiver):
         fields |= dict.fromkeys(inactive_polynomial, 0)
     if not case.tof and case.expected[PROBE] == 'xray':
         fields.setdefault(native.RATIO, 0)
-    scope = {native.KIND: 'law', native.LAW: 'polynomial', GAUSS: 'tan', LORENTZ: 'tan'}
+    scope = {
+        native.KIND: 'law',
+        native.LAW: 'polynomial',
+        GAUSS: 'tan_theta',
+        LORENTZ: 'tan_theta',
+    }
     reported = set(map(gemmi.cif.as_string, block.find_values('_instrument_file_item.tag')))
     for tag, wanted in fields.items():
         actual = token(block, tag)
@@ -710,7 +715,12 @@ def assert_values(case, fields, block, receiver):
             assert measured == pytest.approx(wanted_number, rel=5e-6, abs=1e-10), (
                 f'{case.name} must persist the chosen value of {tag}, got {actual!r}.'
             )
-        elif tag.startswith(('_experiment_type.', '_peak.', '_instrument.')):
+        elif tag.startswith((
+            '_experiment_type.',
+            '_peak_profile.',
+            '_instrument_profile.',
+            '_instrument.',
+        )):
             assert (actual or scope.get(tag)) == str(wanted).strip("'"), (
                 f'{case.name} must persist the chosen selector {tag}, got {actual!r}.'
             )
@@ -729,11 +739,11 @@ def assert_values(case, fields, block, receiver):
     for name, authored in case.knots.items():
         if name == 'id':
             continue
-        values = tuple(map(float, block.find_values(f'_peak_table.{name}')))
+        values = tuple(map(float, block.find_values(f'_instrument_profile_table.{name}')))
         assert values == authored, f'{case.name} must keep the validated table column {name}.'
-    assert bool(block.find('_peak_table.', ['broad_lorentz_fwhm'])) == bool(case.knots), (
-        f'{case.name} must save only the selected law or table.'
-    )
+    assert bool(block.find('_instrument_profile_table.', ['broad_lorentz_fwhm'])) == bool(
+        case.knots
+    ), f'{case.name} must save only the selected law or table.'
 
 
 def assert_maud_grid(case, block):
@@ -801,7 +811,7 @@ def assert_replaced(case, root, accepted, error, saved):
         assert (
             token(experiment_block(reopen_target), '_instrument_file.bank') == case.expected_bank
         ), f'{case.name} must retain its single declared bank after native reopen.'
-    sample = reopened.experiments['bank'].peak.broad_gauss_size
+    sample = reopened.experiments['bank'].microstructure['phase'].size_gauss
     assert sample.value == 0.023 and sample.free, 'Instrument admission must preserve the sample.'
     actual = native.profile(reopened)
     delta = np.linalg.norm(actual - reference) / np.linalg.norm(reference)

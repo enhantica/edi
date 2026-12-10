@@ -53,7 +53,7 @@ void tof_lines(Bank& bank, const std::string& peak_type) {
     bank.line("_experiment_type.beam_mode time-of-flight");
     bank.line("_experiment_type.radiation_probe neutron");
     bank.line("_experiment_type.scattering_type bragg");
-    bank.line("_peak.type " + peak_type);
+    bank.line("_peak_profile.function " + peak_type);
 }
 
 // A TCH bank: Gaussian variances (centidegrees²), Lorentzian X (1/cos θ) and Y (tan θ) and Z (centidegrees), the two
@@ -62,25 +62,18 @@ void tof_lines(Bank& bank, const std::string& peak_type) {
 void cw_widths(Bank& bank, double u, double v, double w, double x, double y, double z, double s_l, double h_l,
                bool z_given) {
     const bool fcj = s_l != 0. || h_l != 0.;
-    bank.line(std::string("_peak.type ") + (fcj ? "cwl-tch-pseudo-voigt-fcj" : "cwl-tch-pseudo-voigt"));
-    bank.line("_peak.gauss_law tan");
-    bank.line("_peak.lorentz_law tan");
-    bank.item("_peak.broad_gauss_u", u * kGaussian);
-    bank.item("_peak.broad_gauss_v", v * kGaussian);
-    bank.item("_peak.broad_gauss_w", w * kGaussian);
-    bank.item("_peak.broad_lorentz_x", y / 100.);
-    bank.item("_peak.broad_lorentz_y", x / 100.);
-    bank.item("_peak.broad_lorentz_z", z / 100., z_given);
+    bank.line(std::string("_peak_profile.function ") + (fcj ? "cwl_tch_pseudo_voigt_fcj" : "cwl_tch_pseudo_voigt"));
+    bank.line("_instrument_profile.broad_gauss_law tan_theta");
+    bank.line("_instrument_profile.broad_lorentz_law tan_theta");
+    bank.item("_instrument_profile.broad_gauss_u", u * kGaussian);
+    bank.item("_instrument_profile.broad_gauss_v", v * kGaussian);
+    bank.item("_instrument_profile.broad_gauss_w", w * kGaussian);
+    bank.item("_instrument_profile.broad_lorentz_x", y / 100.);
+    bank.item("_instrument_profile.broad_lorentz_y", x / 100.);
+    bank.item("_instrument_profile.broad_lorentz_z", z / 100., z_given);
     if (fcj) {
-        bank.item("_peak.asym_fcj_1", s_l);
-        bank.item("_peak.asym_fcj_2", h_l);
-    }
-}
-
-void sample_terms(Bank& bank) {
-    for (const char* tag : {"_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_lorentz_size",
-                            "_peak.broad_lorentz_strain"}) {
-        bank.item(tag, 0., false);
+        bank.item("_instrument_profile.asym_fcj_sl", s_l);
+        bank.item("_instrument_profile.asym_fcj_dl", h_l);
     }
 }
 
@@ -172,7 +165,7 @@ Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
         zero("difB");
         zero("beta-q");
         zero("sig-q");
-        tof_lines(bank, "tof-jorgensen-von-dreele");
+        tof_lines(bank, "tof_jorgensen_von_dreele");
         bank.item("_instrument.setup_twotheta_bank", std::abs(value("2-theta")));
         bank.item("_instrument.calib_d_to_tof_linear", value("difC"));
         // A term the format has no place for, or the file leaves out, is held at zero and never counted as given.
@@ -181,17 +174,16 @@ Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
         // The zero is the instrument's in GSAS-II: taken on load, never locked (I7).
         if (given("Zero")) bank.item("_instrument.calib_d_to_tof_offset", value("Zero"));
         // GSAS-II's α is α₁/d alone (GSASIIpwd); edi's α₀ is then 0.
-        bank.item("_peak.rise_alpha_0", 0., false);
-        bank.item("_peak.rise_alpha_1", value("alpha"));
-        bank.item("_peak.decay_beta_0", value("beta-0"));
-        bank.item("_peak.decay_beta_1", value("beta-1"));
-        bank.item("_peak.broad_gauss_sigma_0", value("sig-0"));
-        bank.item("_peak.broad_gauss_sigma_1", value("sig-1"));
-        bank.item("_peak.broad_gauss_sigma_2", value("sig-2"));
-        bank.item("_peak.broad_lorentz_gamma_0", value("Z", 0.), given("Z"));
-        bank.item("_peak.broad_lorentz_gamma_1", value("X"));
-        bank.item("_peak.broad_lorentz_gamma_2", value("Y"));
-        sample_terms(bank);
+        bank.item("_instrument_profile.rise_alpha_0", 0., false);
+        bank.item("_instrument_profile.rise_alpha_1", value("alpha"));
+        bank.item("_instrument_profile.decay_beta_0", value("beta-0"));
+        bank.item("_instrument_profile.decay_beta_1", value("beta-1"));
+        bank.item("_instrument_profile.broad_gauss_sigma_0", value("sig-0"));
+        bank.item("_instrument_profile.broad_gauss_sigma_1", value("sig-1"));
+        bank.item("_instrument_profile.broad_gauss_sigma_2", value("sig-2"));
+        bank.item("_instrument_profile.broad_lorentz_gamma_0", value("Z", 0.), given("Z"));
+        bank.item("_instrument_profile.broad_lorentz_gamma_1", value("X"));
+        bank.item("_instrument_profile.broad_lorentz_gamma_2", value("Y"));
         return bank;
     }
     const bool xray = type == "PXC";
@@ -217,7 +209,6 @@ Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
         bank.item("_instrument.setup_polarization_coefficient",
                   polarization_coefficient(value("Polariz."), value("Azimuth", 0.)));
     }
-    sample_terms(bank);
     return bank;
 }
 
@@ -470,26 +461,25 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
                              : std::vector<std::string>{"g1ec", "g2ec", "gsf", "rstr", "rsta", "rsfc", "L11", "L22",
                                                         "L33", "L12", "L13", "L23"},
                    at);
-        tof_lines(bank, type == 1 ? "tof-jorgensen" : "tof-jorgensen-von-dreele");
+        tof_lines(bank, type == 1 ? "tof_jorgensen" : "tof_jorgensen_von_dreele");
         bank.item("_instrument.setup_twotheta_bank", std::abs(geometry[1]));
         bank.item("_instrument.calib_d_to_tof_linear", calibration[0]);
         bank.item("_instrument.calib_d_to_tof_quadratic", calibration[1]);
         bank.item("_instrument.calib_d_to_tof_reciprocal", 0., false);
         bank.item("_instrument.calib_d_to_tof_offset", calibration[2]);
         const std::size_t s = type == 1 ? 4 : 3;
-        bank.item("_peak.rise_alpha_0", type == 1 ? terms[0] : 0., type == 1);
-        bank.item("_peak.rise_alpha_1", type == 1 ? terms[1] : terms[0]);
-        bank.item("_peak.decay_beta_0", terms[s - 2]);
-        bank.item("_peak.decay_beta_1", terms[s - 1]);
-        bank.item("_peak.broad_gauss_sigma_0", terms[s]);
-        bank.item("_peak.broad_gauss_sigma_1", terms[s + 1]);
-        bank.item("_peak.broad_gauss_sigma_2", terms[s + 2]);
+        bank.item("_instrument_profile.rise_alpha_0", type == 1 ? terms[0] : 0., type == 1);
+        bank.item("_instrument_profile.rise_alpha_1", type == 1 ? terms[1] : terms[0]);
+        bank.item("_instrument_profile.decay_beta_0", terms[s - 2]);
+        bank.item("_instrument_profile.decay_beta_1", terms[s - 1]);
+        bank.item("_instrument_profile.broad_gauss_sigma_0", terms[s]);
+        bank.item("_instrument_profile.broad_gauss_sigma_1", terms[s + 1]);
+        bank.item("_instrument_profile.broad_gauss_sigma_2", terms[s + 2]);
         if (type == 3) {
-            bank.item("_peak.broad_lorentz_gamma_0", terms[6]);
-            bank.item("_peak.broad_lorentz_gamma_1", terms[7]);
-            bank.item("_peak.broad_lorentz_gamma_2", terms[8]);
+            bank.item("_instrument_profile.broad_lorentz_gamma_0", terms[6]);
+            bank.item("_instrument_profile.broad_lorentz_gamma_1", terms[7]);
+            bank.item("_instrument_profile.broad_lorentz_gamma_2", terms[8]);
         }
-        sample_terms(bank);
         return bank;
     }
     // ICONS by column, as the GSAS manual and GSAS-II read it: LAM1 LAM2 ZERO (centidegrees), POLA IPOLA KRATIO.
@@ -537,7 +527,6 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
             bank.item("_instrument.setup_polarization_coefficient", polarization_coefficient(pola.number, azimuth));
         }
     }
-    sample_terms(bank);
     return bank;
 }
 
@@ -741,13 +730,13 @@ void write_instprm(const ExperimentBase& experiment, const std::string& path) {
     const auto put = [&](const std::string& key, double value) { out << key << ':' << number(value) << '\n'; };
     if (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH) {
         const std::string type = effective_peak_type(experiment);
-        if (type != "cwl-tch-pseudo-voigt" && type != "cwl-tch-pseudo-voigt-fcj") {
+        if (type != "cwl_tch_pseudo_voigt" && type != "cwl_tch_pseudo_voigt_fcj") {
             throw IoError("GSAS-II's CW profile is a TCH pseudo-Voigt; this experiment's is " + type);
         }
         if (peak.gauss_law == "two_theta" || peak.lorentz_law == "two_theta") {
             throw IoError("GSAS-II's CW widths are tan θ laws; this experiment has a 2θ polynomial");
         }
-        const bool fcj = type == "cwl-tch-pseudo-voigt-fcj";
+        const bool fcj = type == "cwl_tch_pseudo_voigt_fcj";
         if (fcj && held(peak.asym_fcj_1) != held(peak.asym_fcj_2)) {
             throw IoError("GSAS-II's SH/L is two equal apertures; this experiment's S/L and D/L differ");
         }
@@ -781,7 +770,7 @@ void write_instprm(const ExperimentBase& experiment, const std::string& path) {
     } else {
         const std::string type = effective_peak_type(experiment);
         // A Gaussian Jorgensen profile would read back as Jorgensen-Von Dreele, so only that family is written.
-        if (type != "tof-jorgensen-von-dreele") {
+        if (type != "tof_jorgensen_von_dreele") {
             throw IoError("GSAS-II's TOF profile is Jorgensen–Von Dreele; this experiment's is " + type);
         }
         if (instrument.calib_d_to_tof_law == "crossover") throw IoError("GSAS-II has no thermal/epithermal crossover");

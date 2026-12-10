@@ -96,7 +96,7 @@ def fullprof_records():
         for tag, value in cw.expected.items()
         if tag not in native.CW_TERMS and tag not in {*banks.FCJ, native.SECOND}
     }
-    fields |= {native.KIND: 'table', banks.TYPE: 'cwl-tch-pseudo-voigt', native.RATIO: 0}
+    fields |= {native.KIND: 'table', banks.TYPE: 'cwl_tch_pseudo_voigt', native.RATIO: 0}
     text = (
         'Standalone CW instrument, Res=4\nJOBT XRAY\nWAVE 1.01\nPROF 7 0 0 0\nCTHM 0.25\n'
         '2\n10 0.25 0.05\n170 0.47 0.13\n'

@@ -4920,8 +4920,8 @@ struct AssistantViewModel::State {
             bool owned=false;
             for(const auto& experiment:project->assistantProject()->experiments)if(experiment.get()==view->experiment())owned=true;
             if(!owned)return {};
-            const std::pair<RowTableModel*,QStringView> grids[]{{view->instrument(),u"instrument."},{view->peakBackToBack(),u"peak."},
-                {view->peakGaussian(),u"peak."},{view->peakLorentzian(),u"peak."},{view->peakOther(),u"peak."},{view->peakAsymmetry(),u"peak."},
+            const std::pair<RowTableModel*,QStringView> grids[]{{view->instrument(),u"instrument."},{view->peakBackToBack(),u"instrument_profile."},
+                {view->peakGaussian(),u"instrument_profile."},{view->peakLorentzian(),u"instrument_profile."},{view->peakOther(),u"peak_profile."},{view->peakAsymmetry(),u"instrument_profile."},
                 {view->extinction(),u"extinction."},{view->absorption(),u"absorption."}};
             for(const auto& [fields,control]:grids)
                 if(auto found=row_member(fields,{"parameter"},control);found.model) {
@@ -9399,7 +9399,7 @@ struct AssistantViewModel::State {
         else if (tool == "add_relations" || tool == "edit_relation") route = control_route(u"aliases.");
         else if (structure_app_action(tool) || tool=="load_structure") route = control_route(u"structures.");
         else if (tool=="edit_background" || tool=="estimate_background") route = control_route(u"background.");
-        else if (tool=="edit_experiment") route = control_route(op=="dataset_weight"?u"jointFit.":op=="absorption_type"?u"absorption.":op=="cutoff_fwhm"?u"peak.cutoff_fwhm":u"experiments.");
+        else if (tool=="edit_experiment") route = control_route(op=="dataset_weight"?u"jointFit.":op=="absorption_type"?u"absorption.":op=="cutoff_widths"?u"peak_profile.cutoff_widths":u"experiments.");
         else if (tool=="create_experiment" || tool=="set_experiment_type" || tool=="load_data") route = control_route(u"experiments.");
         else if (tool == "set_parameters") {
             const auto values=args.value("values").toArray();
@@ -12750,7 +12750,7 @@ struct AssistantViewModel::State {
         native_finish(confirmed,selection_progress(run,confirmed));
     }
     static bool experiment_scalar(const Object& args) {
-        const auto op=args.value("operation");return op=="absorption_type" || op=="extinction_type" || op=="mosaic_distribution" || op=="cutoff_fwhm" || op=="dataset_weight";
+        const auto op=args.value("operation");return op=="absorption_type" || op=="extinction_type" || op=="mosaic_distribution" || op=="cutoff_widths" || op=="dataset_weight";
     }
 
     ProjectEditor::CreationAction experiment_action(const std::shared_ptr<NativeCreateWidget>& run) const {
@@ -12762,7 +12762,7 @@ struct AssistantViewModel::State {
         if(op=="peak_profile")return {Action::Kind::PeakProfile,run->operation_member,{},run->arguments.value("value").toString()};
         if(op=="absorption_type")return {Action::Kind::AbsorptionType,run->operation_member,{},run->arguments.value("value").toString()};
         if(op=="extinction_type" || op=="mosaic_distribution")return {op=="extinction_type"?Action::Kind::ExtinctionType:Action::Kind::MosaicDistribution,run->operation_member,{},run->arguments.value("value").toString()};
-        if(op=="cutoff_fwhm" || op=="dataset_weight")return {op=="cutoff_fwhm"?Action::Kind::CutoffFwhm:Action::Kind::DatasetWeight,run->operation_member,{},{},run->arguments.value("value").toDouble()};
+        if(op=="cutoff_widths" || op=="dataset_weight")return {op=="cutoff_widths"?Action::Kind::CutoffFwhm:Action::Kind::DatasetWeight,run->operation_member,{},{},run->arguments.value("value").toDouble()};
         if(op=="exclusion_append")return {Action::Kind::ExclusionAppend,run->operation_member};
         if(op=="exclusion_remove")return {Action::Kind::ExclusionRemove,run->operation_region};
         return {op=="exclusion_start"?Action::Kind::ExclusionStart:Action::Kind::ExclusionEnd,run->operation_region,{},{},run->arguments.value("value").toDouble()};
@@ -12775,7 +12775,7 @@ struct AssistantViewModel::State {
         if(op=="absorption_type")return run->operation_member->absorption.type.value_or("none")==run->arguments.value("value").toString().toStdString();
         if(op=="extinction_type")return run->operation_member->extinction.type.value_or("none")==run->arguments.value("value").toString().toStdString();
         if(op=="mosaic_distribution")return run->operation_member->extinction.mosaic_distribution.value_or("")==run->arguments.value("value").toString().toStdString();
-        if(op=="cutoff_fwhm")return run->operation_member->peak.cutoff_fwhm==run->arguments.value("value").toDouble();
+        if(op=="cutoff_widths")return run->operation_member->peak.cutoff_fwhm==run->arguments.value("value").toDouble();
         if(op=="dataset_weight")return run->operation_member->dataset_weight==run->arguments.value("value").toDouble();
         if(experiment_phase(run->arguments)) {
             if(experiment_phase_index(run)<0)return false;
@@ -12835,7 +12835,7 @@ struct AssistantViewModel::State {
             auto* options=op=="extinction_type"?run->operation_view->extinctionTypeOptions():run->operation_view->mosaicDistributionOptions();
             if((op=="mosaic_distribution" && run->operation_view->mosaicDistribution().isEmpty()) ||
                 options->indexOf(run->arguments.value("value").toString())<0)throw ActionRefusal("unsupported_type","value");
-        } else if(op=="cutoff_fwhm" || op=="dataset_weight") {
+        } else if(op=="cutoff_widths" || op=="dataset_weight") {
             const auto value=run->arguments.value("value");
             if(!value.isDouble() || !std::isfinite(value.toDouble()))throw ActionRefusal("invalid_range","value");
         } else if(op=="peak_profile") {
@@ -12876,7 +12876,7 @@ struct AssistantViewModel::State {
                 QJsonArray types,distributions;for(const auto& token:edi::extinction_type_tokens())types.append(QString::fromStdString(token));
                 for(const auto& token:edi::mosaic_distribution_tokens())distributions.append(QString::fromStdString(token));
                 dataset["extinction_type_options"]=types;dataset["mosaic_distribution_options"]=distributions;
-            } else dataset[op.toString()]=op=="cutoff_fwhm"?member->peak.cutoff_fwhm:member->dataset_weight;
+            } else dataset[op.toString()]=op=="cutoff_widths"?member->peak.cutoff_fwhm:member->dataset_weight;
         }
         if(experiment_phase(run->arguments)) {
             QJsonArray phases;
@@ -12923,7 +12923,7 @@ struct AssistantViewModel::State {
         else if(op=="absorption_type")run->operation_view->setAbsorptionType(run->arguments.value("value").toString());
         else if(op=="extinction_type")run->operation_view->setExtinctionType(run->arguments.value("value").toString());
         else if(op=="mosaic_distribution")run->operation_view->setMosaicDistribution(run->arguments.value("value").toString());
-        else if(op=="cutoff_fwhm")run->operation_view->setCutoffFwhm(run->arguments.value("value").toDouble());
+        else if(op=="cutoff_widths")run->operation_view->setCutoffFwhm(run->arguments.value("value").toDouble());
         else if(op=="dataset_weight")run->operation_view->setDatasetWeight(run->arguments.value("value").toDouble());
         else if(op=="phase_append")run->operation_view->linkedStructures()->append();
         else if(op=="phase_retarget")run->operation_view->linkedStructures()->setStructureId(experiment_phase_index(run),run->arguments.value("value").toString());
@@ -13531,12 +13531,12 @@ struct AssistantViewModel::State {
                 const auto op=args.value("operation");
                 const auto target=weight?QString("jointFit.weight.%1").arg(individual_member_index(run)):
                     op=="extinction_type"?QStringLiteral("extinction.type"):op=="mosaic_distribution"?QStringLiteral("extinction.mosaicDistribution"):
-                    op=="absorption_type"?QStringLiteral("absorption.type"):op=="cutoff_fwhm"?QStringLiteral("peak.cutoff_fwhm"):
+                    op=="absorption_type"?QStringLiteral("absorption.type"):op=="cutoff_widths"?QStringLiteral("peak_profile.cutoff_widths"):
                     op=="phase_append"?QStringLiteral("linkedStructure.append"):
                     op=="phase_retarget"?QString("linkedStructure.structureId.%1").arg(experiment_phase_index(run)):
                     op=="phase_enabled"?QString("linkedStructure.enabled.%1").arg(experiment_phase_index(run)):
                     op=="phase_remove"?QString("linkedStructure.remove.%1").arg(experiment_phase_index(run)):
-                    op=="peak_profile"?QStringLiteral("peak.type"):op=="exclusion_append"?QStringLiteral("excludedRegions.append"):
+                    op=="peak_profile"?QStringLiteral("peak_profile.function"):op=="exclusion_append"?QStringLiteral("excludedRegions.append"):
                     QString(op=="exclusion_start"?"excludedRegion.start.%1":op=="exclusion_end"?"excludedRegion.end.%1":"excludedRegion.remove.%1").arg(experiment_region_index(run));
                 add({Kind::FileLoadCue,target});
             }
@@ -14335,7 +14335,7 @@ struct AssistantViewModel::State {
         else if (step.target == "experimentType.sampleForm") action = Action{Action::Kind::ExperimentType, experiment, "sampleForm", run->arguments.value("token").toString()};
         else if (step.target == "experimentType.beamMode") action = Action{Action::Kind::ExperimentType, experiment, "beamMode", run->individual_tool.isEmpty()?QStringLiteral("constant wavelength"):run->arguments.value("token").toString()};
         else if (step.target == "experimentType.radiationProbe") action = Action{Action::Kind::ExperimentType, experiment, "radiationProbe", run->individual_tool.isEmpty()?QStringLiteral("neutron"):run->arguments.value("token").toString()};
-        else if (step.target == "peak.type") action = Action{Action::Kind::PeakProfile, experiment, {}, step.text};
+        else if (step.target == "peak_profile.function") action = Action{Action::Kind::PeakProfile, experiment, {}, step.text};
         else if (step.target == "excludedRegions.append") action = Action{Action::Kind::ExclusionAppend, experiment};
         if (action) {
             run->edit_scope = begin_own_edit();
@@ -14458,7 +14458,7 @@ struct AssistantViewModel::State {
                 throw ActionRefusal("target_unavailable","experiment");
         }
         int option = step.option;
-        if (step.target == "peak.type") {
+        if (step.target == "peak_profile.function") {
             auto* peakOptions = run->project->currentExperiment()->peakTypeOptions(); option = peakOptions->indexOf(step.text);
             if (option < 0) throw std::runtime_error("The requested profile is not an offered original option");
             if (target->property("currentIndex").toInt() == option) { create_widget_advance(run); return; }
@@ -14644,7 +14644,7 @@ struct AssistantViewModel::State {
                            std::optional<Action::Kind> action=std::nullopt,const QString& field=QString{},const ControlRoute* category=nullptr) {
             if(run->inputs.size()>=std::numeric_limits<int>::max())throw std::length_error("Original setup has too many controls");
             generic_measured_size(target);generic_measured_size(text);generic_measured_size(field);
-            NativeCreateWidget::Input step{kind,target,text,kind==Kind::Choose && target!="peak.type"?0:-1,-1,row,action,field};
+            NativeCreateWidget::Input step{kind,target,text,kind==Kind::Choose && target!="peak_profile.function"?0:-1,-1,row,action,field};
             // A background or value step is run by a child, which shows its own control's page and tab.
             if(target.startsWith(u'$')) {
                 if(target.startsWith(QLatin1StringView("$background")))step.route=control_route(u"background.");
@@ -14716,7 +14716,7 @@ struct AssistantViewModel::State {
                         add(Kind::Text,QString("excludedRegion.end.%1").arg(i),number(region.second.get()));
                     }
                 } else {
-                    if(category->id=="peak")add(Kind::Choose,"peak.type",QString::fromStdString(edi::effective_peak_type(experiment)));
+                    if(category->id=="peak_profile")add(Kind::Choose,"peak_profile.function",QString::fromStdString(edi::effective_peak_type(experiment)));
                     for(const auto& field:category->fields)if(field.parameter && field.used_by_profile)value(field.parameter);
                     for(const auto& field:category->asymmetry)if(field.parameter && field.used_by_profile)value(field.parameter);
                 }

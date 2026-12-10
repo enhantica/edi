@@ -202,16 +202,16 @@ steps:
   - app
   - python
   - cli
-  python: experiment.peak.show_supported()
-  cli: grep '^_peak.type' si/experiments/sepd.edi
+  python: experiment.peak_profile.show_supported()
+  cli: grep '^_peak_profile.function' si/experiments/sepd.edi
   callouts:
   - title: Read the peak profile
     text: '**Profile** names the peak shape: **Jorgensen-Von Dreele**, a time-of-flight profile with a sharp rise and a slower
       decay.'
     page: experiment
-    target: peak.type
+    target: peak_profile.function
     tab: basic
-  explain: The experiment uses `tof-jorgensen-von-dreele`, a time-of-flight peak shape with a sharp rise and a slower decay.
+  explain: The experiment uses `tof_jorgensen_von_dreele`, a time-of-flight peak shape with a sharp rise and a slower decay.
     In the Python list, the asterisk marks the profile the experiment uses.
 - id: step-06
   action: Run the prepared fit.

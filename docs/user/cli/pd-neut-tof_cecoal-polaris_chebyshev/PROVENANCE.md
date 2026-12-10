@@ -6,7 +6,7 @@
 
 - **Occupancy.** A `.pcr` `Occ` is site occupancy x site multiplicity / general multiplicity; the project
   declares the site occupancy.
-- **`Wdt`** is `_peak.cutoff_fwhm`.
+- **`Wdt`** is `_peak_profile.cutoff_widths`.
 - **Scattering lengths.** Sears (1992), `sears1992`: FullProf's own table.
 - **Al3.** FullProf refines Al3 to a site occupancy of 1.020(8), outside crysta's admitted [0, 1] at load; the
   project starts it at 1, free as in FullProf.

@@ -68,10 +68,10 @@ LABELS.update({
         'Wavelength',
         'Enter the wavelength used for this measurement, in ångströms.',
     ),
-    'peak.type': ('Profile', 'Choose the peak-shape model for this measurement.'),
-    'peak.broad_gauss_u': ('U', 'Set the starting Gaussian width coefficient U.'),
-    'peak.broad_gauss_v': ('V', 'Set the starting Gaussian width coefficient V.'),
-    'peak.broad_gauss_w': ('W', 'Set the starting Gaussian width coefficient W.'),
+    'peak_profile.function': ('Function', 'Choose the peak-shape model for this measurement.'),
+    'instrument_profile.broad_gauss_u': ('U', 'Set the starting Gaussian width coefficient U.'),
+    'instrument_profile.broad_gauss_v': ('V', 'Set the starting Gaussian width coefficient V.'),
+    'instrument_profile.broad_gauss_w': ('W', 'Set the starting Gaussian width coefficient W.'),
     'background_estimate.n_points': (
         'Number of points',
         'Choose the number of background anchors before estimating the baseline.',
@@ -148,7 +148,10 @@ LABELS.update({
         'Instrument',
         'Inspect the measurement conditions and calibration parameters.',
     ),
-    'group.peak': ('Peak profile', 'Choose the peak shape and edit its profile parameters.'),
+    'group.peak_profile': (
+        'Peak profile',
+        'Choose the peak shape and edit the instrument and microstructure parameters.',
+    ),
     'group.data': ('Measured data', 'Inspect the measured range, intensities and uncertainties.'),
     'group.absorption': (
         'Absorption',
@@ -176,8 +179,8 @@ LABELS.update({
         'Pattern updates during a scan',
         'Choose how often the display updates while a scan is fitted.',
     ),
-    'peak.cutoff_fwhm': (
-        'Peak cutoff',
+    'peak_profile.cutoff_widths': (
+        'Cutoff widths',
         'Set the peak calculation window in multiples of the full width at half maximum.',
     ),
     'fitStart.list': (
@@ -681,14 +684,19 @@ def native_options(text: str, by_id: dict[str, dict], root: str = '../') -> str:
 
     def replace(match: re.Match[str]) -> str:
         scene, target, category = match.group(1, 2, 3)
-        options = by_id[scene]['layout']['items'][target].get('options', [])
+        items = by_id[scene]['layout']['items']
+        # The published capture records the original selector and token spellings.
+        legacy_profile = target == 'peak_profile.function' and target not in items
+        selector = 'peak.type' if legacy_profile else target
+        options = items[selector].get('options', [])
         if not options or len({item['token'] for item in options}) != len(options):
             raise ValueError(f'{scene}: {target} needs unique native options')
         rows = []
         for item in options:
             name = html.escape(item['label']).replace('|', '&#124;')
             if category:
-                route = models[category, item['token']]
+                token = item['token'].replace('-', '_') if legacy_profile else item['token']
+                route = models[category, token]
                 name = f'[{name}]({root}physics/{route})'
             rows.append(f'- {name}')
         return match[0].split('\n', 1)[0] + '\n' + '\n'.join(rows) + '\n<!-- /gui-options -->'

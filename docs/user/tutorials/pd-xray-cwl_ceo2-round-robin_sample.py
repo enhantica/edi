@@ -65,7 +65,7 @@ sample.data = edi.ExperimentFactory.from_data_path(
     radiation_probe='xray',
 ).data
 sample.linked_structures.create(structure_id='broadened', scale=1)
-sample.peak.cutoff_fwhm = 30
+sample.peak_profile.cutoff_widths = 30
 sample.background.type = 'chebyshev'
 sample.background_x_min = 20
 sample.background_x_max = 150
@@ -87,8 +87,10 @@ print(sample.instrument_file, sample.instrument_locked)
 # 0.03°², fixed until the next stage: the standard's widths alone are narrower than these lines.
 
 # %%
-sample.peak.broad_lorentz_size = 0.1
-sample.peak.broad_gauss_size = 0.03
+size = sample.microstructure['broadened']
+size.size_model = 'isotropic'
+size.size_lorentz = 0.1
+size.size_gauss = 0.03
 for parameter in project.free_parameters:
     parameter.free = False
 for parameter in [
@@ -114,8 +116,8 @@ project.display.pattern('sample')
 # these data, a strain term goes negative.
 
 # %%
-sample.peak.broad_lorentz_size.free = True
-sample.peak.broad_gauss_size.free = True
+size.size_lorentz.free = True
+size.size_gauss.free = True
 
 # %%
 project.display.parameters.free()
@@ -136,8 +138,8 @@ project.display.pattern('sample')
 
 # %%
 wavelength = sample.instrument.setup_wavelength.value
-lorentz = math.pi / 2 * sample.peak.broad_lorentz_size.value
-gauss = math.sqrt(sample.peak.broad_gauss_size.value) / 2 * math.sqrt(math.pi / math.log(2))
+lorentz = math.pi / 2 * size.size_lorentz.value
+gauss = math.sqrt(size.size_gauss.value) / 2 * math.sqrt(math.pi / math.log(2))
 k = lorentz / (math.sqrt(math.pi) * gauss)
 breadth = gauss * math.exp(-k * k) / math.erfc(k)
 print(f'volume-weighted size: {wavelength / math.radians(breadth):.0f} Å')

@@ -17,7 +17,7 @@ from outside every engine under test. The source case's own `PROVENANCE.md` in c
 is which and why.
 
 **Re-pinned.** The CW generation limit (a reflection contributes only if centred within the axis end plus
-`cutoff_fwhm` × the width there, FullProf's rule) removed near-180° reflections that painted into the high-angle
+`cutoff_widths` × the width there, FullProf's rule) removed near-180° reflections that painted into the high-angle
 data. Every regression pin that moved was re-pinned to the value measured by
 `tools/checks/cli_projects.py` (edi) on crysta `9c1caaec`: reduced χ² +0.000829 and Rwp +3.72×10⁻⁶ in every
 variant. No iteration count and no `reference` value moved. The git ids in the table above are the re-pinned

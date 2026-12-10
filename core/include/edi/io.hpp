@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <set>
 #include <stdexcept>
 #include <exception>
@@ -192,6 +193,14 @@ std::string entity_path(const std::string& directory, const std::string& kind,
 // Every file a save writes, in the loader's read order (project, structures, experiments,
 // analysis), each as its path relative to the project directory and its text.
 std::vector<std::pair<std::string, std::string>> project_edi_files(const Project& project);
+/// Crysta's scan-run fingerprint of the persisted fit inputs.
+std::string scan_template_identity(const Project& project);
+std::string saved_scan_template_identity(const Project& project);
+// A scan run record with its template identity `before` replaced by `after`, every other byte kept; empty when the
+// record holds another (crysta::replace_scan_run_template).
+std::optional<std::string> replace_scan_run_template(std::string_view record, std::string_view before,
+                                                     std::string_view after);
+
 struct ModeFamilyTextResult {
     bool consumed_reference = false;
     std::vector<std::string> rebased;
@@ -251,6 +260,8 @@ void save_project(const Project& project, const std::string& directory);
 // is restored if the write fails, and the directory is remembered only after it succeeds. The app's
 // Save and Save as go through it.
 void save_project_as(Project& project, const std::string& directory);
+void save_project_as(Project& project, const std::string& directory,
+                     std::vector<std::string>& migrated_results);
 
 /// Make `directory` the project's place after a save there succeeded: its path, metadata path and scan data base move
 /// together, and a linked scan folder takes the declaration the save wrote for it, so the next calculation and save
@@ -336,7 +347,13 @@ void adopt_settled_project(Project& project, const Project& settled);
 // the adapter (the one crysta-touching TU); edi-only signature (ADR-0003). With `source`, the
 // project's files are carried from that folder instead of its own, and no scan data with them.
 void save_project_via_crysta(const Project& project, const std::string& directory,
-                             const std::string* source = nullptr);
+                             const std::string* source = nullptr,
+                             std::vector<std::string>* migrated_results = nullptr);
+void remember_saved_scan_names(Project& project);
+enum class SavedScanFile { Other, PointResults, BankResults };
+// Write a staged file, translating the headers of retained result tables when needed.
+bool write_staged_scan_file(const Project& project, const std::filesystem::path& path,
+                            const std::string& text, SavedScanFile kind);
 // The fit's agreement records (each bank's, its phases' and every bank's together) recomputed by crysta from the
 // project's values, with due background estimates deferred, as a save that adopted rounded values keeps them. A project
 // holding no fit result, or one crysta cannot calculate, is left as it is.
@@ -644,12 +661,12 @@ bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment);
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name);
 
 // Registration-live loader vocabulary (seam 20 / I15): the Python registration seam adds a new
-// `_peak.type` token here so the loader and selector accept it without a rebuild — crysta's
+// `_peak_profile.function` token here so the loader and selector accept it without a rebuild — crysta's
 // registry-built known_peak_types() pattern, mirrored. Idempotent; a shipped row is never
 // overwritten. `peak_type_known` is the selector's fail-closed query.
 void register_peak_type(const std::string& token, BeamModeEnum mode);
 bool peak_type_known(const std::string& token);
-// The beam mode of a known, implemented `_peak.type` token (empty for an unknown or reserved one),
+// The beam mode of a known, implemented `_peak_profile.function` token (empty for an unknown or reserved one),
 // and every registered token in the registry's order — the selector's supported-set query.
 std::optional<BeamModeEnum> peak_type_beam_mode(const std::string& token);
 std::vector<std::string> registered_peak_types();

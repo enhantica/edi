@@ -61,7 +61,8 @@ def test_instrument_grammar_admission(tmp_path, specimen):
     assert banks.token(block, '_instrument_file.locked') == 'yes', (
         f'{case.name} must lock the loaded calibration.'
     )
-    assert receiver.peak.broad_gauss_size.value == 0.023 and receiver.peak.broad_gauss_size.free, (
-        'Reading a conforming source must leave the receiving sample width and free flag intact.'
-    )
+    assert (
+        receiver.microstructure['phase'].size_gauss.value == 0.023
+        and receiver.microstructure['phase'].size_gauss.free
+    ), 'Reading a conforming source must leave the receiving sample width and free flag intact.'
     banks.assert_values(case, banks.expected_fields(case), block, banks.experiment_block(before))

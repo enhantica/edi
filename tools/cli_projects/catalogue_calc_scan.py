@@ -15,16 +15,17 @@ from catalogue_common import (
     loop,
     project_record,
     read_points,
+    sample_lorentzian,
     structure,
     text,
 )
 
 PEAK_CW = [
-    '_peak.type cwl-tch-pseudo-voigt',
-    '_peak.broad_gauss_u 0.1',
-    '_peak.broad_gauss_v -0.1',
-    '_peak.broad_gauss_w 0.1',
-    '_peak.broad_lorentz_x 0',
+    '_peak_profile.function cwl_tch_pseudo_voigt',
+    '_instrument_profile.broad_gauss_u 0.1',
+    '_instrument_profile.broad_gauss_v -0.1',
+    '_instrument_profile.broad_gauss_w 0.1',
+    '_instrument_profile.broad_lorentz_x 0',
 ]
 
 
@@ -84,10 +85,11 @@ def pd_neut_cwl_lbco_simulation() -> dict[str, str]:
             'lbco', cell_lines(3.88, 3.88, 3.88), 'P m -3 m', sites, system=1
         ),
         'experiments/hrpt.edi': text(
-            ['data_hrpt', '', '_edi.schema_version 3'],
+            ['data_hrpt', '', '_edi.schema_version 6'],
             experiment_type('constant wavelength', 'neutron'),
             ['_instrument.setup_wavelength 1.494', '_instrument.calib_twotheta_offset 0'],
-            [*PEAK_CW, '_peak.broad_lorentz_y 0.1', '_peak.cutoff_fwhm 30'],
+            [*PEAK_CW, '_instrument_profile.broad_lorentz_y 0', '_peak_profile.cutoff_widths 30'],
+            sample_lorentzian('lbco', size=0.1),
             [
                 '_data_range.two_theta_min 10',
                 '_data_range.two_theta_max 160',
@@ -174,20 +176,20 @@ def pd_neut_cwl_cosio_d20_scan() -> dict[str, str]:
             'cosio', cell_lines(free(10.31), free(6.0), free(4.79)), 'P n m a', sites, system='abc'
         ),
         'experiments/d20.edi': text(
-            ['data_d20', '', '_edi.schema_version 3'],
+            ['data_d20', '', '_edi.schema_version 6'],
             experiment_type('constant wavelength', 'neutron'),
             [f'_data_source.file_name {template.name}'],
             [
-                '_peak.type cwl-tch-pseudo-voigt',
-                f'_peak.broad_gauss_u {free(0.2)}',
-                f'_peak.broad_gauss_v {free(-0.5)}',
-                f'_peak.broad_gauss_w {free(0.4)}',
-                '_peak.broad_lorentz_x 0',
-                # Held at the 2.3 K example's fitted value: freed per file, it trades against
-                # U, V and W, and the fits then depend on the order the files are fitted in.
-                '_peak.broad_lorentz_y 0.0114',
-                '_peak.cutoff_fwhm 8',
+                '_peak_profile.function cwl_tch_pseudo_voigt',
+                f'_instrument_profile.broad_gauss_u {free(0.2)}',
+                f'_instrument_profile.broad_gauss_v {free(-0.5)}',
+                f'_instrument_profile.broad_gauss_w {free(0.4)}',
+                '_instrument_profile.broad_lorentz_x 0',
+                '_instrument_profile.broad_lorentz_y 0',
+                '_peak_profile.cutoff_widths 8',
             ],
+            # Hold the 2.3 K fitted size across files so it cannot trade against U, V and W.
+            sample_lorentzian('cosio', size=0.0114),
             ['_instrument.setup_wavelength 1.87', f'_instrument.calib_twotheta_offset {free(0)}'],
             loop(
                 ['_excluded_region.id', '_excluded_region.start', '_excluded_region.end'],

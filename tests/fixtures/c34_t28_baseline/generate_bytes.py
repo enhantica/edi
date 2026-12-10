@@ -67,7 +67,7 @@ def hashes(directory, *, excluded=False, order_reference=None):
         data = previous_content(path.read_bytes())
         data = original_tokens(historical_excluded_bytes(name, data) if excluded else data)
         result[name] = (
-            prior_digest(data, order_reference[name], name=name)
+            prior_digest(data, order_reference[name], name=name, historical_profile=True)
             if order_reference is not None and name in order_reference
             else hashlib.sha256(data).hexdigest()
         )
@@ -162,7 +162,9 @@ def saved_hashes(directory, *, excluded=False, order_reference=None):
             result[name] = (
                 hashlib.sha256(data).hexdigest()
                 if order_reference is None
-                else prior_digest(data, order_reference.get(name), name=name)
+                else prior_digest(
+                    data, order_reference.get(name), name=name, historical_profile=True
+                )
             )
     return result
 

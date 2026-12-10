@@ -240,17 +240,17 @@ steps:
 
     experiment.instrument.calib_twotheta_offset = 0
 
-    experiment.peak.broad_gauss_u = 0.1
+    experiment.instrument_profile.broad_gauss_u = 0.1
 
-    experiment.peak.broad_gauss_v = -0.1
+    experiment.instrument_profile.broad_gauss_v = -0.1
 
-    experiment.peak.broad_gauss_w = 0.1
+    experiment.instrument_profile.broad_gauss_w = 0.1
 
-    experiment.peak.broad_lorentz_x = 0
+    experiment.instrument_profile.broad_lorentz_x = 0
 
-    experiment.peak.broad_lorentz_y = 0
+    experiment.instrument_profile.broad_lorentz_y = 0
 
-    experiment.peak.cutoff_fwhm = 8
+    experiment.peak_profile.cutoff_widths = 8
 
     print(experiment.instrument.setup_wavelength)'
   cli: '# The wavelength, then the 2θ offset and starting peak widths the app gives a new experiment
@@ -263,19 +263,19 @@ steps:
     _instrument.calib_twotheta_offset 0
 
 
-    _peak.type cwl-tch-pseudo-voigt
+    _peak_profile.function cwl_tch_pseudo_voigt
 
-    _peak.broad_gauss_u 0.1
+    _instrument_profile.broad_gauss_u 0.1
 
-    _peak.broad_gauss_v -0.1
+    _instrument_profile.broad_gauss_v -0.1
 
-    _peak.broad_gauss_w 0.1
+    _instrument_profile.broad_gauss_w 0.1
 
-    _peak.broad_lorentz_x 0
+    _instrument_profile.broad_lorentz_x 0
 
-    _peak.broad_lorentz_y 0
+    _instrument_profile.broad_lorentz_y 0
 
-    _peak.cutoff_fwhm 8
+    _peak_profile.cutoff_widths 8
 
     EOF
 
@@ -293,8 +293,8 @@ steps:
     target: instrument.setup_wavelength
     check: field:instrument.setup_wavelength=1.494
     tab: basic
-  explain: 'The app gives a new experiment a 2θ offset of 0 and starting peak widths: `_peak.broad_gauss_u` 0.1, `_peak.broad_gauss_v`
-    −0.1, `_peak.broad_gauss_w` 0.1 and the Lorentzian terms 0. In Python and on the command line the new experiment lacks
+  explain: 'The app gives a new experiment a 2θ offset of 0 and starting peak widths: `_instrument_profile.broad_gauss_u` 0.1, `_instrument_profile.broad_gauss_v`
+    −0.1, `_instrument_profile.broad_gauss_w` 0.1 and the Lorentzian terms 0. In Python and on the command line the new experiment lacks
     them, and edi cannot calculate peaks without them, so set the same values here.'
 - id: step-08
   action: Link the LBCO structure at a scale of 9.

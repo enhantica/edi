@@ -54,18 +54,18 @@ project.experiments.add_from_data_path(
 )
 experiment = project.experiments['pearl']
 experiment.neutron_scattering_length = 'sears1992'
-experiment.peak.type = 'tof-jorgensen-von-dreele'
+experiment.peak_profile.function = 'tof_jorgensen_von_dreele'
 experiment.absorption.type = 'cylinder'
 experiment.background.type = 'polynomial'
 experiment.instrument.name = 'PEARL'
 experiment.instrument.facility = 'ISIS'
-experiment.peak.cutoff_fwhm = 8.0
-experiment.peak.rise_alpha_1 = 0.3
-experiment.peak.decay_beta_0 = 0.03
-experiment.peak.decay_beta_1 = 0.03
-experiment.peak.broad_gauss_sigma_1 = 80
-experiment.peak.broad_gauss_sigma_2 = 4
-experiment.peak.broad_lorentz_gamma_1 = 5
+experiment.peak_profile.cutoff_widths = 8.0
+experiment.instrument_profile.rise_alpha_1 = 0.3
+experiment.instrument_profile.decay_beta_0 = 0.03
+experiment.instrument_profile.decay_beta_1 = 0.03
+experiment.instrument_profile.broad_gauss_sigma_1 = 80
+experiment.instrument_profile.broad_gauss_sigma_2 = 4
+experiment.instrument_profile.broad_lorentz_gamma_1 = 5
 experiment.instrument.setup_twotheta_bank = 90.0
 experiment.instrument.calib_d_to_tof_linear = 4680
 experiment.instrument.calib_d_to_tof_quadratic = 1.7621
@@ -133,8 +133,8 @@ project.display.pattern('pearl')
 # The Gaussian terms that grow with d spacing.
 
 # %%
-experiment.peak.broad_gauss_sigma_1.free = True
-experiment.peak.broad_gauss_sigma_2.free = True
+experiment.instrument_profile.broad_gauss_sigma_1.free = True
+experiment.instrument_profile.broad_gauss_sigma_2.free = True
 
 # %%
 project.analysis.fit()
@@ -149,7 +149,7 @@ project.display.pattern('pearl')
 # The Lorentzian term that grows with d spacing.
 
 # %%
-experiment.peak.broad_lorentz_gamma_1.free = True
+experiment.instrument_profile.broad_lorentz_gamma_1.free = True
 
 # %%
 project.analysis.fit()
@@ -164,9 +164,9 @@ project.display.pattern('pearl')
 # The back-to-back exponentials that shape each time-of-flight peak.
 
 # %%
-experiment.peak.rise_alpha_1.free = True
-experiment.peak.decay_beta_0.free = True
-experiment.peak.decay_beta_1.free = True
+experiment.instrument_profile.rise_alpha_1.free = True
+experiment.instrument_profile.decay_beta_0.free = True
+experiment.instrument_profile.decay_beta_1.free = True
 
 # %%
 project.analysis.fit()

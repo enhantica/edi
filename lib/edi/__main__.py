@@ -841,6 +841,7 @@ def _single_fit(project: edi.Project, verbosity, project_name: str, cancel=None)
 
     outcome = _fit(project, on_iteration=on_iteration, on_start=on_start, **_cancel(cancel))
     sys.stdout.write(edi.summary_line(outcome, variant))
+    sys.stdout.write(edi.sample_broadening_summary(project))
     if verbosity == edi.VerbosityEnum.FULL:
         sys.stdout.write(edi.parameter_table(outcome, project))
     sys.stdout.flush()

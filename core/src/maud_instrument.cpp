@@ -983,17 +983,17 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
     bank.line("_experiment_type.beam_mode 'constant wavelength'");
     if (!probe.empty()) bank.line("_experiment_type.radiation_probe " + probe);
     bank.line("_experiment_type.scattering_type bragg");
-    bank.line(std::string("_peak.type ") + (asymmetry.on() ? "cwl-pseudo-voigt-fcj" : "cwl-pseudo-voigt"));
-    bank.line(std::string("_peak.gauss_law ") + (tan_law ? "tan" : "two_theta"));
+    bank.line(std::string("_peak_profile.function ") + (asymmetry.on() ? "cwl_pseudo_voigt_fcj" : "cwl_pseudo_voigt"));
+    bank.line(std::string("_instrument_profile.broad_gauss_law ") + (tan_law ? "tan_theta" : "two_theta"));
     // FWHM² = W + V t + U t² with t = tan θ or 2θ (MAUD: HWHM = √(c₀ + c₁t + c₂t²)/2).
     const auto term = [&](std::size_t k) { return k < caglioti.size() ? caglioti[k] : 0.; };
     const double eta_0 = mixing.empty() ? 0. : mixing[0], eta_1 = mixing.size() > 1 ? mixing[1] : 0.;
     // A term the file's loop does not reach is MAUD's zero: held, never counted as given.
-    bank.item("_peak.broad_gauss_u", term(2), caglioti.size() > 2);
-    bank.item("_peak.broad_gauss_v", term(1), caglioti.size() > 1);
-    bank.item("_peak.broad_gauss_w", term(0));
-    bank.item("_peak.mixing_eta_0", eta_0, !mixing.empty());
-    bank.item("_peak.mixing_eta_1", eta_1, mixing.size() > 1);
+    bank.item("_instrument_profile.broad_gauss_u", term(2), caglioti.size() > 2);
+    bank.item("_instrument_profile.broad_gauss_v", term(1), caglioti.size() > 1);
+    bank.item("_instrument_profile.broad_gauss_w", term(0));
+    bank.item("_peak_profile.mixing_eta_0", eta_0, !mixing.empty());
+    bank.item("_peak_profile.mixing_eta_1", eta_1, mixing.size() > 1);
     if (asymmetry.on()) {
         const Span span = data_span(file, block, instrument);
         const auto width = [&](double two_theta) {
@@ -1009,8 +1009,8 @@ Bank maud_bank(const Source& file, const MaudBlock& block, const Instrument& ins
             file.fail(error.what(), line_of("_riet_par_asymmetry_value"));
         }
         const double s_l = fcj.s_l, d_l = fcj.d_l;
-        bank.item("_peak.asym_fcj_1", s_l);
-        bank.item("_peak.asym_fcj_2", d_l);
+        bank.item("_instrument_profile.asym_fcj_sl", s_l);
+        bank.item("_instrument_profile.asym_fcj_dl", d_l);
         std::string note = "MAUD asymmetry (coefficients " + listed(asymmetry.value);
         if (!asymmetry.exponent.empty()) note += ", exponent " + listed(asymmetry.exponent);
         note += std::string(asymmetry.tan_dep ? ", times tan θ" : "") + (asymmetry.reciprocal ? ", reciprocal" : "") +

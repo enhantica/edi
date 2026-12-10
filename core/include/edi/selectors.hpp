@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "edi/model.hpp"
@@ -134,7 +135,7 @@ bool tch_z_missing(const PeakBase& peak, const std::string& token);
 // The peak block reshaped to what a constant-wavelength token carries: the slots it keeps stay as
 // they are, the ones it adds start at their defaults, the rest are cleared. A TOF token keeps the whole
 // family, except Ikeda-Carpenter's kappa, engaged only on that profile, which also fixes beta_1.
-// select_peak_profile and the Python `peak.type` setter call it.
+// select_peak_profile and the Python `peak_profile.function` setter call it.
 void conform_peak_slots(PeakBase& peak, const std::string& token);
 // Switch the absorption family within the experiment's beam mode, with the Python
 // AbsorptionBase.type setter's vocabulary and messages (a TOF "cylinder-hewat" is its "cylinder"),
@@ -284,6 +285,67 @@ CalcMethodOutcome select_calc_method(Structure& structure, const std::string& to
 // rekey (rows that land on one orbit merge). Nothing without a project or rows. It never refuses, so the symmetry
 // edit that calls it stays whole: when crysta cannot read the project the rows stay, and its calculation says why.
 void rekey_extracted_intensities(Structure& structure);
+// ADR-0129: set one token of the microstructure row of `structure` in `experiment` (`item` one
+// of size_model, strain_model, axial_form, or "axis" for a Uniaxial's axis written [001] or [1 -1 0]; never an import-set
+// ellipsoid_basis), or of its crystallite shape row (shape, shape_axis, for a
+// structure whose size model is a shape), creating the row when the structure has none. Refuses, before any change, a token crysta does not know, a structure the experiment does not link, and a
+// model, shape or axis the structure's Laue class does not offer, with crysta's reason. Then the coefficient rows are
+// made the new models' labels: a label both models have keeps its value, a new one starts at 0, the rest go.
+void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
+                              const std::string& token);
+// ADR-0129: on reading, a kind's isotropic terms are its Isotropic model. A row declaring none with such a term
+// set reads as Isotropic, an anisotropic model beside one refuses, and an older strain row's one-microstrain coefficient
+// `mu` becomes the same isotropic terms with its fit freedom (crysta::isotropic_strain_terms), refusing a freedom the
+// two terms cannot repeat. Throws std::invalid_argument naming the structure.
+void settle_isotropic_models(ExperimentBase& experiment);
+// A phase with neither model and no isotropic term set has no row (ADR-0129), as in a saved file.
+void drop_unused_microstructure_rows(ExperimentBase& experiment);
+// A structure's row in a per-phase loop (sample_broadening, microstructure_shape), matched by its canonical structure
+// key; empty when it has none. A loop holds at most one row per structure.
+template <class Rows>
+auto phase_row(const Rows& rows, const std::string& structure_id) -> std::decay_t<decltype(*rows.begin())> {
+    const std::string key = datablock_key(structure_id, "structure");
+    for (const auto& row : rows) {
+        if (datablock_key(row->structure_id.value(), "structure") == key) return row;
+    }
+    return nullptr;
+}
+// A constant-wavelength TCH profile's Lorentzian X tan(theta) and Y / cos(theta) add to every phase's Isotropic Lorentzian
+// strain and size terms, so a non-zero or free X or Y adds to each linked phase's term, with its freedom, and is left at
+// 0 and fixed. When a phase's model of that kind reads no isotropic term (Stephens strain, a shape), that term stays on the
+// instrument, named through `on_kept`, or refused by name (std::invalid_argument) without it; FullProf's platelet/needle
+// size model reads the isotropic size and takes Y. With `project`, a
+// free term moved into two or more phases is listed as one shared group, as an older file's is. Returns the moved pairs,
+// old and new term name (`broad_lorentz_x` and `strain_lorentz`, `broad_lorentz_y` and `size_lorentz`).
+std::vector<std::pair<std::string, std::string>> move_tch_lorentz(
+    ExperimentBase& experiment, Project* project = nullptr,
+    const std::function<void(const std::string&)>& on_kept = {}, bool preserve_fixed_zero = false);
+// A Uniaxial's axis [h k l] as every edi entry point admits it (file, FullProf and GSAS-II imports, the app's cell,
+// Python): three integers, not all zero, each at most kPreferredOrientationAxisBound in magnitude, kept as written.
+// crysta::admit_axis applies the rule. Throws std::invalid_argument naming why.
+std::array<int, 3> admit_axis(const std::array<double, 3>& hkl);
+// The same axis for `structure`, also kept by every rotation of its Laue class, as equivalent reflections must share a
+// width (crysta::admit_structure_axis): the rule a selector and an import apply. Python's per-index setters pass
+// through other axes, so they apply admit_axis and leave the class to the calculation.
+std::array<int, 3> admit_structure_axis(const Structure& structure, const std::array<double, 3>& hkl);
+// Set one token of `row` (`item` as select_sample_broadening's) by the model rules: leaving a kind's Isotropic model is
+// refused while its terms are not 0 and fixed, so no term is dropped unseen. The token itself is not checked.
+void set_sample_broadening_token(SampleBroadening& row, const std::string& item, const std::string& token);
+// Set the shape or shape_axis token of a crystallite shape row. The token itself is not checked.
+void set_microstructure_shape_token(MicrostructureShape& row, const std::string& item, const std::string& token);
+// The token field of a microstructure row or a shape row an item names; throws std::invalid_argument for another item.
+detail::WrittenText SampleBroadening::* sample_broadening_field(const std::string& item);
+detail::WrittenText MicrostructureShape::* microstructure_shape_field(const std::string& item);
+// The lengths and orientation angles a crystallite shape has in the structure's Laue class, {lengths, angles}: one
+// length is length_1, two are length_1 and length_3 (crysta::shape_field_counts). Throws std::invalid_argument for a
+// shape the class does not offer.
+std::array<int, 2> crystallite_shape_fields(const Structure& structure, const std::string& shape);
+// Whether a microstructure_shape field is its own parameter for those counts (crysta::shape_field_independent).
+bool crystallite_shape_field_independent(const std::array<int, 2>& counts, const std::string& field);
+// After a change of the structure's space group: its coefficient rows in every experiment move to the labels of the
+// new Laue class the same way. Like rekey_extracted_intensities it never refuses: a record the new class cannot take
+// stays, and crysta's calculation names it.
+void rekey_sample_broadening(Structure& structure);
 // Why the structure cannot be linked to the experiment as it is (a Le Bail or Pawley structure on a single crystal or a
 // total-scattering experiment), crysta's reason; empty when it can.
 std::string calc_method_link_refusal(const Project& project, const ExperimentBase& experiment,

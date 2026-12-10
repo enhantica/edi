@@ -13,10 +13,10 @@ import pytest
 
 ERRORS = (edi.IoError, ValueError, RuntimeError)
 HEADER = """data_bank
-_edi.schema_version 3
+_edi.schema_version 6
 _experiment_type.sample_form powder
 _experiment_type.scattering_type bragg
-_peak.cutoff_fwhm 12
+_peak_profile.cutoff_widths 12
 """
 PHASE = """data_phase
 _edi.schema_version 3
@@ -46,33 +46,33 @@ CW_ZERO = '_instrument.calib_twotheta_offset'
 TOF_ZERO = '_instrument.calib_d_to_tof_offset'
 DIFC = '_instrument.calib_d_to_tof_linear'
 QUADRATIC = '_instrument.calib_d_to_tof_quadratic'
-WIDTH = '_peak.broad_gauss_w'
-KIND = '_peak.resolution_kind'
+WIDTH = '_instrument_profile.broad_gauss_w'
+KIND = '_instrument_profile.kind'
 LAW = '_instrument.calib_d_to_tof_law'
-SAMPLE = '_peak.broad_gauss_size'
+SAMPLE = '_microstructure.size_gauss'
 CW_TERMS = {
-    '_peak.gauss_law': 'tan',
-    '_peak.lorentz_law': 'tan',
-    '_peak.broad_gauss_u': 0.012,
-    '_peak.broad_gauss_v': 0,
+    '_instrument_profile.broad_gauss_law': 'tan_theta',
+    '_instrument_profile.broad_lorentz_law': 'tan_theta',
+    '_instrument_profile.broad_gauss_u': 0.012,
+    '_instrument_profile.broad_gauss_v': 0,
     WIDTH: 0.028,
-    '_peak.broad_lorentz_x': 0.02,
-    '_peak.broad_lorentz_y': 0.014,
-    '_peak.broad_lorentz_z': 0.031,
+    '_instrument_profile.broad_lorentz_x': 0.02,
+    '_instrument_profile.broad_lorentz_y': 0.014,
+    '_instrument_profile.broad_lorentz_z': 0.031,
 }
 TOF_WIDTHS = {
-    '_peak.broad_gauss_sigma_0': 25,
-    '_peak.broad_gauss_sigma_1': 3,
-    '_peak.broad_gauss_sigma_2': 4,
-    '_peak.broad_lorentz_gamma_0': 2,
-    '_peak.broad_lorentz_gamma_1': 0.36,
-    '_peak.broad_lorentz_gamma_2': 0.12,
+    '_instrument_profile.broad_gauss_sigma_0': 25,
+    '_instrument_profile.broad_gauss_sigma_1': 3,
+    '_instrument_profile.broad_gauss_sigma_2': 4,
+    '_instrument_profile.broad_lorentz_gamma_0': 2,
+    '_instrument_profile.broad_lorentz_gamma_1': 0.36,
+    '_instrument_profile.broad_lorentz_gamma_2': 0.12,
 }
 TOF_RATES = {
-    '_peak.rise_alpha_0': 0.30,
-    '_peak.rise_alpha_1': 0.15,
-    '_peak.decay_beta_0': 0.22,
-    '_peak.decay_beta_1': 0.09,
+    '_instrument_profile.rise_alpha_0': 0.30,
+    '_instrument_profile.rise_alpha_1': 0.15,
+    '_instrument_profile.decay_beta_0': 0.22,
+    '_instrument_profile.decay_beta_1': 0.09,
 }
 CROSSOVER_TERMS = {
     '_instrument.calib_d_to_tof_thermal_offset': 2.5,
@@ -80,19 +80,19 @@ CROSSOVER_TERMS = {
     '_instrument.calib_d_to_tof_thermal_reciprocal': 9,
     '_instrument.calib_crossover_position': 1.264,
     '_instrument.calib_crossover_width': 2.363,
-    '_peak.rise_epithermal_0': 1.4705,
-    '_peak.decay_epithermal_0': 2.483,
-    '_peak.rise_epithermal_1': -0.8533,
-    '_peak.decay_epithermal_1': 9.298,
-    '_peak.rise_thermal_0': 7.387,
-    '_peak.decay_thermal_0': 27.18,
-    '_peak.rise_thermal_1': 4.0124,
-    '_peak.decay_thermal_1': 4.733,
+    '_instrument_profile.rise_time_epithermal_0': 1.4705,
+    '_instrument_profile.decay_time_epithermal_0': 2.483,
+    '_instrument_profile.rise_time_epithermal_1': -0.8533,
+    '_instrument_profile.decay_time_epithermal_1': 9.298,
+    '_instrument_profile.rise_time_thermal_0': 7.387,
+    '_instrument_profile.decay_time_thermal_0': 27.18,
+    '_instrument_profile.rise_time_thermal_1': 4.0124,
+    '_instrument_profile.decay_time_thermal_1': 4.733,
 }
 CW_SETUP = {
     '_experiment_type.beam_mode': "'constant wavelength'",
     '_experiment_type.radiation_probe': 'xray',
-    '_peak.type': 'cwl-tch-pseudo-voigt',
+    '_peak_profile.function': 'cwl_tch_pseudo_voigt',
     WAVELENGTH: 1.01,
     SECOND: 1.043,
     RATIO: 0.32,
@@ -103,7 +103,7 @@ CW_SETUP = {
 TOF_SETUP = {
     '_experiment_type.beam_mode': 'time-of-flight',
     '_experiment_type.radiation_probe': 'neutron',
-    '_peak.type': 'tof-jorgensen-von-dreele',
+    '_peak_profile.function': 'tof_jorgensen_von_dreele',
     DIFC: 2940,
     TOF_ZERO: 9.25,
     '_instrument.setup_twotheta_bank': 92,
@@ -160,29 +160,37 @@ CASES = (
         'cw-missing-setup-and-widths',
         'cw-law',
         'cw-law',
-        (WAVELENGTH, WIDTH, '_peak.broad_lorentz_y'),
+        (WAVELENGTH, WIDTH, '_instrument_profile.broad_lorentz_y'),
     ),
     Case(
         'cw-mixed-missing-setup-and-widths',
         'cw-law',
         'cw-law',
-        (WAVELENGTH, WIDTH, '_peak.broad_lorentz_y'),
+        (WAVELENGTH, WIDTH, '_instrument_profile.broad_lorentz_y'),
         mixed=True,
         locked=True,
     ),
     Case('cw-ratio-without-wavelength', 'cw-law', 'cw-law', (SECOND, WIDTH)),
-    Case('cw-missing-table', 'cw-table', 'cw-table', ('_peak_table', WAVELENGTH)),
+    Case('cw-missing-table', 'cw-table', 'cw-table', ('_instrument_profile_table', WAVELENGTH)),
     Case(
         'cw-missing-table-widths',
         'cw-table',
         'cw-table',
-        ('_peak_table.broad_gauss_fwhm', '_peak_table.broad_lorentz_fwhm'),
+        (
+            '_instrument_profile_table.broad_gauss_fwhm',
+            '_instrument_profile_table.broad_lorentz_fwhm',
+        ),
     ),
     Case(
         'tof-missing-polynomial-terms',
         'tof-law',
         'tof-law',
-        (DIFC, QUADRATIC, '_peak.broad_gauss_sigma_1', '_peak.decay_beta_0'),
+        (
+            DIFC,
+            QUADRATIC,
+            '_instrument_profile.broad_gauss_sigma_1',
+            '_instrument_profile.decay_beta_0',
+        ),
     ),
     Case(
         'tof-missing-crossover-branches',
@@ -191,15 +199,19 @@ CASES = (
         (
             '_instrument.calib_d_to_tof_thermal_linear',
             '_instrument.calib_crossover_width',
-            '_peak.rise_epithermal_0',
-            '_peak.decay_thermal_1',
+            '_instrument_profile.rise_time_epithermal_0',
+            '_instrument_profile.decay_time_thermal_1',
         ),
     ),
     Case(
         'tof-missing-table-width-and-rate',
         'tof-table',
         'tof-table',
-        (DIFC, '_peak_table.broad_gauss_variance', '_peak_table.decay_beta'),
+        (
+            DIFC,
+            '_instrument_profile_table.broad_gauss_variance',
+            '_instrument_profile_table.decay_beta',
+        ),
     ),
 )
 
@@ -207,22 +219,35 @@ CASES = (
 def table_text(knots):
     if not knots:
         return ''
-    columns = ''.join(f'_peak_table.{tag}\n' for tag in knots)
+    columns = ''.join(f'_instrument_profile_table.{tag}\n' for tag in knots)
     rows = ''.join(' '.join(map(str, row)) + '\n' for row in zip(*knots.values(), strict=True))
     return 'loop_\n' + columns + rows
 
 
 def cif_text(fields, knots):
-    return (
-        HEADER + ''.join(f'{tag} {value}\n' for tag, value in fields.items()) + table_text(knots)
+    scalars = ''.join(
+        f'{tag} {value}\n'
+        for tag, value in fields.items()
+        if not tag.startswith('_microstructure.')
     )
+    sample = {tag: value for tag, value in fields.items() if tag.startswith('_microstructure.')}
+    sample_loop = ''
+    if sample:
+        sample_loop = 'loop_\n_linked_structure.structure_id\n_linked_structure.scale\nphase 1\n'
+        sample_loop += 'loop_\n_microstructure.structure_id\n' + '\n'.join(sample) + '\n'
+        sample_loop += 'phase ' + ' '.join(map(str, sample.values())) + '\n'
+    return HEADER + scalars + sample_loop + table_text(knots)
 
 
 def sample_terms(tof):
     terms = {SAMPLE: '0.023()'}
     if tof:
         terms |= dict.fromkeys(
-            ('_peak.broad_gauss_strain', '_peak.broad_lorentz_size', '_peak.broad_lorentz_strain'),
+            (
+                '_microstructure.strain_gauss',
+                '_microstructure.size_lorentz',
+                '_microstructure.strain_lorentz',
+            ),
             0,
         )
     return terms
@@ -234,7 +259,8 @@ def source_text(case):
     table = {
         tag: vals
         for tag, vals in knots.items()
-        if '_peak_table' not in case.missing and f'_peak_table.{tag}' not in case.missing
+        if '_instrument_profile_table' not in case.missing
+        and f'_instrument_profile_table.{tag}' not in case.missing
     }
     # The complete resolution must transfer without adopting an unrelated sample width.
     return (PHASE + '\n' if case.mixed else '') + cif_text(declared | {SAMPLE: 0.37}, table)
@@ -257,7 +283,8 @@ def make_project(text, *, tof, grid=None):
     project.structures.add_from_cif_str(PHASE)
     bank = edi.ExperimentFactory.from_cif_str(text)
     project.experiments.add(bank)
-    bank.linked_structures.create(structure_id='phase', scale=1)
+    if not bank.linked_structures:
+        bank.linked_structures.create(structure_id='phase', scale=1)
     if grid is not None:
         return project
     if tof:
@@ -343,17 +370,18 @@ def assert_replaced(case, accepted, error, before, after):
     assert bank.instrument_file == 'source.cif' and bank.instrument_locked, (
         'The complete incoming calibration must become the sole locked source on reopen.'
     )
-    assert bank.peak.broad_gauss_size.value == 0.023 and bank.peak.broad_gauss_size.free, (
-        'Replacing instrument resolution must preserve the receiving sample width and free flag.'
-    )
+    assert (
+        bank.microstructure['phase'].size_gauss.value == 0.023
+        and bank.microstructure['phase'].size_gauss.free
+    ), 'Replacing instrument resolution must preserve the receiving sample width and free flag.'
     fields, knots, inactive = PROFILES[case.source]
     block = gemmi.cif.read_string(experiment_bytes(after).decode()).sole_block()
     for tag, original in knots.items():
-        assert tuple(map(float, block.find_values(f'_peak_table.{tag}'))) == original, (
-            f'The complete replacement must keep every authored table value for {tag}.'
-        )
+        assert (
+            tuple(map(float, block.find_values(f'_instrument_profile_table.{tag}'))) == original
+        ), f'The complete replacement must keep every authored table value for {tag}.'
     if not knots:
-        assert not block.find('_peak_table.', ['broad_lorentz_fwhm']), (
+        assert not block.find('_instrument_profile_table.', ['broad_lorentz_fwhm']), (
             'A complete analytic source must retire the previous tabulated resolution.'
         )
     assert_source_locks(case, bank, block, fields)

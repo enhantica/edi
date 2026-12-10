@@ -196,6 +196,41 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k)));
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l)));
     }
+    // ADR-0129: each phase's broadening row, its model tokens and axis select the model; then the
+    // coefficients by structure and label.
+    put_u64(out, experiment.sample_broadening.size());
+    for (const auto& row : experiment.sample_broadening) {
+        put_text(out, row->structure_id.value());
+        for (const auto* token : {&row->size_model, &row->ellipsoid_basis, &row->axial_form,
+                                  &row->strain_model}) {
+            put_text(out, token->value());
+        }
+        for (const int index : {row->axis_h.get(), row->axis_k.get(), row->axis_l.get()}) {
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(index)));
+        }
+        for (const Parameter* parameter : row->parameters()) {
+            put_parameter(out, *parameter, scope);
+        }
+    }
+    put_u64(out, experiment.microstructure_shape.size());
+    for (const auto& row : experiment.microstructure_shape) {
+        put_text(out, row->structure_id.value());
+        put_text(out, row->shape.value());
+        put_text(out, row->shape_axis.value());
+        for (const Parameter* parameter : row->parameters()) {
+            put_parameter(out, *parameter, scope);
+        }
+    }
+    const auto coefficients = [&](const auto& rows) {
+        put_u64(out, rows.size());
+        for (const auto& row : rows) {
+            put_text(out, row->structure_id.value());
+            put_text(out, row->label.value());
+            put_parameter(out, row->value, scope);
+        }
+    };
+    coefficients(experiment.size_coefficients);
+    coefficients(experiment.strain_coefficients);
     out += experiment.absorption.type ? 'T' : '-';
     if (experiment.absorption.type) put_text(out, *experiment.absorption.type);
     put_text(out, experiment.name.value());
@@ -226,6 +261,10 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_optional_parameter(out, experiment.peak.broad_gauss_w, scope);
     put_optional_parameter(out, experiment.peak.broad_lorentz_x, scope);
     put_optional_parameter(out, experiment.peak.broad_lorentz_y, scope);
+    // Z only when it differs from none (a fixed 0), so a project without Z encodes as before.
+    if (const OptionalParameter& z = experiment.peak.broad_lorentz_z; z && in_use(*z)) {
+        put_optional_parameter(out, z, scope);
+    }
     put_optional_parameter(out, experiment.peak.mixing_eta_0, scope);
     put_optional_parameter(out, experiment.peak.mixing_eta_1, scope);
     put_optional_parameter(out, experiment.peak.asym_fcj_1, scope);
@@ -282,7 +321,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_resolution_slots(detail::peak_resolution_slots(), experiment.peak);
     put_resolution_slots(detail::instrument_resolution_slots(), experiment.instrument);
     // ADR-0129: the width laws, the resolution table and the TOF calibration law; the defaults add nothing.
-    if (experiment.peak.gauss_law != "tan" || experiment.peak.lorentz_law != "tan" || experiment.peak.resolution_kind != "law" ||
+    if (experiment.peak.gauss_law != "tan_theta" || experiment.peak.lorentz_law != "tan_theta" || experiment.peak.resolution_kind != "law" ||
         experiment.instrument.calib_d_to_tof_law != "polynomial" || !experiment.peak_table.empty()) {
         out += 'R';
         put_text(out, experiment.peak.gauss_law);
@@ -780,6 +819,18 @@ void calculation_inputs_write(Output& out, const ItemVec<Structure>& structures,
     for (const auto& row : experiment.preferred_orientation) {
         put_u64(out, row->epoch.value());
     }
+    for (const auto& row : experiment.sample_broadening) {
+        put_u64(out, row->epoch.value());
+    }
+    for (const auto& row : experiment.microstructure_shape) {
+        put_u64(out, row->epoch.value());
+    }
+    for (const auto& row : experiment.size_coefficients) {
+        put_u64(out, row->epoch.value());
+    }
+    for (const auto& row : experiment.strain_coefficients) {
+        put_u64(out, row->epoch.value());
+    }
     for (const auto& row : experiment.special_reflections) {
         put_u64(out, row->epoch.value());
     }
@@ -878,7 +929,8 @@ template class OneRow<StructureCategory>;
 template class OneRow<CrystalIdentityCategory>;
 template class OneRow<ExperimentTypeCategory>;
 template class OneRow<ScatteringSourceCategory>;
-template class OneRow<PeakCategory>;
+template class OneRow<PeakProfileCategory>;
+template class OneRow<InstrumentProfileCategory>;
 template class OneRow<InstrumentCategory>;
 template class OneRow<AbsorptionCategory>;
 template class OneRow<ExtinctionCategory>;

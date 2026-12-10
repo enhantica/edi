@@ -157,7 +157,7 @@ class ParameterItem : public QObject {
     QString lastError() const { return last_error_; }
     QString path() const { return path_; }
     // A parameter's full name, as the .edi files name it and an alias refers to it: the datablock's own name, the
-    // category, the row's id in a loop and the item (d20.peak.broad_gauss_v, lbco.atom_site.La.fract_x; the owner,
+    // category, the row's id in a loop and the item (d20.instrument_profile.broad_gauss_v, lbco.atom_site.La.fract_x; the owner,
     // 2026-11-24). The core's own name for a parameter (setFullName); a descriptor's is made of its parts. Never the
     // path (structure.atom_sites[La].fract_x), which the Python API reads.
     QString fullName() const { return full_name_; }
@@ -306,7 +306,7 @@ class ParameterItem : public QObject {
     bool placeholder_ = false;
     QString domain_warning_;
     QString last_error_;
-    QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, mode_label_, name_, display_name_, display_units_,
+    QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, mode_label_, name_, coefficient_label_, display_name_, display_units_,
         short_name_, category_icon_, element_symbol_, variant_, file_value_, file_su_, file_edit_value_,
         start_text_, change_text_, su_reason_;
     std::string su_rule_;

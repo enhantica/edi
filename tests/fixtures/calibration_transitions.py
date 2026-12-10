@@ -43,9 +43,9 @@ def assert_replacement_instrument(bank, source):
     assert bank.instrument.setup_wavelength.value == pytest.approx(
         CW_REPLACEMENT[native.WAVELENGTH]
     ), 'The instrument wavelength must come from the incoming IRF'
-    assert bank.peak.broad_gauss_w.value == pytest.approx(CW_REPLACEMENT[native.WIDTH]), (
-        'The Gaussian width must come from the incoming IRF'
-    )
+    assert bank.instrument_profile.broad_gauss_w.value == pytest.approx(
+        CW_REPLACEMENT[native.WIDTH]
+    ), 'The Gaussian width must come from the incoming IRF'
 
 
 def native_block(folder, name):
@@ -67,8 +67,8 @@ def assert_values(block, fields):
     defaults = {
         native.KIND: 'law',
         native.LAW: 'polynomial',
-        '_peak.gauss_law': 'tan',
-        '_peak.lorentz_law': 'tan',
+        '_instrument_profile.broad_gauss_law': 'tan_theta',
+        '_instrument_profile.broad_lorentz_law': 'tan_theta',
     }
     for tag, value in fields.items():
         actual = banks.token(block, tag)
@@ -87,7 +87,7 @@ def save_linked_standard(folder):
     standard = native.make_project(
         native.cif_text(native.CW_LAW, {}), tof=False, grid=native.default_grid(tof=False)
     )
-    peak = standard.experiment.peak
+    peak = standard.experiment.instrument_profile
     standard._aliases.create(id='calib_v', param=peak.broad_gauss_v)
     standard._aliases.create(id='calib_w', param=peak.broad_gauss_w)
     standard._constraints.create(expression='calib_w = calib_v + 0.006')

@@ -396,32 +396,32 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
     bank.line("_experiment_type.beam_mode 'constant wavelength'");
     if (probe) bank.line("_experiment_type.radiation_probe " + *probe);
     bank.line("_experiment_type.scattering_type bragg");
-    bank.line(std::string("_peak.type ") + (fcj ? "cwl-tch-pseudo-voigt-fcj" : "cwl-tch-pseudo-voigt"));
+    bank.line(std::string("_peak_profile.function ") + (fcj ? "cwl_tch_pseudo_voigt_fcj" : "cwl_tch_pseudo_voigt"));
     // FullProf's 2θ polynomials are in 2θ in degrees, as edi's are (FullProf manual, Res; fp2k 8.50 computes them so).
     const bool gauss_2theta = res == 3, lorentz_2theta = res == 2 || res == 3;
     if (res != 4) {
-        bank.line(std::string("_peak.gauss_law ") + (gauss_2theta ? "two_theta" : "tan"));
-        bank.line(std::string("_peak.lorentz_law ") + (lorentz_2theta ? "two_theta" : "tan"));
+        bank.line(std::string("_instrument_profile.broad_gauss_law ") + (gauss_2theta ? "two_theta" : "tan_theta"));
+        bank.line(std::string("_instrument_profile.broad_lorentz_law ") + (lorentz_2theta ? "two_theta" : "tan_theta"));
         const Row& w = *widths;
-        bank.item("_peak.broad_gauss_u", w[0]);
-        bank.item("_peak.broad_gauss_v", w[1]);
-        bank.item("_peak.broad_gauss_w", w[2]);
-        bank.item("_peak.broad_lorentz_x", w[3]);
-        bank.item("_peak.broad_lorentz_y", w[4]);
-        bank.item("_peak.broad_lorentz_z", w[5]);
+        bank.item("_instrument_profile.broad_gauss_u", w[0]);
+        bank.item("_instrument_profile.broad_gauss_v", w[1]);
+        bank.item("_instrument_profile.broad_gauss_w", w[2]);
+        bank.item("_instrument_profile.broad_lorentz_x", w[3]);
+        bank.item("_instrument_profile.broad_lorentz_y", w[4]);
+        bank.item("_instrument_profile.broad_lorentz_z", w[5]);
     } else {
-        for (const char* tag : {"_peak.broad_gauss_u", "_peak.broad_gauss_v", "_peak.broad_gauss_w",
-                                "_peak.broad_lorentz_x", "_peak.broad_lorentz_y"}) {
+        for (const char* tag : {"_instrument_profile.broad_gauss_u", "_instrument_profile.broad_gauss_v", "_instrument_profile.broad_gauss_w",
+                                "_instrument_profile.broad_lorentz_x", "_instrument_profile.broad_lorentz_y"}) {
             bank.item(tag, 0., false);
         }
-        bank.line("_peak.resolution_kind table");
+        bank.line("_instrument_profile.kind table");
     }
     if (fcj) {
         // One zero aperture: FullProf takes the other as the sum of two equal apertures.
         double s = (*asym)[0], d = (*asym)[1];
         if ((s == 0.) != (d == 0.)) s = d = (s + d) / 2.;
-        bank.item("_peak.asym_fcj_1", s);
-        bank.item("_peak.asym_fcj_2", d);
+        bank.item("_instrument_profile.asym_fcj_sl", s);
+        bank.item("_instrument_profile.asym_fcj_dl", d);
     }
     if (wave) {
         bank.item("_instrument.setup_wavelength", (*wave)[0]);
@@ -439,7 +439,7 @@ Bank cw_bank(const Source& file, const std::vector<Record>& records, int res) {
         bank.item("_instrument.setup_monochromator_twotheta", std::acos(std::sqrt(*polarization)) * 180. / std::numbers::pi);
     }
     if (res == 4) {
-        bank.line("loop_\n_peak_table.id\n_peak_table.two_theta\n_peak_table.broad_gauss_fwhm\n_peak_table.broad_lorentz_fwhm");
+        bank.line("loop_\n_instrument_profile_table.id\n_instrument_profile_table.two_theta\n_instrument_profile_table.broad_gauss_fwhm\n_instrument_profile_table.broad_lorentz_fwhm");
         for (std::size_t k = 0; k < table.size(); ++k) {
             const Row& r = table[k];
             bank.line(std::to_string(k + 1) + " " + number(r[0]) + " " + number(r[1]) + " " + number(r[2]));
@@ -633,20 +633,16 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
     bank.line("_experiment_type.beam_mode time-of-flight");
     bank.line("_experiment_type.radiation_probe neutron");
     bank.line("_experiment_type.scattering_type bragg");
-    bank.line("_peak.type tof-jorgensen-von-dreele");
+    bank.line("_peak_profile.function tof_jorgensen_von_dreele");
     const auto put = [&](const char* tag, const std::optional<Row>& row, std::size_t i) {
         bank.item(tag, row ? (*row)[i] : 0., bool(row));
     };
-    put("_peak.broad_gauss_sigma_2", sigma, 0);
-    put("_peak.broad_gauss_sigma_1", sigma, 1);
-    put("_peak.broad_gauss_sigma_0", sigma, 2);
-    put("_peak.broad_lorentz_gamma_2", gamma, 0);
-    put("_peak.broad_lorentz_gamma_1", gamma, 1);
-    put("_peak.broad_lorentz_gamma_0", gamma, 2);
-    for (const char* tag : {"_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_lorentz_size",
-                            "_peak.broad_lorentz_strain"}) {
-        bank.item(tag, 0., false);
-    }
+    put("_instrument_profile.broad_gauss_sigma_2", sigma, 0);
+    put("_instrument_profile.broad_gauss_sigma_1", sigma, 1);
+    put("_instrument_profile.broad_gauss_sigma_0", sigma, 2);
+    put("_instrument_profile.broad_lorentz_gamma_2", gamma, 0);
+    put("_instrument_profile.broad_lorentz_gamma_1", gamma, 1);
+    put("_instrument_profile.broad_lorentz_gamma_0", gamma, 2);
     const Row& d = *d2tof;
     // D2TOF: Dtt1 [Dtt2 [Zero]] or Dtt1 Dtt2 Dtt_1overD Zero (FullProf's TOF manual).
     bank.item("_instrument.setup_twotheta_bank", *twoth);
@@ -660,7 +656,7 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
         bank.item("_instrument.calib_d_to_tof_reciprocal", d.size() == 4 ? d[2] : 0., d.size() == 4);
         // The zero as for Res=5: never the instrument's, kept for the pcr importer, which adds it to the pcr's.
         bank.item("_instrument.calib_d_to_tof_offset", d.size() >= 3 ? d.back() : 0., false);
-        for (const char* tag : {"_peak.rise_alpha_0", "_peak.rise_alpha_1", "_peak.decay_beta_0", "_peak.decay_beta_1"}) {
+        for (const char* tag : {"_instrument_profile.rise_alpha_0", "_instrument_profile.rise_alpha_1", "_instrument_profile.decay_beta_0", "_instrument_profile.decay_beta_1"}) {
             bank.item(tag, 0., false);
         }
         const Row& t = *d2tot;
@@ -671,24 +667,24 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
         bank.item("_instrument.calib_crossover_width", t[3]);
         const Row& e = *alfbe;
         const Row& th = *alfbt;
-        bank.item("_peak.rise_epithermal_0", e[0]);
-        bank.item("_peak.decay_epithermal_0", e[1]);
-        bank.item("_peak.rise_epithermal_1", e[2]);
-        bank.item("_peak.decay_epithermal_1", e[3]);
-        bank.item("_peak.rise_thermal_0", th[0]);
-        bank.item("_peak.decay_thermal_0", th[1]);
-        bank.item("_peak.rise_thermal_1", th[2]);
-        bank.item("_peak.decay_thermal_1", th[3]);
+        bank.item("_instrument_profile.rise_time_epithermal_0", e[0]);
+        bank.item("_instrument_profile.decay_time_epithermal_0", e[1]);
+        bank.item("_instrument_profile.rise_time_epithermal_1", e[2]);
+        bank.item("_instrument_profile.decay_time_epithermal_1", e[3]);
+        bank.item("_instrument_profile.rise_time_thermal_0", th[0]);
+        bank.item("_instrument_profile.decay_time_thermal_0", th[1]);
+        bank.item("_instrument_profile.rise_time_thermal_1", th[2]);
+        bank.item("_instrument_profile.decay_time_thermal_1", th[3]);
     } else {
         bank.item("_instrument.calib_d_to_tof_quadratic", d.size() > 1 ? d[1] : 0., d.size() > 1);
         bank.item("_instrument.calib_d_to_tof_reciprocal", d.size() == 4 ? d[2] : 0., d.size() == 4);
         // The zero is never an instrument item (FullProf: "the global zero-shift is not accepted as instrumental"); it
         // is kept for the pcr importer, which adds it to the pcr's zero as FullProf does, and never locked.
         bank.item("_instrument.calib_d_to_tof_offset", d.size() >= 3 ? d.back() : 0., false);
-        put("_peak.rise_alpha_0", alfbe, 0);
-        put("_peak.decay_beta_0", alfbe, 1);
-        put("_peak.rise_alpha_1", alfbe, 2);
-        put("_peak.decay_beta_1", alfbe, 3);
+        put("_instrument_profile.rise_alpha_0", alfbe, 0);
+        put("_instrument_profile.decay_beta_0", alfbe, 1);
+        put("_instrument_profile.rise_alpha_1", alfbe, 2);
+        put("_instrument_profile.decay_beta_1", alfbe, 3);
     }
     if (!table.empty()) {
         // The table's axis is declared by N_POINTS (CrysFML's writer, µs) or by a column heading among the comment
@@ -731,9 +727,9 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
                       "heading or N_POINTS declares it, and its bank's TOFRG does not place it",
                       list_line);
         }
-        bank.line("_peak.resolution_kind table");
-        bank.line("loop_\n_peak_table.id\n_peak_table.d_spacing\n_peak_table.broad_gauss_variance\n"
-                  "_peak_table.broad_lorentz_fwhm\n_peak_table.rise_alpha\n_peak_table.decay_beta\n_peak_table.centre_shift");
+        bank.line("_instrument_profile.kind table");
+        bank.line("loop_\n_instrument_profile_table.id\n_instrument_profile_table.d_spacing\n_instrument_profile_table.broad_gauss_variance\n"
+                  "_instrument_profile_table.broad_lorentz_fwhm\n_instrument_profile_table.rise_alpha\n_instrument_profile_table.decay_beta\n_instrument_profile_table.centre_shift");
         for (std::size_t k = 0; k < table.rows.size(); ++k) {
             std::string row = std::to_string(k + 1);
             for (double value : table.rows[k]) row += " " + number(value);
@@ -859,7 +855,7 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
     std::ostringstream out;
     if (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH) {
         const std::string type = effective_peak_type(experiment);
-        if (type != "cwl-tch-pseudo-voigt" && type != "cwl-tch-pseudo-voigt-fcj") {
+        if (type != "cwl_tch_pseudo_voigt" && type != "cwl_tch_pseudo_voigt_fcj") {
             throw IoError("a FullProf .irf holds a TCH pseudo-Voigt (PROF 7) resolution; this experiment's is " + type);
         }
         const bool g2 = peak.gauss_law == "two_theta", l2 = peak.lorentz_law == "two_theta";
@@ -869,7 +865,7 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
         // they are not written: each sample is fitted for its own (edi ADR-0129, the Offset role). A resolution term
         // the file cannot hold is refused, naming it, rather than written without it.
         if (standalone && table) {
-            if (type == "cwl-tch-pseudo-voigt-fcj" &&
+            if (type == "cwl_tch_pseudo_voigt_fcj" &&
                 (held(peak.asym_fcj_1) != 0. || held(peak.asym_fcj_2) != 0.)) {
                 throw IoError("FullProf's Res=4 table holds no FCJ asymmetry; this experiment has S/L, D/L");
             }
@@ -918,7 +914,7 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
                 out << "!    CTHM\nCTHM" << row({c * c}) << "\n";
             }
             out << "!    NPROF    Shape1    Shape2   Shape3\nPROF    7  0.0  0.0  0.0\n";
-            if (type == "cwl-tch-pseudo-voigt-fcj") {
+            if (type == "cwl_tch_pseudo_voigt_fcj") {
                 // FullProf reads one nonzero aperture as two equal halves, a different profile: refused here, where
                 // the apertures are written, for a standalone and a paired export alike.
                 if ((held(peak.asym_fcj_1) == 0.) != (held(peak.asym_fcj_2) == 0.)) {
@@ -945,7 +941,7 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
         // NPROF 9 and 10 are FullProf's back-to-back exponentials convolved with a pseudo-Voigt: edi's
         // Jorgensen-Von Dreele. A Gaussian Jorgensen profile would read back as that family, a symmetric pseudo-Voigt
         // is not one.
-        if (type != "tof-jorgensen-von-dreele" && (standalone || type != "tof-jorgensen")) {
+        if (type != "tof_jorgensen_von_dreele" && (standalone || type != "tof_jorgensen")) {
             throw IoError("a FullProf TOF .irf holds a Jorgensen-Von Dreele profile (NPROF 9 or 10); this experiment's is " +
                           type);
         }
@@ -978,7 +974,7 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
             out << "LIST_SIG_GAM_ALF_BET_SHIFT " << experiment.peak_table.size() << "\n";
             for (const auto& knot : experiment.peak_table) {
                 // NPROF 9 uses the Lorentzian column. The Gaussian Jorgensen profile does not.
-                const double gamma = type == "tof-jorgensen" ? 0. : knot->broad_lorentz_fwhm.get();
+                const double gamma = type == "tof_jorgensen" ? 0. : knot->broad_lorentz_fwhm.get();
                 out << row({knot->d_spacing.get(), knot->broad_gauss_variance.get(), gamma,
                             knot->rise_alpha.get(), knot->decay_beta.get(), knot->centre_shift.get()})
                     << "\n";
@@ -993,12 +989,12 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
                 << "\n";
             if (crossover) {
                 out << "!      alph0     beta0     alph1     beta1\nALFBE"
-                    << row({held(peak.rise_epithermal_0), held(peak.decay_epithermal_0), held(peak.rise_epithermal_1),
-                            held(peak.decay_epithermal_1)})
+                    << row({held(peak.rise_time_epithermal_0), held(peak.decay_time_epithermal_0), held(peak.rise_time_epithermal_1),
+                            held(peak.decay_time_epithermal_1)})
                     << "\n";
                 out << "!      alph0t    beta0t    alph1t    beta1t\nALFBT"
-                    << row({held(peak.rise_thermal_0), held(peak.decay_thermal_0), held(peak.rise_thermal_1),
-                            held(peak.decay_thermal_1)})
+                    << row({held(peak.rise_time_thermal_0), held(peak.decay_time_thermal_0), held(peak.rise_time_thermal_1),
+                            held(peak.decay_time_thermal_1)})
                     << "\n";
             } else {
                 out << "!      alph0     beta0     alph1     beta1\nALFBE"

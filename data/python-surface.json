@@ -845,6 +845,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "apparent_sizes": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "background": {
      "need": {
       "by": "counterpart",
@@ -903,6 +912,15 @@
      "need": {
       "by": "deviation",
       "ref": "D75",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "crystallite": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -1034,6 +1052,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "instrument_profile": {
+     "need": {
+      "by": "counterpart",
+      "ref": "PdExperimentBase.peak",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "linked_structure": {
      "need": {
       "by": "deviation",
@@ -1056,6 +1083,42 @@
      "need": {
       "by": "deviation",
       "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "microstructure": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "microstructure_shape": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "microstructure_size_coefficients": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "microstructure_strain_coefficients": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -1088,7 +1151,7 @@
      "reason": "C",
      "verdict": "public"
     },
-    "peak": {
+    "peak_profile": {
      "need": {
       "by": "counterpart",
       "ref": "PdExperimentBase.peak",
@@ -1467,24 +1530,6 @@
     }
    },
    "CwlGaussian": {
-    "broad_gauss_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "broad_gauss_u": {
      "need": {
       "by": "deviation",
@@ -1512,52 +1557,7 @@
      "reason": "C",
      "verdict": "public"
     },
-    "broad_lorentz_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "cutoff_fwhm": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "parameters": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "show_supported": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "type": {
      "need": {
       "by": "deviation",
       "ref": "D78",
@@ -1597,24 +1597,6 @@
     }
    },
    "CwlLorentzian": {
-    "broad_gauss_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "broad_gauss_u": {
      "need": {
       "by": "deviation",
@@ -1642,52 +1624,7 @@
      "reason": "C",
      "verdict": "public"
     },
-    "broad_lorentz_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "cutoff_fwhm": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "parameters": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "show_supported": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "type": {
      "need": {
       "by": "deviation",
       "ref": "D78",
@@ -1893,24 +1830,6 @@
     }
    },
    "CwlPseudoVoigt": {
-    "broad_gauss_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "broad_gauss_u": {
      "need": {
       "by": "counterpart",
@@ -1933,51 +1852,6 @@
      "need": {
       "by": "counterpart",
       "ref": "CwlBroadeningMixin.broad_gauss_w",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "cutoff_fwhm": {
-     "need": {
-      "by": "counterpart",
-      "ref": "CwlBroadeningMixin.cutoff_fwhm",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "mixing_eta_0": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "mixing_eta_1": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
       "verdict": "keep"
      },
      "reason": "C",
@@ -1991,85 +1865,49 @@
      },
      "reason": "C",
      "verdict": "public"
-    },
-    "show_supported": {
-     "need": {
-      "by": "counterpart",
-      "ref": "PeakBase.show_supported",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "type": {
-     "need": {
-      "by": "counterpart",
-      "ref": "SwitchableCategoryBase.type",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
     }
    },
    "CwlPseudoVoigtBerarBaldinozzi": {
-    "asym_beba_a0": {
+    "asym_bb_a0": {
      "need": {
-      "by": "counterpart",
-      "ref": "BerarBaldinozziAsymmetryMixin.asym_beba_a0",
+      "by": "deviation",
+      "ref": "D78",
       "verdict": "keep"
      },
      "reason": "C",
      "verdict": "public"
     },
-    "asym_beba_a1": {
+    "asym_bb_a1": {
      "need": {
-      "by": "counterpart",
-      "ref": "BerarBaldinozziAsymmetryMixin.asym_beba_a1",
+      "by": "deviation",
+      "ref": "D78",
       "verdict": "keep"
      },
      "reason": "C",
      "verdict": "public"
     },
-    "asym_beba_b0": {
+    "asym_bb_b0": {
      "need": {
-      "by": "counterpart",
-      "ref": "BerarBaldinozziAsymmetryMixin.asym_beba_b0",
+      "by": "deviation",
+      "ref": "D78",
       "verdict": "keep"
      },
      "reason": "C",
      "verdict": "public"
     },
-    "asym_beba_b1": {
+    "asym_bb_b1": {
      "need": {
-      "by": "counterpart",
-      "ref": "BerarBaldinozziAsymmetryMixin.asym_beba_b1",
+      "by": "deviation",
+      "ref": "D78",
       "verdict": "keep"
      },
      "reason": "C",
      "verdict": "public"
     },
-    "asym_beba_limit": {
+    "asym_bb_limit": {
      "need": {
       "by": "deviation",
       "ref": "D62",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
       "verdict": "keep"
      },
      "reason": "C",
@@ -2102,70 +1940,7 @@
      "reason": "C",
      "verdict": "public"
     },
-    "broad_lorentz_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "cutoff_fwhm": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "mixing_eta_0": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "mixing_eta_1": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "parameters": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "show_supported": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "type": {
      "need": {
       "by": "deviation",
       "ref": "D78",
@@ -2176,7 +1951,7 @@
     }
    },
    "CwlPseudoVoigtFcj": {
-    "asym_fcj_1": {
+    "asym_fcj_dl": {
      "need": {
       "by": "deviation",
       "ref": "D107",
@@ -2185,25 +1960,7 @@
      "reason": "C",
      "verdict": "public"
     },
-    "asym_fcj_2": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
+    "asym_fcj_sl": {
      "need": {
       "by": "deviation",
       "ref": "D107",
@@ -2239,70 +1996,7 @@
      "reason": "C",
      "verdict": "public"
     },
-    "broad_lorentz_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "cutoff_fwhm": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "mixing_eta_0": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "mixing_eta_1": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "parameters": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "show_supported": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "type": {
      "need": {
       "by": "deviation",
       "ref": "D107",
@@ -2313,24 +2007,6 @@
     }
    },
    "CwlTchPseudoVoigt": {
-    "broad_gauss_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "broad_gauss_u": {
      "need": {
       "by": "counterpart",
@@ -2353,24 +2029,6 @@
      "need": {
       "by": "counterpart",
       "ref": "CwlBroadeningMixin.broad_gauss_w",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
       "verdict": "keep"
      },
      "reason": "C",
@@ -2397,16 +2055,7 @@
     "broad_lorentz_z": {
      "need": {
       "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "cutoff_fwhm": {
-     "need": {
-      "by": "counterpart",
-      "ref": "CwlBroadeningMixin.cutoff_fwhm",
+      "ref": "D78",
       "verdict": "keep"
      },
      "reason": "C",
@@ -2420,28 +2069,10 @@
      },
      "reason": "C",
      "verdict": "public"
-    },
-    "show_supported": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "type": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
     }
    },
    "CwlTchPseudoVoigtFcj": {
-    "asym_fcj_1": {
+    "asym_fcj_dl": {
      "need": {
       "by": "deviation",
       "ref": "D78",
@@ -2450,28 +2081,10 @@
      "reason": "C",
      "verdict": "public"
     },
-    "asym_fcj_2": {
+    "asym_fcj_sl": {
      "need": {
       "by": "deviation",
       "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
       "verdict": "keep"
      },
      "reason": "C",
@@ -2504,24 +2117,6 @@
      "reason": "C",
      "verdict": "public"
     },
-    "broad_lorentz_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "broad_lorentz_x": {
      "need": {
       "by": "deviation",
@@ -2543,15 +2138,6 @@
     "broad_lorentz_z": {
      "need": {
       "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "cutoff_fwhm": {
-     "need": {
-      "by": "deviation",
       "ref": "D78",
       "verdict": "keep"
      },
@@ -2559,24 +2145,6 @@
      "verdict": "public"
     },
     "parameters": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "show_supported": {
-     "need": {
-      "by": "deviation",
-      "ref": "D78",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "type": {
      "need": {
       "by": "deviation",
       "ref": "D78",
@@ -4238,6 +3806,473 @@
      "verdict": "public"
     }
    },
+   "Microstructure": {
+    "angle_1": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "angle_2": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "angle_3": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "axis": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "length_1": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "length_2": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "length_3": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "shape": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "shape_axis": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_axial_form": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_ellipsoid_form": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_gauss": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_index_h": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_index_k": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_index_l": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_lorentz": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_mixing": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_model": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_tau": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain_gauss": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain_lorentz": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain_mixing": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain_model": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "structure_id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "MicrostructureCollection": {
+    "add": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "clear": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "create": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "items": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "keys": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "names": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "remove": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "values": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "MicrostructureShape": {
+    "angle_1": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "angle_2": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "angle_3": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "length_1": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "length_2": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "length_3": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "shape": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "shape_axis": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_tau": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "structure_id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "MicrostructureShapeCollection": {
+    "add": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "clear": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "items": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "keys": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "names": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "remove": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "values": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
    "NoAbsorption": {
     "parameters": {
      "need": {
@@ -4598,6 +4633,24 @@
     }
    },
    "PdExperimentBase": {
+    "apparent_sizes": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "crystallite": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "data": {
      "need": {
       "by": "counterpart",
@@ -4715,6 +4768,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "instrument_profile": {
+     "need": {
+      "by": "counterpart",
+      "ref": "PdExperimentBase.peak",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "linked_structure": {
      "need": {
       "by": "deviation",
@@ -4769,7 +4831,7 @@
      "reason": "C",
      "verdict": "public"
     },
-    "peak": {
+    "peak_profile": {
      "need": {
       "by": "counterpart",
       "ref": "PdExperimentBase.peak",
@@ -4953,37 +5015,10 @@
     }
    },
    "PeakBase": {
-    "cutoff_fwhm": {
-     "need": {
-      "by": "deviation",
-      "ref": "D50",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "parameters": {
      "need": {
       "by": "counterpart",
       "ref": "CategoryItem.parameters",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "show_supported": {
-     "need": {
-      "by": "counterpart",
-      "ref": "PeakBase.show_supported",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "type": {
-     "need": {
-      "by": "counterpart",
-      "ref": "SwitchableCategoryBase.type",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5274,6 +5309,33 @@
      "reason": "C",
      "verdict": "public"
     },
+    "size_larea": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_lvol": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "structure_id": {
      "need": {
       "by": "counterpart",
@@ -5384,6 +5446,33 @@
      "reason": "C",
      "verdict": "public"
     },
+    "size_larea": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_lvol": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "structure_id": {
      "need": {
       "by": "counterpart",
@@ -5480,6 +5569,33 @@
      "need": {
       "by": "counterpart",
       "ref": "PowderReflnDataBase.sin_theta_over_lambda",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_larea": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_lvol": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6480,6 +6596,118 @@
      "verdict": "public"
     }
    },
+   "SizeCoefficient": {
+    "basis_label": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "structure_id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "value": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "SizeCoefficientCollection": {
+    "add": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "clear": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "items": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "keys": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "names": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "remove": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "values": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
    "SpaceGroup": {
     "coord_system_code": {
      "need": {
@@ -6552,6 +6780,118 @@
      "need": {
       "by": "deviation",
       "ref": "D98",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "StrainCoefficient": {
+    "basis_label": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "structure_id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "value": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "StrainCoefficientCollection": {
+    "add": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "clear": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "items": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "keys": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "names": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "remove": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "values": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -7043,24 +7383,6 @@
      "reason": "C",
      "verdict": "public"
     },
-    "broad_gauss_size": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.broad_gauss_size",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.broad_gauss_strain",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "broad_lorentz_gamma_0": {
      "need": {
       "by": "counterpart",
@@ -7083,33 +7405,6 @@
      "need": {
       "by": "counterpart",
       "ref": "TofLorentzianBroadeningMixin.broad_lorentz_gamma_2",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_size": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_size",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_strain": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_strain",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "cutoff_fwhm": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.cutoff_fwhm",
       "verdict": "keep"
      },
      "reason": "C",
@@ -7151,28 +7446,10 @@
      "reason": "C",
      "verdict": "public"
     },
-    "show_supported": {
-     "need": {
-      "by": "counterpart",
-      "ref": "PeakBase.show_supported",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "storage_kappa": {
      "need": {
       "by": "deviation",
       "ref": "D106",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "type": {
-     "need": {
-      "by": "counterpart",
-      "ref": "SwitchableCategoryBase.type",
       "verdict": "keep"
      },
      "reason": "C",
@@ -7207,33 +7484,6 @@
      "reason": "C",
      "verdict": "public"
     },
-    "broad_gauss_size": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.broad_gauss_size",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.broad_gauss_strain",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "cutoff_fwhm": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.cutoff_fwhm",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "decay_beta_0": {
      "need": {
       "by": "counterpart",
@@ -7274,24 +7524,6 @@
      "need": {
       "by": "counterpart",
       "ref": "TofBackToBackExponentialMixin.rise_alpha_1",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "show_supported": {
-     "need": {
-      "by": "counterpart",
-      "ref": "PeakBase.show_supported",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "type": {
-     "need": {
-      "by": "counterpart",
-      "ref": "SwitchableCategoryBase.type",
       "verdict": "keep"
      },
      "reason": "C",
@@ -7326,24 +7558,6 @@
      "reason": "C",
      "verdict": "public"
     },
-    "broad_gauss_size": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.broad_gauss_size",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.broad_gauss_strain",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "broad_lorentz_gamma_0": {
      "need": {
       "by": "counterpart",
@@ -7366,33 +7580,6 @@
      "need": {
       "by": "counterpart",
       "ref": "TofLorentzianBroadeningMixin.broad_lorentz_gamma_2",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_size": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_size",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_strain": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_strain",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "cutoff_fwhm": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.cutoff_fwhm",
       "verdict": "keep"
      },
      "reason": "C",
@@ -7438,24 +7625,6 @@
      "need": {
       "by": "counterpart",
       "ref": "TofBackToBackExponentialMixin.rise_alpha_1",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "show_supported": {
-     "need": {
-      "by": "counterpart",
-      "ref": "PeakBase.show_supported",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "type": {
-     "need": {
-      "by": "counterpart",
-      "ref": "SwitchableCategoryBase.type",
       "verdict": "keep"
      },
      "reason": "C",
@@ -7564,24 +7733,6 @@
      "reason": "C",
      "verdict": "public"
     },
-    "broad_gauss_size": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.broad_gauss_size",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.broad_gauss_strain",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "broad_lorentz_gamma_0": {
      "need": {
       "by": "counterpart",
@@ -7609,55 +7760,10 @@
      "reason": "C",
      "verdict": "public"
     },
-    "broad_lorentz_size": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_size",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_strain": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_strain",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "cutoff_fwhm": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.cutoff_fwhm",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "parameters": {
      "need": {
       "by": "counterpart",
       "ref": "CategoryItem.parameters",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "show_supported": {
-     "need": {
-      "by": "counterpart",
-      "ref": "PeakBase.show_supported",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "type": {
-     "need": {
-      "by": "counterpart",
-      "ref": "SwitchableCategoryBase.type",
       "verdict": "keep"
      },
      "reason": "C",
@@ -8246,6 +8352,42 @@
     "reason": "C",
     "verdict": "public"
    },
+   "Microstructure": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "MicrostructureCollection": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "MicrostructureShape": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "MicrostructureShapeCollection": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "NoAbsorption": {
     "need": {
      "by": "counterpart",
@@ -8517,6 +8659,24 @@
     "reason": "C",
     "verdict": "public"
    },
+   "SizeCoefficient": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "SizeCoefficientCollection": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "SpaceGroup": {
     "need": {
      "by": "counterpart",
@@ -8539,6 +8699,24 @@
     "need": {
      "by": "deviation",
      "ref": "D98",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "StrainCoefficient": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "StrainCoefficientCollection": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8859,6 +9037,15 @@
     "reason": "C",
     "verdict": "public"
    },
+   "sample_broadening_summary": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "scan_progress_line": {
     "need": {
      "by": "deviation",
@@ -8915,7 +9102,7 @@
    }
   }
  },
- "directionality": "crysta-py ⊆ edi-py is a standing constraint on edi: a name enters crysta.__all__ only in a commit where edi carries it; a public crysta name edi lacks is red at crysta's PR consumer job today, and at edi's verify against the pinned crysta once edi's tools/ci/crysta.pin carries the declaration — crysta cannot add a public name without edi following",
+ "directionality": "crysta-py \u2286 edi-py is a standing constraint on edi: a name enters crysta.__all__ only in a commit where edi carries it; a public crysta name edi lacks is red at crysta's PR consumer job today, and at edi's verify against the pinned crysta once edi's tools/ci/crysta.pin carries the declaration \u2014 crysta cannot add a public name without edi following",
  "public": {
   "AbsorptionBase": {
    "kind": "class",
@@ -9076,6 +9263,7 @@
    "kind": "class",
    "members": [
     "absorption",
+    "apparent_sizes",
     "background",
     "background_estimate",
     "background_origin",
@@ -9083,6 +9271,7 @@
     "background_type",
     "background_x_max",
     "background_x_min",
+    "crystallite",
     "data",
     "data_range",
     "dataset_weight",
@@ -9097,13 +9286,18 @@
     "instrument_file",
     "instrument_file_note",
     "instrument_locked",
+    "instrument_profile",
     "linked_structure",
     "linked_structures",
     "load_instrument_file",
+    "microstructure",
+    "microstructure_shape",
+    "microstructure_size_coefficients",
+    "microstructure_strain_coefficients",
     "name",
     "neutron_scattering_length",
     "parameters",
-    "peak",
+    "peak_profile",
     "preferred_orientation",
     "refln",
     "reflns_absences",
@@ -9169,17 +9363,10 @@
   "CwlGaussian": {
    "kind": "class",
    "members": [
-    "broad_gauss_size",
-    "broad_gauss_strain",
     "broad_gauss_u",
     "broad_gauss_v",
     "broad_gauss_w",
-    "broad_lorentz_size",
-    "broad_lorentz_strain",
-    "cutoff_fwhm",
-    "parameters",
-    "show_supported",
-    "type"
+    "parameters"
    ]
   },
   "CwlInstrumentBase": {
@@ -9193,17 +9380,10 @@
   "CwlLorentzian": {
    "kind": "class",
    "members": [
-    "broad_gauss_size",
-    "broad_gauss_strain",
     "broad_gauss_u",
     "broad_gauss_v",
     "broad_gauss_w",
-    "broad_lorentz_size",
-    "broad_lorentz_strain",
-    "cutoff_fwhm",
-    "parameters",
-    "show_supported",
-    "type"
+    "parameters"
    ]
   },
   "CwlPdInstrumentBase": {
@@ -9245,102 +9425,61 @@
   "CwlPseudoVoigt": {
    "kind": "class",
    "members": [
-    "broad_gauss_size",
-    "broad_gauss_strain",
     "broad_gauss_u",
     "broad_gauss_v",
     "broad_gauss_w",
-    "broad_lorentz_size",
-    "broad_lorentz_strain",
-    "cutoff_fwhm",
-    "mixing_eta_0",
-    "mixing_eta_1",
-    "parameters",
-    "show_supported",
-    "type"
+    "parameters"
    ]
   },
   "CwlPseudoVoigtBerarBaldinozzi": {
    "kind": "class",
    "members": [
-    "asym_beba_a0",
-    "asym_beba_a1",
-    "asym_beba_b0",
-    "asym_beba_b1",
-    "asym_beba_limit",
-    "broad_gauss_size",
-    "broad_gauss_strain",
+    "asym_bb_a0",
+    "asym_bb_a1",
+    "asym_bb_b0",
+    "asym_bb_b1",
+    "asym_bb_limit",
     "broad_gauss_u",
     "broad_gauss_v",
     "broad_gauss_w",
-    "broad_lorentz_size",
-    "broad_lorentz_strain",
-    "cutoff_fwhm",
-    "mixing_eta_0",
-    "mixing_eta_1",
-    "parameters",
-    "show_supported",
-    "type"
+    "parameters"
    ]
   },
   "CwlPseudoVoigtFcj": {
    "kind": "class",
    "members": [
-    "asym_fcj_1",
-    "asym_fcj_2",
-    "broad_gauss_size",
-    "broad_gauss_strain",
+    "asym_fcj_dl",
+    "asym_fcj_sl",
     "broad_gauss_u",
     "broad_gauss_v",
     "broad_gauss_w",
-    "broad_lorentz_size",
-    "broad_lorentz_strain",
-    "cutoff_fwhm",
-    "mixing_eta_0",
-    "mixing_eta_1",
-    "parameters",
-    "show_supported",
-    "type"
+    "parameters"
    ]
   },
   "CwlTchPseudoVoigt": {
    "kind": "class",
    "members": [
-    "broad_gauss_size",
-    "broad_gauss_strain",
     "broad_gauss_u",
     "broad_gauss_v",
     "broad_gauss_w",
-    "broad_lorentz_size",
-    "broad_lorentz_strain",
     "broad_lorentz_x",
     "broad_lorentz_y",
     "broad_lorentz_z",
-    "cutoff_fwhm",
-    "parameters",
-    "show_supported",
-    "type"
+    "parameters"
    ]
   },
   "CwlTchPseudoVoigtFcj": {
    "kind": "class",
    "members": [
-    "asym_fcj_1",
-    "asym_fcj_2",
-    "broad_gauss_size",
-    "broad_gauss_strain",
+    "asym_fcj_dl",
+    "asym_fcj_sl",
     "broad_gauss_u",
     "broad_gauss_v",
     "broad_gauss_w",
-    "broad_lorentz_size",
-    "broad_lorentz_strain",
     "broad_lorentz_x",
     "broad_lorentz_y",
     "broad_lorentz_z",
-    "cutoff_fwhm",
-    "parameters",
-    "show_supported",
-    "type"
+    "parameters"
    ]
   },
   "CylinderHewatAbsorption": {
@@ -9657,6 +9796,77 @@
     "parameters"
    ]
   },
+  "Microstructure": {
+   "kind": "class",
+   "members": [
+    "angle_1",
+    "angle_2",
+    "angle_3",
+    "axis",
+    "length_1",
+    "length_2",
+    "length_3",
+    "parameters",
+    "shape",
+    "shape_axis",
+    "size_axial_form",
+    "size_ellipsoid_form",
+    "size_gauss",
+    "size_index_h",
+    "size_index_k",
+    "size_index_l",
+    "size_lorentz",
+    "size_mixing",
+    "size_model",
+    "size_tau",
+    "strain_gauss",
+    "strain_lorentz",
+    "strain_mixing",
+    "strain_model",
+    "structure_id"
+   ]
+  },
+  "MicrostructureCollection": {
+   "kind": "class",
+   "members": [
+    "add",
+    "clear",
+    "create",
+    "items",
+    "keys",
+    "names",
+    "remove",
+    "values"
+   ]
+  },
+  "MicrostructureShape": {
+   "kind": "class",
+   "members": [
+    "angle_1",
+    "angle_2",
+    "angle_3",
+    "length_1",
+    "length_2",
+    "length_3",
+    "parameters",
+    "shape",
+    "shape_axis",
+    "size_tau",
+    "structure_id"
+   ]
+  },
+  "MicrostructureShapeCollection": {
+   "kind": "class",
+   "members": [
+    "add",
+    "clear",
+    "items",
+    "keys",
+    "names",
+    "remove",
+    "values"
+   ]
+  },
   "NoAbsorption": {
    "kind": "class",
    "members": [
@@ -9719,6 +9929,8 @@
   "PdExperimentBase": {
    "kind": "class",
    "members": [
+    "apparent_sizes",
+    "crystallite",
     "data",
     "data_range",
     "dataset_weight",
@@ -9732,13 +9944,14 @@
     "instrument_file",
     "instrument_file_note",
     "instrument_locked",
+    "instrument_profile",
     "linked_structure",
     "linked_structures",
     "load_instrument_file",
     "name",
     "neutron_scattering_length",
     "parameters",
-    "peak",
+    "peak_profile",
     "refln",
     "reflns_absences",
     "reflns_merge",
@@ -9768,10 +9981,7 @@
   "PeakBase": {
    "kind": "class",
    "members": [
-    "cutoff_fwhm",
-    "parameters",
-    "show_supported",
-    "type"
+    "parameters"
    ]
   },
   "PeakFactory": {
@@ -9824,6 +10034,9 @@
     "index_k",
     "index_l",
     "sin_theta_over_lambda",
+    "size_larea",
+    "size_lvol",
+    "strain",
     "structure_id",
     "two_theta"
    ]
@@ -9841,6 +10054,9 @@
     "index_k",
     "index_l",
     "sin_theta_over_lambda",
+    "size_larea",
+    "size_lvol",
+    "strain",
     "structure_id"
    ]
   },
@@ -9857,6 +10073,9 @@
     "index_k",
     "index_l",
     "sin_theta_over_lambda",
+    "size_larea",
+    "size_lvol",
+    "strain",
     "structure_id",
     "time_of_flight"
    ]
@@ -10052,6 +10271,28 @@
     "Warning"
    ]
   },
+  "SizeCoefficient": {
+   "kind": "class",
+   "members": [
+    "basis_label",
+    "id",
+    "parameters",
+    "structure_id",
+    "value"
+   ]
+  },
+  "SizeCoefficientCollection": {
+   "kind": "class",
+   "members": [
+    "add",
+    "clear",
+    "items",
+    "keys",
+    "names",
+    "remove",
+    "values"
+   ]
+  },
   "SpaceGroup": {
    "kind": "class",
    "members": [
@@ -10073,6 +10314,28 @@
     "azimuth",
     "modulus",
     "polar"
+   ]
+  },
+  "StrainCoefficient": {
+   "kind": "class",
+   "members": [
+    "basis_label",
+    "id",
+    "parameters",
+    "structure_id",
+    "value"
+   ]
+  },
+  "StrainCoefficientCollection": {
+   "kind": "class",
+   "members": [
+    "add",
+    "clear",
+    "items",
+    "keys",
+    "names",
+    "remove",
+    "values"
    ]
   },
   "Structure": {
@@ -10156,21 +10419,14 @@
     "broad_gauss_sigma_0",
     "broad_gauss_sigma_1",
     "broad_gauss_sigma_2",
-    "broad_gauss_size",
-    "broad_gauss_strain",
     "broad_lorentz_gamma_0",
     "broad_lorentz_gamma_1",
     "broad_lorentz_gamma_2",
-    "broad_lorentz_size",
-    "broad_lorentz_strain",
-    "cutoff_fwhm",
     "decay_beta_0",
     "parameters",
     "rise_alpha_0",
     "rise_alpha_1",
-    "show_supported",
-    "storage_kappa",
-    "type"
+    "storage_kappa"
    ]
   },
   "TofJorgensen": {
@@ -10179,16 +10435,11 @@
     "broad_gauss_sigma_0",
     "broad_gauss_sigma_1",
     "broad_gauss_sigma_2",
-    "broad_gauss_size",
-    "broad_gauss_strain",
-    "cutoff_fwhm",
     "decay_beta_0",
     "decay_beta_1",
     "parameters",
     "rise_alpha_0",
-    "rise_alpha_1",
-    "show_supported",
-    "type"
+    "rise_alpha_1"
    ]
   },
   "TofJorgensenVonDreele": {
@@ -10197,21 +10448,14 @@
     "broad_gauss_sigma_0",
     "broad_gauss_sigma_1",
     "broad_gauss_sigma_2",
-    "broad_gauss_size",
-    "broad_gauss_strain",
     "broad_lorentz_gamma_0",
     "broad_lorentz_gamma_1",
     "broad_lorentz_gamma_2",
-    "broad_lorentz_size",
-    "broad_lorentz_strain",
-    "cutoff_fwhm",
     "decay_beta_0",
     "decay_beta_1",
     "parameters",
     "rise_alpha_0",
-    "rise_alpha_1",
-    "show_supported",
-    "type"
+    "rise_alpha_1"
    ]
   },
   "TofPdInstrument": {
@@ -10233,17 +10477,10 @@
     "broad_gauss_sigma_0",
     "broad_gauss_sigma_1",
     "broad_gauss_sigma_2",
-    "broad_gauss_size",
-    "broad_gauss_strain",
     "broad_lorentz_gamma_0",
     "broad_lorentz_gamma_1",
     "broad_lorentz_gamma_2",
-    "broad_lorentz_size",
-    "broad_lorentz_strain",
-    "cutoff_fwhm",
-    "parameters",
-    "show_supported",
-    "type"
+    "parameters"
    ]
   },
   "ValidationError": {
@@ -10335,6 +10572,9 @@
   "register_project_importer": {
    "kind": "function"
   },
+  "sample_broadening_summary": {
+   "kind": "function"
+  },
   "scan_progress_line": {
    "kind": "function"
   },
@@ -10371,6 +10611,22 @@
   "BeamMode": {
    "reason": "renamed `BeamModeEnum` under the 2026-08-31 owner verbatim-name ruling (verbatim-names: our name IS diffraction-lib's name, Base/Enum and all); same concept, the upstream spelling",
    "removed_in": "necessity review (ADR-0011)"
+  },
+  "BraggPdExperiment.peak": {
+   "reason": "The selector and mixing live on `peak_profile`; the instrument coefficients live on `instrument_profile`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "BraggPdExperiment.sample_broadening": {
+   "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
+   "removed_in": "per-phase size and strain (ADR-0129)"
+  },
+  "BraggPdExperiment.size_coefficients": {
+   "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
+   "removed_in": "per-phase size and strain (ADR-0129)"
+  },
+  "BraggPdExperiment.strain_coefficients": {
+   "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "CachedModel": {
    "reason": "removed under the 2026-08-30 owner ruling (keep only on a strong justification): no consumer among edi's CLI, notebooks, verification pages, tools and the substitution scripts, and no diffraction-lib counterpart",
@@ -10419,6 +10675,122 @@
   "Cell.free_parameters": {
    "reason": "removed under the 2026-08-30 owner ruling: diffraction-lib carries `free_parameters` on the project only; no script ever read a node's; `Project.free_parameters` stays",
    "removed_in": "necessity review (ADR-0011)"
+  },
+  "CwlGaussian.cutoff_fwhm": {
+   "reason": "Moved to `experiment.peak_profile.cutoff_widths`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlGaussian.show_supported": {
+   "reason": "Moved to `experiment.peak_profile.show_supported`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlGaussian.type": {
+   "reason": "Moved to `experiment.peak_profile.function`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlLorentzian.cutoff_fwhm": {
+   "reason": "Moved to `experiment.peak_profile.cutoff_widths`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlLorentzian.show_supported": {
+   "reason": "Moved to `experiment.peak_profile.show_supported`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlLorentzian.type": {
+   "reason": "Moved to `experiment.peak_profile.function`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigt.cutoff_fwhm": {
+   "reason": "Moved to `experiment.peak_profile.cutoff_widths`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigt.mixing_eta_0": {
+   "reason": "Moved to `experiment.peak_profile.mixing_eta_0`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigt.mixing_eta_1": {
+   "reason": "Moved to `experiment.peak_profile.mixing_eta_1`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigt.show_supported": {
+   "reason": "Moved to `experiment.peak_profile.show_supported`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigt.type": {
+   "reason": "Moved to `experiment.peak_profile.function`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigtBerarBaldinozzi.asym_beba_a0": {
+   "reason": "Renamed to `asym_bb_a0` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigtBerarBaldinozzi.asym_beba_a1": {
+   "reason": "Renamed to `asym_bb_a1` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigtBerarBaldinozzi.asym_beba_b0": {
+   "reason": "Renamed to `asym_bb_b0` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigtBerarBaldinozzi.asym_beba_b1": {
+   "reason": "Renamed to `asym_bb_b1` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigtBerarBaldinozzi.asym_beba_limit": {
+   "reason": "Renamed to `asym_bb_limit` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigtBerarBaldinozzi.cutoff_fwhm": {
+   "reason": "Moved to `experiment.peak_profile.cutoff_widths`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigtBerarBaldinozzi.mixing_eta_0": {
+   "reason": "Moved to `experiment.peak_profile.mixing_eta_0`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigtBerarBaldinozzi.mixing_eta_1": {
+   "reason": "Moved to `experiment.peak_profile.mixing_eta_1`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigtBerarBaldinozzi.show_supported": {
+   "reason": "Moved to `experiment.peak_profile.show_supported`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlPseudoVoigtBerarBaldinozzi.type": {
+   "reason": "Moved to `experiment.peak_profile.function`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlTchPseudoVoigt.cutoff_fwhm": {
+   "reason": "Moved to `experiment.peak_profile.cutoff_widths`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlTchPseudoVoigt.show_supported": {
+   "reason": "Moved to `experiment.peak_profile.show_supported`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlTchPseudoVoigt.type": {
+   "reason": "Moved to `experiment.peak_profile.function`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlTchPseudoVoigtFcj.asym_fcj_1": {
+   "reason": "Renamed to `asym_fcj_sl` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlTchPseudoVoigtFcj.asym_fcj_2": {
+   "reason": "Renamed to `asym_fcj_dl` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlTchPseudoVoigtFcj.cutoff_fwhm": {
+   "reason": "Moved to `experiment.peak_profile.cutoff_widths`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlTchPseudoVoigtFcj.show_supported": {
+   "reason": "Moved to `experiment.peak_profile.show_supported`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "CwlTchPseudoVoigtFcj.type": {
+   "reason": "Moved to `experiment.peak_profile.function`.",
+   "removed_in": "profile vocabulary and older project loading"
   },
   "CylinderHewatAbsorption.abscor2": {
    "reason": "removed: FullProf's second absorption coefficient has no effect on the Hewat cylinder; an older file's value is ignored with a warning",
@@ -10644,6 +11016,42 @@
    "reason": "renamed `PdDataBase` under the 2026-08-31 owner verbatim-name ruling (verbatim-names: our name IS diffraction-lib's name, Base/Enum and all); same concept, the upstream spelling",
    "removed_in": "necessity review (ADR-0011)"
   },
+  "Microstructure.axial_form": {
+   "reason": "Renamed to `size_axial_form` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "Microstructure.axis_h": {
+   "reason": "Renamed to `size_index_h` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "Microstructure.axis_k": {
+   "reason": "Renamed to `size_index_k` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "Microstructure.axis_l": {
+   "reason": "Renamed to `size_index_l` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "Microstructure.broad_gauss_size": {
+   "reason": "Renamed to `size_gauss` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "Microstructure.broad_gauss_strain": {
+   "reason": "Renamed to `strain_gauss` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "Microstructure.broad_lorentz_size": {
+   "reason": "Renamed to `size_lorentz` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "Microstructure.broad_lorentz_strain": {
+   "reason": "Renamed to `strain_lorentz` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "Microstructure.ellipsoid_basis": {
+   "reason": "Renamed to `size_ellipsoid_form` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
   "Parameter.cif_names": {
    "reason": "removed under the 2026-08-30 owner ruling (keep only on a strong justification): no consumer among edi's CLI, notebooks, verification pages, tools and the substitution scripts, and no diffraction-lib counterpart",
    "removed_in": "necessity review (ADR-0011)"
@@ -10672,9 +11080,25 @@
    "reason": "removed under the 2026-08-30 owner ruling (keep only on a strong justification): no consumer among edi's CLI, notebooks, verification pages, tools and the substitution scripts, and no diffraction-lib counterpart",
    "removed_in": "necessity review (ADR-0011)"
   },
+  "PdExperimentBase.peak": {
+   "reason": "The selector and mixing live on `peak_profile`; the instrument coefficients live on `instrument_profile`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
   "Peak": {
    "reason": "renamed `PeakBase` under the 2026-08-31 owner verbatim-name ruling (verbatim-names: our name IS diffraction-lib's name, Base/Enum and all); same concept, the upstream spelling",
    "removed_in": "necessity review (ADR-0011)"
+  },
+  "PeakBase.cutoff_fwhm": {
+   "reason": "Moved to `experiment.peak_profile.cutoff_widths`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "PeakBase.show_supported": {
+   "reason": "Moved to `experiment.peak_profile.show_supported`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "PeakBase.type": {
+   "reason": "Moved to `experiment.peak_profile.function`.",
+   "removed_in": "profile vocabulary and older project loading"
   },
   "PeakProfileType": {
    "reason": "renamed `PeakProfileTypeEnum` under the 2026-08-31 owner verbatim-name ruling (verbatim-names: our name IS diffraction-lib's name, Base/Enum and all); same concept, the upstream spelling",
@@ -10708,6 +11132,14 @@
    "reason": "dead C++ deleted under the 2026-08-31 seq-35 drive (the standing keep-only-on-strong-justification ruling): edi's own value type over crysta's now-deleted ReflectionRow, never bound to Python; its consumers (structure_factors / CachedModel) were removed in this task, leaving the bare struct in the public header",
    "removed_in": "necessity review (ADR-0011)"
   },
+  "SampleBroadening": {
+   "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
+   "removed_in": "per-phase size and strain (ADR-0129)"
+  },
+  "SampleBroadeningCollection": {
+   "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
+   "removed_in": "per-phase size and strain (ADR-0129)"
+  },
   "SampleForm": {
    "reason": "renamed `SampleFormEnum` under the 2026-08-31 owner verbatim-name ruling (verbatim-names: our name IS diffraction-lib's name, Base/Enum and all); same concept, the upstream spelling",
    "removed_in": "necessity review (ADR-0011)"
@@ -10716,6 +11148,14 @@
    "reason": "renamed `ScatteringTypeEnum` under the 2026-08-31 owner verbatim-name ruling (verbatim-names: our name IS diffraction-lib's name, Base/Enum and all); same concept, the upstream spelling",
    "removed_in": "necessity review (ADR-0011)"
   },
+  "SizeCoefficient.label": {
+   "reason": "Renamed to `basis_label` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "StrainCoefficient.label": {
+   "reason": "Renamed to `basis_label` with the project vocabulary.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
   "Structure.free_parameters": {
    "reason": "removed under the 2026-08-30 owner ruling: diffraction-lib carries `free_parameters` on the project only; no script ever read a node's; `Project.free_parameters` stays",
    "removed_in": "necessity review (ADR-0011)"
@@ -10723,6 +11163,82 @@
   "Structure.load_cif": {
    "reason": "removed under the 2026-08-30 owner ruling (keep only on a strong justification): no consumer among edi's CLI, notebooks, verification pages, tools and the substitution scripts, and no diffraction-lib counterpart",
    "removed_in": "necessity review (ADR-0011)"
+  },
+  "TofJorgensen.broad_gauss_size": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
+  },
+  "TofJorgensen.broad_gauss_strain": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
+  },
+  "TofJorgensen.cutoff_fwhm": {
+   "reason": "Moved to `experiment.peak_profile.cutoff_widths`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "TofJorgensen.show_supported": {
+   "reason": "Moved to `experiment.peak_profile.show_supported`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "TofJorgensen.type": {
+   "reason": "Moved to `experiment.peak_profile.function`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "TofJorgensenVonDreele.broad_gauss_size": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
+  },
+  "TofJorgensenVonDreele.broad_gauss_strain": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
+  },
+  "TofJorgensenVonDreele.broad_lorentz_size": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
+  },
+  "TofJorgensenVonDreele.broad_lorentz_strain": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
+  },
+  "TofJorgensenVonDreele.cutoff_fwhm": {
+   "reason": "Moved to `experiment.peak_profile.cutoff_widths`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "TofJorgensenVonDreele.show_supported": {
+   "reason": "Moved to `experiment.peak_profile.show_supported`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "TofJorgensenVonDreele.type": {
+   "reason": "Moved to `experiment.peak_profile.function`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "TofPseudoVoigt.broad_gauss_size": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
+  },
+  "TofPseudoVoigt.broad_gauss_strain": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
+  },
+  "TofPseudoVoigt.broad_lorentz_size": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
+  },
+  "TofPseudoVoigt.broad_lorentz_strain": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
+  },
+  "TofPseudoVoigt.cutoff_fwhm": {
+   "reason": "Moved to `experiment.peak_profile.cutoff_widths`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "TofPseudoVoigt.show_supported": {
+   "reason": "Moved to `experiment.peak_profile.show_supported`.",
+   "removed_in": "profile vocabulary and older project loading"
+  },
+  "TofPseudoVoigt.type": {
+   "reason": "Moved to `experiment.peak_profile.function`.",
+   "removed_in": "profile vocabulary and older project loading"
   },
   "Verbosity": {
    "reason": "renamed `VerbosityEnum` under the 2026-08-31 owner verbatim-name ruling (verbatim-names: our name IS diffraction-lib's name, Base/Enum and all); same concept, the upstream spelling",

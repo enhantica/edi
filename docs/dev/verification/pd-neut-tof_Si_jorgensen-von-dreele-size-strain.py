@@ -93,23 +93,27 @@ structure = StructureFactory.from_dict({
 # %%
 experiment = ExperimentFactory.from_dict({
     'name': 'si',
-    'peak': {
-        'type': 'tof-jorgensen-von-dreele',
-        'cutoff_fwhm': FULLPROF_WDT,
+    'peak_profile': {
+        'function': 'tof_jorgensen_von_dreele',
+        'cutoff_widths': FULLPROF_WDT,
+    },
+    'instrument_profile': {
         'broad_gauss_sigma_0': FULLPROF_SIGMA_0,
         'broad_gauss_sigma_1': FULLPROF_SIGMA_1 - STRAIN_G,
         'broad_gauss_sigma_2': FULLPROF_SIGMA_2 - SIZE_G,
         'broad_lorentz_gamma_0': FULLPROF_GAMMA_0,
         'broad_lorentz_gamma_1': FULLPROF_GAMMA_1 - STRAIN_L,
         'broad_lorentz_gamma_2': FULLPROF_GAMMA_2 - SIZE_L,
-        'broad_gauss_size': SIZE_G,
-        'broad_gauss_strain': STRAIN_G,
-        'broad_lorentz_size': SIZE_L,
-        'broad_lorentz_strain': STRAIN_L,
         'rise_alpha_0': FULLPROF_ALPHA_0,
         'rise_alpha_1': FULLPROF_ALPHA_1,
         'decay_beta_0': FULLPROF_BETA_0,
         'decay_beta_1': FULLPROF_BETA_1,
+    },
+    'microstructure': {
+        'size_gauss': SIZE_G,
+        'strain_gauss': STRAIN_G,
+        'size_lorentz': SIZE_L,
+        'strain_lorentz': STRAIN_L,
     },
     'instrument': {
         'calib_d_to_tof_offset': FULLPROF_ZERO,

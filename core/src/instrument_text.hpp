@@ -421,7 +421,8 @@ inline InstrumentFile instrument_file(const std::string& path, const std::string
             out.banks.push_back(std::move(refused));
             continue;
         }
-        const std::string block = "_edi.schema_version 3\n\ndata_bank" + std::to_string(k + 1) + "\n" + banks[k].text;
+        const std::string block = "_edi.schema_version " +
+                                  std::to_string(detail::current_experiment_schema_version()) + "\n\ndata_bank" + std::to_string(k + 1) + "\n" + banks[k].text;
         // In a file of several banks one that does not read is refused when chosen; the others stand.
         const std::string where = path + (name.empty() ? "" : " bank " + name);
         try {

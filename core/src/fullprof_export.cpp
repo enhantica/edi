@@ -9,6 +9,7 @@
 #include "edi/project_archive.hpp"
 #include "edi/su_text.hpp"
 #include "edi/symmetry.hpp"
+#include "fullprof_broadening.hpp"
 #include "fullprof_project_io.hpp"
 #include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
@@ -32,6 +33,7 @@
 #include <set>
 #include <sstream>
 #include <string_view>
+#include <type_traits>
 
 namespace edi {
 namespace {
@@ -315,29 +317,28 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
         }
     }
 
-    const auto peak = experiment.peak.type.value_or(tof ? "tof-jorgensen" : "cwl-tch-pseudo-voigt");
+    const auto peak = experiment.peak.type.value_or(tof ? "tof_jorgensen" : "cwl_tch_pseudo_voigt");
     int npr = 0;
     if (tof) {
-        if (peak == "tof-pseudo-voigt") {
+        if (peak == "tof_pseudo_voigt") {
             npr = 7;
-        } else if (peak == "tof-jorgensen" || peak == "tof-jorgensen-von-dreele") {
+        } else if (peak == "tof_jorgensen" || peak == "tof_jorgensen_von_dreele") {
             // The crossover law is FullProf's Npr 10 (TOF manual, Panels 9-10).
             npr = experiment.instrument.calib_d_to_tof_law == "crossover" ? 10 : 9;
-        } else if (peak == "tof-ikeda-carpenter") {
+        } else if (peak == "tof_ikeda_carpenter") {
             npr = 13;
         } else {
             unsupported(prefix + "peak profile " + peak);
         }
-    } else if (peak == "cwl-lorentzian") {
+    } else if (peak == "cwl_lorentzian") {
         npr = 1;
-    } else if (peak == "cwl-pseudo-voigt" || peak == "cwl-pseudo-voigt-berar-baldinozzi") {
+    } else if (peak == "cwl_pseudo_voigt" || peak == "cwl_pseudo_voigt_berar_baldinozzi") {
         npr = 5;
-    } else if (peak == "cwl-tch-pseudo-voigt" || peak == "cwl-tch-pseudo-voigt-fcj") {
+    } else if (peak == "cwl_tch_pseudo_voigt" || peak == "cwl_tch_pseudo_voigt_fcj") {
         npr = 7;
-    } else if (peak != "cwl-gaussian") {
+    } else if (peak != "cwl_gaussian") {
         unsupported(prefix + "peak profile " + peak);
     }
-
     const int job = simulation ? (tof ? -3 : xray ? 2 : 3) : (tof ? -1 : xray ? 0 : 1);
     Bank bank{&experiment, "pattern_" + std::to_string(index) + ".dat", job, npr, 0,
               !experiment.preferred_orientation.empty()};
@@ -537,7 +538,7 @@ void write_setup(std::ostream& out, const Bank& bank, std::size_t index) {
     const auto& instrument = experiment.instrument;
     if (bank.tof()) {
         out << "! Bkpos Wdt Iabscor for Pattern# " << index << '\n'
-            << bank.origin << ' ' << experiment.peak.cutoff_fwhm << ' '
+            << bank.origin << ' ' << detail::fullprof_tof_cutoff_from_native(experiment.peak.cutoff_fwhm) << ' '
             << (experiment.absorption.abscor1 ? 2 : 0) << '\n';
     } else {
         out << "! Lambda1 Lambda2 Ratio Bkpos Wdt Cthm muR AsyLim Rpolarz 2nd-muR -> Patt# " << index << '\n'
@@ -648,11 +649,254 @@ void write_calibration(std::ostream& out, const Bank& bank, Codes& codes, std::s
     }
 }
 
+struct SizeModelLines {
+    bool quadratic = false;       // FullProf's quadratic size (Str=2 or -1), its SZ lines in `quadratic_lines`
+    std::string quadratic_lines;  // LINE 37 SZ1-SZ6
+    int number = 0;
+    Field lorentz{0.};  // CW LorSiz or TOF Ani-LSize for a platelet or needle
+    std::string lines;  // LINE 36
+};
+
+// A phase's size and strain models in FullProf's terms (ADR-0129): the harmonics as
+// Size-Model 15-22 with their coefficients as read, the axial model as Size-Model 1 or -1 with
+// LorSiz its width. Every other model is refused, naming it.
+SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, const SampleBroadening* broadening,
+                                Codes& codes) {
+    SizeModelLines out;
+    if (broadening == nullptr) return out;
+    const std::string where = "structure '" + structure.name.value() + "'";
+    const std::string& model = broadening->size_model.value();
+    if (!crysta::microstructure::has_own_model(model)) return out;  // the isotropic terms go with the profile
+    // FullProf has a Uniaxial's platelet and needle; a spheroid is GSAS-II's. An Ellipsoid on FullProf's law is its
+    // quadratic size, as the import reads it.
+    const bool axial = model == "uniaxial" && broadening->axial_form.value() != "spheroid";
+    const bool quadratic = model == "ellipsoid" && broadening->ellipsoid_basis.value() == "quadratic_hkl";
+    if (model != "harmonic" && !axial && !quadratic) {
+        unsupported("FullProf has no " + model + " size model (" + where + ")");
+    }
+    const auto& mixing = broadening->size_mixing;
+    if (mixing.value.get() != 1. || mixing.free.get()) {
+        unsupported("FullProf's anisotropic size is wholly Lorentzian; " + where + " has a size mixing");
+    }
+    const auto key = datablock_key(structure.name.value(), "structure");
+    const auto coefficient = [&](const std::string& label) -> const SizeCoefficient* {
+        for (const auto& row : bank.model->size_coefficients) {
+            if (datablock_key(row->structure_id.value(), "structure") == key && row->label.value() == label) {
+                return row.get();
+            }
+        }
+        return nullptr;
+    };
+    std::ostringstream lines;
+    if (quadratic) {
+        // SZ1-SZ6 are the h², k², l², kl, hl, hk terms of the form the native coefficients make, the cross terms
+        // halved as fp2k doubles them. A term that two free coefficients move cannot take one codeword.
+        static const std::array<std::array<int, 3>, 6> kPowers{
+            {{2, 0, 0}, {0, 2, 0}, {0, 0, 2}, {0, 1, 1}, {1, 0, 1}, {1, 1, 0}}};
+        std::vector<std::string> labels;
+        for (const auto& row : bank.model->size_coefficients) {
+            if (datablock_key(row->structure_id.value(), "structure") == key) labels.push_back(row->label.value());
+        }
+        const auto native = detail::sample_broadening_size_labels(structure, *broadening);
+        std::array<Field, 6> fields{};
+        std::array<const Parameter*, 6> moved_by{};
+        for (std::size_t t = 0; t < native.size(); ++t) {
+            const SizeCoefficient* row = coefficient(native[t]);
+            if (row == nullptr) continue;
+            std::vector<double> one(native.size(), 0.);
+            one[t] = 1.;
+            for (const auto& term : detail::engine_broadening_form(structure, 2, one)) {
+                const auto at = std::find(kPowers.begin(), kPowers.end(), term.powers);
+                if (at == kPowers.end() || term.coefficient == 0.) continue;
+                const auto i = static_cast<std::size_t>(at - kPowers.begin());
+                const double weight = term.coefficient / (i < 3 ? 1. : 2.);
+                fields[i].value += weight * row->value.value.get();
+                const Field coded = codes.field(row->value, weight);
+                if (coded.code == 0.) continue;
+                if (moved_by[i] != nullptr && moved_by[i] != &row->value) {
+                    unsupported("FullProf's quadratic size term SZ" + std::to_string(i + 1) + " of " + where +
+                                " would move with two free coefficients; it takes one codeword");
+                }
+                moved_by[i] = &row->value;
+                fields[i].code = coded.code;
+            }
+        }
+        for (const auto& label : labels) {
+            if (std::find(native.begin(), native.end(), label) == native.end()) {
+                unsupported("FullProf's quadratic size has no term " + label + " (" + where + ")");
+            }
+        }
+        std::ostringstream sz;
+        pair_rows(sz, codes, "SZ1 SZ2 SZ3 SZ4 SZ5 SZ6", std::vector<Field>(fields.begin(), fields.end()));
+        out.quadratic = true;
+        out.quadratic_lines = sz.str();
+        return out;
+    }
+    if (axial) {
+        out.number = broadening->axial_form.value() == "needle" ? -1 : 1;
+        // FullProf scales SZ by ks like the harmonic coefficients, so p is SZ as written.
+        const SizeCoefficient* p = coefficient("p");
+        if (p != nullptr) {
+            out.lorentz = codes.field(p->value, 1.);
+        }
+        lines << "! Platelet-Needle vector (Size)\n"
+              << broadening->axis_h.get() << ' ' << broadening->axis_k.get() << ' ' << broadening->axis_l.get()
+              << '\n';
+        out.lines = lines.str();
+        return out;
+    }
+    const std::string laue = detail::laue_class_name_of(structure);
+    out.number = fullprof_broadening::harmonic_size_model(laue);
+    if (out.number == 0) unsupported("FullProf has no size harmonics for the Laue class " + laue + " (" + where + ")");
+    // fp2k applies the values in its own order (applied_harmonics) under the manual's headings.
+    const auto headings = fullprof_broadening::harmonic_lines(out.number);
+    const auto applied = fullprof_broadening::applied_harmonics(out.number);
+    std::map<std::string, Field> values;
+    std::vector<std::string> written;
+    for (const auto& names : applied) {
+        for (const auto& name : names) {
+            const SizeCoefficient* row = coefficient(name);
+            values[name] = row != nullptr ? codes.field(row->value) : Field{0.};
+            written.push_back(name);
+        }
+    }
+    // A monoclinic pair turns back into FullProf's frame (x along c*): exact when both terms or neither are free.
+    double turn = 0.;
+    try {
+        turn = detail::fullprof_harmonic_turn(structure);
+    } catch (const std::invalid_argument& error) {
+        unsupported(std::string(error.what()) + " (" + where + ")");
+    }
+    for (auto& [name, plus] : values) {
+        if (turn == 0. || name.back() != '+') continue;
+        Field& minus = values[name.substr(0, name.size() - 1) + "-"];
+        const auto ordinal = [](double code) { return std::floor(std::abs(code) / 10.); };
+        if ((plus.code == 0.) != (minus.code == 0.) || (plus.code != 0. && ordinal(plus.code) == ordinal(minus.code))) {
+            unsupported("FullProf turns " + name + " and its minus term together; free both independently or neither (" +
+                        where + ")");
+        }
+        const double angle = (name[2] - '0') * turn;
+        const double c = std::cos(angle), s = std::sin(angle);
+        const double plus_value = c * plus.value + s * minus.value;
+        minus.value = -s * plus.value + c * minus.value;
+        plus.value = plus_value;
+    }
+    for (std::size_t line = 0; line < headings.size(); ++line) {
+        std::vector<Field> fields;
+        std::string header;
+        for (std::size_t i = 0; i < headings[line].size(); ++i) {
+            fields.push_back(values.at(applied[line][i]));
+            header += (header.empty() ? "" : " ") + headings[line][i];
+        }
+        pair_rows(lines, codes, header, fields);
+    }
+    for (const auto& row : bank.model->size_coefficients) {
+        if (datablock_key(row->structure_id.value(), "structure") == key &&
+            std::find(written.begin(), written.end(), row->label.value()) == written.end() &&
+            in_use(row->value)) {
+            unsupported("FullProf's Size-Model " + std::to_string(out.number) + " has no harmonic " +
+                        row->label.value() + " (" + where + ")");
+        }
+    }
+    out.lines = lines.str();
+    return out;
+}
+
+const SampleBroadening* broadening_of(const Bank& bank, const Structure& structure) {
+    const SampleBroadening* found = nullptr;
+    for (const auto& row : bank.model->sample_broadening) {
+        if (datablock_key(row->structure_id.value(), "structure") == datablock_key(structure.name.value(), "structure")) {
+            found = row.get();
+        }
+    }
+    return found;
+}
+
+bool quadratic_in(const Bank& bank, const Structure& structure) {
+    const SampleBroadening* row = broadening_of(bank, structure);
+    return row != nullptr && row->size_model.value() == "ellipsoid" && row->ellipsoid_basis.value() == "quadratic_hkl";
+}
+
+bool stephens_in(const Bank& bank, const Structure& structure) {
+    const SampleBroadening* row = broadening_of(bank, structure);
+    return row != nullptr && row->strain_model.value() == "stephens";
+}
+
+struct StrainLines {
+    int number = 0;     // Strain-Model on LINE 26
+    std::string lines;  // LINE 37 and 38
+};
+
+// A phase's strain model in FullProf's terms: Stephens as Str=1 with its class's Strain-Model, each S_HKL the native
+// coefficient it equals (FullProf's terms are crysta's native ones in these classes) over stephens_scale, and ξ as
+// the Lorentzian strain coefficient. On time of flight FullProf reads the same lines in d* (measured with fp2k, as the
+// import reads them); any other strain model is refused, naming it.
+StrainLines strain_lines(const Bank& bank, const Structure& structure, const SampleBroadening* broadening,
+                         Codes& codes) {
+    StrainLines out;
+    if (broadening == nullptr || !crysta::microstructure::has_own_model(broadening->strain_model.value())) {
+        return out;  // the isotropic terms go with the profile
+    }
+    const std::string where = "structure '" + structure.name.value() + "'";
+    if (broadening->strain_model.value() != "stephens") {
+        unsupported("FullProf export of the " + broadening->strain_model.value() + " strain model of " + where);
+    }
+    const std::string laue = detail::laue_class_name_of(structure);
+    const auto models = fullprof_broadening::stephens_models(laue);
+    if (models.empty()) {
+        unsupported("FullProf export of Stephens strain in the Laue class " + laue + " (" + where + ")");
+    }
+    const auto key = datablock_key(structure.name.value(), "structure");
+    std::map<std::string, const StrainCoefficient*> native;
+    for (const auto& row : bank.model->strain_coefficients) {
+        if (datablock_key(row->structure_id.value(), "structure") == key) native.emplace(row->label.value(), row.get());
+    }
+    // The setting decides between the two monoclinic models: the one listing every coefficient that moves.
+    const auto moves = [](const StrainCoefficient* row) { return in_use(row->value); };
+    const fullprof_broadening::StephensModel* chosen = nullptr;
+    std::string outside;
+    for (const auto& model : models) {
+        std::string missing;
+        for (const auto& [label, row] : native) {
+            bool listed = false;
+            for (const auto& line : model.lines) listed = listed || std::find(line.begin(), line.end(), label) != line.end();
+            if (!listed && moves(row) && missing.empty()) missing = label;
+        }
+        if (missing.empty()) {
+            chosen = &model;
+            break;
+        }
+        if (outside.empty()) outside = missing;
+    }
+    if (chosen == nullptr) {
+        unsupported("FullProf's Stephens terms for the Laue class " + laue + " have no " + outside + " (" + where + ")");
+    }
+    out.number = chosen->number;
+    std::ostringstream lines;
+    const double factor = 1. / fullprof_broadening::stephens_scale();
+    for (const auto& line : chosen->lines) {
+        std::vector<Field> fields;
+        std::string header;
+        for (const auto& label : line) {
+            const auto row = native.find(label);
+            fields.push_back(row != native.end() ? codes.field(row->second->value, factor) : Field{0.});
+            header += (header.empty() ? "" : " ") + ("S_" + label.substr(1));
+        }
+        pair_rows(lines, codes, header, fields);
+    }
+    const Field xi = codes.field(broadening->strain_mixing);
+    lines << "! Lorentzian strain coeff.+ code\n" << xi.value << ' ' << codes.emitted_code(xi) << '\n';
+    out.lines = lines.str();
+    return out;
+}
+
 void write_profile(std::ostream& out, Structure& structure, const Bank& bank, std::size_t index,
                    std::size_t phase, const LinkedStructure& link, Codes& codes) {
     const auto& peak = bank.model->peak;
     const auto* texture = texture_for(bank, structure);
     const auto field = [&codes](const auto& parameter) { return codes.field(parameter); };
+    // The phase's own size and strain terms (ADR-0129); a phase without a broadening row has none.
+    const SampleBroadening* broadening = broadening_of(bank, structure);
     const auto fixed_profile = detail::parse_fixed_peak_profile(link.fixed_peak_profile.get());
     const auto peak_field = [&](const auto& parameter) {
         const Parameter* coefficient = nullptr;
@@ -670,66 +914,85 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         return field(parameter);
     };
     out << "!-------> Profile Parameters for Pattern # " << index << " ----> Phase # " << phase << '\n';
+    const StrainLines strain = strain_lines(bank, structure, broadening, codes);
     pair_rows(out, codes, bank.tof() ? "Scale Extinc Bov Str1 Str2 Str3 Strain-Model"
                              : "Scale Shape1 Bov Str1 Str2 Str3 Strain-Model",
               {codes.field(link.scale, bank.intensity_scale / detail::fullprof_powder_scale_in_native_units(structure)),
-               bank.tof() ? Field{0.} : peak_field(peak.mixing_eta_0), {0.}, {0.}, {0.}, {0.}}, " 0");
+               bank.tof() ? Field{0.} : peak_field(peak.mixing_eta_0), {0.}, {0.}, {0.}, {0.}},
+              " " + std::to_string(strain.number));
+    const auto term = [&](Parameter SampleBroadening::*member) {
+        return broadening != nullptr ? field(broadening->*member) : Field{0.};
+    };
+    // The phase's anisotropic size model as FullProf's Size-Model and LINE 36 (ADR-0129).
+    const SizeModelLines size = size_model_lines(bank, structure, broadening, codes);
     if (bank.tof()) {
         // FullProf adds the isotropic size and strain columns to the width rows (fp2k 8.50), so the rows carry the
         // instrument terms alone. Beside a resolution file the instrument terms are the file's, and the pcr's are their
         // corrections.
         const bool file = bank.res != 0;
-        const auto term = [&](const OptionalParameter& correction, const Parameter& own, const char* column) {
+        const auto instrument = [&](const OptionalParameter& correction, const Parameter& own, const char* column) {
             if (!file) return peak_field(own);
             if (peak.resolution_kind == "table") return peak_field(correction);
             return codes.profile_correction(peak_field(correction), peak_field(own), column);
         };
         pair_rows(out, codes, "Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model",
-                  {term(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2, "Sigma-2"),
-                   term(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1, "Sigma-1"),
-                   term(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0, "Sigma-0"), {0.},
-                   peak_field(peak.broad_gauss_strain), peak_field(peak.broad_gauss_size), {0.}},
-                  " 0");
+                  {instrument(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2, "Sigma-2"),
+                   instrument(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1, "Sigma-1"),
+                   instrument(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0, "Sigma-0"), {0.},
+                   term(&SampleBroadening::broad_gauss_strain), term(&SampleBroadening::broad_gauss_size), size.lorentz},
+                  " " + std::to_string(size.number));
         pair_rows(out, codes, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",
-                  {term(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2, "Gamma-2"),
-                   term(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1, "Gamma-1"),
-                   term(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0, "Gamma-0"),
-                   peak_field(peak.broad_lorentz_strain), peak_field(peak.broad_lorentz_size)});
+                  {instrument(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2, "Gamma-2"),
+                   instrument(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1, "Gamma-1"),
+                   instrument(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0, "Gamma-0"),
+                   term(&SampleBroadening::broad_lorentz_strain), term(&SampleBroadening::broad_lorentz_size)});
     } else {
-        // FullProf's pcr U and X carry the strains and Y the Lorentzian size (the same laws), GauSiz the Gaussian
-        // size. LorSiz is left at zero: beside a Res=4 table fp2k 8.50 does not compute it as Y/cosθ (measured
-        // 2026-12-05), while Y holds it under every Res. Beside a resolution file the instrument U, V, W, X, Y are in
-        // the `.irf` and the pcr's are the corrections.
+        // FullProf's pcr U and X carry the phase's strains (the same laws) and GauSiz its Gaussian size. Beside a
+        // resolution file the instrument U, V, W, X, Y are in the `.irf` and the pcr's are the corrections.
         const bool file = bank.res != 0;
-        const auto term = [&](const OptionalParameter& correction, const OptionalParameter& own, const char* column,
-                              bool matching_basis) {
+        const bool tch = bank.npr == 7;
+        // FullProf's pcr has no constant Lorentzian width, so a Z no resolution file holds cannot be written.
+        const auto z = peak_field(peak.broad_lorentz_z);
+        if (!file && (z.value != 0. || z.code != 0. ||
+                      (peak.broad_lorentz_z && peak.broad_lorentz_z->free.get() &&
+                       !fixed_profile.contains(peak.broad_lorentz_z->spec->name)))) {
+            unsupported("FullProf has no TCH Z term; the profile's Z is set or refined");
+        }
+        const auto instrument = [&](const OptionalParameter& correction, const OptionalParameter& own, const char* column,
+                                    bool matching_basis) {
             if (!file) return peak_field(own);
             return matching_basis ? codes.profile_correction(peak_field(correction), peak_field(own), column)
                                   : peak_field(correction);
         };
         const bool gauss_matches = bank.res == 1 || bank.res == 2;
         const bool lorentz_matches = bank.res == 1;
-        const bool tch = bank.npr == 7;
-        const auto u = tch ? codes.profile_sum(term(peak.correction_broad_gauss_u, peak.broad_gauss_u, "U", gauss_matches),
-                                                peak_field(peak.broad_gauss_strain),
-                                               "U (instrument Gaussian width and sample Gaussian strain)")
-                           : peak_field(peak.broad_gauss_u);
-        const auto x = tch ? codes.profile_sum(term(peak.correction_broad_lorentz_x, peak.broad_lorentz_x, "X", lorentz_matches),
-                                                peak_field(peak.broad_lorentz_strain),
-                                               "X (instrument Lorentzian width and sample Lorentzian strain)")
-                           : peak.mixing_eta_1 ? peak_field(peak.mixing_eta_1) : peak_field(peak.broad_lorentz_x);
-        if (!tch && (value(peak.broad_gauss_size) != 0. || value(peak.broad_gauss_strain) != 0. ||
-                     value(peak.broad_lorentz_size) != 0. || value(peak.broad_lorentz_strain) != 0.)) {
-            unsupported(bank.model->name.value() + ": FullProf's size and strain columns need the TCH profile");
+        const auto moves = [](const Field& item) { return item.value != 0. || item.code != 0.; };
+        const Field gauss_size = term(&SampleBroadening::broad_gauss_size);
+        const Field gauss_strain = term(&SampleBroadening::broad_gauss_strain);
+        const Field lorentz_size = term(&SampleBroadening::broad_lorentz_size);
+        const Field lorentz_strain = term(&SampleBroadening::broad_lorentz_strain);
+        if (!tch && (moves(gauss_size) || moves(gauss_strain) || moves(lorentz_size) || moves(lorentz_strain))) {
+            unsupported("FullProf reads CW size and strain terms only with the TCH pseudo-Voigt profile (structure '" +
+                        structure.name.value() + "')");
         }
-        const auto y = tch ? codes.profile_sum(term(peak.correction_broad_lorentz_y, peak.broad_lorentz_y, "Y", lorentz_matches),
-                                                peak_field(peak.broad_lorentz_size),
+        // Y also holds the isotropic Lorentzian size (the same law) where LorSiz cannot: a platelet or needle has its
+        // width there, and beside a Res=4 table fp2k 8.50 does not draw LorSiz as Y/cosθ (measured 2026-12-05).
+        const bool axial = size.number == 1 || size.number == -1;
+        const bool size_in_y = file || axial;
+        const auto u = tch ? codes.profile_sum(instrument(peak.correction_broad_gauss_u, peak.broad_gauss_u, "U", gauss_matches),
+                                               gauss_strain, "U (instrument Gaussian width and sample Gaussian strain)")
+                           : peak_field(peak.broad_gauss_u);
+        const auto x = tch ? codes.profile_sum(instrument(peak.correction_broad_lorentz_x, peak.broad_lorentz_x, "X", lorentz_matches),
+                                               lorentz_strain, "X (instrument Lorentzian width and sample Lorentzian strain)")
+                           : peak.mixing_eta_1 ? peak_field(peak.mixing_eta_1) : peak_field(peak.broad_lorentz_x);
+        const auto y = tch ? codes.profile_sum(instrument(peak.correction_broad_lorentz_y, peak.broad_lorentz_y, "Y", lorentz_matches),
+                                               size_in_y ? lorentz_size : Field{0.},
                                                "Y (instrument Lorentzian width and sample Lorentzian size)")
                            : peak_field(peak.broad_lorentz_y);
-        std::vector<Field> widths{u, term(peak.correction_broad_gauss_v, peak.broad_gauss_v, "V", gauss_matches),
-                                  term(peak.correction_broad_gauss_w, peak.broad_gauss_w, "W", gauss_matches), x, y,
-                                  tch ? peak_field(peak.broad_gauss_size) : Field{0.}, {0.}};
-        pair_rows(out, codes, "U V W X Y GauSiz LorSiz Size-Model", widths, " 0");
+        const std::vector<Field> widths{u, instrument(peak.correction_broad_gauss_v, peak.broad_gauss_v, "V", gauss_matches),
+                                        instrument(peak.correction_broad_gauss_w, peak.broad_gauss_w, "W", gauss_matches), x, y,
+                                        gauss_size, axial ? size.lorentz : size_in_y ? Field{0.} : lorentz_size};
+        pair_rows(out, codes, "U V W X Y GauSiz LorSiz Size-Model", widths, " " + std::to_string(size.number));
     }
     std::vector<Field> cell;
     for (const auto* parameter : structure.cell.parameters()) {
@@ -747,15 +1010,15 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         };
         if (bank.npr == 10) {
             pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
-                      {{0.}, {0.}, rate(peak.correction_rise_epithermal_0, peak.rise_epithermal_0, "alph0"),
-                       rate(peak.correction_decay_epithermal_0, peak.decay_epithermal_0, "beta0"),
-                       rate(peak.correction_rise_epithermal_1, peak.rise_epithermal_1, "alph1"),
-                       rate(peak.correction_decay_epithermal_1, peak.decay_epithermal_1, "beta1"), {0.}, {0.}});
+                      {{0.}, {0.}, rate(peak.correction_rise_time_epithermal_0, peak.rise_time_epithermal_0, "alph0"),
+                       rate(peak.correction_decay_time_epithermal_0, peak.decay_time_epithermal_0, "beta0"),
+                       rate(peak.correction_rise_time_epithermal_1, peak.rise_time_epithermal_1, "alph1"),
+                       rate(peak.correction_decay_time_epithermal_1, peak.decay_time_epithermal_1, "beta1"), {0.}, {0.}});
             pair_rows(out, codes, "alph0t beta0t alph1t beta1t",
-                      {rate(peak.correction_rise_thermal_0, peak.rise_thermal_0, "alpht0"),
-                       rate(peak.correction_decay_thermal_0, peak.decay_thermal_0, "betat0"),
-                       rate(peak.correction_rise_thermal_1, peak.rise_thermal_1, "alpht1"),
-                       rate(peak.correction_decay_thermal_1, peak.decay_thermal_1, "betat1")});
+                      {rate(peak.correction_rise_time_thermal_0, peak.rise_time_thermal_0, "alpht0"),
+                       rate(peak.correction_decay_time_thermal_0, peak.decay_time_thermal_0, "betat0"),
+                       rate(peak.correction_rise_time_thermal_1, peak.rise_time_thermal_1, "alpht1"),
+                       rate(peak.correction_decay_time_thermal_1, peak.decay_time_thermal_1, "betat1")});
         } else if (bank.npr == 13) {
             pair_rows(out, codes, "Pref1 Pref2 alph0 beta0 alph1 Kappa alphQ betaQ",
                       {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0, "alph0"),
@@ -780,7 +1043,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
                                  low[0], low[1], high[0], high[1]};
         if (bank.npr == 7) {
             // A law IRF has ASYM. A Res=4 table leaves both apertures to the PCR.
-            const bool pcr_fcj = peak.type == "cwl-tch-pseudo-voigt-fcj" && (bank.res == 0 || bank.res == 4);
+            const bool pcr_fcj = peak.type == "cwl_tch_pseudo_voigt_fcj" && (bank.res == 0 || bank.res == 4);
             const auto aperture_1 = pcr_fcj ? peak_field(peak.asym_fcj_1) : Field{0.};
             const auto aperture_2 = pcr_fcj ? peak_field(peak.asym_fcj_2) : Field{0.};
             if ((aperture_1.value == 0.) != (aperture_2.value == 0.)) {
@@ -791,6 +1054,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         }
         pair_rows(out, codes, "Pref1 Pref2 Asy1 Asy2 Asy3 Asy4 S_L D_L", shape);
     }
+    out << size.lines << strain.lines << size.quadratic_lines;
 }
 
 void require_structure(const Structure& structure, bool atoms_needed = true) {
@@ -1113,6 +1377,25 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
     if (std::none_of(links.begin(), links.end(), [](const auto* link) { return link != nullptr; })) {
         unsupported(structure.name.value() + ": phase is unused");
     }
+    // Str is one per phase: Stephens strain in every pattern it contributes to, or in none.
+    // So is its quadratic size.
+    std::size_t stephens_patterns = 0, quadratic_patterns = 0, patterns = 0;
+    for (std::size_t i = 0; i < banks.size(); ++i) {
+        if (!links[i]) continue;
+        ++patterns;
+        if (stephens_in(banks[i], structure)) ++stephens_patterns;
+        if (quadratic_in(banks[i], structure)) ++quadratic_patterns;
+    }
+    if (stephens_patterns != 0 && stephens_patterns != patterns) {
+        unsupported(structure.name.value() + ": FullProf needs Stephens strain in every pattern of a phase, or in none");
+    }
+    if (quadratic_patterns != 0 && quadratic_patterns != patterns) {
+        unsupported(structure.name.value() +
+                    ": FullProf needs the quadratic size in every pattern of a phase, or in none");
+    }
+    const bool stephens = stephens_patterns != 0;
+    const bool quadratic = quadratic_patterns != 0;
+    const int str = stephens && quadratic ? -1 : stephens ? 1 : quadratic ? 2 : 0;
     for (std::size_t i = 0; listed && i < banks.size(); ++i) {
         if (links[i]) {
             write_reflection_list(folder / std::format("project{}_{}.hkl", number, i + 1), structure, banks[i]);
@@ -1124,9 +1407,7 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
         << structure.name.value() << (magnetic_only(structure) && !listed ? " mag_only\n" : "\n")
         << "!Nat Dis Ang Jbt Isy Str Furth ATZ Nvk More\n"
         << (listed ? 0 : structure.atom_sites.size())
-        << (le_bail     ? " 0 0 2 0 0 0 0 0 0\n"
-            : magnetic  ? " 0 0 10 2 0 0 0 0 0\n"
-                        : " 0 0 0 0 0 0 0 0 0\n")
+        << (le_bail ? " 0 0 2 0 " : magnetic ? " 0 0 10 2 " : " 0 0 0 0 ") << str << " 0 0 0 0\n"
         << "!Contributions (0/1) of this phase to the patterns\n";
     for (const auto* link : links) {
         out << (link ? " 1" : " 0");

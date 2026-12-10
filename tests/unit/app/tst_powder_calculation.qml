@@ -318,8 +318,8 @@ TestCase {
         const copy = openProject("docs/user/cli/pd-neut-cwl_cosio-d20_2k/project", {cosio: "le_bail"});
         const file = "experiments/d20.edi";
         const source = SettingsProof.text(copy, file);
-        verify(source.includes("_peak.asym_fcj_1 0()"), "The owner drift witness starts with the published FCJ input");
-        verify(SettingsProof.write(copy, file, source.replace("_peak.asym_fcj_1 0()", "_peak.asym_fcj_1 0")),
+        verify(source.includes("_instrument_profile.asym_fcj_sl 0()"), "The owner drift witness starts with the published FCJ input");
+        verify(SettingsProof.write(copy, file, source.replace("_instrument_profile.asym_fcj_sl 0()", "_instrument_profile.asym_fcj_sl 0")),
                "The owner free set holds both FCJ apertures fixed");
         const analysis = "analysis/analysis.edi";
         verify(SettingsProof.write(copy, analysis, SettingsProof.text(copy, analysis) + "\n_minimizer.max_iterations 1000\n"),

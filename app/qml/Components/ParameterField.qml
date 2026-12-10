@@ -66,7 +66,21 @@ EaElements.ParamTextField {
 
     // Canonical value/menu/edit text stays the native file token. Only the idle
     // renderer fits its spelling, through the same backend as a table cell.
-    readonly property string valueText: value
+    // A field row shows a value with fewer digits, down to four significant ones, rather than crop it; a row too narrow
+    // even for four reflows (AppSizes.fieldColumns).
+    // The font is an argument so the spelling follows it: a free value turns bold, wider than the measure taken before.
+    readonly property string valueText: fittedValue(value, room, shownMetrics.font)
+    function fittedValue(text: string, room: real, font: font): string {
+        return item === null || room <= 0 || shownMetrics.advanceWidth(text) <= room ? text : fewerDigits();
+    }
+    function fewerDigits(): string {
+        for (let digits = 5; digits > 4; --digits) {
+            const shorter = NumberText.parameter(item.value, 0, digits);
+            if (shownMetrics.advanceWidth(shorter) <= room)
+                return shorter;
+        }
+        return NumberText.parameter(item.value, 0, 4);
+    }
     readonly property string narrowText: item === null ? "" : written ? NumberText.writtenNarrow(item.fileValue, item.fileSu) : NumberText.narrowParameter(item.value, item.hasUncertainty ? item.uncertainty : 0)
     readonly property real room: width - leftPadding - rightPadding
     property string shownValue: valueText
@@ -102,8 +116,8 @@ EaElements.ParamTextField {
     readonly property bool popupOpen: (popupCell.item as EaComponents.ListViewParameter)?.contextMenu?.visible ?? false
     // A locked instrument item says which file or lock holds it (ADR-0129).
     ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? (item.instrumentLocked && item.fitReason !== "" ? item.fitReason : item.toolTip) : ""
-    fullText: valueText
-    shortened: !popupOpen && !activeFocus && (shownValue !== valueText || contentWidth > room)
+    fullText: value
+    shortened: !popupOpen && !activeFocus && (shownValue !== value || contentWidth > room)
     WarningToolTip {
         text: field.warningText
         requested: field.warned && !field.popupOpen && (field.hovered || field.activeFocus)

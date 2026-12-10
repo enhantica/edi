@@ -68,7 +68,7 @@
           "title": "Read the peak profile",
           "text": "**Profile** names the peak shape: **Jorgensen-Von Dreele**, a time-of-flight profile with a sharp rise and a slower decay.",
           "page": "experiment",
-          "target": "peak.type",
+          "target": "peak_profile.function",
           "tab": "basic"
         },
         {

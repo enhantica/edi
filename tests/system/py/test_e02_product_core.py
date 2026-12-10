@@ -64,7 +64,7 @@ def test_e02_parameter_state_and_nontrivial_model_round_trip() -> None:
     })
     experiment = edi.ExperimentFactory.from_dict({
         'peak': {
-            'type': 'tof-jorgensen',
+            'type': 'tof_jorgensen',
             'cutoff_fwhm': 17.5,
             'broad_gauss_sigma_2': {
                 'value': 14.2,
@@ -91,11 +91,11 @@ def test_e02_parameter_state_and_nontrivial_model_round_trip() -> None:
     assert project.structure.atom_sites[0].fract_x.value == 0.137
     assert project.structure.scattering_lengths_fm == {'Na': 3.63}
     assert project.experiment.instrument.calib_d_to_tof_quadratic.value == -1.375
-    assert project.experiment.peak.broad_gauss_sigma_2.value == 14.2
-    assert project.experiment.peak.broad_gauss_sigma_2.uncertainty == 0.31, (
+    assert project.experiment.instrument_profile.broad_gauss_sigma_2.value == 14.2
+    assert project.experiment.instrument_profile.broad_gauss_sigma_2.uncertainty == 0.31, (
         'the project peak uncertainty must preserve its assigned value'
     )
-    assert project.experiment.peak.broad_gauss_sigma_2.free is True
+    assert project.experiment.instrument_profile.broad_gauss_sigma_2.free is True
     d_spacing = 2.35
     converted_tof = (
         project.experiment.instrument.calib_d_to_tof_offset.value
@@ -177,8 +177,11 @@ def test_e02_factories_reject_nested_model_typos() -> None:
         edi.StructureFactory.from_dict({
             'atom_sites': [{'id': 'Na1', 'type_symbol': 'Na', 'biso': 1.25}]
         })
-    with pytest.raises(KeyError, match=r'peak.*sigam2'):
-        edi.ExperimentFactory.from_dict({'peak': {'sigam2': {'value': 14.2}}})
+    with pytest.raises(KeyError, match=r'instrument_profile.*sigam2'):
+        edi.ExperimentFactory.from_dict({
+            'peak_profile': {'function': 'tof_jorgensen'},
+            'instrument_profile': {'sigam2': {'value': 14.2}},
+        })
     with pytest.raises(KeyError, match=r'parameter spec.*essd'):
         edi.ExperimentFactory.from_dict({
             'instrument': {'calib_d_to_tof_linear': {'value': 20123.4, 'essd': 0.2}}

@@ -394,9 +394,9 @@
       "title": "Select peak width",
       "text": "Click the row of the peak width W to select it: the slider below the table now changes W.",
       "page": "analysis",
-      "target": "parameters.name@peak.broad_gauss_w",
+      "target": "parameters.name@instrument_profile.broad_gauss_w",
       "expected": "The peak width W is selected.",
-      "check": "selected:peak.broad_gauss_w"
+      "check": "selected:instrument_profile.broad_gauss_w"
     },
     {
       "title": "Change peak width",
@@ -404,7 +404,7 @@
       "page": "analysis",
       "target": "parameters.slider",
       "expected": "The peak width W has changed.",
-      "check": "changed:peak.broad_gauss_w=0.5"
+      "check": "changed:instrument_profile.broad_gauss_w=0.5"
     },
     {
       "title": "Clear filters",

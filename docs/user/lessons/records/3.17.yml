@@ -57,7 +57,7 @@ steps:
         name='observations', data_path=path, beam_mode='constant wavelength', radiation_probe='xray',
     ).data
     sample.linked_structures.create(structure_id='broadened', scale=1)
-    sample.peak.cutoff_fwhm = 30
+    sample.peak_profile.cutoff_widths = 30
     sample.background.type = 'chebyshev'
     sample.background_x_min = 20
     sample.background_x_max = 150
@@ -90,7 +90,7 @@ steps:
         name='observations', data_path=path, beam_mode='constant wavelength', radiation_probe='xray',
     ).data
     sample.linked_structures.create(structure_id='broadened', scale=1)
-    sample.peak.cutoff_fwhm = 30
+    sample.peak_profile.cutoff_widths = 30
     sample.background.type = 'chebyshev'
     sample.background_x_min = 20
     sample.background_x_max = 150
@@ -204,15 +204,15 @@ steps:
     check: menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf;token:peak.instrumentLock=locked
     tab: basic
   - title: See the instrument locked
-    text: In **Peak profile · Instrument**, **Lock** reads **Locked**. A fit leaves every term the file set as it is.
+    text: In **Peak profile**, **Lock** reads **Locked**. A fit leaves every term the file set as it is.
     page: experiment
     target: peak.instrumentLock
     tab: basic
   - title: Set the peak window
     text: In **Extras**, set the peak window to **30** FWHM, as in the standard.
     page: experiment
-    target: peak.cutoff_fwhm
-    check: field:peak.cutoff_fwhm=30
+    target: peak_profile.cutoff_widths
+    check: field:peak_profile.cutoff_widths=30
     tab: extras
   - title: Set the background type
     text: In **Background**, choose **Chebyshev**.
@@ -275,16 +275,22 @@ steps:
   - app
   - python
   - cli
-  python: "for parameter in project.free_parameters:\n    parameter.free = False\nsample.peak.broad_lorentz_size = 0.1\n\
-    sample.peak.broad_gauss_size = 0.03\nfor parameter in [\n    sample.peak.broad_lorentz_size,\n    sample.peak.broad_gauss_size,\n\
+  python: "for parameter in project.free_parameters:\n    parameter.free = False\nsize = sample.microstructure['broadened']\n\
+    size.size_model = 'isotropic'\nsize.size_lorentz = 0.1\nsize.size_gauss = 0.03\nfor parameter in [\n    size.size_lorentz,\n    size.size_gauss,\n\
         sample.linked_structures['broadened'].scale,\n    sample.instrument.calib_twotheta_offset,\n    project.structures['broadened'].cell.length_a,\n\
     \    *[term.coef for term in sample.background_terms],\n]:\n    parameter.free = True\nproject.display.parameters.free()"
   cli: python -c "import easydiffraction as edi; p = edi.Project.load('ceo2_sample'); s = p.experiments['sample']; [setattr(q,
-    'free', False) for q in p.free_parameters]; s.peak.broad_lorentz_size = 0.1; s.peak.broad_gauss_size = 0.03; [setattr(q,
-    'free', True) for q in [s.peak.broad_lorentz_size, s.peak.broad_gauss_size, s.linked_structures['broadened'].scale,
+    'free', False) for q in p.free_parameters]; m = s.microstructure['broadened']; m.size_model = 'isotropic'; m.size_lorentz = 0.1;
+    m.size_gauss = 0.03; [setattr(q, 'free', True) for q in [m.size_lorentz, m.size_gauss, s.linked_structures['broadened'].scale,
     s.instrument.calib_twotheta_offset, p.structures['broadened'].cell.length_a, *[t.coef for t in s.background_terms]]];
     p.save()"
   callouts:
+  - title: Choose Isotropic size
+    text: 'In **Peak profile**, choose **Isotropic** in **Size model** for **broadened**. **Gₛ** and **Lₛ**, its Gaussian and Lorentzian size, appear.'
+    page: experiment
+    target: microstructure.size_model.0
+    check: pick:microstructure.size_model.0=Isotropic
+    tab: basic
   - title: Open the Analysis page
     text: Open the **Analysis** page.
     page: experiment
@@ -326,29 +332,29 @@ steps:
     target: parameters.category
     check: pick:parameters.category=All categories
     tab: basic
-  - title: Start Size L
-    text: Set **Size L** to **0.1**.
+  - title: Start Lₛ
+    text: Set **broadened Lₛ** to **0.1**.
     page: analysis
-    target: parameters.value@experiments.sample.peak.broad_lorentz_size
-    check: field:parameters.value@experiments.sample.peak.broad_lorentz_size=0.1
+    target: parameters.value@experiments.sample.microstructure.broadened.size_lorentz
+    check: field:parameters.value@experiments.sample.microstructure.broadened.size_lorentz=0.1
     tab: basic
-  - title: Start Size G
-    text: Set **Size G** to **0.03**.
+  - title: Start Gₛ
+    text: Set **broadened Gₛ** to **0.03**.
     page: analysis
-    target: parameters.value@experiments.sample.peak.broad_gauss_size
-    check: field:parameters.value@experiments.sample.peak.broad_gauss_size=0.03
+    target: parameters.value@experiments.sample.microstructure.broadened.size_gauss
+    check: field:parameters.value@experiments.sample.microstructure.broadened.size_gauss=0.03
     tab: basic
-  - title: Free Size L
-    text: Tick **Free** for **Size L**, the Lorentzian width the crystallite size adds.
+  - title: Free Lₛ
+    text: Tick **Free** for **broadened Lₛ**, the Lorentzian width the crystallite size adds.
     page: analysis
-    target: parameters.free@experiments.sample.peak.broad_lorentz_size
-    check: tick:experiments.sample.peak.broad_lorentz_size
+    target: parameters.free@experiments.sample.microstructure.broadened.size_lorentz
+    check: tick:experiments.sample.microstructure.broadened.size_lorentz
     tab: basic
-  - title: Free Size G
-    text: Tick **Free** for **Size G**, the square of its Gaussian width.
+  - title: Free Gₛ
+    text: Tick **Free** for **broadened Gₛ**, the square of its Gaussian width.
     page: analysis
-    target: parameters.free@experiments.sample.peak.broad_gauss_size
-    check: tick:experiments.sample.peak.broad_gauss_size
+    target: parameters.free@experiments.sample.microstructure.broadened.size_gauss
+    check: tick:experiments.sample.microstructure.broadened.size_gauss
     tab: basic
   - title: Free the scale
     text: Tick **Free** for **broadened Scale**, the sample's scale.
@@ -394,23 +400,23 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit changes only the sample's terms. In the Python and CLI walkthroughs, Size L ends near 0.151° and Size
-    G near 0.0415°².
+  explain: The fit changes only the sample's terms. In the Python and CLI walkthroughs, Lₛ ends near 0.151° and 
+    Gₛ near 0.0415°².
 - id: step-04
   action: Turn the size terms into a crystallite size.
   interfaces:
   - python
   - cli
-  python: "import math\n\nwavelength = sample.instrument.setup_wavelength.value\nlorentz = math.pi / 2 * sample.peak.broad_lorentz_size.value\n\
-    gauss = math.sqrt(sample.peak.broad_gauss_size.value) / 2 * math.sqrt(math.pi / math.log(2))\nk = lorentz / (math.sqrt(math.pi)\
+  python: "import math\n\nwavelength = sample.instrument.setup_wavelength.value\nlorentz = math.pi / 2 * size.size_lorentz.value\n\
+    gauss = math.sqrt(size.size_gauss.value) / 2 * math.sqrt(math.pi / math.log(2))\nk = lorentz / (math.sqrt(math.pi)\
     \ * gauss)\nbreadth = gauss * math.exp(-k * k) / math.erfc(k)\nprint(f'volume-weighted size: {wavelength / math.radians(breadth):.0f}\
     \ Å')"
-  cli: grep '^_peak.broad_.*_size' ceo2_sample/experiments/sample.edi
+  cli: grep '^broadened isotropic' ceo2_sample/experiments/sample.edi
   explain: "The two widths give the size profile's integral breadth, and the volume-weighted size follows as λ/β, the round robin's equation 18 at cos θ = 1: about 228 Å. The round robin found 224 (1) Å on this instrument with the standard's strain, and between 216 Å and 227 Å on the other laboratory instruments."
 results:
 - 'In the App: **Success**, 11 free sample parameters, reduced χ² 8.49.'
-- 'In Python and the CLI: **Success**, 11 free sample parameters, reduced χ² 8.49, Size L 0.151°
-  and Size G 0.0415°², volume-weighted size 228 Å.'
+- 'In Python and the CLI: **Success**, 11 free sample parameters, reduced χ² 8.49, Lₛ 0.151°
+  and Gₛ 0.0415°², volume-weighted size 228 Å.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters and points match exactly.
 data:
 - The instrument file `pd-xray-cwl_ceo2-round-robin_sample-lemans`, the sample's structure `pd-xray-cwl_ceo2-round-robin_sample-broadened` and its

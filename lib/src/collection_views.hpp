@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <string_view>
 #include <vector>
 
 #include "edi/model.hpp"
@@ -93,6 +94,10 @@ using AtomSiteAnisoView = KeyedView<Structure, AtomSiteAniso, AtomSiteAniso>;
 using AtomSiteMomentView = KeyedView<Structure, AtomSiteMoment, AtomSiteMoment>;
 using MagneticFormFactorView = KeyedView<Structure, MagneticFormFactor, MagneticFormFactor>;
 using PrefOrientsView = KeyedView<ExperimentBase, PrefOrient, PrefOrient>;
+using SampleBroadeningView = KeyedView<ExperimentBase, SampleBroadening, SampleBroadening>;
+using MicrostructureShapeView = KeyedView<ExperimentBase, MicrostructureShape, MicrostructureShape>;
+using SizeCoefficientsView = KeyedView<ExperimentBase, SizeCoefficient, SizeCoefficient>;
+using StrainCoefficientsView = KeyedView<ExperimentBase, StrainCoefficient, StrainCoefficient>;
 using LinkedStructuresView = KeyedView<ExperimentBase, LinkedStructure, LinkedStructure>;
 using AliasesView = KeyedView<Project, ParameterAlias, ParameterAlias>;
 using ConstraintsView = KeyedView<Project, ParameterConstraint, ParameterConstraint>;
@@ -101,6 +106,7 @@ void after_change(const AtomSitesView& view);
 void after_change(const AtomSiteAnisoView& view);
 void after_change(const AtomSiteMomentView& view);
 void after_change(const ConstraintsView& view);
+void after_change(const LinkedStructuresView& view);
 
 // A moment row is admitted only when its key names one of the structure's atom sites (the
 // loader's rule).
@@ -137,6 +143,32 @@ inline void validate_insert(const PrefOrientsView& view, const PrefOrient& row) 
     }
 }
 
+// A size and strain row, or a coefficient, is admitted only when its structure is one the experiment links (the
+// loader's rule, ADR-0129).
+inline void require_broadening_link(const ExperimentBase& experiment, const std::string& id, std::string_view category) {
+    const bool named = std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
+                                   [&](const auto& link) {
+                                       return datablock_key(link->structure_id.value(), "structure") ==
+                                              datablock_key(id, "structure");
+                                   });
+    if (!named) {
+        fail_domain("experiment '" + experiment.name + "'", "sample-broadening-structure",
+                    "_" + std::string(category) + ".structure_id '" + id + "' is not a structure the experiment links");
+    }
+}
+inline void validate_insert(const SampleBroadeningView& view, const SampleBroadening& row) {
+    require_broadening_link(*view.owner, row.structure_id.value(), microstructure::kCategory);
+}
+inline void validate_insert(const MicrostructureShapeView& view, const MicrostructureShape& row) {
+    require_broadening_link(*view.owner, row.structure_id.value(), microstructure::kShapeCategory);
+}
+inline void validate_insert(const SizeCoefficientsView& view, const SizeCoefficient& row) {
+    require_broadening_link(*view.owner, row.structure_id.value(), microstructure::kSizeCoefficientCategory);
+}
+inline void validate_insert(const StrainCoefficientsView& view, const StrainCoefficient& row) {
+    require_broadening_link(*view.owner, row.structure_id.value(), microstructure::kStrainCoefficientCategory);
+}
+
 // Lazy query iterator over the live storage (plan seam row 5): index-based and bounds-checked at
 // every step, so it is well-defined under mutation like upstream's generators and never
 // dereferences a stale position. Carries no Python state — the keep_alive chain to the view is
@@ -157,6 +189,10 @@ using AtomSiteAnisoIter = KeyedIter<Structure, AtomSiteAniso, AtomSiteAniso>;
 using AtomSiteMomentIter = KeyedIter<Structure, AtomSiteMoment, AtomSiteMoment>;
 using MagneticFormFactorIter = KeyedIter<Structure, MagneticFormFactor, MagneticFormFactor>;
 using PrefOrientsIter = KeyedIter<ExperimentBase, PrefOrient, PrefOrient>;
+using SampleBroadeningIter = KeyedIter<ExperimentBase, SampleBroadening, SampleBroadening>;
+using MicrostructureShapeIter = KeyedIter<ExperimentBase, MicrostructureShape, MicrostructureShape>;
+using SizeCoefficientsIter = KeyedIter<ExperimentBase, SizeCoefficient, SizeCoefficient>;
+using StrainCoefficientsIter = KeyedIter<ExperimentBase, StrainCoefficient, StrainCoefficient>;
 using LinkedStructuresIter = KeyedIter<ExperimentBase, LinkedStructure, LinkedStructure>;
 using AliasesIter = KeyedIter<Project, ParameterAlias, ParameterAlias>;
 using ConstraintsIter = KeyedIter<Project, ParameterConstraint, ParameterConstraint>;

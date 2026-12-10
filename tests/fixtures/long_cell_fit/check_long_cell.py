@@ -54,8 +54,8 @@ def _structure():
 def _project(structure, intensity, su):
     experiment = edi.ExperimentFactory.from_dict({
         'experiment_type': {'beam_mode': 'constant wavelength'},
-        'peak': {
-            'type': 'cwl-tch-pseudo-voigt',
+        'peak_profile': {'function': 'cwl_tch_pseudo_voigt'},
+        'instrument_profile': {
             'broad_gauss_u': 0.1,
             'broad_gauss_v': -0.1,
             'broad_gauss_w': 0.1,

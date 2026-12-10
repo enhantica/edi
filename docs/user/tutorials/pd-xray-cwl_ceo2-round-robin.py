@@ -86,13 +86,13 @@ project.display.pattern('standard')
 
 # %%
 for parameter in [
-    standard.peak.broad_gauss_u,
-    standard.peak.broad_gauss_v,
-    standard.peak.broad_gauss_w,
-    standard.peak.broad_lorentz_x,
-    standard.peak.broad_lorentz_y,
-    standard.peak.asym_fcj_1,
-    standard.peak.asym_fcj_2,
+    standard.instrument_profile.broad_gauss_u,
+    standard.instrument_profile.broad_gauss_v,
+    standard.instrument_profile.broad_gauss_w,
+    standard.instrument_profile.broad_lorentz_x,
+    standard.instrument_profile.broad_lorentz_y,
+    standard.instrument_profile.asym_fcj_sl,
+    standard.instrument_profile.asym_fcj_dl,
 ]:
     parameter.free = True
 

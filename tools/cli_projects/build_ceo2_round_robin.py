@@ -99,27 +99,28 @@ def experiment(name: str, structure_id: str, *, standard: bool) -> edi.Experimen
     has no displacement, as an experiment created in the app has none.
     """
     shape = (
-        '_peak.type cwl-tch-pseudo-voigt-fcj\n_peak.asym_fcj_1 0.02()\n_peak.asym_fcj_2 0.02()'
+        '_peak_profile.function cwl_tch_pseudo_voigt_fcj\n'
+        '_instrument_profile.asym_fcj_sl 0.02()\n_instrument_profile.asym_fcj_dl 0.02()'
         if standard
-        else '_peak.type cwl-tch-pseudo-voigt'
+        else '_peak_profile.function cwl_tch_pseudo_voigt'
     )
     shift = '\n_instrument.calib_sample_displacement 0.0()' if standard else ''
     terms = '\n'.join(
         f'{order + 1} {order} {100.0 if order == 0 else 0.0}()' for order in range(CHEBYSHEV_TERMS)
     )
     return edi.ExperimentFactory.from_cif_str(f"""data_{name}
-_edi.schema_version 3
+_edi.schema_version 6
 _experiment_type.sample_form powder
 _experiment_type.radiation_probe xray
 _experiment_type.scattering_type bragg
 _experiment_type.beam_mode "constant wavelength"
 {shape}
-_peak.cutoff_fwhm 30.0
-_peak.broad_gauss_u 0.004()
-_peak.broad_gauss_v -0.002()
-_peak.broad_gauss_w 0.002()
-_peak.broad_lorentz_x 0.01()
-_peak.broad_lorentz_y 0.02()
+_peak_profile.cutoff_widths 30.0
+_instrument_profile.broad_gauss_u 0.004()
+_instrument_profile.broad_gauss_v -0.002()
+_instrument_profile.broad_gauss_w 0.002()
+_instrument_profile.broad_lorentz_x 0.01()
+_instrument_profile.broad_lorentz_y 0.02()
 _instrument.calib_twotheta_offset 0.0(){shift}
 _instrument.setup_wavelength 1.540560
 _instrument.setup_wavelength_2 1.544400
@@ -192,11 +193,13 @@ def free_sample_terms(sample: edi.Project) -> None:
     on these data, a strain term goes negative.
     """
     fitted = sample.experiments['sample']
-    fitted.peak.broad_lorentz_size = 0.1
-    fitted.peak.broad_gauss_size = 0.03
+    size = fitted.microstructure['broadened']
+    size.size_model = 'isotropic'
+    size.size_lorentz = 0.1
+    size.size_gauss = 0.03
     for parameter in (
-        fitted.peak.broad_lorentz_size,
-        fitted.peak.broad_gauss_size,
+        size.size_lorentz,
+        size.size_gauss,
         fitted.linked_structures['broadened'].scale,
         fitted.instrument.calib_twotheta_offset,
         sample.structures['broadened'].cell.length_a,

@@ -8,7 +8,7 @@ import subprocess
 import zipfile
 from pathlib import Path
 
-from tests.fixtures.metadata_transition import shared_taurine
+from tests.fixtures.metadata_transition import schema_six_inputs, shared_taurine
 from tests.fixtures.path_keys import repository_key
 from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display.source_uncertainties import previous_bytes as uncertainties
@@ -48,12 +48,17 @@ def previous_bytes(name, data):
     return before
 
 
+def previous_live_bytes(name, data):
+    """Enter the older retirement receipt only after validating the profile source changes."""
+    return previous_bytes(name, schema_six_inputs.previous_profile_bytes(name, data))
+
+
 def saved_absorption(data, source):
     """Recover only the retired fixed-zero scalar for an immutable saved-byte witness."""
     source = Path(source)
     original = source.read_bytes()
     if source.is_relative_to(ROOT):
-        original = previous_bytes(source.relative_to(ROOT).as_posix(), original)
+        original = previous_live_bytes(source.relative_to(ROOT).as_posix(), original)
     pattern = rb'(?m)^_absorption\.abscor2[^\r\n]*\r?\n'
     retired = re.findall(pattern, original)
     if not retired:

@@ -35,7 +35,7 @@ def pbso4_d1a(rows) -> str:
     level = flat_level(rows)
     positions = [11, 15, 20, 30, 50, 70, 120, 153]
     return text(
-        ['data_d1a', '', '_edi.schema_version 3'],
+        ['data_d1a', '', '_edi.schema_version 6'],
         [
             '_experiment_type.sample_form powder',
             '_experiment_type.beam_mode "constant wavelength"',
@@ -44,18 +44,18 @@ def pbso4_d1a(rows) -> str:
         ],
         ['_scattering_source.neutron_scattering_length sears1992'],
         [
-            '_peak.type cwl-pseudo-voigt-berar-baldinozzi',
-            f'_peak.broad_gauss_u {free(0.2)}',
-            f'_peak.broad_gauss_v {free(-0.5)}',
-            f'_peak.broad_gauss_w {free(0.4)}',
-            f'_peak.mixing_eta_0 {free(0.5)}',
-            '_peak.mixing_eta_1 0',
-            f'_peak.asym_beba_a0 {free(0)}',
-            f'_peak.asym_beba_b0 {free(0)}',
-            f'_peak.asym_beba_a1 {free(0)}',
-            f'_peak.asym_beba_b1 {free(0)}',
-            '_peak.asym_beba_limit 180',
-            '_peak.cutoff_fwhm 30',
+            '_peak_profile.function cwl_pseudo_voigt_berar_baldinozzi',
+            f'_instrument_profile.broad_gauss_u {free(0.2)}',
+            f'_instrument_profile.broad_gauss_v {free(-0.5)}',
+            f'_instrument_profile.broad_gauss_w {free(0.4)}',
+            f'_peak_profile.mixing_eta_0 {free(0.5)}',
+            '_peak_profile.mixing_eta_1 0',
+            f'_instrument_profile.asym_bb_a0 {free(0)}',
+            f'_instrument_profile.asym_bb_b0 {free(0)}',
+            f'_instrument_profile.asym_bb_a1 {free(0)}',
+            f'_instrument_profile.asym_bb_b1 {free(0)}',
+            '_instrument_profile.asym_bb_limit 180',
+            '_peak_profile.cutoff_widths 30',
         ],
         [
             '_instrument.setup_wavelength 1.91',
@@ -77,7 +77,7 @@ def pbso4_lab(rows) -> str:
     excluded = [(0, 15), (160, 180)]
     level = flat_level(rows, excluded)
     return text(
-        ['data_lab', '', '_edi.schema_version 3'],
+        ['data_lab', '', '_edi.schema_version 6'],
         [
             '_experiment_type.sample_form powder',
             '_experiment_type.beam_mode "constant wavelength"',
@@ -89,18 +89,18 @@ def pbso4_lab(rows) -> str:
             '_scattering_source.xray_dispersion sasaki1989',
         ],
         [
-            '_peak.type cwl-pseudo-voigt-berar-baldinozzi',
-            f'_peak.broad_gauss_u {free(0.02)}',
-            f'_peak.broad_gauss_v {free(-0.02)}',
-            f'_peak.broad_gauss_w {free(0.008)}',
-            f'_peak.mixing_eta_0 {free(0.5)}',
-            '_peak.mixing_eta_1 0',
-            f'_peak.asym_beba_a0 {free(0)}',
-            f'_peak.asym_beba_b0 {free(0)}',
-            '_peak.asym_beba_a1 0',
-            '_peak.asym_beba_b1 0',
-            '_peak.asym_beba_limit 160',
-            '_peak.cutoff_fwhm 48',
+            '_peak_profile.function cwl_pseudo_voigt_berar_baldinozzi',
+            f'_instrument_profile.broad_gauss_u {free(0.02)}',
+            f'_instrument_profile.broad_gauss_v {free(-0.02)}',
+            f'_instrument_profile.broad_gauss_w {free(0.008)}',
+            f'_peak_profile.mixing_eta_0 {free(0.5)}',
+            '_peak_profile.mixing_eta_1 0',
+            f'_instrument_profile.asym_bb_a0 {free(0)}',
+            f'_instrument_profile.asym_bb_b0 {free(0)}',
+            '_instrument_profile.asym_bb_a1 0',
+            '_instrument_profile.asym_bb_b1 0',
+            '_instrument_profile.asym_bb_limit 160',
+            '_peak_profile.cutoff_widths 48',
         ],
         [
             '_instrument.setup_wavelength 1.54056',

@@ -41,20 +41,20 @@ A La a Biso 0.17 0.23 0.31 1 0.3
 
 def experiment(name, *, scale=2, wavelength=1.54, phases=('phase',), measured=True):
     text = f"""data_{name}
-_edi.schema_version 3
+_edi.schema_version 6
 _calculator.type crysta
 _experiment_type.sample_form powder
 _experiment_type.radiation_probe neutron
 _experiment_type.scattering_type bragg
 _experiment_type.beam_mode "constant wavelength"
 _scattering_source.neutron_scattering_length sears1992
-_peak.type cwl-tch-pseudo-voigt
-_peak.broad_gauss_u 0
-_peak.broad_gauss_v 0
-_peak.broad_gauss_w 0.15
-_peak.broad_lorentz_x 0
-_peak.broad_lorentz_y 0
-_peak.cutoff_fwhm 8
+_peak_profile.function cwl_tch_pseudo_voigt
+_instrument_profile.broad_gauss_u 0
+_instrument_profile.broad_gauss_v 0
+_instrument_profile.broad_gauss_w 0.15
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0
+_peak_profile.cutoff_widths 8
 _instrument.calib_twotheta_offset 0
 _instrument.setup_wavelength {wavelength}
 _background.type line-segment

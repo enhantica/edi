@@ -26,8 +26,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
 ## Decision
 
 1. **Two parts.** An experiment's broadening is its instrument resolution plus its sample broadening. The instrument
-   resolution is the `role: instrument` items of `_peak` and `_instrument`, the width laws (`_peak.gauss_law`,
-   `_peak.lorentz_law`), a resolution table (`_peak.resolution_kind table` and the `_peak_table` loop), the TOF
+   resolution is the `role: instrument` items of `_peak` and `_instrument`, the width laws (`_instrument_profile.broad_gauss_law`,
+   `_instrument_profile.broad_lorentz_law`), a resolution table (`_instrument_profile.kind table` and the `_instrument_profile_table` loop), the TOF
    calibration law and its crossover items, `_instrument_file` with its `_instrument_file_item` loop, and the
    `_peak_correction` and `_instrument_correction` corrections. The sample broadening is the `role: sample` items and
    the per-phase rows of ADR-0128. Item names, units and tokens are crysta's dictionary rows.
@@ -131,7 +131,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    has it, each name and frame code once). Block codes, frame codes and names compare by Unicode canonical caseless
    matching (`unicode_text::caseless`, tables from Python's `unicodedata`), so `data_Å` and `data_å` are one code,
    and a name whose canonical form is ASCII is that name to every reader of the block, MAUD's included (`_peaK.type` with a Kelvin
-   sign is `_peak.type`).
+   sign is `_peak_profile.function`).
    An item the dictionary types as a number is an unquoted number, `?` or `.`: a quoted value is text in CIF, so
    `'0.01'` is refused, and so is a single-valued item written as a loop column. The experiment reader is given text
    made from the typed blocks alone, each kept token at its own place. White space follows a text field's closing
@@ -221,8 +221,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    stay in the selected instrument block. A block declares each name once, as an item or a loop
    column, two spellings of one item (a name and its alias) counting as one, checked on its own text before any loop
    is mapped. A CIF 2.0 file keeps its heading first, so its lists read as they did. An
-   item named twice is refused before an unset occurrence could be dropped. A CIF block must name `_peak.type` and state every resolution term its
-   kind and calibration law use; under the table kind that means the block's one `_peak_table` loop, with the axis
+   item named twice is refused before an unset occurrence could be dropped. A CIF block must name `_peak_profile.function` and state every resolution term its
+   kind and calibration law use; under the table kind that means the block's one `_instrument_profile_table` loop, with the axis
    and every width column its beam mode reads and no other column but `id` and `centre_shift`, the same loop a
    project's reader takes, which refuses a missing column as crysta's does rather than read it as zeros. The loop
    replaces the width laws. A table still needs the declared profile's asymmetry terms, including both FCJ

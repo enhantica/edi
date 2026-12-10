@@ -301,15 +301,9 @@ disabled** rather than left out, so the layout is final:
   profile)", whose label ran over its neighbours. Now `ParameterGrid` hides it and the other fields close
   up, a family row with no used field disappears, and the field stays in the Analysis table, where it can be
   fixed. Its value is unchanged and stays in the file.
-- **Every field's title is set the same way, as the combo box's** (the owner, 2026-09-29): left-aligned,
-  inset from the field's left edge by the base combo box's own content padding (read at run time from a base
-  `ComboBox`, not a number of edi's; 0.75 font units in v0.9.1), as wide as the field less that inset, and
-  ending in "…" when longer, so no title runs past its field or over a neighbour. The vertical gap, font and
-  colour are the base's own, the same for text fields and combo boxes. `Globals/FieldTitles.qml` applies it to
-  `ParameterField`, `ValueField`, `SelectorField` and the Experiment type boxes — so to Space group, Cell,
-  Atom-site fields, Measured data, Instrument, Peak profile, Absorption, Minimizer, Fitting mode and the rest.
-  The base draws a text field's title right-aligned and a combo box's inset from the left; edi follows the
-  latter everywhere.
+- **Field titles start at the box's left edge** (2026-12-06). A title is as wide as its field and ends in "…"
+  if it is longer. The vertical gap, font and colour are the base's own. `Globals/FieldTitles.qml` aligns
+  titles for text fields and selectors and provides the same zero inset for the parameter popup labels.
 - **Minimizer's max iterations shows the bound the fit uses**: the declared `_minimizer.max_iterations`, or,
   when none is declared, the fit's own cap (`edi::default_max_iterations()`, 50) — as the tolerance beside it
   shows crysta's default. A project that declares none showed an empty field before.

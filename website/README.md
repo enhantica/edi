@@ -37,7 +37,7 @@ links, the Physics catalogue headings and the parameter reference. Pages passes
 The project's documentation architecture decision governs the site; the ADRs in `adrs/` record the implementation detail.
 
 Build the native app's optional `edi_doc_metadata` target and save its stdout as dictionary JSON. In the same edi Python
-environment, run `tools/docs/python-reference.py --output python-paths.json`. Import those files with
+environment, run `tools/docs/python-reference.py --dictionary dictionary.json --output python-paths.json`. Import those files with
 `render_parameter_reference.py --import-native . --dictionary dictionary.json --python-paths python-paths.json
 --sdk-library SDK_LIBRARY`. This keeps the SDK and source hashes and the Python binding commit. The app's example and
 tag snapshot is imported with `render_experiments.py --import-native .`. Ordinary builds render the committed

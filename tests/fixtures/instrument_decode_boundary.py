@@ -162,16 +162,16 @@ def selection_cases():
         native.DIFC: 4678.414,
         native.QUADRATIC: 1.491,
         banks.BANK_ANGLE: 90,
-        '_peak.broad_gauss_sigma_0': 0,
-        '_peak.broad_gauss_sigma_1': 92.069,
-        '_peak.broad_gauss_sigma_2': 0,
-        '_peak.broad_lorentz_gamma_0': 0,
-        '_peak.broad_lorentz_gamma_1': 4.937,
-        '_peak.broad_lorentz_gamma_2': 0,
-        '_peak.rise_alpha_0': 0,
-        '_peak.rise_alpha_1': 0.248176,
-        '_peak.decay_beta_0': 0.025080,
-        '_peak.decay_beta_1': 0.030461,
+        '_instrument_profile.broad_gauss_sigma_0': 0,
+        '_instrument_profile.broad_gauss_sigma_1': 92.069,
+        '_instrument_profile.broad_gauss_sigma_2': 0,
+        '_instrument_profile.broad_lorentz_gamma_0': 0,
+        '_instrument_profile.broad_lorentz_gamma_1': 4.937,
+        '_instrument_profile.broad_lorentz_gamma_2': 0,
+        '_instrument_profile.rise_alpha_0': 0,
+        '_instrument_profile.rise_alpha_1': 0.248176,
+        '_instrument_profile.decay_beta_0': 0.025080,
+        '_instrument_profile.decay_beta_1': 0.030461,
     }
     irf = banks.Case(
         'decode-irf-two-polynomial-banks',
@@ -273,12 +273,12 @@ def setup_cases():
     setup |= {
         native.WAVELENGTH: 1.01,
         native.RATIO: 0,
-        '_peak.broad_gauss_u': 210 * variance,
-        '_peak.broad_gauss_v': 21 * variance,
+        '_instrument_profile.broad_gauss_u': 210 * variance,
+        '_instrument_profile.broad_gauss_v': 21 * variance,
         native.WIDTH: 260 * variance,
-        '_peak.broad_lorentz_x': 0.028,
-        '_peak.broad_lorentz_y': 0.023,
-        '_peak.broad_lorentz_z': 0,
+        '_instrument_profile.broad_lorentz_x': 0.028,
+        '_instrument_profile.broad_lorentz_y': 0.023,
+        '_instrument_profile.broad_lorentz_z': 0,
     }
     for suffix in ('.prm', '.iparm'):
         for label, raw, chosen in (
@@ -358,7 +358,7 @@ def stage_native_table(root, table):
     selected.save_as(root)
     experiment = root / 'experiments/bank.edi'
     document = gemmi.cif.read_file(str(experiment))
-    document.sole_block().find_loop(f'_peak_table.{table.column}').erase()
+    document.sole_block().find_loop(f'_instrument_profile_table.{table.column}').erase()
     document.write_file(str(experiment))
     return case
 

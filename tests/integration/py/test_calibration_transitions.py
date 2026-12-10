@@ -87,8 +87,12 @@ def test_instrument_replacement_refuses_a_live_relation_conflict(tmp_path, relat
     bank.data = edi.PdCwlData(**proof.CW_OBSERVATIONS)
     term = 'broad_gauss_w' if effect == 'lock' else 'broad_lorentz_z'
     if relation.startswith('constraint'):
-        project.analysis.aliases.create(id='file_width', param=getattr(bank.peak, term))
-        project.analysis.aliases.create(id='sample_width', param=bank.peak.broad_gauss_size)
+        project.analysis.aliases.create(
+            id='file_width', param=getattr(bank.instrument_profile, term)
+        )
+        project.analysis.aliases.create(
+            id='sample_width', param=bank.microstructure['phase'].size_gauss
+        )
         target, input_alias = ('file_width', 'sample_width')
         if relation == 'constraint-source':
             target, input_alias = input_alias, target
@@ -100,11 +104,12 @@ def test_instrument_replacement_refuses_a_live_relation_conflict(tmp_path, relat
         peer = edi.ExperimentFactory.from_cif_str(text)
         peer.name = 'peer'
         project.experiments.add(peer)
-        peer.linked_structures.create(structure_id='phase', scale=1)
         peer.data = edi.PdCwlData(**proof.CW_OBSERVATIONS)
         project.analysis.fitting_mode = 'joint'
-        getattr(bank.peak, term).shared = True
-        assert getattr(peer.peak, term).shared, 'The fixture must share the term across both banks'
+        getattr(bank.instrument_profile, term).shared = True
+        assert getattr(peer.instrument_profile, term).shared, (
+            'The fixture must share the term across both banks'
+        )
         diagnostic = rf'(?is)shared.*{term}'
 
     before = tmp_path / 'before'
@@ -154,12 +159,12 @@ def test_instrument_lock_follows_the_constraint_terms_experiment(tmp_path, recip
         experiment.data = edi.PdCwlData(**proof.CW_OBSERVATIONS)
 
     source = proof.write_cw_irf(tmp_path / 'replacement.irf', replacement=True)
-    width = dotted_bank.peak.broad_gauss_w
+    width = dotted_bank.instrument_profile.broad_gauss_w
     original_width = width.value
     if recipient == 'bank.2':
         bank.load_instrument_file(str(source))
 
-    sample_width = dotted_bank.peak.broad_gauss_size
+    sample_width = dotted_bank.microstructure['phase'].size_gauss
     sample_width.free = False
     project.analysis.aliases.create(id='file_width', param=width)
     project.analysis.aliases.create(id='sample_width', param=sample_width)
@@ -171,7 +176,7 @@ def test_instrument_lock_follows_the_constraint_terms_experiment(tmp_path, recip
     else:
         with pytest.raises(native.ERRORS, match=r'(?is)constraint.*width_rule') as refusal:
             dotted_bank.load_instrument_file(str(source))
-        assert 'bank.2.peak.broad_gauss_w' in str(refusal.value), (
+        assert 'bank.2.instrument_profile.broad_gauss_w' in str(refusal.value), (
             'The refusal must identify the locked source by its full experiment name'
         )
 
@@ -179,7 +184,7 @@ def test_instrument_lock_follows_the_constraint_terms_experiment(tmp_path, recip
     assert not dotted_bank.instrument_file and not dotted_bank.instrument_locked, (
         'The constrained experiment keeps its original instrument provenance and unlock state'
     )
-    assert dotted_bank.peak.broad_gauss_w.value == original_width, (
+    assert dotted_bank.instrument_profile.broad_gauss_w.value == original_width, (
         'The constrained source keeps its original value'
     )
     proof.assert_cw_observations(bank)

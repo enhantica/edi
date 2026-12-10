@@ -69,6 +69,12 @@ def historical_fit_ids(source, saved):
     ]
     if not source_keys:
         return saved
+    if 'd20.cosio.size_lorentz' in source_keys and b'\nd20.broad_lorentz_y ' in saved:
+        # The source receipt has already reversed the phase move.
+        source_keys = [
+            'd20.broad_lorentz_y' if key == 'd20.cosio.size_lorentz' else key
+            for key in source_keys
+        ]
     pairs = _identity_pairs(source)
     historical = {current: previous for previous, current in pairs.items()}
     old_keys = [historical.get(key, key) for key in source_keys]

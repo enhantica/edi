@@ -1,0 +1,85 @@
+COMM Hg 1223 bl3 hc171_44 p=86.8 kbar
+! Current global Chi2 (Bragg contrib.) =      1.355
+! Files => DAT-file: highpress.dat,  PCR-file: highpress
+!Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut
+0 7 1 0 2 5 1 0 0 3 0 0 0 0 0 0 0 0 0
+!
+!Ipr Ppl Ioc Mat Pcr Ls1 Ls2 Ls3 NLI Prf Ins Rpa Sym Hkl Fou Sho Ana
+0 0 1 0 0 0 4 0 0 3 0 1 1 0 0 0 0
+!
+! Lambda1  Lambda2    Ratio    Bkpos    Wdt    Cthm     muR   AsyLim   Rpolarz  2nd-muR -> Patt# 1
+ 0.377400 0.377400  1.00000    4.100   8.000  0.9855  0.0000   10.00    0.0500  0.0000
+!
+!NCY  Eps  R_at  R_an  R_pr  R_gl     Thmin       Step       Thmax    PSD    Sent0
+  9  0.05  1.00  1.00  1.00  1.00      0.0140   0.029000    34.9890   0.000   0.000
+!
+! Excluded regions (LowT  HighT) for Pattern#  1
+        0.00        4.00
+       24.00      180.00
+!
+! Additional scattering factors for Pattern#  1
+hg     -1.35700    3.27900   2
+ba     -2.04100    0.74000   2
+ca      0.05500    0.08800   2
+cu      0.15700    0.39600   2
+o      -0.00200    0.00100   2
+!
+       0    !Number of refined parameters
+!
+!  Zero    Code    SyCos    Code   SySin    Code  Lambda     Code MORE ->Patt# 1
+  0.00000    0.0  0.00000    0.0  0.00000    0.0 0.000000    0.00   0
+!   Background coefficients/codes  for Pattern#  1  (Polynomial of 6th degree)
+      50.287      58.136      11.589     -19.322       5.362      -0.488
+        0.00       51.00       61.00       71.00       81.00       91.00
+!-------------------------------------------------------------------------------
+!  Data for PHASE number:   1  ==> Current R_Bragg for Pattern#  1:   5.4402
+!-------------------------------------------------------------------------------
+Hg1223
+!
+!Nat Dis Ang Pr1 Pr2 Pr3 Jbt Irf Isy Str Furth       ATZ    Nvk Npr More
+   9   0   0 0.0 0.0 1.0   0   0   0   0   0        714.481   0   7   1
+!
+!Jvi Jdi Hel Sol Mom Ter  Brind   RMua    RMub    RMuc   Jtyp  Nsp_Ref Ph_Shift N_Domains
+   0   0   0   1   0   0  1.0000  0.0000  0.0000  0.0000    0      0      0      0
+!
+!
+P 4/m m m                <--Space group symbol
+!Atom   Typ       X        Y        Z     Biso       Occ     In Fin N_t Spc /Codes
+Hg     hg      0.00000  0.00000  0.00000  1.56820   0.05268   0   0   0    0  #color green
+                  0.00     0.00     0.00   201.00      0.00
+Ba     ba      0.50000  0.50000  0.17369  2.05225   0.12500   0   0   0    0  #color blue
+                  0.00     0.00   151.00   211.00      0.00
+Ca     ca      0.50000  0.50000  0.40181  1.41975   0.12500   0   0   0    0  #color magenta
+                  0.00     0.00   161.00   221.00      0.00
+Cu1    cu      0.00000  0.00000  0.50000  1.64866   0.06250   0   0   0    0  #color red  conn Cu O 0.0 2.8
+                  0.00     0.00     0.00   231.00      0.00
+Cu2    cu      0.00000  0.00000  0.30109  1.64866   0.12500   0   0   0    0  #color red
+                  0.00     0.00   171.00   231.00      0.00
+O1     o       0.50000  0.00000  0.50000  0.47024   0.12500   0   0   0    0  #color yellow
+                  0.00     0.00     0.00   241.00      0.00
+O2     o       0.50000  0.00000  0.31155  0.47024   0.25000   0   0   0    0  #color yellow
+                  0.00     0.00   181.00   241.00      0.00
+O3     o       0.00000  0.00000  0.12016  0.47024   0.12500   0   0   0    0  #color yellow
+                  0.00     0.00   191.00   241.00      0.00
+O4     o       0.50000  0.50000  0.00000  0.47024   0.02000   0   0   0    0  #color yellow
+                  0.00     0.00     0.00   241.00      0.00
+!-------> Profile Parameters for Pattern #   1  ----> Phase #   1
+!  Scale          Shape1      Bov      Str1      Str2      Str3   Strain-Model
+ 0.7518652E-05   0.00000   0.00000   0.00000   0.00000   0.00000       0
+      11.00000     0.000     0.000     0.000     0.000     0.000
+!       U            V            W             X            Y         GauSiz      LorSiz    Size-Model
+     5.052509    -0.540295     0.026470     0.000100     0.050010     0.000000     0.050410       1
+       121.00       111.00       101.00         0.00       131.00         0.00       251.00
+!     a          b         c        alpha      beta       gamma      # Cell Info
+   3.802257   3.802257  15.329678  90.000000  90.000000  90.000000   #multiple box -1.5 1.5 -1.5 1.5 -0.15 1.15
+   21.00000   21.00000   31.00000    0.00000    0.00000    0.00000
+!  Pref1    Pref2      Asy1     Asy2     Asy3     Asy4      S_L      D_L
+  1.18499  0.00000  0.00000  0.00000  0.00000  0.00000  0.00000  0.00000
+   141.00     0.00     0.00     0.00     0.00     0.00     0.00     0.00
+!   Shift1    Shift2    Shift3    ModS
+  -0.02439   0.00000   0.00000       1
+     41.00      0.00      0.00
+  0.0000  0.0000  1.0000             Shift-cos(1) or Shift-sin(-1) axis
+  0.0000  0.0000  1.0000             Platelet-Needle vector (Size)
+!  2Th1/TOF1    2Th2/TOF2  Pattern to plot
+       4.000      24.000       1

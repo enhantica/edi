@@ -41,6 +41,9 @@ projects:
   - id: pd-neut-tof_ncaf-wish-5bank_start-5
     # The five-bank project with the original FullProf free set and excluded regions.
     executing: true
+  - id: pd-neut-tof_lamn-pol-str
+    # FullProf's lamn_pol_str file: per-phase Stephens strain on time of flight, from FullProf's own start.
+    executing: true
   - id: pd-neut-tof_ncaf-wish-5bank_start-fullprof
     # The same project started at every value of FullProf's own .pcr.
     executing: true
@@ -176,6 +179,13 @@ projects:
     title: "Ho₂BaNiO₅ on D1B"
     short-name: "Ho₂BaNiO₅"
     follows-diffraction-lib: refine-cosio-d20
+    executing: true
+    user-facing: true
+  - id: pd-neut-cwl_lamn-3t2
+    title: "LaMnO₃ on 3T2"
+    short-name: "LaMnO₃"
+    follows-diffraction-lib: refine-lmo-echidna
+    # FullProf's lamn_str example: per-phase Stephens strain, from FullProf's own start.
     executing: true
     user-facing: true
   - id: pd-neut-cwl_lmo-echidna

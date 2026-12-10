@@ -66,7 +66,8 @@ bool zero_offset(const std::string& tag) { return is_zero_offset_tag(tag); }
 // Whether a data block describes an instrument: a CIF may carry structure blocks beside it, which are not banks.
 bool describes_instrument(const std::vector<std::string>& tags) {
     for (const std::string& tag : tags) {
-        for (const char* prefix : {"_peak.", "_peak_table.", "_instrument.", "_experiment_type.", "_pd_calib",
+        // `_peak.` is the released spelling of the profile's category.
+        for (const char* prefix : {"_peak.", "_peak_profile.", "_instrument_profile.", "_instrument_profile_table.", "_instrument.", "_experiment_type.", "_pd_calib",
                                    "_pd_instr", "_diffrn_radiation"}) {
             if (tag.starts_with(prefix)) return true;
         }
@@ -76,11 +77,11 @@ bool describes_instrument(const std::vector<std::string>& tags) {
 
 // pdCIF's `_pd_calib_d_to_tof` loop (power −1, 0, 1, 2) written as edi's reciprocal, offset, linear and quadratic
 // d→TOF items, which the experiment reader takes (ADR-0129, S13). Any other power is refused.
-// The supplied-set key of a block's `_peak_table` loop.
-constexpr const char* kTableTag = "_peak_table";
+// The supplied-set key of a block's `_instrument_profile_table` loop.
+constexpr const char* kTableTag = "_instrument_profile_table";
 
 // The tags choosing a bank's profile, width laws, resolution kind and TOF law.
-constexpr const char* kSelectorTags[] = {"_peak.type", "_peak.gauss_law", "_peak.lorentz_law", "_peak.resolution_kind",
+constexpr const char* kSelectorTags[] = {"_peak_profile.function", "_instrument_profile.broad_gauss_law", "_instrument_profile.broad_lorentz_law", "_instrument_profile.kind",
                                          "_instrument.calib_d_to_tof_law"};
 
 // The tags a block's text names, lower case, in order: every unquoted token starting with an underscore, as a CIF
@@ -138,8 +139,8 @@ FieldRole field_role(const std::string& tag) {
 
 // The polynomial law's terms the crossover law holds at 0.
 bool polynomial_only(const std::string& tag) {
-    static const std::set<std::string> terms{"_instrument.calib_d_to_tof_quadratic", "_peak.rise_alpha_0",
-                                             "_peak.rise_alpha_1", "_peak.decay_beta_0", "_peak.decay_beta_1"};
+    static const std::set<std::string> terms{"_instrument.calib_d_to_tof_quadratic", "_instrument_profile.rise_alpha_0",
+                                             "_instrument_profile.rise_alpha_1", "_instrument_profile.decay_beta_0", "_instrument_profile.decay_beta_1"};
     return terms.contains(tag);
 }
 
@@ -147,13 +148,14 @@ std::vector<const Parameter*> calibration_slots(BraggPdExperiment& source, bool 
     const bool tof = source.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
     const bool crossover = tof && std::string(source.instrument.calib_d_to_tof_law) == "crossover";
     std::vector<const Parameter*> used;
-    const Category peak = peak_category(source), instrument = instrument_category(source);
+    const Category mixing = peak_profile_category(source), peak = instrument_profile_category(source),
+                   instrument = instrument_category(source);
     if (include_widths) {
-        for (const CategoryField& field : peak.fields) {
-            if (field.used_by_profile) used.push_back(field.parameter);
+        for (const auto* fields : {&peak.fields, &mixing.fields}) {
+            for (const CategoryField& field : *fields) {
+                if (field.used_by_profile) used.push_back(field.parameter);
+            }
         }
-        // The optional TCH constant is carried by the profile even though the Experiment page omits it.
-        if (!tof && source.peak.broad_lorentz_z) used.push_back(&*source.peak.broad_lorentz_z);
     }
     for (const CategoryField& field : peak.asymmetry) {
         if (field.used_by_profile) used.push_back(field.parameter);
@@ -177,15 +179,15 @@ std::vector<const Parameter*> calibration_slots(BraggPdExperiment& source, bool 
 }
 
 // A CIF states the whole resolution, as every other instrument file does: what its
-// profile, resolution kind and calibration law use, as the parameter table lists them (peak_category,
-// instrument_category). The crossover law uses its own terms in place of the polynomial quadratic and rates; the table
+// profile, resolution kind and calibration law use, as the parameter table lists them (instrument_profile_category,
+// peak_profile_category, instrument_category). The crossover law uses its own terms in place of the polynomial quadratic and rates; the table
 // kind uses its table, with the columns its beam mode reads, in place of the peak width terms; a second wavelength
 // and its ratio come together. The 2θ offset is optional (a lock never covers it; absent, the experiment keeps its
 // own), and the epithermal reciprocal is never drawn. Returns the missing items, in .edi order.
 std::vector<std::string> missing_terms(BraggPdExperiment& source, const ParsedBlock& parsed,
                                        const std::set<std::string>& supplied) {
     std::vector<std::string> missing;
-    if (!parsed.valued.contains("_peak.type")) missing.push_back("_peak.type");
+    if (!parsed.valued.contains("_peak_profile.function")) missing.push_back("_peak_profile.function");
     const bool tof = source.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
     const bool table = source.peak.resolution_kind == "table";
     const bool crossover = tof && source.instrument.calib_d_to_tof_law == "crossover";
@@ -194,7 +196,7 @@ std::vector<std::string> missing_terms(BraggPdExperiment& source, const ParsedBl
         if (parameter == nullptr || parameter->spec == nullptr || !is_instrument_item(*parameter->spec)) continue;
         const std::string tag = tag_of(*parameter);
         if (field_role(tag) != FieldRole::Resolution || tag == "_instrument.calib_d_to_tof_reciprocal" ||
-            tag == "_peak.broad_lorentz_z" ||
+            tag == "_instrument_profile.broad_lorentz_z" ||
             supplied.contains(tag)) {
             continue;
         }
@@ -209,7 +211,7 @@ std::vector<std::string> missing_terms(BraggPdExperiment& source, const ParsedBl
     }
     if (table) {
         // One loop holds the table: its axis and every width column the beam mode reads, each with a value per row.
-        const std::string axis = tof ? "_peak_table.d_spacing" : "_peak_table.two_theta";
+        const std::string axis = tof ? "_instrument_profile_table.d_spacing" : "_instrument_profile_table.two_theta";
         const std::vector<std::string> columns =
             tof ? std::vector<std::string>{"d_spacing", "broad_gauss_variance", "broad_lorentz_fwhm", "rise_alpha",
                                            "decay_beta"}
@@ -220,11 +222,11 @@ std::vector<std::string> missing_terms(BraggPdExperiment& source, const ParsedBl
             if (std::find(tags.begin(), tags.end(), axis) != tags.end()) loop = &parsed.loops[l];
         }
         if (loop == nullptr) {
-            missing.push_back("_peak_table");
+            missing.push_back("_instrument_profile_table");
         } else {
             for (const std::string& column : columns) {
-                if (std::find(loop->begin(), loop->end(), "_peak_table." + column) == loop->end())
-                    missing.push_back("_peak_table." + column);
+                if (std::find(loop->begin(), loop->end(), "_instrument_profile_table." + column) == loop->end())
+                    missing.push_back("_instrument_profile_table." + column);
             }
         }
     }
@@ -234,7 +236,7 @@ std::vector<std::string> missing_terms(BraggPdExperiment& source, const ParsedBl
 // ---- the CIF's typed record ---------------------------------------------------------------------------------------
 
 // A data name as the typed record spells it: its canonical caseless form when that is ASCII, as every name edi and
-// the dictionary know is, so `_peaK.broad_gauss_w` (a Kelvin sign) is `_peak.broad_gauss_w` to every reader of the
+// the dictionary know is, so `_peaK.broad_gauss_w` (a Kelvin sign) is `_instrument_profile.broad_gauss_w` to every reader of the
 // block; any other name in lower case. Casefolding never lengthens a name it makes ASCII, so the spelling fits in
 // the bytes of the original.
 std::string spelling(const std::string& name) {
@@ -591,8 +593,27 @@ bool resolves_diffractogram(const CifDocument& doc, const CifBlock& block, const
     return !matched.empty();
 }
 
+// The experiment schema a bank's names are in: the one the file states; else the released names' last, 3, when the
+// block uses one of them; else the current one.
+int block_schema_version(const CifDocument& doc, const CifBlock& block) {
+    for (const auto* items : {&doc.preamble, &block.items}) {
+        for (const CifItem& item : *items) {
+            if (lower(item.name.text) == "_edi.schema_version") return detail::experiment_schema_version(item.value.text);
+        }
+    }
+    const int current = detail::current_experiment_schema_version();
+    const bool released = std::ranges::any_of(
+        block.names, [&](const std::string& name) { return detail::project_item_spelling(name, current, true).retired; });
+    return released ? 3 : current;
+}
+
+// The current `.edi` tag of a name a block of that schema gives.
+std::string current_tag(const std::string& name, int schema_version) {
+    return detail::project_item_spelling(lower(name), schema_version, true).name;
+}
+
 TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std::map<std::string, int>& code_count,
-                       const std::string& where) {
+                       const std::string& where, int schema_version) {
     if (!block.error.empty()) throw IoError(block.error);
     const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
     std::set<std::string> seen;
@@ -625,7 +646,7 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
         if (open != std::string::npos && !value.text.ends_with("()")) out.uncertain.insert(value.offset);
     };
     for (const CifItem& item : block.items) {
-        if (detail::is_numeric_dictionary_name(lower(item.name.text))) {
+        if (detail::is_numeric_dictionary_name(current_tag(item.name.text, schema_version))) {
             if (const auto refusal = number_refusal(item.name, item.value)) fail(*refusal);
             note(item.value);
         }
@@ -634,7 +655,7 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
     for (const CifLoop& loop : block.loops) {
         std::vector<std::string> columns;
         for (const CifToken& column : loop.columns) {
-            if (detail::is_single_row_dictionary_name(lower(column.text))) {
+            if (detail::is_single_row_dictionary_name(current_tag(column.text, schema_version))) {
                 fail(lower(column.text) + " holds one value, so it is no loop column");
             }
             columns.push_back(name_key(column.text));
@@ -650,7 +671,7 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
         if (&loop != calibration) {
             for (std::size_t v = 0; v < loop.values.size(); ++v) {
                 const CifToken& name = loop.columns[v % loop.columns.size()];
-                if (!detail::is_numeric_dictionary_name(lower(name.text))) continue;
+                if (!detail::is_numeric_dictionary_name(current_tag(name.text, schema_version))) continue;
                 if (const auto refusal = number_refusal(name, loop.values[v])) fail(*refusal);
                 note(loop.values[v]);
             }
@@ -744,7 +765,7 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
 // everything else blank (line ends kept, so a refusal names the source's line). The calibration loop's items and the
 // schema marker go on the block's header line.
 std::string bank_text(const CifDocument& doc, const std::string& source, const CifBlock& block, const TypedBlock& typed,
-                      const std::set<std::size_t>& dropped) {
+                      const std::set<std::size_t>& dropped, int schema_version) {
     std::string out(source.size(), ' ');
     for (std::size_t i = 0; i < source.size(); ++i) {
         if (source[i] == '\n' || source[i] == '\r') out[i] = source[i];
@@ -783,7 +804,7 @@ std::string bank_text(const CifDocument& doc, const std::string& source, const C
     std::string mapped;
     for (const auto& [tag, value] : typed.mapped) mapped += " " + tag + " " + value;
     out.insert(block.head.end, mapped);
-    if (!schema) out.insert(block.head.offset, "_edi.schema_version 3 ");
+    if (!schema) out.insert(block.head.offset, "_edi.schema_version " + std::to_string(schema_version) + " ");
     return out;
 }
 
@@ -862,14 +883,15 @@ InstrumentFile read_cif(const std::string& path) {
         InstrumentBank bank;
         bank.name = name;
         try {
-            TypedBlock typed = typed_block(doc, block, code_count, where);
+            const int schema_version = block_schema_version(doc, block);
+            TypedBlock typed = typed_block(doc, block, code_count, where, schema_version);
             const auto has_value = [](const CifToken& token) { return token.quoted || (token.text != "?" && token.text != "."); };
             // An offset or setup item named without a value states nothing, so the experiment keeps its own; it is
             // left out of what is read, as an item the file does not name.
             std::set<std::size_t> dropped;
             ParsedBlock parsed;
             for (std::size_t i = 0; i < typed.items.size(); ++i) {
-                const std::string tag = lower(typed.items[i].name.text);
+                const std::string tag = current_tag(typed.items[i].name.text, schema_version);
                 if (has_value(typed.items[i].value)) parsed.valued.insert(tag);
                 else if (field_role(tag) != FieldRole::Resolution) dropped.insert(i);
             }
@@ -882,7 +904,7 @@ InstrumentFile read_cif(const std::string& path) {
             for (const CifLoop* loop : typed.loops) {
                 std::vector<std::string> tags, valued;
                 for (std::size_t c = 0; c < loop->columns.size(); ++c) {
-                    tags.push_back(lower(loop->columns[c].text));
+                    tags.push_back(current_tag(loop->columns[c].text, schema_version));
                     bool all = true;
                     for (std::size_t v = c; v < loop->values.size(); v += loop->columns.size()) {
                         all = all && has_value(loop->values[v]);
@@ -895,7 +917,7 @@ InstrumentFile read_cif(const std::string& path) {
                 parsed.loops.push_back(std::move(valued));
                 parsed.loop_tags.push_back(std::move(tags));
             }
-            const std::string text = bank_text(doc, source, block, typed, dropped);
+            const std::string text = bank_text(doc, source, block, typed, dropped, schema_version);
             std::vector<std::string> missing_columns;
             bank.experiment = instrument_bank_experiment(text, where, &missing_columns);
             std::set<std::string> supplied = supplied_tags(bank.experiment, parsed.valued);
@@ -903,7 +925,7 @@ InstrumentFile read_cif(const std::string& path) {
                 if (parsed.valued.contains(selector)) supplied.insert(selector);
             }
             if (std::any_of(parsed.loop_tags.begin(), parsed.loop_tags.end(), [](const auto& loop) {
-                    return std::any_of(loop.begin(), loop.end(), [](const std::string& tag) { return tag.starts_with("_peak_table."); });
+                    return std::any_of(loop.begin(), loop.end(), [](const std::string& tag) { return tag.starts_with("_instrument_profile_table."); });
                 })) {
                 supplied.insert(kTableTag);
             }
@@ -1002,7 +1024,7 @@ BraggPdExperiment instrument_bank_experiment(std::string text, const std::string
                 if (tag.empty() || tag[0] != '_' || tag.find_first_of(" \t") != std::string::npos) throw;
                 // A tag the file does not supply takes a placeholder: only the supplied tags are applied and locked.
                 // A wavelength takes 1 Å, which no check refuses; the peak cut-off its default; anything else 0.
-                const std::string value = tag == "_peak.cutoff_fwhm"              ? number(PeakBase{}.cutoff_fwhm)
+                const std::string value = tag == "_peak_profile.cutoff_widths"              ? number(PeakBase{}.cutoff_fwhm)
                                           : tag == "_instrument.setup_wavelength" ? std::string("1.")
                                                                                   : std::string("0");
                 missing += tag + " " + value + "\n";
@@ -1022,17 +1044,18 @@ void write_instrument_cif(const ExperimentBase& experiment, const std::string& p
     const bool xray = bank.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
     const bool table = bank.peak.resolution_kind == "table";
     std::ostringstream text;
-    text << "data_instrument\n_experiment_type.sample_form powder\n_experiment_type.beam_mode "
+    text << "data_instrument\n_edi.schema_version " << detail::current_experiment_schema_version()
+         << "\n_experiment_type.sample_form powder\n_experiment_type.beam_mode "
          << (tof ? "time-of-flight" : "'constant wavelength'")
          << "\n_experiment_type.radiation_probe " << (xray ? "xray" : "neutron")
-         << "\n_experiment_type.scattering_type bragg\n_peak.type " << effective_peak_type(bank)
-         << "\n_peak.resolution_kind " << (table ? "table" : "law") << '\n';
+         << "\n_experiment_type.scattering_type bragg\n_peak_profile.function " << effective_peak_type(bank)
+         << "\n_instrument_profile.kind " << (table ? "table" : "law") << '\n';
     if (tof) {
         text << "_instrument.calib_d_to_tof_law "
              << (bank.instrument.calib_d_to_tof_law.empty() ? "polynomial" : bank.instrument.calib_d_to_tof_law) << '\n';
     } else {
-        text << "_peak.gauss_law " << (bank.peak.gauss_law.empty() ? "tan" : bank.peak.gauss_law)
-             << "\n_peak.lorentz_law " << (bank.peak.lorentz_law.empty() ? "tan" : bank.peak.lorentz_law) << '\n';
+        text << "_instrument_profile.broad_gauss_law " << (bank.peak.gauss_law.empty() ? "tan_theta" : bank.peak.gauss_law)
+             << "\n_instrument_profile.broad_lorentz_law " << (bank.peak.lorentz_law.empty() ? "tan_theta" : bank.peak.lorentz_law) << '\n';
     }
     std::set<std::string> written;
     for (const Parameter* parameter : calibration_slots(bank, !table)) {
@@ -1046,12 +1069,12 @@ void write_instrument_cif(const ExperimentBase& experiment, const std::string& p
     if (table) {
         text << "loop_\n";
         if (tof) {
-            text << "_peak_table.d_spacing\n_peak_table.broad_gauss_variance\n"
-                    "_peak_table.broad_lorentz_fwhm\n_peak_table.rise_alpha\n_peak_table.decay_beta\n";
+            text << "_instrument_profile_table.d_spacing\n_instrument_profile_table.broad_gauss_variance\n"
+                    "_instrument_profile_table.broad_lorentz_fwhm\n_instrument_profile_table.rise_alpha\n_instrument_profile_table.decay_beta\n";
         } else {
-            text << "_peak_table.two_theta\n_peak_table.broad_gauss_fwhm\n_peak_table.broad_lorentz_fwhm\n";
+            text << "_instrument_profile_table.two_theta\n_instrument_profile_table.broad_gauss_fwhm\n_instrument_profile_table.broad_lorentz_fwhm\n";
         }
-        text << "_peak_table.centre_shift\n";
+        text << "_instrument_profile_table.centre_shift\n";
         for (const auto& row : bank.peak_table) {
             if (tof) {
                 text << number(row->d_spacing.get()) << ' ' << number(row->broad_gauss_variance.get()) << ' '
@@ -1103,14 +1126,14 @@ BraggPdExperiment standalone_calibration(const ExperimentBase& experiment, bool 
     fold(p.rise_alpha_1, p.correction_rise_alpha_1, law);
     fold(p.decay_beta_0, p.correction_decay_beta_0, law);
     fold(p.decay_beta_1, p.correction_decay_beta_1, law);
-    fold(p.rise_epithermal_0, p.correction_rise_epithermal_0, law);
-    fold(p.rise_epithermal_1, p.correction_rise_epithermal_1, law);
-    fold(p.decay_epithermal_0, p.correction_decay_epithermal_0, law);
-    fold(p.decay_epithermal_1, p.correction_decay_epithermal_1, law);
-    fold(p.rise_thermal_0, p.correction_rise_thermal_0, law);
-    fold(p.rise_thermal_1, p.correction_rise_thermal_1, law);
-    fold(p.decay_thermal_0, p.correction_decay_thermal_0, law);
-    fold(p.decay_thermal_1, p.correction_decay_thermal_1, law);
+    fold(p.rise_time_epithermal_0, p.correction_rise_time_epithermal_0, law);
+    fold(p.rise_time_epithermal_1, p.correction_rise_time_epithermal_1, law);
+    fold(p.decay_time_epithermal_0, p.correction_decay_time_epithermal_0, law);
+    fold(p.decay_time_epithermal_1, p.correction_decay_time_epithermal_1, law);
+    fold(p.rise_time_thermal_0, p.correction_rise_time_thermal_0, law);
+    fold(p.rise_time_thermal_1, p.correction_rise_time_thermal_1, law);
+    fold(p.decay_time_thermal_0, p.correction_decay_time_thermal_0, law);
+    fold(p.decay_time_thermal_1, p.correction_decay_time_thermal_1, law);
     fold(i.calib_d_to_tof_linear, i.correction_calib_d_to_tof_linear);
     fold(i.calib_d_to_tof_quadratic, i.correction_calib_d_to_tof_quadratic);
     fold(i.calib_d_to_tof_thermal_offset, i.correction_calib_d_to_tof_thermal_offset, cif);
@@ -1231,8 +1254,9 @@ void swap_in(ExperimentBase& experiment, const InstrumentProfile& profile) {
     // time-of-flight members are never written, whatever they hold).
     std::set<const Parameter*> shown;
     {
-        const Category peak = peak_category(experiment), instrument = instrument_category(experiment);
-        for (const auto* fields : {&peak.fields, &peak.asymmetry, &instrument.fields}) {
+        const Category mixing = peak_profile_category(experiment), peak = instrument_profile_category(experiment),
+                       instrument = instrument_category(experiment);
+        for (const auto* fields : {&mixing.fields, &peak.fields, &peak.asymmetry, &instrument.fields}) {
             for (const CategoryField& field : *fields) shown.insert(field.parameter);
         }
     }
@@ -1527,7 +1551,7 @@ void write_instrument_file(const ExperimentBase& experiment, const std::string& 
 }
 
 std::vector<OptionalParameter*> instrument_corrections(ExperimentBase& experiment) {
-    return {&experiment.peak.correction_rise_alpha_0, &experiment.peak.correction_rise_alpha_1, &experiment.peak.correction_decay_beta_0, &experiment.peak.correction_decay_beta_1, &experiment.peak.correction_broad_gauss_sigma_0, &experiment.peak.correction_broad_gauss_sigma_1, &experiment.peak.correction_broad_gauss_sigma_2, &experiment.peak.correction_broad_lorentz_gamma_0, &experiment.peak.correction_broad_lorentz_gamma_1, &experiment.peak.correction_broad_lorentz_gamma_2, &experiment.peak.correction_broad_gauss_u, &experiment.peak.correction_broad_gauss_v, &experiment.peak.correction_broad_gauss_w, &experiment.peak.correction_broad_lorentz_x, &experiment.peak.correction_broad_lorentz_y, &experiment.peak.correction_rise_epithermal_0, &experiment.peak.correction_decay_epithermal_0, &experiment.peak.correction_rise_epithermal_1, &experiment.peak.correction_decay_epithermal_1, &experiment.peak.correction_rise_thermal_0, &experiment.peak.correction_decay_thermal_0, &experiment.peak.correction_rise_thermal_1, &experiment.peak.correction_decay_thermal_1,
+    return {&experiment.peak.correction_rise_alpha_0, &experiment.peak.correction_rise_alpha_1, &experiment.peak.correction_decay_beta_0, &experiment.peak.correction_decay_beta_1, &experiment.peak.correction_broad_gauss_sigma_0, &experiment.peak.correction_broad_gauss_sigma_1, &experiment.peak.correction_broad_gauss_sigma_2, &experiment.peak.correction_broad_lorentz_gamma_0, &experiment.peak.correction_broad_lorentz_gamma_1, &experiment.peak.correction_broad_lorentz_gamma_2, &experiment.peak.correction_broad_gauss_u, &experiment.peak.correction_broad_gauss_v, &experiment.peak.correction_broad_gauss_w, &experiment.peak.correction_broad_lorentz_x, &experiment.peak.correction_broad_lorentz_y, &experiment.peak.correction_rise_time_epithermal_0, &experiment.peak.correction_decay_time_epithermal_0, &experiment.peak.correction_rise_time_epithermal_1, &experiment.peak.correction_decay_time_epithermal_1, &experiment.peak.correction_rise_time_thermal_0, &experiment.peak.correction_decay_time_thermal_0, &experiment.peak.correction_rise_time_thermal_1, &experiment.peak.correction_decay_time_thermal_1,
             &experiment.instrument.correction_calib_d_to_tof_linear, &experiment.instrument.correction_calib_d_to_tof_quadratic, &experiment.instrument.correction_calib_d_to_tof_thermal_offset, &experiment.instrument.correction_calib_d_to_tof_thermal_linear, &experiment.instrument.correction_calib_d_to_tof_thermal_reciprocal, &experiment.instrument.correction_calib_crossover_position, &experiment.instrument.correction_calib_crossover_width};
 }
 
@@ -1539,7 +1563,7 @@ bool instrument_parameter_locked(const ExperimentBase& experiment, const Paramet
     if (is_zero_offset_tag(tag)) return false;
     if (experiment.instrument_file_locked == "all") {
         return tag != "_instrument_correction.calib_d_to_tof_thermal_offset" &&
-               (tag.starts_with("_peak.") || tag.starts_with("_instrument.") ||
+               (tag.starts_with("_peak_profile.") || tag.starts_with("_instrument_profile.") || tag.starts_with("_instrument.") ||
                 tag.starts_with("_peak_correction.") || tag.starts_with("_instrument_correction.")) &&
                is_instrument_item(*parameter.spec);
     }

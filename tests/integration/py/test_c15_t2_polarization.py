@@ -182,7 +182,7 @@ def test_each_parameter_moves_in_public_fit(name):
     project.experiments.add(engine.ExperimentFactory.from_cif_str(document.as_string()))
     project.experiments.remove(measured)
     bank = project.experiment
-    for owner in (bank.instrument, bank.peak):
+    for owner in (bank.instrument, bank.instrument_profile):
         for parameter in owner.parameters:
             parameter.free = False
     bank.linked_structure.scale.free = False

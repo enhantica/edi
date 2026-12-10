@@ -107,51 +107,61 @@ def _magnetic(structure) -> dict:
     }
 
 
-def _sample_terms(peak, wavelength: float) -> tuple[float, float, float]:
-    """GSAS-II's size (um) and microstrain from the sample's Lorentzian terms (ADR-0129).
-
-    GSAS-II needs a size: without one, 1 um is taken, and its width (the third value) leaves X.
-    """
-    for parameter in (peak.broad_gauss_size, peak.broad_gauss_strain):
-        require(_fixed(parameter, 'Gaussian sample term') == 0, 'Unexpected Gaussian sample term')
-    size_term = _fixed(peak.broad_lorentz_size, 'Lorentzian size')
-    microstrain = 100 * _fixed(peak.broad_lorentz_strain, 'Lorentzian strain') * math.pi / 0.018
-    if size_term > 0:
-        return 1.8 * wavelength / (math.pi * 100 * size_term), microstrain, 0.0
-    return 1.0, microstrain, 1.8 * wavelength / math.pi
+def _cw_widths(experiment, profile, wavelength: float, size: float) -> dict:
+    # Fold fixed sample widths into the common instrument law before choosing
+    # the reconstructed sample's size and strain.
+    size_lorentz = _phase_term(experiment, 'size_lorentz', 'Lorentzian size')
+    strain_lorentz = _phase_term(experiment, 'strain_lorentz', 'Lorentzian strain')
+    size_gauss = _phase_term(experiment, 'size_gauss', 'Gaussian size')
+    strain_gauss = _phase_term(experiment, 'strain_gauss', 'Gaussian strain')
+    # Gaussian size uses sec²(theta), or 1 + tan²(theta).
+    gaussian_addition = {'U': size_gauss + strain_gauss, 'W': size_gauss}
+    values = {
+        'X': [
+            100 * (profile.broad_lorentz_y.value + size_lorentz)
+            - 1.8 * wavelength / (math.pi * size),
+            profile.broad_lorentz_y.free,
+        ],
+        'Y': [
+            100 * (profile.broad_lorentz_x.value + strain_lorentz),
+            profile.broad_lorentz_x.free,
+        ],
+    }
+    z = profile.broad_lorentz_z
+    if z is not None:
+        values['Z'] = [100 * z.value, z.free]
+    for axis in 'UVW':
+        entry = getattr(profile, f'broad_gauss_{axis.lower()}')
+        fwhm_squared = entry.value + gaussian_addition.get(axis, 0.0)
+        values[axis] = [fwhm_squared * 10_000 / (8 * math.log(2)), entry.free]
+    return values
 
 
 def _cw_settings(experiment, *, coupled_apertures: bool) -> tuple[dict, dict]:
-    peak = experiment.peak
+    profile = experiment.instrument_profile
     instrument = experiment.instrument
     require(
-        peak.type == edi.PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT_FCJ,
+        experiment.peak_profile.function == edi.PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT_FCJ,
         'Expected the CW TCH profile with axial asymmetry',
     )
-    wavelength = _fixed(instrument.setup_wavelength, 'wavelength')
-    a = peak.asym_fcj_1.value
-    b = _fixed(peak.asym_fcj_2, 'detector aperture')
+    wavelength = _fixed(instrument.setup_wavelength, 'instrument.setup_wavelength')
+    a = profile.asym_fcj_sl.value
+    b = _fixed(profile.asym_fcj_dl, 'instrument_profile.asym_fcj_dl')
     require(
         wavelength > 0
         and a == b
         and a + b >= 0.002
-        and (not peak.asym_fcj_1.free or coupled_apertures),
-        'Expected equal FCJ apertures with a single shared refine flag',
+        and (not profile.asym_fcj_sl.free or coupled_apertures),
+        'Expected a positive wavelength and equal asym_fcj_sl and asym_fcj_dl '
+        'with a single shared refine flag',
     )
-    sample = _sample_terms(peak, wavelength)  # size, microstrain, the X it takes
+    size, microstrain = 1.0, 0.0
     values = {
         'Lam': [wavelength, False],
         'Zero': [instrument.calib_twotheta_offset.value, instrument.calib_twotheta_offset.free],
-        'SH/L': [a + b, peak.asym_fcj_1.free],
-        'X': [
-            100 * peak.broad_lorentz_y.value - sample[2],
-            peak.broad_lorentz_y.free,
-        ],
-        'Y': [100 * peak.broad_lorentz_x.value, peak.broad_lorentz_x.free],
+        'SH/L': [a + b, profile.asym_fcj_sl.free],
+        **_cw_widths(experiment, profile, wavelength, size),
     }
-    for axis in 'UVW':
-        entry = getattr(peak, f'broad_gauss_{axis.lower()}')
-        values[axis] = [entry.value * 10_000 / (8 * math.log(2)), entry.free]
     radius = 200.0
     microns = -(math.pi * radius / 0.18)
     displacements = {}
@@ -165,19 +175,29 @@ def _cw_settings(experiment, *, coupled_apertures: bool) -> tuple[dict, dict]:
         )
     if _mode(experiment) == 'PXC':
         coefficient = instrument.setup_polarization_coefficient
-        takeoff = _fixed(instrument.setup_monochromator_twotheta, 'monochromator angle')
-        require(takeoff == 0, 'Cannot represent a nonzero monochromator angle in GSAS-II')
+        takeoff = _fixed(
+            instrument.setup_monochromator_twotheta, 'instrument.setup_monochromator_twotheta'
+        )
+        require(
+            takeoff == 0,
+            'GSAS-II reconstruction requires instrument.setup_monochromator_twotheta to be zero',
+        )
         values['polarization'] = [1 - coefficient.value, coefficient.free]
         values['azimuth'] = [0.0, False]
-        if instrument.setup_wavelength_2_to_1_ratio is not None:
-            ratio = instrument.setup_wavelength_2_to_1_ratio
+        ratio = instrument.setup_wavelength_2_to_1_ratio
+        wavelength_2 = _fixed(instrument.setup_wavelength_2, 'instrument.setup_wavelength_2')
+        if wavelength_2 or ratio.value or ratio.free:
+            require(
+                wavelength_2 > 0,
+                'GSAS-II needs a positive instrument.setup_wavelength_2 for a doublet',
+            )
             values['ratio'] = [ratio.value, ratio.free]
-            values['Lam2'] = [_fixed(instrument.setup_wavelength_2, 'second wavelength'), False]
+            values['Lam2'] = [wavelength_2, False]
     return values, {
         'radius_mm': radius,
         **displacements,
-        'size_um': sample[0],
-        'microstrain_ppm': sample[1],
+        'size_um': size,
+        'microstrain_ppm': microstrain,
     }
 
 
@@ -195,20 +215,44 @@ def _mode(experiment) -> str:
     )
 
 
+def _phase_term(experiment, name: str, what: str) -> float:
+    """Return one fixed isotropic term shared by the enabled phases."""
+    rows = {row.structure_id: row for row in experiment.microstructure}
+    values = set()
+    for link in experiment.linked_structures:
+        if not link.enabled:
+            continue
+        row = rows.get(link.structure_id)
+        if row is None:
+            values.add(0.0)
+            continue
+        require(
+            row.size_model in {'none', 'isotropic'} and row.strain_model in {'none', 'isotropic'},
+            f'Phase {row.structure_id} needs isotropic size and strain for export',
+        )
+        values.add(_fixed(getattr(row, name), what))
+    require(len(values) <= 1, f'Expected one {what} for every phase')
+    return values.pop() if values else 0.0
+
+
 def _tof_settings(experiment) -> tuple[dict, dict]:
     instrument = experiment.instrument
-    peak = experiment.peak
+    profile = experiment.instrument_profile
     require(
-        peak.type == edi.PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE,
+        experiment.peak_profile.function == edi.PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE,
         'Expected the Jorgensen-Von Dreele TOF profile',
     )
-    for parameter in (
-        instrument.calib_d_to_tof_reciprocal,
-        peak.rise_alpha_0,
-        peak.broad_gauss_size,
-        peak.broad_gauss_strain,
+    for field, parameter in (
+        ('instrument.calib_d_to_tof_reciprocal', instrument.calib_d_to_tof_reciprocal),
+        ('instrument_profile.rise_alpha_0', profile.rise_alpha_0),
     ):
-        require(_fixed(parameter, 'TOF profile term') == 0, 'Unexpected active TOF profile term')
+        require(
+            _fixed(parameter, field) == 0, f'GSAS-II reconstruction requires {field} to be zero'
+        )
+    for name in ('size_gauss', 'strain_gauss'):
+        field = f'microstructure.{name}'
+        term = _phase_term(experiment, name, field)
+        require(term == 0, f'GSAS-II reconstruction requires {field} to be zero')
     linear = instrument.calib_d_to_tof_linear.value
     values = {
         key: [p.value, p.free]
@@ -217,21 +261,21 @@ def _tof_settings(experiment) -> tuple[dict, dict]:
             'difC': instrument.calib_d_to_tof_linear,
             'difA': instrument.calib_d_to_tof_quadratic,
             '2-theta': instrument.setup_twotheta_bank,
-            'alpha': peak.rise_alpha_1,
-            'beta-0': peak.decay_beta_0,
-            'beta-1': peak.decay_beta_1,
-            'sig-0': peak.broad_gauss_sigma_0,
-            'sig-1': peak.broad_gauss_sigma_1,
-            'sig-2': peak.broad_gauss_sigma_2,
-            'Z': peak.broad_lorentz_gamma_0,
-            'X': peak.broad_lorentz_gamma_1,
-            'Y': peak.broad_lorentz_gamma_2,
+            'alpha': profile.rise_alpha_1,
+            'beta-0': profile.decay_beta_0,
+            'beta-1': profile.decay_beta_1,
+            'sig-0': profile.broad_gauss_sigma_0,
+            'sig-1': profile.broad_gauss_sigma_1,
+            'sig-2': profile.broad_gauss_sigma_2,
+            'Z': profile.broad_lorentz_gamma_0,
+            'X': profile.broad_lorentz_gamma_1,
+            'Y': profile.broad_lorentz_gamma_2,
         }.items()
     }
     # Keep automatic TOF size and strain terms zero in strain and canonical in size.
     # Their d and d² bases are already shared with the instrument coefficients.
-    size = _fixed(peak.broad_lorentz_size, 'Lorentzian size')
-    strain = _fixed(peak.broad_lorentz_strain, 'Lorentzian strain')
+    size = _phase_term(experiment, 'size_lorentz', 'Lorentzian size')
+    strain = _phase_term(experiment, 'strain_lorentz', 'Lorentzian strain')
     values['X'][0] += strain
     values['Y'][0] += size - 1e-4 * linear
     return values, {'size_um': 1.0, 'microstrain_ppm': 0.0}
@@ -343,11 +387,11 @@ def _constraints(analysis, indices: dict) -> tuple[list, set]:
     ties = []
     coupled = set()
     for leader, members in groups.items():
-        bank = aliases[leader].removesuffix('.peak.asym_fcj_1')
+        bank = aliases[leader].removesuffix('.instrument_profile.asym_fcj_sl')
         if (
             bank != aliases[leader]
             and len(members) == 1
-            and aliases[members[0]] == bank + '.peak.asym_fcj_2'
+            and aliases[members[0]] == bank + '.instrument_profile.asym_fcj_dl'
         ):
             coupled.add(bank)
             continue

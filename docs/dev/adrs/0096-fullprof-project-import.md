@@ -34,12 +34,14 @@ describes the equivalent manual construction through normal project actions.
    the active coefficients when native knots move. Emit each pattern's interpolation points
    and exclusions consecutively, which is the positional order read by FullProf. Resolve each
    contributing phase's profile selector against its pattern's default. Within one profile
-   family, keep differing fixed coefficients on the linked phase so calculation, fitting and
-   native Save use those values. When the pattern has an instrument resolution file,
+   family, keep differing fixed instrument coefficients on the linked phase so calculation,
+   fitting, native Save and FullProf export use those values. Separate the sample terms first
+   as specified in ADR-0129. When the pattern has an instrument resolution file,
    fixed PCR corrections use their `_peak_correction` tags on the linked phase. The
-   instrument file remains shared by the pattern. Identical coefficients with the same
-   refinement code share the bank's parameter. A coefficient that varies independently in several phases still needs
-   manual conversion. Keep the explicit FullProf `:R` axes as the native
+   instrument file remains shared by the pattern. Identical instrument coefficients with the
+   same refinement code share the bank's parameter. An instrument coefficient that varies
+   independently in several phases still needs manual conversion. Keep the explicit FullProf
+   `:R` axes as the native
    rhombohedral setting with a factor of nine on the nuclear powder scale. For substitutional
    occupancies, check the normalization plateau across the co-occupants of each
    crystallographic orbit. Two equal filled orbits and an ATZ matching the unnormalized atom
@@ -51,6 +53,12 @@ describes the equivalent manual construction through normal project actions.
 5. Compatible polynomial CW and TOF instrument resolution files supply values for the native
    instrument calibration and peak shape. Their effective values are exported inline. GSAS RALF
    ALT and ISIS FXYE observations use forward bin widths and keep uncertainty scaled with intensity.
+   A TOF FullProf `Wdt` selects a hard window. The native Hann window adds a small padding
+   equal to the Lorentzian area lost in its ramp, expressed as a width at the peak height.
+   For a native cutoff `c` and taper fraction `f`, approximate the lost area by half the
+   area of the unit-height, unit-FWHM Lorentzian between `(1 - f)c` and `c`. Export subtracts
+   that padding and import solves the inverse. The native profile still uses its differentiable
+   edge and measures the reach from its own TOF width.
 6. Convert compatible commensurate magnetic descriptions through native signed symmetry
    operators and magnetic moments. The combined FullProf magnetic phase form can carry magnetic
    centering vectors and BNS setting information. Classical `SYMM`/`MSYM` pairs convert when

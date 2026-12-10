@@ -140,7 +140,7 @@
         },
         {
           "title": "See the instrument locked",
-          "text": "In **Peak profile · Instrument**, **Lock** reads **Locked**. A fit leaves every term the file set as it is.",
+          "text": "In **Peak profile**, **Lock** reads **Locked**. A fit leaves every term the file set as it is.",
           "page": "experiment",
           "target": "peak.instrumentLock",
           "tab": "basic"
@@ -149,8 +149,8 @@
           "title": "Set the peak window",
           "text": "In **Extras**, set the peak window to **30** FWHM, as in the standard.",
           "page": "experiment",
-          "target": "peak.cutoff_fwhm",
-          "check": "field:peak.cutoff_fwhm=30",
+          "target": "peak_profile.cutoff_widths",
+          "check": "field:peak_profile.cutoff_widths=30",
           "tab": "extras"
         },
         {
@@ -227,6 +227,14 @@
           "tab": "basic"
         },
         {
+          "title": "Choose Isotropic size",
+          "text": "In **Peak profile**, choose **Isotropic** in **Size model** for **broadened**. **Gₛ** and **Lₛ**, its Gaussian and Lorentzian size, appear.",
+          "page": "experiment",
+          "target": "microstructure.size_model.0",
+          "check": "pick:microstructure.size_model.0=Isotropic",
+          "tab": "basic"
+        },
+        {
           "title": "Open the Analysis page",
           "text": "Open the **Analysis** page.",
           "page": "experiment",
@@ -282,35 +290,35 @@
           "tab": "basic"
         },
         {
-          "title": "Start Size L",
-          "text": "Set **Size L** to **0.1**.",
+          "title": "Start Lₛ",
+          "text": "Set **broadened Lₛ** to **0.1**.",
           "page": "analysis",
-          "target": "parameters.value@experiments.sample.peak.broad_lorentz_size",
-          "check": "field:parameters.value@experiments.sample.peak.broad_lorentz_size=0.1",
+          "target": "parameters.value@experiments.sample.microstructure.broadened.size_lorentz",
+          "check": "field:parameters.value@experiments.sample.microstructure.broadened.size_lorentz=0.1",
           "tab": "basic"
         },
         {
-          "title": "Start Size G",
-          "text": "Set **Size G** to **0.03**.",
+          "title": "Start Gₛ",
+          "text": "Set **broadened Gₛ** to **0.03**.",
           "page": "analysis",
-          "target": "parameters.value@experiments.sample.peak.broad_gauss_size",
-          "check": "field:parameters.value@experiments.sample.peak.broad_gauss_size=0.03",
+          "target": "parameters.value@experiments.sample.microstructure.broadened.size_gauss",
+          "check": "field:parameters.value@experiments.sample.microstructure.broadened.size_gauss=0.03",
           "tab": "basic"
         },
         {
-          "title": "Free Size L",
-          "text": "Tick **Free** for **Size L**, the Lorentzian width the crystallite size adds.",
+          "title": "Free Lₛ",
+          "text": "Tick **Free** for **broadened Lₛ**, the Lorentzian width the crystallite size adds.",
           "page": "analysis",
-          "target": "parameters.free@experiments.sample.peak.broad_lorentz_size",
-          "check": "tick:experiments.sample.peak.broad_lorentz_size",
+          "target": "parameters.free@experiments.sample.microstructure.broadened.size_lorentz",
+          "check": "tick:experiments.sample.microstructure.broadened.size_lorentz",
           "tab": "basic"
         },
         {
-          "title": "Free Size G",
-          "text": "Tick **Free** for **Size G**, the square of its Gaussian width.",
+          "title": "Free Gₛ",
+          "text": "Tick **Free** for **broadened Gₛ**, the square of its Gaussian width.",
           "page": "analysis",
-          "target": "parameters.free@experiments.sample.peak.broad_gauss_size",
-          "check": "tick:experiments.sample.peak.broad_gauss_size",
+          "target": "parameters.free@experiments.sample.microstructure.broadened.size_gauss",
+          "check": "tick:experiments.sample.microstructure.broadened.size_gauss",
           "tab": "basic"
         },
         {

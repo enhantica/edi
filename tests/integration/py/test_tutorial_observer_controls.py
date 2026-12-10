@@ -29,9 +29,9 @@ from tools.testing.fit_policy import (
 
 def test_written_member_subgroups_keep_repeated_category_releases_and_block_scope():
     population = {
-        'sample.peak.broad_gauss_u': ('peak widths', 'sample'),
-        'sample.peak.broad_lorentz_x': ('peak widths', 'sample'),
-        'other.peak.broad_lorentz_x': ('peak widths', 'other'),
+        'sample.instrument_profile.broad_gauss_u': ('peak widths', 'sample'),
+        'sample.instrument_profile.broad_lorentz_x': ('peak widths', 'sample'),
+        'other.instrument_profile.broad_lorentz_x': ('peak widths', 'other'),
         'sample.absorption.correction': ('absorption', 'sample'),
         'structure.atom_site_aniso.A.adp_11': ('anisotropic displacement', 'structure'),
     }
@@ -230,21 +230,21 @@ def test_explicit_headerless_reset_changes_only_its_unique_complete_row(tmp_path
 def test_cli_remainder_owns_its_last_loop_and_preserves_named_bank_endpoints(tmp_path):
     path = tmp_path / 'bank_1_10.edi'
     initial = (
-        '_peak.broad_gauss_u 0.2\nloop_\n_background.id\n'
+        '_instrument_profile.broad_gauss_u 0.2\nloop_\n_background.id\n'
         '_background.position\n_background.intensity\n'
         + ''.join(f'{i} {i * 10} 100\n' for i in range(1, 7))
     )
     path.write_text(initial)
     excerpt = (
         "# tutorial-scope: Bank 1-10's first and last stay fixed.\n"
-        '_peak.broad_gauss_u 0.2()\n'
+        '_instrument_profile.broad_gauss_u 0.2()\n'
         '2 20 100()\n3 30 100()\n… and 2 more lines\n'
     )
     visible_flag_edits(tmp_path, path.name, excerpt)
     text = path.read_text()
-    assert text.startswith('_peak.broad_gauss_u 0.2()\n') and text.endswith('6 60 100\n'), (
-        'The abbreviation scopes its final loop and preserves the earlier scalar edit'
-    )
+    assert text.startswith('_instrument_profile.broad_gauss_u 0.2()\n') and text.endswith(
+        '6 60 100\n'
+    ), 'The abbreviation scopes its final loop and preserves the earlier scalar edit'
     assert '1 10 100\n' in text and '5 50 100()\n' in text, (
         'The named bank first/last exception preserves both endpoints and releases the interior'
     )

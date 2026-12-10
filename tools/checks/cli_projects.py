@@ -226,7 +226,11 @@ def _settings_of_saved_tree(tree: Path) -> dict[str, dict[str, dict]]:
             if number:
                 setting = {'value': float(number['value']), 'refined': number['esd'] is not None}
                 settings.setdefault(attribute, {})[where] = setting
-            elif attribute.endswith('type') or category == 'experiment_type':
+            elif (
+                attribute.endswith('type')
+                or category == 'experiment_type'
+                or (category, attribute) == ('peak_profile', 'function')
+            ):
                 settings.setdefault(raw, {})[where] = {'value': raw}
             elif category in {'minimizer', 'sequential_fit'}:
                 # A declared fit condition that is a name, not a number
@@ -242,7 +246,7 @@ def loaded_settings(project_dir: str | Path) -> dict[str, dict[str, dict]]:
     The project is loaded through edi's own loader and re-saved, and only that canonical output is
     read — so a word in a comment, in ``PROVENANCE.md``, on the docs page or in any field the
     loader ignores is not a token. A token is a numeric setting's name (``broad_gauss_sigma_0``,
-    ``scale``), a type value (``tof-jorgensen``) or the item name of a fit condition that is a
+    ``scale``), a profile value (``tof_jorgensen``) or the item name of a fit condition that is a
     name (``descent``, ``template_file``). Returns
     ``{token: {occurrence: setting}}``: the occurrence names the file, item and loop row, so the
     same parameter in two experiments stays two entries; a numeric setting is
@@ -265,7 +269,7 @@ def loaded_settings(project_dir: str | Path) -> dict[str, dict[str, dict]]:
 # ----------------------------------------------------------------------
 
 
-_ASYMMETRY = re.compile(r'(?m)^(_peak\.asym_(?:beba_(?:a0|b0|a1|b1)|fcj_1|fcj_2)) .*$')
+_ASYMMETRY = re.compile(r'(?m)^(_instrument_profile\.asym_(?:bb_[ab][01]|fcj_(?:sl|dl))) .*$')
 
 
 def fix_asymmetry_off(project: Path) -> None:

@@ -260,8 +260,7 @@ EaElements.ComboBox {
     EaElements.Label {
         visible: control.title !== ""
         anchors.left: control.left
-        anchors.leftMargin: FieldTitles.inset
-        width: control.width - FieldTitles.inset
+        width: control.width
         elide: Text.ElideRight
         color: EaStyle.Colors.themeForegroundMinor
         text: control.title

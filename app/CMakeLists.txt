@@ -363,7 +363,10 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Experiment/PeakExtrasGroup.qml
         qml/Pages/Experiment/BackgroundExtrasGroup.qml
         qml/Pages/Experiment/PeakGroup.qml
+        qml/Pages/Experiment/PeakSampleGroup.qml
+        qml/Pages/Experiment/MicrostructureTable.qml
         qml/Pages/Experiment/PreferredOrientationGroup.qml
+        qml/Pages/Experiment/ReflectionColumnsGroup.qml
         qml/Pages/Experiment/ReflectionsGroup.qml
         qml/Pages/Experiment/ScatteringSourceGroup.qml
         qml/Pages/Home/AboutDialog.qml
@@ -512,8 +515,8 @@ foreach(id IN LISTS EDI_APP_EXAMPLE_IDS)
     endif()
 endforeach()
 # Keep small lesson starts that require the current app's version of the project (ADR-0068).
-set(_lesson_starts pd-neut-cwl_nio-d20_synthetic sc-neut-tof_taurine-senju pd-neut-tof_ferrite-austenite-beer
-    pd-neut-cwl_cosio-d20_scan-linked)
+set(_lesson_starts pd-neut-cwl_nio-d20_synthetic pd-neut-cwl_lamn-3t2 sc-neut-tof_taurine-senju
+                   pd-neut-tof_ferrite-austenite-beer pd-neut-cwl_cosio-d20_scan-linked)
 set(_lesson_archives)
 foreach(id IN LISTS _lesson_starts)
     set(_lesson_project "${_cli}/${id}/project")

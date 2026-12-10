@@ -161,11 +161,11 @@ def _mapping(project: Any) -> dict[str, tuple[str, Any]]:
         ('scale', 'linked_structure.scale'),
         ('calib_d_to_tof_offset', 'instrument.calib_d_to_tof_offset'),
         ('calib_d_to_tof_linear', 'instrument.calib_d_to_tof_linear'),
-        ('broad_gauss_sigma_2', 'peak.broad_gauss_sigma_2'),
-        ('rise_alpha_0', 'peak.rise_alpha_0'),
-        ('rise_alpha_1', 'peak.rise_alpha_1'),
-        ('decay_beta_0', 'peak.decay_beta_0'),
-        ('decay_beta_1', 'peak.decay_beta_1'),
+        ('broad_gauss_sigma_2', 'instrument_profile.broad_gauss_sigma_2'),
+        ('rise_alpha_0', 'instrument_profile.rise_alpha_0'),
+        ('rise_alpha_1', 'instrument_profile.rise_alpha_1'),
+        ('decay_beta_0', 'instrument_profile.decay_beta_0'),
+        ('decay_beta_1', 'instrument_profile.decay_beta_1'),
     ):
         owner = project.experiment
         parts = field.split('.')
@@ -225,8 +225,8 @@ def test_c09_t1_fit_fails_closed_on_malformed_models() -> None:
         project = edi.Project.load(_ncaf_project())
         mutate(project)
         before = (
-            project.experiment.peak.broad_gauss_sigma_2.value,
-            project.experiment.peak.broad_gauss_sigma_2.uncertainty,
+            project.experiment.instrument_profile.broad_gauss_sigma_2.value,
+            project.experiment.instrument_profile.broad_gauss_sigma_2.uncertainty,
         )
         with pytest.raises(ValueError) as captured:
             project.fit()
@@ -234,8 +234,8 @@ def test_c09_t1_fit_fails_closed_on_malformed_models() -> None:
             ': a fail-closed fit must explain itself with a non-empty ValueError'
         )
         assert (
-            project.experiment.peak.broad_gauss_sigma_2.value,
-            project.experiment.peak.broad_gauss_sigma_2.uncertainty,
+            project.experiment.instrument_profile.broad_gauss_sigma_2.value,
+            project.experiment.instrument_profile.broad_gauss_sigma_2.uncertainty,
         ) == before, 'a malformed-model refusal must leave the project state unchanged'
 
 
@@ -258,8 +258,8 @@ def test_c09_t1_fit_fails_closed_on_empty_measured_data() -> None:
     project.experiments.add(edi.ExperimentFactory.from_cif_str(document.as_string()))
     project.experiments.remove(measured)
     before = (
-        project.experiment.peak.broad_gauss_sigma_2.value,
-        project.experiment.peak.broad_gauss_sigma_2.uncertainty,
+        project.experiment.instrument_profile.broad_gauss_sigma_2.value,
+        project.experiment.instrument_profile.broad_gauss_sigma_2.uncertainty,
     )
     data = project.experiment.data
     assert data is not None and len(data.axis()) > 0, (
@@ -269,6 +269,6 @@ def test_c09_t1_fit_fails_closed_on_empty_measured_data() -> None:
     with pytest.raises(ValueError, match=r'(?i)(empty|measured|data)'):
         project.fit()
     assert (
-        project.experiment.peak.broad_gauss_sigma_2.value,
-        project.experiment.peak.broad_gauss_sigma_2.uncertainty,
+        project.experiment.instrument_profile.broad_gauss_sigma_2.value,
+        project.experiment.instrument_profile.broad_gauss_sigma_2.uncertainty,
     ) == before, 'an empty-data refusal must leave the project state unchanged'

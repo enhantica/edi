@@ -1,6 +1,6 @@
 data_expt_s2
 
-_edi.schema_version 3
+_edi.schema_version 6
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode "time-of-flight"
@@ -13,14 +13,14 @@ _instrument.facility ESS
 
 _scattering_source.neutron_scattering_length sears1992
 
-_peak.type tof-pseudo-voigt
-_peak.cutoff_fwhm 12
-_peak.broad_gauss_sigma_0 900()
-_peak.broad_gauss_sigma_1 1000()
-_peak.broad_gauss_sigma_2 300()
-_peak.broad_lorentz_gamma_0 5()
-_peak.broad_lorentz_gamma_1 0
-_peak.broad_lorentz_gamma_2 0
+_peak_profile.function tof_pseudo_voigt
+_peak_profile.cutoff_widths 12
+_instrument_profile.broad_gauss_sigma_0 900()
+_instrument_profile.broad_gauss_sigma_1 1000()
+_instrument_profile.broad_gauss_sigma_2 300()
+_instrument_profile.broad_lorentz_gamma_0 5()
+_instrument_profile.broad_lorentz_gamma_1 0
+_instrument_profile.broad_lorentz_gamma_2 0
 
 _instrument.setup_twotheta_bank 90.0
 _instrument.calib_d_to_tof_offset 0()
