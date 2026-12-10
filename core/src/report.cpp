@@ -374,10 +374,8 @@ std::pair<std::string, std::string> table_value_su(double value, const std::stri
     // A whole-number pair keeps the digits down to the s.u.'s last one, not the zeros after it.
     if (const std::optional<int> place = whole_su_place(su);
         place.has_value() && number.find('.') == std::string::npos) {
-        // Never a nonzero digit of the value: 1560 with s.u. 800 is 1.56e3.
-        const int last = std::min(*place, ending_zeros(number));
-        shown = cut(shown, power - last);
-        shown_su = cut(shown_su, power - last);
+        shown = cut(shown, power - *place);
+        shown_su = cut(shown_su, power - *place);
     }
     return {shown + exponent, shown_su.empty() ? shown_su : shown_su + exponent};
 }
