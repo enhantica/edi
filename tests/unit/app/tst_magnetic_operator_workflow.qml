@@ -2323,6 +2323,26 @@ O1 O a ${oxygen} 1 .2 Biso
         verify(allowedRow >= 0, "The allowed reflection stays in the marked sidebar");
         sidebarPeak(table, allowedRow, allowedPosition, "allowed reflection");
     }
+    function test_find_k_three_marks_keeps_ranked_candidates() {
+        const chart = openPattern("find-k-gamma");
+        const bank = Session.project.currentExperiment;
+        tryVerify(() => !Session.project.calculating && bank.measCalcPoints().calc.some(value => Number.isFinite(value) && value > 0), 3000, "The calculated curve is ready before marking peaks");
+        startMarking(chart);
+        clickPeak(chart, 22.52);
+        tryVerify(() => markedPeaks(chart).length === 3, 2000, "A pointer click adds a third mark to the two suggested peaks");
+        const angles = markedPeaks(chart).map(peak => peak.x).sort((a, b) => a - b);
+        verify([11.05, 18.45, 22.52].every((angle, index) => Math.abs(angles[index] - angle) < .05),
+            "Find k receives all three marks at the reproduced angles");
+
+        press(sidebarControl("findK"));
+        tryVerify(() => !!openedVectors() && !openedVectors().searching, 8000, "The three-mark search completes in the vector dialog");
+        const results = openedVectors();
+        compare(results.refusal, "", "A failed candidate does not put an error in the dialog");
+        verify(results.rows.some(row => row.k === "0,0,0"), "The table retains Gamma for the two indexable Pnma lines");
+        const list = findChild(results.contentItem, "chart.kVectors");
+        verify(list && list.visible && list.count > 0, "The ranked candidates are visible in the dialog");
+        compare(results.current, 0, "The first ranked candidate is selected");
+    }
     function test_find_k_table_analyse_add_stays_on_pattern() {
         const chart = openPattern();
         keyboardWindow();

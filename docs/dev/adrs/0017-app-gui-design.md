@@ -1132,10 +1132,16 @@ refuses to write its bank rows into it.
   replaced a fixed window-width threshold.)
 - **The status bar's fit area** (owner, 2026-10-05) is right-aligned after the items. While a fit runs it shows the
   live values, then a progress bar (`Components/FitProgressBar.qml`) with its text inside, at the right before the Fit
-  button, where the values' changing width does not move it (owner, 2026-10-06): a single fit
-  fills the bar with moving stripes and reads `fitting · it 12`, then `4s · χ² 12.40 → 7.50`; a scan will fill it by
-  file count. An ordinary joint fit shows the current work beside the iteration, for example
-  `it 0 · Jacobian 3/8`. The bar fills over the counted stage and uses stripes for stages without a total.
+  button, where the values' changing width does not move it (owner, 2026-10-06). A fit's
+  bar says its main steps, each once and in order (owner, 2026-12-10): `Preparing`, then `Fitting` and `Iteration 4`,
+  then `Finishing`, over moving stripes. A stage inside a step is named, in plain words with its count, only once it
+  has run for two seconds itself, for example `Iteration 4 · Derivatives 2/5`; the bar then fills by that count until
+  the stage ends. A scan fills the bar by file count. The time left of a scan changes once a second: it counts down,
+  moves gently towards the estimate at the recent pace, and grows only when the fit has been slower for a while. It
+  shows after two seconds of fitting if more than three are left, and then stays until the fit ends.
+  A data load that has worked for a second shows in the same place with the fit's Stop (owner, 2026-12-10): `Reading
+  44k.h5, 353 MB`, then `Preparing 44k.h5` if that takes a second too; the time its dialog waits is not counted.
+  The text on the bar's fill is black in both themes.
   The Time item follows the joint solver clock (ADR-0045). Scan and download progress take precedence.
   After the run the bar and the live values go, and a summary stays: the outcome, then `it 23 · 7s · χ²
   12.40 → 7.01`. One order everywhere: progress, then the counts, then time, then χ², every separator the same

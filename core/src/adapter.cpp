@@ -14030,6 +14030,14 @@ void write_engine_fit_record(const Project& model, crysta::Project& engine, cons
 }
 }  // namespace
 
+namespace {
+thread_local const std::function<void()>* fit_work_ended = nullptr;
+
+void tell_fit_work_ended() {
+    if (fit_work_ended != nullptr && *fit_work_ended) (*fit_work_ended)();
+}
+}  // namespace
+
 FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<double>& observed,
                            const std::vector<double>& sigma, const IterationCallback& on_iteration,
                            const PreambleCallback& on_start, const CancelCallback& should_cancel) {
@@ -14161,6 +14169,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 request.should_cancel = should_cancel;
                 return crysta::fit_problem(provider, request);
             }();
+            tell_fit_work_ended();
             // The fit keeps every site's symmetry from its start: crysta writes the values and names any type
             // IV site that reached a special position; nothing is re-classified.
             crysta::finalize_fit(project, result);
@@ -15167,20 +15176,28 @@ FitWorkStage to_edi(crysta::FitWorkStage stage) {
 }  // namespace
 
 struct FitWorkScope::Held {
-    explicit Held(FitWorkCallback callback)
-        : scope([callback = std::move(callback)](const crysta::FitWorkProgress& progress) {
+    Held(FitWorkCallback callback, std::function<void()> end)
+        : ended(std::move(end)), scope([callback = std::move(callback)](const crysta::FitWorkProgress& progress) {
               if (callback) callback({to_edi(progress.stage), progress.done, progress.total});
           }) {}
+    std::function<void()> ended;
     crysta::FitWorkScope scope;
     FitSolverClock* previous = joint_solver_clock;
+    const std::function<void()>* previous_ended = std::exchange(fit_work_ended, &ended);
 };
 
-FitWorkScope::FitWorkScope(FitWorkCallback callback, FitSolverClock& clock)
-    : held_(std::make_unique<Held>(std::move(callback))) {
+FitWorkScope::FitWorkScope(FitWorkCallback callback, std::function<void()> ended)
+    : held_(std::make_unique<Held>(std::move(callback), std::move(ended))) {}
+
+FitWorkScope::FitWorkScope(FitWorkCallback callback, std::function<void()> ended, FitSolverClock& clock)
+    : held_(std::make_unique<Held>(std::move(callback), std::move(ended))) {
     joint_solver_clock = &clock;
 }
 
-FitWorkScope::~FitWorkScope() { joint_solver_clock = held_->previous; }
+FitWorkScope::~FitWorkScope() {
+    joint_solver_clock = held_->previous;
+    fit_work_ended = held_->previous_ended;
+}
 
 FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                                  const IterationCallback& on_iteration,
@@ -15336,6 +15353,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 request.should_cancel = should_cancel;
                 return crysta::fit_problem(provider, request);
             }();
+            tell_fit_work_ended();
             // The fit keeps every site's symmetry from its start: crysta writes the values and names any type
             // IV site that reached a special position; nothing is re-classified.
             crysta::finalize_fit(project, result);

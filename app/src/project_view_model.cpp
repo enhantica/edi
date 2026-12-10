@@ -594,8 +594,9 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     // The data-not-found line names the selected experiment's linked file: it follows the selection and every change
     // the folder's line follows.
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, &ProjectViewModel::missingDataFileChanged);
-    load_clock_.setInterval(1000);
-    connect(&load_clock_, &QTimer::timeout, this, &ProjectViewModel::readingDataChanged);
+    load_timer_.setSingleShot(true);
+    load_timer_.setInterval(1000);
+    connect(&load_timer_, &QTimer::timeout, this, &ProjectViewModel::showLoadWork);
     connect(this, &ProjectViewModel::missingDataFolderChanged, this, &ProjectViewModel::missingDataFileChanged);
     connect(this, &ProjectViewModel::missingDataFileChanged, this, &ProjectViewModel::pendingCollectionDataChanged);
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, [this] {
@@ -3873,7 +3874,6 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
     pending.id = load_serial_;
     pending.text = reading_text(paths);
-    pending.started_ms = QDateTime::currentMSecsSinceEpoch();
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     const int id = pending.id;
     const auto cancelled = pending.cancelled;
@@ -3883,10 +3883,8 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     pending.job_copies = copy;
     pending_load_ = std::move(pending);
     started_load_ = id;
-    load_clock_.start();
+    load_timer_.start();
     emit loadingDataChanged();
-    if (!self || retired_) return false;
-    emit readingDataChanged();
     if (!self || retired_) return false;
     listing_dataset_folder_ = true;
     emit listingDatasetFolderChanged();
@@ -4075,9 +4073,8 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                 }
                 disconnect(self->pending_load_->watch);
                 self->pending_load_.reset();
-                self->load_clock_.stop();
                 emit self->loadingDataChanged();
-                if (auto* live = self.data(); live && !live->retired_) emit live->readingDataChanged();
+                if (auto* live = self.data(); live && !live->retired_) live->endLoadWork();
                 if (!self || self->retired_) {
                     if (error.isEmpty()) discardCopy();
                     return;
@@ -5484,7 +5481,7 @@ bool generated_name(const std::string& name) {
            std::all_of(name.begin() + 10, name.end(), [](char c) { return c >= '0' && c <= '9'; });
 }
 
-// What the Experiments group says while files are read: the file, or how many, and their size.
+// What the status bar says while files are read: the file, or how many, and their size.
 QString reading_text(const QStringList& files) {
     qint64 bytes = 0;
     for (const QString& file : files) bytes += QFileInfo(file).size();
@@ -5729,7 +5726,6 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
     pending.id = load_serial_;
     pending.text = reading_text(order.files);
-    pending.started_ms = QDateTime::currentMSecsSinceEpoch();
     pending.copy.scan = order.scan;  // the job writes it: owned once the job is done (finishDataLoad)
     pending.job_copies = order.scan.has_value();
     pending.second = std::move(order.second);
@@ -5751,9 +5747,8 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     }
     pending_load_ = std::move(pending);
     started_load_ = id;
-    load_clock_.start();
+    load_timer_.start();
     emit loadingDataChanged();
-    emit readingDataChanged();
     QStringList copies;
     QString into;
     if (order.scan) {
@@ -5854,7 +5849,6 @@ void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome>
     pending_load_.reset();
     pending.copy.own();  // the job is done writing: the copy goes with this load unless a publication takes it
     pending.job_copies = false;
-    load_clock_.stop();
     const QPointer<ProjectViewModel> self(this);
     for (auto& [reader, outcome] : outcomes)
         for (ReadPreview& preview : outcome.previews) pending.previews.push_back(preview);
@@ -5871,7 +5865,7 @@ void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome>
         pending.copy.release();
         disconnect(pending.watch);
         emit loadingDataChanged();
-        emit readingDataChanged();
+        endLoadWork();
         if (!self || retired_) return;
         setLastError(refusal);
         announceLoadRefused(id, refusal);
@@ -5887,10 +5881,11 @@ void ProjectViewModel::askOrProceed(PendingLoad pending, std::map<std::string, R
     DataLoadQuestion question = dataLoadQuestionFor(pending);
     if (question.active) {
         pending.asking = true;
+        pending.text.clear();
         pending.outcomes = std::move(outcomes);
         pending_load_ = std::move(pending);
         data_load_question_ = std::move(question);
-        emit readingDataChanged();
+        endLoadWork();
         emit dataLoadQuestionChanged();
         return;
     }
@@ -5941,7 +5936,7 @@ void ProjectViewModel::proceedDataLoad(PendingLoad pending, std::map<std::string
             pending.copy.release();
             disconnect(pending.watch);
             emit loadingDataChanged();
-            emit readingDataChanged();
+            endLoadWork();
             if (self && !retired_) emit dataLoadSettled(id, false);
             return;
         }
@@ -5969,7 +5964,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     const int id = pending.id;
     pending.asking = false;
     pending.preparing = true;
-    pending.text = tr("Preparing %1").arg(plan.files.empty() ? QString() : QFileInfo(QString::fromStdString(plan.files.front())).fileName());
+    pending.preparing_text = tr("Preparing %1").arg(plan.files.empty() ? QString() : QFileInfo(QString::fromStdString(plan.files.front())).fileName());
     const auto cancelled = pending.cancelled;
     // Chosen before the read for a series' first pattern, else in the popup.
     const bool chosen_linked = pending.stored_copy == false;
@@ -5980,9 +5975,10 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     std::vector<std::string> files = plan.files;
     pending.plan = std::move(plan);
     pending_load_ = std::move(pending);
+    // Reading already named stays until preparing has taken a second of its own.
+    if (!load_timer_.isActive()) load_timer_.start();
     const QPointer<ProjectViewModel> self(this);
-    emit readingDataChanged();
-    if (self && chosen_linked) keepLinkedOnSave();
+    if (chosen_linked) keepLinkedOnSave();
     if (!self || retired_) return;
     run_in_background([self, id, cancelled, next, produced = std::move(produced), files = std::move(files),
                        choices = std::move(choices), linked, origin] {
@@ -6031,10 +6027,9 @@ void ProjectViewModel::publishLoadPlan(int id, const LoadNotes& notes, const QSt
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
     disconnect(pending.watch);
-    load_clock_.stop();
     const QPointer<ProjectViewModel> self(this);
     emit loadingDataChanged();
-    emit readingDataChanged();
+    endLoadWork();
     if (!self || retired_) return;
     // Held here while the publication runs: the edit that applies it hands it to the project, and this attempt's own
     // refusals remove it before they are announced.
@@ -6281,7 +6276,6 @@ void ProjectViewModel::dropDataLoad() {
     const bool asking = pending_load_->asking;
     const bool job_copies = pending_load_->job_copies;
     pending_load_.reset();  // asking or preparing, its ScanCopy removes the copied folder; reading, the job does
-    load_clock_.stop();
     if (asking) {
         // Cancel in the popup: the load's reads are dropped and nothing changes.
         data_load_question_ = {};
@@ -6289,17 +6283,24 @@ void ProjectViewModel::dropDataLoad() {
     }
     const QPointer<ProjectViewModel> self(this);
     emit loadingDataChanged();
-    emit readingDataChanged();
+    endLoadWork();
     // A job still writing a copied folder settles the load once it has removed it.
     if (self && !job_copies) emit dataLoadSettled(id, false);
 }
 
 void ProjectViewModel::cancelDataLoad() { dropDataLoad(); }
 
-QString ProjectViewModel::readingData() const {
-    if (!pending_load_ || pending_load_->asking) return {};
-    const qint64 seconds = (QDateTime::currentMSecsSinceEpoch() - pending_load_->started_ms) / 1000;
-    return tr("%1, %2 s").arg(pending_load_->text).arg(seconds);
+void ProjectViewModel::showLoadWork() {
+    if (!pending_load_ || pending_load_->asking) return;
+    load_text_ = pending_load_->preparing ? pending_load_->preparing_text : pending_load_->text;
+    emit readingDataChanged();
+}
+
+void ProjectViewModel::endLoadWork() {
+    load_timer_.stop();
+    if (load_text_.isEmpty()) return;
+    load_text_.clear();
+    emit readingDataChanged();
 }
 
 edi::PlainDataLoad ProjectViewModel::readDataFile(const edi::BraggPdExperiment& experiment, const std::string& reader,
