@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import argparse
 import gzip
-import hashlib
 import json
+import sys
 from contextlib import nullcontext
 from importlib.metadata import distribution
 from pathlib import Path
@@ -16,16 +16,17 @@ from GSASII import GSASIIpwd, GSASIIstrMath
 from GSASII.GSASIIscriptable import G2Project
 from scipy.special import exp1, log_ndtr
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+from tests.fixtures.metadata_transition.shared_taurine import digest
+
 ROOT = Path(__file__).resolve().parent
 PIN = '46b3d7b541d344f9506848c37b35737b1a87ddac'
 CW_RANGE = (18.0, 115.0)
 CW_PADDING = 8.0
 CW_STEP = 0.05
 TOF_CALCULATION = 'GSAS-II with published TCH and back-to-back exponential convolution'
-
-
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
 
 
 def plain_unmasked_values(value):

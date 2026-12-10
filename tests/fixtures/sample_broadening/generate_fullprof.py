@@ -4,19 +4,20 @@ from __future__ import annotations
 
 import argparse
 import gzip
-import hashlib
 import json
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+from tests.fixtures.metadata_transition.shared_taurine import digest
 
 ROOT = Path(__file__).resolve().parents[3]
 BASE = ROOT / 'knowledge/verification/fullprof/pd-neut-cwl_pbso4_basic'
-
-
-def digest(contents):
-    return hashlib.sha256(contents).hexdigest()
 
 
 def indexed_line(lines, prefix):
