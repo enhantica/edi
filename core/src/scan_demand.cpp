@@ -93,6 +93,7 @@ void ensure_scan_file(const std::string& directory, const std::string& file) {
         demand->ensure(file);
         return;
     }
+    demand->rethrow_refusal(file);
     demand->want(file);
     throw ScanFileNotLocal(file);
 }
@@ -154,13 +155,26 @@ void ScanDemand::set_wanted(std::function<void(const std::string& name)> wanted)
     wanted_ = std::move(wanted);
 }
 
-void ScanDemand::want(const std::string& name) const {
+void ScanDemand::want(const std::string& name) {
     std::function<void(const std::string&)> wanted;
     {
         const std::lock_guard held(lock_);
         wanted = wanted_;
+        asked_.try_emplace(name);
     }
     if (wanted) wanted(name);
+}
+
+void ScanDemand::rethrow_refusal(const std::string& name) {
+    std::exception_ptr refusal;
+    {
+        const std::lock_guard held(lock_);
+        const auto asked = asked_.find(name);
+        if (asked == asked_.end() || !asked->second) return;
+        refusal = std::move(asked->second);
+        asked_.erase(asked);
+    }
+    std::rethrow_exception(refusal);
 }
 
 bool ScanDemand::reads(const online::DataLink& link, const std::vector<online::ListedFile>& members) const {
@@ -225,6 +239,11 @@ void ScanDemand::ensure(const std::string& name, Slot slot) {
         online::demand_member(link_, members_[i], fetch_);
     } catch (...) {
         restore();
+        {
+            const std::lock_guard held(lock_);
+            if (const auto asked = asked_.find(name); asked != asked_.end() && !closed_ && !scan_wait_cancelled())
+                asked->second = std::current_exception();
+        }
         if (!out.deferred) {
             {
                 const std::lock_guard held(lock_);
@@ -242,6 +261,7 @@ void ScanDemand::ensure(const std::string& name, Slot slot) {
         busy = false;
         state_[i] = State::local;
         ++local_;
+        asked_.erase(name);
         observer = observer_;
     }
     changed_.notify_all();
