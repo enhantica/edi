@@ -36,15 +36,18 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
 4. **Bin centres.** edi's time of flight is the centre of the bin. `CONS` positions are starts. In `RALF` and `SLOG` the first x
    is compared with the start and first width in the `BANK` record, within their rounding. Mantid writes centres. A file
    that fits neither reading, or both without Mantid's mark, is refused.
-5. **Bin widths.** The step for `CONS`. From starts, the distance to the next start, and the last record only closes the bin
-   before it. From centres the bins must touch, and the first edge and width come from the `BANK` record. A section of
+5. **Bin widths.** The step for `CONS`. Starts are taken as written: a width is the distance to the next start, and the last
+   record only closes the bin before it. A first width that contradicts the `BANK` record by more than their rounding is
+   refused. From centres the bins must touch, and the first edge and width come from the `BANK` record. A section of
    three or more bins with a constant step or ratio `r` takes the step, or `2x(r-1)/(r+1)`, when its first width agrees
    with the edge before it. Any other bin ends as far after its centre as it starts before it. Rounding adds up from one
    such bin to the next, so the file is refused once it could change a width by more than 5 %.
 6. **Normalisation.** Time-of-flight intensities are per µs, and every file is divided by its bin widths. The format holds the
    counts of each bin (manual, page 127), and GSAS-II divides every file too. Mantid's comment about multiplying changes
-   nothing: the option brings a distribution to that form, and counts are saved without it. Mantid does not multiply
-   `ALT` records, so `ALT` with that comment is refused. Constant-wavelength intensities stay as written.
+   nothing: the option brings a distribution to that form, and counts are saved without it. Mantid writes the same header for
+   data in other units, so no reader can tell when this is wrong. The app therefore says after each load, once for all
+   its files, that it divided them. Mantid does not multiply `ALT` records, so `ALT` with that comment is refused.
+   Constant-wavelength intensities stay as written.
 7. **Points.** Fewer points than the `BANK` record says is a truncated bank and is refused. Further `FXY` and `FXYE` rows are kept.
    An intensity of zero or below is left out, as from every data file, and so is a positive one without an uncertainty.
    Small uncertainties stay as they are.
@@ -52,21 +55,27 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
    monitor, is left out. Two banks of one number are refused.
 9. **Header values.** The angle and DIFC from Mantid's comment fill the instrument of an experiment without a calibration. They
    can be the plain geometry, so they never replace a calibration. Loaded into a dataset of several banks, a bank with
-   the number of an existing one keeps that bank's calibration and profile, and a new bank takes the file's. When the
-   experiment has a calibration but no bank numbers, the bank with the nearest DIFC within 5 % keeps it, and the first bank
-   when the file gives no DIFC. When no DIFC is that near, every bank takes the file's values and a message says so. `read_gsas_header` gives these values,
-   the flight paths and each bank's temperature without reading the points. The comments of bank 0 give no temperature.
-10. **Copied, never linked.** The points are converted once and kept in the project. A scan's GSAS files are written into the
-    project as `.xye` text with their comments, the angle, and the temperature as `TEMP <K>`, the form a new extraction rule
-    looks for. The scan's reader makes an uncertainty below 1e-4 equal to 1, so a file with one is refused for a scan. The
-    load dialogs tick and lock **Copy data into the project** when a chosen file is a GSAS file, whatever the number of
-    files. A folder of GSAS files is copied too, and a web address to a single one asks again with the box ticked.
-11. **Folders.** The one folder rule (ADR-0068) takes GSAS files too: a folder of one GSAS type is a scan, and one that also
-    holds the patterns in another type is refused as a scan by name. What a file holds counts: a GSAS `.txt` beside plain
-    `.txt` files is refused too. A `.raw` file counts when it has a `BANK` record, because diffractometers write binary files
-    of that name. A web folder's `.raw` files can be read only after their download, so they are taken when the folder has
-    no other data. In a series of joint fits the groups stay as the dialog showed them: files of several extensions are
-    stored as `<name>.xye` with their extension kept in the name.
+   the number of an existing one keeps that bank's calibration and profile. A new bank starts as a new experiment does, without
+   the calibration, instrument file, corrections, profile or special reflections of another detector, and takes the file's
+   values. The load asks for a DIFC the file does not give. An experiment with a calibration but no bank numbers gives it
+   to the one bank with a DIFC within 5 %. If several are that near, as on the two sides of an instrument, or the file
+   gives no DIFC, replacing the data is refused; as a new experiment every bank takes the file's values. If none is
+   that near, every bank takes the file's values too. A message says when the calibration was not used.
+   `read_gsas_header` gives these values, the flight paths and each bank's temperature without reading the points. The
+   comments of bank 0 give no temperature.
+10. **Copied, never linked.** The points are converted once and kept in the project. A scan's GSAS files are written
+    into the project as `.xye` text with their comments, the angle, and the temperature as `TEMP <K>`, the form a new
+    extraction rule looks for. The scan's reader makes an uncertainty below 1e-4 equal to 1, so a file with one is
+    refused for a scan. The load dialogs tick and lock **Copy data into the project** when a chosen file is a GSAS file,
+    whatever the number of files. A worker reads the files for this before the dialog opens. A folder of GSAS files is
+    copied too, and a web address to a single one asks again with the box ticked.
+11. **Folders.** The one folder rule (ADR-0068) takes GSAS files too: a folder of one GSAS type is a scan, and one that
+    also holds the patterns in another type is refused as a scan by name. What a file holds counts: a GSAS `.txt` beside
+    plain `.txt` files is refused too. A `.raw` file counts when it has a `BANK` record, because diffractometers write
+    binary files of that name. A web folder's `.raw` files can be read only after their download, so they are fetched
+    when the folder has no other data, and then chosen by the same rule. In a series of joint fits the groups stay as
+    the dialog showed them: files of several extensions are stored as `<name>.xye` with their extension kept in the
+    name.
 12. **FullProf import.** It takes the records from the same reader and keeps FullProf's own units and normalisation (ADR-0096).
 
 ## Consequences
@@ -83,4 +92,6 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
 | Shift every x by half a bin, as GSAS-II does | Rejected: Mantid's files already hold centres |
 | Read `LPSD` and `LOG6` as constant steps, as GSAS-II does | Rejected: the manual says the steps are not constant |
 | Divide a Mantid file only when it says that it multiplied | Rejected: the comment does not say whether the data were counts or a distribution, and counts are saved without it |
+| Refuse files that could be in other units | Rejected: that is every file Mantid writes |
+| Give the calibration to the nearest bank, or to the first | Rejected: two detectors can have almost the same DIFC, and banks can be in any order |
 | Link GSAS files | Rejected: a scan and a linked file are read as plain columns by the engine |
