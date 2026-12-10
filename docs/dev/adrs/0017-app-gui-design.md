@@ -779,9 +779,11 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   tick labels. The Bragg rows are their ticks over that grid, inside their border, and nothing else: no line across,
   no tick mark and no band behind them. Qt Graphs draws those marks with shader effects, which the offscreen
   platform's software renderer skips, so a look is checked on a capture from an OpenGL platform (the UI test's).
-- **Ranges and ticks.** Tick labels are round values. A fitted main y range is what is presented and a tenth of
+- **Ranges and ticks.** Tick labels are round values. A fitted main y range is what is drawn and a tenth of
   its span beyond each end (easydiffractionbeta's rule), with about five round ticks inside it; the x axis has about
-  five. A range the user chose keeps its bounds and takes round ticks inside them. **While a parameter's slider is
+  five. The measured s.u. counts where the style draws it, as a band or as error bars, and not in the line style. On the
+  linear scale a powder pattern has the same padding above and below whatever its values are, also when all are positive
+  (the owner, 2026-12-10); a single crystal's non-negative intensities start at 0. A range the user chose keeps its bounds and takes round ticks inside them. **While a parameter's slider is
   held** (the owner, 2026-10-25), a fitted main range holds while the calculated curve stays inside it and grows
   only when the curve leaves it, so dragging a slider does not lay the axis, the grid and every series out again on
   each step. Letting the slider go fits the range once to the measured and calculated curves, shrinking as well as
