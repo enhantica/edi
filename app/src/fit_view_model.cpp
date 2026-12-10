@@ -1915,7 +1915,12 @@ void FitViewModel::setWorkProgress(std::optional<edi::FitWorkProgress> progress)
     const QString stage = workStage();
     const int done = workDone();
     const int total = workTotal();
+    const bool long_stage = longStage();
     work_progress_ = progress;
+    if (long_stage != longStage()) {
+        emit longStageChanged();
+        if (owner_.retired_) return;
+    }
     if (stage != workStage()) {
         emit workStageChanged();
         if (owner_.retired_) return;

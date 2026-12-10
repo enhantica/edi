@@ -187,7 +187,7 @@ class FitViewModel : public QObject {
     // order. A stage inside one of them is named, with its count, only while it has run for over two seconds
     // (longStage).
     Q_PROPERTY(QString stepText READ stepText NOTIFY stepTextChanged)
-    Q_PROPERTY(bool longStage READ longStage NOTIFY workStageChanged)
+    Q_PROPERTY(bool longStage READ longStage NOTIFY longStageChanged)
     Q_PROPERTY(QString goodnessOfFit READ goodnessOfFit NOTIFY goodnessOfFitChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString outcome READ outcome NOTIFY outcomeChanged)
@@ -390,6 +390,7 @@ class FitViewModel : public QObject {
     void iterationsChanged();
     void elapsedChanged();
     void workStageChanged();
+    void longStageChanged();
     void workDoneChanged();
     void workTotalChanged();
     void stepTextChanged();
