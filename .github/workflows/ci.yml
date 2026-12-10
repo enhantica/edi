@@ -856,6 +856,13 @@ jobs:
           EDI_APP_TEST_PLATFORM: ${{ env.APP_PLATFORM }}
           # The watchdog's fresh observations of this build, for the UI acceptance tests (Linux, where they are made).
           EDI_UI_EVIDENCE: ${{ github.workspace }}/build/app/watchdog/runs
+      - name: Native scan, save and workflow tests
+        if: ${{ steps.shard.outputs.scan_save == 'true' && runner.os != 'Windows' && !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.test_cadence == 'night' && steps.apphost.outcome == 'success' }}
+        timeout-minutes: 35
+        env:
+          EDI_CI_APP_TRANSFER: '1'
+          QTEST_FUNCTION_TIMEOUT: '960000'
+        run: pixi run -e app --skip-deps app-test-scan-save
       # The app's own tests run only at night and in the release run.
       - name: The app's Qt Quick Test tier
         timeout-minutes: 241
