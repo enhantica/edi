@@ -5955,6 +5955,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     load.derived = rows.derived;
     // The beam mode the experiment has now: a pattern's parse does not depend on it.
     const bool cw = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
+    load.bin_counts = read.gsas && !cw;
     const BraggPdExperiment blank(load.experiment);
     // The angle and DIFC in a GSAS file can be the plain geometry, so they never replace a calibration: a bank the dataset
     // already has keeps its own, with its profile, and a new bank takes the file's.

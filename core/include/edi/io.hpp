@@ -715,6 +715,7 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     std::vector<std::size_t> skipped_lines{};  // a plain reflection file's lines that are not reflections
     std::vector<std::int32_t> dataset_codes{};  // reflection dataset codes, in returned experiment order
     std::optional<std::string> banked_dataset{};  // the dataset name before adding bank suffixes
+    bool bin_counts = false;  // a GSAS time-of-flight file: taken as counts per bin and divided by the bin widths
     bool calibration_left_out = false;  // a GSAS file's banks took none of the experiment's calibration
 };
 /// A dataset's detector banks by their names in the file (`bank1`), and whether the file becomes a new experiment beside it.

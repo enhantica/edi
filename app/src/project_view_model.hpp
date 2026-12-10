@@ -1965,6 +1965,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<std::string> files;
         quint64 revision = 0;
         std::string path;  // the project's save location the plan was built against
+        bool bin_counts = false;  // some of the data is PlainDataLoad::bin_counts
         std::function<bool(const LoadPlan&, const LoadNotes&)> publish;
     };
     struct PreparedScan {  // a copied scan's folder, made by the first phase and filled by the job
@@ -2083,7 +2084,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // switch is off.
     DataLoadQuestion dataLoadQuestionFor(const PendingLoad& pending) const;
     std::optional<LoadPlan> staged_plan_;
-    void noteLoaded(const LoadNotes& notes);
+    // `bin_counts` (LoadPlan) is said once for all the files of a load.
+    void noteLoaded(const LoadNotes& notes, bool bin_counts);
     void noteLoaded(const QString& name, const edi::DataLoadOutcome& outcome);
     DataLoadQuestion data_load_question_;
     bool ask_data_load_options_ = true;

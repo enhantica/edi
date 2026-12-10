@@ -1109,6 +1109,36 @@ private slots:
         QCOMPARE(own.instrument_file_name, std::string("detector"));
     }
 
+    // However many time-of-flight GSAS files a load has, it says once that they were divided by their bin widths.
+    void aGsasLoadSaysOnceHowItTookTheIntensities() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (int i = 1; i <= 6; ++i) {
+            files.append(QUrl::fromLocalFile(root.filePath(QStringLiteral("run_%1.gss").arg(i))));
+            QVERIFY(write(files.last().toLocalFile(), "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+                                                      "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+        }
+        const auto said = [](const QSignalSpy& information) {
+            return std::ranges::count_if(information, [](const QList<QVariant>& one) { return one.front().toString().contains(QStringLiteral("divided by the bin widths")); });
+        };
+        for (const char* route : {"one", "separate", "scan", "constant wavelength"}) {
+            Session session(nullptr);
+            ProjectViewModel* project = freshProject(session);
+            QVERIFY(project);
+            const bool cw = qstrcmp(route, "constant wavelength") == 0;
+            if (!cw) QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+            QVERIFY(project->createExperiment());
+            ExperimentViewModel* experiment = project->experimentModels().constFirst();
+            QSignalSpy information(project, &ProjectViewModel::information);
+            const bool several = qstrcmp(route, "separate") == 0 || qstrcmp(route, "scan") == 0;
+            QVERIFY2(wait_for_load_answered(*project, several ? project->loadDatasets(experiment, files, qstrcmp(route, "scan") == 0, true)
+                                                              : project->loadDataInto(experiment, files.constFirst())),
+                     qPrintable(project->lastError()));
+            QCOMPARE(said(information), cw ? 0 : 1);
+        }
+    }
+
     // Starts of the bins are taken as written, whole numbers too, and a first bin the BANK record contradicts is refused.
     void gsasBinStartsAreTakenAsWritten() {
         QTemporaryDir root;

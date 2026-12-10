@@ -1403,8 +1403,12 @@ std::shared_ptr<ProjectViewModel::WidgetCreationInput> ProjectViewModel::prepare
 void ProjectViewModel::finishWidgetCreation(const std::shared_ptr<WidgetCreationInput>& input) noexcept {
     if (widget_creation_input_ == input) widget_creation_input_.reset();
 }
-void ProjectViewModel::noteLoaded(const LoadNotes& notes) {
+void ProjectViewModel::noteLoaded(const LoadNotes& notes, bool bin_counts) {
+    const QPointer<ProjectViewModel> self(this);
     for (const auto& [name, outcome] : notes) noteLoaded(QString::fromStdString(name), outcome);
+    if (bin_counts && self && !retired_)
+        emit information(tr("GSAS time-of-flight data: the intensities were taken as counts per bin and divided by the bin widths. "
+                            "If the file already held them per microsecond, export it again as counts."));
 }
 // What a load's options did to an experiment, in Messages (edi ADR-0126): each essential value set, each region added,
 // the background estimate, and the common scale factor's own notes.
@@ -3805,6 +3809,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
             if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
             else if (!target.isEmpty()) QDir(target).removeRecursively();
         };
+        bool bin_counts = false;
         [&] {
             std::vector<edi::SeriesGroup> groups = edi::group_series_files(names);
             std::map<std::string, std::string> chosen;  // the user's file behind each copy
@@ -3889,6 +3894,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     const auto own = chosen.find(groups[g].files.front());
                     edi::PlainDataLoad read = edi::experiment_with_plain_data(
                         *next->experiments[g], own == chosen.end() ? path : own->second, path, false);
+                    bin_counts = bin_counts || read.bin_counts;
                     held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment)));
                 }
                 next->experiments.assign(std::move(held));
@@ -3912,7 +3918,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
         if (!error.isEmpty()) discard();
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, base, revision, next, error, freshRoot, target, id, produced, firsts, previews, copy]() mutable {
+            [self, base, revision, next, error, freshRoot, target, id, produced, firsts, previews, copy, bin_counts]() mutable {
                 const auto discardCopy = [&] {
                     if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
                     else if (!target.isEmpty()) QDir(target).removeRecursively();
@@ -3966,6 +3972,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     plan.next = next;
                     plan.produced = produced;
                     plan.files = firsts;
+                    plan.bin_counts = bin_counts;
                     plan.publish = [self, base](const LoadPlan& done, const LoadNotes& notes) {
                         if (!self || self->retired_) return false;
                         const PublicationScope publication(*self);
@@ -3981,7 +3988,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                         self->syncUndo();
                         if (!self || self->retired_) return true;
                         self->syncLoadState();
-                        if (self && !self->retired_) self->noteLoaded(notes);
+                        if (self && !self->retired_) self->noteLoaded(notes, done.bin_counts);
                         return true;
                     };
                     series.plan = std::move(plan);
@@ -4059,7 +4066,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                            });
     // The replacement as a plan (edi ADR-0126): the options on `next` off the GUI thread, then one undoable change.
     // `after` runs once it is published; `on_refused` when it is not (a copied scan's folder goes).
-    const auto stage = [this, self, refuse](edi::Project next, std::vector<std::size_t> produced,
+    bool bin_counts = false;  // of the files read so far
+    const auto stage = [this, self, refuse, &bin_counts](edi::Project next, std::vector<std::size_t> produced,
                                             std::vector<std::string> sources, std::function<void()> after,
                                             std::function<void()> on_refused) {
         LoadPlan plan;
@@ -4067,6 +4075,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         plan.next = std::make_shared<edi::Project>(std::move(next));
         plan.produced = std::move(produced);
         plan.files = std::move(sources);
+        plan.bin_counts = bin_counts;
         plan.publish = [this, self, refuse, after = std::move(after), on_refused = std::move(on_refused)](
                            const LoadPlan& done, const LoadNotes& notes) {
             edi::Project& live = *project_;
@@ -4081,7 +4090,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             syncUndo();
             if (!self || retired_) return true;
             syncLoadState();
-            noteLoaded(notes);
+            noteLoaded(notes, done.bin_counts);
             if (self && !retired_ && after) after();
             return true;
         };
@@ -4272,6 +4281,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             const std::string path = files.front().toLocalFile().toStdString();
             auto read = readDataFile(source, path, path, false);
             attempt.read();
+            bin_counts = read.bin_counts;
             if (read.calibration_left_out) left_out.append(fileName(files.front()));
             if (const QString refusal = linkSource(read, files.front()); !refusal.isEmpty())
                 return refuse(refusal);
@@ -4335,6 +4345,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             }
             if (const QString refusal = linkSource(read, file); !refusal.isEmpty())
                 return refuse(refusal);
+            bin_counts = bin_counts || read.bin_counts;
             if (read.calibration_left_out) left_out.append(fileName(file));
             const std::string dataset = read.banked_dataset ? reserve_experiment_name(taken, *read.banked_dataset) : std::string{};
             const auto add = [&](edi::BraggPdExperiment& block) {
@@ -4389,6 +4400,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             return refuse(QString::fromUtf8(problem.what()));
         }
         plan.files = std::move(sources);
+        plan.bin_counts = bin_counts;
         plan.publish = [this, self, refuse, count, members = std::move(members), left_out, calibrated](const LoadPlan& done, const LoadNotes& notes) {
             edi::Project& live = *project_;
             std::vector<edi::BraggPdExperiment> prepared;
@@ -4408,7 +4420,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             // record is the one that carries the mode back.
             const bool joins = analysis_ != nullptr && live.experiments.size() > 1;
             noteAddedExperiments(before, joins);
-            noteLoaded(notes);
+            noteLoaded(notes, done.bin_counts);
             if (!self || retired_) return true;
             noteCalibrationLeftOut(left_out, calibrated);
             if (!self || retired_) return true;
@@ -4617,6 +4629,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         auto read = second_phase_ ? readDataFile(source, first, first, false)
                                   : edi::experiment_with_plain_data(source, own_file, first, false);
         attempt.read();
+        bin_counts = read.bin_counts;
         std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> loaded{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
         next.experiments.assign(std::move(loaded));
         next.adopt_experiments();
@@ -4801,6 +4814,7 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
         return refuse(QString::fromUtf8(refusal.what()));
     }
     plan.files.assign(plan.produced.size(), file.toLocalFile().toStdString());
+    plan.bin_counts = read->bin_counts;
     const std::size_t patterns = series && batch.size() == 1 ? series->points() : 1;
     const QString loaded = QString::fromStdString(plan.next->experiments[plan.produced.front()]->name.value());
     plan.publish = [this, self, refuse, members = std::move(members), patterns, loaded,
@@ -4819,7 +4833,7 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
         if (!self || retired_) return false;
         if (!error.isEmpty()) return refuse(error);
         noteAddedExperiments(before);
-        noteLoaded(notes);
+        noteLoaded(notes, done.bin_counts);
         if (!self || retired_) return true;
         if (patterns > 1) noteFirstPattern(name, patterns, loaded);
         if (!self || retired_) return true;
@@ -5282,6 +5296,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     }
     plan.files.assign(plan.produced.size(), file.toLocalFile().toStdString());
     const QString summary = load_summary(load, reflection_rows, datasets).arg(file_name, loaded_name);
+    plan.bin_counts = load.bin_counts;
     const std::size_t patterns = series && !replace_project ? series->points() : 1;
     const QStringList left_out = load.calibration_left_out ? QStringList{file_name} : QStringList();
     plan.publish = [this, self, refuse, input, index, name, replace_project, summary, patterns, file_name,
@@ -5328,7 +5343,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
             syncUndo();
             if (!self || retired_) return true;
         }
-        noteLoaded(notes);
+        noteLoaded(notes, done.bin_counts);
         if (!self || retired_) return true;
         emit message(summary);
         if (!self || retired_) return true;
