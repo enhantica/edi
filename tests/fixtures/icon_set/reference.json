@@ -25,7 +25,7 @@
       "pattern": "0d07284de7a49e963bb3078689adab6feb99295b10773753c5be9d492ae67351"
     }
   },
-  "commit": "d9550447401408118bd00c90982eb8546480651d",
+  "commit": "a92331ff8cf62c76fc354c8719983069c7b19430",
   "glyphs": {
     "absorption": 57956,
     "absorption-parameter": 58078,
@@ -111,8 +111,12 @@
     "fit-agreement-2": 57913,
     "fit-converged": 57917,
     "fit-failed-or-was-refused": 57921,
+    "fit-independent": 58079,
     "fit-iterations": 57910,
+    "fit-joint": 58080,
     "fit-reached-a-limit-or-did-not-converge": 57918,
+    "fit-sequential": 58081,
+    "fit-single": 58082,
     "fit-skipped-or-superseded": 57920,
     "fit-start-values": 57973,
     "fit-stopped": 57919,
@@ -141,6 +145,7 @@
     "legend-shown": 57995,
     "link-or-open-a-url": 57988,
     "lorentzian-peak": 58038,
+    "magnetic": 58083,
     "magnetic-centring-vectors": 57946,
     "magnetic-form-factors": 57943,
     "magnetic-graph": 57990,
@@ -252,14 +257,14 @@
     "x-min": 58053
   },
   "sha256": {
-    "IconGlyphs.js": "482440d848e33c260d2a87c345318a741614dde9edfbde34829a74cbf705c37f",
-    "ed-light.ttf": "d49190232150e1da1fc2a23fb0662d9bc55e11c7dd846565bc5c20efaa5d1fc9",
-    "ed-light.woff2": "be8094a1c215ce6ed810f4df4bd0f9666f8abd326a6adad7fb57c2a4b0c28f89",
-    "ed-solid.ttf": "33acf86dd8e43cfe9f57a6f4e78b8c9abb1150227c49aa66649ba32c59ee40f2",
-    "ed-solid.woff2": "0c4fffdcb8bfad76b618de6d2fc5e1afef194e6fe99029c7c94a9262cca2e426",
-    "ed-tech.ttf": "7fb312b8ad35801e0f6dc046aa371e525e9c8d3917105fec8ee6443572d067c2",
-    "ed-tech.woff2": "57e586efbc4b05b8ed12ffada24484f2147c2c43a97eda4245b991348d340f86",
-    "icons.json": "4b6f182c44f71b623d9d7f375cf09da81a0ec17c32f4eaf41194be1b9c97fc94",
+    "IconGlyphs.js": "8ceb77b0f81feee34e294e18efeca523dadd64e1c60ef8658105e1938cbfb421",
+    "ed-light.ttf": "f3cf6c4ef22a8ac7bc18ff4df3508f1808429fe12a83d6c36e7d4da8e3e84ef7",
+    "ed-light.woff2": "69ea6dc44969a084a2717f900db7af7c615b0a7d9f94defa4068d14aec02f9bd",
+    "ed-solid.ttf": "606246ceb75da9e5c3c3eb648594b951a475a03426b3085b23c13873f07ae37c",
+    "ed-solid.woff2": "cebc271a4b7ceb21fd05c0e2149b797b1fe5de86d9d9bbeac1ffcd3862e112ef",
+    "ed-tech.ttf": "3f58b9cbb317251d034e334514657e6e634ff21f8ed08c85e35a5e18144519c3",
+    "ed-tech.woff2": "977383ddda8d0d6bc1d2c9db9daed2bf264ba6bdd62e0fedcbc18d41a4ae643a",
+    "icons.json": "40d196ccfea2795a9ac4474783ca0c8fab50ba5b71961f41b70d57c0f14af92a",
     "report-icons.js": "25fff8906baac8977d8a3dda0c2f817c3d34f037296911de2e964660ff7a82cc"
   }
 }

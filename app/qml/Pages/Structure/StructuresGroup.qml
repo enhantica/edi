@@ -36,7 +36,13 @@ SideBarGroup {
             sourceModel: group.project ? group.project.structures : null
             marksCurrentRow: true
             currentRow: group.project ? group.project.currentStructureIndex : -1
-            onRowActivated: row => ApplicationInfo.activateFormBlock(row, true)
+            onRowActivated: index => {
+                // Opening a Crystal row's magnetic analysis keeps the selected child available for its initial k set.
+                const kindFocused = table.Window.activeFocusItem?.objectName === `structures.kind.${index}`;
+                if (kindFocused && group.project?.currentStructure?.magnetic && group.project.structureAt(index)?.magnetic === false)
+                    return;
+                ApplicationInfo.activateFormBlock(index, true);
+            }
 
             // Three columns after the name (the owner, 2026-12-08): Structure (crystal, magnetic) and Calculation
             // (Rietveld, Le Bail, Pawley) as dropdown cells, and Modes, a chip per symmetry-mode family the structure
@@ -200,14 +206,32 @@ SideBarGroup {
             parent: Overlay.overlay
             project: group.project
             // Magnetic opens the magnetic popup (edi ADR-0078), which asks for the group; Cancel changes nothing.
+            // With more than one possible parent it asks which first (multi-k, edi ADR-0078).
             onMagneticRequested: (structure, index) => {
+                const input = group.project.magneticAnalysisInput(index);
+                if (input.parentChoices.length > 0) {
+                    const dialog = magneticParentComponent.createObject(Overlay.overlay, {
+                        project: group.project,
+                        analysisComponent: magneticPopupComponent,
+                        childIndex: input.child,
+                        parentIndexes: input.parentChoices
+                    }) as AppDialog;
+                    dialog.open();
+                    return;
+                }
                 const popup = magneticPopupComponent.createObject(Overlay.overlay, {
                     project: group.project,
-                    structureIndex: index,
+                    structureIndex: input.parent,
+                    initialMembers: input.members,
                     structure: structure
                 }) as AppDialog;
                 popup.open();
             }
+        }
+
+        Component {
+            id: magneticParentComponent
+            MagneticParentDialog {}
         }
 
         // Create, Load ▾ and Duplicate side by side at equal widths (the owner, 2026-11-03; Create first, as on the

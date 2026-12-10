@@ -125,7 +125,9 @@ Column {
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
+                objectName: `${group.cellPrefix}.k.${row.index}`
                 text: row.k
+                ToolTip.text: text
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight

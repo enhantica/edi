@@ -1,0 +1,31 @@
+data_Ho2BaNiO5
+
+_space_group.name_h_m "I m m m"
+_space_group.coord_system_code abc
+_space_group.it_number 71
+
+_cell.length_a 3.75413()
+_cell.length_b 5.72995()
+_cell.length_c 11.2693()
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.wyckoff_letter
+_atom_site.multiplicity
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+BA Ba 0.5 0.5 0 c 2 1 0.53582() Biso
+HO Ho 0.5 0 0.20263() j 4 1 0.53582 Biso
+NI Ni 0 0 0 a 2 1 0.53582 Biso
+O1 O 0 0.2439() 0.1496() l 8 1 0.53582 Biso
+O2 O 0 0.5 0.5 b 2 1 0.53582 Biso
+
+_edi.schema_version 3

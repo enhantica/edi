@@ -486,6 +486,80 @@
       step-05:
         - '^2 Pnma\S*mY1\S* 14\.2[0-9]+\('
 
+'5.8':
+  app:
+    checkpoints: [step-04]
+  python:
+    result:
+      step-02:
+        - '^BNS: 55\.360$'
+        - '^k₁: 1/4,1/4,0$'
+        - '^k₂: 1/4,1/4,1/2$'
+      step-04:
+        - '^Rwp 3\.9[45]%, reduced χ² 2\.39$'
+      step-05:
+        - '^Ce_1 My 0\.38[0-4] μB$'
+        - '^Ce_2 My 0\.30[0-3] μB$'
+  cli:
+    commands: [step-01, step-02, step-03, step-04, step-05]
+    result:
+      step-02:
+        - '^_space_group_magn\.number_BNS 55\.360$'
+        - '^k2 1/4,1/4,1/2$'
+      step-04:
+        - '^status=done$'
+        - '^n_free=3$'
+        - '^rwp=0\.039[45]'
+      step-05:
+        - '^param\.ceb6_55_360\.iso_magneticmode\.2\.value\.value=-1\.(?:07[5-9]|08[0-8])'
+        - '^param\.ceb6_55_360\.iso_magneticmode\.1\.value\.value=-0\.85'
+
+'5.9':
+  app:
+    checkpoints: [step-03, step-05]
+  python:
+    result:
+      step-02:
+        - '^6 magnetic amplitudes$'
+      step-03:
+        - '^Two arms: Rwp 5\.49%$'
+        - '^Ho mode 3: 25\.4[45] μB$'
+      step-04:
+        - '^Ho My: 0 μB$'
+        - '^Ni My: 0 μB$'
+      step-05:
+        - '^One arm: Rwp 5\.49%$'
+  cli:
+    commands: [step-01, step-02, step-03, step-04, step-05]
+    result:
+      step-03:
+        - '^status=done$'
+        - '^n_free=16$'
+        - '^param\.Ho2BaNiO5_14_80\.iso_magneticmode\.3\.value\.value=25\.4[45]'
+      step-05:
+        - '^ho2-two\.txt:rwp=0\.0549'
+        - '^ho2-one\.txt:n_free=14$'
+        - '^ho2-one\.txt:rwp=0\.0549'
+
+
+'5.10':
+  app:
+    checkpoints: [step-03]
+  python:
+    result:
+      step-01:
+        - '^Fitting mode: joint$'
+      step-02:
+        - '^Hexaferrite BNS: 63\.464$'
+      step-03:
+        - '^Joint Rwp: 6\.6[0-9]%$'
+  cli:
+    commands: [step-01, step-02, step-03]
+    result:
+      step-03:
+        - '^status=done$'
+        - '^rwp=0\.066[0-9]'
+
 '6.1':
   app:
     checkpoints: [step-07, step-11]

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <utility>
+
+// Crysta headers precede Qt, which defines slots as a macro.
+#include "crysta/magnetic_subgroups.hpp"
+
 #include "project_view_model.hpp"
 #include "load_attempt.hpp"
 
@@ -21,6 +25,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QHash>
 #include <QMap>
 #include <QMetaObject>
@@ -822,6 +827,7 @@ void ProjectViewModel::holdCacheEntries() {
 }
 
 void ProjectViewModel::retire() noexcept {
+    stopPropagationSearch();
     if (retired_) return;
     retired_ = true;
     // A load waiting in its popup or preparing its plan owns a copied scan folder (edi ADR-0126): the project closing
@@ -850,6 +856,8 @@ void ProjectViewModel::holdPublicationFailure(const QString& warning) noexcept {
 }
 
 ProjectViewModel::~ProjectViewModel() {
+    stopPropagationSearch();
+    if (magnetic_add_job_) magnetic_add_job_->stop.request_stop();
     if (selection_store_timer_.isActive()) {
         selection_store_timer_.stop();
         storeSelection();
@@ -878,6 +886,8 @@ ProjectViewModel::~ProjectViewModel() {
 }
 
 QString ProjectViewModel::name() const { return QString::fromStdString(project_->metadata.name); }
+
+int ProjectViewModel::magneticCellLimit() { return static_cast<int>(crysta::kMaxParentCells); }
 QString ProjectViewModel::title() const { return QString::fromStdString(project_->metadata.title); }
 QString ProjectViewModel::description() const { return QString::fromStdString(project_->metadata.description); }
 QString ProjectViewModel::lastModified() const { return QString::fromStdString(project_->metadata.last_modified); }
@@ -6366,6 +6376,94 @@ QList<MagneticSite> ProjectViewModel::magneticSites(int index) const {
     return out;
 }
 
+QStringList ProjectViewModel::magneticStoredMembers(int index) const {
+    QStringList out;
+    if (index < 0 || index >= static_cast<int>(project_->structures.size())) return out;
+    const auto& vectors = project_->structures[static_cast<std::size_t>(index)]->magnetic->propagation_vectors;
+    for (const auto& vector : vectors) {
+        const QString written = QString::fromStdString(vector.second);
+        const auto arms = magneticArms(index, written);
+        out.push_back(arms.isEmpty() ? written : arms.front());
+    }
+    return out;
+}
+
+namespace {
+
+edi::MagneticParentMatch match_magnetic_parent(const edi::Structure& child,
+                                               const edi::Structure& parent) {
+    if (&child == &parent) return edi::MagneticParentMatch::None;
+    try {
+        return edi::magnetic_parent_match(child, parent);
+    } catch (const std::invalid_argument&) {
+        return edi::MagneticParentMatch::None;
+    }
+}
+
+QStringList magnetic_members_from(const ProjectViewModel& project, const edi::Structure& child,
+                                  int parent) {
+    QStringList members;
+    for (const auto& vector : child.magnetic->propagation_vectors) {
+        const QString written = QString::fromStdString(vector.second);
+        const auto arms = project.magneticArms(parent, written);
+        members.push_back(arms.isEmpty() ? written : arms.front());
+    }
+    return members;
+}
+
+}  // namespace
+
+MagneticAnalysisInput ProjectViewModel::magneticAnalysisInput(int index) const {
+    using edi::MagneticParentMatch;
+    const int count = static_cast<int>(project_->structures.size());
+    if (index < 0 || index >= count) return {};
+    const auto structure = [this](int i) -> const edi::Structure& {
+        return *project_->structures[static_cast<std::size_t>(i)];
+    };
+    const auto match = [&](int child, int parent) {
+        return match_magnetic_parent(structure(child), structure(parent));
+    };
+    if (edi::structure_magnetic(structure(index))) {
+        QList<int> parent_choices;
+        for (int i = 0; i < count; ++i) {
+            if (match(index, i) == MagneticParentMatch::Exact) parent_choices.append(i);
+        }
+        if (parent_choices.size() == 1) {
+            const int parent = parent_choices.front();
+            return {.parent = parent, .members = magnetic_members_from(*this, structure(index), parent)};
+        }
+        return {.ambiguousParent = parent_choices.size() > 1, .child = index, .parentChoices = parent_choices};
+    }
+    const int selected = currentStructureIndex();
+    if (selected >= 0 && selected < count) {
+        const auto selected_match = match(selected, index);
+        if (selected_match == MagneticParentMatch::Exact)
+            return {.parent = index, .members = magnetic_members_from(*this, structure(selected), index)};
+    }
+    const QStringList stored = magneticStoredMembers(index);
+    if (!stored.isEmpty()) return {.parent = index, .members = stored};
+    QStringList inherited;
+    for (int i = 0; i < count; ++i) {
+        if (match(i, index) != MagneticParentMatch::Exact) continue;
+        const QStringList candidate = magnetic_members_from(*this, structure(i), index);
+        if (!inherited.isEmpty() && inherited != candidate) return {.parent = index};
+        inherited = candidate;
+    }
+    return {.parent = index, .members = inherited};
+}
+
+MagneticAnalysisInput ProjectViewModel::confirmedMagneticAnalysisInput(int child, int parent) const {
+    const int count = static_cast<int>(project_->structures.size());
+    if (child < 0 || child >= count || parent < 0 || parent >= count)
+        return {};
+    const auto& child_structure = *project_->structures[static_cast<std::size_t>(child)];
+    const auto& parent_structure = *project_->structures[static_cast<std::size_t>(parent)];
+    if (match_magnetic_parent(child_structure, parent_structure) !=
+        edi::MagneticParentMatch::Exact)
+        return {};
+    return {.parent = parent, .members = magnetic_members_from(*this, child_structure, parent)};
+}
+
 QStringList ProjectViewModel::magneticArms(int index, const QString& k) const {
     QStringList out;
     if (index < 0 || index >= static_cast<int>(project_->structures.size())) return out;
@@ -6397,13 +6495,13 @@ int ProjectViewModel::findMagneticGroups(int index, const QStringList& members, 
         return refuse(tr("the project has no such structure"));
     QStringList searched = members;
     if (snapshot != 0) {
-        // From Find k: the ranked row of a current snapshot of this parent, searched at that row's own k.
+        // From Find k: the ranked selection belongs to this snapshot and parent.
         const auto rows = k_rows_.find(snapshot);
         const auto held = k_snapshots_.find(snapshot);
         if (held == k_snapshots_.end() || held->second->parent != index || !kSnapshotCurrent(snapshot) ||
             rows == k_rows_.end() || row < 0 || row >= static_cast<int>(rows->second.size()))
             return refuse(tr("The data, the structures or the marked peaks changed since Find k; search again."));
-        searched = {QString::fromStdString(rows->second[static_cast<std::size_t>(row)])};
+        searched = rows->second[static_cast<std::size_t>(row)];
     }
     auto parent = std::make_shared<const edi::Structure>(*project_->structures[static_cast<std::size_t>(index)]);
     std::vector<std::string> ticked;
@@ -6485,77 +6583,189 @@ QString ProjectViewModel::magneticGroupMoments(int node) {
     }
 }
 
-bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool select) {
-    return addMagneticCandidates(graph, nodes, startMoments, false, 0, select);
+namespace {
+struct MagneticAddPreparation {
+    std::shared_ptr<const edi::PreparedMagneticCandidates> prepared;
+    std::vector<std::string> withoutIntensity;
+    std::function<edi::Edit(edi::Project&)> publication;
+};
+
+MagneticAddPreparation prepareMagneticAdd(
+    const edi::Project& project, int index, const edi::MagneticCandidateGraph& graph, const QList<int>& nodes,
+    bool startMoments, bool chosenOrderOnly, const QList<int>& primaryChoices, std::stop_token stop = {},
+    const std::function<void(std::size_t)>& progress = {}) {
+    std::vector<std::size_t> picked;
+    for (const int n : nodes) picked.push_back(static_cast<std::size_t>(n));
+    if (!primaryChoices.isEmpty() && primaryChoices.size() != nodes.size())
+        throw std::invalid_argument("each added magnetic group needs its own order-parameter choice");
+    std::vector<std::size_t> choices;
+    for (const int c : primaryChoices) {
+        if (c < 0) throw std::invalid_argument("no such order parameter");
+        choices.push_back(static_cast<std::size_t>(c));
+    }
+    MagneticAddPreparation result;
+    result.prepared = edi::prepare_magnetic_candidates(project, static_cast<std::size_t>(index), graph, picked,
+                                                       startMoments, chosenOrderOnly, choices, stop, progress);
+    if (startMoments)
+        result.withoutIntensity = edi::magnetic_candidates_without_intensity(project, *result.prepared, stop);
+    return result;
+}
+}  // namespace
+
+void ProjectViewModel::validateMagneticAdd(int graph) const {
+    // The node indices, parent and ranked snapshot all belong to the same graph.
+    const int index = magnetic_graph_structure_;
+    if (!magnetic_graph_ || graph <= 0 || graph != magnetic_graph_id_ || index < 0 ||
+        index >= static_cast<int>(project_->structures.size()))
+        throw std::invalid_argument("the magnetic groups shown are no longer the ones found; find them again");
+    if (magnetic_graph_snapshot_ != 0) {
+        const auto held = k_snapshots_.find(magnetic_graph_snapshot_);
+        if (held == k_snapshots_.end() || held->second->parent != index || !kSnapshotCurrent(magnetic_graph_snapshot_))
+            throw std::invalid_argument("the data, the structures or the marked peaks changed since Find k; search again");
+    }
 }
 
-bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
-                                             int primaryChoice, bool select) {
-    // Everything below is derived from the graph the caller names, never passed beside it.
-    const int index = magnetic_graph_structure_;
-    const qint64 snapshot = magnetic_graph_snapshot_;
+bool ProjectViewModel::publishMagneticAdd(qint64 snapshot,
+                                         const std::shared_ptr<const edi::PreparedMagneticCandidates>& prepared,
+                                         const std::vector<std::string>& withoutIntensity, bool select, const edi::Edit& change) {
     edi::Project& project = *project_;
+    edi::StructuresUndo before = edi::capture_structure_edit(project);
     QString error;
-    std::shared_ptr<const edi::PreparedMagneticCandidates> prepared;
     try {
-        // The nodes belong to the graph the caller chose them in, still the one held.
-        if (!magnetic_graph_ || graph <= 0 || graph != magnetic_graph_id_ || index < 0 ||
-            index >= static_cast<int>(project.structures.size()))
-            throw std::invalid_argument("the magnetic groups shown are no longer the ones found; find them again");
-        // The graph is the one result object: Add takes its own Find k snapshot, never another, and that snapshot
-        // must still be current and this parent's. A graph of the Structure page carries none.
-        if (magnetic_graph_snapshot_ != 0) {
-            const auto held = k_snapshots_.find(magnetic_graph_snapshot_);
-            if (held == k_snapshots_.end() || held->second->parent != index || !kSnapshotCurrent(magnetic_graph_snapshot_))
-                throw std::invalid_argument(
-                    "the data, the structures or the marked peaks changed since Find k; search again");
-        }
-        std::vector<std::size_t> picked;
-        for (const int n : nodes) picked.push_back(static_cast<std::size_t>(n));
-        prepared = edi::prepare_magnetic_candidates(project, static_cast<std::size_t>(index), *magnetic_graph_, picked,
-                                                    startMoments, chosenOrderOnly,
-                                                    static_cast<std::size_t>(std::max(0, primaryChoice)));
-        QStringList quiet;
-        if (startMoments) {
-            for (const std::string& name : edi::magnetic_candidates_without_intensity(project, *prepared)) {
-                quiet.push_back(tr("%1: no magnetic intensity at the experiment's reflections; set the moments by hand")
-                                    .arg(QString::fromStdString(name)));
-            }
-        }
-        last_magnetic_note_ = quiet.join(QStringLiteral(" · "));
-        last_magnetic_added_list_.clear();
-        last_magnetic_added_full_order_.clear();
-        for (std::size_t i = 0; i < prepared->size(); ++i) {
-            last_magnetic_added_list_.push_back(QString::fromStdString(prepared->name(i)));
-            last_magnetic_added_full_order_.push_back(prepared->full_order(i));
-        }
+        adding_k_ = snapshot != 0;
+        error = apply(change, true);
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
         setLastError(error);
     }
-    // The whole footprint Add can change, aliases and constraints included, so Undo puts it all back.
-    edi::StructuresUndo before = edi::capture_structure_edit(project);
-    if (error.isEmpty()) {
-        try {
-            adding_k_ = snapshot != 0;
-            error = apply(edi::Edit::add_magnetic_candidates(project, prepared), true);
-            adding_k_ = false;
-        } catch (const std::exception& refusal) {
-            adding_k_ = false;
-            error = QString::fromUtf8(refusal.what());
-            setLastError(error);
-        }
-    }
+    adding_k_ = false;
     if (!error.isEmpty()) {
         announceRefused(error);
         return false;
     }
+
     undo_history_.emplace_back(std::move(before));
     syncUndo();
+    QStringList quiet;
+    for (const std::string& name : withoutIntensity) {
+        quiet.push_back(tr("%1: no magnetic intensity at the experiment's reflections; set the moments by hand")
+                            .arg(QString::fromStdString(name)));
+    }
+    last_magnetic_note_ = quiet.join(QStringLiteral(" · "));
+    last_magnetic_added_list_.clear();
+    last_magnetic_added_full_order_.clear();
+    for (std::size_t i = 0; i < prepared->size(); ++i) {
+        last_magnetic_added_list_.push_back(QString::fromStdString(prepared->name(i)));
+        last_magnetic_added_full_order_.push_back(prepared->full_order(i));
+    }
     last_magnetic_added_ = prepared->empty() ? std::string() : prepared->name(0);
     if (!last_magnetic_note_.isEmpty()) emit information(last_magnetic_note_);
     if (select) setCurrentStructureIndex(static_cast<int>(structure_models_.size()) - static_cast<int>(prepared->size()));
     return true;
+}
+
+bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool select) {
+    return addMagneticCandidates(graph, nodes, startMoments, false, QList<int>{}, select);
+}
+
+bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
+                                             const QList<int>& primaryChoices, bool select) {
+    try {
+        validateMagneticAdd(graph);
+        const auto result = prepareMagneticAdd(*project_, magnetic_graph_structure_, *magnetic_graph_, nodes,
+                                               startMoments, chosenOrderOnly, primaryChoices);
+        return publishMagneticAdd(magnetic_graph_snapshot_, result.prepared, result.withoutIntensity, select,
+                                  edi::Edit::add_magnetic_candidates(*project_, result.prepared));
+    } catch (const std::exception& refusal) {
+        const QString error = QString::fromUtf8(refusal.what());
+        setLastError(error);
+        announceRefused(error);
+        return false;
+    }
+}
+
+int ProjectViewModel::startMagneticAdd(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
+                                       const QList<int>& primaryChoices, bool select) {
+    if (magnetic_add_job_) cancelMagneticAdd(magnetic_add_job_->request);
+    const int request = ++magnetic_add_request_;
+    try {
+        validateMagneticAdd(graph);
+        const int index = magnetic_graph_structure_;
+        const qint64 snapshot = magnetic_graph_snapshot_;
+        const edi::Project* identity = project_.get();
+        auto source = std::make_shared<const edi::WorkSnapshot>(edi::snapshot_for_work(*project_));
+        auto candidates = std::make_shared<const edi::MagneticCandidateGraph>(*magnetic_graph_);
+        auto job = std::make_shared<MagneticAddJob>();
+        job->request = request;
+        job->total = static_cast<std::size_t>(nodes.size());
+        magnetic_add_job_ = job;
+
+        using Result = std::variant<MagneticAddPreparation, QString>;
+        auto* watcher = new QFutureWatcher<Result>(this);
+        connect(watcher, &QFutureWatcher<Result>::finished, this,
+                [this, watcher, job, graph, identity, snapshot, select] {
+            watcher->deleteLater();
+            if (magnetic_add_job_ != job) return;
+            magnetic_add_job_.reset();
+            QString error;
+            try {
+                if (project_.get() != identity)
+                    throw std::invalid_argument("the project changed during magnetic preparation");
+                validateMagneticAdd(graph);
+                const Result result = watcher->result();
+                if (const auto* refusal = std::get_if<QString>(&result)) {
+                    error = *refusal;
+                } else {
+                    const auto& prepared = std::get<MagneticAddPreparation>(result);
+                    if (publishMagneticAdd(snapshot, prepared.prepared, prepared.withoutIntensity, select,
+                                           prepared.publication(*project_))) {
+                        emit magneticCandidatesAdded(job->request, static_cast<int>(prepared.prepared->size()));
+                        return;
+                    }
+                    emit magneticCandidatesRefused(job->request, lastError());
+                    return;
+                }
+            } catch (const std::exception& refusal) {
+                error = QString::fromUtf8(refusal.what());
+            }
+            setLastError(error);
+            emit magneticCandidatesRefused(job->request, error);
+        });
+        watcher->setFuture(QtConcurrent::run(magneticPool(),
+            [source, candidates, job, index, nodes, startMoments, chosenOrderOnly, primaryChoices]() -> Result {
+                try {
+                    auto prepared = prepareMagneticAdd(source->project, index, *candidates, nodes, startMoments,
+                                                       chosenOrderOnly, primaryChoices, job->stop.get_token(),
+                                                       [&job](std::size_t count) { job->completed.store(count); });
+                    if (job->stop.stop_requested()) return QString();
+                    job->validating.store(true);
+                    prepared.publication = edi::Edit::prepare_magnetic_add(*source, *prepared.prepared);
+                    return prepared;
+                } catch (const std::exception& refusal) {
+                    return QString::fromUtf8(refusal.what());
+                }
+            }));
+    } catch (const std::exception& refusal) {
+        if (magnetic_add_job_ && magnetic_add_job_->request == request) magnetic_add_job_.reset();
+        setLastError(QString::fromUtf8(refusal.what()));
+        return 0;
+    }
+    return request;
+}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented and deletes itself on finished
+
+void ProjectViewModel::cancelMagneticAdd(int request) {
+    if (!magnetic_add_job_ || magnetic_add_job_->request != request) return;
+    magnetic_add_job_->stop.request_stop();
+    magnetic_add_job_.reset();
+}
+
+QString ProjectViewModel::magneticAddProgress(int request) const {
+    if (!magnetic_add_job_ || magnetic_add_job_->request != request) return {};
+    const auto& job = *magnetic_add_job_;
+    if (job.validating.load()) return tr("Checking project constraints…");
+    const std::size_t completed = job.completed.load();
+    if (completed == job.total) return tr("Checking magnetic intensities…");
+    return tr("Preparing magnetic structure %1 of %2…").arg(completed + 1).arg(job.total);
 }
 
 void ProjectViewModel::recordFitAdoption() {
@@ -6630,6 +6840,7 @@ void ProjectViewModel::takeKSnapshot(int index, int experiment, std::vector<edi:
     snapshot->stamp = edi::magnetic_fit_inputs_hash(*project_, static_cast<std::size_t>(experiment));
     snapshot->peaks = std::move(peaks);
     k_snapshot_ = std::move(snapshot);
+    stopPropagationSearch();
     ++k_search_;  // a search still running on an older snapshot is retired
 }
 
@@ -6674,6 +6885,7 @@ void ProjectViewModel::setKNote(const QString& note) {
 
 void ProjectViewModel::changeKMarks() {
     ++k_generation_;
+    stopPropagationSearch();
     ++k_search_;  // a search still running belongs to marks that are about to change
     k_snapshots_.clear();  // every snapshot of the earlier marks is retired
     k_rows_.clear();
@@ -7058,9 +7270,32 @@ QList<MagneticPeak> ProjectViewModel::magneticPeaks(int index, int experiment) {
     return out;
 }
 
+void ProjectViewModel::stopPropagationSearch() noexcept {
+    if (k_search_job_) k_search_job_->stop.request_stop();
+}
+
+void ProjectViewModel::cancelPropagationSearch(qint64 id) {
+    if (k_search_job_ && k_search_job_->snapshot == id) stopPropagationSearch();
+}
+
+QString ProjectViewModel::propagationSearchProgress(qint64 id) const {
+    if (!k_search_job_ || k_search_job_->snapshot != id) return tr("Searching…");
+    const std::scoped_lock lock(k_search_job_->mutex);
+    const auto& progress = k_search_job_->progress;
+    const QString count = QLocale().toString(static_cast<qulonglong>(progress.considered));
+    if (progress.sets) {
+        return tr("Checking %1-arm sets · %2 extensions examined")
+            .arg(progress.members)
+            .arg(count);
+    }
+    return tr("Finding propagation vectors · %1 candidates examined").arg(count);
+}
+
 void ProjectViewModel::findPropagationVectors(qint64 id, bool multi) {
+    stopPropagationSearch();
     const unsigned search = ++k_search_;
-    const QString stale = tr("The data, the structures or the marked peaks changed; mark the peaks again.");
+    const QString stale =
+        tr("The data, the structures or the marked peaks changed; mark the peaks again.");
     if (!kSnapshotCurrent(id)) {
         emit propagationVectorsRefused(stale, id);
         return;
@@ -7069,58 +7304,76 @@ void ProjectViewModel::findPropagationVectors(qint64 id, bool multi) {
     const int index = snapshot->parent;
     const int experiment = snapshot->experiment;
     auto project = std::make_shared<const edi::Project>(*project_);
+    auto job = std::make_shared<KSearchJob>();
+    job->snapshot = id;
+    k_search_job_ = job;
     using Result = std::variant<std::vector<edi::MagneticKRow>, QString>;
     auto* watcher = new QFutureWatcher<Result>(this);
-    connect(watcher, &QFutureWatcher<Result>::finished, this, [this, watcher, search, id, stale] {
-        watcher->deleteLater();
-        // Settled on its own result or retirement: a later search, a change of the marks or of the inputs refuses it.
-        if (search != k_search_ || !kSnapshotCurrent(id)) {
-            emit propagationVectorsRefused(stale, id);
-            return;
-        }
-        const Result result = watcher->result();
-        if (const auto* refusal = std::get_if<QString>(&result)) {
-            emit propagationVectorsRefused(*refusal, id);
-            return;
-        }
-        QList<KVectorRow> rows;
-        const auto& found = std::get<std::vector<edi::MagneticKRow>>(result);
-        std::vector<std::string>& ranked = k_rows_[id];
-        std::vector<QStringList>& ranked_roles = k_row_roles_[id];
-        ranked.clear();
-        ranked_roles.clear();
-        for (const edi::MagneticKRow& r : found) {
-            KVectorRow row;
-            row.rank = static_cast<int>(rows.size());
-            row.k = QString::fromStdString(r.k);
-            row.label = QString::fromStdString(r.label);
-            row.stage = r.stage;
-            row.explained = static_cast<int>(r.explained);
-            row.misfit = r.worst_misfit;
-            row.equallyGood = r.equally_good;
-            row.verdict = QString::fromStdString(r.verdict);
-            row.parentCells = static_cast<int>(r.parent_cells);
-            row.undetermined = static_cast<int>(r.undetermined);
-            row.estimate = QString::fromStdString(r.estimate);
-            for (const std::string& role : r.roles) row.roles.append(QString::fromStdString(role));
-            for (const std::string& member : r.members) row.members.append(QString::fromStdString(member));
-            ranked.push_back(r.k);
-            ranked_roles.push_back(row.roles);
-            rows.push_back(std::move(row));
-        }
-        // No role is shown until the k dialog selects a row (showKRoles).
-        emit propagationVectorsFound(rows, id);
-    });
-    // The task reads the marks through the shared snapshot: copying the vector into it could throw.
-    watcher->setFuture(QtConcurrent::run(magneticPool(), [project, experiment, index, snapshot, multi]() -> Result {
-        try {
-            return edi::magnetic_k_search(*project, static_cast<std::size_t>(experiment), static_cast<std::size_t>(index),
-                                          snapshot->marks, multi);
-        } catch (const std::exception& refusal) {
-            return QString::fromUtf8(refusal.what());
-        }
-    }));
-}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented to this and deleteLater on finished
+    connect(watcher, &QFutureWatcher<Result>::finished, this,
+            [this, watcher, search, id, stale, job] {
+                watcher->deleteLater();
+                if (k_search_job_ == job) k_search_job_.reset();
+                if (job->stop.stop_requested() && kSnapshotCurrent(id)) return;
+                // Settled on its own result or retirement: a later search, a change of the marks
+                // or of the inputs refuses it.
+                if (search != k_search_ || !kSnapshotCurrent(id)) {
+                    emit propagationVectorsRefused(stale, id);
+                    return;
+                }
+                const Result result = watcher->result();
+                if (const auto* refusal = std::get_if<QString>(&result)) {
+                    emit propagationVectorsRefused(*refusal, id);
+                    return;
+                }
+                QList<KVectorRow> rows;
+                const auto& found = std::get<std::vector<edi::MagneticKRow>>(result);
+                std::vector<QStringList>& ranked = k_rows_[id];
+                std::vector<QStringList>& ranked_roles = k_row_roles_[id];
+                ranked.clear();
+                ranked_roles.clear();
+                for (const edi::MagneticKRow& r : found) {
+                    KVectorRow row;
+                    row.rank = static_cast<int>(rows.size());
+                    row.k = QString::fromStdString(r.k);
+                    row.label = QString::fromStdString(r.label);
+                    row.stage = r.stage;
+                    row.explained = static_cast<int>(r.explained);
+                    row.misfit = r.worst_misfit;
+                    row.equallyGood = r.equally_good;
+                    row.verdict = QString::fromStdString(r.verdict);
+                    row.parentCells = static_cast<int>(r.parent_cells);
+                    row.undetermined = static_cast<int>(r.undetermined);
+                    row.estimate = QString::fromStdString(r.estimate);
+                    for (const std::string& role : r.roles)
+                        row.roles.append(QString::fromStdString(role));
+                    for (const std::string& member : r.members)
+                        row.members.append(QString::fromStdString(member));
+                    ranked.push_back(row.members.isEmpty() ? QStringList{row.k} : row.members);
+                    ranked_roles.push_back(row.roles);
+                    rows.push_back(std::move(row));
+                }
+                // No role is shown until the k dialog selects a row (showKRoles).
+                emit propagationVectorsFound(rows, id);
+            });
+    // The task reads the marks through the shared snapshot: copying the vector into it could
+    // throw.
+    watcher->setFuture(QtConcurrent::run(
+        magneticPool(), [project, experiment, index, snapshot, multi, job]() -> Result {
+            try {
+                return edi::magnetic_k_search(
+                    *project, static_cast<std::size_t>(experiment),
+                    static_cast<std::size_t>(index), snapshot->marks, multi, job->stop.get_token(),
+                    [&job](edi::MagneticKProgress progress) {
+                        const std::scoped_lock lock(job->mutex);
+                        job->progress = progress;
+                    },
+                    10);
+            } catch (const std::exception& refusal) {
+                return QString::fromUtf8(refusal.what());
+            }
+        }));
+}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented to this and
+   // deleteLater on finished
 
 void ProjectViewModel::loadScan() {
     evolution_ = new EvolutionViewModel(this);

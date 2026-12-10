@@ -482,6 +482,7 @@ def test_no_unaccounted_project_homes_or_invented_instruments():
             | {'pd-neut-cwl_cosio-d20_2k', 'pd-neut-cwl_cosio-d20_scan-213f'}
             | {'pd-neut-tof_duplex-beer_pseudo-voigt', 'pd-neut-cwl_cosio-d20_biso-tied'}
             | {'pd-neut-cwl_nio-d20_synthetic', 'pd-neut-tof_ho2bacuo5-wish'}
+            | {'pd-neut-cwl_ceb6-d20', 'pd-neut-cwl_ho2banio5-d1b'}
             | catalogue_fitting,
         ),
     ]:

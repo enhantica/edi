@@ -1,0 +1,76 @@
+data_ceb6
+_edi.schema_version 3
+
+_space_group.name_h_m "P 1"
+
+_cell.length_a 16.548124
+_cell.length_b 16.548124
+_cell.length_c 8.274062
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+
+loop_
+_space_group_symop_magn_operation.id
+_space_group_symop_magn_operation.xyz
+1 x,y,z,+1
+2 x+1/2,y,z,-1
+
+loop_
+_space_group_symop_magn_centering.id
+_space_group_symop_magn_centering.xyz
+1 x,y,z,+1
+2 x+1/4,y+3/4,z,+1
+3 x+1/2,y+1/2,z,+1
+4 x+3/4,y+1/4,z,+1
+
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Ce1 Ce a 0.0 0.0 0.0 1 0 Biso
+Ce2 Ce a 0.25 0.0 0.0 1 0 Biso
+Ce3 Ce a 0.0 0.0 0.5 1 0 Biso
+Ce4 Ce a 0.25 0.0 0.5 1 0 Biso
+
+loop_
+_atom_site_moment.label
+_atom_site_moment.crystalaxis_x
+_atom_site_moment.crystalaxis_y
+_atom_site_moment.crystalaxis_z
+Ce1 0.25998456212492999() -0.25998456212492999 0
+Ce2 -0.36704892() 0.36704892 0
+Ce3 0.25998456212492993 -0.25998456212492993 0
+Ce4 0.36704892 -0.36704892 0
+
+loop_
+_magnetic_form_factor.type_symbol
+_magnetic_form_factor.ion
+_magnetic_form_factor.j2_coefficient
+Ce Ce3+ 0
+
+loop_
+_scattering_length.type_symbol
+_scattering_length.length_fm
+Ce 0
+
+_parent_space_group.name_H-M_alt 'P 1'
+_parent_space_group.IT_number 1
+_parent_space_group.transform_Pp_abc 'a,b,c;0,0,0'
+_parent_space_group.child_transform_Pp_abc '4a,4b,2c;0,0,0'
+_parent_space_group.reference_setting standard
+_parent_space_group.derived false
+
+_edi_k_selection.admits all
+
+loop_
+_parent_propagation_vector.id
+_parent_propagation_vector.kxkykz
+A 1/4,1/4,0
+B 1/4,1/4,1/2

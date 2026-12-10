@@ -18,7 +18,8 @@ when:
   ``project_path = edi.download_data('<case>', ...)`` (ADR-0075). Any other mention of
   ``Project.load`` fails. A notebook's cells are read as one program, without its install magics;
 - a file under a case's ``data/`` is not named in its Sources with its sha256;
-- a tutorial, notebook or exclusion entry names something that is not a case, or a fixture has an
+- a tutorial, notebook or exclusion entry names neither a catalogue case nor a prepared lesson
+  case, or a fixture has an
   ``index.md`` page (a fixture's page is its ``README.md``);
 - the ``app-only`` rows, app examples without their catalogue form yet, are not exactly the
   declared list below with its reason, or a row is both a case and app-only;
@@ -303,7 +304,9 @@ def fetched(source: str) -> list[str]:
     ]
 
 
-def check_tutorial(root: Path, case: str, problems: list[str]) -> str | None:
+def check_tutorial(
+    root: Path, case: str, problems: list[str], prepared: str | None = None
+) -> str | None:
     """A tutorial builds its case from the collection's entries, or loads the case's project.
 
     A tutorial builds the case from its structures and data; a tutorial about loading a project
@@ -329,11 +332,17 @@ def check_tutorial(root: Path, case: str, problems: list[str]) -> str | None:
         problems.append(f'{case}: no notebook {notebook.relative_to(root)}')
     for kind, program in programs.items():
         found = loads([program])
+        ids = fetched(program)
+        if prepared is not None:
+            if found != [prepared] or ids:
+                problems.append(
+                    f'{case}: its {kind} must open the prepared project {prepared!r} once'
+                )
+            continue
         if found not in ([], [downloaded(case)]):
             problems.append(
                 f'{case}: its {kind} may load only {downloaded(case)}, once, not {found}'
             )
-        ids = fetched(program)
         if not ids:
             problems.append(f'{case}: its {kind} fetches nothing from the collection')
         problems.extend(
@@ -342,6 +351,26 @@ def check_tutorial(root: Path, case: str, problems: list[str]) -> str | None:
             if entry != case and not entry.startswith(case + '-')
         )
     return source.relative_to(root).as_posix() if source.is_file() else None
+
+
+def prepared_cases(root: Path, registered: set[str], problems: list[str]) -> dict[str, str]:
+    """The archive projects a Python lesson opens as a local folder."""
+    prepared_cases = {}
+    records = root / 'docs/user/lessons/records'
+    for path in sorted(records.glob('*.yml')):
+        lesson = yaml.safe_load(read(path))
+        start = lesson['start']
+        folder = start.get('prepared')
+        if not folder or 'python' not in lesson['interfaces']:
+            continue
+        for row in start.get('cases', []):
+            case = row['case']
+            if case in registered:
+                continue
+            if case in prepared_cases:
+                problems.append(f'{path.relative_to(root)}: repeated prepared tutorial {case}')
+            prepared_cases[case] = folder
+    return prepared_cases
 
 
 def exclusion_entries(root: Path, problems: list[str]) -> list[str]:
@@ -384,15 +413,20 @@ def survey(root: Path) -> tuple[list[str], list[tuple[str, str | None, str | Non
         if (count := excluded.count(f'{case}.ipynb')) != 1:
             problems.append(f'{case}: {EXCLUSIONS} lists its notebook {count} times')
         facts.append((case, title, tutorial, data_files))
-    known = set(cases)
+    prepared = prepared_cases(root, set(ids), problems)
+    for case, folder in prepared.items():
+        check_tutorial(root, case, problems, prepared=folder)
+        if (count := excluded.count(f'{case}.ipynb')) != 1:
+            problems.append(f'{case}: {EXCLUSIONS} lists its notebook {count} times')
+    known = set(cases) | prepared.keys()
     problems.extend(
-        f"{path.relative_to(root)} is not a catalogue case's tutorial"
+        f'{path.relative_to(root)} has no catalogue case or prepared lesson'
         for path in sorted((root / TUTORIALS_DIR).iterdir())
         if path.name not in NOT_TUTORIALS
         and not (path.suffix in {'.py', '.ipynb'} and path.stem in known)
     )
     problems.extend(
-        f"{EXCLUSIONS}: {entry} is not a catalogue case's notebook"
+        f'{EXCLUSIONS}: {entry} has no catalogue case or prepared lesson'
         for entry in excluded
         if not (entry.endswith('.ipynb') and entry.removesuffix('.ipynb') in known)
     )

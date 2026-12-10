@@ -119,8 +119,8 @@ steps:
     '
   callouts:
   - title: Read the symmetry modes
-    text: '**Symmetry modes** lists the magnetic modes of the parent group Pnma, grouped by irrep and direction.
-      Find **m2(a)** under **mY1 (a)**. Its **Amplitude** starts at 14.21 μB. The **mΓ3⁻ (a)** amplitudes stay at zero.'
+    text: '**Magnetic modes** lists the modes of the parent group Pnma. Find **m2(a)** beside
+      **mY1 (a)**. Its **Amplitude** starts at 14.21 μB. The **mΓ3⁻ (a)** amplitudes stay at zero.'
     page: structure
     target: symmetryModes.list
     tab: basic
@@ -205,15 +205,15 @@ steps:
 
     '
   callouts:
-  - title: Show the Symmetry modes parameters
-    text: Choose **Symmetry modes** as the category filter above the **Parameters** table.
+  - title: Show the Magnetic modes parameters
+    text: Choose **Magnetic modes** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
-    check: pick:parameters.category=Symmetry modes
+    check: pick:parameters.category=Magnetic modes
     tab: basic
   - title: Read the fitted amplitude of mode 2
     text: 'Find **mY1 (a) m2(a)** in the **Parameters** table. Its fitted amplitude is about 14.23 μB. FullProf gives
-      14.21 μB with an s.u. of 0.85 μB. Next is lesson 6.1, Two phases in one pattern.'
+      14.21 μB with an s.u. of 0.85 μB. Next is lesson 5.8, Fit CeB₆ with two propagation vectors.'
     page: analysis
     target: parameters.value@iso_magneticmode.2.value
     tab: basic
@@ -230,4 +230,4 @@ results:
 data:
 - Catalogue project `pd-neut-tof_ho2bacuo5-wish` → `projects/pd-neut-tof_ho2bacuo5-wish.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - '[Case inputs and FullProf''s amplitudes](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/PROVENANCE.md)'
-next: '6.1'
+next: '5.8'

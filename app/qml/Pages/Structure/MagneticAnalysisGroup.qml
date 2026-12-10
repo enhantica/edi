@@ -20,7 +20,36 @@ SideBarGroup {
     // The popup this group opens (MagneticPopup), declared on the page.
     property Component popupComponent: null
 
-    readonly property bool crystal: structure !== null && !structure.magnetic
+    property var analysisInput: ({
+            parent: -1,
+            ambiguousParent: false,
+            parentChoices: []
+        })
+
+    function refreshAnalysisInput() {
+        const index = project === null ? -1 : project.currentStructureIndex;
+        if (index >= 0 && structure !== null && structure.magnetic) {
+            analysisInput = project.magneticAnalysisInput(index);
+        } else {
+            analysisInput = {
+                parent: structure === null ? -1 : index,
+                ambiguousParent: false,
+                parentChoices: []
+            };
+        }
+    }
+
+    onProjectChanged: refreshAnalysisInput()
+    onStructureChanged: refreshAnalysisInput()
+    Connections {
+        target: group.project
+        function onProjectEdited() {
+            group.refreshAnalysisInput();
+        }
+        function onCurrentStructureIndexChanged() {
+            group.refreshAnalysisInput();
+        }
+    }
 
     readonly property string openKey: "Tools:magnetic_analysis"
     pinKey: openKey
@@ -39,22 +68,47 @@ SideBarGroup {
             width: parent.width
             wrapMode: Text.Wrap
             color: EaStyle.Colors.themeForegroundMinor
-            text: group.crystal ? qsTr("The magnetic space groups of this structure for a propagation vector k, to add as magnetic structures.") : qsTr("Choose the Crystal structure a magnetic structure came from to analyse it.")
+            text: {
+                if (group.analysisInput.ambiguousParent)
+                    return qsTr("Several Crystal rows match. Choose the parent you want to analyse.");
+                if (group.analysisInput.parentChoices.length > 0)
+                    return qsTr("Choose the Crystal parent to analyse this structure's propagation vectors.");
+                return group.analysisInput.parent >= 0 ? qsTr("Find magnetic space groups of the crystal for the selected propagation vectors.") : qsTr("Load the matching Crystal parent to analyse this magnetic structure.");
+            }
         }
         EaElements.SideBarButton {
             objectName: "spaceGroup.magneticAnalysis"
             wide: true  // the row to itself, as the sidebar's other single actions
-            enabled: group.crystal && group.project !== null && group.popupComponent !== null
+            enabled: group.popupComponent !== null && (group.analysisInput.parent >= 0 || group.analysisInput.parentChoices.length > 0)
             fontIcon: "ed:magnetic-form-factors"
-            text: qsTr("Magnetic symmetry analysis…")
+            text: group.analysisInput.parentChoices.length > 0 ? qsTr("Choose Crystal parent…") : qsTr("Magnetic symmetry analysis…")
             onClicked: {
+                const input = group.project.magneticAnalysisInput(group.project.currentStructureIndex);
+                if (input.parentChoices.length > 0) {
+                    const dialog = magneticParentComponent.createObject(Overlay.overlay, {
+                        project: group.project,
+                        analysisComponent: group.popupComponent,
+                        childIndex: input.child,
+                        parentIndexes: input.parentChoices
+                    }) as AppDialog;
+                    dialog.open();
+                    return;
+                }
+                if (input.parent < 0)
+                    return;
                 const popup = group.popupComponent.createObject(Overlay.overlay, {
                     project: group.project,
-                    structureIndex: group.project.currentStructureIndex,
-                    structure: group.structure
+                    structureIndex: input.parent,
+                    initialMembers: input.members,
+                    structure: group.project.structureAt(input.parent)
                 }) as MagneticPopup;
                 popup.open();
             }
         }
+    }
+
+    Component {
+        id: magneticParentComponent
+        MagneticParentDialog {}
     }
 }

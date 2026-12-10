@@ -31,6 +31,19 @@ TRANSITIONS = {
 }
 
 
+def source_reader_values(row, original, data, expected):
+    name = original.relative_to(case.ROOT).as_posix()
+    expected = source_free_markers.reader_values(name, expected, data)
+    expected = shared_taurine.reader_values(name, expected, data)
+    if row['path'] == 'tests/fixtures/e02_t2_ncaf_5bank/published_cod_1000236.cif':
+        symbol = '_atom_site_type_symbol'
+        assert expected[symbol] == ['Ca', 'Al', 'Na', 'F', 'F', 'F'], (
+            'COD 1000236 transition starts from the frozen neutral-element reader pin'
+        )
+        expected[symbol] = case.columns(data.decode())[symbol]
+    return expected
+
+
 @pytest.mark.parametrize('row', PINS['rows'], ids=lambda row: row['kind'] + ':' + row['path'])
 def test_main_reader_model_regression_pin_changes_only_published_parameter_state(tmp_path, row):
     api = importlib.import_module(case.API)
@@ -63,9 +76,7 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
         else:
             expected[name] = transition['after']
     expected = reader_values(row['path'], expected, row['values'])
-    name = original.relative_to(case.ROOT).as_posix()
-    expected = source_free_markers.reader_values(name, expected, data)
-    expected = shared_taurine.reader_values(name, expected, data)
+    expected = source_reader_values(row, original, data, expected)
     published = Path(row['path']).suffix.lower() == '.cif'
     assert set(actual) == set(expected), (
         'The regression pin retains exactly the declared saved model fields'
