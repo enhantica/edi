@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <random>
 #include <string>
@@ -524,7 +525,7 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(bool extractsIntensities READ extractsIntensities NOTIFY extractsIntensitiesChanged)
 
    public:
-    StructureViewModel(const SavedFile& saved, edi::Structure& structure, ProjectEditor& editor,
+    StructureViewModel(const SavedFile& saved, std::shared_ptr<edi::Structure> held, ProjectEditor& editor,
                        ParameterRegistry& registry, QObject* parent);
     QString name() const { return name_; }
     void setName(const QString& name);
@@ -626,6 +627,8 @@ class StructureViewModel : public QObject {
     void syncAtomTypes();
     void syncCalcMethod();
 
+    // Held while this exists: an Undo replaces the project's structures before the lists drop their rows.
+    std::shared_ptr<edi::Structure> held_;
     edi::Structure& structure_;
     edi::SceneSource scene_source_;
 #if EDI_UI_INSTRUMENTATION

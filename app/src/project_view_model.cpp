@@ -9962,7 +9962,7 @@ void ProjectViewModel::removeExperimentBlocks(const std::vector<std::size_t>& me
         removeExperiment(static_cast<int>(members.front()));
         return;
     }
-    // Every dataset of the experiment in one step, so one Undo brings them all back.
+    // Every dataset of the experiment in one edit.
     edi::Project& project = *project_;
     std::vector<const edi::ExperimentBase*> gone;
     for (const std::size_t dataset : members)
@@ -12027,7 +12027,7 @@ void ProjectViewModel::syncBlocks() {
             for (StructureViewModel* model : structure_models_) {
                 found = model->structure() == &block ? model : found;
             }
-            next.append(found != nullptr ? found : new StructureViewModel(savedFileFunction(), block, *this, *registry_, this));
+            next.append(found != nullptr ? found : new StructureViewModel(savedFileFunction(), project_->structures[i], *this, *registry_, this));
         }
         for (StructureViewModel* model : structure_models_) {
             if (!next.contains(model)) {
@@ -12045,7 +12045,7 @@ void ProjectViewModel::syncBlocks() {
                 found = model->experiment() == &block && model->madeForType() ? model : found;
             }
             if (found == nullptr) {
-                found = new ExperimentViewModel(savedFileFunction(), *project_, block, *this, *registry_, this);
+                found = new ExperimentViewModel(savedFileFunction(), *project_, project_->experiments[i], *this, *registry_, this);
                 // A followed scan waits for a shown pattern chart; one shown again asks for the next pattern.
                 connect(found, &ExperimentViewModel::patternShownChanged, this, [this, found] {
                     if (fit_ != nullptr && found == currentExperiment()) {
