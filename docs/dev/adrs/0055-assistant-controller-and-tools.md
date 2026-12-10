@@ -2686,8 +2686,9 @@ the control it leads to, so no tool names a page or a tab itself. Absorption par
 Extra, as the other categories' parameters are in theirs. The checks of an operation's owner after navigation stay.
 
 `tools/checks/assistant_control_routes.py` reads each control's place from the QML that declares it, through the page,
-its tab and the group it is in, and fails on an entry that says another. A page, tab or tier written in the view model
-fails too.
+its tab and the group it is in, and fails on an entry that says another. A control in a dialog is in no group; its entry
+may name the group the dialog opens from, so that the assistant waits for the control there. A name set by a condition
+counts with both its branches. A page, tab or tier written in the view model fails too.
 
 ## The assistant demo is not part of the app
 
