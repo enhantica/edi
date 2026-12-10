@@ -470,38 +470,41 @@ def test_instrument_cli_lists_only_the_kept_operations():
 
 APP_CONTROLS = {
     'Pages/Experiment/ExperimentsGroup.qml': """
-        datasets.choice datasets.copy datasets.replaceScan datasets.scan datasets.separate
-        datasets.series datasets.series.groups experiments.color.${row.index}
-        experiments.create experiments.duplicate experiments.file.${row.index}
-        experiments.fit.${row.index} experiments.instrument.${row.index}
-        experiments.instrument.export experiments.instrument.fromFile
-        experiments.instrumentBank.${index} experiments.instrumentBankMenu
-        experiments.instrumentExport.${index} experiments.instrumentExportMenu
-        experiments.instrumentMenu experiments.list experiments.load
-        experiments.load.dataFile experiments.load.dataFolder experiments.load.dataMenu
-        experiments.load.dataSeries experiments.load.dataWeb
-        experiments.load.experimentFile experiments.load.experimentWeb
-        experiments.load.menu experiments.loadData.${row.index}
-        experiments.loadInstrument.${row.index} experiments.name.${row.index}
+        datasets.choice datasets.copy datasets.fileSeries datasets.fileSeries.all
+        datasets.fileSeries.all.note datasets.fileSeries.copy datasets.fileSeries.first
+        datasets.fileSeries.first.note datasets.replaceScan datasets.scan datasets.scan.note
+        datasets.separate datasets.separate.note datasets.series datasets.series.groups
+        datasets.series.note experiments.color.${row.index} experiments.create
+        experiments.datasets.${row.index} experiments.duplicate experiments.fit.${row.index}
+        experiments.header.datasets experiments.header.fitted experiments.header.instrument
+        experiments.header.name experiments.header.type experiments.instrument.export
+        experiments.instrument.fromFile experiments.instrumentExport.${index}
+        experiments.instrumentExportMenu experiments.instrumentMenu experiments.list
+        experiments.load experiments.load.dataAddress experiments.load.dataFile
+        experiments.load.dataFolder experiments.load.dataMenu experiments.load.dataSeries
+        experiments.load.dataWeb experiments.load.experimentAddress
+        experiments.load.experimentFile experiments.load.experimentWeb experiments.load.menu
+        experiments.loadData.${row.index} experiments.name.${row.index}
         experiments.remove.${row.index} experiments.row.${index}
-        experiments.start.${row.index} experiments.template.${row.index} group.experiments
+        experiments.type.${row.index} group.experiments
     """,
     'Pages/Experiment/ExperimentTypeGroup.qml': """
-        experimentType experimentType.beamMode experimentType.dimensionality
-        experimentType.polarisation experimentType.radiationProbe
-        experimentType.sampleForm experimentType.scatteringType
+        ${row.objectName}.beamMode ${row.objectName}.dimensionality
+        ${row.objectName}.polarisation ${row.objectName}.radiationProbe
+        ${row.objectName}.sampleForm ${row.objectName}.scatteringType experimentType
     """,
     'Pages/Experiment/DataStatusRows.qml': """
-        experiments.cancelReading experiments.collectionDataPending
-        experiments.dataFileNotFound experiments.dataNotFound experiments.downloadData
-        experiments.locateFile experiments.locateFolder experiments.readingData
-        experiments.readingData.progress
+        experiments.collectionDataPending experiments.dataFileNotFound
+        experiments.dataNotFound experiments.downloadData experiments.locateFile
+        experiments.locateFolder
     """,
     'Pages/Experiment/PeakGroup.qml': """
-        peak.instrumentFile peak.instrumentLock peak.resolutionTable peak.type
+        peak.instrumentFile peak.instrumentLock peak.resolutionTable
+        peak_profile.cutoff_widths peak_profile.function peak_profile.section.instrument
+        peak_profile.section.microstructure
     """,
     'Pages/Experiment/PeakExtrasGroup.qml': """
-        peak.cutoff_fwhm peak.cutoff_fwhm.auto
+        peak_profile.cutoff_widths peak_profile.cutoff_widths.auto
     """,
     'Components/TextTab.qml': """
         text.apply text.discard text.highlighter text.refusal text.show text.view
