@@ -11488,6 +11488,14 @@ void ApplicationInfo::searchPositionPopup(const QJSValue& opening) const {
         return QJSValueList{numberMath(f, "max", [&] { return QJSValueList{QJSValue(0), panelUsageRead(f, component, "currentIndex")}; }), assistantContextField(f, "ListView", "Contain")};
     });
 }
+double ApplicationInfo::widestOfRows(int count, const QJSValue& width) const {
+    const auto f = panelUsageEngine(this); const int read = count > 1000 ? 200 : count; double widest = 0;
+    for (int place = 0; panelUsageReady(f) && place < read; ++place) {
+        const int row = place < read / 2 ? place : count - read + place;
+        widest = std::max(widest, projectCall(f, width, {QJSValue(row)}).toNumber());
+    }
+    return widest;
+}
 QJSValue ApplicationInfo::searchAnyMatch() const {
     const auto f = panelUsageEngine(this); if (panelUsageContextRead(f, "filter").strictlyEquals(QJSValue(QStringLiteral("")))) return QJSValue(true);
     if (panelUsageTruth(panelUsageContextRead(f, "typedEntry"))) return QJSValue(true);  // the box takes the text as typed
@@ -11511,14 +11519,16 @@ void ApplicationInfo::searchPlacePopup(const QJSValue& opening) const {
     const auto top = panelUsageRead(f, panelUsageMemberCall(f, component, "mapToItem", {consentNull(), QJSValue(0), QJSValue(0)}), "y");
     const auto windowHeight = panelUsageRead(f, window, "height"), belowTop = viewArithmetic(f, windowHeight, top, 0);
     const auto belowComponent = viewArithmetic(f, belowTop, panelUsageRead(f, component, "height"), 0), below = viewArithmetic(f, belowComponent, panelUsageRead(f, popup, "bottomMargin"), 0);
-    const auto above = viewArithmetic(f, top, panelUsageRead(f, popup, "topMargin"), 0); double entries = 0;
-    for (int index = 0; panelUsageReady(f) && assistantRelation(f, QJSValue(double(index)), panelUsageRead(f, component, "count"), 0); ++index)
+    const auto above = viewArithmetic(f, top, panelUsageRead(f, popup, "topMargin"), 0);
+    // With nothing typed every entry shows, so no entry is read: a long scan's list opened slowly counting them.
+    const bool searching = !panelUsageRead(f, component, "filter").strictlyEquals(QJSValue(QString()));
+    double entries = searching ? 0 : panelUsageRead(f, component, "count").toNumber();
+    for (int index = 0; searching && panelUsageReady(f) && assistantRelation(f, QJSValue(double(index)), panelUsageRead(f, component, "count"), 0); ++index)
         if (panelUsageTruth(panelUsageDeferredMemberCall(f, component, "matches", [&] { return QJSValueList{panelUsageMemberCall(f, component, "textAt", {QJSValue(double(index))})}; }))) ++entries;
     const auto header = searchHeaderItem(f, popup); const auto style = panelUsageContextRead(f, "EaStyle"), pixels = panelUsageRead(f, panelUsageRead(f, style, "Sizes"), "comboBoxHeight");
     const auto rows = viewArithmetic(f, QJSValue(entries), pixels, 1), headerHeight = panelUsageTruth(header) ? panelUsageRead(f, header, "height") : QJSValue(0);
     const auto first = panelUsageAdd(f, rows, headerHeight), padded = panelUsageAdd(f, first, panelUsageRead(f, popup, "topPadding")); const auto wanted = panelUsageAdd(f, padded, panelUsageRead(f, popup, "bottomPadding"));
     // A search shortens the list on the side it opened on: the field being typed into does not cross the box.
-    const bool searching = !panelUsageRead(f, component, "filter").strictlyEquals(QJSValue(QString()));
     const bool under = searching ? assistantRelation(f, panelUsageRead(f, popup, "y"), QJSValue(0), 2)
                                  : assistantRelation(f, below, wanted, 2) || assistantRelation(f, below, above, 2);
     if (under) {

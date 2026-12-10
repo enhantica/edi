@@ -863,6 +863,9 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void tableRowDestroyed() const;
     /// Searchable popup filtering, geometry and existing opening/request lifecycle.
     Q_INVOKABLE void searchPositionPopup(const QJSValue& opening) const;
+    // The widest of a list's rows, `width(row)` of each, over a bounded number of them (ADR-0103 T5): every row up to
+    // 1000, and of a longer list its first and last hundred, since numbered names grow longer towards the end.
+    Q_INVOKABLE double widestOfRows(int count, const QJSValue& width) const;
     Q_INVOKABLE QJSValue searchAnyMatch() const;
     Q_INVOKABLE QJSValue searchFolded(const QJSValue& text) const;
     Q_INVOKABLE void searchPlacePopup(const QJSValue& opening) const;
