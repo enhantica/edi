@@ -552,6 +552,80 @@ WebAddressSession {
         compare(snapshot(project), before, "The RAW folder refusal leaves the measured project and Undo unchanged");
     }
 
+    function check_superseded_address_data() {
+        return [{tag: "gsas"}, {tag: "plain"}];
+    }
+
+    function check_superseded_address(data) {
+        prepareMeasured();
+        const project = Session.project;
+        const address = openAddress("data");
+        const storage = storageControls(address)[0];
+        if (storage.checked)
+            click(storage);
+        compare(storage.checked, false, "The first address requests a link and therefore a content check");
+        const prefix = origin() + "/replacement/";
+        const before = project.startedDataLoad();
+        const settlements = [];
+        const record = (id, loaded) => settlements.push([id, loaded]);
+        let replaced = false;
+        let first = [];
+        // Register before the window starts checking. Submitting from this listener
+        // changes the address before the first result reaches the window's listener.
+        const checked = (request, accepted) => {
+            if (replaced)
+                return;
+            replaced = true;
+            first = [request, accepted, project.startedDataLoad()];
+            click(storage);
+            submitAddress(address, prefix + "second.dat");
+        };
+        project.filesChecked.connect(checked);
+        project.dataLoadSettled.connect(record);
+        try {
+            MeasuredLoad.run(this, app, project,
+                             () => submitAddress(address, prefix + "first-" + data.tag + ".dat"),
+                             {uncheck: ["excludedRegions", "background", "scale"]});
+            verify(replaced && first[0] > 0 && first[1] && first[2] === before,
+                   "The second address is entered at the first successful check before its load starts");
+            compare(settlements, [[project.startedDataLoad(), true]],
+                    "Only the second address publishes a measured-data load");
+            tryVerify(() => !project.loadingData &&
+                           JSON.stringify(measured()) === JSON.stringify([[25, 9, 3], [40, 16, 4], [55, 25, 5]]),
+                      5000, "The experiment contains exactly the second address's measured observations");
+            verify(!address.opened, "The superseded address cannot reopen the window with an old refusal");
+        } finally {
+            project.filesChecked.disconnect(checked);
+            project.dataLoadSettled.disconnect(record);
+        }
+    }
+
+    function check_single_raw_folder_data() {
+        return [{tag: "binary"}, {tag: "gsas"}];
+    }
+
+    function check_single_raw_folder(data) {
+        prepareMeasured();
+        const project = Session.project;
+        const before = snapshot(project);
+        const url = origin() + "/raw-only-" + data.tag + "/";
+        if (data.tag === "binary") {
+            const address = submitFolder(url, true);
+            addressRefusal(address, url, text => /folder/i.test(text) && /\.raw/i.test(text) && /GSAS/i.test(text));
+            compare(snapshot(project), before, "Refusing the only binary RAW preserves the observations and Undo");
+            address.reject();
+        } else {
+            MeasuredLoad.run(this, app, project, () => submitFolder(url, true),
+                             {uncheck: ["excludedRegions", "background", "scale"]});
+            tryVerify(() => !project.loadingData &&
+                           JSON.stringify(measured()) === JSON.stringify([[12.5, 20, 2], [15, 48, 4], [17.5, 128, 8]]),
+                      5000, "The single GSAS RAW file in the folder supplies one measured experiment");
+            verify(!project.scan && !project.series, "One listed measurement cannot be treated as a scan or series");
+            compare(project.experiments.count, before[0], "The one-file route publishes only the selected experiment");
+        }
+        verify(!datasetQuestion(), "One listed RAW candidate cannot open the scan choices");
+    }
+
     function check_single_gsas() {
         const location = prepareMeasured();
         const project = Session.project;

@@ -38,6 +38,8 @@ FOLDER_CASES = {
         '03-instrument.raw': b'\0binary RAW',
     },
     'raw-too-few': {'01-powder.raw': GSAS, '02-instrument.raw': b'\0binary RAW'},
+    'raw-only-binary': {'01-instrument.raw': b'\0binary RAW'},
+    'raw-only-gsas': {'01-powder.raw': GSAS},
     'same-suffix': {
         '01-text.txt': TEXT_PATTERNS['01-first.dat'],
         '02-text.txt': TEXT_PATTERNS['02-second.dat'],
@@ -96,6 +98,9 @@ def online_project(tmp_path, monkeypatch):
         payloads['/folder/01-good.dat'] = b'20 25 5\n35 36 6\n50 49 7\n'
         payloads['/folder/02-gsas.gss'] = GSAS
         payloads['/single/pattern.dat'] = GSAS
+        payloads['/replacement/first-gsas.dat'] = GSAS
+        payloads['/replacement/first-plain.dat'] = TEXT_PATTERNS['01-first.dat']
+        payloads['/replacement/second.dat'] = TEXT_PATTERNS['02-second.dat']
         payloads['/01-bank.gss'] = GSAS
         payloads['/nexus-folder/'] = (
             b'<a href="01-good.nxs">01-good.nxs</a><a href="02-good.h5">02-good.h5</a>'
@@ -106,7 +111,15 @@ def online_project(tmp_path, monkeypatch):
             case: {
                 **(
                     {}
-                    if case in {'same-suffix', 'gsas-only', 'raw-folder', 'raw-too-few'}
+                    if case
+                    in {
+                        'same-suffix',
+                        'gsas-only',
+                        'raw-folder',
+                        'raw-too-few',
+                        'raw-only-binary',
+                        'raw-only-gsas',
+                    }
                     else TEXT_PATTERNS
                 ),
                 **{
@@ -196,7 +209,15 @@ def test_downloaded_folder_refuses_a_scan_of_separate_nexus_files(online_project
     tuple(
         case
         for case in FOLDER_CASES
-        if case not in {'series-among-files', 'gsas-only', 'raw-folder', 'raw-too-few'}
+        if case
+        not in {
+            'series-among-files',
+            'gsas-only',
+            'raw-folder',
+            'raw-too-few',
+            'raw-only-binary',
+            'raw-only-gsas',
+        }
     ),
 )
 def test_mixed_folder_accounts_for_every_measurement(online_project, location, organization, case):
@@ -305,3 +326,26 @@ def test_raw_folder_counts_only_measurements_before_refusing(online_project, loc
         assert expected <= {path for path, _ in requests}, (
             'The web route inspects the measured and binary RAW files before refusing the folder'
         )
+
+
+@pytest.mark.parametrize('first', ['gsas', 'plain'])
+def test_new_web_address_supersedes_a_pending_file_check(online_project, first):
+    qt, requests = online_project
+    qt.check('superseded_address', first)
+    paths = [path for path, _ in requests]
+    prior, latter = f'/replacement/first-{first}.dat', '/replacement/second.dat'
+    assert prior in paths and latter in paths and paths.index(prior) < paths.index(latter), (
+        'The first file is downloaded and checked before the second address replaces it'
+    )
+
+
+@pytest.mark.parametrize('kind', ['binary', 'gsas'])
+def test_web_folder_with_one_listed_raw_is_still_a_folder(online_project, kind):
+    qt, requests = online_project
+    qt.check('single_raw_folder', kind)
+    folder = f'/raw-only-{kind}/'
+    leaf = '01-powder.raw' if kind == 'gsas' else '01-instrument.raw'
+    paths = [path for path, _ in requests]
+    assert folder in paths and folder + leaf in paths, (
+        'The web folder requests its only RAW candidate before deciding what it holds'
+    )

@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T17:36:53Z
+# measured_utc = 2026-12-10T17:44:44Z
 #
-# Recorded from: joint online acceptance collection from both merge parents
-# Collected tests: 315840; with a reported duration: 116889
+# Recorded from: Review 3 focused pytest collection and GSAS native declarations
+# Collected tests: 315854; with a reported duration: 116889
 # Module-scoped fixture costs recorded: 252
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315773
-# inventory_cpp = 67
+# inventory_python = 315786
+# inventory_cpp = 68
 # inventory_measured = 222218
-# inventory_unmeasured = 93622
+# inventory_unmeasured = 93636
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119705
+# inventory_pr_python = 119718
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -510,11 +510,14 @@ UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.p
 UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[copy_scan]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[dialog_default_copies]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[link_refused]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[missing_bank_difc]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[mixed_scan_notice]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[temperature_scan]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[two_banks]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[uncalibrated]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_large_selection_checks_files_off_the_window_thread[gsas-last]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_large_selection_checks_files_off_the_window_thread[plain]
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.py::test_large_selection_checks_files_off_the_window_thread[removed-target]
 0.003	tests/integration/app/test_legend_marks.py::test_actual_legend_marks_preserve_geometry_and_element_parity
 0.000	tests/integration/app/test_legend_marks.py::test_each_legend_boundary_executes_in_the_actual_host[jmol]
 0.000	tests/integration/app/test_legend_marks.py::test_each_legend_boundary_executes_in_the_actual_host[pattern]
@@ -1503,6 +1506,7 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transf
 UNMEASURED:over-bound-in-focused-run	tests/integration/cpp/test_d1b_fullprof_modes.cpp::D1B high-temperature mode fit reaches the FullProf summary
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS detector metadata retain bank temperatures and ignore the monitor
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS new detector banks discard imported FullProf resolution and corrections
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS unmatched banks reset detector inputs and retain the constant wavelength beam
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_gsas_bank_header.cpp::GSAS unnumbered calibration requires one detector within five percent
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::An invalid disabled second candidate row refuses the whole transaction
 UNMEASURED:over-tier-bound-in-isolated-baseline-replay	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic Gamma and X Add saves the restricted disjoint primary choice
@@ -203236,6 +203240,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::t
 0.000	tests/integration/py/test_gsas_measured_data.py::test_plain_pattern_can_mention_bank_in_a_comment
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_ralf_centres_obey_header_edge_and_width_across_rebin_sections[step-changes]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_ralf_centres_obey_header_edge_and_width_across_rebin_sections[uniform-centre-spacing-with-unequal-edges]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_tof_gsas_units_warning_is_once_per_python_load[plain-banks]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_tof_gsas_units_warning_is_once_per_python_load[plain-factory]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_tof_gsas_units_warning_is_once_per_python_load[plain-project]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_tof_gsas_units_warning_is_once_per_python_load[tof-gsas-banks]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_tof_gsas_units_warning_is_once_per_python_load[tof-gsas-factory]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_tof_gsas_units_warning_is_once_per_python_load[tof-gsas-project]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_tof_start_records_use_the_next_edge[RALF-ALT]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_tof_start_records_use_the_next_edge[RALF-FXYE]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_tof_start_records_use_the_next_edge[RALF-FXY]
@@ -211243,6 +211253,8 @@ UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[with-gsas-scan-web]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[with-gsas-separate-local]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_mixed_folder_accounts_for_every_measurement[with-gsas-separate-web]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_new_web_address_supersedes_a_pending_file_check[gsas]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_new_web_address_supersedes_a_pending_file_check[plain]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_partly_refused_web_structure_folder_keeps_address
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_raw_folder_counts_only_measurements_before_refusing[local]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_raw_folder_counts_only_measurements_before_refusing[web]
@@ -211251,6 +211263,8 @@ UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_single_web_address_copies_a_gsas_pattern_under_another_extension
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_web_folder_as_joint_series[good]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_web_folder_as_joint_series[late-refusal]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_web_folder_with_one_listed_raw_is_still_a_folder[binary]
+UNMEASURED:awaiting-candidate-run	tests/system/app/test_online_load_refusal.py::test_web_folder_with_one_listed_raw_is_still_a_folder[gsas]
 0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[About-/about/-True]
 0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Application-/application/-True]
 0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Home-/-False]

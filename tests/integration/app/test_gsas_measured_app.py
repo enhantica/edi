@@ -136,10 +136,12 @@ def inputs(mailbox, project, *, fitting=False):
         'no-calibration.gss',
         re.sub(r'^# Total flight path .*\n', '', banked_text, flags=re.MULTILINE),
     )
+    plain = write_pattern(source, '00-plain.dat', '2010 5 1\n2030 7 2\n2050 9 3\n')
     (mailbox / 'gsas.json').write_text(
         json.dumps({
             'project': project.as_uri(),
             'single': single.as_uri(),
+            'plain': plain.as_uri(),
             'banked': banked.as_uri(),
             'good': [file.as_uri() for file in good],
             'bad': [file.as_uri() for file in bad],
@@ -170,6 +172,8 @@ def inputs(mailbox, project, *, fitting=False):
         'calibration_refuses:ambiguous',
         'calibration_refuses:missing',
         'temperature_scan',
+        'mixed_scan_notice',
+        'missing_bank_difc',
     ],
 )
 def test_desktop_gsas_load(tmp_path, case):
@@ -215,7 +219,7 @@ def test_desktop_gsas_load(tmp_path, case):
 @pytest.mark.skipif(
     sys.platform != 'linux', reason='The file-probe witness uses a Linux named pipe'
 )
-@pytest.mark.parametrize('kind', ['plain', 'gsas-last'])
+@pytest.mark.parametrize('kind', ['plain', 'gsas-last', 'removed-target'])
 def test_large_selection_checks_files_off_the_window_thread(tmp_path, kind):
     mailbox, project = tmp_path / 'host', tmp_path / 'project'
     inputs(mailbox, project)
@@ -241,14 +245,15 @@ def test_large_selection_checks_files_off_the_window_thread(tmp_path, kind):
         ) as host:
             host.send('worker_probe', kind)
             heartbeat, _ = host.receive('GSAS_CHECK_HEARTBEAT ')
-            assert json.loads(heartbeat) == {'dialog': False}, (
+            expected = {'dialog': False, 'removed': kind == 'removed-target'}
+            assert json.loads(heartbeat) == expected, (
                 'The window processes a queued event while the file check waits for bytes'
             )
             os.write(descriptor, b'\0' * 4096)
             receipt, output = host.receive('ONLINE_RESULT ')
             host.failed = json.loads(receipt) != {'id': host.sequence, 'passed': True}
             assert not host.failed, (
-                f'The released file check reaches the correct storage choice: {output}'
+                f'The released file check respects the selected files and target: {output}'
             )
     finally:
         os.close(descriptor)

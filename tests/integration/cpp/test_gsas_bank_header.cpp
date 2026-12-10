@@ -8,6 +8,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <vector>
 
 #include "edi/gsas_data.hpp"
 #include "edi/io.hpp"
@@ -149,5 +150,100 @@ TEST_CASE("GSAS new detector banks discard imported FullProf resolution and corr
                       "An unmatched detector cannot inherit the FullProf instrument correction");
         CHECK_MESSAGE((fresh->peak.resolution_kind != "table" && fresh->peak_table.empty()),
                       "A new detector does not borrow another bank's locked resolution profile");
+    }
+}
+
+TEST_CASE("GSAS unmatched banks reset detector inputs and retain the constant wavelength beam") {
+    const BankFixture fixture;
+    auto original = supplied_detector();
+    original.instrument.calib_d_to_tof_linear.placeholder = true;
+    original.instrument.calib_d_to_tof_offset.value = 17.5;
+    original.instrument.correction_calib_d_to_tof_quadratic = edi::Parameter{3.5};
+    const edi::BraggPdExperiment fresh;
+
+    SUBCASE("Time of flight without a DIFC starts each detector from fresh geometry") {
+        const auto file = fixture.write_banks({std::nullopt, std::nullopt, std::nullopt});
+        const auto loaded = edi::experiment_with_plain_data(original, file.string(), false);
+        REQUIRE_MESSAGE(loaded.more.size() == 2, "All the uncalibrated detectors load as distinct banks");
+        for (const auto* detector : {&loaded.experiment, &loaded.more[0], &loaded.more[1]}) {
+            CHECK_MESSAGE(!edi::experiment_calibration(*detector).d_to_tof_linear,
+                          "No detector has a positive supplied DIFC without matching calibration");
+            CHECK_MESSAGE(detector->instrument.setup_twotheta_bank.value.get() == 152.827,
+                          "The default bank angle is independent of the selected experiment");
+            CHECK_MESSAGE(detector->instrument.calib_d_to_tof_offset.value.get() == 0,
+                          "The time of flight zero starts from its fresh value");
+            CHECK_MESSAGE(!detector->instrument.correction_calib_d_to_tof_quadratic,
+                          "A bank without a match carries no detector correction");
+            CHECK_MESSAGE(detector->peak.broad_gauss_sigma_0.value.get() == fresh.peak.broad_gauss_sigma_0.value.get(),
+                          "The unmatched bank starts with the default Gaussian width");
+            REQUIRE_MESSAGE(detector->data, "Each admitted detector has measured columns");
+            // GSAS manual RALF starts: 3000, 3002, 3006, 3014 us. The fourth
+            // coordinate is the final edge. Widths 2, 4 and 8 give these rates.
+            CHECK_MESSAGE((detector->data->axis() == std::vector<double>{3001, 3004, 3010}),
+                          "The reset detector exposes all three authored bin centres");
+            CHECK_MESSAGE((detector->data->intensity_meas.get() == std::vector<double>{10, 12, 16}),
+                          "The authored counts are divided by their bin widths");
+            CHECK_MESSAGE((detector->data->intensity_meas_su.get() == std::vector<double>{1, 1, 1}),
+                          "The authored uncertainties use the same bin widths");
+        }
+    }
+
+    SUBCASE("Constant wavelength retains the beam and resets unmatched detector settings") {
+        original.experiment_type.beam_mode = edi::BeamModeEnum::CONSTANT_WAVELENGTH;
+        original.experiment_type.radiation_probe = edi::RadiationProbeEnum::XRAY;
+        original.instrument.setup_wavelength = edi::Parameter{1.54056};
+        original.instrument.setup_wavelength_2 = edi::Parameter{1.54439};
+        original.instrument.setup_wavelength_2_to_1_ratio = edi::Parameter{0.51};
+        original.instrument.setup_polarization_coefficient = edi::Parameter{0.87};
+        original.instrument.setup_monochromator_twotheta = edi::Parameter{27.5};
+        original.instrument.calib_twotheta_offset = edi::Parameter{0.345};
+        original.instrument.calib_sample_displacement = edi::Parameter{0.125};
+        const auto file = fixture.directory / "constant-wave.gsa";
+        // GSAS manual CONS FXYE uses centidegrees in constant wavelength
+        // and leaves the intensity and its uncertainty in the written units.
+        std::ofstream(file) << "Synthetic powder observations\n"
+                           << "BANK 3 3 3 CONS 1250 250 0 0 FXYE\n"
+                           << "1250 20 2\n1500 48 4\n1750 128 8\n"
+                           << "BANK 7 3 3 CONS 2000 250 0 0 FXYE\n"
+                           << "2000 24 3\n2250 52 5\n2500 136 9\n";
+        const auto loaded = edi::experiment_with_plain_data(original, file.string(), false);
+        REQUIRE_MESSAGE(loaded.more.size() == 1, "The constant wavelength file contributes both measured detector banks");
+        for (const auto* detector : {&loaded.experiment, &loaded.more[0]}) {
+            const auto& instrument = detector->instrument;
+            REQUIRE_MESSAGE((instrument.setup_wavelength && instrument.setup_wavelength_2 &&
+                             instrument.setup_wavelength_2_to_1_ratio && instrument.setup_polarization_coefficient &&
+                             instrument.setup_monochromator_twotheta),
+                            "Each clean detector keeps the configured constant wavelength beam fields");
+            CHECK_MESSAGE((instrument.setup_wavelength->value.get() == 1.54056 &&
+                           instrument.setup_wavelength_2->value.get() == 1.54439 &&
+                           instrument.setup_wavelength_2_to_1_ratio->value.get() == 0.51 &&
+                           instrument.setup_polarization_coefficient->value.get() == 0.87 &&
+                           instrument.setup_monochromator_twotheta->value.get() == 27.5),
+                          "Each new detector retains the two wavelengths, their ratio and polarization");
+            CHECK_MESSAGE(instrument.setup_twotheta_bank.value.get() == 152.827,
+                          "The unmatched constant wavelength detector keeps no previous bank angle");
+            CHECK_MESSAGE((!instrument.calib_twotheta_offset || instrument.calib_twotheta_offset->value.get() == 0),
+                          "The unmatched angle zero starts at its default");
+            CHECK_MESSAGE((!instrument.calib_sample_displacement || instrument.calib_sample_displacement->value.get() == 0),
+                          "The unmatched detector keeps no sample displacement correction");
+            CHECK_MESSAGE(!instrument.correction_calib_d_to_tof_quadratic,
+                          "The constant wavelength detector keeps no imported detector correction");
+            CHECK_MESSAGE(detector->peak.broad_gauss_sigma_0.value.get() == fresh.peak.broad_gauss_sigma_0.value.get(),
+                          "The new profile uses the default Gaussian width");
+        }
+        REQUIRE_MESSAGE((loaded.experiment.data && loaded.more[0].data),
+                        "Both constant wavelength detectors have measured columns");
+        CHECK_MESSAGE((loaded.experiment.data->axis() == std::vector<double>{12.5, 15, 17.5}),
+                      "The first constant wavelength bank converts its authored centidegrees");
+        CHECK_MESSAGE((loaded.experiment.data->intensity_meas.get() == std::vector<double>{20, 48, 128}),
+                      "The first constant wavelength bank preserves its intensity");
+        CHECK_MESSAGE((loaded.experiment.data->intensity_meas_su.get() == std::vector<double>{2, 4, 8}),
+                      "The first constant wavelength bank preserves its uncertainty");
+        CHECK_MESSAGE((loaded.more[0].data->axis() == std::vector<double>{20, 22.5, 25}),
+                      "The second constant wavelength bank converts its authored centidegrees");
+        CHECK_MESSAGE((loaded.more[0].data->intensity_meas.get() == std::vector<double>{24, 52, 136}),
+                      "The second constant wavelength bank preserves its intensity");
+        CHECK_MESSAGE((loaded.more[0].data->intensity_meas_su.get() == std::vector<double>{3, 5, 9}),
+                      "The second constant wavelength bank preserves its uncertainty");
     }
 }

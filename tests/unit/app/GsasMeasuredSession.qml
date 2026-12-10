@@ -5,6 +5,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "MeasuredLoad.js" as MeasuredLoad
 
 ExperimentWorkflowSession {
     property var gsasInput
@@ -80,6 +81,66 @@ ExperimentWorkflowSession {
         tryVerify(() => relevant().length > before, 5000,
                   "Messages explains that the TOF intensities are bin counts divided by their bin widths");
         compare(relevant().length - before, 1, "One load adds one normalization notice to Messages");
+    }
+
+    function check_mixed_scan_notice() {
+        const project = prepare();
+        verify(Session.saveAs(gsasInput.project), "The mixed scan has a directory for its native copies");
+        withTofNotice(() => loadWithoutAdjusting(project, () =>
+            project.loadDatasets(project.currentExperiment, [gsasInput.plain, gsasInput.single], true, true)));
+        const notice = Probe.rows(Session.loadWarnings).find(row =>
+            /counts? (?:per|in (?:each|the)) bin|bin counts/i.test(row.message));
+        verify(/uncertaint/i.test(notice.message) && /data formats/i.test(notice.message),
+               "The notice explains the uncertainty factor and points to the Data formats guide");
+        compare(Probe.rows(project.datasets).map(row => row.file), ["00-plain.dat", "centre.xye"],
+                "The copied scan exposes the plain input first and the converted GSAS input second");
+        project.currentExperimentIndex = 0;
+        observations(project, [[2010, 5, 1], [2030, 7, 2], [2050, 9, 3]]);
+        project.currentExperimentIndex = 1;
+        observations(project, gsasInput.rows);
+    }
+
+    function check_missing_bank_difc() {
+        const project = prepare(false);
+        const previous = project.startedDataLoad();
+        const settlements = [];
+        const record = (id, loaded) => settlements.push([id, loaded]);
+        project.askDataLoadOptions = true;
+        project.dataLoadSettled.connect(record);
+        try {
+            project.loadDataInto(project.currentExperiment, gsasInput.missing);
+            tryVerify(() => project.startedDataLoad() > previous && project.dataLoadQuestion.active,
+                      5000, "The two banks reach the measured-data question with missing calibration");
+            const load = project.startedDataLoad();
+            const missing = project.dataLoadQuestion.essentials.filter(value => !value.present && !value.optional);
+            compare(missing.map(value => value.bank).sort(), ["bank3", "bank7"],
+                    "Each detector bank has its own required calibration field");
+            compare(new Set(missing.map(value => value.item)).size, 2,
+                    "The two calibration controls have distinct answer keys");
+            const panel = findChild(app, "dataLoad.options");
+            tryVerify(() => panel?.opened, 5000, "The two missing calibrations reach the visible options window");
+            const difc = {bank3: 4321.125, bank7: 5019.25};
+            for (const value of missing) {
+                const field = findChild(panel.contentItem, "dataLoad.essential." + value.item);
+                verify(field?.visible && !field.readOnly, "The bank has its own editable DIFC input");
+                field.text = String(difc[value.bank]);
+            }
+            MeasuredLoad.confirm(this, app);
+            tryVerify(() => settlements.length === 1, 5000, "The banked load publishes one terminal result");
+            compare(settlements, [[load, true]], "A single load publishes both answered bank calibrations");
+            compare(project.bankLabels.length, 2, "Both detectors can be selected after entering their calibration");
+            project.currentBank = 0;
+            observations(project, gsasInput.rows);
+            calibration(project, 152.827, difc.bank3);
+            project.currentBank = 1;
+            observations(project, gsasInput.otherRows);
+            calibration(project, 152.827, difc.bank7);
+            tryVerify(() => Probe.rows(Session.loadWarnings).some(row =>
+                          /(?:angle|2θ)/i.test(row.message) && /default|152\.827/i.test(row.message)),
+                      5000, "Messages explains the default angle used for missing bank geometry");
+        } finally {
+            project.dataLoadSettled.disconnect(record);
+        }
     }
 
     function check_uncalibrated() {
@@ -229,7 +290,7 @@ ExperimentWorkflowSession {
     }
 
     function check_worker_probe_data() {
-        return [{tag: "plain"}, {tag: "gsas-last"}];
+        return [{tag: "plain"}, {tag: "gsas-last"}, {tag: "removed-target"}];
     }
 
     function check_worker_probe(data) {
@@ -237,15 +298,37 @@ ExperimentWorkflowSession {
         const proof = JSON.parse(SettingsProof.fileObservation(mailbox, "worker-probe.json").text);
         const setting = data.tag === "gsas-last" ? proof.mixed : proof.plain;
         const selection = () => Probe.objectsNamed(app, "datasets.choice").find(item => item.opened);
+        const removeTarget = data.tag === "removed-target";
+        if (removeTarget)
+            verify(project.createExperiment(), "An independent experiment remains after the target is removed");
         openPage({page: AppState.Page.Experiment, group: "experiments"});
         const events = [];
         const gsas = id => events.push(["gsas", id]);
-        const checked = (id, accepted) => events.push(["checked", id, accepted]);
+        let completionHandled = false;
+        const checked = (id, accepted) => {
+            events.push(["checked", id, accepted]);
+            Qt.callLater(() => completionHandled = true);
+        };
         project.filesHoldGsas.connect(gsas);
         project.filesChecked.connect(checked);
         try {
             pageControl("group.experiments").askDatasets(project.currentExperiment, setting);
-            Qt.callLater(() => console.info("GSAS_CHECK_HEARTBEAT " + JSON.stringify({dialog: !!selection()})));
+            if (removeTarget) {
+                project.removeExperiment(project.currentExperimentIndex);
+                compare(project.experimentGroups.count, 1, "The checked experiment is removed before the worker reply");
+            }
+            const remaining = savedState(project);
+            const started = project.startedDataLoad();
+            Qt.callLater(() => console.info("GSAS_CHECK_HEARTBEAT " +
+                JSON.stringify({dialog: !!selection(), removed: removeTarget})));
+            if (removeTarget) {
+                tryVerify(() => completionHandled, 15000, "The removed target's numbered request still finishes checking");
+                verify(events[0][1] > 0 && events[0][2], "The checked files are otherwise admissible");
+                verify(!selection(), "A completed check cannot open choices for an experiment that has gone");
+                compare(project.startedDataLoad(), started, "The stale check cannot start another measured-data load");
+                compare(savedState(project), remaining, "The stale check cannot change the surviving experiment or Undo");
+                return;
+            }
             tryVerify(() => !!selection(), 15000, "Releasing the held file probe lets the real selection dialog open");
             const choice = selection();
             compare(choice.title, "Load " + setting.length + " datasets as", "The background check admits the full file selection");

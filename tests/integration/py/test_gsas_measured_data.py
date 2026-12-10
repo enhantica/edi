@@ -1,6 +1,7 @@
 """Independent GSAS observations through the public Python load routes."""
 
 import re
+import warnings
 from pathlib import Path
 
 import edi
@@ -414,6 +415,54 @@ def test_plain_pattern_can_mention_bank_in_a_comment(tmp_path):
         '# Powder data from BANK 3 of the detector\n12.5 100 7\n12.75 81 6\n13 64 5\n',
     )
     assert_rows(rows(experiment(file, CW)), ((12.5, 100, 7), (12.75, 81, 6), (13, 64, 5)))
+
+
+@pytest.mark.parametrize('route', ['factory', 'banks', 'project'])
+@pytest.mark.parametrize('kind', ['tof-gsas', 'plain'])
+def test_tof_gsas_units_warning_is_once_per_python_load(tmp_path, route, kind):
+    gsas = kind == 'tof-gsas'
+    beam = TOF if gsas else CW
+    expected = [CENTRED] if gsas else [((23, 81, 3), (25, 100, 4), (27, 121, 5))]
+    if gsas:
+        content = centred_pattern(metadata=GEOMETRY)
+        if route == 'banks':
+            # The second Mantid bank also has 20 us bins, starting at 1200 us.
+            content += (
+                'BANK 7 3 3 RALF 38400 640 38400 0.01667 FXYE\n'
+                '1210 200 20\n1230 300 20\n1250 400 20\n'
+            )
+            expected.append(((1210, 10, 1), (1230, 15, 1), (1250, 20, 1)))
+    else:
+        content = '# Ordinary measured powder pattern\n23 81 3\n25 100 4\n27 121 5\n'
+    file = write_pattern(tmp_path, 'powder.xye', content)
+    project = edi.Project()
+
+    # Each call must issue its own warning, even when it reads the same file.
+    for _ in range(2):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            if route == 'factory':
+                loaded = [experiment(file, beam)]
+            elif route == 'banks':
+                loaded = edi.ExperimentFactory.banks_from_data_path(
+                    name='powder', data_path=file, **options(beam)
+                )
+            else:
+                project.experiments.add_from_data_path(
+                    name='powder', data_path=file, sample_form='powder', **options(beam)
+                )
+                loaded = [item for item in project.experiments if item.name == 'powder']
+        assert len(caught) == int(gsas), 'Each TOF GSAS call warns once and plain text stays quiet'
+        if gsas:
+            message = str(caught[0].message).lower()
+            assert 'counts per bin' in message and 'divid' in message and 'width' in message, (
+                'The warning explains how the bin counts are converted'
+            )
+        assert len(loaded) == len(expected), 'Each entry returns all admitted detector banks'
+        for detector, reference in zip(loaded, expected, strict=True):
+            assert_rows(rows(detector), reference)
+        if route == 'project':
+            project = edi.Project()
 
 
 def test_gsas_geometry_fills_an_unsupplied_python_calibration(tmp_path):
