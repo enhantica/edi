@@ -326,16 +326,6 @@
    "reason": "the sidebar steps log, widths in pixels, not a displayed value"
   },
   {
-   "file": "app/src/app_info.cpp",
-   "match": "QString::number(value, 'e', static_cast<int>(count - 1))",
-   "reason": "the digits of a number that fits its column, rounded to fewer until it fits; the full value is in the popup"
-  },
-  {
-   "file": "app/src/app_info.cpp",
-   "match": "QString::number(rounded.left(at).toDouble()",
-   "reason": "the plain-decimal form of the digits a number keeps in its column"
-  },
-  {
    "file": "app/src/demo_driver.cpp",
    "match": "QString::number(rows, 'f', 2)",
    "reason": "the layout check, rows shown, in the demo summary, not a displayed value"
