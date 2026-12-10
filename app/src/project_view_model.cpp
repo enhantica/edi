@@ -4143,7 +4143,10 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             return refuse(tr("%1 could not be loaded: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
         }
         const std::size_t patterns = series ? series->points() : 1;
-        const QString loaded = QString::fromStdString(next.experiments[static_cast<std::size_t>(index)]->name.value());
+        // Named from what the load produced: a bank's blocks may have become one, so the old position is not it.
+        if (produced.empty() || produced.front() >= next.experiments.size())
+            return refuse(tr("%1 could not be loaded: the data was not placed").arg(fileName(files.front())));
+        const QString loaded = QString::fromStdString(next.experiments[produced.front()]->name.value());
         return stage(std::move(next), produced, {files.front().toLocalFile().toStdString()},
                      [this, patterns, loaded, name = fileName(files.front())] {
                          qCInfo(lcApp, "a scan replaced by one dataset");

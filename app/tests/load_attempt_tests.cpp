@@ -1105,6 +1105,30 @@ private slots:
         QCOMPARE(model.experiments[2]->name.value(), std::string("tof_bank"));
     }
 
+    // A joint scan's data replaced from a later bank: its five banks' blocks become the one the file gives, which the
+    // load names and shows, never the selected bank's old position.
+    void replacesAScanFromALaterBank() {
+        Session session(nullptr);
+        const QUrl example = QUrl::fromLocalFile(QStringLiteral(
+            EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project"));
+        QVERIFY2(session.openProject(example), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const edi::Project& model = project->project();
+        QCOMPARE(model.experiments.size(), std::size_t(5));
+        project->setCurrentBank(3);
+        ExperimentViewModel* bank = project->currentExperiment();
+        QVERIFY(bank != nullptr);
+        QCOMPARE(bank->name(), QString::fromStdString(model.experiments[3]->name.value()));
+
+        const QUrl single = QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/tof_bank.h5"));
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(bank, single), false, 15000),
+                 qPrintable(project->lastError()));
+        QCOMPARE(model.experiments.size(), std::size_t(1));
+        QVERIFY(model.experiments[0]->data);
+        QCOMPARE(model.experiments[0]->data->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
+        QVERIFY(project->currentExperiment() != nullptr);
+    }
+
     // A two-bank dataset whose data is replaced by a one-pattern file stays a bank group: its Experiments row keeps
     // the group's name locked, so no edit there renames the one bank left.
     void oneBankLeftStaysABankGroup() {
