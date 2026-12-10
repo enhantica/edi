@@ -901,6 +901,18 @@ private slots:
         }
     }
 
+    // Q or d needs a calibration from the file or the experiment; the zeros of a new experiment are none.
+    void aZeroCalibrationConvertsNothing() {
+        const std::string folder = EDI_SOURCE_DIR "/tests/fixtures/online_links/";
+        edi::BraggPdExperiment experiment;
+        experiment.experiment_type.beam_mode = edi::BeamModeEnum::TIME_OF_FLIGHT;
+        const std::string bare = folder + "tof_d_without_calibration.h5";
+        QVERIFY_THROWS_EXCEPTION(std::exception, (void)edi::read_data_file(edi::data_kind(experiment), bare, bare));
+        experiment.instrument.calib_d_to_tof_linear.value = 1000.0;
+        const edi::DataFileRead read = edi::read_data_file(edi::data_kind(experiment), bare, bare);
+        QCOMPARE(read.pattern.x, (std::vector<double>{2000.0, 2500.0, 3000.0}));
+    }
+
     // Two web links, the first one's file refused: it stays a link without data and says why, and the second is read.
     void aRefusedWebLinkLeavesTheOthers() {
         QTemporaryDir cache;

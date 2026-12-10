@@ -725,7 +725,7 @@ DataKind data_kind(const BraggPdExperiment& experiment);
 /// naming the value still missing or a point the wavelength does not reach.
 void convert_pending_axis(BraggPdExperiment& experiment);
 /// The experiment's own wavelength and d-to-TOF conversion, each left empty while it is the start value nobody set
-/// (ADR-0126): what a NeXus axis conversion falls back on.
+/// (ADR-0126) or zero: what a NeXus axis conversion falls back on.
 InstrumentPreset experiment_calibration(const BraggPdExperiment& experiment);
 struct ReflectionRead;
 struct DataFileRead {

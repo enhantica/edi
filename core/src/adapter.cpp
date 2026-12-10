@@ -5456,9 +5456,10 @@ PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, co
 InstrumentPreset experiment_calibration(const BraggPdExperiment& experiment) {
     InstrumentPreset known;
     const auto& instrument = experiment.instrument;
-    if (instrument.setup_wavelength && !instrument.setup_wavelength->placeholder)
+    // An experiment made in Python starts from zeros nobody gave: a zero would put every point at one x.
+    if (instrument.setup_wavelength && !instrument.setup_wavelength->placeholder && instrument.setup_wavelength->value > 0.0)
         known.wavelength = instrument.setup_wavelength->value;
-    if (!instrument.calib_d_to_tof_linear.placeholder) {
+    if (!instrument.calib_d_to_tof_linear.placeholder && instrument.calib_d_to_tof_linear.value > 0.0) {
         known.d_to_tof_linear = instrument.calib_d_to_tof_linear.value;
         known.d_to_tof_quadratic = instrument.calib_d_to_tof_quadratic.value;
         known.d_to_tof_offset = instrument.calib_d_to_tof_offset.value;
