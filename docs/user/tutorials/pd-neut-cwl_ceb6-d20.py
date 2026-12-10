@@ -78,18 +78,18 @@ experiment.instrument.name = 'D20'
 experiment.instrument.facility = 'ILL'
 experiment.instrument.setup_wavelength = 2.4209
 experiment.instrument.calib_twotheta_offset = 0.24656
-experiment.peak.type = 'cwl-pseudo-voigt-berar-baldinozzi'
-experiment.peak.cutoff_fwhm = 6
-experiment.peak.broad_gauss_u = 6.598657
-experiment.peak.broad_gauss_v = -4.804136
-experiment.peak.broad_gauss_w = 1.017206
-experiment.peak.mixing_eta_0 = 0.3
-experiment.peak.mixing_eta_1 = 0
-experiment.peak.asym_beba_a0 = -0.20425
-experiment.peak.asym_beba_b0 = -0.02564
-experiment.peak.asym_beba_a1 = 0
-experiment.peak.asym_beba_b1 = 0
-experiment.peak.asym_beba_limit = 80
+experiment.peak_profile.function = 'cwl_pseudo_voigt_berar_baldinozzi'
+experiment.peak_profile.cutoff_widths = 6
+experiment.instrument_profile.broad_gauss_u = 6.598657
+experiment.instrument_profile.broad_gauss_v = -4.804136
+experiment.instrument_profile.broad_gauss_w = 1.017206
+experiment.peak_profile.mixing_eta_0 = 0.3
+experiment.peak_profile.mixing_eta_1 = 0
+experiment.instrument_profile.asym_bb_a0 = -0.20425
+experiment.instrument_profile.asym_bb_b0 = -0.02564
+experiment.instrument_profile.asym_bb_a1 = 0
+experiment.instrument_profile.asym_bb_b1 = 0
+experiment.instrument_profile.asym_bb_limit = 80
 experiment.absorption.type = 'cylinder-lobanov'
 experiment.absorption.mu_r = 0.581
 
@@ -161,7 +161,7 @@ project.display.pattern('d20')
 # Free the pseudo-Voigt mixing η and refine it alongside the two amplitudes.
 
 # %%
-experiment.peak.mixing_eta_0.free = True
+experiment.peak_profile.mixing_eta_0.free = True
 
 # %%
 project.display.parameters.free()
