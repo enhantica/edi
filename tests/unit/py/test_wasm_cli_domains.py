@@ -76,7 +76,13 @@ def test_current_input_refuses_every_unarchived_byte_or_inventory_change(escape)
 def test_vehicle_changes_only_the_declared_conditions_before_any_fit(tmp_path):
     original = domains.input_bytes()
     project = tmp_path / 'project'
-    domains.vehicle(project)
+    current = domains.vehicle(project)
+    archived = dict(domains.domain()['oracle']['parameters'])
+    moved = archived.pop('param.broad_lorentz_y.value')
+    assert current['parameters'] == {
+        **archived,
+        'param.microstructure.size_lorentz.value': moved,
+    }, 'The live vehicle compares the same archived fit values at the current report names'
     domains.verify_vehicle(project, original)
     analysis = project / domains.ANALYSIS
     assert analysis.read_bytes() == original[domains.ANALYSIS] + domains.solver_suffix(

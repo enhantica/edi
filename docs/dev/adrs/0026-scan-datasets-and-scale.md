@@ -164,7 +164,7 @@ A series of joint fits (ADR-0088) fits each point jointly over several experimen
    conditions, then structure-level derived values.
 2. `analysis/results_experiments.csv`, one row per point and experiment: `point`, `experiment` (the datablock name),
    `file_path`, that experiment's own reduced χ², then each experiment parameter by its name without the datablock
-   (`peak.broad_gauss_sigma_2`, `linked_structure.ncaf.scale`), followers of a constraint included, then
+   (`instrument_profile.broad_gauss_sigma_2`, `linked_structure.ncaf.scale`), followers of a constraint included, then
    experiment-level derived values. A cell of a parameter an experiment does not have is empty.
 
 The two are joined by `point`. A point's experiment rows are written before its `results.csv` row, so a point is done
@@ -188,3 +188,9 @@ for the fit, its `point` cell `fit`, and one `results_experiments.csv` row per e
 experiment's own `.edi` file. The record is never read back: the fitted values are the model in the `.edi` files. The
 scan readers treat such a record as no results, and a scan fit removes it before it starts. A dry run, from `edi fit`
 or Python, writes the record into its scratch folder, as it writes a scan's results.
+
+## Amendment, 2026-12: a scan is one experiment (ADR-0134)
+
+A scan, and a series of joint fits, is one experiment whose datasets are its files or runs: one row in the Experiments
+table with ×N, its datasets listed in the Datasets group, and a dataset selector above the chart in place of the point
+selector. A series with several banks keeps its bank selector.

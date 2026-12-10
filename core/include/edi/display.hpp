@@ -64,7 +64,7 @@ std::vector<DisplayOption> options(std::string_view uid);
 /// The name shown for one value of a selector. Throws std::invalid_argument for a token that is
 /// not one of its values.
 std::string option_label(std::string_view uid, std::string_view token);
-/// The tooltip of a selector: its `.edi` name and the current token, `_peak.type cwl-gaussian`.
+/// The tooltip of a selector: its `.edi` name and the current token, `_peak_profile.function cwl_gaussian`.
 std::string option_tooltip(std::string_view uid, std::string_view token);
 
 /// A category's group title: a loop's title for its rows, else its title. Empty for an id the
@@ -118,9 +118,9 @@ std::string display_text(const Parameter& parameter, const std::string& su_rule,
 /// A value of a numeric item without an s.u., by the item's dictionary format.
 std::string display_text(std::string_view uid, double value, std::string_view variant = {});
 /// The same value as a display shows it, by the app's one rule for numbers: a decimal when 0.001 <= |x| < 1000, else
-/// three significant digits with a power of ten ("8.40×10⁻⁵"; "8.40e-5" without `display`).
+/// three significant digits in the shorter form ("4680", "8.40×10⁻⁶"; "4.68e3", "8.40e-6" without `display`).
 std::string shown_text(std::string_view uid, double value, std::string_view variant = {}, bool display = true);
-/// A stored value with enough digits to read back the same number in an editor.
+/// A stored value as an editor starts from it: the fewest digits, 15 to 17, that read back the same number.
 std::string edit_text(double value);
 /// The one text every surface shows for a value the data leave undefined: an s.u. the fit cannot compute, an agreement
 /// factor over no merged group.

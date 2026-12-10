@@ -62,16 +62,17 @@ def run_functions(source, names, calls, *, fit=None, consumer=None, bridge=None)
     return json.loads(result.stdout)
 
 
-def test_scientific_thresholds_and_signed_three_digit_values():
+def test_shorter_notation_preserves_signed_display_digits():
     cases = [
         (999.9, '999.9'),
-        (1000, '1.00\u00d710³'),
+        (1000, '1000'),
         (0.001, '0.001'),
-        (0.000999, '9.99\u00d710⁻⁴'),
+        (0.000999, '0.000999'),
         (0, '0'),
-        (-1000, '-1.00\u00d710³'),
-        (-0.00001, '-1.00\u00d710⁻⁵'),
-        (22900000, '2.29\u00d710⁷'),
+        (-1000, '-1000'),
+        (-0.00001, '-0.0000100'),
+        (22900000, '22900000'),
+        (229000000, '2.29\u00d710⁸'),
     ]
     actual = run_functions(
         ROOT / 'app/qml/Globals/NumberText.qml',
@@ -79,8 +80,7 @@ def test_scientific_thresholds_and_signed_three_digit_values():
         [{'name': 'parameter', 'args': [value, 0, 64]} for value, _ in cases],
     )
     assert actual == [text for _, text in cases], (
-        'Scientific display follows owner 7dea80601 magnitude thresholds '
-        'and three significant digits'
+        'Display preserves its digits and uses a power of ten only when shorter than decimals'
     )
 
 

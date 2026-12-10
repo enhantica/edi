@@ -15,12 +15,15 @@ struct DataLoadEssential {
     Q_PROPERTY(double value MEMBER value CONSTANT)
     Q_PROPERTY(bool present MEMBER present CONSTANT)
     Q_PROPERTY(bool optional MEMBER optional CONSTANT)
+    // The instrument file that supplied it (edi ADR-0129): shown filled and read-only, for an OK, never answered.
+    Q_PROPERTY(QString source MEMBER source CONSTANT)
 
    public:
     QString item;
     double value = 0;
     bool present = false;
     bool optional = false;
+    QString source;
     bool operator==(const DataLoadEssential&) const = default;
 };
 

@@ -350,11 +350,17 @@ Item {
             });
             verify(page !== null && waitForPolish(page), "The actual workflow page lays out before checking its fifth sidebar tab");
             const pane = Ui.selectSidebarTab(test, page, "settings");
+            if (data.page === "report") {
+                const invite = Ui.find(pane, "sideBar.note.invite");
+                verify(invite && /href=["']idea["']/.test(invite.text),
+                       "Report Settings opens its invitation with the link to share an idea");
+                return;
+            }
             const groups = Ui.groupNames(pane);
             if (data.page === "structure")
                 compare(groups, ["appearance", "polyhedra"], "Structure Settings contains both moved view groups in order");
-            else if (["project", "report"].includes(data.page))
-                verify(Ui.find(pane, "sideBar.note.invite") !== null, "An empty Settings tab displays its invitation");
+            else if (data.page === "project")
+                compare(groups, ["save_data"], "Project Settings still contains its Data on save control");
             else if (data.page === "analysis")
                 verify(groups.includes("shownParameters"), "Analysis offers its parameter view settings");
             else

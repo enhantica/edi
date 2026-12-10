@@ -41,6 +41,9 @@ struct Entry {
     std::vector<std::string> structures;  ///< an experiment's linked structures, by their entry ids; may be empty
     long long order = -1;     ///< a tutorial's place in the learning order, when the index gives one
     std::vector<File> files;  ///< at least one
+    /// Of an entry found at a web address: the folder it came from, which a link of all its files names, and the location
+    /// of that folder's index when it serves one. Empty for a collection's entry.
+    std::string folder_url, index_base;
 };
 
 /// A short reference to the entry's publication: "Smith et al., Phys. Rev. B 40, 34 (2026)" from the authors

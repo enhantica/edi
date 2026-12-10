@@ -49,3 +49,9 @@ after two consecutive iterations), and the project no longer declares the Shift/
 runs fast descent and the ladder for three iterations each from the start and continues with the one at the lower χ².
 Measured with `python -m edi fit --report machine --verbosity full` linked against crysta `edab5435`,
 `OMP_NUM_THREADS=4`: iterations 6 → 3. No `reference` value moved.
+
+## Experiment and banks
+
+The BEER experiment is stored in `project/experiments/beer.edi`. Its bank blocks are
+`expt_n2`, `expt_s2`. Their block IDs still identify the bank-specific settings
+and parameters in the analysis and fit results.

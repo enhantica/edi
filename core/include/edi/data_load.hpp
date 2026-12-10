@@ -33,6 +33,7 @@ struct EssentialValue {
     bool known = false;  ///< somebody set it (the user, a file, a project): present, positive and not a placeholder
     bool present = true;    ///< the experiment holds a value for it, so the popup has one to prefill
     bool optional = false;  ///< may be left empty: an X-ray tube's second line, absent for a single line
+    std::string source;     ///< the instrument file that supplied the value (ADR-0129), empty when none did
 };
 
 /// The essential values of `experiment`'s type, each with whether it is known: the wavelength of constant-wavelength

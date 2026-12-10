@@ -168,7 +168,7 @@ void GeneratedCategory::read() {
     });
     const std::string id = id_.toStdString();
     edi::TextCategory category =
-        source_ != nullptr && !id.empty() ? edi::text_category(source_->text().toStdString(), id) : edi::TextCategory{};
+        source_ != nullptr && !id.empty() ? edi::text_category(source_->blockText(), id) : edi::TextCategory{};
     // The atoms in the cell number shared positions in `cluster_id`; with no position shared it only repeats the row
     // number, so the column shows only when some position is shared.
     if (id == "expanded_atom_site") {
@@ -191,7 +191,7 @@ void GeneratedCategory::read() {
         }
     }
     if (id == "expanded_atom_site" && source_ != nullptr) {
-        zero_coordinate_noise(category, source_->text().toStdString());
+        zero_coordinate_noise(category, source_->blockText());
     }
     publication = ++notification_publication_;
     if (publication == 0) publication = ++notification_publication_;
@@ -266,9 +266,10 @@ QString GeneratedCategory::editedText(int row, const QString& name, const QStrin
     if (source_ == nullptr || row < 0) {
         return {};
     }
-    return QString::fromStdString(edi::with_text_value(source_->text().toStdString(), id_.toStdString(),
-                                                       static_cast<std::size_t>(row), name.toStdString(),
-                                                       value.toStdString()));
+    // In a file of several datasets the edit stays in this one's block.
+    return QString::fromStdString(source_->withBlockText(edi::with_text_value(source_->blockText(), id_.toStdString(),
+                                                                              static_cast<std::size_t>(row),
+                                                                              name.toStdString(), value.toStdString())));
 }
 
 }  // namespace edi_app

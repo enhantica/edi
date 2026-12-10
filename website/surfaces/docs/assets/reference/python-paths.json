@@ -1,4 +1,6 @@
 {
+  "source_edi_commit": "018edd8a97db43dd40d9ea5427fbe86c5f826a03",
+  "source_migration": "Renamed existing Python references using the versioned profile vocabulary.",
   "edi_build_commit": "eb0580f04066cf8d3fa06859fbd61b7011a5ed93",
   "examples": [
     "pd-neut-cwl_lbco_simulation",
@@ -84,21 +86,6 @@
     "atom_site_aniso.id": [
       "project.structures[0].atom_site_aniso[0].id"
     ],
-    "atom_site_moment.crystalaxis_x": [
-      "project.structures[0].atom_site_moment[0].crystalaxis_x"
-    ],
-    "atom_site_moment.crystalaxis_y": [
-      "project.structures[0].atom_site_moment[0].crystalaxis_y"
-    ],
-    "atom_site_moment.crystalaxis_z": [
-      "project.structures[0].atom_site_moment[0].crystalaxis_z"
-    ],
-    "atom_site_moment.id": [
-      "project.structures[0].atom_site_moment[0].id"
-    ],
-    "atom_site_moment.symmform": [
-      "project.structures[0].atom_site_moment[0].symmform"
-    ],
     "background.id": [
       "project.experiments[0].background[0].id"
     ],
@@ -137,9 +124,6 @@
     ],
     "cell.length_c": [
       "project.structures[0].cell.length_c"
-    ],
-    "experiment.data_": [
-      "project.experiments[0].name"
     ],
     "experiment_type.beam_mode": [
       "project.experiments[0].experiment_type.beam_mode"
@@ -213,6 +197,72 @@
     "instrument.setup_wavelength_2_to_1_ratio": [
       "project.experiments[0].instrument.setup_wavelength_2_to_1_ratio"
     ],
+    "instrument_profile.asym_bb_a0": [
+      "project.experiments[0].instrument_profile.asym_bb_a0"
+    ],
+    "instrument_profile.asym_bb_a1": [
+      "project.experiments[0].instrument_profile.asym_bb_a1"
+    ],
+    "instrument_profile.asym_bb_b0": [
+      "project.experiments[0].instrument_profile.asym_bb_b0"
+    ],
+    "instrument_profile.asym_bb_b1": [
+      "project.experiments[0].instrument_profile.asym_bb_b1"
+    ],
+    "instrument_profile.asym_bb_limit": [
+      "project.experiments[0].instrument_profile.asym_bb_limit"
+    ],
+    "instrument_profile.asym_fcj_dl": [
+      "project.experiments[0].instrument_profile.asym_fcj_dl"
+    ],
+    "instrument_profile.asym_fcj_sl": [
+      "project.experiments[0].instrument_profile.asym_fcj_sl"
+    ],
+    "instrument_profile.broad_gauss_sigma_0": [
+      "project.experiments[0].instrument_profile.broad_gauss_sigma_0"
+    ],
+    "instrument_profile.broad_gauss_sigma_1": [
+      "project.experiments[0].instrument_profile.broad_gauss_sigma_1"
+    ],
+    "instrument_profile.broad_gauss_sigma_2": [
+      "project.experiments[0].instrument_profile.broad_gauss_sigma_2"
+    ],
+    "instrument_profile.broad_gauss_u": [
+      "project.experiments[0].instrument_profile.broad_gauss_u"
+    ],
+    "instrument_profile.broad_gauss_v": [
+      "project.experiments[0].instrument_profile.broad_gauss_v"
+    ],
+    "instrument_profile.broad_gauss_w": [
+      "project.experiments[0].instrument_profile.broad_gauss_w"
+    ],
+    "instrument_profile.broad_lorentz_gamma_0": [
+      "project.experiments[0].instrument_profile.broad_lorentz_gamma_0"
+    ],
+    "instrument_profile.broad_lorentz_gamma_1": [
+      "project.experiments[0].instrument_profile.broad_lorentz_gamma_1"
+    ],
+    "instrument_profile.broad_lorentz_gamma_2": [
+      "project.experiments[0].instrument_profile.broad_lorentz_gamma_2"
+    ],
+    "instrument_profile.broad_lorentz_x": [
+      "project.experiments[0].instrument_profile.broad_lorentz_x"
+    ],
+    "instrument_profile.broad_lorentz_y": [
+      "project.experiments[0].instrument_profile.broad_lorentz_y"
+    ],
+    "instrument_profile.decay_beta_0": [
+      "project.experiments[0].instrument_profile.decay_beta_0"
+    ],
+    "instrument_profile.decay_beta_1": [
+      "project.experiments[0].instrument_profile.decay_beta_1"
+    ],
+    "instrument_profile.rise_alpha_0": [
+      "project.experiments[0].instrument_profile.rise_alpha_0"
+    ],
+    "instrument_profile.rise_alpha_1": [
+      "project.experiments[0].instrument_profile.rise_alpha_1"
+    ],
     "joint_fit.weight": [
       "project.experiments[0].dataset_weight"
     ],
@@ -252,95 +302,17 @@
     "minimizer.descent": [
       "project.descent"
     ],
-    "peak.asym_beba_a0": [
-      "project.experiments[0].peak.asym_beba_a0"
+    "peak_profile.cutoff_widths": [
+      "project.experiments[0].peak_profile.cutoff_widths"
     ],
-    "peak.asym_beba_a1": [
-      "project.experiments[0].peak.asym_beba_a1"
+    "peak_profile.function": [
+      "project.experiments[0].peak_profile.function"
     ],
-    "peak.asym_beba_b0": [
-      "project.experiments[0].peak.asym_beba_b0"
+    "peak_profile.mixing_eta_0": [
+      "project.experiments[0].peak_profile.mixing_eta_0"
     ],
-    "peak.asym_beba_b1": [
-      "project.experiments[0].peak.asym_beba_b1"
-    ],
-    "peak.asym_beba_limit": [
-      "project.experiments[0].peak.asym_beba_limit"
-    ],
-    "peak.asym_fcj_1": [
-      "project.experiments[0].peak.asym_fcj_1"
-    ],
-    "peak.asym_fcj_2": [
-      "project.experiments[0].peak.asym_fcj_2"
-    ],
-    "peak.broad_gauss_sigma_0": [
-      "project.experiments[0].peak.broad_gauss_sigma_0"
-    ],
-    "peak.broad_gauss_sigma_1": [
-      "project.experiments[0].peak.broad_gauss_sigma_1"
-    ],
-    "peak.broad_gauss_sigma_2": [
-      "project.experiments[0].peak.broad_gauss_sigma_2"
-    ],
-    "peak.broad_gauss_size": [
-      "project.experiments[0].peak.broad_gauss_size"
-    ],
-    "peak.broad_gauss_strain": [
-      "project.experiments[0].peak.broad_gauss_strain"
-    ],
-    "peak.broad_gauss_u": [
-      "project.experiments[0].peak.broad_gauss_u"
-    ],
-    "peak.broad_gauss_v": [
-      "project.experiments[0].peak.broad_gauss_v"
-    ],
-    "peak.broad_gauss_w": [
-      "project.experiments[0].peak.broad_gauss_w"
-    ],
-    "peak.broad_lorentz_gamma_0": [
-      "project.experiments[0].peak.broad_lorentz_gamma_0"
-    ],
-    "peak.broad_lorentz_gamma_1": [
-      "project.experiments[0].peak.broad_lorentz_gamma_1"
-    ],
-    "peak.broad_lorentz_gamma_2": [
-      "project.experiments[0].peak.broad_lorentz_gamma_2"
-    ],
-    "peak.broad_lorentz_size": [
-      "project.experiments[0].peak.broad_lorentz_size"
-    ],
-    "peak.broad_lorentz_strain": [
-      "project.experiments[0].peak.broad_lorentz_strain"
-    ],
-    "peak.broad_lorentz_x": [
-      "project.experiments[0].peak.broad_lorentz_x"
-    ],
-    "peak.broad_lorentz_y": [
-      "project.experiments[0].peak.broad_lorentz_y"
-    ],
-    "peak.cutoff_fwhm": [
-      "project.experiments[0].peak.cutoff_fwhm"
-    ],
-    "peak.decay_beta_0": [
-      "project.experiments[0].peak.decay_beta_0"
-    ],
-    "peak.decay_beta_1": [
-      "project.experiments[0].peak.decay_beta_1"
-    ],
-    "peak.mixing_eta_0": [
-      "project.experiments[0].peak.mixing_eta_0"
-    ],
-    "peak.mixing_eta_1": [
-      "project.experiments[0].peak.mixing_eta_1"
-    ],
-    "peak.rise_alpha_0": [
-      "project.experiments[0].peak.rise_alpha_0"
-    ],
-    "peak.rise_alpha_1": [
-      "project.experiments[0].peak.rise_alpha_1"
-    ],
-    "peak.type": [
-      "project.experiments[0].peak.type"
+    "peak_profile.mixing_eta_1": [
+      "project.experiments[0].peak_profile.mixing_eta_1"
     ],
     "scattering_length.length_fm": [
       "project.structures[0].scattering_lengths_fm"
@@ -356,9 +328,6 @@
     ],
     "space_group.name_h_m": [
       "project.structures[0].space_group.name_h_m"
-    ],
-    "structure.data_": [
-      "project.structures[0].name"
     ],
     "su_format.rule": [
       "project.su_rule"

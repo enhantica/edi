@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
@@ -21,6 +22,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 
 #include "edi/categories.hpp"
@@ -55,12 +57,23 @@ std::string shortest(double value) {
     return std::string(buffer, result.ptr);
 }
 
-std::string utc_now() {
+// The time the report is made, in the reader's local time with its offset from UTC (the owner, 2026-12-08).
+std::string local_now() {
     const std::time_t now = std::time(nullptr);
-    const auto parts = detail::utc_calendar(now);
-    char buffer[32];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M UTC", &parts);
-    return buffer;
+    std::tm parts{};
+#ifdef _WIN32
+    localtime_s(&parts, &now);
+#else
+    localtime_r(&now, &parts);
+#endif
+    char stamp[32];
+    char offset[16];
+    std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M", &parts);
+    std::strftime(offset, sizeof(offset), "%z", &parts);
+    // "+0100" written as "UTC+01:00".
+    std::string zone = "UTC";
+    if (std::strlen(offset) == 5) zone += std::string(offset, 3) + ":" + std::string(offset + 3, 2);
+    return std::string(stamp) + " " + zone;
 }
 
 // A parameter's number as every surface shows it (the dictionary bridge): a value the space group fixes as its
@@ -705,16 +718,17 @@ ReportTable data_table(const BraggPdExperiment& experiment) {
 
 // An experiment's categories in its page's order, filled as the page shows them, and its calculated reflections when
 // they describe the model; a loop without rows is left out.
-// The experiment's own file in the project, as a save names it; its name alone when a save would refuse it.
-std::string own_file(const BraggPdExperiment& experiment) {
+// The project's file that holds the experiment, as a save names it: the banks of a dataset share one. Its name alone
+// when a save would refuse it.
+std::string own_file(const Project& project, const BraggPdExperiment& experiment) {
     try {
-        return std::filesystem::path(entity_path("", "experiment", experiment.name.value())).generic_string();
+        return experiment_file(project, experiment.name.value());
     } catch (const std::exception&) {
         return experiment.name.value();
     }
 }
 
-ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::string& rule) {
+ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& experiment, const std::string& rule) {
     auto& walked = const_cast<BraggPdExperiment&>(experiment);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
     ReportExperiment out;
     out.id = experiment.name.value();
@@ -738,7 +752,8 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
             const auto [name, units] = axis_of(data);
             // Where the observations are: their data file, or the experiment's own file that holds them.
             if (listed.id == "data") {
-                next.rows.push_back({"File", experiment.data_file.empty() ? own_file(experiment) : experiment.data_file, ""});
+                next.rows.push_back(
+                    {"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""});
             }
             next.rows.push_back({"Points", std::to_string(axis.size()), ""});
             if (!axis.empty()) {
@@ -770,8 +785,10 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                                      ""});
             }
             add_fields(next.rows, listed.fields, rule);
-        } else if (listed.id == "peak") {
-            next.rows.push_back({label("peak.type"), option_label("peak.type", effective_peak_type(experiment)), ""});
+        } else if (listed.id == "peak_profile") {
+            next.rows.push_back({label("peak_profile.function"), option_label("peak_profile.function", effective_peak_type(experiment)), ""});
+            add_fields(next.rows, listed.fields, rule);
+        } else if (listed.id == "instrument_profile") {
             add_fields(next.rows, listed.fields, rule);
             add_fields(next.rows, listed.asymmetry, rule);
         } else if (listed.id == "background") {
@@ -821,6 +838,50 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                 next.table.rows.push_back({row->structure_id.value(), value_of(row->march_r, rule).text,
                                            value_of(row->march_random_fract, rule).text});
             }
+        } else if (listed.id == edi::microstructure::kCategory || listed.id == edi::microstructure::kShapeCategory) {
+            // ADR-0129: one row per field a structure's models read, or a free one, as the page shows them.
+            namespace names = edi::microstructure;
+            const std::string category_id(listed.id);
+            const bool shape = listed.id == names::kShapeCategory;
+            next.table.columns = {header(category_id + ".structure_id"), "Parameter", "Value"};
+            const auto token = [&](const std::string& structure, const char* item, const std::string& value) {
+                const std::string uid = names::label(item);
+                next.table.rows.push_back({structure, label(uid), option_label(uid, value)});
+            };
+            const auto fields = [&](const auto& rows) {
+                for (const auto& row : rows) {
+                    if constexpr (std::is_same_v<std::decay_t<decltype(*row)>, MicrostructureShape>) {
+                        token(row->structure_id.value(), "shape", row->shape.value());
+                    } else {
+                        token(row->structure_id.value(), "size_model", row->size_model.value());
+                        token(row->structure_id.value(), "strain_model", row->strain_model.value());
+                    }
+                }
+                for (const CategoryField& field : listed.fields) {
+                    if (field.parameter == nullptr || (!field.used_by_profile && !field.parameter->free.get())) continue;
+                    for (const auto& row : rows) {
+                        const std::vector<Parameter*> owned = row->parameters();
+                        if (std::find(owned.begin(), owned.end(), field.parameter) == owned.end()) continue;
+                        next.table.rows.push_back({row->structure_id.value(), header(names::label(field.name)),
+                                                   value_of(*field.parameter, rule).text});
+                    }
+                }
+            };
+            if (shape) fields(experiment.microstructure_shape);
+            else fields(experiment.sample_broadening);
+        } else if (listed.id == edi::microstructure::kSizeCoefficientCategory ||
+                   listed.id == edi::microstructure::kStrainCoefficientCategory) {
+            const std::string category_id(listed.id);
+            next.table.columns = {header(category_id + ".structure_id"), header(category_id + ".basis_label"),
+                                  header(category_id + ".value")};
+            const auto rows = [&](const auto& loop) {
+                for (const auto& row : loop) {
+                    next.table.rows.push_back(
+                        {row->structure_id.value(), row->label.value(), value_of(row->value, rule).text});
+                }
+            };
+            if (listed.id == edi::microstructure::kSizeCoefficientCategory) rows(experiment.size_coefficients);
+            else rows(experiment.strain_coefficients);
         } else if (listed.id == "scattering_source") {
             const std::pair<const char*, const std::optional<std::string>*> sources[] = {
                 {"scattering_source.xray_form_factor", &experiment.xray_form_factor},
@@ -842,7 +903,7 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
     if (experiment.reflections.has_value()) {
         const ReflnDataBase& reflections = *experiment.reflections;
         ReportCategory measured{"measured_reflections", "Measured reflections", {}, {}};
-        measured.rows = {{"File", experiment.data_file.empty() ? own_file(experiment) : experiment.data_file, ""},
+        measured.rows = {{"File", experiment.data_file.empty() ? own_file(project, experiment) : experiment.data_file, ""},
                          {category_label("refln"), std::to_string(reflections.size()), ""}};
         out.categories.insert(out.categories.empty() ? out.categories.end() : out.categories.begin() + 1,
                               std::move(measured));
@@ -884,6 +945,14 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
             next.table.columns.push_back(header("refln.f_squared_total_calc"));
         }
         next.table.columns.push_back(header(position_uid));
+        // ADR-0129: a phase's apparent sizes and strain after the position, when some phase models them.
+        const bool sized = refln.size_lvol.size() == refln.size() && refln.size_larea.size() == refln.size() &&
+                           refln.strain.size() == refln.size();
+        if (sized) {
+            next.table.columns.push_back(header("refln.size_lvol"));
+            next.table.columns.push_back(header("refln.size_larea"));
+            next.table.columns.push_back(header("refln.strain"));
+        }
         for (std::size_t row = 0; row < refln.size(); ++row) {
             std::vector<std::string> cells{refln.structure_id[row],
                                            formatted("refln.d_spacing", refln.d_spacing[row]),
@@ -898,6 +967,11 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                 cells.push_back(formatted("refln.f_squared_total_calc", refln.f_squared_total_calc[row]));
             }
             cells.push_back(formatted(position_uid, refln.position[row]));
+            if (sized) {
+                cells.push_back(formatted("refln.size_lvol", refln.size_lvol[row]));
+                cells.push_back(formatted("refln.size_larea", refln.size_larea[row]));
+                cells.push_back(formatted("refln.strain", refln.strain[row]));
+            }
             next.table.rows.push_back(std::move(cells));
         }
         out.categories.push_back(std::move(next));
@@ -938,7 +1012,8 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
     minimizer.rows = {{"Type", descent.empty() ? "crysta" : "crysta (" + descent + ")", ""},
                       {label("minimizer.max_iterations"),
                        std::to_string(project.minimizer_max_iterations > 0 ? project.minimizer_max_iterations : 50), ""}};
-    // The stop rules, declared or crysta's default set (both), and the tolerance each selected rule reads.
+    // The stop rules, declared or crysta's default set (both), and the tolerance each selected rule reads: the declared
+    // one, else the value the linked crysta uses (the owner, 2026-12-08).
     const std::string rules =
         project.minimizer_stop_rules.empty() ? "chi_square_change shift_su" : project.minimizer_stop_rules;
     const bool chi = rules.find("chi_square_change") != std::string::npos;
@@ -947,17 +1022,17 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
                               chi && shift ? "χ² change or Shift/s.u." : chi ? "χ² change" : "Shift/s.u.", ""});
     if (chi) {
         minimizer.rows.push_back({label("minimizer.chi_square_tolerance"),
-                                  project.minimizer_chi_square_tolerance > 0.0
-                                      ? formatted("minimizer.chi_square_tolerance",
-                                                  project.minimizer_chi_square_tolerance)
-                                      : "crysta's default",
+                                  formatted("minimizer.chi_square_tolerance",
+                                            project.minimizer_chi_square_tolerance > 0.0
+                                                ? project.minimizer_chi_square_tolerance
+                                                : default_chi_square_tolerance()),
                                   ""});
     }
     if (shift) {
         minimizer.rows.push_back({label("minimizer.shift_tolerance"),
-                                  project.minimizer_shift_tolerance > 0.0
-                                      ? formatted("minimizer.shift_tolerance", project.minimizer_shift_tolerance)
-                                      : "crysta's default",
+                                  formatted("minimizer.shift_tolerance", project.minimizer_shift_tolerance > 0.0
+                                                                             ? project.minimizer_shift_tolerance
+                                                                             : default_shift_tolerance()),
                                   ""});
     }
     if (!project.minimizer_moments_near_zero.empty()) {
@@ -1285,7 +1360,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
     // A report and its CIF round by the IUCr rule whatever the project's own setting (the owner, 2026-10-24).
     const std::string rule = kReportSuRule;
     ReportModel model;
-    model.generated = options.generated.empty() ? utc_now() : options.generated;
+    model.generated = options.generated.empty() ? local_now() : options.generated;
     // The optional groups (the owner, 2026-10-13): each in the contents, marked whether the options leave it out.
     // Everything else is always in the report.
     const auto group = [&model, &options](const std::string& key, const std::string& title) {
@@ -1361,11 +1436,11 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
             row.uid = std::string(parameter.spec->category) + "." + parameter.spec->name;
             if (row.name.empty()) row.name = parameter.spec->name;
             if (row.category.empty()) row.category = parameter.spec->category;
-            // Decimals inside 0.001..1000, else scientific notation (table_value_su, table_number).
+            // Each number in its shorter form (table_value_su, table_number).
             const FileText text = file_text(parameter, rule);
             // A value with an s.u. keeps the rounding the s.u. gives it; one without has three significant digits.
             if (row.su && *row.su != 0.0 && std::isfinite(*row.su)) {
-                std::tie(row.value_cell, row.su_cell) = table_value_su(row.value, text.value, text.su, true);
+                std::tie(row.value_cell, row.su_cell) = table_value_su(row.value, text.value, text.su, true, rule);
             } else {
                 row.value_cell = table_number(row.value, text.value, true);
                 row.su_cell = text.su;
@@ -1396,7 +1471,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         model.structures.push_back(std::move(built));
     }
     for (std::size_t index = 0; index < project.experiments.size(); ++index) {
-        ReportExperiment built = experiment_of(*project.experiments[index], rule);
+        ReportExperiment built = experiment_of(project, *project.experiments[index], rule);
         std::erase_if(built.categories, [reflections, data](const ReportCategory& part) {
             return (part.id == "refln" && !reflections) || (part.id == "data" && !data);
         });
@@ -1437,9 +1512,11 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
         positions = free_positions(options.colour_scheme, FigureKind::Experiment, scan->files, held);
         positions.insert(positions.end(), held.begin(), held.end());
     }
+    const std::vector<StructureMark> figure_marks =
+        options.structure_marks.size() == structures ? options.structure_marks : structure_marks(project);
     model.pattern_styles = pattern_style_table(options.colour_scheme, scan && scan->place ? scan->files : experiments,
                                                // cppcheck-suppress invalidLifetime ; positions holds copies, not references
-                                               structures, positions, scan && scan->place);
+                                               structures, positions, scan && scan->place, std::nullopt, figure_marks);
     model.structure_styles = structure_style_table();
     return model;
 }

@@ -9,6 +9,7 @@ import pytest
 
 from tests.integration.py.test_scan_app_contract import (
     block,
+    function_body,
     item,
     javascript,
     property_value,
@@ -30,21 +31,38 @@ def by_id(text, name):
     return text[begin:end]
 
 
-def require_picker(text, browser, scenario='accepted', *, sample_form='powder'):
+def picker_format_bindings(marker, existing_scope):
+    formats = '{\n' + marker + existing_scope.split('    function chooseData(', 1)[0] + '}'
+    data_types = block(formats, 'function dataTypes(')
+    return {
+        'DATA_FILTER': property_value(formats, 'dataFilter'),
+        'WEB_TYPES': property_value(formats, 'webTypes'),
+        'REFLECTION_TYPES': property_value(formats, 'reflectionTypes'),
+        'PATTERN_TYPES': property_value(formats, 'patternTypes'),
+        'DATA_TYPES': data_types[data_types.index('{') :],
+    }
+
+
+def require_picker(text, browser, scenario='accepted', *, sample_form='powder', grouped=False):
     selected = block(text, 'function chooseDataForSelected(')
     dialog = by_id(text, 'dataDialog')
+    entry = (
+        item(text, 'experiments.datasets.${row.index}')
+        if grouped
+        else by_id(text, 'loadDataButton')
+    )
     # Keep the old empty-target vectors as refusal controls: Create now owns creation.
     no_target = scenario in {'create-target', 'empty-cancelled', 'empty-failed'}
     _, marker, existing_scope = text.partition('    readonly property string dataFilter:')
-    formats = '{\n' + marker + existing_scope.split('    function chooseData(', 1)[0] + '}'
-    data_types = block(formats, 'function dataTypes(')
     program = """
 let calls=[];
 const ExperimentViewModel={SingleCrystal:'single crystal'};
 const initiator={id:'initiator',canLoadData:true,calculationOnly:true,sampleForm:SAMPLE_FORM};
-const dataMenu={target:initiator};
+const datasetsCell={height:24};
+const dataMenu={target:null,adding:false,popup:()=>{}};
 const other={id:'other',canLoadData:true,calculationOnly:true};
 const original={currentExperimentIndex:4,currentExperiment:initiator,
+    setDataJoin:target=>calls.push(['join',target?.id ?? null]),
     createExperiment:()=>{
         calls.push(['created']);
         original.currentExperiment=initiator;
@@ -77,7 +95,15 @@ group.dataTypes=function(experiment) DATA_TYPES;
 group.loadDataFile=LOAD_DATA_FILE;
 group.chooseData=CHOOSE;
 group.chooseDataForSelected=function() { with(group) SELECTED }
-function click() { const row={experiment:original.currentExperiment}; if (ENABLED) { ACTION } }
+group.openDataMenu=function(experiment,anchor,replacing,adding=false) OPEN_MENU
+dataMenu.join=function(target) { const {adding}=dataMenu; JOIN }
+function click() {
+    const row={experiment:original.currentExperiment,datasetCount:DATASET_COUNT};
+    if (ENABLED) {
+        CLICK;
+        with(dataMenu) ACTION
+    }
+}
 function accept() { with(dataDialog) ACCEPTED }
 RECEIVED
 FAILED
@@ -87,9 +113,10 @@ function fail(request) { onFailed(request); }
 function cancel(request) { onCancelled(request); }
 BEFORE
 click();
+const openingCalls=calls.length;
 let desktopFilters=FILTERS;
 SCENARIO
-console.log(JSON.stringify({calls,desktopFilters}));
+console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
 """
     route = (
         'deliver(41,["chosen.dat"]); deliver(41,["duplicate.dat"]);'
@@ -115,17 +142,21 @@ console.log(JSON.stringify({calls,desktopFilters}));
     substitutions = {
         'BROWSER': json.dumps(browser),
         'SAMPLE_FORM': json.dumps(sample_form),
-        'DATA_FILTER': property_value(formats, 'dataFilter'),
-        'WEB_TYPES': property_value(formats, 'webTypes'),
-        'REFLECTION_TYPES': property_value(formats, 'reflectionTypes'),
-        'PATTERN_TYPES': property_value(formats, 'patternTypes'),
-        'DATA_TYPES': data_types[data_types.index('{') :],
+        **picker_format_bindings(marker, existing_scope),
         'DIALOG_PATTERNS': property_value(dialog, 'patterns'),
         'LOAD_DATA_FILE': block(text, 'function loadDataFile('),
         'CHOOSE': block(text, 'function chooseData('),
         'SELECTED': selected[selected.index('{') :],
-        'BEFORE': 'original.currentExperiment=null;dataMenu.target=null;' if no_target else '',
-        'ENABLED': property_value(by_id(text, 'loadDataButton'), 'enabled'),
+        'OPEN_MENU': function_body(text, 'openDataMenu'),
+        'JOIN': function_body(by_id(text, 'dataMenu'), 'join'),
+        'BEFORE': 'original.currentExperiment=null;' if no_target else '',
+        'DATASET_COUNT': '2' if grouped else '1',
+        'ENABLED': property_value(entry, 'editable' if grouped else 'enabled'),
+        'CLICK': (
+            property_value(entry, 'onClicked')
+            if grouped
+            else '(' + property_value(entry, 'onClicked') + ')(datasetsCell)'
+        ),
         'ACTION': property_value(item(text, 'experiments.load.dataFile'), 'onTriggered'),
         'ACCEPTED': property_value(dialog, 'onAccepted'),
         'RECEIVED': block(existing_scope, 'function onFilesOpened('),
@@ -137,26 +168,33 @@ console.log(JSON.stringify({calls,desktopFilters}));
     for token, value in substitutions.items():
         program = program.replace(token, value)
     observed = javascript(program)
+    calls = [
+        call
+        for index, call in enumerate(observed['calls'])
+        if call[0] != 'join' or index < observed['openingCalls']
+    ]
     if no_target:
-        assert ['created'] not in observed['calls'], (
+        assert ['created'] not in calls, (
             'Measured-data input without a selected experiment must never create an experiment'
         )
     if no_target:
         expected = []
     elif browser:
-        calls = observed['calls']
-        assert calls and calls[0][0] == 'web', (
+        chooser = next((call for call in calls if call[0] != 'join'), None)
+        assert chooser and chooser[0] == 'web', (
             'The real browser click must open its file chooser before routing a result'
         )
         assert (
             {'.xye', '.xy', '.dat', '.txt', '.csv', '.int'}
             | ({'.hkl'} if sample_form == 'single crystal' else set())
-        ).issubset(set(calls[0][1].split(','))), (
+        ).issubset(set(chooser[1].split(','))), (
             'The browser picker must admit every supported reflection extension, including hkl'
         )
-        expected = [['web', calls[0][1], True]]
+        expected = [['web', chooser[1], True]]
     else:
         expected = [['desktop', 'initiator']]
+    if not no_target:
+        expected[:0] = [['join', None], ['join', 'initiator' if grouped else None]]
     if not no_target and scenario not in {
         'foreign-project',
         'closed-project',
@@ -166,9 +204,10 @@ console.log(JSON.stringify({calls,desktopFilters}));
         'empty-failed',
     }:
         expected.append(['loaded', 'original', 'initiator', 'chosen.dat'])
-    assert observed['calls'] == expected, (
+    assert calls == expected, (
         'Load data routing: the real click opens its chooser, targets its initiating row '
-        'and project through the retained experiment object after row changes; '
+        'and project through the retained experiment object after row changes, '
+        'and sets the grouped add intent before opening the chooser; '
         'foreign, failed, cancelled, duplicate and empty-target results are refused'
     )
     assert (
@@ -223,26 +262,32 @@ def test_load_data_availability_uses_ownership_after_first_load():
 )
 def test_load_data_click_and_result_reach_the_initiating_row(browser, scenario):
     require_picker(source(PATH), browser, scenario)
+    if scenario == 'accepted':
+        require_picker(source(PATH), browser, scenario, grouped=True)
 
 
 @pytest.mark.parametrize('damage', ['always-disabled', 'always-enabled', 'simulation-only'])
 def test_availability_observer_rejects_retired_or_overbroad_rules(damage):
     text = source(PATH)
     require_availability(text)
-    control = by_id(text, 'loadDataButton')
-    property_name = 'enabled'
-    replacement = (
-        'row.experiment !== null && row.experiment.calculationOnly'
-        if damage == 'simulation-only'
-        else 'false'
-        if damage == 'always-disabled'
-        else 'true'
-    )
-    original = property_value(control, property_name)
-    changed = text.replace(control, control.replace(original, replacement, 1), 1)
-    assert changed != text, 'Load data availability escape: change the effective property'
-    with pytest.raises(AssertionError, match='Load data availability'):
-        require_availability(changed)
+    replacement = {
+        'simulation-only': (
+            'row.experiment !== null && row.experiment.canLoadData '
+            '&& row.experiment.calculationOnly'
+        ),
+        'always-disabled': 'false',
+        'always-enabled': 'true',
+    }[damage]
+    datasets = item(text, 'experiments.datasets.${row.index}')
+    controls = [(datasets, 'editable')]
+    if damage != 'simulation-only':
+        controls.extend([(by_id(text, 'loadDataButton'), 'enabled'), (datasets, 'visible')])
+    for control, binding in controls:
+        original = property_value(control, binding)
+        changed = text.replace(control, control.replace(original, replacement, 1), 1)
+        assert changed != text, 'Load data availability escape: change the effective property'
+        with pytest.raises(AssertionError, match='Load data availability'):
+            require_availability(changed)
 
 
 @pytest.fixture(scope='module')
@@ -257,7 +302,7 @@ def picker_control():
     ('old', 'new', 'browser', 'scenario'),
     [
         (
-            'group.confirmScanReplacement(() => group.chooseData(target));',
+            'group.chooseData(target);',
             'return;',
             True,
             'accepted',

@@ -26,16 +26,34 @@ _LOOPS = {
         '_fit_result_phase.structure_id',
     ),
     '_linked_structure': ('_linked_structure.structure_id',),
+    '_microstructure': ('_microstructure.structure_id',),
+    '_microstructure_shape': ('_microstructure_shape.structure_id',),
+    '_microstructure_size_coefficient': (
+        '_microstructure_size_coefficient.structure_id',
+        '_microstructure_size_coefficient.basis_label',
+    ),
+    '_microstructure_strain_coefficient': (
+        '_microstructure_strain_coefficient.structure_id',
+        '_microstructure_strain_coefficient.basis_label',
+    ),
 }
 _SCALARS = {
     '_cell',
     '_space_group',
     '_peak',
+    '_peak_profile',
+    '_instrument_profile',
     '_pd_instr',
     '_pd_calib',
     '_scale',
     '_fit_result',
     '_instrument',
+}
+_SAMPLE = {
+    '_microstructure',
+    '_microstructure_shape',
+    '_microstructure_size_coefficient',
+    '_microstructure_strain_coefficient',
 }
 _CALIBRATION = {
     'calib_twotheta_offset',
@@ -138,6 +156,16 @@ def _record(index, document, row_number, row):
 def _foreign_keys(index):
     banks = {name for path, name in index.blocks.items() if path.startswith('experiments/')}
     structures = {name for path, name in index.blocks.items() if path.startswith('structures/')}
+    links = {
+        (key.document, value)
+        for key, value in index.cells.items()
+        if key.tag == '_linked_structure.structure_id'
+    }
+    sample_rows = {
+        (key.document, value)
+        for key, value in index.cells.items()
+        if key.tag == '_microstructure.structure_id'
+    }
     for key, value in index.cells.items():
         if (
             key.tag in {'_fit_result_bank.experiment_id', '_fit_result_phase.experiment_id'}
@@ -149,6 +177,12 @@ def _foreign_keys(index):
             and value not in structures
         ):
             raise ValueError('science identity has an unknown structure link')
+        if key.category in _SAMPLE and key.tag == key.category + '.structure_id':
+            owner = key.document, value
+            if owner not in links:
+                raise ValueError('science identity sample phase is not linked by its owning bank')
+            if owner not in sample_rows:
+                raise ValueError('science identity sample category has no owning phase row')
 
 
 def semantic_index(scientific, block_names):

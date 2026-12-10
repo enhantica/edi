@@ -17,6 +17,12 @@ for experiment in project.experiments:
 
 Keep experimental settings with the measurement they describe. Structural parameters belong to a structure, while [wavelength and zero shift](../physics/calibration.md) and [profile parameters](../physics/profiles/index.md) belong to the experiment model.
 
+Choose the profile function with `experiment.peak_profile.function`. The peak profile also
+holds the cutoff in widths and any pseudo-Voigt mixing terms. Use
+`experiment.instrument_profile` to set the coefficients for that function, such as
+`broad_gauss_u`. A linked phase's own size and strain terms are in
+`experiment.microstructure[structure_id]`.
+
 ## Read a measured powder pattern
 
 For a loaded powder experiment, its data exposes measured intensities and their uncertainties. After a calculation it also carries the calculated intensities:

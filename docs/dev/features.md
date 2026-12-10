@@ -40,8 +40,11 @@ roadmap stays authoritative for milestone status.
 | Feature | LIB | CLI | APP | WEB | Milestone |
 |---|:--:|:--:|:--:|:--:|---|
 | InstrumentBase / peak-profile / background configuration | ☐ | ☐ | ☐ | ☐ | E02 · |
+| Instrument resolution files: load locked (FullProf `.irf`, GSAS `.prm`, GSAS-II `.instprm`, MAUD `.par`, CIF), export `.irf` and `.instprm` (ADR-0129) | ☑ | ➖ | ☑ | ☑ | E04 |
 | Excluded regions | ☐ | ☐ | ☐ | ☐ | E02 |
 | Multi-experiment (multi-bank) projects | ☐ | ☐ | ☐ | ☐ | E02 |
+| Per-phase crystallite size and strain (isotropic, uniaxial, ellipsoid, shape, harmonics, Stephens) | 🚧 | 🚧 | 🚧 | 🚧 | E04 |
+| Size and strain import from FullProf and GSAS-II, export to FullProf | 🚧 | 🚧 | 🚧 | 🚧 | E04 |
 
 ## 4. Analysis & refinement
 

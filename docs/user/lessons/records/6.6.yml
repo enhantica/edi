@@ -39,11 +39,7 @@ start:
     files:
     - analysis/analysis.edi
     - data/{p000..p099}_wish_{1_10,2_9,3_8,4_7,5_6}.xye (500 files across all point and bank combinations)
-    - experiments/wish_1_10.edi
-    - experiments/wish_2_9.edi
-    - experiments/wish_3_8.edi
-    - experiments/wish_4_7.edi
-    - experiments/wish_5_6.edi
+    - experiments/wish.edi
     - project.edi
     - structures/ncaf.edi
 steps:
@@ -125,7 +121,7 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Read the Experiments table
-    text: 'The example comes with its data loaded: the **Experiments** table lists the points, five banks each. For your own
+    text: 'The **Experiments** table lists one WISH experiment. Its datasets are the 100 points, with five banks per point. For your own
       files, open **Load** and choose **Folder as a series…** and choose **Series of joint fits**.'
     page: experiment
     target: experiments.list
@@ -134,7 +130,7 @@ steps:
   action: Inspect the bank membership for one point.
   python: "# Point p000: one file for each of its five banks\nprint(sorted(f.name for f in Path(project.location, 'data').glob('p000_*')))\n\
     # One structure with one cell length a for all five banks...\nprint(project.structures['ncaf'].cell.length_a)\n# ...while\
-    \ each bank has its own scale\nfor experiment in project.experiments:\n    print(experiment.name, 'scale', experiment.linked_structures['ncaf'].scale.value)"
+    \ each bank has its own scale\nfor experiment in project.experiments['wish'].datasets:\n    print(experiment.name, 'scale', experiment.linked_structures['ncaf'].scale.value)"
   cli: '# point p000: one file for each of its five banks
 
     ls wishscan/data/p000_*
@@ -145,18 +141,18 @@ steps:
 
     # ...while each bank has its own scale
 
-    grep -H -A1 ''^_linked_structure.scale'' wishscan/experiments/*.edi | grep ncaf'
+    awk ''/^data_/ {bank = $0} /^ncaf / {print bank, $0}'' wishscan/experiments/wish.edi'
   interfaces:
   - app
   - python
   - cli
   callouts:
-  - title: Read the Run selector
-    text: 'The **Run** selector above the chart picks a point: **p000** is the first.'
+  - title: Read the Dataset selector
+    text: 'The **Dataset** selector above the chart picks a point: **p000** is the first.'
     page: experiment
-    target: mainArea.series.point
-  - title: Read the Experiment selector
-    text: 'The **Experiment** selector beside it picks one of that point''s five banks, **wish_1_10** first. Choosing another
+    target: mainArea.datasets.box
+  - title: Read the Bank selector
+    text: 'The **Bank** selector beside it picks one of that point''s five banks, **wish_1_10** first. Choosing another
       bank there keeps **p000**: the cell length **a** stays the same for all five banks, while each bank has its own scale.'
     page: experiment
     target: mainArea.series.bank
@@ -164,16 +160,16 @@ steps:
   action: Inspect the bank ties within that point.
   explain: 'The evidence for one structure within a point: the five banks are the rows of one joint fit, and the structure
     file holds one set of cell and atom values for all of them.'
-  python: "# Within a point the five banks are fitted together, against one structure\nfor experiment in project.experiments:\n\
+  python: "# Within a point the five banks are fitted together, against one structure\nfor experiment in project.experiments['wish'].datasets:\n\
     \    print(experiment.name, 'joint weight', experiment.dataset_weight)\n# Each bank keeps its own calibration\nfor experiment\
-    \ in project.experiments:\n    print(experiment.name, experiment.instrument.calib_d_to_tof_linear)"
+    \ in project.experiments['wish'].datasets:\n    print(experiment.name, experiment.instrument.calib_d_to_tof_linear)"
   cli: '# within a point the five banks are the rows of one joint fit, against one structure
 
     sed -n ''/^_joint_fit.experiment_id/,/^$/p'' wishscan/analysis/analysis.edi
 
     # each bank keeps its own calibration
 
-    grep -H ''_instrument.calib_d_to_tof_linear'' wishscan/experiments/*.edi'
+    awk ''/^data_/ {bank = $0} /^_instrument.calib_d_to_tof_linear/ {print bank, $0}'' wishscan/experiments/wish.edi'
   interfaces:
   - app
   - python

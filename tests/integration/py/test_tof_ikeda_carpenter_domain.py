@@ -94,18 +94,14 @@ def declaration(overrides):
         'broad_gauss_sigma_0': 1,
         'broad_gauss_sigma_1': 0,
         'broad_gauss_sigma_2': 0,
-        'broad_gauss_size': 0,
-        'broad_gauss_strain': 0,
         'broad_lorentz_gamma_0': 1,
         'broad_lorentz_gamma_1': 0,
         'broad_lorentz_gamma_2': 0,
-        'broad_lorentz_size': 0,
-        'broad_lorentz_strain': 0,
     }
     peak.update(overrides)
     return (
         """data_bank
-_edi.schema_version 3
+_edi.schema_version 6
 _experiment_type.sample_form powder
 _experiment_type.radiation_probe neutron
 _experiment_type.scattering_type bragg
@@ -115,11 +111,20 @@ _instrument.calib_d_to_tof_offset 0
 _instrument.calib_d_to_tof_linear 1000
 _instrument.calib_d_to_tof_quadratic 0
 _instrument.calib_d_to_tof_reciprocal 0
-_peak.type tof-ikeda-carpenter
-_peak.cutoff_fwhm 8
+_peak_profile.function tof_ikeda_carpenter
+_peak_profile.cutoff_widths 8
 """
-        + ''.join(f'_peak.{key} {number:.17g}\n' for key, number in peak.items())
+        + ''.join(f'_instrument_profile.{key} {number:.17g}\n' for key, number in peak.items())
         + """loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+phase none none 0 0 0 0
+loop_
 _linked_structure.structure_id
 _linked_structure.scale
 phase 1
@@ -215,10 +220,11 @@ def native_phase_width_project(directory, sigma_0):
 def assert_saved_phase_profile(project, destination, override):
     bank = project.experiments[0]
     assert len(bank.linked_structures) == 2, 'The domain witness has two linked phases'
-    assert (bank.peak.rise_alpha_0.value, bank.peak.rise_alpha_1.value) == (1, 0), (
+    instrument = bank.instrument_profile
+    assert (instrument.rise_alpha_0.value, instrument.rise_alpha_1.value) == (1, 0), (
         'The loaded time constants must give a fast time of one microsecond throughout the grid'
     )
-    assert bank.peak.broad_gauss_sigma_0.value == 1, (
+    assert instrument.broad_gauss_sigma_0.value == 1, (
         'The shared variance stays at the admitted one-square-microsecond value'
     )
 

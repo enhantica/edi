@@ -40,14 +40,15 @@ same class kept coming back in lessons not yet looked at.
    when a card below it would hide the toolbar. When a preferred side has no room, try the other facing edges.
    The card stays anchored to the same midpoint as its rendered height changes when text reflows. The learner can move the card by its header grip.
    Try a wider or narrower card with the same font. The card floats over the current layout. Its placement never
-   reserves space, moves or resizes a widget, changes padding, or scrolls a page. A named page or tab can still open
-   as part of the lesson. If a target is out of view, the learner can open its group or scroll to it.
+   reserves space, moves or resizes a widget, changes padding, or scrolls a page. Step setup opens the named page
+   or tab and brings its target into view before placement. A step that teaches opening a group leaves that action
+   to the learner if the group is closed.
    The walk measures the settled page before and after the card appears, without taking any lesson action between
    the two measurements. The app bar, page, sidebar, status bar and any open dialog must have identical widget
    geometry in both frames.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
-   When no fixed arrow fits, the card stays clear of the protected controls and keeps the target outline. The walk
-   records the missing arrow as a placement failure.
+   When no fixed arrow fits, the card stays clear of the highlighted target and keeps its outline. In tight space,
+   the card can scroll. The walk records the missing arrow as a placement failure.
    The **Free** and **Fixed** options are clickable across the popup, with the text inset inside the row.
    Empty space inside a modeless tool can hold the card if the tool's title, controls, labels and populated results
    stay clear. Keep automatic parameter controls clear where they remain visible beside the assistant pane.

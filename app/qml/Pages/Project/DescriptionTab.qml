@@ -17,6 +17,79 @@ Rectangle {
 
     property ProjectViewModel project: null
 
+    // A tag chip's width as IconLine draws it, as the selectors measure it.
+    function chipWidth(chip: var): real {
+        return chip ? Math.ceil(chipMetrics.advanceWidth(chip.label ?? "") + (chip.glyph ? EaStyle.Sizes.smallIconPixelSize + AppSizes.fieldSpacing / 2 : 0) + 2 * AppSizes.fieldSpacing) : 0;
+    }
+    // The widest name of a list, so its chips start in one column after its names; the structures and the experiments
+    // each have their own column (the owner, 2026-12-09).
+    function widestName(rows: var): real {
+        let widest = 0;
+        for (let i = 0; rows && i < rows.count; ++i)
+            widest = Math.max(widest, listNameMetrics.advanceWidth(rows.text(i, "name")));
+        return Math.ceil(widest);
+    }
+    readonly property real structureNameWidth: widestName(project ? project.structures : null)
+    readonly property real experimentNameWidth: widestName(project ? project.experimentGroups : null)
+    // The gap IconLine leaves between two pieces.
+    readonly property real chipGap: EaStyle.Sizes.fontPixelSize * 0.5
+    // A row's chips of one column as line pieces, the last one padded to the column's width, so the next column starts
+    // in the same place on every line (the owner, 2026-12-09).
+    function chipsWidth(tags: var): real {
+        return tags.reduce((sum, tag, n) => sum + chipWidth(tag) + (n > 0 ? chipGap : 0), 0);
+    }
+    function chipPieces(tags: var, column: real): var {
+        const pieces = tags.map(tag => ({
+                    "chip": tag,
+                    "fixed": chipWidth(tag)
+                }));
+        if (pieces.length > 0)
+            pieces[pieces.length - 1].fixed += Math.max(0, column - chipsWidth(tags));
+        return pieces;
+    }
+    function widestChips(rows: var, tagsOf: var): real {
+        let widest = 0;
+        for (let i = 0; rows && i < rows.count; ++i)
+            widest = Math.max(widest, chipsWidth(tagsOf(i)));
+        return widest;
+    }
+    // The chips of the Experiments table's Type column, and of the Structures table's Structure, Calculation and Modes.
+    function typeTags(row: int): var {
+        return project ? project.experimentGroups.tagsAt(row, "typeTags") : [];
+    }
+    function structureAt(row: int): StructureViewModel {
+        return project ? project.structures.item(row, "structure") as StructureViewModel : null;
+    }
+    function structureTags(row: int): var {
+        const structure = structureAt(row);
+        return structure ? [Session.tag("structure", structure.magnetic ? "magnetic" : "crystal")] : [];
+    }
+    function calculationTags(row: int): var {
+        const structure = structureAt(row);
+        return structure ? [Session.tag("calculation", structure.calcMethod)] : [];
+    }
+    function modeTags(row: int): var {
+        const structure = structureAt(row);
+        if (!structure)
+            return [];
+        // No chip for a structure without symmetry modes (the owner, 2026-12-09).
+        return structure.modeFamilies.map(family => Session.tag("modes", family));
+    }
+    readonly property real typeColumnWidth: widestChips(project ? project.experimentGroups : null, typeTags)
+    readonly property real structureColumnWidth: widestChips(project ? project.structures : null, structureTags)
+    readonly property real calculationColumnWidth: widestChips(project ? project.structures : null, calculationTags)
+    readonly property real modesColumnWidth: widestChips(project ? project.structures : null, modeTags)
+    FontMetrics {
+        id: listNameMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+    }
+    FontMetrics {
+        id: chipMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
+    }
+
     color: "transparent"
     onProjectChanged: {
         nameInput.refusal = "";
@@ -200,22 +273,76 @@ Rectangle {
             }
             // The blocks by name, each with its icon in its colour, the count in the label (as
             // easydiffractionbeta's "Model file: …"; ADR-0017 §9).
+            // Each structure with its Structure, Calculation and Modes chips, as the Structures table shows them, spaced as
+            // the experiment lines (the owner, 2026-12-09).
             DescriptionRow {
                 label: qsTr("Structures (%1)").arg(tab.project ? tab.project.structures.count : 0)
-                BlockNames {
+                Column {
                     objectName: "project.structures"
                     width: column.width - AppSizes.descriptionNameColumnWidth
-                    blocks: tab.project ? tab.project.structures : null
-                    blockKind: "structure"
+                    spacing: EaStyle.Sizes.fontPixelSize * 0.25
+                    Repeater {
+                        model: tab.project ? tab.project.structures : null
+                        delegate: IconLine {
+                            id: structureLine
+                            required property int index
+                            required property string name
+                            objectName: `project.structures.${index}`
+                            height: Math.ceil(EaStyle.Sizes.fontPixelSize * 1.75)
+                            segments: [
+                                {
+                                    "icon": ParameterNames.blockIcon("structure", structureLine.index),
+                                    "color": AppColors.block("structure", structureLine.index)
+                                },
+                                {
+                                    "text": structureLine.name,
+                                    "fixed": tab.structureNameWidth
+                                }
+                            ].concat(tab.chipPieces(tab.structureTags(structureLine.index), tab.structureColumnWidth), tab.chipPieces(tab.calculationTags(structureLine.index), tab.calculationColumnWidth), tab.chipPieces(tab.modeTags(structureLine.index), tab.modesColumnWidth))
+                        }
+                    }
                 }
             }
+            // Each experiment with its dataset-count chip (ADR-0134).
             DescriptionRow {
-                label: qsTr("Experiments (%1)").arg(tab.project ? tab.project.experiments.count : 0)
-                BlockNames {
+                label: qsTr("Experiments (%1)").arg(tab.project ? tab.project.experimentGroups.count : 0)
+                Column {
                     objectName: "project.experiments"
                     width: column.width - AppSizes.descriptionNameColumnWidth
-                    blocks: tab.project ? tab.project.experiments : null
-                    blockKind: "experiment"
+                    spacing: EaStyle.Sizes.fontPixelSize * 0.25
+                    Repeater {
+                        model: tab.project ? tab.project.experimentGroups : null
+                        delegate: IconLine {
+                            id: group
+                            required property int index
+                            required property string name
+                            required property var datasetsTag
+                            required property ExperimentViewModel experiment
+                            required property int datasetCount
+                            required property int bankCount
+                            required property int firstDataset
+                            // No ×N without measured data, as in the Experiments table.
+                            readonly property bool counted: tab.project.scan || group.experiment === null || !group.experiment.calculationOnly
+                            objectName: `project.experiments.${index}`
+                            // As tall as a chip and a little more, so the lines are evenly apart and chips never touch.
+                            height: Math.ceil(EaStyle.Sizes.fontPixelSize * 1.75)
+                            segments: [
+                                {
+                                    "icon": ParameterNames.blockIcon("experiment"),
+                                    "color": AppColors.experimentFlask(Math.max(group.datasetCount, group.bankCount), group.firstDataset, tab.project)
+                                },
+                                {
+                                    "text": group.name,
+                                    "fixed": tab.experimentNameWidth
+                                }
+                            ].concat(tab.chipPieces(tab.typeTags(group.index), tab.typeColumnWidth), group.counted ? [
+                                {
+                                    "chip": group.datasetsTag,
+                                    "fixed": tab.chipWidth(group.datasetsTag)
+                                }
+                            ] : [])
+                        }
+                    }
                 }
             }
         }

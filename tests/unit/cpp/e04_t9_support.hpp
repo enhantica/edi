@@ -64,11 +64,11 @@ class OwnerQueue {
         queue_.push_back(std::move(delivery));
         ready_.notify_one();
     }
-    void one() {
+    void one(std::chrono::seconds timeout = std::chrono::seconds(10)) {
         std::function<void()> delivery;
         {
             std::unique_lock lock(mutex_);
-            if (!ready_.wait_for(lock, std::chrono::seconds(10), [&] { return !queue_.empty(); }))
+            if (!ready_.wait_for(lock, timeout, [&] { return !queue_.empty(); }))
                 throw std::runtime_error(" I3 delivery failed to reach the owner queue");
             delivery = std::move(queue_.front());
             queue_.pop_front();

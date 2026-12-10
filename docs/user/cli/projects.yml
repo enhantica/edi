@@ -41,6 +41,9 @@ projects:
   - id: pd-neut-tof_ncaf-wish-5bank_start-5
     # The five-bank project with the original FullProf free set and excluded regions.
     executing: true
+  - id: pd-neut-tof_lamn-pol-str
+    # FullProf's lamn_pol_str file: per-phase Stephens strain on time of flight, from FullProf's own start.
+    executing: true
   - id: pd-neut-tof_ncaf-wish-5bank_start-fullprof
     # The same project started at every value of FullProf's own .pcr.
     executing: true
@@ -178,6 +181,13 @@ projects:
     follows-diffraction-lib: refine-cosio-d20
     executing: true
     user-facing: true
+  - id: pd-neut-cwl_lamn-3t2
+    title: "LaMnO₃ on 3T2"
+    short-name: "LaMnO₃"
+    follows-diffraction-lib: refine-lmo-echidna
+    # FullProf's lamn_str example: per-phase Stephens strain, from FullProf's own start.
+    executing: true
+    user-facing: true
   - id: pd-neut-cwl_lmo-echidna
     title: "LiNiO₂ on ECHIDNA"
     short-name: "LiNiO₂"
@@ -253,6 +263,22 @@ projects:
     diffraction-lib: refine-pbso4-xray
     executing: true
     user-facing: true
+  - id: pd-xray-cwl_ceo2-round-robin
+    title: "CeO₂ round robin standard on a laboratory diffractometer"
+    short-name: "CeO₂ round robin standard"
+    # Lesson 3.15's first part: the annealed standard alone, its cell fixed at the certified value, the instrument
+    # fitted and exported as an instrument file.
+    follows-diffraction-lib: refine-pbso4-xray
+    executing: true
+    user-facing: true
+  - id: pd-xray-cwl_ceo2-round-robin_sample
+    title: "CeO₂ round robin sample with the Le Mans instrument file"
+    short-name: "CeO₂ round robin sample"
+    # Lesson 3.15's second part: the broadened sample with the instrument file loaded and locked, only its size
+    # terms, scale, zero, cell and background free.
+    follows-diffraction-lib: refine-pbso4-xray
+    executing: true
+    user-facing: true
   - id: pd-xray-cwl_lam7o3-p021
     title: "La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ on P02.1"
     short-name: "LaM₇O₃"
@@ -286,8 +312,9 @@ projects:
     # The 213f scan fitted as one with U, V and W shared; executing once its expected.json is measured.
     executing: false
   - id: pd-neut-tof_ncaf-wish-5bank_synthetic-100p
-    # The six-point five-bank series at 100 points, to look at a long series in the app; too slow to execute in CI.
-    executing: false
+    # The six-point five-bank series at 100 points, for local replay and the app.
+    executing: true
+    offline: true
     app-only: "a synthetic series for looking at a long series of joint fits in the app"
   - id: pd-xray-cwl_latp-bm01_scan
     title: "LATP and AlPO₄ on BM01"

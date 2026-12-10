@@ -73,7 +73,7 @@ a complete experiment (`ui:experiments.load.experimentFile`), not measured data.
 On Structure use Load ▾ (`ui:structures.load`) → From file…
 (`ui:structures.load.file`). Create structure remains `ui:structures.create`.
 
-From web… is in the same menus (`ui:experiments.load.experimentWeb`,
+From online database… is in the same menus (`ui:experiments.load.experimentWeb`,
 `ui:structures.load.web`) and in the Data file cell's menu (`ui:experiments.load.dataWeb`). It opens the app's
 source/search popup (`ui:onlineLoad`, `ui:onlineLoad.source`,
 `ui:onlineLoad.search`, `ui:onlineLoad.results`). Use the actual offered sources,

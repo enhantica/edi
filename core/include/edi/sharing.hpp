@@ -2,7 +2,11 @@
 #ifndef EDI_SHARING_HPP
 #define EDI_SHARING_HPP
 
+#include <functional>
+#include <map>
+#include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "edi/model.hpp"
@@ -15,7 +19,7 @@ namespace edi {
 std::vector<std::string> sharing_scope(const Project& project, const std::string& experiment);
 
 /// "Same for all experiments": whether every other experiment of `experiment`'s scope follows the leader's
-/// parameter `path` (a unique name without its datablock, `peak.broad_gauss_sigma_2`) through the alias and
+/// parameter `path` (a unique name without its datablock, `instrument_profile.broad_gauss_sigma_2`) through the alias and
 /// constraint rows the switch writes, in that form.
 bool shared_across_experiments(const Project& project, const std::string& experiment, const std::string& path);
 
@@ -45,6 +49,13 @@ bool parametric_shared(const Project& project, const Parameter& parameter);
 /// experiments. Sharing never changes a user constraint: a parameter any of whose copies a constraint sets cannot be
 /// shared, and the reason names that constraint.
 std::string share_refusal(const Project& project, const Parameter& parameter);
+/// share_refusal for every parameter and dependent the project names, from one walk of the project: a table of many
+/// parameters asks once instead of once per parameter. A parameter it does not list is not named.
+std::unordered_map<const Parameter*, std::string> share_refusals(const Project& project);
+
+/// ADR-0116: each Shared group the project declares that it cannot keep, as "Shared '<name>': <reason>": a parameter
+/// no longer in the project, one sharing now refuses (share_refusal), or a group an instrument file locks.
+std::vector<std::string> shared_group_problems(const Project& project);
 
 /// ADR-0116: shares or unshares `parameter` in the parametric fit: one value for every point, fixed or free. The free
 /// flag is left as it is. Refuses (std::invalid_argument) a dependent and a parameter the project does not name.
@@ -77,6 +88,36 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
 /// <leader alias>`, both aliases naming the same path, as "Same for all experiments" writes them), each once: its path
 /// without the datablock and the leader's place in `project.experiments`.
 std::vector<std::pair<std::string, std::size_t>> experiment_shared_paths(const Project& project);
+
+/// ADR-0129: each listed group of a time-of-flight experiment's isotropic size or strain term across its
+/// phases, as one fit ties it: the unique names of the members whose link takes part, the leader first. Only groups
+/// with more than one such member.
+std::vector<std::vector<std::string>> phase_ties(const Project& project);
+
+/// Each listed phase group's members whose link takes no part, mapped to the group's leader for that fit: a relation
+/// reading one of them reads the leader instead. Nothing for a group no member of which takes part.
+std::map<std::string, std::string> phase_redirects(const Project& project);
+
+/// ADR-0129: a change of an experiment's links that keeps each phase's size and strain with it.
+/// Appending links `link`; a phase of an experiment whose terms are shared starts at the groups' values. Retargeting
+/// moves the phase's row to the new structure, its models back to none (the new class may not allow them). Removing
+/// drops the phase's rows. A listed group named after a copy that goes is renamed after the next phase's copy, and an
+/// alias reading it reads that copy; an alias reading any other parameter that goes refuses the change, naming it.
+void append_phase(Project& project, ExperimentBase& experiment, LinkedStructure link);
+void retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructure& link, const std::string& id);
+void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index);
+/// A change that removes `going` (a size or strain model's coefficients, say), admitted as a phase's removal is: an
+/// alias reading one of them refuses, naming it, before anything changes; the returned step, run after the change,
+/// drops a listed group of a parameter that went and follows renamed names.
+std::function<void()> admit_parameter_removal(Project& project, const std::set<const Parameter*>& going);
+/// After links were changed by other means (the Python collection): the rows of a structure no longer linked go, as a
+/// removal takes them; an alias that only they held is left for the calculation to name.
+void settle_phase_rows(Project& project, ExperimentBase& experiment);
+/// The same for every experiment linking the structure `name`, before the structure is removed with its links.
+void remove_structure_phases(Project& project, const std::string& name);
+
+/// After a fit: every member of each such group takes its leader's value, a phase whose link took no part included.
+void equalize_phase_groups(Project& project);
 
 /// ADR-0116, at load: a name the project does not hold, or a dependent's, is dropped; a listed parameter keeps the free
 /// flag its value's spelling gives. Returns a note for each dropped name.

@@ -19,8 +19,7 @@ isolated settings and saves a settled frame per step. Documentation extends it r
 ## Decision
 
 `edi_app --docs-capture OUTPUT` runs the bundled `app/docs/y2o3-spodi.js` plan; `--docs-script FILE` runs another plan
-with the same schema. Both are exclusive with `--demo`, which keeps its defaults. Documentation uses the demo driver's
-actions and settle logic.
+with the same schema. Both are exclusive with `--demo`. Documentation uses the demo driver's actions and settle logic.
 
 A plan is a JavaScript expression returning `schema: 2`, one `example` id and a `build(capture)` function. The app
 resolves the id in the bundled catalogue, copies that example's separate inputs (never `project.edi`) into the output
@@ -50,6 +49,15 @@ sidecar. A text field's painted-text rectangle can be empty after its text is cl
 
 Reference plans may take up to 30 s to settle a frame, since large projects build their pages for longer. Ordinary
 demos and creation plans keep the existing bound.
+
+### Local demo scripts
+
+`--demo OUTPUT --demo-script FILE` uses the same schema and step actions for local
+reproduction. Its `build` function takes no fixture inputs, and the script may
+open a project directly and capture any fit state. The demo writes PNGs and
+reports the available controls when a step fails. Published walkthroughs still
+use `--docs-capture` and its fixture and layout checks. See
+[Capture a desktop app state](../app-try.md).
 
 ### Fast replay and the lesson timing model (amendment, 2026-12-01)
 

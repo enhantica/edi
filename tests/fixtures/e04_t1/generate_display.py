@@ -14,6 +14,8 @@ from pathlib import Path
 import yaml
 from generate import ROOT, measured_range, scalars, structure_scalars, tables
 
+from tests.fixtures.example_catalogue.current_selection import CERIA_ROUND_ROBIN
+
 IDENTITIES = {
     'R -3 m': (166, 'trigonal'),
     'P m -3 m': (221, 'cubic'),
@@ -267,10 +269,30 @@ def update_project_display(output, project, cases, sources, *, catalogue=False):
     path = str(project.relative_to(ROOT))
     fresh = {case['tag']: case for case in cases}
     previous = {case['tag'] for case in retained['cases'] if case['path'] == path}
-    if previous != set(fresh) or not previous:
+    removed = previous - fresh.keys()
+    ceria_split = (
+        project.parent.name == CERIA_ROUND_ROBIN
+        and fresh.keys() <= previous
+        and removed
+        == {
+            f'{path}:{tag}'
+            for tag in ('space_group:broadened', 'experiment_type:sample', 'data:sample')
+        }
+    )
+    if not previous or (previous != set(fresh) and not ceria_split):
         raise ValueError('Display update must preserve every existing project witness')
-    cases = [fresh.get(case['tag'], case) for case in retained['cases']]
-    sources = {**retained['sources'], **sources}
+    cases = [
+        fresh.get(case['tag'], case) for case in retained['cases'] if case['tag'] not in removed
+    ]
+    retired = (
+        {f'{path}/structures/broadened.edi', f'{path}/experiments/sample.edi'}
+        if ceria_split
+        else set()
+    )
+    sources = {
+        **{name: digest for name, digest in retained['sources'].items() if name not in retired},
+        **sources,
+    }
     return sources, cases
 
 

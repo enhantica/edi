@@ -28,6 +28,7 @@ PROGRAMS = (
     'build/app/app/edi_assistant_lifetime_fixture',
     'build/app/app/edi_trial_lock_tests',
     'build/app/app/edi_load_attempt_tests',
+    'build/app/app/edi_scan_save_tests',
     'build/app/app/edi_voice_input_tests',
     'build/app/app/edi_audio_capture_tests',
     'build/app/app/edi_assistant_ui_tests',

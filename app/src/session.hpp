@@ -2,9 +2,11 @@
 #ifndef EDI_APP_SESSION_HPP
 #define EDI_APP_SESSION_HPP
 
+#include <QVariantMap>
 #include <QPair>
 #include <QByteArray>
 #include <QJSValue>
+#include <QList>
 #include <QObject>
 #include <QTemporaryDir>
 #include <QPointer>
@@ -64,6 +66,22 @@ struct ProjectProgram {
    public:
     QString key, program, hint, nameFilter;
     bool operator==(const ProjectProgram&) const = default;
+};
+
+// One calibration value read back from a saved experiment for a tutorial.
+struct SavedInstrumentTerm {
+    Q_GADGET
+    QML_VALUE_TYPE(savedInstrumentTerm)
+    Q_PROPERTY(QString experimentName MEMBER experimentName CONSTANT)
+    Q_PROPERTY(QString tag MEMBER tag CONSTANT)
+    Q_PROPERTY(double value MEMBER value CONSTANT)
+    Q_PROPERTY(bool locked MEMBER locked CONSTANT)
+
+   public:
+    QString experimentName, tag;
+    double value = 0.0;
+    bool locked = false;
+    bool operator==(const SavedInstrumentTerm&) const = default;
 };
 
 // The app's one list of messages (edi ADR-0017 §14): the warnings the last open reported and the errors the
@@ -196,12 +214,13 @@ class Session : public QObject {
     qint64 exampleDownloadReceived() const { return example_download_received_; }
     qint64 exampleDownloadTotal() const { return example_download_total_; }
     QString examplesNotice() const;
-    /// Make a temporary folder for a tutorial action. Include the collection inputs for a step that reads them.
+    /// Make a temporary folder for a tutorial action. Include the collection inputs for a step that reads them:
+    /// the files named in `names`, or the onboarding tutorials' two when it is empty.
     /// tutorialFilesStaged brings the folder, tutorialFilesFailed the reason, each with the returned request number.
-    Q_INVOKABLE int stageTutorialFiles(bool includeInputs = true);
+    Q_INVOKABLE int stageTutorialFiles(bool includeInputs = true, const QStringList& names = {});
     /// The same files written where the user chose, or handed to the browser to download; tutorialFilesSaved or
     /// tutorialFilesFailed follows with the request number returned here.
-    Q_INVOKABLE int saveTutorialFiles(const QUrl& folder);
+    Q_INVOKABLE int saveTutorialFiles(const QUrl& folder, const QStringList& names = {});
     /// A Stop, a new tutorial run or the panel closing: no earlier staging or saving request writes or answers.
     Q_INVOKABLE void cancelTutorialFiles();
     QString lastError() const { return last_error_; }
@@ -255,6 +274,9 @@ class Session : public QObject {
     // The file the last reported load failure carried (loadFailed), empty when it carried none. Forgotten once asked for.
     Q_INVOKABLE QString takeFailedFile();
     Q_INVOKABLE bool openProject(const QUrl& location);
+    // openProject for a scripted capture: a folder runs in a temporary copy, as a read-only one does, so a fit never
+    // writes into it.
+    bool openProjectCopy(const QUrl& location);
     // Whether `path` lies in the system's temporary folder, where downloaded examples and working copies go: such a
     // place is never a recent project (the owner, 2026-11-16).
     Q_INVOKABLE bool isTemporaryPath(const QString& path) const;
@@ -359,12 +381,20 @@ class Session : public QObject {
     Q_INVOKABLE bool projectDirectoryExists(const QString& path) const;
     /// Turn a native directory path into the file URL accepted by openProject.
     Q_INVOKABLE QUrl projectDirectoryUrl(const QString& path) const;
+    // The instrument terms of every experiment of a saved project folder, read back from its files.
+    // Empty when the folder cannot be read.
+    Q_INVOKABLE QList<edi_app::SavedInstrumentTerm> savedInstrumentTerms(const QString& folder) const;
+    // The same for the last browser download a tutorial asked for, read from its staged copy before it was archived.
+    Q_INVOKABLE QList<edi_app::SavedInstrumentTerm> webSavedInstrumentTerms() const { return web_saved_terms_; }
 
     // Every name and number a page shows, from crysta's dictionary through the core's display bridge: an item's
     // label, units and tooltip (the label and the `.edi` name it labels), a selector option's name, a category's
     // title, and a value in the item's display format. `uid` is `category.name`; `variant` the token its label or
     // format depends on (an ADP's type). An item the dictionary lacks shows its uid, so the page still reads.
     Q_INVOKABLE QString label(const QString& uid, const QString& variant = QString()) const;
+    // An option's tag chip (app/examples/tags.json): label, glyph, light, dark and outlined; `family` a tags.json
+    // family ("sampleForm", "probe", ...) and `token` the option. The type popups show the label beside each option.
+    Q_INVOKABLE QVariantMap tag(const QString& family, const QString& token) const;
     // An irrep label as the app shows it (irrep_label.hpp).
     Q_INVOKABLE QString irrepLabel(const QString& irrep) const;
     Q_INVOKABLE QString units(const QString& uid, const QString& variant = QString()) const;
@@ -538,6 +568,7 @@ class Session : public QObject {
     bool assistantSaveNotified(ProjectViewModel*) const;
     ProjectViewModel* project_ = nullptr;
     QString last_error_;
+    QList<SavedInstrumentTerm> web_saved_terms_;
     QString report(LoadAttempt* attempt);
     QString failed_file_;  // the last reported failure's file (takeFailedFile)
     std::vector<std::unique_ptr<QTemporaryDir>> failed_copies_;  // every reported failure's copy (report)
@@ -551,7 +582,8 @@ class Session : public QObject {
     qint64 example_download_received_ = 0;
     qint64 example_download_total_ = -1;
     quint64 example_request_ = 0;
-    void fetchTutorialFiles(const std::function<void(const QList<QPair<QString, QByteArray>>&, const QString&)>& done);
+    void fetchTutorialFiles(const QStringList& names,
+                            const std::function<void(const QList<QPair<QString, QByteArray>>&, const QString&)>& done);
     WarningListModel* warnings_;
     int project_messages_ = 0;  // the keys of the project's messages
     QString opened_example_;
@@ -650,6 +682,7 @@ class Session : public QObject {
     void releaseTemporaryRoots(const QStringList& candidates, const QString& openedFrom = {}) noexcept;
     // The open project is a temporary copy of a folder this user may not write: Save As is its way out.
     bool read_only_copy_ = false;
+    bool copy_folder_ = false;  // during openProjectCopy
     // Copies every file under `source` to `target`, writable by the owner; those under `linked` are hard links.
     bool copyTree(const QString& source, const QString& target, const QString& linked);
 

@@ -187,6 +187,7 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     CwlPdXrayInstrument,
     CwlPseudoVoigt,
     CwlPseudoVoigtBerarBaldinozzi,
+    CwlPseudoVoigtFcj,
     CwlTchPseudoVoigt,
     CwlTchPseudoVoigtFcj,
     CylinderHewatAbsorption,
@@ -215,6 +216,10 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     LinkedStructures,
     MagneticCandidateGraph,
     MagneticFormFactor,
+    Microstructure,
+    MicrostructureCollection,
+    MicrostructureShape,
+    MicrostructureShapeCollection,
     NoAbsorption,
     Parameter,
     PdCwlData,
@@ -242,9 +247,13 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     ScExperimentBase,
     SchemaValidationError,
     Severity,
+    SizeCoefficient,
+    SizeCoefficientCollection,
     SpaceGroup,
     SpaceGroupSymop,
     SphericalMoment,
+    StrainCoefficient,
+    StrainCoefficientCollection,
     Structure,
     StructureGeometry,
     Structures,
@@ -268,6 +277,7 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     magnetic_unexplained_peaks,
     parameter_table,
     progress_report,
+    sample_broadening_summary,
     scan_progress_line,
     scan_summary,
     stream_header,
@@ -290,6 +300,9 @@ from edi._edi import (  # noqa: E402 - after the __path__ resolution
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _entity_path as _entity_path,  # Crysta's one name -> path decision
+)
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    _experiment_file as _experiment_file,  # the file that holds an experiment's block
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _experiment_from_edi_text as _experiment_from_edi_text,
@@ -322,7 +335,13 @@ from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _structure_from_edi_text as _structure_from_edi_text,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    _with_calculated_series as _with_calculated_series,
+)
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
     check_import_roundtrip as check_import_roundtrip,
+)
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    instrument_formats as instrument_formats,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
     log_level as log_level,
@@ -367,6 +386,7 @@ __all__ = [
     'CwlPdXrayInstrument',
     'CwlPseudoVoigt',
     'CwlPseudoVoigtBerarBaldinozzi',
+    'CwlPseudoVoigtFcj',
     'CwlTchPseudoVoigt',
     'CwlTchPseudoVoigtFcj',
     'CylinderHewatAbsorption',
@@ -396,6 +416,10 @@ __all__ = [
     'LinkedStructures',
     'MagneticCandidateGraph',
     'MagneticFormFactor',
+    'Microstructure',
+    'MicrostructureCollection',
+    'MicrostructureShape',
+    'MicrostructureShapeCollection',
     'NoAbsorption',
     'Parameter',
     'PdCwlData',
@@ -426,9 +450,13 @@ __all__ = [
     'SequentialFit',
     'SequentialFitExtract',
     'Severity',
+    'SizeCoefficient',
+    'SizeCoefficientCollection',
     'SpaceGroup',
     'SpaceGroupSymop',
     'SphericalMoment',
+    'StrainCoefficient',
+    'StrainCoefficientCollection',
     'Structure',
     'StructureFactory',
     'StructureGeometry',
@@ -448,6 +476,7 @@ __all__ = [
     'download_data',
     'download_tutorial',
     'error_report',
+    'instrument_formats',
     'iteration_line',
     'list_data',
     'list_tutorials',
@@ -463,6 +492,7 @@ __all__ = [
     'progress_report',
     'project_importers',
     'register_project_importer',
+    'sample_broadening_summary',
     'scan_progress_line',
     'scan_summary',
     'set_log_level',
@@ -761,6 +791,136 @@ def _analysis(self: Project) -> Analysis:
 
 
 Project.analysis = property(_analysis)
+
+
+class _BankedDataset:
+    """A measured dataset with one block per detector bank."""
+
+    def __init__(self, name: str, banks: tuple) -> None:
+        self._name = name
+        self._banks = banks
+
+    @property
+    def name(self) -> str:
+        """The dataset's name."""
+        return self._name
+
+    @property
+    def banks(self) -> tuple:
+        """The detector banks in file order."""
+        return self._banks
+
+    def __getattr__(self, attribute: str) -> object:
+        return getattr(self._banks[0], attribute)
+
+
+class ExperimentGroup:
+    """An experiment holding datasets, each with its own data or detector banks."""
+
+    def __init__(self, name: str, datasets: tuple) -> None:
+        self._name = name
+        self._datasets = datasets
+
+    @property
+    def name(self) -> str:
+        """The experiment's name."""
+        return self._name
+
+    @property
+    def datasets(self) -> tuple:
+        """The experiment's measured datasets in file order."""
+        return self._datasets
+
+    def __getattr__(self, attribute: str) -> object:
+        return getattr(self._datasets[0], attribute)
+
+    def __repr__(self) -> str:
+        names = ', '.join(dataset.name for dataset in self._datasets)
+        return f'<ExperimentGroup {self._name!r}: {names}>'
+
+
+class _GroupedExperiments:
+    """The experiments of a project whose experiments hold several datasets (ADR-0134).
+
+    Names, iteration and lookup go by experiment; a dataset is still found by its own name,
+    and every other member is the block collection's.
+    """
+
+    def __init__(self, project: Project, blocks) -> None:
+        self._project = project
+        self._blocks = blocks
+
+    def _entries(self) -> list:
+        blocks = list(self._blocks.values())
+        entries = []
+        for name, datasets, _ in self._project._experiment_groups():
+            members = tuple(
+                _BankedDataset(dataset_name, tuple(blocks[index] for index in indices))
+                if banked
+                else blocks[indices[0]]
+                for dataset_name, indices, banked in datasets
+            )
+            if len(datasets) == 1 and not datasets[0][2] and members[0].name == name:
+                entries.append((name, members[0]))
+            else:
+                entries.append((name, ExperimentGroup(name, members)))
+        return entries
+
+    @property
+    def names(self) -> list[str]:
+        """The experiments' names, in order."""
+        return [name for name, _ in self._entries()]
+
+    def keys(self) -> _Iterator[str]:
+        return iter(self.names)
+
+    def values(self) -> _Iterator:
+        return iter([item for _, item in self._entries()])
+
+    def items(self) -> _Iterator:
+        return iter(self._entries())
+
+    def __iter__(self) -> _Iterator:
+        return self.values()
+
+    def __len__(self) -> int:
+        return len(self._entries())
+
+    def __contains__(self, key) -> bool:
+        return any(name == key for name, _ in self._entries()) or key in self._blocks
+
+    def __getitem__(self, key: int | str) -> object:
+        entries = self._entries()
+        if isinstance(key, int):
+            return entries[key][1]
+        for name, item in entries:
+            if name == key:
+                return item
+        return self._blocks[key]
+
+    def __getattr__(self, attribute: str) -> object:
+        return getattr(self._blocks, attribute)
+
+    def __repr__(self) -> str:
+        return f'<Experiments {self.names!r}>'
+
+
+_experiments_blocks = Project.experiments
+
+
+def _experiments(self: Project) -> object:
+    """The project's experiments; an experiment holding several datasets lists once (ADR-0134)."""
+    blocks = _experiments_blocks.__get__(self)
+    groups = self._experiment_groups()
+    names = [name for name, _, _ in groups]
+    if all(
+        len(datasets) == 1 and not datasets[0][2] for _, datasets, _ in groups
+    ) and names == list(blocks.names):
+        return blocks
+    return _GroupedExperiments(self, blocks)
+
+
+Project.experiments = property(_experiments)
 
 
 from edi import _project_output as _output  # noqa: E402 - after the extension's resolution
@@ -1162,14 +1322,26 @@ _TOF_PEAK_PARAM_KEYS = frozenset({
     'broad_gauss_sigma_0',
     'broad_gauss_sigma_1',
     'broad_gauss_sigma_2',
-    'broad_gauss_size',
-    'broad_gauss_strain',
     'broad_lorentz_gamma_0',
     'broad_lorentz_gamma_1',
     'broad_lorentz_gamma_2',
-    'broad_lorentz_size',
-    'broad_lorentz_strain',
 })
+_MICROSTRUCTURE_PARAM_KEYS = frozenset({
+    'size_gauss',
+    'size_lorentz',
+    'strain_gauss',
+    'strain_lorentz',
+})
+
+
+def _apply_microstructure(experiment, spec):
+    """Set the sample terms on the linked structure's microstructure row."""
+    _reject_unknown(spec, _MICROSTRUCTURE_PARAM_KEYS, 'ExperimentFactory.from_dict microstructure')
+    if spec:
+        experiment.microstructure.create(
+            structure_id=experiment.linked_structure.structure_id,
+            **{name: _parameter(value) for name, value in sorted(spec.items())},
+        )
 
 
 def _reject_unknown(spec, allowed, where):
@@ -1226,7 +1398,9 @@ _STRUCTURE_KEYS = frozenset({
 _EXPERIMENT_KEYS = frozenset({
     'name',
     'experiment_type',
-    'peak',
+    'peak_profile',
+    'instrument_profile',
+    'microstructure',
     'instrument',
     'linked_structure',
     'background',
@@ -1238,9 +1412,9 @@ _EXPERIMENT_TYPE_KEYS = frozenset({
     'radiation_probe',
     'scattering_type',
 })
-_TOF_PEAK_KEYS = _TOF_PEAK_PARAM_KEYS | {'type', 'cutoff_fwhm'}
-# Ikeda-Carpenter carries its storage constant kappa where the other types carry beta_1.
-_IKEDA_CARPENTER_PEAK_KEYS = (_TOF_PEAK_KEYS - {'decay_beta_1'}) | {'storage_kappa'}
+_PEAK_PROFILE_KEYS = frozenset({'function', 'cutoff_widths'})
+
+_IKEDA_CARPENTER_PEAK_KEYS = (_TOF_PEAK_PARAM_KEYS - {'decay_beta_1'}) | {'storage_kappa'}
 _TOF_INSTRUMENT_KEYS = frozenset({
     'calib_d_to_tof_offset',
     'calib_d_to_tof_linear',
@@ -1257,37 +1431,38 @@ _LINKED_STRUCTURE_KEYS = frozenset({'structure_id', 'scale'})
 # peak type selects CW — a TOF key on a CW spec is rejected exactly as any other unknown key, and
 # vice versa — and each CW profile adds only its own keys.
 _TOF_PEAK_TYPES = frozenset({
-    'tof-jorgensen',
-    'tof-jorgensen-von-dreele',
-    'tof-pseudo-voigt',
-    'tof-ikeda-carpenter',
+    'tof_jorgensen',
+    'tof_jorgensen_von_dreele',
+    'tof_pseudo_voigt',
+    'tof_ikeda_carpenter',
 })
 _CW_PEAK_TYPES = frozenset({
-    'cwl-gaussian',
-    'cwl-lorentzian',
-    'cwl-pseudo-voigt',
-    'cwl-pseudo-voigt-berar-baldinozzi',
-    'cwl-tch-pseudo-voigt',
-    'cwl-tch-pseudo-voigt-fcj',
+    'cwl_gaussian',
+    'cwl_lorentzian',
+    'cwl_pseudo_voigt',
+    'cwl_pseudo_voigt_berar_baldinozzi',
+    'cwl_pseudo_voigt_fcj',
+    'cwl_tch_pseudo_voigt',
+    'cwl_tch_pseudo_voigt_fcj',
 })
 _RESERVED_CW_PEAK_TYPES = frozenset()
 # The keys each CW profile carries beyond U, V, W (the typed-family rule), and their defaults.
 _TCH_KEYS = {'broad_lorentz_x': 0.0, 'broad_lorentz_y': 0.0}
-_MIXING_KEYS = {'mixing_eta_0': 0.0, 'mixing_eta_1': 0.0}
+_MIXING_KEYS = frozenset({'mixing_eta_0', 'mixing_eta_1'})
 _CW_PROFILE_KEYS = {
-    'cwl-gaussian': {},
-    'cwl-lorentzian': {},
-    'cwl-pseudo-voigt': _MIXING_KEYS,
-    'cwl-pseudo-voigt-berar-baldinozzi': {
-        **_MIXING_KEYS,
-        'asym_beba_a0': 0.0,
-        'asym_beba_b0': 0.0,
-        'asym_beba_a1': 0.0,
-        'asym_beba_b1': 0.0,
-        'asym_beba_limit': 180.0,
+    'cwl_gaussian': {},
+    'cwl_lorentzian': {},
+    'cwl_pseudo_voigt': {},
+    'cwl_pseudo_voigt_berar_baldinozzi': {
+        'asym_bb_a0': 0.0,
+        'asym_bb_b0': 0.0,
+        'asym_bb_a1': 0.0,
+        'asym_bb_b1': 0.0,
+        'asym_bb_limit': 180.0,
     },
-    'cwl-tch-pseudo-voigt': _TCH_KEYS,
-    'cwl-tch-pseudo-voigt-fcj': {**_TCH_KEYS, 'asym_fcj_1': 0.0, 'asym_fcj_2': 0.0},
+    'cwl_pseudo_voigt_fcj': {'asym_fcj_sl': 0.0, 'asym_fcj_dl': 0.0},
+    'cwl_tch_pseudo_voigt': _TCH_KEYS,
+    'cwl_tch_pseudo_voigt_fcj': {**_TCH_KEYS, 'asym_fcj_sl': 0.0, 'asym_fcj_dl': 0.0},
 }
 _BEAM_MODE_TOF = 'time-of-flight'
 _BEAM_MODE_CW = 'constant wavelength'
@@ -1307,9 +1482,7 @@ def _single_crystal_experiment(name, beam_mode, radiation_probe, scattering_type
     return _single_crystal_from_scratch(name, beam_mode)
 
 
-_CW_PEAK_KEYS = frozenset({
-    'type',
-    'cutoff_fwhm',
+_CW_PEAK_PARAM_KEYS = frozenset({
     'broad_gauss_u',
     'broad_gauss_v',
     'broad_gauss_w',
@@ -1334,16 +1507,17 @@ _XRAY_POLARIZATION_KEYS = frozenset({
 })
 
 _PEAK_PROFILE_BY_TOKEN = {
-    'tof-jorgensen': PeakProfileTypeEnum.TOF_JORGENSEN,
-    'tof-jorgensen-von-dreele': PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE,
-    'cwl-gaussian': PeakProfileTypeEnum.CWL_GAUSSIAN,
-    'cwl-lorentzian': PeakProfileTypeEnum.CWL_LORENTZIAN,
-    'cwl-pseudo-voigt': PeakProfileTypeEnum.CWL_PSEUDO_VOIGT,
-    'cwl-pseudo-voigt-berar-baldinozzi': PeakProfileTypeEnum.CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI,
-    'cwl-tch-pseudo-voigt': PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT,
-    'cwl-tch-pseudo-voigt-fcj': PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT_FCJ,
-    'tof-pseudo-voigt': PeakProfileTypeEnum.TOF_PSEUDO_VOIGT,
-    'tof-ikeda-carpenter': PeakProfileTypeEnum.TOF_IKEDA_CARPENTER,
+    'tof_jorgensen': PeakProfileTypeEnum.TOF_JORGENSEN,
+    'tof_jorgensen_von_dreele': PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE,
+    'cwl_gaussian': PeakProfileTypeEnum.CWL_GAUSSIAN,
+    'cwl_lorentzian': PeakProfileTypeEnum.CWL_LORENTZIAN,
+    'cwl_pseudo_voigt': PeakProfileTypeEnum.CWL_PSEUDO_VOIGT,
+    'cwl_pseudo_voigt_berar_baldinozzi': PeakProfileTypeEnum.CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI,
+    'cwl_tch_pseudo_voigt': PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT,
+    'cwl_tch_pseudo_voigt_fcj': PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT_FCJ,
+    'cwl_pseudo_voigt_fcj': PeakProfileTypeEnum.CWL_PSEUDO_VOIGT_FCJ,
+    'tof_pseudo_voigt': PeakProfileTypeEnum.TOF_PSEUDO_VOIGT,
+    'tof_ikeda_carpenter': PeakProfileTypeEnum.TOF_IKEDA_CARPENTER,
 }
 _BEAM_MODE_BY_TOKEN = {
     _BEAM_MODE_TOF: BeamModeEnum.TIME_OF_FLIGHT,
@@ -1495,10 +1669,10 @@ def _cw_instrument_keys(experiment):
 
 def _engage_cw_members(experiment, peak_type, *, xray=False):
     """Engage a CW experiment's members at their defaults, its profile's own slots included."""
-    for member in sorted(_CW_PEAK_KEYS - {'type', 'cutoff_fwhm'}):
-        setattr(experiment.peak, member, Parameter(0.0))
+    for member in sorted(_CW_PEAK_PARAM_KEYS):
+        setattr(experiment.instrument_profile, member, Parameter(0.0))
     for member, default in _CW_PROFILE_KEYS.get(peak_type, _TCH_KEYS).items():
-        setattr(experiment.peak, member, Parameter(default))
+        setattr(experiment.instrument_profile, member, Parameter(default))
     for member in sorted(
         _CW_INSTRUMENT_KEYS | (_XRAY_CW_INSTRUMENT_KEYS if xray else frozenset())
     ):
@@ -1510,10 +1684,10 @@ def _resolve_factory_kind(peak_spec, experiment_type_spec, where):
 
     Mirrors the loader's four-case matrix: a reserved rung token is refused BY NAME, an unknown
     token is refused, a beam mode must be one of the two shipped tokens and must match the
-    peak-type family. An absent ``peak.type`` keeps the historical TOF path; an absent
+    peak-type family. An absent ``peak_profile.function`` keeps the historical TOF path; an absent
     ``experiment_type.beam_mode`` is not an error (the mode comes from the peak family alone).
     """
-    peak_type = peak_spec.get('type', '')
+    peak_type = peak_spec.get('function', '')
     if peak_type in _RESERVED_CW_PEAK_TYPES:
         raise ValueError(
             f"{where}: peak type '{peak_type}' is a reserved constant-wavelength profile this "
@@ -1535,9 +1709,20 @@ def _resolve_factory_kind(peak_spec, experiment_type_spec, where):
         if (beam_mode == _BEAM_MODE_CW) != is_cw:
             raise ValueError(
                 f"{where}: beam_mode '{beam_mode}' contradicts peak type "
-                f"'{peak_type or 'tof-jorgensen'}'"
+                f"'{peak_type or 'tof_jorgensen'}'"
             )
     return peak_type, beam_mode, is_cw
+
+
+def _apply_peak_profile(experiment, peak_type, peak_spec):
+    peak_keys = _PEAK_PROFILE_KEYS
+    if peak_type in {'cwl_pseudo_voigt', 'cwl_pseudo_voigt_berar_baldinozzi'}:
+        peak_keys |= _MIXING_KEYS
+    _reject_unknown(peak_spec, peak_keys, 'ExperimentFactory.from_dict peak_profile')
+    if 'cutoff_widths' in peak_spec:
+        experiment.peak_profile.cutoff_widths = float(peak_spec['cutoff_widths'])
+    for name in sorted(_MIXING_KEYS & peak_spec.keys()):
+        setattr(experiment.peak_profile, name, _parameter(peak_spec[name]))
 
 
 def _apply_background(experiment, points):
@@ -1598,10 +1783,11 @@ class ExperimentFactory:
     experiment kind uses.
 
 
-    The dict grammar IS the object grammar — ``experiment_type`` / ``peak`` /
-    ``instrument`` / ``linked_structure`` / ``background``, with the four experiment-type axes
-    given as their verbatim tokens and ``peak.type`` selecting the key family
-    (a ``'cwl-*'`` profile swaps in the CW peak/instrument key sets, which REPLACE the TOF
+    The dict grammar IS the object grammar — ``experiment_type`` / ``peak_profile`` /
+    ``instrument_profile`` / ``instrument`` / ``microstructure`` /
+    ``linked_structure`` / ``background``, with the four experiment-type axes
+    given as their verbatim tokens and ``peak_profile.function`` selecting the key family
+    (a ``'cwl_*'`` profile swaps in the CW peak/instrument key sets, which REPLACE the TOF
     ones). No factory default frees a parameter; freeing one is the caller's act.
     """
 
@@ -1747,7 +1933,7 @@ class ExperimentFactory:
         The from-scratch starting point: the same fail-closed resolution as
         ``from_dict``. An omitted ``peak_type`` is derived from ``beam_mode`` —
         ``'constant wavelength'`` selects the TCH pseudo-Voigt, anything else the historical
-        ``tof-jorgensen``. A CW experiment starts with its profile's peak parameters and both CW
+        ``tof_jorgensen``. A CW experiment starts with its profile's peak parameters and both CW
         instrument parameters present, fixed at 0.
         """
         if sample_form == _SAMPLE_FORM_SINGLE_CRYSTAL:
@@ -1756,11 +1942,11 @@ class ExperimentFactory:
             )
         peak_spec = {}
         if peak_type:
-            peak_spec['type'] = peak_type
+            peak_spec['function'] = peak_type
         elif beam_mode == _BEAM_MODE_CW:
-            peak_spec['type'] = 'cwl-tch-pseudo-voigt'
+            peak_spec['function'] = 'cwl_tch_pseudo_voigt'
         else:
-            peak_spec['type'] = 'tof-jorgensen'
+            peak_spec['function'] = 'tof_jorgensen'
         type_spec = {'beam_mode': beam_mode} if beam_mode else {}
         peak_type, beam_mode, is_cw = _resolve_factory_kind(
             peak_spec, type_spec, 'ExperimentFactory.from_scratch'
@@ -1777,7 +1963,7 @@ class ExperimentFactory:
             type_axes['scattering_type'] = scattering_type
         if type_axes:
             _apply_experiment_type(experiment, type_axes, 'ExperimentFactory.from_scratch')
-        experiment.peak.type = _PEAK_PROFILE_BY_TOKEN[peak_type]
+        experiment.peak_profile.function = _PEAK_PROFILE_BY_TOKEN[peak_type]
         if beam_mode:
             experiment.experiment_type.beam_mode = _BEAM_MODE_BY_TOKEN[beam_mode]
         if is_cw:
@@ -1790,7 +1976,8 @@ class ExperimentFactory:
         experiment = BraggPdExperiment()
         _apply_plain_experiment_keys(experiment, spec)
 
-        peak_spec = spec.get('peak', {})
+        peak_spec = spec.get('peak_profile', {})
+        profile_spec = spec.get('instrument_profile', {})
         type_spec = spec.get('experiment_type', {})
         peak_type, _beam_mode, is_cw = _resolve_factory_kind(
             peak_spec, type_spec, 'ExperimentFactory.from_dict'
@@ -1799,29 +1986,30 @@ class ExperimentFactory:
             experiment, type_spec, 'ExperimentFactory.from_dict experiment_type'
         )
         if peak_type:
-            experiment.peak.type = _PEAK_PROFILE_BY_TOKEN[peak_type]
+            experiment.peak_profile.function = _PEAK_PROFILE_BY_TOKEN[peak_type]
 
-        # The key family is selected by the peak type: CW replaces (never extends) the TOF sets,
-        # so a TOF key on a CW spec is rejected exactly as any other unknown key, and vice versa.
+        _apply_peak_profile(experiment, peak_type, peak_spec)
+
         if is_cw:
             own = _CW_PROFILE_KEYS.get(peak_type, _TCH_KEYS)
-            peak_keys = _CW_PEAK_KEYS | set(own)
+            profile_keys = _CW_PEAK_PARAM_KEYS | own.keys()
+            if 'broad_lorentz_y' in own:
+                profile_keys.add('broad_lorentz_z')
             instrument_keys = _cw_instrument_keys(experiment)
-            for member, default in own.items():  # the profile's own slots, at their defaults
-                setattr(experiment.peak, member, Parameter(default))
+            for name, default in own.items():
+                setattr(experiment.instrument_profile, name, Parameter(default))
         else:
-            peak_keys = (
+            profile_keys = (
                 _IKEDA_CARPENTER_PEAK_KEYS
-                if peak_type == 'tof-ikeda-carpenter'
-                else _TOF_PEAK_KEYS
+                if peak_type == 'tof_ikeda_carpenter'
+                else _TOF_PEAK_PARAM_KEYS
             )
             instrument_keys = _TOF_INSTRUMENT_KEYS
-        _reject_unknown(peak_spec, peak_keys, 'ExperimentFactory.from_dict peak')
-        for name in sorted(peak_keys - {'type', 'cutoff_fwhm'}):
-            if name in peak_spec:
-                setattr(experiment.peak, name, _parameter(peak_spec[name]))
-        if 'cutoff_fwhm' in peak_spec:
-            experiment.peak.cutoff_fwhm = float(peak_spec['cutoff_fwhm'])
+        _reject_unknown(
+            profile_spec, profile_keys, 'ExperimentFactory.from_dict instrument_profile'
+        )
+        for name, value in profile_spec.items():
+            setattr(experiment.instrument_profile, name, _parameter(value))
 
         instrument_spec = spec.get('instrument', {})
         _reject_unknown(instrument_spec, instrument_keys, 'ExperimentFactory.from_dict instrument')
@@ -1837,6 +2025,7 @@ class ExperimentFactory:
             experiment.linked_structure.structure_id = linked_spec['structure_id']
         if 'scale' in linked_spec:
             experiment.linked_structure.scale = _parameter(linked_spec['scale'])
+        _apply_microstructure(experiment, spec.get('microstructure', {}))
 
         if 'background' in spec:
             _apply_background(experiment, spec['background'])

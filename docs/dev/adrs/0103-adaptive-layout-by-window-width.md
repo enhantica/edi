@@ -2,13 +2,13 @@
 
 - **Status:** Accepted (owner, 2026-11-21: the four-range proposal)
 - **Date:** 2026-11-18, amended 2026-11-21, 2026-11-22, 2026-11-23 and 2026-11-24 (the owner's numbered rules, decisions
-  3, 4, 6 and 7)
+  3, 4, 6 and 7) and 2026-12-10 (T5, the work to find widths)
 - **Implementation:** ✅ Implemented
 - **Priority:** High
 - **Forward constraint (binding on new features):** a new control, column or status item declares its priority and its
   column type; nothing sizes itself from its content at run time, except a column of names, IDs or file names, which
-  takes its text's width (T5); layout decisions read the one width range, never a
-  private width test.
+  takes its text's width (T5); the work to find a table's column widths never grows with its rows, and only the
+  shared table code measures them (T5); layout decisions read the one width range, never a private width test.
 
 ## Context
 
@@ -81,7 +81,7 @@ built from it was accepted on 2026-11-21.
      drawn by the camera, so its buttons' distance from the top counts. Every pane of every chart, in the report and on the Pattern tab, shows its four border
      lines whole at any scroll position and any scale.
    - **W10** Every parameter name the app shows is the one the `.edi` files use and an alias refers to: the datablock's
-     own name, the category, the row's id and the item (`cosio.atom_site.Co1.adp_iso`, `d20.peak.asym_fcj_1`), never a
+     own name, the category, the row's id and the item (`cosio.atom_site.Co1.adp_iso`, `d20.instrument_profile.asym_fcj_sl`), never a
      Python attribute path or brackets (the owner, 2026-11-24). `ParameterItem::fullName` is the one place it is made.
 
    The width button's other modes are steps of the same table: No change (all but Change) and Fit values (Name,
@@ -103,6 +103,16 @@ built from it was accepted on 2026-11-21.
      values shown; a name, ID or file column from its text, the widest of the model role it declares
      (`DataTable.columnTexts`), read from the model, never from made rows (edi ADR-0105). Columns of one
      kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23).
+     The work to find the widths never grows with the rows (the owner, 2026-12-10: a scan of 44 000 patterns froze the
+     window after its load):
+     - a number, unit, mark or control column reads no row;
+     - a name, ID or file column reads a bounded number of texts, at most 200 in a model of more than 1000 rows;
+     - the widths are found at most once per whole change (a load, a replacement, an undo, a project opened), never once
+       per row, so a model publishes neighbouring rows together;
+     - only the shared code (`DataTable.qml` and its functions in `app_info.cpp`, and `ApplicationInfo.widestOfRows`
+       for a drop-down list) chooses which rows are measured. `tools/checks/table_widths.py` refuses a measuring loop over
+       rows in any other QML file. Its exceptions are `DatasetsGroup.qml`, which shares its room by its own rule, and a
+       few files whose lists are short, each with the number of places it may keep.
    - **T6** Column positions and widths do not change (± 0 px) across an edit, a type change (Biso to Uani), a fit, a
      load of the same project, a page switch and back, and every frame of a fast scroll.
      Numeric cells measure the complete decimal or scientific form, including the leading sign and the exponent.
@@ -117,8 +127,8 @@ built from it was accepted on 2026-11-21.
      rule for every sidebar table (`DataTable.placeRoom`); no table sets its own row count. A table is drawn from its
      first frame at that height and does not change while nothing around it opens, closes or
      resizes.
-   - **T8** Numbers show at most six significant digits, fewer only when the column is at its narrowest; data tables
-     (not the Analysis parameter table) go down to two significant digits ×10ⁿ (ADR-0051); a number is never cut.
+   - **T8** Numbers show at most six significant digits. A number wider than its column keeps its text and is drawn
+     smaller ([ADR-0017](0017-app-gui-design.md) §21); it is never cut and never loses digits.
    - **T9** Headers show their whole text, start with a capital letter and align as their content (numbers right, text
      left, controls centred) ± 1 px.
    - **T10** Text a user gave elides in its middle only when its column is at its minimum, keeping at least 10
@@ -127,7 +137,7 @@ built from it was accepted on 2026-11-21.
    - **T12** The vertical scroll bar shows exactly when the content is taller than the view.
 
    Only the Analysis parameter table drops columns, whole ones by its priority (Change, Max, Min, Start, then the
-   unit); every other table keeps its columns and its numbers lose digits. A table never scrolls sideways, with two
+   unit); every other table keeps its columns and draws its numbers smaller. A table never scrolls sideways, with two
    exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
@@ -238,7 +248,7 @@ built from it was accepted on 2026-11-21.
      documentation; Value, the value input with its unit inside; s.u.; Min and Max; and Free. The s.u., Min and Max are
      disabled inputs, there before a fit too (Min and Max for now). The gaps between neighbouring cells are equal, 1 em,
      and the s.u., Min and Max inputs have one width, a whole s.u.'s in either form it is written in (0.00021,
-     1.9×10⁻⁸⁸): an s.u. is never cropped, and a longer number is fitted as in a table's cell, in full on hover (the
+     1.9×10⁻⁸⁸): an s.u. is never cropped, and a longer number is drawn smaller as in a table's cell, in full on hover (the
      owner, 2026-11-24). Every cell's vertical centre is equal ± 1 px. The popup's layout and width are the same before
      and after a fit, to the pixel (the owner, 2026-11-23). Editing happens in the popup; Enter commits, Escape closes.
    - **F3a** A derived value in a table (|M|, θ, ϕ, a weight fraction and any other computed, not fittable, quantity)

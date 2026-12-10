@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -34,6 +35,7 @@
 #include "crysta/anchors.hpp"
 #include "crysta/column.hpp"
 #include "crysta/magnetic_types.hpp"
+#include "crysta/microstructure_names.hpp"
 #include "crysta/schema.hpp"
 #include "crysta/stamped.hpp"
 
@@ -46,8 +48,20 @@
 
 namespace edi {
 
+struct SavedScanNames;
+
+// The engine's file and presentation vocabulary, exposed without an engine header.
+namespace microstructure {
+extern const std::string_view kCategory;
+extern const std::string_view kShapeCategory;
+extern const std::string_view kSizeCoefficientCategory;
+extern const std::string_view kStrainCoefficientCategory;
+std::string label(std::string_view item);
+}  // namespace microstructure
+
 struct ExperimentBase;
 struct BraggPdExperiment;
+class ScanDemand;
 struct Structure;
 struct Cell;
 struct AtomSite;
@@ -58,6 +72,8 @@ struct ModeAmplitude;
 class Project;
 class ItemKey;
 struct Parameter;
+// ADR-0129: check the whole instrument table before an experiment enters a project.
+void check_resolution_table(const ExperimentBase& experiment, const std::string& where);
 // ADR-0020: the publication transaction, declared in edi/calculation.hpp.
 struct WorkSnapshot;
 struct WorkStamps;
@@ -1134,9 +1150,8 @@ class WrittenText {
 };
 
 // The experiment data node a handed-out data object was copied from — the experiment and the node's
-// identity then — so a write through the object reaches that node while it is still the one the
-// object came from (diffraction-lib's `experiment.data` is the live category). Set only by the
-// Python `data` getter, which keeps the experiment alive for as long as the object lives. A copy
+// identity then, so computed reads can follow the same node. Set only by the Python `data`
+// getter, which keeps the experiment alive for as long as the object lives. A copy
 // starts unlinked and an assignment keeps its own, so an experiment's own node, which is always
 // assigned or copied in, is never linked.
 class DataSource {
@@ -1199,8 +1214,9 @@ enum class Dependence : std::uint8_t { Independent, SymmetryFixed, SymmetryTied,
 
 // What keeps a fit from varying a parameter (ADR-0053), the first that applies: a descriptor,
 // symmetry, a declared constraint, no fitted experiment using it that measures what it needs, or no derivative for
-// it in crysta. Set by refresh_fittability (fittability.hpp) from crysta's one rule; never saved.
-enum class FitBlocker : std::uint8_t { None, Descriptor, Symmetry, Constraint, Data, Capability };
+// it in crysta. Set by refresh_fittability (fittability.hpp) from crysta's one rule; never saved. Locked is edi's own:
+// an item a locked instrument file supplied (ADR-0129), which is neither edited nor fitted until it is unlocked.
+enum class FitBlocker : std::uint8_t { None, Descriptor, Symmetry, Constraint, Data, Capability, Locked };
 
 // A user-facing scalar with refinement state: value, standard uncertainty (absolute), and a
 // free/fit flag. Maps 1:1 onto the engine's ParameterState.
@@ -1263,6 +1279,9 @@ struct Parameter {
     // ADR-0018: whether a table holds this parameter's row.
     bool bound() const noexcept { return value.bound(); }
 };
+
+// Whether a term takes part: set to a value or free to move. A fixed 0 is the same as none.
+inline bool in_use(const Parameter& term) { return term.value.get() != 0. || term.free.get(); }
 
 // An optional parameter of a one-row category (a peak profile slot, an instrument shift, an absorption
 // coefficient) with edi ADR-0012's detached-item lifetime. The parameter lives in its own cell, and
@@ -1388,6 +1407,9 @@ class OptionalParameter {
 // otherwise. A dependent's flag is ignored instead (edi ADR-0024).
 inline std::string free_refusal(const Parameter& parameter) {
     const FitBlocker blocker = parameter.fit_blocker;
+    if (blocker == FitBlocker::Locked) {
+        return parameter.fit_reason;
+    }
     if (blocker != FitBlocker::Descriptor && blocker != FitBlocker::Data && blocker != FitBlocker::Capability) {
         return {};
     }
@@ -1473,6 +1495,7 @@ namespace detail {
 // outlives its project, or has left it, reads none (edi ADR-0024).
 struct ProjectLink {
     Project* project = nullptr;
+    std::shared_ptr<const SavedScanNames> saved_scan_names;
 };
 
 // The project being built on this thread, from its first base to its last member.
@@ -1486,13 +1509,19 @@ class ProjectAnchor {
 
    protected:
     ProjectAnchor() { open(); }
-    ProjectAnchor(const ProjectAnchor& /*other*/) { open(); }
+    ProjectAnchor(const ProjectAnchor& other) { open(); link_->saved_scan_names = other.link_->saved_scan_names; }
     // NOLINTNEXTLINE(performance-noexcept-move-constructor): a move opens a fresh record, which allocates
-    ProjectAnchor(ProjectAnchor&& /*other*/) { open(); }
+    ProjectAnchor(ProjectAnchor&& other) { open(); link_->saved_scan_names = std::move(other.link_->saved_scan_names); }
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp) — keeps its own record
-    ProjectAnchor& operator=(const ProjectAnchor& /*other*/) noexcept { return *this; }  // cppcheck-suppress operatorEqVarError ; keeps its own holder and links
+    ProjectAnchor& operator=(const ProjectAnchor& other) noexcept {
+        link_->saved_scan_names = other.link_->saved_scan_names;
+        return *this;
+    }
     // cppcheck-suppress operatorEqVarError ; the assignment copies values and keeps this object's own holder and links
-    ProjectAnchor& operator=(ProjectAnchor&& /*other*/) noexcept { return *this; }
+    ProjectAnchor& operator=(ProjectAnchor&& other) noexcept {
+        if (this != &other) link_->saved_scan_names = std::move(other.link_->saved_scan_names);
+        return *this;
+    }
     ~ProjectAnchor();
 
    private:
@@ -2394,6 +2423,9 @@ class ItemVec final : public detail::KeyedBase {
                 keys.push_back(KeyTraits<T>::canonical(key.value()));
             }
             require_unique_ids(keys, KeyTraits<T>::category(), where);
+            if constexpr (std::is_same_v<T, BraggPdExperiment>) {
+                for (const Ptr& item : candidate) check_resolution_table(*item, where);
+            }
         } else {
             (void)candidate;
             (void)where;  // an unkeyed collection (the background) admits as it always did
@@ -3474,6 +3506,67 @@ struct RowTraits<ExcludedRegion> {
     static const detail::RowLink* primary(const ExcludedRegion& region) noexcept { return &region.row; }
 };
 
+// ADR-0129: a knot of the instrument resolution table (`_instrument_profile_table`), ascending in position. A CW row uses
+// two_theta and the two FWHMs, a TOF row d_spacing, the Gaussian variance, the Lorentzian FWHM, the rise and
+// decay rates and the centre shift; crysta checks which columns the experiment's family needs.
+struct PeakTableRow : std::enable_shared_from_this<PeakTableRow> {
+    ItemKey id;
+    detail::Written<double> two_theta{0.0};
+    detail::Written<double> d_spacing{0.0};
+    detail::Written<double> broad_gauss_fwhm{0.0};
+    detail::Written<double> broad_gauss_variance{0.0};
+    detail::Written<double> broad_lorentz_fwhm{0.0};
+    detail::Written<double> rise_alpha{0.0};
+    detail::Written<double> decay_beta{0.0};
+    detail::Written<double> centre_shift{0.0};
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+template <>
+struct KeyTraits<PeakTableRow> {
+    static constexpr bool ordinal_defaults = true;
+    static ItemKey& key(PeakTableRow& row) { return row.id; }
+    static const ItemKey& key(const PeakTableRow& row) { return row.id; }
+    static std::string canonical(const std::string& id) {
+        if (id.empty()) throw std::invalid_argument("resolution-table id must not be empty");
+        return id;
+    }
+    static const char* category() { return "resolution table"; }
+};
+template <>
+struct RowTraits<PeakTableRow> {
+    static void link(PeakTableRow& row, const std::shared_ptr<detail::Membership>& record) noexcept { row.row.link(record); }
+    static void unlink(PeakTableRow& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const PeakTableRow& row) noexcept { return &row.row; }
+};
+
+// ADR-0129: an item an instrument file supplied (`_instrument_file_item`), its tag and the value the file gave.
+// The rows are exactly what the lock covers.
+struct InstrumentFileItem : std::enable_shared_from_this<InstrumentFileItem> {
+    ItemKey id;
+    detail::WrittenText tag;
+    detail::WrittenText value;
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+template <>
+struct KeyTraits<InstrumentFileItem> {
+    static constexpr bool ordinal_defaults = true;
+    static ItemKey& key(InstrumentFileItem& row) { return row.id; }
+    static const ItemKey& key(const InstrumentFileItem& row) { return row.id; }
+    static std::string canonical(const std::string& id) {
+        if (id.empty()) throw std::invalid_argument("instrument-file item id must not be empty");
+        return id;
+    }
+    static const char* category() { return "instrument file item"; }
+};
+template <>
+struct RowTraits<InstrumentFileItem> {
+    static void link(InstrumentFileItem& row, const std::shared_ptr<detail::Membership>& record) noexcept { row.row.link(record); }
+    static void unlink(InstrumentFileItem& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const InstrumentFileItem& row) noexcept { return &row.row; }
+};
+
 /// A single crystal's reflection left out of the fit by its indices (`_excluded_reflection`). The indices are
 /// reduced under the experiment's merge mode, so a merged mode leaves out the reflection's equivalents too.
 struct ExcludedReflection : std::enable_shared_from_this<ExcludedReflection> {
@@ -3616,6 +3709,22 @@ struct RowSchema<edi::ExcludedRegion> {
     static constexpr std::array legacy{"_easydiffraction_excluded_region"};
 };
 template <>
+struct RowSchema<edi::PeakTableRow> {
+    static constexpr const char* name = "_instrument_profile_table";
+    static constexpr auto fields = std::tuple{&edi::PeakTableRow::id, &edi::PeakTableRow::two_theta, &edi::PeakTableRow::d_spacing,
+                                              &edi::PeakTableRow::broad_gauss_fwhm, &edi::PeakTableRow::broad_gauss_variance,
+                                              &edi::PeakTableRow::broad_lorentz_fwhm, &edi::PeakTableRow::rise_alpha,
+                                              &edi::PeakTableRow::decay_beta, &edi::PeakTableRow::centre_shift};
+    static constexpr std::array items{"id", "two_theta", "d_spacing", "broad_gauss_fwhm", "broad_gauss_variance",
+                                      "broad_lorentz_fwhm", "rise_alpha", "decay_beta", "centre_shift"};
+};
+template <>
+struct RowSchema<edi::InstrumentFileItem> {
+    static constexpr const char* name = "_instrument_file_item";
+    static constexpr auto fields = std::tuple{&edi::InstrumentFileItem::id, &edi::InstrumentFileItem::tag, &edi::InstrumentFileItem::value};
+    static constexpr std::array items{"id", "tag", "value"};
+};
+template <>
 struct RowSchema<edi::ExcludedReflection> {
     static constexpr const char* name = "_excluded_reflection";
     static constexpr auto fields = std::tuple{&edi::ExcludedReflection::id, &edi::ExcludedReflection::index_h,
@@ -3747,6 +3856,7 @@ enum class PeakProfileTypeEnum : std::uint8_t {
     CWL_LORENTZIAN,
     CWL_PSEUDO_VOIGT,
     TOF_IKEDA_CARPENTER,
+    CWL_PSEUDO_VOIGT_FCJ,
 };
 
 // Verbatim tokens (the `.edi` spellings; the CW beam mode has a SPACE and is quoted on write).
@@ -3764,19 +3874,20 @@ inline const char* token(ScatteringTypeEnum value) {
 }
 inline const char* token(PeakProfileTypeEnum value) {
     switch (value) {
-        case PeakProfileTypeEnum::TOF_JORGENSEN: return "tof-jorgensen";
-        case PeakProfileTypeEnum::TOF_JORGENSEN_VON_DREELE: return "tof-jorgensen-von-dreele";
-        case PeakProfileTypeEnum::CWL_GAUSSIAN: return "cwl-gaussian";
-        case PeakProfileTypeEnum::CWL_LORENTZIAN: return "cwl-lorentzian";
-        case PeakProfileTypeEnum::CWL_PSEUDO_VOIGT: return "cwl-pseudo-voigt";
+        case PeakProfileTypeEnum::TOF_JORGENSEN: return "tof_jorgensen";
+        case PeakProfileTypeEnum::TOF_JORGENSEN_VON_DREELE: return "tof_jorgensen_von_dreele";
+        case PeakProfileTypeEnum::CWL_GAUSSIAN: return "cwl_gaussian";
+        case PeakProfileTypeEnum::CWL_LORENTZIAN: return "cwl_lorentzian";
+        case PeakProfileTypeEnum::CWL_PSEUDO_VOIGT: return "cwl_pseudo_voigt";
         case PeakProfileTypeEnum::CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI:
-            return "cwl-pseudo-voigt-berar-baldinozzi";
-        case PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT: return "cwl-tch-pseudo-voigt";
-        case PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ: return "cwl-tch-pseudo-voigt-fcj";
-        case PeakProfileTypeEnum::TOF_PSEUDO_VOIGT: return "tof-pseudo-voigt";
-        case PeakProfileTypeEnum::TOF_IKEDA_CARPENTER: return "tof-ikeda-carpenter";
+            return "cwl_pseudo_voigt_berar_baldinozzi";
+        case PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT: return "cwl_tch_pseudo_voigt";
+        case PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ: return "cwl_tch_pseudo_voigt_fcj";
+        case PeakProfileTypeEnum::CWL_PSEUDO_VOIGT_FCJ: return "cwl_pseudo_voigt_fcj";
+        case PeakProfileTypeEnum::TOF_PSEUDO_VOIGT: return "tof_pseudo_voigt";
+        case PeakProfileTypeEnum::TOF_IKEDA_CARPENTER: return "tof_ikeda_carpenter";
     }
-    return "tof-jorgensen";
+    return "tof_jorgensen";
 }
 
 // The constant-wavelength profile family: which optional `_peak` slots a CW
@@ -3790,10 +3901,10 @@ struct CwlProfileSlots {
 };
 inline CwlProfileSlots cwl_profile_slots(const std::string& token) {
     CwlProfileSlots result;
-    result.beba = token == "cwl-pseudo-voigt-berar-baldinozzi";
-    result.mixing_eta = result.beba || token == "cwl-pseudo-voigt";
-    result.fcj = token == "cwl-tch-pseudo-voigt-fcj";
-    result.lorentz_xy = !result.mixing_eta && token != "cwl-gaussian" && token != "cwl-lorentzian";
+    result.beba = token == "cwl_pseudo_voigt_berar_baldinozzi";
+    result.mixing_eta = result.beba || token == "cwl_pseudo_voigt" || token == "cwl_pseudo_voigt_fcj";
+    result.fcj = token == "cwl_tch_pseudo_voigt_fcj" || token == "cwl_pseudo_voigt_fcj";
+    result.lorentz_xy = !result.mixing_eta && token != "cwl_gaussian" && token != "cwl_lorentzian";
     return result;
 }
 
@@ -3801,7 +3912,7 @@ inline CwlProfileSlots cwl_profile_slots(const std::string& token) {
 // source declared nothing; the writer emits a tag iff present) with the declared edi defaults.
 // Three defaults match upstream; `beam_mode` deliberately defaults TIME_OF_FLIGHT where upstream
 // defaults CW — edi's entire pre-CW corpus is TOF and the loader derives the mode from the
-// `_peak.type` family when the tag is absent (argued divergence, parity document).
+// `_peak_profile.function` family when the tag is absent (argued divergence, parity document).
 struct ExperimentType {
     std::optional<SampleFormEnum> sample_form;
     std::optional<BeamModeEnum> beam_mode;
@@ -3887,10 +3998,7 @@ struct PdDataBase {
     // object to this node.
     detail::Epoch written;
 
-    // A write to a measured column or to the axis. The object's computed columns no longer describe
-    // it, so they are cleared; and when it was handed out as an experiment's data node that is still
-    // the one it came from, the write reaches that node too, whose computed categories its experiment
-    // then reads as not current.
+    // An axis or observation write clears derived columns. A live view writes through to its data node.
     void write_column(detail::Written<std::vector<double>> PdDataBase::* column,
                       std::vector<double> values);
     void write_axis(detail::Written<std::optional<std::vector<double>>> PdDataBase::* axis,
@@ -3937,10 +4045,10 @@ struct PdDataBase {
 // so a TOF experiment carries no CW state at all; the loader requires all five on a
 // `cwl-*` experiment and the adapter fails closed on a programmatic CW model missing one.
 struct PeakBase {
-    // The profile selector TOKEN (seam 20 / I15, registration-live): the verbatim `_peak.type`
+    // The profile selector TOKEN (seam 20 / I15, registration-live): the verbatim `_peak_profile.function`
     // string, so a class-plus-registration extension is representable without a rebuild —
     // crysta's storage shape, mirrored. Presence-tracked: absent keeps the historical TOF path
-    // and the writer emits `_peak.type` iff present. The three shipped kernels keep their
+    // and the writer emits `_peak_profile.function` iff present. The three shipped kernels keep their
     // PeakProfileTypeEnum spellings on the Python surface (the view's getter maps them); the
     // two reserved CW rungs stay refused by name in the loader.
     std::optional<std::string> type;
@@ -3948,28 +4056,39 @@ struct PeakBase {
     // TOF Gaussian / back-to-back exponential block.
     Parameter rise_alpha_0, rise_alpha_1, decay_beta_0, decay_beta_1;
     Parameter broad_gauss_sigma_0, broad_gauss_sigma_1, broad_gauss_sigma_2;
-    Parameter broad_gauss_size, broad_gauss_strain;
-    // TOF Lorentzian (JvD) block; all zero for a pure Jorgensen experiment.
+    // TOF Lorentzian (JvD) block; all zero for a pure Jorgensen experiment. The size and strain
+    // terms are each phase's, in SampleBroadening.
     Parameter broad_lorentz_gamma_0, broad_lorentz_gamma_1, broad_lorentz_gamma_2;
-    Parameter broad_lorentz_size, broad_lorentz_strain;
-    // CW block, presence-tracked and engaged only on the `_peak.type` that carries each slot
-    // (cwl_profile_slots): Caglioti U/V/W on every CW profile, the TCH Lorentz X/Y, and the
-    // pseudo-Voigt mixing eta = eta_0 + eta_1 2theta.
+    // CW block, presence-tracked and engaged only on the `_peak_profile.function` that carries each slot
+    // (cwl_profile_slots): Caglioti U/V/W on every CW profile, the TCH Lorentz X/Y with the optional
+    // constant Z, and the pseudo-Voigt mixing eta = eta_0 + eta_1 2theta.
     OptionalParameter broad_gauss_u, broad_gauss_v, broad_gauss_w;
-    OptionalParameter broad_lorentz_x, broad_lorentz_y;
+    OptionalParameter broad_lorentz_x, broad_lorentz_y, broad_lorentz_z;
     OptionalParameter mixing_eta_0, mixing_eta_1;
     // The CW asymmetry coefficients, likewise — Finger-Cox-Jephcoat (S/L, D/L) on
-    // `cwl-tch-pseudo-voigt-fcj`, Berar-Baldinozzi on `cwl-pseudo-voigt-berar-baldinozzi`.
+    // `cwl_tch_pseudo_voigt_fcj` and `cwl_pseudo_voigt_fcj`, Berar-Baldinozzi on `cwl_pseudo_voigt_berar_baldinozzi`.
     OptionalParameter asym_fcj_1, asym_fcj_2;
     OptionalParameter asym_beba_a0, asym_beba_b0, asym_beba_a1, asym_beba_b1;
     OptionalParameter asym_beba_limit;  // FullProf AsyLim, deg; default 180
-    // The Ikeda-Carpenter storage constant kappa, engaged only on `tof-ikeda-carpenter`, which
+    // ADR-0129: the crossover law's back-to-back times, engaged under `_instrument.calib_d_to_tof_law crossover`.
+    OptionalParameter rise_time_epithermal_0, decay_time_epithermal_0, rise_time_epithermal_1, decay_time_epithermal_1, rise_time_thermal_0, decay_time_thermal_0, rise_time_thermal_1, decay_time_thermal_1;
+    // ADR-0129: `_peak_correction`, the project's corrections to an instrument file's peak items. The family's whole
+    // list is engaged when the block declares any of them (detail::peak_resolution_slots names each one's family).
+    OptionalParameter correction_rise_alpha_0, correction_rise_alpha_1, correction_decay_beta_0, correction_decay_beta_1, correction_broad_gauss_sigma_0, correction_broad_gauss_sigma_1, correction_broad_gauss_sigma_2, correction_broad_lorentz_gamma_0, correction_broad_lorentz_gamma_1, correction_broad_lorentz_gamma_2;
+    OptionalParameter correction_broad_gauss_u, correction_broad_gauss_v, correction_broad_gauss_w, correction_broad_lorentz_x, correction_broad_lorentz_y;
+    OptionalParameter correction_rise_time_epithermal_0, correction_decay_time_epithermal_0, correction_rise_time_epithermal_1, correction_decay_time_epithermal_1, correction_rise_time_thermal_0, correction_decay_time_thermal_0, correction_rise_time_thermal_1, correction_decay_time_thermal_1;
+    // ADR-0129: the CW widths' angular laws, `tan` (Caglioti) or `two_theta`, and where the instrument widths come
+    // from, `law` or `table` (the experiment's `peak_table`). Tokens are crysta's dictionary options.
+    std::string gauss_law = "tan_theta";
+    std::string lorentz_law = "tan_theta";
+    std::string resolution_kind = "law";
+    // The Ikeda-Carpenter storage constant kappa, engaged only on `tof_ikeda_carpenter`, which
     // carries it where the back-to-back types carry decay_beta_1.
     OptionalParameter storage_kappa;
 
     // FIRST peak field walk, shared by public parameters and narrow Undo.
-    static constexpr std::array fixed_parameter_members{&PeakBase::rise_alpha_0,&PeakBase::rise_alpha_1,&PeakBase::decay_beta_0,&PeakBase::decay_beta_1,&PeakBase::broad_gauss_sigma_0,&PeakBase::broad_gauss_sigma_1,&PeakBase::broad_gauss_sigma_2,&PeakBase::broad_gauss_size,&PeakBase::broad_gauss_strain,&PeakBase::broad_lorentz_gamma_0,&PeakBase::broad_lorentz_gamma_1,&PeakBase::broad_lorentz_gamma_2,&PeakBase::broad_lorentz_size,&PeakBase::broad_lorentz_strain};
-    static constexpr std::array optional_parameter_members{&PeakBase::broad_gauss_u,&PeakBase::broad_gauss_v,&PeakBase::broad_gauss_w,&PeakBase::broad_lorentz_x,&PeakBase::broad_lorentz_y,&PeakBase::mixing_eta_0,&PeakBase::mixing_eta_1,&PeakBase::asym_fcj_1,&PeakBase::asym_fcj_2,&PeakBase::asym_beba_a0,&PeakBase::asym_beba_b0,&PeakBase::asym_beba_a1,&PeakBase::asym_beba_b1,&PeakBase::asym_beba_limit,&PeakBase::storage_kappa};
+    static constexpr std::array fixed_parameter_members{&PeakBase::rise_alpha_0,&PeakBase::rise_alpha_1,&PeakBase::decay_beta_0,&PeakBase::decay_beta_1,&PeakBase::broad_gauss_sigma_0,&PeakBase::broad_gauss_sigma_1,&PeakBase::broad_gauss_sigma_2,&PeakBase::broad_lorentz_gamma_0,&PeakBase::broad_lorentz_gamma_1,&PeakBase::broad_lorentz_gamma_2};
+    static constexpr std::array optional_parameter_members{&PeakBase::broad_gauss_u,&PeakBase::broad_gauss_v,&PeakBase::broad_gauss_w,&PeakBase::broad_lorentz_x,&PeakBase::broad_lorentz_y,&PeakBase::broad_lorentz_z,&PeakBase::mixing_eta_0,&PeakBase::mixing_eta_1,&PeakBase::asym_fcj_1,&PeakBase::asym_fcj_2,&PeakBase::asym_beba_a0,&PeakBase::asym_beba_b0,&PeakBase::asym_beba_a1,&PeakBase::asym_beba_b1,&PeakBase::asym_beba_limit,&PeakBase::storage_kappa,&PeakBase::rise_time_epithermal_0,&PeakBase::decay_time_epithermal_0,&PeakBase::rise_time_epithermal_1,&PeakBase::decay_time_epithermal_1,&PeakBase::rise_time_thermal_0,&PeakBase::decay_time_thermal_0,&PeakBase::rise_time_thermal_1,&PeakBase::decay_time_thermal_1,&PeakBase::correction_rise_alpha_0,&PeakBase::correction_rise_alpha_1,&PeakBase::correction_decay_beta_0,&PeakBase::correction_decay_beta_1,&PeakBase::correction_broad_gauss_sigma_0,&PeakBase::correction_broad_gauss_sigma_1,&PeakBase::correction_broad_gauss_sigma_2,&PeakBase::correction_broad_lorentz_gamma_0,&PeakBase::correction_broad_lorentz_gamma_1,&PeakBase::correction_broad_lorentz_gamma_2,&PeakBase::correction_broad_gauss_u,&PeakBase::correction_broad_gauss_v,&PeakBase::correction_broad_gauss_w,&PeakBase::correction_broad_lorentz_x,&PeakBase::correction_broad_lorentz_y,&PeakBase::correction_rise_time_epithermal_0,&PeakBase::correction_decay_time_epithermal_0,&PeakBase::correction_rise_time_epithermal_1,&PeakBase::correction_decay_time_epithermal_1,&PeakBase::correction_rise_time_thermal_0,&PeakBase::correction_decay_time_thermal_0,&PeakBase::correction_rise_time_thermal_1,&PeakBase::correction_decay_time_thermal_1};
 
     PeakBase();  // attaches the parameter specs (inline below)
 
@@ -4051,6 +4170,13 @@ struct InstrumentBase {
     // declared and empty until declared; `?` states an unknown one.
     std::string name;
     std::string facility;
+    // ADR-0129: the TOF calibration law, `polynomial` or `crossover` (FullProf's thermal/epithermal law).
+    std::string calib_d_to_tof_law = "polynomial";
+    // ADR-0129: the crossover law's items, engaged under `calib_d_to_tof_law crossover`.
+    OptionalParameter calib_d_to_tof_thermal_offset, calib_d_to_tof_thermal_linear, calib_d_to_tof_thermal_reciprocal, calib_crossover_position, calib_crossover_width;
+    // ADR-0129: `_instrument_correction`, the project's corrections to an instrument file's calibration; the family's
+    // whole list is engaged when the block declares any of them.
+    OptionalParameter correction_calib_d_to_tof_linear, correction_calib_d_to_tof_quadratic, correction_calib_d_to_tof_thermal_offset, correction_calib_d_to_tof_thermal_linear, correction_calib_d_to_tof_thermal_reciprocal, correction_calib_crossover_position, correction_calib_crossover_width;
 
     InstrumentBase();  // attaches the parameter specs (inline below)
 
@@ -4359,6 +4485,224 @@ struct RowTraits<PrefOrient> {
     static const detail::RowLink* primary(const PrefOrient& row) noexcept { return &row.row; }
 };
 
+// The tokens of a `_microstructure` or `_microstructure_shape` token item (crysta's dictionary options), or null
+// for another item.
+inline const std::set<std::string>* sample_broadening_tokens(const std::string& item) {
+    static const std::map<std::string, std::set<std::string>> kTokens{
+        {"size_model", {"none", "isotropic", "uniaxial", "ellipsoid", "shape", "harmonic"}},
+        {"strain_model", {"none", "isotropic", "stephens"}},
+        {"shape", {"ellipsoid", "cylinder", "prism"}},
+        {"shape_axis", {"a", "b", "c"}},
+        {"size_ellipsoid_form", {"reciprocal", "inverse_direct", "quadratic_hkl"}},
+        {"size_axial_form", {"platelet", "needle", "spheroid"}}};
+    const auto found = kTokens.find(item);
+    return found == kTokens.end() ? nullptr : &found->second;
+}
+
+struct SampleBroadening;
+// FullProf's platelet or needle (a Uniaxial that is not a spheroid) reads the isotropic size beside its own term
+// (Y + LorSiz f), so the two are set together.
+inline bool reads_isotropic_size(const SampleBroadening& row);
+
+// ADR-0129: the size and strain model of the structure `structure_id` names, a row of
+// `_microstructure`. The tokens choose the models and their forms; the isotropic terms and the two
+// Lorentzian fractions are parameters. A crystallite shape is the phase's MicrostructureShape row,
+// and the models' coefficients are rows of `size_coefficients` and `strain_coefficients`.
+struct SampleBroadening : std::enable_shared_from_this<SampleBroadening> {
+    ItemKey structure_id;  // Owned by the experiment's sample_broadening
+    detail::WrittenText size_model{"none"};
+    // The frame an importer set so an Ellipsoid reproduces its source (ADR-0129); "native" unless read from
+    // GSAS-II or FullProf's quadratic form, and never a model choice of its own.
+    detail::WrittenText ellipsoid_basis{"reciprocal"};
+    // A Uniaxial's form: platelet or needle (FullProf's) or spheroid (GSAS-II's ellipsoid of revolution).
+    detail::WrittenText axial_form{"platelet"};
+    detail::Written<int> axis_h{0};
+    detail::Written<int> axis_k{0};
+    detail::Written<int> axis_l{1};
+    detail::WrittenText strain_model{"none"};
+    Parameter size_mixing{1.0};
+    Parameter strain_mixing{0.0};
+    // The phase's isotropic size and strain terms (ADR-0129), shared across the
+    // experiment's phases when an older file declared them once for the experiment.
+    Parameter broad_gauss_size{0.0};
+    Parameter broad_gauss_strain{0.0};
+    Parameter broad_lorentz_size{0.0};
+    Parameter broad_lorentz_strain{0.0};
+
+    SampleBroadening() {
+        size_mixing.spec = &spec::sample_broadening_size_mixing;
+        strain_mixing.spec = &spec::sample_broadening_strain_mixing;
+        broad_gauss_size.spec = &spec::sample_broadening_broad_gauss_size;
+        broad_gauss_strain.spec = &spec::sample_broadening_broad_gauss_strain;
+        broad_lorentz_size.spec = &spec::sample_broadening_broad_lorentz_size;
+        broad_lorentz_strain.spec = &spec::sample_broadening_broad_lorentz_strain;
+    }
+
+    std::vector<Parameter*> parameters() {
+        return {&size_mixing, &strain_mixing, &broad_gauss_size, &broad_gauss_strain, &broad_lorentz_size,
+                &broad_lorentz_strain};
+    }
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+
+// The isotropic size and strain terms in the order crysta names them (crysta::kIsotropicBroadening):
+// Gaussian size, Gaussian strain, Lorentzian size, Lorentzian strain.
+inline constexpr std::array<Parameter SampleBroadening::*, 4> kIsotropicTerms{
+    &SampleBroadening::broad_gauss_size, &SampleBroadening::broad_gauss_strain, &SampleBroadening::broad_lorentz_size,
+    &SampleBroadening::broad_lorentz_strain};
+
+inline bool reads_isotropic_size(const SampleBroadening& row) {
+    return row.size_model.value() == "uniaxial" && row.axial_form.value() != "spheroid";
+}
+
+// Whether a saved file has a row for this phase.
+inline bool row_written(const SampleBroadening& row) {
+    const bool terms_set =
+        std::ranges::any_of(kIsotropicTerms, [&row](const auto term) { return in_use(row.*term); });
+    return crysta::microstructure::row_written(row.size_model.value(), row.strain_model.value(), terms_set);
+}
+
+// A kind's isotropic terms set beside the model none read as its Isotropic model (ADR-0129).
+inline bool reads_as_isotropic(const std::string& model, const Parameter& gauss, const Parameter& lorentz) {
+    return crysta::isotropic_reading(in_use(gauss) || in_use(lorentz), model, false) ==
+           crysta::IsotropicReading::Isotropic;
+}
+
+// ADR-0129: the crystallite shape of the structure `structure_id` names, a row of
+// `_microstructure_shape`, for a phase whose size model is `shape`. The lengths (nm), angles
+// (degrees) and tau are parameters; the structure's Laue class ties the lengths and fixes the
+// angles it has not.
+struct MicrostructureShape : std::enable_shared_from_this<MicrostructureShape> {
+    ItemKey structure_id;  // Owned by the experiment's microstructure_shape
+    detail::WrittenText shape{"ellipsoid"};
+    detail::WrittenText shape_axis{"c"};
+    Parameter length_1{100.0};
+    Parameter length_2{100.0};
+    Parameter length_3{100.0};
+    Parameter angle_1{0.0};
+    Parameter angle_2{0.0};
+    Parameter angle_3{0.0};
+    Parameter size_tau{1.0};
+
+    MicrostructureShape() {
+        length_1.spec = &spec::sample_broadening_length_1;
+        length_2.spec = &spec::sample_broadening_length_2;
+        length_3.spec = &spec::sample_broadening_length_3;
+        angle_1.spec = &spec::sample_broadening_angle_1;
+        angle_2.spec = &spec::sample_broadening_angle_2;
+        angle_3.spec = &spec::sample_broadening_angle_3;
+        size_tau.spec = &spec::sample_broadening_size_tau;
+    }
+
+    std::vector<Parameter*> parameters() {
+        return {&length_1, &length_2, &length_3, &angle_1, &angle_2, &angle_3, &size_tau};
+    }
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+
+// One coefficient of a structure's size or strain model, named by its basis label (S400, Y20, b11,
+// D, ...). The id is the row's ordinal and is never written: in a file a row is named by its
+// structure and label. The two loops are two types so each keeps its own spec.
+struct SizeCoefficient : std::enable_shared_from_this<SizeCoefficient> {
+    ItemKey id;
+    detail::WrittenText structure_id;
+    detail::WrittenText label;
+    Parameter value{0.0};
+
+    SizeCoefficient() { value.spec = &spec::size_coefficient_value; }
+    SizeCoefficient(std::string structure, std::string name, double start = 0.0)
+        : structure_id(std::move(structure)), label(std::move(name)), value(start) {
+        value.spec = &spec::size_coefficient_value;
+    }
+    std::vector<Parameter*> parameters() { return {&value}; }
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+
+// A strain model's coefficient, as SizeCoefficient.
+struct StrainCoefficient : std::enable_shared_from_this<StrainCoefficient> {
+    ItemKey id;
+    detail::WrittenText structure_id;
+    detail::WrittenText label;
+    Parameter value{0.0};
+
+    StrainCoefficient() { value.spec = &spec::strain_coefficient_value; }
+    StrainCoefficient(std::string structure, std::string name, double start = 0.0)
+        : structure_id(std::move(structure)), label(std::move(name)), value(start) {
+        value.spec = &spec::strain_coefficient_value;
+    }
+    std::vector<Parameter*> parameters() { return {&value}; }
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+
+template <>
+struct KeyTraits<SampleBroadening> {
+    static ItemKey& key(SampleBroadening& row) { return row.structure_id; }
+    static const ItemKey& key(const SampleBroadening& row) { return row.structure_id; }
+    static std::string canonical(const std::string& id) { return id; }
+    static const char* category() { return "microstructure"; }
+};
+template <>
+struct RowTraits<SampleBroadening> {
+    static void link(SampleBroadening& row, const std::shared_ptr<detail::Membership>& record) noexcept {
+        row.row.link(record);
+    }
+    static void unlink(SampleBroadening& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const SampleBroadening& row) noexcept { return &row.row; }
+};
+template <>
+struct KeyTraits<MicrostructureShape> {
+    static ItemKey& key(MicrostructureShape& row) { return row.structure_id; }
+    static const ItemKey& key(const MicrostructureShape& row) { return row.structure_id; }
+    static std::string canonical(const std::string& id) { return id; }
+    static const char* category() { return "microstructure shape"; }
+};
+template <>
+struct RowTraits<MicrostructureShape> {
+    static void link(MicrostructureShape& row, const std::shared_ptr<detail::Membership>& record) noexcept {
+        row.row.link(record);
+    }
+    static void unlink(MicrostructureShape& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const MicrostructureShape& row) noexcept { return &row.row; }
+};
+template <>
+struct KeyTraits<SizeCoefficient> {
+    static constexpr bool ordinal_defaults = true;
+    static ItemKey& key(SizeCoefficient& row) { return row.id; }
+    static const ItemKey& key(const SizeCoefficient& row) { return row.id; }
+    static std::string canonical(const std::string& id) {
+        if (id.empty()) throw std::invalid_argument("broadening coefficient id must not be empty");
+        return id;
+    }
+    static const char* category() { return "broadening coefficient"; }
+};
+template <>
+struct RowTraits<SizeCoefficient> {
+    static void link(SizeCoefficient& row, const std::shared_ptr<detail::Membership>& record) noexcept { row.row.link(record); }
+    static void unlink(SizeCoefficient& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const SizeCoefficient& row) noexcept { return &row.row; }
+};
+template <>
+struct KeyTraits<StrainCoefficient> {
+    static constexpr bool ordinal_defaults = true;
+    static ItemKey& key(StrainCoefficient& row) { return row.id; }
+    static const ItemKey& key(const StrainCoefficient& row) { return row.id; }
+    static std::string canonical(const std::string& id) {
+        if (id.empty()) throw std::invalid_argument("broadening coefficient id must not be empty");
+        return id;
+    }
+    static const char* category() { return "broadening coefficient"; }
+};
+template <>
+struct RowTraits<StrainCoefficient> {
+    static void link(StrainCoefficient& row, const std::shared_ptr<detail::Membership>& record) noexcept { row.row.link(record); }
+    static void unlink(StrainCoefficient& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const StrainCoefficient& row) noexcept { return &row.row; }
+};
+
 }  // namespace edi
 
 // ADR-0018: the columns of the `_linked_structure` table.
@@ -4381,6 +4725,54 @@ struct RowSchema<edi::PrefOrient> {
     static constexpr auto fields = std::tuple{&edi::PrefOrient::structure_id, &edi::PrefOrient::march_r, &edi::PrefOrient::march_random_fract, &edi::PrefOrient::index_h, &edi::PrefOrient::index_k, &edi::PrefOrient::index_l};
     static constexpr std::array items{"structure_id", "march_r", "march_random_fract", "index_h", "index_k", "index_l"};
     static constexpr std::array legacy{"_pd_pref_orient_March_Dollase", "_pref_orient", "_easydiffraction_pref_orient"};
+};
+}  // namespace crysta
+
+// ADR-0129: the columns of the `_microstructure`, `_microstructure_shape` and the two
+// coefficient tables (names: crysta/microstructure_names.hpp).
+namespace crysta {
+template <>
+struct RowSchema<edi::SampleBroadening> {
+    static constexpr const char* name = "_microstructure";
+    static constexpr auto fields = std::tuple{
+        &edi::SampleBroadening::structure_id, &edi::SampleBroadening::size_model,
+        &edi::SampleBroadening::ellipsoid_basis,
+        &edi::SampleBroadening::axial_form, &edi::SampleBroadening::axis_h,
+        &edi::SampleBroadening::axis_k, &edi::SampleBroadening::axis_l, &edi::SampleBroadening::size_mixing,
+        &edi::SampleBroadening::strain_model, &edi::SampleBroadening::strain_mixing,
+        &edi::SampleBroadening::broad_gauss_size, &edi::SampleBroadening::broad_gauss_strain,
+        &edi::SampleBroadening::broad_lorentz_size, &edi::SampleBroadening::broad_lorentz_strain};
+    static constexpr std::array items{"structure_id",       "size_model",         "size_ellipsoid_form",
+                                      "size_axial_form",         "size_index_h",             "size_index_k",
+                                      "size_index_l",             "size_mixing",        "strain_model",
+                                      "strain_mixing",      "size_gauss",   "strain_gauss",
+                                      "size_lorentz", "strain_lorentz"};
+};
+template <>
+struct RowSchema<edi::MicrostructureShape> {
+    static constexpr const char* name = "_microstructure_shape";
+    static constexpr auto fields = std::tuple{
+        &edi::MicrostructureShape::structure_id, &edi::MicrostructureShape::shape,
+        &edi::MicrostructureShape::shape_axis,   &edi::MicrostructureShape::length_1,
+        &edi::MicrostructureShape::length_2,     &edi::MicrostructureShape::length_3,
+        &edi::MicrostructureShape::angle_1,      &edi::MicrostructureShape::angle_2,
+        &edi::MicrostructureShape::angle_3,      &edi::MicrostructureShape::size_tau};
+    static constexpr std::array items{"structure_id", "shape",   "shape_axis", "length_1", "length_2",
+                                      "length_3",     "angle_1", "angle_2",    "angle_3",  "size_tau"};
+};
+template <>
+struct RowSchema<edi::SizeCoefficient> {
+    static constexpr const char* name = "_microstructure_size_coefficient";
+    static constexpr auto fields = std::tuple{&edi::SizeCoefficient::id, &edi::SizeCoefficient::structure_id,
+                                              &edi::SizeCoefficient::label, &edi::SizeCoefficient::value};
+    static constexpr std::array items{"", "structure_id", "basis_label", "value"};
+};
+template <>
+struct RowSchema<edi::StrainCoefficient> {
+    static constexpr const char* name = "_microstructure_strain_coefficient";
+    static constexpr auto fields = std::tuple{&edi::StrainCoefficient::id, &edi::StrainCoefficient::structure_id,
+                                              &edi::StrainCoefficient::label, &edi::StrainCoefficient::value};
+    static constexpr std::array items{"", "structure_id", "basis_label", "value"};
 };
 }  // namespace crysta
 
@@ -4408,6 +4800,12 @@ struct PowderReflnDataBase {
     ComputedColumn<double> f_squared_meas;
     ComputedColumn<double> f_squared_meas_su;
     ComputedColumn<double> position;
+    // ADR-0129: the reflection's volume- and area-weighted apparent sizes (nm) and its apparent strain (10⁻⁶),
+    // as crysta reports them for a phase with a size or strain model (NaN for a part it does not model); empty when
+    // no phase has one.
+    ComputedColumn<double> size_lvol;
+    ComputedColumn<double> size_larea;
+    ComputedColumn<double> strain;
     // For an object the Python `refln` getter handed out, the experiment it came from;
     // unlinked on a copy (detail::DataSource).
     detail::DataSource source;
@@ -4433,6 +4831,9 @@ struct PowderReflnDataBase {
         f_squared_meas.clear();
         f_squared_meas_su.clear();
         position.clear();
+        size_lvol.clear();
+        size_larea.clear();
+        strain.clear();
     }
 };
 
@@ -4553,6 +4954,12 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     const LinkedStructure& linked_structure() const;
     AbsorptionBase absorption;
     ItemVec<PrefOrient> preferred_orientation;  // One row per textured linked structure
+    // ADR-0129: one row per linked structure with a size or strain model, and the models'
+    // coefficients.
+    ItemVec<SampleBroadening> sample_broadening;
+    ItemVec<MicrostructureShape> microstructure_shape;  // One row per phase whose size model is a shape
+    ItemVec<SizeCoefficient> size_coefficients;
+    ItemVec<StrainCoefficient> strain_coefficients;
     ItemVec<LineSegment> background;  // Shared items, deep-copied with the experiment
     // The declared background model (`_background.type`), the one selector: `line-segment`
     // computes from `background`, `chebyshev` (FullProf Nba -5) and
@@ -4632,6 +5039,17 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::optional<std::string> reflns_merge;
     std::optional<std::string> reflns_absences;
     ItemVec<ExcludedReflection> excluded_reflections;
+    // ADR-0129: the instrument resolution table, used when `peak.resolution_kind` is `table`.
+    ItemVec<PeakTableRow> peak_table;
+    // ADR-0129: the instrument file the resolution came from, empty without one, and exactly the items it supplied.
+    // A source lock holds its listed items. A manual lock holds all instrument terms except zero offsets.
+    std::string instrument_file_name;
+    std::string instrument_file_format;
+    std::string instrument_file_bank;
+    // What reading the file converted (a MAUD asymmetry to S/L, D/L), so a reopened project does not convert again.
+    std::string instrument_file_note;
+    std::string instrument_file_locked;
+    ItemVec<InstrumentFileItem> instrument_file_items;
     // The intensities a Le Bail or Pawley fit holds for the structures of this powder experiment, one row per Laue
     // orbit (`_extracted_intensity`, edi ADR-0114). Fit state, saved only when there are rows; empty for a project
     // whose structures are all Rietveld.
@@ -4674,6 +5092,12 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // presence: the `_data` loop is written iff this field is engaged.
     std::optional<PdDataBase> data;
 
+    /// Replace the powder observations with project-owned data.
+    void replace_powder_data(std::optional<PdDataBase> incoming);
+
+    /// Stop reading observations from an external source, retaining its display filename.
+    void detach_data_source() noexcept;
+
     // True iff the source declared a `_data_range.<axis>_min/_max/_step` calculation grid instead
     // of measured data (the project's own contents select calculate vs fit). `data` then holds
     // the generated axis with EMPTY intensity vectors, the fit entry points refuse, and the
@@ -4688,7 +5112,7 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
         if (experiment_type.beam_mode) {
             return *experiment_type.beam_mode;
         }
-        if (peak.type && peak.type->starts_with("cwl-")) {  // Every CW rung
+        if (peak.type && peak.type->starts_with("cwl_")) {  // Every CW rung
             return BeamModeEnum::CONSTANT_WAVELENGTH;
         }
         return BeamModeEnum::TIME_OF_FLIGHT;
@@ -4721,6 +5145,8 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // field order, engaged optionals only; and the free subset.
     std::vector<Parameter*> parameters();
     std::vector<Parameter*> free_parameters();
+    // ADR-0129: the broadening row's parameters and the coefficients of one structure.
+    std::vector<Parameter*> broadening_parameters(const std::string& structure_id);
     // ADR-0018: the row of this object's non-loop categories.
     detail::CategoryRow table_row;
 };
@@ -4971,6 +5397,8 @@ struct ScanFileRecord {
         double rwp = 0.0;
     };
     std::vector<Factors> factors;
+    // When its fit ended, on the steady clock; set by the job that fits the scan.
+    std::chrono::steady_clock::time_point completed_at{};
 };
 
 // Optional per-file completion subscriber. Passing none costs nothing: with no
@@ -4979,11 +5407,12 @@ using FileCompleteCallback = std::function<void(const ScanFileRecord&)>;
 
 struct PatternSource;  // presentation.hpp
 // Optional per-file pattern subscriber, fired just before a fitted file's completion event: the file's name and a
-// function that returns its pattern as the fit left it (shared columns, nothing calculated again). The function is
+// function that returns its patterns as the fit left them, one per experiment (a series point: every bank), with
+// shared columns and nothing calculated again. The function is
 // valid only during the call, and a subscriber that does not want this file's pattern does not call it. A file the
 // fit refused fires none (edi ADR-0029).
 using FileFittedCallback =
-    std::function<void(const std::string& file_name, const std::function<PatternSource()>& pattern)>;
+    std::function<void(const std::string& file_name, const std::function<std::vector<PatternSource>()>& pattern)>;
 
 // The whole-scan preamble, fired exactly once before the first file's fit — the seam a progress
 // surface takes its `N` from (the count comes from HERE, never from counting iteration
@@ -5024,6 +5453,8 @@ struct ScanPreamble {
     int total_files = 0;
     std::vector<ScanFileRecord> completed_rows;
     bool new_pass = false;  // the scan's own decision: it fits every file anew, replacing the rows there
+    // When the scan's fits began, on the steady clock; set by the job that runs it.
+    std::chrono::steady_clock::time_point started_at{};
 };
 
 // Optional whole-scan preamble subscriber. Passing none costs nothing (no host crossing); it
@@ -5222,6 +5653,43 @@ struct WeightFraction {
 /// the only enabled structure. Otherwise absent when the link belongs to no project, takes no part,
 /// or a structure's cell mass is unknown.
 std::optional<WeightFraction> weight_fraction(const LinkedStructure& link);
+
+/// One value of a shape model's crystallite (ADR-0129) and its s.u. from the last fit: "crystallite_volume"
+/// (nm³), "crystallite_diameter" (the equivalent sphere's, nm), and "crystallite_lvol_<n>", "crystallite_larea_<n>"
+/// along shape axis n (nm).
+struct CrystalliteQuantity {
+    std::string item;
+    double value = 0.0;
+    std::optional<double> uncertainty;
+};
+/// The crystallite of the phase `structure_id` in `experiment`; empty unless that phase takes part with a shape model.
+std::vector<CrystalliteQuantity> crystallite_values(const Project& project, const ExperimentBase& experiment,
+                                                    const std::string& structure_id);
+/// The standard uncertainties of the reported LVol, LArea, apparent size and strain of each of `hkl` for the phase
+/// `structure_id` (ADR-0129, crysta::apparent_size_uncertainties): from the held fit's covariance; NaN where
+/// no broadening parameter carries one.
+std::vector<std::array<double, 4>> apparent_size_uncertainties(const Project& project, const ExperimentBase& experiment,
+                                                               const std::string& structure_id,
+                                                               const std::vector<std::array<int, 3>>& hkl);
+/// One reflection's composed peak widths as crysta's calculation builds them (crysta::reflection_widths): `gauss` is
+/// H_G² (CW, deg²) or σ² (TOF, µs²), `lorentz` the Lorentzian FWHM, `fwhm` the profile's FWHM; `valid` false where the
+/// calculation has no width. These are the first line's; a CW doublet's second line (`second`, where it diffracts)
+/// sits `second_shift` degrees of 2θ from the first, and `second_valid` says whether it has a width.
+struct ReflectionWidth {
+    double gauss = 0.0;
+    double lorentz = 0.0;
+    double fwhm = 0.0;
+    bool valid = false;
+    bool second = false;
+    double second_shift = 0.0;
+    bool second_valid = true;
+};
+/// The widths of `hkl` (with their d-spacings) for the phase `structure_id` in `experiment` at the project's current
+/// values: instrument, isotropic and directional sample terms together. Empty when no enabled link names the phase.
+std::vector<ReflectionWidth> reflection_widths(const Project& project, const ExperimentBase& experiment,
+                                               const std::string& structure_id,
+                                               const std::vector<std::array<int, 3>>& hkl,
+                                               const std::vector<double>& d_spacing);
 /// A derived value and its standard uncertainty, absent when nothing determines one.
 struct DerivedQuantity {
     double value = 0.0;
@@ -5242,6 +5710,10 @@ SphericalMoment spherical_moment(const AtomSiteMoment& moment);
 void check_spherical_moments(const Structure& structure);
 bool follow_spherical_moments(Structure& structure);
 std::uint64_t engine_structure_factor_evaluations() noexcept;
+// Work counted since the process started, on every thread: symmetry answers crysta worked out, and structures
+// converted for crysta.
+std::uint64_t engine_symmetry_answers() noexcept;
+std::uint64_t structure_conversions() noexcept;
 // The chi-square tolerance a fit uses when `_minimizer.chi_square_tolerance` is not declared: the
 // LINKED crysta's default, forwarded like default_descent() (the app shows the value the minimizer
 // actually uses).
@@ -5373,6 +5845,22 @@ struct KeyTraits<ExperimentSetMember> {
     static const ItemKey& key(const ExperimentSetMember& row) { return row.experiment_id; }
     static std::string canonical(const std::string& id) { return datablock_key(id, "experiment"); }
     static const char* category() { return "experiment set member"; }
+};
+
+// ADR-0134: one block's membership in an experiment file, keyed by the block name.
+struct ExperimentDataset {
+    ItemKey dataset_id;
+    detail::WrittenText experiment_id;
+    // Blocks with the same nonempty name are detector banks of one dataset.
+    std::string shared_dataset;
+};
+
+template <>
+struct KeyTraits<ExperimentDataset> {
+    static ItemKey& key(ExperimentDataset& row) { return row.dataset_id; }
+    static const ItemKey& key(const ExperimentDataset& row) { return row.dataset_id; }
+    static std::string canonical(const std::string& id) { return datablock_key(id, "experiment"); }
+    static const char* category() { return "experiment dataset"; }
 };
 
 }  // namespace edi
@@ -5864,6 +6352,9 @@ class Project : public detail::ProjectAnchor {
     // configuration reads its data there (scan_runtime_config) while `_sequential_fit.data_dir` keeps the saved
     // folder. Empty until the scan's data has been prepared. Never persisted.
     std::string linked_scan_folder;
+    // A linked scan prepared on demand (scan_demand.hpp): its checked file list and the files made local so far in
+    // linked_scan_folder, shared by every copy of the project. Null when the whole folder was prepared. Never persisted.
+    std::shared_ptr<ScanDemand> linked_scan_demand;
     // ADR-0130: the verified file in the data cache that an HDF5 series linked from the collection or a web address
     // reads, set once its file is fetched and checked against the link's digest. Empty for a local series and until
     // the file is here. Never persisted.
@@ -5922,6 +6413,9 @@ class Project : public detail::ProjectAnchor {
     // `_experiment_set_member`).
     ItemVec<ExperimentSet> experiment_sets;
     ItemVec<ExperimentSetMember> experiment_set_members;
+    // ADR-0134: which experiment each dataset (experiment block) belongs to: the file of several data_ blocks it was
+    // read from, `experiments/<experiment>.edi`. A block no row names is an experiment of its own, one block in its file.
+    ItemVec<ExperimentDataset> experiment_datasets;
     // The last fit's result (`_fit_result`; see FitResultRecord).
     FitResultRecord fit_result;
     // ADR-0018: the row of this object's non-loop categories.
@@ -6057,6 +6551,7 @@ inline void link_nested(Structure& structure, const std::shared_ptr<const Projec
 inline void link_nested(ExperimentBase& experiment, const std::shared_ptr<const ProjectLink>& link) noexcept {
     for (KeyedBase* collection : std::initializer_list<KeyedBase*>{
              &experiment.background, &experiment.background_terms, &experiment.preferred_orientation,
+             &experiment.sample_broadening, &experiment.microstructure_shape, &experiment.size_coefficients, &experiment.strain_coefficients,
              &experiment.linked_structures}) {
         collection->host_link_ = link;
     }
@@ -6236,7 +6731,7 @@ inline std::optional<std::string> ParameterRenames::operator()(const std::string
     static const std::set<std::string> structure_categories{"cell", "atom_site", "atom_site_aniso",
                                                             "atom_site_moment", "magnetic_form_factor"};
     static const std::set<std::string> experiment_categories{
-        "peak", "instrument", "absorption", "background", "linked_structure", "preferred_orientation"};
+        "peak_profile", "instrument_profile", "instrument", "absorption", "background", "linked_structure", "preferred_orientation"};
     if (block == from && (structure ? structure_categories : experiment_categories).contains(category)) {
         return to + "." + rest;
     }
@@ -6278,6 +6773,16 @@ inline void rename_structure_links(Project& project, const std::string& from, co
             }
         }
         for (const auto& row : experiment->preferred_orientation) {
+            if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
+                keys.push_back(&row->structure_id);
+            }
+        }
+        for (const auto& row : experiment->sample_broadening) {
+            if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
+                keys.push_back(&row->structure_id);
+            }
+        }
+        for (const auto& row : experiment->microstructure_shape) {
             if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
                 keys.push_back(&row->structure_id);
             }
@@ -6381,23 +6886,87 @@ struct ScatteringSourceCategory {
 };
 static_assert(detail::one_entry_per_column(ScatteringSourceCategory::columns, ScatteringSourceCategory::items));
 
-struct PeakCategory {
+struct PeakProfileCategory {
     using Owner = PeakBase;
-    static constexpr const char* name = "_peak";
-    static constexpr auto columns = std::tuple{&PeakBase::type, &PeakBase::cutoff_fwhm, &PeakBase::rise_alpha_0, &PeakBase::rise_alpha_1, &PeakBase::decay_beta_0, &PeakBase::decay_beta_1, &PeakBase::broad_gauss_sigma_0, &PeakBase::broad_gauss_sigma_1, &PeakBase::broad_gauss_sigma_2, &PeakBase::broad_gauss_size, &PeakBase::broad_gauss_strain, &PeakBase::broad_lorentz_gamma_0, &PeakBase::broad_lorentz_gamma_1, &PeakBase::broad_lorentz_gamma_2, &PeakBase::broad_lorentz_size, &PeakBase::broad_lorentz_strain, &PeakBase::broad_gauss_u, &PeakBase::broad_gauss_v, &PeakBase::broad_gauss_w, &PeakBase::broad_lorentz_x, &PeakBase::broad_lorentz_y, &PeakBase::mixing_eta_0, &PeakBase::mixing_eta_1, &PeakBase::asym_fcj_1, &PeakBase::asym_fcj_2, &PeakBase::asym_beba_a0, &PeakBase::asym_beba_b0, &PeakBase::asym_beba_a1, &PeakBase::asym_beba_b1, &PeakBase::asym_beba_limit, &PeakBase::storage_kappa};
-    static constexpr std::array items{"type", "cutoff_fwhm", "rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_gauss_size", "broad_gauss_strain", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_lorentz_size", "broad_lorentz_strain", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "mixing_eta_0", "mixing_eta_1", "asym_fcj_1", "asym_fcj_2", "asym_beba_a0", "asym_beba_b0", "asym_beba_a1", "asym_beba_b1", "asym_beba_limit", "storage_kappa"};
-    static constexpr std::array legacy{"_easydiffraction_peak"};
+    static constexpr const char* name = "_peak_profile";
+    static constexpr auto columns = std::tuple{&PeakBase::type,
+        &PeakBase::cutoff_fwhm,
+        &PeakBase::mixing_eta_0,
+        &PeakBase::mixing_eta_1};
+    static constexpr std::array items{"function", "cutoff_widths", "mixing_eta_0", "mixing_eta_1"};
 };
-static_assert(detail::one_entry_per_column(PeakCategory::columns, PeakCategory::items));
+static_assert(detail::one_entry_per_column(PeakProfileCategory::columns, PeakProfileCategory::items));
+
+struct InstrumentProfileCategory {
+    using Owner = PeakBase;
+    static constexpr const char* name = "_instrument_profile";
+    static constexpr auto columns = std::tuple{&PeakBase::rise_alpha_0,
+        &PeakBase::rise_alpha_1,
+        &PeakBase::decay_beta_0,
+        &PeakBase::decay_beta_1,
+        &PeakBase::storage_kappa,
+        &PeakBase::broad_gauss_sigma_0,
+        &PeakBase::broad_gauss_sigma_1,
+        &PeakBase::broad_gauss_sigma_2,
+        &PeakBase::broad_lorentz_gamma_0,
+        &PeakBase::broad_lorentz_gamma_1,
+        &PeakBase::broad_lorentz_gamma_2,
+        &PeakBase::broad_gauss_u,
+        &PeakBase::broad_gauss_v,
+        &PeakBase::broad_gauss_w,
+        &PeakBase::broad_lorentz_x,
+        &PeakBase::broad_lorentz_y,
+        &PeakBase::broad_lorentz_z,
+        &PeakBase::asym_fcj_1,
+        &PeakBase::asym_fcj_2,
+        &PeakBase::asym_beba_a0,
+        &PeakBase::asym_beba_b0,
+        &PeakBase::asym_beba_a1,
+        &PeakBase::asym_beba_b1,
+        &PeakBase::asym_beba_limit,
+        &PeakBase::resolution_kind,
+        &PeakBase::gauss_law,
+        &PeakBase::lorentz_law,
+        &PeakBase::rise_time_epithermal_0,
+        &PeakBase::decay_time_epithermal_0,
+        &PeakBase::rise_time_epithermal_1,
+        &PeakBase::decay_time_epithermal_1,
+        &PeakBase::rise_time_thermal_0,
+        &PeakBase::decay_time_thermal_0,
+        &PeakBase::rise_time_thermal_1,
+        &PeakBase::decay_time_thermal_1};
+    static constexpr std::array items{"rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "storage_kappa", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "broad_lorentz_z", "asym_fcj_sl", "asym_fcj_dl", "asym_bb_a0", "asym_bb_b0", "asym_bb_a1", "asym_bb_b1", "asym_bb_limit", "kind", "broad_gauss_law", "broad_lorentz_law", "rise_time_epithermal_0", "decay_time_epithermal_0", "rise_time_epithermal_1", "decay_time_epithermal_1", "rise_time_thermal_0", "decay_time_thermal_0", "rise_time_thermal_1", "decay_time_thermal_1"};
+    static constexpr std::array legacy{"_easydiffraction_peak", "_peak", "_edi_instrument_profile"};
+};
+static_assert(detail::one_entry_per_column(InstrumentProfileCategory::columns, InstrumentProfileCategory::items));
 
 struct InstrumentCategory {
     using Owner = InstrumentBase;
     static constexpr const char* name = "_instrument";
-    static constexpr auto columns = std::tuple{&InstrumentBase::calib_d_to_tof_offset, &InstrumentBase::calib_d_to_tof_linear, &InstrumentBase::calib_d_to_tof_quadratic, &InstrumentBase::calib_d_to_tof_reciprocal, &InstrumentBase::setup_twotheta_bank, &InstrumentBase::setup_wavelength, &InstrumentBase::calib_twotheta_offset, &InstrumentBase::calib_sample_displacement, &InstrumentBase::calib_sample_transparency, &InstrumentBase::setup_polarization_coefficient, &InstrumentBase::setup_monochromator_twotheta, &InstrumentBase::setup_wavelength_2, &InstrumentBase::setup_wavelength_2_to_1_ratio, &InstrumentBase::name, &InstrumentBase::facility};
-    static constexpr std::array items{"calib_d_to_tof_offset", "calib_d_to_tof_linear", "calib_d_to_tof_quadratic", "calib_d_to_tof_reciprocal", "setup_twotheta_bank", "setup_wavelength", "calib_twotheta_offset", "calib_sample_displacement", "calib_sample_transparency", "setup_polarization_coefficient", "setup_monochromator_twotheta", "setup_wavelength_2", "setup_wavelength_2_to_1_ratio", "name", "facility"};
+    static constexpr auto columns = std::tuple{&InstrumentBase::calib_d_to_tof_offset, &InstrumentBase::calib_d_to_tof_linear, &InstrumentBase::calib_d_to_tof_quadratic, &InstrumentBase::calib_d_to_tof_reciprocal, &InstrumentBase::setup_twotheta_bank, &InstrumentBase::setup_wavelength, &InstrumentBase::calib_twotheta_offset, &InstrumentBase::calib_sample_displacement, &InstrumentBase::calib_sample_transparency, &InstrumentBase::setup_polarization_coefficient, &InstrumentBase::setup_monochromator_twotheta, &InstrumentBase::setup_wavelength_2, &InstrumentBase::setup_wavelength_2_to_1_ratio, &InstrumentBase::name, &InstrumentBase::facility, &InstrumentBase::calib_d_to_tof_law, &InstrumentBase::calib_d_to_tof_thermal_offset, &InstrumentBase::calib_d_to_tof_thermal_linear, &InstrumentBase::calib_d_to_tof_thermal_reciprocal, &InstrumentBase::calib_crossover_position, &InstrumentBase::calib_crossover_width};
+    static constexpr std::array items{"calib_d_to_tof_offset", "calib_d_to_tof_linear", "calib_d_to_tof_quadratic", "calib_d_to_tof_reciprocal", "setup_twotheta_bank", "setup_wavelength", "calib_twotheta_offset", "calib_sample_displacement", "calib_sample_transparency", "setup_polarization_coefficient", "setup_monochromator_twotheta", "setup_wavelength_2", "setup_wavelength_2_to_1_ratio", "name", "facility", "calib_d_to_tof_law", "calib_d_to_tof_thermal_offset", "calib_d_to_tof_thermal_linear", "calib_d_to_tof_thermal_reciprocal", "calib_crossover_position", "calib_crossover_width"};
     static constexpr std::array legacy{"_instr", "_diffrn_radiation_wavelength", "_pd_calib"};
 };
 static_assert(detail::one_entry_per_column(InstrumentCategory::columns, InstrumentCategory::items));
+
+// ADR-0129: the project's corrections to an instrument file, each a column of its owner's block.
+struct PeakCorrectionCategory {
+    using Owner = PeakBase;
+    static constexpr const char* name = "_peak_correction";
+    static constexpr auto columns = std::tuple{&PeakBase::correction_rise_alpha_0, &PeakBase::correction_rise_alpha_1, &PeakBase::correction_decay_beta_0, &PeakBase::correction_decay_beta_1, &PeakBase::correction_broad_gauss_sigma_0, &PeakBase::correction_broad_gauss_sigma_1, &PeakBase::correction_broad_gauss_sigma_2, &PeakBase::correction_broad_lorentz_gamma_0, &PeakBase::correction_broad_lorentz_gamma_1, &PeakBase::correction_broad_lorentz_gamma_2, &PeakBase::correction_broad_gauss_u, &PeakBase::correction_broad_gauss_v, &PeakBase::correction_broad_gauss_w, &PeakBase::correction_broad_lorentz_x, &PeakBase::correction_broad_lorentz_y, &PeakBase::correction_rise_time_epithermal_0, &PeakBase::correction_decay_time_epithermal_0, &PeakBase::correction_rise_time_epithermal_1, &PeakBase::correction_decay_time_epithermal_1, &PeakBase::correction_rise_time_thermal_0, &PeakBase::correction_decay_time_thermal_0, &PeakBase::correction_rise_time_thermal_1, &PeakBase::correction_decay_time_thermal_1};
+    static constexpr std::array items{"rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "rise_time_epithermal_0", "decay_time_epithermal_0", "rise_time_epithermal_1", "decay_time_epithermal_1", "rise_time_thermal_0", "decay_time_thermal_0", "rise_time_thermal_1", "decay_time_thermal_1"};
+    static constexpr std::array legacy{"_edi_peak_correction"};
+};
+static_assert(detail::one_entry_per_column(PeakCorrectionCategory::columns, PeakCorrectionCategory::items));
+
+struct InstrumentCorrectionCategory {
+    using Owner = InstrumentBase;
+    static constexpr const char* name = "_instrument_correction";
+    static constexpr auto columns = std::tuple{&InstrumentBase::correction_calib_d_to_tof_linear, &InstrumentBase::correction_calib_d_to_tof_quadratic, &InstrumentBase::correction_calib_d_to_tof_thermal_offset, &InstrumentBase::correction_calib_d_to_tof_thermal_linear, &InstrumentBase::correction_calib_d_to_tof_thermal_reciprocal, &InstrumentBase::correction_calib_crossover_position, &InstrumentBase::correction_calib_crossover_width};
+    static constexpr std::array items{"calib_d_to_tof_linear", "calib_d_to_tof_quadratic", "calib_d_to_tof_thermal_offset", "calib_d_to_tof_thermal_linear", "calib_d_to_tof_thermal_reciprocal", "calib_crossover_position", "calib_crossover_width"};
+    static constexpr std::array legacy{"_edi_instrument_correction"};
+};
+static_assert(detail::one_entry_per_column(InstrumentCorrectionCategory::columns, InstrumentCorrectionCategory::items));
 
 struct AbsorptionCategory {
     using Owner = AbsorptionBase;
@@ -6444,6 +7013,17 @@ struct ReflnsCategory {
     static constexpr std::array items{"threshold_sigma", "threshold_basis", "merge", "absences"};
 };
 static_assert(detail::one_entry_per_column(ReflnsCategory::columns, ReflnsCategory::items));
+
+// ADR-0129: the instrument file the resolution came from.
+struct InstrumentFileCategory {
+    using Owner = ExperimentBase;
+    static constexpr const char* name = "_instrument_file";
+    static constexpr auto columns = std::tuple{&ExperimentBase::instrument_file_name, &ExperimentBase::instrument_file_format,
+                                               &ExperimentBase::instrument_file_bank, &ExperimentBase::instrument_file_note,
+                                               &ExperimentBase::instrument_file_locked};
+    static constexpr std::array items{"name", "format", "bank", "note", "locked"};
+};
+static_assert(detail::one_entry_per_column(InstrumentFileCategory::columns, InstrumentFileCategory::items));
 
 struct DataSourceCategory {
     using Owner = ExperimentBase;
@@ -6840,11 +7420,11 @@ static_assert(detail::one_entry_per_column(CartnTransformCategory::columns, Cart
 
 struct ReflnCategory {
     static constexpr const char* name = "_refln";
-    static constexpr auto columns = std::tuple{&PowderReflnDataBase::structure_id, &PowderReflnDataBase::d_spacing, &PowderReflnDataBase::sin_theta_over_lambda, &PowderReflnDataBase::index_h, &PowderReflnDataBase::index_k, &PowderReflnDataBase::index_l, &PowderReflnDataBase::f_calc, &PowderReflnDataBase::f_squared_calc, &PowderReflnDataBase::f_m_perp_squared_calc, &PowderReflnDataBase::f_squared_total_calc, &PowderReflnDataBase::f_squared_meas, &PowderReflnDataBase::f_squared_meas_su, &PowderReflnDataBase::position, &ReflnDataBase::index_h, &ReflnDataBase::index_k, &ReflnDataBase::index_l, &ReflnDataBase::intensity_meas, &ReflnDataBase::intensity_meas_su, &ReflnDataBase::wavelength, &ReflnDataBase::d_spacing, &ReflnDataBase::sin_theta_over_lambda, &ReflnDataBase::intensity_calc, &ReflnDataBase::generated_index_h, &ReflnDataBase::generated_index_k, &ReflnDataBase::generated_index_l};
+    static constexpr auto columns = std::tuple{&PowderReflnDataBase::structure_id, &PowderReflnDataBase::d_spacing, &PowderReflnDataBase::sin_theta_over_lambda, &PowderReflnDataBase::index_h, &PowderReflnDataBase::index_k, &PowderReflnDataBase::index_l, &PowderReflnDataBase::f_calc, &PowderReflnDataBase::f_squared_calc, &PowderReflnDataBase::f_m_perp_squared_calc, &PowderReflnDataBase::f_squared_total_calc, &PowderReflnDataBase::f_squared_meas, &PowderReflnDataBase::f_squared_meas_su, &PowderReflnDataBase::position, &PowderReflnDataBase::size_lvol, &PowderReflnDataBase::size_larea, &PowderReflnDataBase::strain, &ReflnDataBase::index_h, &ReflnDataBase::index_k, &ReflnDataBase::index_l, &ReflnDataBase::intensity_meas, &ReflnDataBase::intensity_meas_su, &ReflnDataBase::wavelength, &ReflnDataBase::d_spacing, &ReflnDataBase::sin_theta_over_lambda, &ReflnDataBase::intensity_calc, &ReflnDataBase::generated_index_h, &ReflnDataBase::generated_index_k, &ReflnDataBase::generated_index_l};
     // A powder's computed reflections and a single crystal's measured ones with their calculated
     // columns: one category on file, as in diffraction-lib, held by two classes. A simulated single
     // crystal's generated indices are its calculated rows' index columns.
-    static constexpr std::array items{"structure_id", "d_spacing", "sin_theta_over_lambda", "index_h", "index_k", "index_l", "f_calc", "f_squared_calc", "f_m_perp_squared_calc", "f_squared_total_calc", "f_squared_meas", "f_squared_meas_su", "two_theta time_of_flight", "index_h", "index_k", "index_l", "intensity_meas", "intensity_meas_su", "wavelength", "d_spacing", "sin_theta_over_lambda", "intensity_calc", "index_h", "index_k", "index_l"};
+    static constexpr std::array items{"structure_id", "d_spacing", "sin_theta_over_lambda", "index_h", "index_k", "index_l", "f_calc", "f_squared_calc", "f_m_perp_squared_calc", "f_squared_total_calc", "f_squared_meas", "f_squared_meas_su", "two_theta time_of_flight", "size_lvol", "size_larea", "strain", "index_h", "index_k", "index_l", "intensity_meas", "intensity_meas_su", "wavelength", "d_spacing", "sin_theta_over_lambda", "intensity_calc", "index_h", "index_k", "index_l"};
 };
 static_assert(detail::one_entry_per_column(ReflnCategory::columns, ReflnCategory::items));
 
@@ -6901,13 +7481,9 @@ inline PeakBase::PeakBase() {
     broad_gauss_sigma_0.spec = &spec::peak_broad_gauss_sigma_0;
     broad_gauss_sigma_1.spec = &spec::peak_broad_gauss_sigma_1;
     broad_gauss_sigma_2.spec = &spec::peak_broad_gauss_sigma_2;
-    broad_gauss_size.spec = &spec::peak_broad_gauss_size;
-    broad_gauss_strain.spec = &spec::peak_broad_gauss_strain;
     broad_lorentz_gamma_0.spec = &spec::peak_broad_lorentz_gamma_0;
     broad_lorentz_gamma_1.spec = &spec::peak_broad_lorentz_gamma_1;
     broad_lorentz_gamma_2.spec = &spec::peak_broad_lorentz_gamma_2;
-    broad_lorentz_size.spec = &spec::peak_broad_lorentz_size;
-    broad_lorentz_strain.spec = &spec::peak_broad_lorentz_strain;
 }
 
 inline InstrumentBase::InstrumentBase() {
@@ -6994,7 +7570,7 @@ inline std::vector<Parameter*> PeakBase::parameters() {
     out.reserve(fixed_parameter_members.size()+static_cast<std::size_t>(std::count_if(optional_parameter_members.begin(),optional_parameter_members.end(),[this](auto member){return bool(this->*member);})));
     // Ikeda-Carpenter carries kappa where the other time-of-flight profiles carry beta_1, so its beta_1 is no
     // parameter: listed, it could be freed while the engine reads kappa in that slot.
-    const bool ikeda_carpenter=type&&*type=="tof-ikeda-carpenter";
+    const bool ikeda_carpenter=type&&*type=="tof_ikeda_carpenter";
     for(auto member:fixed_parameter_members){
         if(ikeda_carpenter&&member==&PeakBase::decay_beta_1)continue;
         out.push_back(&(this->*member));
@@ -7015,6 +7591,18 @@ inline std::vector<Parameter*> InstrumentBase::parameters() {
     detail::push_optional(out, setup_monochromator_twotheta);
     detail::push_optional(out, setup_wavelength_2);  // , X-ray only
     detail::push_optional(out, setup_wavelength_2_to_1_ratio);
+    detail::push_optional(out, calib_d_to_tof_thermal_offset);
+    detail::push_optional(out, calib_d_to_tof_thermal_linear);
+    detail::push_optional(out, calib_d_to_tof_thermal_reciprocal);
+    detail::push_optional(out, calib_crossover_position);
+    detail::push_optional(out, calib_crossover_width);
+    detail::push_optional(out, correction_calib_d_to_tof_linear);
+    detail::push_optional(out, correction_calib_d_to_tof_quadratic);
+    detail::push_optional(out, correction_calib_d_to_tof_thermal_offset);
+    detail::push_optional(out, correction_calib_d_to_tof_thermal_linear);
+    detail::push_optional(out, correction_calib_d_to_tof_thermal_reciprocal);
+    detail::push_optional(out, correction_calib_crossover_position);
+    detail::push_optional(out, correction_calib_crossover_width);
     return out;
 }
 inline std::vector<Parameter*> ExtinctionBase::parameters() {
@@ -7029,6 +7617,27 @@ inline std::vector<Parameter*> ExtinctionBase::parameters() {
     }
     return out;
 }
+inline std::vector<Parameter*> ExperimentBase::broadening_parameters(const std::string& structure_id) {
+    const std::string key = datablock_key(structure_id, "structure");
+    std::vector<Parameter*> out;
+    for (const std::shared_ptr<MicrostructureShape>& row : microstructure_shape) {
+        if (datablock_key(row->structure_id, "structure") == key) {
+            for (Parameter* parameter : row->parameters()) out.push_back(parameter);
+        }
+    }
+    for (const std::shared_ptr<SampleBroadening>& row : sample_broadening) {
+        if (datablock_key(row->structure_id, "structure") == key) {
+            for (Parameter* parameter : row->parameters()) out.push_back(parameter);
+        }
+    }
+    for (const std::shared_ptr<SizeCoefficient>& row : size_coefficients) {
+        if (datablock_key(row->structure_id.value(), "structure") == key) out.push_back(&row->value);
+    }
+    for (const std::shared_ptr<StrainCoefficient>& row : strain_coefficients) {
+        if (datablock_key(row->structure_id.value(), "structure") == key) out.push_back(&row->value);
+    }
+    return out;
+}
 inline std::vector<Parameter*> AbsorptionBase::parameters() {
     std::vector<Parameter*> out;
     // Same FIRST field order, also used by the narrow prepared family transfer.
@@ -7037,6 +7646,50 @@ inline std::vector<Parameter*> AbsorptionBase::parameters() {
 }
 // The blocks in category order (peak, instrument, linked_structure, absorption), then the
 // background points — the same elements in the same order as before the blocks carried their own.
+// A zero offset is never locked: it belongs to each measurement (ADR-0129, I7).
+inline bool is_zero_offset_tag(std::string_view tag) {
+    return tag == "_instrument.calib_twotheta_offset" || tag == "_instrument.calib_d_to_tof_offset" ||
+           tag == "_instrument.calib_d_to_tof_thermal_offset";
+}
+
+inline bool is_instrument_locked(const ExperimentBase& experiment) {
+    return experiment.instrument_file_locked == "yes" || experiment.instrument_file_locked == "all";
+}
+
+inline bool has_instrument_calibration(const ExperimentBase& experiment) {
+    return is_instrument_locked(experiment) || !experiment.instrument_file_name.empty() ||
+           !experiment.instrument_file_items.empty() || experiment.peak.resolution_kind == "table";
+}
+
+bool instrument_parameter_locked(const ExperimentBase& experiment, const Parameter& parameter);
+std::string lock_refusal(const ExperimentBase& experiment, const Parameter& parameter);
+
+inline bool effectively_free(const Parameter& parameter) {
+    const auto* experiment = parameter.category.experiment();
+    return parameter.free.get() && (experiment == nullptr || !instrument_parameter_locked(*experiment, parameter));
+}
+
+// A profile change can drop or reinterpret instrument slots. File and table calibrations keep their profile;
+// an ordinary fileless lock keeps it until Unlock.
+inline std::string profile_lock_refusal(const ExperimentBase& experiment) {
+    if (!is_instrument_locked(experiment)) {
+        if (!has_instrument_calibration(experiment)) return {};
+        return "experiment '" + experiment.name + "': choose a new experiment to change the calibrated peak profile";
+    }
+    if (!experiment.instrument_file_name.empty()) {
+        return "the peak profile is locked by the instrument file " + experiment.instrument_file_name +
+               ". Choose a new experiment to change the profile";
+    }
+    if (experiment.peak.resolution_kind == "table") {
+        return "experiment '" + experiment.name + "': choose a new experiment to change the locked calibration profile";
+    }
+    return "the peak profile is locked with the instrument. Unlock the instrument to change it";
+}
+
+// Unlocking keeps the file's name and its list of items, so the record still says where the values came from. A lock
+// of the experiment's own instrument terms (no file) leaves nothing behind.
+void unlock_instrument_file(ExperimentBase& experiment);
+
 inline std::vector<Parameter*> ExperimentBase::parameters() {
     std::vector<Parameter*> out = peak.parameters();
     for (Parameter* parameter : instrument.parameters()) {
@@ -7056,6 +7709,22 @@ inline std::vector<Parameter*> ExperimentBase::parameters() {
         for (Parameter* parameter : row->parameters()) {
             out.push_back(parameter);
         }
+    }
+    for (const std::shared_ptr<MicrostructureShape>& row : microstructure_shape) {
+        for (Parameter* parameter : row->parameters()) {
+            out.push_back(parameter);
+        }
+    }
+    for (const std::shared_ptr<SampleBroadening>& row : sample_broadening) {
+        for (Parameter* parameter : row->parameters()) {
+            out.push_back(parameter);
+        }
+    }
+    for (const std::shared_ptr<SizeCoefficient>& row : size_coefficients) {
+        out.push_back(&row->value);
+    }
+    for (const std::shared_ptr<StrainCoefficient>& row : strain_coefficients) {
+        out.push_back(&row->value);
     }
     for (const std::shared_ptr<LineSegment>& point : background) {
         out.push_back(&point->intensity);
@@ -7101,7 +7770,7 @@ inline const LinkedStructure& ExperimentBase::linked_structure() const {
 // (the TCH pseudo-Voigt for constant wavelength, Jorgensen for time of flight).
 inline std::string_view effective_peak_type_view(const ExperimentBase& experiment) {
     if(experiment.peak.type)return *experiment.peak.type;
-    return experiment.effective_beam_mode()==BeamModeEnum::CONSTANT_WAVELENGTH?"cwl-tch-pseudo-voigt":"tof-jorgensen";
+    return experiment.effective_beam_mode()==BeamModeEnum::CONSTANT_WAVELENGTH?"cwl_tch_pseudo_voigt":"tof_jorgensen";
 }
 inline std::string effective_peak_type(const ExperimentBase& experiment) {
     return std::string(effective_peak_type_view(experiment));
@@ -7111,10 +7780,10 @@ inline std::string effective_peak_type(const ExperimentBase& experiment) {
 // beta_1. The declared profile decides; a kappa missing on Ikeda-Carpenter, or engaged on another profile, refuses,
 // since the slot would otherwise be read, fitted or saved as the other quantity.
 inline bool ikeda_carpenter_slot(const ExperimentBase& experiment) {
-    const bool declared = effective_peak_type_view(experiment) == "tof-ikeda-carpenter";
+    const bool declared = effective_peak_type_view(experiment) == "tof_ikeda_carpenter";
     if (declared != experiment.peak.storage_kappa.has_value()) {
         throw std::invalid_argument("experiment '" + experiment.name + "': " +
-                                    (declared ? "peak type tof-ikeda-carpenter has no storage_kappa"
+                                    (declared ? "peak type tof_ikeda_carpenter has no storage_kappa"
                                               : "storage_kappa is set but the peak type is " +
                                                     effective_peak_type(experiment)));
     }
@@ -7128,22 +7797,87 @@ struct CwlPeakSlot {
     const ParameterSpec* spec;
     const char* tag;
 };
-inline const std::array<CwlPeakSlot, 14>& cwl_peak_slots() {
-    static const std::array<CwlPeakSlot, 14> slots_table{{
-        {&PeakBase::broad_gauss_u, &spec::peak_broad_gauss_u, "_peak.broad_gauss_u"},
-        {&PeakBase::broad_gauss_v, &spec::peak_broad_gauss_v, "_peak.broad_gauss_v"},
-        {&PeakBase::broad_gauss_w, &spec::peak_broad_gauss_w, "_peak.broad_gauss_w"},
-        {&PeakBase::broad_lorentz_x, &spec::peak_broad_lorentz_x, "_peak.broad_lorentz_x"},
-        {&PeakBase::broad_lorentz_y, &spec::peak_broad_lorentz_y, "_peak.broad_lorentz_y"},
-        {&PeakBase::mixing_eta_0, &spec::peak_mixing_eta_0, "_peak.mixing_eta_0"},
-        {&PeakBase::mixing_eta_1, &spec::peak_mixing_eta_1, "_peak.mixing_eta_1"},
-        {&PeakBase::asym_fcj_1, &spec::peak_asym_fcj_1, "_peak.asym_fcj_1"},
-        {&PeakBase::asym_fcj_2, &spec::peak_asym_fcj_2, "_peak.asym_fcj_2"},
-        {&PeakBase::asym_beba_a0, &spec::peak_asym_beba_a0, "_peak.asym_beba_a0"},
-        {&PeakBase::asym_beba_b0, &spec::peak_asym_beba_b0, "_peak.asym_beba_b0"},
-        {&PeakBase::asym_beba_a1, &spec::peak_asym_beba_a1, "_peak.asym_beba_a1"},
-        {&PeakBase::asym_beba_b1, &spec::peak_asym_beba_b1, "_peak.asym_beba_b1"},
-        {&PeakBase::asym_beba_limit, &spec::peak_asym_beba_limit, "_peak.asym_beba_limit"},
+// ADR-0129: the instrument resolution items edi adds, each with its metadata, tag and family. A family is engaged
+// whole: the crossover items under the crossover law, a correction category's list when the block declares one of
+// its items (CW: the U V W X Y list; TOF: the rates and widths, plus the crossover items' under that law).
+enum class ResolutionFamily : std::uint8_t { Crossover, CorrectionTof, CorrectionCwl, CorrectionCrossover };
+template <class Owner>
+struct ResolutionSlot {
+    OptionalParameter Owner::* field;
+    const ParameterSpec* spec;
+    const char* tag;
+    ResolutionFamily family;
+};
+inline const std::array<ResolutionSlot<PeakBase>, 31>& peak_resolution_slots() {
+    static const std::array<ResolutionSlot<PeakBase>, 31> slots_table{{
+        {&PeakBase::rise_time_epithermal_0, &spec::peak_rise_time_epithermal_0, "_instrument_profile.rise_time_epithermal_0", ResolutionFamily::Crossover},
+        {&PeakBase::decay_time_epithermal_0, &spec::peak_decay_time_epithermal_0, "_instrument_profile.decay_time_epithermal_0", ResolutionFamily::Crossover},
+        {&PeakBase::rise_time_epithermal_1, &spec::peak_rise_time_epithermal_1, "_instrument_profile.rise_time_epithermal_1", ResolutionFamily::Crossover},
+        {&PeakBase::decay_time_epithermal_1, &spec::peak_decay_time_epithermal_1, "_instrument_profile.decay_time_epithermal_1", ResolutionFamily::Crossover},
+        {&PeakBase::rise_time_thermal_0, &spec::peak_rise_time_thermal_0, "_instrument_profile.rise_time_thermal_0", ResolutionFamily::Crossover},
+        {&PeakBase::decay_time_thermal_0, &spec::peak_decay_time_thermal_0, "_instrument_profile.decay_time_thermal_0", ResolutionFamily::Crossover},
+        {&PeakBase::rise_time_thermal_1, &spec::peak_rise_time_thermal_1, "_instrument_profile.rise_time_thermal_1", ResolutionFamily::Crossover},
+        {&PeakBase::decay_time_thermal_1, &spec::peak_decay_time_thermal_1, "_instrument_profile.decay_time_thermal_1", ResolutionFamily::Crossover},
+        {&PeakBase::correction_rise_alpha_0, &spec::peak_correction_rise_alpha_0, "_peak_correction.rise_alpha_0", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_rise_alpha_1, &spec::peak_correction_rise_alpha_1, "_peak_correction.rise_alpha_1", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_decay_beta_0, &spec::peak_correction_decay_beta_0, "_peak_correction.decay_beta_0", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_decay_beta_1, &spec::peak_correction_decay_beta_1, "_peak_correction.decay_beta_1", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_broad_gauss_sigma_0, &spec::peak_correction_broad_gauss_sigma_0, "_peak_correction.broad_gauss_sigma_0", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_broad_gauss_sigma_1, &spec::peak_correction_broad_gauss_sigma_1, "_peak_correction.broad_gauss_sigma_1", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_broad_gauss_sigma_2, &spec::peak_correction_broad_gauss_sigma_2, "_peak_correction.broad_gauss_sigma_2", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_broad_lorentz_gamma_0, &spec::peak_correction_broad_lorentz_gamma_0, "_peak_correction.broad_lorentz_gamma_0", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_broad_lorentz_gamma_1, &spec::peak_correction_broad_lorentz_gamma_1, "_peak_correction.broad_lorentz_gamma_1", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_broad_lorentz_gamma_2, &spec::peak_correction_broad_lorentz_gamma_2, "_peak_correction.broad_lorentz_gamma_2", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_broad_gauss_u, &spec::peak_correction_broad_gauss_u, "_peak_correction.broad_gauss_u", ResolutionFamily::CorrectionCwl},
+        {&PeakBase::correction_broad_gauss_v, &spec::peak_correction_broad_gauss_v, "_peak_correction.broad_gauss_v", ResolutionFamily::CorrectionCwl},
+        {&PeakBase::correction_broad_gauss_w, &spec::peak_correction_broad_gauss_w, "_peak_correction.broad_gauss_w", ResolutionFamily::CorrectionCwl},
+        {&PeakBase::correction_broad_lorentz_x, &spec::peak_correction_broad_lorentz_x, "_peak_correction.broad_lorentz_x", ResolutionFamily::CorrectionCwl},
+        {&PeakBase::correction_broad_lorentz_y, &spec::peak_correction_broad_lorentz_y, "_peak_correction.broad_lorentz_y", ResolutionFamily::CorrectionCwl},
+        {&PeakBase::correction_rise_time_epithermal_0, &spec::peak_correction_rise_time_epithermal_0, "_peak_correction.rise_time_epithermal_0", ResolutionFamily::CorrectionCrossover},
+        {&PeakBase::correction_decay_time_epithermal_0, &spec::peak_correction_decay_time_epithermal_0, "_peak_correction.decay_time_epithermal_0", ResolutionFamily::CorrectionCrossover},
+        {&PeakBase::correction_rise_time_epithermal_1, &spec::peak_correction_rise_time_epithermal_1, "_peak_correction.rise_time_epithermal_1", ResolutionFamily::CorrectionCrossover},
+        {&PeakBase::correction_decay_time_epithermal_1, &spec::peak_correction_decay_time_epithermal_1, "_peak_correction.decay_time_epithermal_1", ResolutionFamily::CorrectionCrossover},
+        {&PeakBase::correction_rise_time_thermal_0, &spec::peak_correction_rise_time_thermal_0, "_peak_correction.rise_time_thermal_0", ResolutionFamily::CorrectionCrossover},
+        {&PeakBase::correction_decay_time_thermal_0, &spec::peak_correction_decay_time_thermal_0, "_peak_correction.decay_time_thermal_0", ResolutionFamily::CorrectionCrossover},
+        {&PeakBase::correction_rise_time_thermal_1, &spec::peak_correction_rise_time_thermal_1, "_peak_correction.rise_time_thermal_1", ResolutionFamily::CorrectionCrossover},
+        {&PeakBase::correction_decay_time_thermal_1, &spec::peak_correction_decay_time_thermal_1, "_peak_correction.decay_time_thermal_1", ResolutionFamily::CorrectionCrossover},
+    }};
+    return slots_table;
+}
+inline const std::array<ResolutionSlot<InstrumentBase>, 12>& instrument_resolution_slots() {
+    static const std::array<ResolutionSlot<InstrumentBase>, 12> slots_table{{
+        {&InstrumentBase::calib_d_to_tof_thermal_offset, &spec::instrument_calib_d_to_tof_thermal_offset, "_instrument.calib_d_to_tof_thermal_offset", ResolutionFamily::Crossover},
+        {&InstrumentBase::calib_d_to_tof_thermal_linear, &spec::instrument_calib_d_to_tof_thermal_linear, "_instrument.calib_d_to_tof_thermal_linear", ResolutionFamily::Crossover},
+        {&InstrumentBase::calib_d_to_tof_thermal_reciprocal, &spec::instrument_calib_d_to_tof_thermal_reciprocal, "_instrument.calib_d_to_tof_thermal_reciprocal", ResolutionFamily::Crossover},
+        {&InstrumentBase::calib_crossover_position, &spec::instrument_calib_crossover_position, "_instrument.calib_crossover_position", ResolutionFamily::Crossover},
+        {&InstrumentBase::calib_crossover_width, &spec::instrument_calib_crossover_width, "_instrument.calib_crossover_width", ResolutionFamily::Crossover},
+        {&InstrumentBase::correction_calib_d_to_tof_linear, &spec::instrument_correction_calib_d_to_tof_linear, "_instrument_correction.calib_d_to_tof_linear", ResolutionFamily::CorrectionTof},
+        {&InstrumentBase::correction_calib_d_to_tof_quadratic, &spec::instrument_correction_calib_d_to_tof_quadratic, "_instrument_correction.calib_d_to_tof_quadratic", ResolutionFamily::CorrectionTof},
+        {&InstrumentBase::correction_calib_d_to_tof_thermal_offset, &spec::instrument_correction_calib_d_to_tof_thermal_offset, "_instrument_correction.calib_d_to_tof_thermal_offset", ResolutionFamily::CorrectionCrossover},
+        {&InstrumentBase::correction_calib_d_to_tof_thermal_linear, &spec::instrument_correction_calib_d_to_tof_thermal_linear, "_instrument_correction.calib_d_to_tof_thermal_linear", ResolutionFamily::CorrectionCrossover},
+        {&InstrumentBase::correction_calib_d_to_tof_thermal_reciprocal, &spec::instrument_correction_calib_d_to_tof_thermal_reciprocal, "_instrument_correction.calib_d_to_tof_thermal_reciprocal", ResolutionFamily::CorrectionCrossover},
+        {&InstrumentBase::correction_calib_crossover_position, &spec::instrument_correction_calib_crossover_position, "_instrument_correction.calib_crossover_position", ResolutionFamily::CorrectionCrossover},
+        {&InstrumentBase::correction_calib_crossover_width, &spec::instrument_correction_calib_crossover_width, "_instrument_correction.calib_crossover_width", ResolutionFamily::CorrectionCrossover},
+    }};
+    return slots_table;
+}
+inline const std::array<CwlPeakSlot, 15>& cwl_peak_slots() {
+    static const std::array<CwlPeakSlot, 15> slots_table{{
+        {&PeakBase::broad_gauss_u, &spec::peak_broad_gauss_u, "_instrument_profile.broad_gauss_u"},
+        {&PeakBase::broad_gauss_v, &spec::peak_broad_gauss_v, "_instrument_profile.broad_gauss_v"},
+        {&PeakBase::broad_gauss_w, &spec::peak_broad_gauss_w, "_instrument_profile.broad_gauss_w"},
+        {&PeakBase::broad_lorentz_x, &spec::peak_broad_lorentz_x, "_instrument_profile.broad_lorentz_x"},
+        {&PeakBase::broad_lorentz_y, &spec::peak_broad_lorentz_y, "_instrument_profile.broad_lorentz_y"},
+        {&PeakBase::broad_lorentz_z, &spec::peak_broad_lorentz_z, "_instrument_profile.broad_lorentz_z"},
+        {&PeakBase::mixing_eta_0, &spec::peak_mixing_eta_0, "_peak_profile.mixing_eta_0"},
+        {&PeakBase::mixing_eta_1, &spec::peak_mixing_eta_1, "_peak_profile.mixing_eta_1"},
+        {&PeakBase::asym_fcj_1, &spec::peak_asym_fcj_1, "_instrument_profile.asym_fcj_sl"},
+        {&PeakBase::asym_fcj_2, &spec::peak_asym_fcj_2, "_instrument_profile.asym_fcj_dl"},
+        {&PeakBase::asym_beba_a0, &spec::peak_asym_beba_a0, "_instrument_profile.asym_bb_a0"},
+        {&PeakBase::asym_beba_b0, &spec::peak_asym_beba_b0, "_instrument_profile.asym_bb_b0"},
+        {&PeakBase::asym_beba_a1, &spec::peak_asym_beba_a1, "_instrument_profile.asym_bb_a1"},
+        {&PeakBase::asym_beba_b1, &spec::peak_asym_beba_b1, "_instrument_profile.asym_bb_b1"},
+        {&PeakBase::asym_beba_limit, &spec::peak_asym_beba_limit, "_instrument_profile.asym_bb_limit"},
     }};
     return slots_table;
 }
@@ -7153,6 +7887,10 @@ inline const std::array<CwlPeakSlot, 14>& cwl_peak_slots() {
 // slot classes it as the slot is (the limit angle fixed, a coefficient refinable). One carrying
 // another slot's metadata is refused by peak_slots_mismatch.
 inline void canonicalize_peak_specs(PeakBase& peak) {
+    // A TCH profile always holds Z, 0 unless the source set it.
+    if (peak.broad_lorentz_x && !peak.broad_lorentz_z) {
+        peak.broad_lorentz_z = Parameter{};
+    }
     for (const detail::CwlPeakSlot& slot : detail::cwl_peak_slots()) {
         OptionalParameter& field = peak.*slot.field;
         if (field.has_value() && field->spec == nullptr) {
@@ -7178,27 +7916,30 @@ inline std::string peak_slots_mismatch(const ExperimentBase& experiment) {
     for (const detail::CwlPeakSlot& slot : detail::cwl_peak_slots()) {
         const OptionalParameter& field = experiment.peak.*slot.field;
         const std::string tag = slot.tag;
-        const bool lorentz = tag == "_peak.broad_lorentz_x" || tag == "_peak.broad_lorentz_y";
-        const bool carried = tag.rfind("_peak.broad_gauss_", 0) == 0 ? true
+        const bool lorentz = tag == "_instrument_profile.broad_lorentz_x" || tag == "_instrument_profile.broad_lorentz_y" ||
+                             tag == "_instrument_profile.broad_lorentz_z";
+        const bool carried = tag.rfind("_instrument_profile.broad_gauss_", 0) == 0 ? true
                              : lorentz                                  ? profile.lorentz_xy
-                             : tag.rfind("_peak.mixing_eta_", 0) == 0   ? profile.mixing_eta
-                             : tag.rfind("_peak.asym_fcj_", 0) == 0     ? profile.fcj
+                             : tag.rfind("_peak_profile.mixing_eta_", 0) == 0   ? profile.mixing_eta
+                             : tag.rfind("_instrument_profile.asym_fcj_", 0) == 0     ? profile.fcj
                                                                         : profile.beba;
-        const bool required = tag.rfind("_peak.broad_gauss_", 0) == 0 || (lorentz && profile.lorentz_xy);
+        // Z is optional, 0 when absent.
+        const bool required = tag.rfind("_instrument_profile.broad_gauss_", 0) == 0 ||
+                              (lorentz && profile.lorentz_xy && tag != "_instrument_profile.broad_lorentz_z");
         if (field.has_value() && !carried) {
             std::string message = where;
-            message.append(tag).append(" is not a parameter of _peak.type '").append(declared);
+            message.append(tag).append(" is not a parameter of _peak_profile.function '").append(declared);
             message.append("': each profile carries only its own parameters");
             return message;
         }
         if (!field.has_value() && required) {
             std::string message = where;
-            message.append("_peak.type '").append(declared).append("' requires ").append(tag);
+            message.append("_peak_profile.function '").append(declared).append("' requires ").append(tag);
             return message;
         }
         if (field.has_value() && field->spec != nullptr && field->spec != slot.spec) {
             std::string message = where;
-            message.append("the parameter in ").append(tag).append(" carries the metadata of '");
+            message.append("the peak profile parameter ").append(tag).append(" carries the metadata of '");
             message.append(field->spec->name).append("', another parameter");
             return message;
         }
@@ -7214,6 +7955,7 @@ inline std::vector<Parameter*> ExperimentBase::free_parameters() {
     canonicalize_peak_specs(peak);
     require_peak_slots_fit_type(*this);
     std::vector<Parameter*> out = detail::free_of(parameters());
+    std::erase_if(out, [this](const Parameter* parameter) { return instrument_parameter_locked(*this, *parameter); });
     // The limit angle is a descriptor (ADR-0053), known by its slot whatever it carries.
     if (peak.asym_beba_limit) {
         std::erase(out, &*peak.asym_beba_limit);
@@ -7262,6 +8004,9 @@ inline std::vector<const Parameter*> Project::hidden_parameters() {
                     hidden.push_back(&row->march_random_fract);
                 }
             }
+            for (Parameter* parameter : experiment->broadening_parameters(link->structure_id.value())) {
+                hidden.push_back(parameter);
+            }
         }
     }
     for (const std::shared_ptr<Structure>& structure : structures) {
@@ -7296,9 +8041,17 @@ inline std::vector<Parameter*> Project::free_parameters() {
                     idle.push_back(&row->march_random_fract);
                 }
             }
+            for (Parameter* parameter : experiment->broadening_parameters(link->structure_id.value())) {
+                idle.push_back(parameter);
+            }
         }
     }
     for (const std::shared_ptr<BraggPdExperiment>& experiment : experiments) {
+        if (is_instrument_locked(*experiment)) {
+            for (const Parameter* parameter : experiment->parameters()) {
+                if (instrument_parameter_locked(*experiment, *parameter)) idle.push_back(parameter);
+            }
+        }
         if (experiment->peak.asym_beba_limit) {  // a fixed setting, known by its slot
             idle.push_back(&*experiment->peak.asym_beba_limit);
         }
@@ -7371,6 +8124,10 @@ inline void point_parameters(ModeAmplitude& row) { point_at_row(row); }
 inline void point_parameters(LineSegment& point) { point_at_row(point); }
 inline void point_parameters(PolynomialTerm& term) { point_at_row(term); }
 inline void point_parameters(PrefOrient& row) { point_at_row(row); }
+inline void point_parameters(SampleBroadening& row) { point_at_row(row); }
+inline void point_parameters(MicrostructureShape& row) { point_at_row(row); }
+inline void point_parameters(SizeCoefficient& row) { point_at_row(row); }
+inline void point_parameters(StrainCoefficient& row) { point_at_row(row); }
 inline void point_parameters(LinkedStructure& link) { point_at_row(link); }
 inline void point_parameters(ExtractedIntensity& row) { point_at_row(row); }
 inline void point_parameters(SpecialReflection& row) { point_at_row(row); }
@@ -7408,6 +8165,18 @@ inline void point_parameters(ExperimentBase& experiment) {
     point_parameters(experiment.absorption);
     point_parameters(experiment.extinction);
     for (const std::shared_ptr<PrefOrient>& row : experiment.preferred_orientation) {
+        point_parameters(*row);
+    }
+    for (const std::shared_ptr<MicrostructureShape>& row : experiment.microstructure_shape) {
+        point_parameters(*row);
+    }
+    for (const std::shared_ptr<SampleBroadening>& row : experiment.sample_broadening) {
+        point_parameters(*row);
+    }
+    for (const std::shared_ptr<SizeCoefficient>& row : experiment.size_coefficients) {
+        point_parameters(*row);
+    }
+    for (const std::shared_ptr<StrainCoefficient>& row : experiment.strain_coefficients) {
         point_parameters(*row);
     }
     for (const std::shared_ptr<LineSegment>& point : experiment.background) {

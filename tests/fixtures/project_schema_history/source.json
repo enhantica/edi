@@ -1,0 +1,45 @@
+{
+  "source_tree": "065e69d93909e60e4eb45f461bb840425d6de031",
+  "native_executable_sha256": "f0853bee7720119f8c690291f98376250189fd5ab598e5220361171fc317e008",
+  "native_fit_command": "OMP_NUM_THREADS=1 crysta fit PROJECT_DIR --dry --verbosity full",
+  "native_profile_command": "OMP_NUM_THREADS=1 crysta PROJECT_DIR calc --verbosity full",
+  "cases": {
+    "v5": {
+      "source_project": "docs/user/cli/pd-neut-tof_diamond-dream_basic/project",
+      "experiment_schema": 5,
+      "files": {
+        "analysis/analysis.edi": "4635cb7d817eddac6de39aa597623252d08e34f587f35e2b369e4d85635192fd",
+        "analysis/results.csv": "36bc58b92f9ec1c30b8e93f71104a38cdab46d9f47d09d8a7e49703d878bbc59",
+        "analysis/results_experiments.csv": "b8166fd315093c90f975d33dac84759464474813c16af24402b0db33d6acf420",
+        "experiments/dream.edi": "bff60c95027a098b2132234dbafaafaee8e8bcb1b9cd13412dbed8c58af92f71",
+        "project.edi": "a842495d6ebebe776e9d26a1e778859535eb2552aead7001bf8eba411c7a53ea",
+        "structures/diamond.edi": "b3cb382389c95faf0ba7f0e149f5389a1952ef37abddba81297d2206ae6c617e"
+      },
+      "native_fit": {
+        "metrics": {
+          "n_points_loaded": "2000",
+          "n_points_fitted": "1948",
+          "n_free": "1",
+          "iterations": "1",
+          "reduced_chi_square": "18.24023972",
+          "rwp": "0.1696339799",
+          "stopping_rule": "chi_square_change",
+          "stopping_value": "4.097544351e-16"
+        },
+        "parameters": {
+          "scale": {
+            "value": "14.56592825",
+            "uncertainty": "0.06981142383"
+          }
+        }
+      },
+      "native_profile": {
+        "file": "profiles/v5.tsv.gz",
+        "sha256": "0ff2682afeef7ca7bd3c40a04534d55fcf655a4bdb938e5f865ea38e9b812889",
+        "n_points": 2000,
+        "checksum": "3023.727635"
+      },
+      "capture_command": "OMP_NUM_THREADS=1 crysta fit PROJECT_DIR --verbosity full"
+    }
+  }
+}

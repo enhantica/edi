@@ -7,7 +7,7 @@
       "title": "Work with the displayed Edi project",
       "summary": "Work with the current native project, genuine CIF/data inputs, Estimate, ordinary saves and public scientific research.",
       "path": "project-assistance/SKILL.md",
-      "sha256": "3d5201dc87335ddc059aa96c54550f52340dcb2b1f158de18da48cbdff167846",
+      "sha256": "ace3a248c64fcc40a11da55c6a9d35fe5e0aa94247e4af85958734cd3b184866",
       "requires": [],
       "capabilities": [
         "inspect_project",
@@ -29,7 +29,7 @@
       "title": "Rebuild a FullProf or EasyDiffraction project",
       "summary": "Use selected FullProf files to reconstruct an Edi project by hand, or use saved Edi data to prepare a FullProf project, and compare fixed-input calculations.",
       "path": "fullprof-intake/SKILL.md",
-      "sha256": "4e553b2d88ec435279d2df4b050907cb1a17f030761afa40c3569e3a6412018d",
+      "sha256": "81f408c7b14c3d3fab4879d5b1321cc40f786df4b66d4a64cb1297071fd9cb8d",
       "requires": [
         "selected_files"
       ],
@@ -54,7 +54,7 @@
       "title": "Rebuild a GSAS-II or EasyDiffraction project",
       "summary": "Use selected GSAS-II text to reconstruct an Edi project, or use saved Edi data to prepare a GSAS-II project.",
       "path": "gsas-intake/SKILL.md",
-      "sha256": "85f6a98a74e2b0eed97af15e3a21fc1c3abafb75463406e2dc8a1767c3cd556c",
+      "sha256": "0a2f5d4c10b0793a3809694ab225ae37963a51f922df15de16448ce9c4464d01",
       "requires": [],
       "capabilities": [
         "inspect_project",

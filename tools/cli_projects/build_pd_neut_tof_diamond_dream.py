@@ -76,9 +76,8 @@ def build() -> edi.Project:
     })
     experiment = edi.ExperimentFactory.from_dict({
         'name': 'dream',
-        'peak': {
-            'type': 'tof-jorgensen',
-            'cutoff_fwhm': 30.0,
+        'peak_profile': {'function': 'tof_jorgensen', 'cutoff_widths': 30.0},
+        'instrument_profile': {
             'broad_gauss_sigma_0': 46937.7188,
             'broad_gauss_sigma_1': 4887.9180,
             'broad_gauss_sigma_2': 0.0,

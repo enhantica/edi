@@ -162,6 +162,7 @@ steps:
   - sideBar.tab.basic
   - expand:group.experiments
   - experiments.create
+  - choose:Create
   - fill:experiments.name.0=hrpt
   - key:Return
   python: "# The type is given when the experiment is created with its data, so collect it first.\nsettings = {\n    'name':\
@@ -193,23 +194,29 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Create an experiment
-    text: Click **Create experiment**.
+    text: Click **Create experiment**. A dialog asks the type of the new experiment.
     page: experiment
     target: experiments.create
     tab: basic
-    check: rows:experiments.create=1
+    check: shown:experiments.createDialog
+  - title: Check the experiment type
+    text: '**Powder**, **Constant wavelength** and **Neutron** are the defaults, as the HRPT data needs.'
+    page: experiment
+    target: experiments.createDialog.type
+    tab: basic
+  - title: Create it
+    text: Click **Create**.
+    page: experiment
+    target: experiments.createDialog.create
+    tab: basic
+    check: rows:experiments.createDialog.create=1
   - title: Name it hrpt
     text: Enter `hrpt` as the name of the new experiment.
     page: experiment
     target: experiments.name.0
     tab: basic
     check: field:experiments.name.0=hrpt
-  - title: Check the experiment type
-    text: '**Powder**, **Constant wavelength** and **Neutron** are the defaults, as the HRPT data needs.'
-    page: experiment
-    target: experimentType
-    tab: basic
-  explain: In the app the new experiment appears at once. In Python the settings are collected first, and `hrpt` is created
+  explain: In the app the new experiment appears when you click Create. In Python the settings are collected first, and `hrpt` is created
     with its data at step 4. On the command line the experiment is a new file in `experiments/`.
 - id: step-04
   action: Load the measured HRPT data from the web.
@@ -307,17 +314,17 @@ steps:
 
     experiment.instrument.calib_twotheta_offset = 0
 
-    experiment.peak.broad_gauss_u = 0.1
+    experiment.instrument_profile.broad_gauss_u = 0.1
 
-    experiment.peak.broad_gauss_v = -0.1
+    experiment.instrument_profile.broad_gauss_v = -0.1
 
-    experiment.peak.broad_gauss_w = 0.1
+    experiment.instrument_profile.broad_gauss_w = 0.1
 
-    experiment.peak.broad_lorentz_x = 0
+    experiment.instrument_profile.broad_lorentz_x = 0
 
-    experiment.peak.broad_lorentz_y = 0
+    experiment.instrument_profile.broad_lorentz_y = 0
 
-    experiment.peak.cutoff_fwhm = 8'
+    experiment.peak_profile.cutoff_widths = 8'
   cli: '# The wavelength, then the 2θ offset and starting peak widths the app gives a new experiment
 
     cat >> lbco_hrpt/experiments/hrpt.edi <<''EOF''
@@ -328,19 +335,19 @@ steps:
     _instrument.calib_twotheta_offset 0
 
 
-    _peak.type cwl-tch-pseudo-voigt
+    _peak_profile.function cwl_tch_pseudo_voigt
 
-    _peak.broad_gauss_u 0.1
+    _instrument_profile.broad_gauss_u 0.1
 
-    _peak.broad_gauss_v -0.1
+    _instrument_profile.broad_gauss_v -0.1
 
-    _peak.broad_gauss_w 0.1
+    _instrument_profile.broad_gauss_w 0.1
 
-    _peak.broad_lorentz_x 0
+    _instrument_profile.broad_lorentz_x 0
 
-    _peak.broad_lorentz_y 0
+    _instrument_profile.broad_lorentz_y 0
 
-    _peak.cutoff_fwhm 8
+    _peak_profile.cutoff_widths 8
 
     EOF'
   callouts:
@@ -350,8 +357,8 @@ steps:
     target: instrument.setup_wavelength
     tab: basic
     check: field:instrument.setup_wavelength=1.494
-  explain: 'The app gives a new experiment a 2θ offset of 0 and starting peak widths: `_peak.broad_gauss_u` 0.1, `_peak.broad_gauss_v`
-    −0.1, `_peak.broad_gauss_w` 0.1 and the Lorentzian terms 0. In Python and on the command line the new experiment lacks
+  explain: 'The app gives a new experiment a 2θ offset of 0 and starting peak widths: `_instrument_profile.broad_gauss_u` 0.1, `_instrument_profile.broad_gauss_v`
+    −0.1, `_instrument_profile.broad_gauss_w` 0.1 and the Lorentzian terms 0. In Python and on the command line the new experiment lacks
     them, and edi cannot calculate the pattern without them, so set the same values here.'
 - id: step-06
   action: Link lbco at a scale of 9.

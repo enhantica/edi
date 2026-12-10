@@ -21,9 +21,10 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.e04_t11_wasm.cli_domains import domain, historical_bytes, input_bytes
 from tests.fixtures.e09_t75_workflow import STORE_ACTION, artifact_options
-from tests.fixtures.metadata_transition.source_bytes import previous_bytes
+from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.native_process import environment_bash
 from tests.fixtures.web_parallel.numeric import uncertainty_tolerances
 
@@ -191,10 +192,9 @@ def test_native_fixture_is_bound_to_the_committed_nontrivial_project():
     for case, record in catalogue.items():
         project = ROOT / record['project']
         digest = hashlib.sha256()
-        for path in sorted(project.rglob('*')):
-            if path.is_file():
-                digest.update(path.relative_to(project).as_posix().encode() + b'\0')
-                digest.update(previous_bytes(path.relative_to(ROOT).as_posix(), path.read_bytes()))
+        for path in sorted(experiment_blocks.source_files(project)):
+            digest.update(path.relative_to(project).as_posix().encode() + b'\0')
+            digest.update(read_previous(path))
         assert digest.hexdigest() == record['project_sha256'], (
             'Browser catalogue parity: every native regression pin binds its current input bytes'
         )

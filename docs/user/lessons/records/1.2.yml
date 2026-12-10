@@ -142,7 +142,7 @@ steps:
   - title: Read the calculated curve
     text: 'So the **Pattern** view shows only the calculated curve, in red. Each peak comes from one or more reflections of
       lbco: neutrons scattered by one family of parallel lattice planes in the crystal. The tallest peak, near 2θ = 39°, reaches
-      about 4.1×10³.'
+      about 4100.'
     page: experiment
     target: chart.view.main
   explain: 'The chart shows the calculated intensity against 2θ in degrees, over a flat background of 20. A tick below marks
@@ -269,7 +269,7 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Compare the reopened pattern
-    text: 'The reopened project shows the same calculated curve: the tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³.
+    text: 'The reopened project shows the same calculated curve: the tallest peak, (1 1 1) near 2θ = 39°, reaches about 4100.
       Next: lesson **1.3. The project file** in **Home › Tutorials**.'
     page: experiment
     target: chart.view.main

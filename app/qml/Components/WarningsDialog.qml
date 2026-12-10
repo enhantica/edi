@@ -136,6 +136,7 @@ AppDialog {
                     // 2026-11-29: the small square button).
                     height: table.tableRowHeight
                     fontIcon: "ed:fit-skipped-or-superseded"
+                    background: Item {}
                     ToolTip.text: qsTr("Dismiss this message")
                     onClicked: ApplicationInfo.finishUiEvent(9, undefined)
                 }

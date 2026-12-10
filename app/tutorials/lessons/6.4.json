@@ -33,7 +33,7 @@
         },
         {
           "title": "Show the parameters of senju_1",
-          "text": "Choose **senju_1** in the experiment filter, the first box above the **Parameters** table.",
+          "text": "Choose **senju_1** in the block filter, the first box above the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.datablock",
           "check": "pick:parameters.datablock=senju_1",
@@ -101,7 +101,7 @@
         {
           "title": "Read the fit results",
           "expectChi2": 30.27,
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6.57×10³ before this fit).",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6570 before this fit).",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -121,7 +121,7 @@
         },
         {
           "title": "Show the parameters of senju_2",
-          "text": "Choose **senju_2** in the experiment filter, the first box above the **Parameters** table.",
+          "text": "Choose **senju_2** in the block filter, the first box above the **Parameters** table.",
           "page": "analysis",
           "tab": "basic",
           "target": "parameters.datablock",

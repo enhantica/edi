@@ -24,16 +24,21 @@ simulation: choose its type, and the start, end and step of the range its patter
 `x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
 experiment and time of flight in µs for a time-of-flight one. The file dialog shows `.xye`, `.xy`,
 `.dat`, `.txt` and `.csv` files, NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), or all files.
+A GSAS file (one with a `BANK` record) is refused: export each bank as `x y σ`, the intensity per µs for
+time of flight.
 In the web app the browser's file chooser opens; it lists the text formats only, and reads a chosen file
-whole, up to 50 MB. To use a NeXus pattern in the web app, load it from the data collection or a web
-address (**Load → From web…**), or open a project that already holds it.
+whole, up to 50 MB. To use a NeXus pattern in the web app, load it from the data collection
+(**From online database…**) or a web address (**From web address…**), or open a project that already holds it.
 
 From a NeXus file edi reads the pattern its `NXentry` names: the entry's default `NXdata` (or its
 only one), that group's `signal` dataset, the x axis its `axes` attribute names, and the errors in
 `errors` or `<signal>_errors` when there are any. The axis must say its unit: `deg` for 2θ at
 constant wavelength, `us` for time of flight. A Q axis (`1/Angstrom`) becomes 2θ through the file's
 wavelength, `instrument/monochromator/wavelength` with its unit (`Angstrom` or `nm`); a Q no neutron of
-that wavelength reaches is refused by its value. Bin edges are read as their midpoints. The file's
+that wavelength reaches is refused by its value. A file in Q or d without its own wavelength or d-to-TOF
+calibration uses the experiment's, once: load one pattern with **Copy data into the project** ticked. It cannot
+be linked, and a series of such patterns cannot be loaded, because a later fit of the wavelength or calibration
+would move the data when the project is opened again. Bin edges are read as their midpoints. The file's
 wavelength presets the experiment's, and for a time-of-flight pattern in `data_bank<k>` the bank
 `instrument/bank<k>` presets the d-to-TOF calibration (`difc`, `difa`, `tzero`) and the bank's 2θ
 (`polar_angle`); each value must carry its unit, and every preset value stays editable. The desktop
@@ -57,7 +62,7 @@ template. A MAX IV DanMAX file (an `NXazint1d` entry, or the older `data1d` and 
 names its points as plaid-xrd exports them, `<file name>_0`, `<file name>_1`, … in the order of the
 rows. Without stored errors, its uncertainties are √(I / norm), from the `norm` dataset beside the
 intensities, and the bins no detector pixel reached are left out. The scan reads only the rows it shows
-or fits, a whole chunk of the file at a time. A load from **From web…** into a scan reads the whole
+or fits, a whole chunk of the file at a time. A load from the collection or a web address into a scan reads the whole
 file first, which the web app allows up to 50 MB, and copies it the same way. A saved project can also
 link a series from the data collection or a web address, by its entry or address and the file's
 checksum instead of a path. Where the host answers range requests and the file has a checked block

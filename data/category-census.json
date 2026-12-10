@@ -584,6 +584,140 @@
       ]
     },
     {
+      "name": "_instrument_profile_table",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "PeakTableRow::id",
+          "type": "ItemKey",
+          "items": [
+            "id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::two_theta",
+          "type": "detail::Written<double>",
+          "items": [
+            "two_theta"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::d_spacing",
+          "type": "detail::Written<double>",
+          "items": [
+            "d_spacing"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::broad_gauss_fwhm",
+          "type": "detail::Written<double>",
+          "items": [
+            "broad_gauss_fwhm"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::broad_gauss_variance",
+          "type": "detail::Written<double>",
+          "items": [
+            "broad_gauss_variance"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::broad_lorentz_fwhm",
+          "type": "detail::Written<double>",
+          "items": [
+            "broad_lorentz_fwhm"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::rise_alpha",
+          "type": "detail::Written<double>",
+          "items": [
+            "rise_alpha"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::decay_beta",
+          "type": "detail::Written<double>",
+          "items": [
+            "decay_beta"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::centre_shift",
+          "type": "detail::Written<double>",
+          "items": [
+            "centre_shift"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        }
+      ],
+      "row": "PeakTableRow"
+    },
+    {
+      "name": "_instrument_file_item",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "InstrumentFileItem::id",
+          "type": "ItemKey",
+          "items": [
+            "id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "InstrumentFileItem::tag",
+          "type": "detail::WrittenText",
+          "items": [
+            "tag"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "InstrumentFileItem::value",
+          "type": "detail::WrittenText",
+          "items": [
+            "value"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        }
+      ],
+      "row": "InstrumentFileItem"
+    },
+    {
       "name": "_excluded_reflection",
       "form": "loop",
       "columns": [
@@ -993,6 +1127,410 @@
         "_pref_orient",
         "_easydiffraction_pref_orient"
       ]
+    },
+    {
+      "name": "_microstructure",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "SampleBroadening::structure_id",
+          "type": "ItemKey",
+          "items": [
+            "structure_id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::size_model",
+          "type": "detail::WrittenText",
+          "items": [
+            "size_model"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::ellipsoid_basis",
+          "type": "detail::WrittenText",
+          "items": [
+            "size_ellipsoid_form"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::axial_form",
+          "type": "detail::WrittenText",
+          "items": [
+            "size_axial_form"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::axis_h",
+          "type": "detail::Written<int>",
+          "items": [
+            "size_index_h"
+          ],
+          "storage": [
+            "crysta::Column<int>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::axis_k",
+          "type": "detail::Written<int>",
+          "items": [
+            "size_index_k"
+          ],
+          "storage": [
+            "crysta::Column<int>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::axis_l",
+          "type": "detail::Written<int>",
+          "items": [
+            "size_index_l"
+          ],
+          "storage": [
+            "crysta::Column<int>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::size_mixing",
+          "type": "Parameter",
+          "items": [
+            "size_mixing"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::strain_model",
+          "type": "detail::WrittenText",
+          "items": [
+            "strain_model"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::strain_mixing",
+          "type": "Parameter",
+          "items": [
+            "strain_mixing"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::broad_gauss_size",
+          "type": "Parameter",
+          "items": [
+            "size_gauss"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::broad_gauss_strain",
+          "type": "Parameter",
+          "items": [
+            "strain_gauss"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::broad_lorentz_size",
+          "type": "Parameter",
+          "items": [
+            "size_lorentz"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::broad_lorentz_strain",
+          "type": "Parameter",
+          "items": [
+            "strain_lorentz"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        }
+      ],
+      "row": "SampleBroadening"
+    },
+    {
+      "name": "_microstructure_shape",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "MicrostructureShape::structure_id",
+          "type": "ItemKey",
+          "items": [
+            "structure_id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::shape",
+          "type": "detail::WrittenText",
+          "items": [
+            "shape"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::shape_axis",
+          "type": "detail::WrittenText",
+          "items": [
+            "shape_axis"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::length_1",
+          "type": "Parameter",
+          "items": [
+            "length_1"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::length_2",
+          "type": "Parameter",
+          "items": [
+            "length_2"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::length_3",
+          "type": "Parameter",
+          "items": [
+            "length_3"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::angle_1",
+          "type": "Parameter",
+          "items": [
+            "angle_1"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::angle_2",
+          "type": "Parameter",
+          "items": [
+            "angle_2"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::angle_3",
+          "type": "Parameter",
+          "items": [
+            "angle_3"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::size_tau",
+          "type": "Parameter",
+          "items": [
+            "size_tau"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        }
+      ],
+      "row": "MicrostructureShape"
+    },
+    {
+      "name": "_microstructure_size_coefficient",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "SizeCoefficient::id",
+          "type": "ItemKey",
+          "items": [],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SizeCoefficient::structure_id",
+          "type": "detail::WrittenText",
+          "items": [
+            "structure_id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SizeCoefficient::label",
+          "type": "detail::WrittenText",
+          "items": [
+            "basis_label"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SizeCoefficient::value",
+          "type": "Parameter",
+          "items": [
+            "value"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        }
+      ],
+      "row": "SizeCoefficient"
+    },
+    {
+      "name": "_microstructure_strain_coefficient",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "StrainCoefficient::id",
+          "type": "ItemKey",
+          "items": [],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "StrainCoefficient::structure_id",
+          "type": "detail::WrittenText",
+          "items": [
+            "structure_id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "StrainCoefficient::label",
+          "type": "detail::WrittenText",
+          "items": [
+            "basis_label"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "StrainCoefficient::value",
+          "type": "Parameter",
+          "items": [
+            "value"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        }
+      ],
+      "row": "StrainCoefficient"
     },
     {
       "name": "experiment",
@@ -1602,23 +2140,44 @@
       "owner": "ExperimentBase"
     },
     {
-      "name": "_peak",
+      "name": "_peak_profile",
       "form": "one row",
       "columns": [
         {
           "member": "PeakBase::type",
           "type": "std::optional<std::string>",
           "items": [
-            "type"
+            "function"
           ]
         },
         {
           "member": "PeakBase::cutoff_fwhm",
           "type": "double",
           "items": [
-            "cutoff_fwhm"
+            "cutoff_widths"
           ]
         },
+        {
+          "member": "PeakBase::mixing_eta_0",
+          "type": "OptionalParameter",
+          "items": [
+            "mixing_eta_0"
+          ]
+        },
+        {
+          "member": "PeakBase::mixing_eta_1",
+          "type": "OptionalParameter",
+          "items": [
+            "mixing_eta_1"
+          ]
+        }
+      ],
+      "owner": "PeakBase"
+    },
+    {
+      "name": "_instrument_profile",
+      "form": "one row",
+      "columns": [
         {
           "member": "PeakBase::rise_alpha_0",
           "type": "Parameter",
@@ -1648,6 +2207,13 @@
           ]
         },
         {
+          "member": "PeakBase::storage_kappa",
+          "type": "OptionalParameter",
+          "items": [
+            "storage_kappa"
+          ]
+        },
+        {
           "member": "PeakBase::broad_gauss_sigma_0",
           "type": "Parameter",
           "items": [
@@ -1669,20 +2235,6 @@
           ]
         },
         {
-          "member": "PeakBase::broad_gauss_size",
-          "type": "Parameter",
-          "items": [
-            "broad_gauss_size"
-          ]
-        },
-        {
-          "member": "PeakBase::broad_gauss_strain",
-          "type": "Parameter",
-          "items": [
-            "broad_gauss_strain"
-          ]
-        },
-        {
           "member": "PeakBase::broad_lorentz_gamma_0",
           "type": "Parameter",
           "items": [
@@ -1701,20 +2253,6 @@
           "type": "Parameter",
           "items": [
             "broad_lorentz_gamma_2"
-          ]
-        },
-        {
-          "member": "PeakBase::broad_lorentz_size",
-          "type": "Parameter",
-          "items": [
-            "broad_lorentz_size"
-          ]
-        },
-        {
-          "member": "PeakBase::broad_lorentz_strain",
-          "type": "Parameter",
-          "items": [
-            "broad_lorentz_strain"
           ]
         },
         {
@@ -1753,79 +2291,144 @@
           ]
         },
         {
-          "member": "PeakBase::mixing_eta_0",
+          "member": "PeakBase::broad_lorentz_z",
           "type": "OptionalParameter",
           "items": [
-            "mixing_eta_0"
-          ]
-        },
-        {
-          "member": "PeakBase::mixing_eta_1",
-          "type": "OptionalParameter",
-          "items": [
-            "mixing_eta_1"
+            "broad_lorentz_z"
           ]
         },
         {
           "member": "PeakBase::asym_fcj_1",
           "type": "OptionalParameter",
           "items": [
-            "asym_fcj_1"
+            "asym_fcj_sl"
           ]
         },
         {
           "member": "PeakBase::asym_fcj_2",
           "type": "OptionalParameter",
           "items": [
-            "asym_fcj_2"
+            "asym_fcj_dl"
           ]
         },
         {
           "member": "PeakBase::asym_beba_a0",
           "type": "OptionalParameter",
           "items": [
-            "asym_beba_a0"
+            "asym_bb_a0"
           ]
         },
         {
           "member": "PeakBase::asym_beba_b0",
           "type": "OptionalParameter",
           "items": [
-            "asym_beba_b0"
+            "asym_bb_b0"
           ]
         },
         {
           "member": "PeakBase::asym_beba_a1",
           "type": "OptionalParameter",
           "items": [
-            "asym_beba_a1"
+            "asym_bb_a1"
           ]
         },
         {
           "member": "PeakBase::asym_beba_b1",
           "type": "OptionalParameter",
           "items": [
-            "asym_beba_b1"
+            "asym_bb_b1"
           ]
         },
         {
           "member": "PeakBase::asym_beba_limit",
           "type": "OptionalParameter",
           "items": [
-            "asym_beba_limit"
+            "asym_bb_limit"
           ]
         },
         {
-          "member": "PeakBase::storage_kappa",
+          "member": "PeakBase::resolution_kind",
+          "type": "std::string",
+          "items": [
+            "kind"
+          ]
+        },
+        {
+          "member": "PeakBase::gauss_law",
+          "type": "std::string",
+          "items": [
+            "broad_gauss_law"
+          ]
+        },
+        {
+          "member": "PeakBase::lorentz_law",
+          "type": "std::string",
+          "items": [
+            "broad_lorentz_law"
+          ]
+        },
+        {
+          "member": "PeakBase::rise_time_epithermal_0",
           "type": "OptionalParameter",
           "items": [
-            "storage_kappa"
+            "rise_time_epithermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::decay_time_epithermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_epithermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::rise_time_epithermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_epithermal_1"
+          ]
+        },
+        {
+          "member": "PeakBase::decay_time_epithermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_epithermal_1"
+          ]
+        },
+        {
+          "member": "PeakBase::rise_time_thermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_thermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::decay_time_thermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_thermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::rise_time_thermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_thermal_1"
+          ]
+        },
+        {
+          "member": "PeakBase::decay_time_thermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_thermal_1"
           ]
         }
       ],
       "owner": "PeakBase",
       "legacy": [
-        "_easydiffraction_peak"
+        "_easydiffraction_peak",
+        "_peak",
+        "_edi_instrument_profile"
       ]
     },
     {
@@ -1936,6 +2539,48 @@
           "items": [
             "facility"
           ]
+        },
+        {
+          "member": "InstrumentBase::calib_d_to_tof_law",
+          "type": "std::string",
+          "items": [
+            "calib_d_to_tof_law"
+          ]
+        },
+        {
+          "member": "InstrumentBase::calib_d_to_tof_thermal_offset",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_thermal_offset"
+          ]
+        },
+        {
+          "member": "InstrumentBase::calib_d_to_tof_thermal_linear",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_thermal_linear"
+          ]
+        },
+        {
+          "member": "InstrumentBase::calib_d_to_tof_thermal_reciprocal",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_thermal_reciprocal"
+          ]
+        },
+        {
+          "member": "InstrumentBase::calib_crossover_position",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_crossover_position"
+          ]
+        },
+        {
+          "member": "InstrumentBase::calib_crossover_width",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_crossover_width"
+          ]
         }
       ],
       "owner": "InstrumentBase",
@@ -1943,6 +2588,236 @@
         "_instr",
         "_diffrn_radiation_wavelength",
         "_pd_calib"
+      ]
+    },
+    {
+      "name": "_peak_correction",
+      "form": "one row",
+      "columns": [
+        {
+          "member": "PeakBase::correction_rise_alpha_0",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_alpha_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_rise_alpha_1",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_alpha_1"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_decay_beta_0",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_beta_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_decay_beta_1",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_beta_1"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_gauss_sigma_0",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_gauss_sigma_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_gauss_sigma_1",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_gauss_sigma_1"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_gauss_sigma_2",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_gauss_sigma_2"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_lorentz_gamma_0",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_lorentz_gamma_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_lorentz_gamma_1",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_lorentz_gamma_1"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_lorentz_gamma_2",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_lorentz_gamma_2"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_gauss_u",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_gauss_u"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_gauss_v",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_gauss_v"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_gauss_w",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_gauss_w"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_lorentz_x",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_lorentz_x"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_lorentz_y",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_lorentz_y"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_rise_time_epithermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_epithermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_decay_time_epithermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_epithermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_rise_time_epithermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_epithermal_1"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_decay_time_epithermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_epithermal_1"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_rise_time_thermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_thermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_decay_time_thermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_thermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_rise_time_thermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_thermal_1"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_decay_time_thermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_thermal_1"
+          ]
+        }
+      ],
+      "owner": "PeakBase",
+      "legacy": [
+        "_edi_peak_correction"
+      ]
+    },
+    {
+      "name": "_instrument_correction",
+      "form": "one row",
+      "columns": [
+        {
+          "member": "InstrumentBase::correction_calib_d_to_tof_linear",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_linear"
+          ]
+        },
+        {
+          "member": "InstrumentBase::correction_calib_d_to_tof_quadratic",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_quadratic"
+          ]
+        },
+        {
+          "member": "InstrumentBase::correction_calib_d_to_tof_thermal_offset",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_thermal_offset"
+          ]
+        },
+        {
+          "member": "InstrumentBase::correction_calib_d_to_tof_thermal_linear",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_thermal_linear"
+          ]
+        },
+        {
+          "member": "InstrumentBase::correction_calib_d_to_tof_thermal_reciprocal",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_thermal_reciprocal"
+          ]
+        },
+        {
+          "member": "InstrumentBase::correction_calib_crossover_position",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_crossover_position"
+          ]
+        },
+        {
+          "member": "InstrumentBase::correction_calib_crossover_width",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_crossover_width"
+          ]
+        }
+      ],
+      "owner": "InstrumentBase",
+      "legacy": [
+        "_edi_instrument_correction"
       ]
     },
     {
@@ -2135,6 +3010,48 @@
           "type": "std::optional<std::string>",
           "items": [
             "absences"
+          ]
+        }
+      ],
+      "owner": "ExperimentBase"
+    },
+    {
+      "name": "_instrument_file",
+      "form": "one row",
+      "columns": [
+        {
+          "member": "ExperimentBase::instrument_file_name",
+          "type": "std::string",
+          "items": [
+            "name"
+          ]
+        },
+        {
+          "member": "ExperimentBase::instrument_file_format",
+          "type": "std::string",
+          "items": [
+            "format"
+          ]
+        },
+        {
+          "member": "ExperimentBase::instrument_file_bank",
+          "type": "std::string",
+          "items": [
+            "bank"
+          ]
+        },
+        {
+          "member": "ExperimentBase::instrument_file_note",
+          "type": "std::string",
+          "items": [
+            "note"
+          ]
+        },
+        {
+          "member": "ExperimentBase::instrument_file_locked",
+          "type": "std::string",
+          "items": [
+            "locked"
           ]
         }
       ],
@@ -3540,6 +4457,27 @@
           ]
         },
         {
+          "member": "PowderReflnDataBase::size_lvol",
+          "type": "ComputedColumn<double>",
+          "items": [
+            "size_lvol"
+          ]
+        },
+        {
+          "member": "PowderReflnDataBase::size_larea",
+          "type": "ComputedColumn<double>",
+          "items": [
+            "size_larea"
+          ]
+        },
+        {
+          "member": "PowderReflnDataBase::strain",
+          "type": "ComputedColumn<double>",
+          "items": [
+            "strain"
+          ]
+        },
+        {
           "member": "ReflnDataBase::index_h",
           "type": "detail::Written<std::vector<std::int32_t>>",
           "items": [
@@ -3915,6 +4853,11 @@
     {
       "member": "ProjectLink::project",
       "type": "Project*",
+      "not_storage": "the revocable record through which nested collections reach their project"
+    },
+    {
+      "member": "ProjectLink::saved_scan_names",
+      "type": "std::shared_ptr<const SavedScanNames>",
       "not_storage": "the revocable record through which nested collections reach their project"
     },
     {
@@ -4820,6 +5763,86 @@
       "part": "the row's identity as a calculation input"
     },
     {
+      "member": "PeakTableRow::id",
+      "type": "ItemKey",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::two_theta",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::d_spacing",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::broad_gauss_fwhm",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::broad_gauss_variance",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::broad_lorentz_fwhm",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::rise_alpha",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::decay_beta",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::centre_shift",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "PeakTableRow::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
+      "member": "InstrumentFileItem::id",
+      "type": "ItemKey",
+      "category": "_instrument_file_item"
+    },
+    {
+      "member": "InstrumentFileItem::tag",
+      "type": "detail::WrittenText",
+      "category": "_instrument_file_item"
+    },
+    {
+      "member": "InstrumentFileItem::value",
+      "type": "detail::WrittenText",
+      "category": "_instrument_file_item"
+    },
+    {
+      "member": "InstrumentFileItem::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "InstrumentFileItem::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
       "member": "ExcludedReflection::id",
       "type": "ItemKey",
       "category": "_excluded_reflection"
@@ -5107,157 +6130,312 @@
     {
       "member": "PeakBase::type",
       "type": "std::optional<std::string>",
-      "category": "_peak"
+      "category": "_peak_profile"
     },
     {
       "member": "PeakBase::cutoff_fwhm",
       "type": "double",
-      "category": "_peak"
+      "category": "_peak_profile"
     },
     {
       "member": "PeakBase::rise_alpha_0",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::rise_alpha_1",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::decay_beta_0",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::decay_beta_1",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_gauss_sigma_0",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_gauss_sigma_1",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_gauss_sigma_2",
       "type": "Parameter",
-      "category": "_peak"
-    },
-    {
-      "member": "PeakBase::broad_gauss_size",
-      "type": "Parameter",
-      "category": "_peak"
-    },
-    {
-      "member": "PeakBase::broad_gauss_strain",
-      "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_lorentz_gamma_0",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_lorentz_gamma_1",
       "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_lorentz_gamma_2",
       "type": "Parameter",
-      "category": "_peak"
-    },
-    {
-      "member": "PeakBase::broad_lorentz_size",
-      "type": "Parameter",
-      "category": "_peak"
-    },
-    {
-      "member": "PeakBase::broad_lorentz_strain",
-      "type": "Parameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_gauss_u",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_gauss_v",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_gauss_w",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_lorentz_x",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::broad_lorentz_y",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::broad_lorentz_z",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::mixing_eta_0",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_peak_profile"
     },
     {
       "member": "PeakBase::mixing_eta_1",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_peak_profile"
     },
     {
       "member": "PeakBase::asym_fcj_1",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::asym_fcj_2",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::asym_beba_a0",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::asym_beba_b0",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::asym_beba_a1",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::asym_beba_b1",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::asym_beba_limit",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::rise_time_epithermal_0",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::decay_time_epithermal_0",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::rise_time_epithermal_1",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::decay_time_epithermal_1",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::rise_time_thermal_0",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::decay_time_thermal_0",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::rise_time_thermal_1",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::decay_time_thermal_1",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::correction_rise_alpha_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_rise_alpha_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_decay_beta_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_decay_beta_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_gauss_sigma_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_gauss_sigma_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_gauss_sigma_2",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_lorentz_gamma_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_lorentz_gamma_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_lorentz_gamma_2",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_gauss_u",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_gauss_v",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_gauss_w",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_lorentz_x",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_lorentz_y",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_rise_time_epithermal_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_decay_time_epithermal_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_rise_time_epithermal_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_decay_time_epithermal_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_rise_time_thermal_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_decay_time_thermal_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_rise_time_thermal_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_decay_time_thermal_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::gauss_law",
+      "type": "std::string",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::lorentz_law",
+      "type": "std::string",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::resolution_kind",
+      "type": "std::string",
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::storage_kappa",
       "type": "OptionalParameter",
-      "category": "_peak"
+      "category": "_instrument_profile"
     },
     {
       "member": "PeakBase::row",
@@ -5378,6 +6556,71 @@
       "member": "InstrumentBase::facility",
       "type": "std::string",
       "category": "_instrument"
+    },
+    {
+      "member": "InstrumentBase::calib_d_to_tof_law",
+      "type": "std::string",
+      "category": "_instrument"
+    },
+    {
+      "member": "InstrumentBase::calib_d_to_tof_thermal_offset",
+      "type": "OptionalParameter",
+      "category": "_instrument"
+    },
+    {
+      "member": "InstrumentBase::calib_d_to_tof_thermal_linear",
+      "type": "OptionalParameter",
+      "category": "_instrument"
+    },
+    {
+      "member": "InstrumentBase::calib_d_to_tof_thermal_reciprocal",
+      "type": "OptionalParameter",
+      "category": "_instrument"
+    },
+    {
+      "member": "InstrumentBase::calib_crossover_position",
+      "type": "OptionalParameter",
+      "category": "_instrument"
+    },
+    {
+      "member": "InstrumentBase::calib_crossover_width",
+      "type": "OptionalParameter",
+      "category": "_instrument"
+    },
+    {
+      "member": "InstrumentBase::correction_calib_d_to_tof_linear",
+      "type": "OptionalParameter",
+      "category": "_instrument_correction"
+    },
+    {
+      "member": "InstrumentBase::correction_calib_d_to_tof_quadratic",
+      "type": "OptionalParameter",
+      "category": "_instrument_correction"
+    },
+    {
+      "member": "InstrumentBase::correction_calib_d_to_tof_thermal_offset",
+      "type": "OptionalParameter",
+      "category": "_instrument_correction"
+    },
+    {
+      "member": "InstrumentBase::correction_calib_d_to_tof_thermal_linear",
+      "type": "OptionalParameter",
+      "category": "_instrument_correction"
+    },
+    {
+      "member": "InstrumentBase::correction_calib_d_to_tof_thermal_reciprocal",
+      "type": "OptionalParameter",
+      "category": "_instrument_correction"
+    },
+    {
+      "member": "InstrumentBase::correction_calib_crossover_position",
+      "type": "OptionalParameter",
+      "category": "_instrument_correction"
+    },
+    {
+      "member": "InstrumentBase::correction_calib_crossover_width",
+      "type": "OptionalParameter",
+      "category": "_instrument_correction"
     },
     {
       "member": "InstrumentBase::row",
@@ -5725,6 +6968,206 @@
       "category": "carried_refln"
     },
     {
+      "member": "SampleBroadening::structure_id",
+      "type": "ItemKey",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::size_model",
+      "type": "detail::WrittenText",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::ellipsoid_basis",
+      "type": "detail::WrittenText",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::axial_form",
+      "type": "detail::WrittenText",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::axis_h",
+      "type": "detail::Written<int>",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::axis_k",
+      "type": "detail::Written<int>",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::axis_l",
+      "type": "detail::Written<int>",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::strain_model",
+      "type": "detail::WrittenText",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::size_mixing",
+      "type": "Parameter",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::strain_mixing",
+      "type": "Parameter",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::broad_gauss_size",
+      "type": "Parameter",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::broad_gauss_strain",
+      "type": "Parameter",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::broad_lorentz_size",
+      "type": "Parameter",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::broad_lorentz_strain",
+      "type": "Parameter",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "SampleBroadening::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
+      "member": "MicrostructureShape::structure_id",
+      "type": "ItemKey",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::shape",
+      "type": "detail::WrittenText",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::shape_axis",
+      "type": "detail::WrittenText",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::length_1",
+      "type": "Parameter",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::length_2",
+      "type": "Parameter",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::length_3",
+      "type": "Parameter",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::angle_1",
+      "type": "Parameter",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::angle_2",
+      "type": "Parameter",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::angle_3",
+      "type": "Parameter",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::size_tau",
+      "type": "Parameter",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "MicrostructureShape::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
+      "member": "SizeCoefficient::id",
+      "type": "ItemKey",
+      "category": "_microstructure_size_coefficient"
+    },
+    {
+      "member": "SizeCoefficient::structure_id",
+      "type": "detail::WrittenText",
+      "category": "_microstructure_size_coefficient"
+    },
+    {
+      "member": "SizeCoefficient::label",
+      "type": "detail::WrittenText",
+      "category": "_microstructure_size_coefficient"
+    },
+    {
+      "member": "SizeCoefficient::value",
+      "type": "Parameter",
+      "category": "_microstructure_size_coefficient"
+    },
+    {
+      "member": "SizeCoefficient::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "SizeCoefficient::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
+      "member": "StrainCoefficient::id",
+      "type": "ItemKey",
+      "category": "_microstructure_strain_coefficient"
+    },
+    {
+      "member": "StrainCoefficient::structure_id",
+      "type": "detail::WrittenText",
+      "category": "_microstructure_strain_coefficient"
+    },
+    {
+      "member": "StrainCoefficient::label",
+      "type": "detail::WrittenText",
+      "category": "_microstructure_strain_coefficient"
+    },
+    {
+      "member": "StrainCoefficient::value",
+      "type": "Parameter",
+      "category": "_microstructure_strain_coefficient"
+    },
+    {
+      "member": "StrainCoefficient::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "StrainCoefficient::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
       "member": "PowderReflnDataBase::structure_id",
       "type": "ComputedColumn<std::string>",
       "category": "_refln"
@@ -5786,6 +7229,21 @@
     },
     {
       "member": "PowderReflnDataBase::position",
+      "type": "ComputedColumn<double>",
+      "category": "_refln"
+    },
+    {
+      "member": "PowderReflnDataBase::size_lvol",
+      "type": "ComputedColumn<double>",
+      "category": "_refln"
+    },
+    {
+      "member": "PowderReflnDataBase::size_larea",
+      "type": "ComputedColumn<double>",
+      "category": "_refln"
+    },
+    {
+      "member": "PowderReflnDataBase::strain",
       "type": "ComputedColumn<double>",
       "category": "_refln"
     },
@@ -5905,14 +7363,17 @@
       "member": "ExperimentBase::peak",
       "type": "PeakBase",
       "holds": [
-        "_peak"
+        "_peak_profile",
+        "_instrument_profile",
+        "_peak_correction"
       ]
     },
     {
       "member": "ExperimentBase::instrument",
       "type": "InstrumentBase",
       "holds": [
-        "_instrument"
+        "_instrument",
+        "_instrument_correction"
       ]
     },
     {
@@ -5934,6 +7395,34 @@
       "type": "ItemVec<PrefOrient>",
       "holds": [
         "_preferred_orientation"
+      ]
+    },
+    {
+      "member": "ExperimentBase::sample_broadening",
+      "type": "ItemVec<SampleBroadening>",
+      "holds": [
+        "_microstructure"
+      ]
+    },
+    {
+      "member": "ExperimentBase::microstructure_shape",
+      "type": "ItemVec<MicrostructureShape>",
+      "holds": [
+        "_microstructure_shape"
+      ]
+    },
+    {
+      "member": "ExperimentBase::size_coefficients",
+      "type": "ItemVec<SizeCoefficient>",
+      "holds": [
+        "_microstructure_size_coefficient"
+      ]
+    },
+    {
+      "member": "ExperimentBase::strain_coefficients",
+      "type": "ItemVec<StrainCoefficient>",
+      "holds": [
+        "_microstructure_strain_coefficient"
       ]
     },
     {
@@ -6140,6 +7629,45 @@
       "type": "ItemVec<ExcludedReflection>",
       "holds": [
         "_excluded_reflection"
+      ]
+    },
+    {
+      "member": "ExperimentBase::peak_table",
+      "type": "ItemVec<PeakTableRow>",
+      "holds": [
+        "_instrument_profile_table"
+      ]
+    },
+    {
+      "member": "ExperimentBase::instrument_file_name",
+      "type": "std::string",
+      "category": "_instrument_file"
+    },
+    {
+      "member": "ExperimentBase::instrument_file_format",
+      "type": "std::string",
+      "category": "_instrument_file"
+    },
+    {
+      "member": "ExperimentBase::instrument_file_bank",
+      "type": "std::string",
+      "category": "_instrument_file"
+    },
+    {
+      "member": "ExperimentBase::instrument_file_note",
+      "type": "std::string",
+      "category": "_instrument_file"
+    },
+    {
+      "member": "ExperimentBase::instrument_file_locked",
+      "type": "std::string",
+      "category": "_instrument_file"
+    },
+    {
+      "member": "ExperimentBase::instrument_file_items",
+      "type": "ItemVec<InstrumentFileItem>",
+      "holds": [
+        "_instrument_file_item"
       ]
     },
     {
@@ -6686,6 +8214,56 @@
       "not_storage": "a linked structure's weight fraction, derived from the model on each read"
     },
     {
+      "member": "CrystalliteQuantity::item",
+      "type": "std::string",
+      "not_storage": "a derived result: a shape model's crystallite value with its s.u."
+    },
+    {
+      "member": "CrystalliteQuantity::value",
+      "type": "double",
+      "not_storage": "a derived result: a shape model's crystallite value with its s.u."
+    },
+    {
+      "member": "CrystalliteQuantity::uncertainty",
+      "type": "std::optional<double>",
+      "not_storage": "a derived result: a shape model's crystallite value with its s.u."
+    },
+    {
+      "member": "ReflectionWidth::gauss",
+      "type": "double",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
+      "member": "ReflectionWidth::lorentz",
+      "type": "double",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
+      "member": "ReflectionWidth::fwhm",
+      "type": "double",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
+      "member": "ReflectionWidth::valid",
+      "type": "bool",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
+      "member": "ReflectionWidth::second",
+      "type": "bool",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
+      "member": "ReflectionWidth::second_shift",
+      "type": "double",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
+      "member": "ReflectionWidth::second_valid",
+      "type": "bool",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
       "member": "DerivedQuantity::value",
       "type": "double",
       "not_storage": "a derived value with its s.u., computed from the model on each read"
@@ -6829,6 +8407,21 @@
       "member": "ExperimentSetMember::set_id",
       "type": "detail::WrittenText",
       "category": "_experiment_set_member"
+    },
+    {
+      "member": "ExperimentDataset::dataset_id",
+      "type": "ItemKey",
+      "not_storage": "associates a block with its experiment file and shared dataset (ADR-0134)"
+    },
+    {
+      "member": "ExperimentDataset::experiment_id",
+      "type": "detail::WrittenText",
+      "not_storage": "associates a block with its experiment file and shared dataset (ADR-0134)"
+    },
+    {
+      "member": "ExperimentDataset::shared_dataset",
+      "type": "std::string",
+      "not_storage": "associates a block with its experiment file and shared dataset (ADR-0134)"
     },
     {
       "member": "ParameterAlias::id",
@@ -7192,6 +8785,11 @@
       "category": "project"
     },
     {
+      "member": "Project::linked_scan_demand",
+      "type": "std::shared_ptr<ScanDemand>",
+      "not_storage": "the linked scan's files fetched as views and fits need them, in memory only: never saved"
+    },
+    {
       "member": "Project::linked_series_file",
       "type": "std::string",
       "category": "project"
@@ -7303,6 +8901,11 @@
       ]
     },
     {
+      "member": "Project::experiment_datasets",
+      "type": "ItemVec<ExperimentDataset>",
+      "not_storage": "which experiment file holds each dataset block, saved as the file layout (ADR-0134)"
+    },
+    {
       "member": "Project::fit_result",
       "type": "FitResultRecord",
       "holds": [
@@ -7339,6 +8942,26 @@
       "member": "CwlPeakSlot::tag",
       "type": "const char*",
       "not_storage": "a row of the CW peak slot table: field, metadata and tag"
+    },
+    {
+      "member": "ResolutionSlot::field",
+      "type": "OptionalParameter Owner::*",
+      "not_storage": "a row of the instrument resolution tables: field, metadata, tag, family"
+    },
+    {
+      "member": "ResolutionSlot::spec",
+      "type": "const ParameterSpec*",
+      "not_storage": "a row of the instrument resolution tables: field, metadata, tag, family"
+    },
+    {
+      "member": "ResolutionSlot::tag",
+      "type": "const char*",
+      "not_storage": "a row of the instrument resolution tables: field, metadata, tag, family"
+    },
+    {
+      "member": "ResolutionSlot::family",
+      "type": "ResolutionFamily",
+      "not_storage": "a row of the instrument resolution tables: field, metadata, tag, family"
     }
   ],
   "file_categories": {
@@ -7397,7 +9020,7 @@
       "_extinction"
     ],
     "_easydiffraction_peak": [
-      "_peak"
+      "_instrument_profile"
     ],
     "_easydiffraction_pref_orient": [
       "_preferred_orientation"
@@ -7420,6 +9043,12 @@
     "_edi_extracted_intensity": [
       "_extracted_intensity"
     ],
+    "_edi_instrument_correction": [
+      "_instrument_correction"
+    ],
+    "_edi_instrument_profile": [
+      "_instrument_profile"
+    ],
     "_edi_k_selection": [
       "_edi_k_selection"
     ],
@@ -7428,6 +9057,9 @@
     ],
     "_edi_parent_identity": [
       "_edi_parent_identity"
+    ],
+    "_edi_peak_correction": [
+      "_peak_correction"
     ],
     "_edi_structure": [
       "_structure"
@@ -7483,6 +9115,21 @@
     "_instrument": [
       "_instrument"
     ],
+    "_instrument_correction": [
+      "_instrument_correction"
+    ],
+    "_instrument_file": [
+      "_instrument_file"
+    ],
+    "_instrument_file_item": [
+      "_instrument_file_item"
+    ],
+    "_instrument_profile": [
+      "_instrument_profile"
+    ],
+    "_instrument_profile_table": [
+      "_instrument_profile_table"
+    ],
     "_irrep": [
       "_irrep"
     ],
@@ -7519,6 +9166,18 @@
     "_metadata": [
       "_metadata"
     ],
+    "_microstructure": [
+      "_microstructure"
+    ],
+    "_microstructure_shape": [
+      "_microstructure_shape"
+    ],
+    "_microstructure_size_coefficient": [
+      "_microstructure_size_coefficient"
+    ],
+    "_microstructure_strain_coefficient": [
+      "_microstructure_strain_coefficient"
+    ],
     "_minimizer": [
       "_minimizer"
     ],
@@ -7544,7 +9203,13 @@
       "_preferred_orientation"
     ],
     "_peak": [
-      "_peak"
+      "_instrument_profile"
+    ],
+    "_peak_correction": [
+      "_peak_correction"
+    ],
+    "_peak_profile": [
+      "_peak_profile"
     ],
     "_pref_orient": [
       "_preferred_orientation"

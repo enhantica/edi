@@ -94,35 +94,35 @@
           "title": "Read the profile type",
           "text": "**Profile** is **Pseudo-Voigt + Bérar-Baldinozzi asymmetry**: a pseudo-Voigt peak, a mix of a bell-shaped Gaussian and a long-tailed Lorentzian curve, with a correction for asymmetry at low angles. The box lists six shapes for constant-wavelength data; step 4 shows how to choose among them.",
           "page": "experiment",
-          "target": "peak.type",
+          "target": "peak_profile.function",
           "tab": "basic"
         },
         {
           "title": "Read U",
           "text": "**U**, 0.2852 deg², makes the peaks wider as 2θ grows.",
           "page": "experiment",
-          "target": "peak.broad_gauss_u",
+          "target": "instrument_profile.broad_gauss_u",
           "tab": "basic"
         },
         {
           "title": "Read V",
           "text": "**V**, −0.269 deg², adjusts the width between low and high 2θ. It is often negative.",
           "page": "experiment",
-          "target": "peak.broad_gauss_v",
+          "target": "instrument_profile.broad_gauss_v",
           "tab": "basic"
         },
         {
           "title": "Read W",
           "text": "**W**, 0.3419 deg², sets the Gaussian peak width at low 2θ.",
           "page": "experiment",
-          "target": "peak.broad_gauss_w",
+          "target": "instrument_profile.broad_gauss_w",
           "tab": "basic"
         },
         {
           "title": "Read Eta0",
           "text": "**Eta0**, 0.3974, sets the Lorentzian share of the peak shape: 0 is purely Gaussian, 1 purely Lorentzian.",
           "page": "experiment",
-          "target": "peak.mixing_eta_0",
+          "target": "peak_profile.mixing_eta_0",
           "tab": "basic"
         },
         {
@@ -136,7 +136,7 @@
           "text": "This tail decides the profile. Symmetric peaks need a symmetric shape, **Pseudo-Voigt** or **Thompson-Cox-Hastings pseudo-Voigt (TCH)**. A one-sided tail at low angles needs a shape with asymmetry: **Pseudo-Voigt + Bérar-Baldinozzi asymmetry** fits it with four free terms, and the FCJ choice (Finger, Cox and Jephcoat) computes it from the instrument geometry. The lesson keeps the Bérar–Baldinozzi profile and fits its four terms.",
           "page": "experiment",
           "tab": "basic",
-          "target": "peak.type"
+          "target": "peak_profile.function"
         },
         {
           "title": "Open the Analysis page",

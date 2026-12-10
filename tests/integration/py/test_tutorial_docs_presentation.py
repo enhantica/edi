@@ -12,13 +12,13 @@ from bs4 import BeautifulSoup
 from tests.fixtures.tutorial_cases.contract import (
     ROOT,
     cases_for,
-    read_records,
 )
 from tests.fixtures.tutorial_cases.presentation import (
     assert_overview_tag,
     assert_tag_cell,
     chips,
     notebook,
+    overview_glyph,
     text,
 )
 from tests.fixtures.tutorial_cases.update_builtin_inventory import TOURS
@@ -198,15 +198,14 @@ def test_built_navigation_groups_short_titles_under_the_five_iconed_sections(
 
 @pytest.mark.parametrize('damage', ['label', 'glyph', 'missing-icon', 'visible-icon', 'token'])
 def test_overview_tag_observer_refuses_changed_content_or_accessibility(damage):
-    record = read_records()[0]
-    tag = next(item for item in record['tags'] if item['facet'] == 'purpose')
+    tag = {'facet': 'purpose', 'value': 'simulation', 'label': 'simulation'}
     registry = json.loads((ROOT / 'app/examples/tags.json').read_text())
     definition = registry['tags'][tag['facet']][tag['value']]
     chip = BeautifulSoup(
         '<a class="ed-tag" data-ed-tag="purpose" data-ed-token="'
         + tag['value']
         + '"><span class="ed-reference-icon" aria-hidden="true">'
-        + definition['glyph']
+        + overview_glyph(definition)
         + '</span>'
         + tag['label']
         + '</a>',

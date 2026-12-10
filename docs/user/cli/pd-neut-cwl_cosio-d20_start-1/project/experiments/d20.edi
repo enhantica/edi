@@ -1,6 +1,6 @@
 data_d20
 
-_edi.schema_version 2
+_edi.schema_version 6
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode "constant wavelength"
@@ -18,13 +18,13 @@ _diffrn.ambient_electric_field ?
 
 _calculator.type crysta
 
-_peak.broad_gauss_u 0.2()
-_peak.broad_gauss_v -0.5()
-_peak.broad_gauss_w 0.4()
-_peak.broad_lorentz_x 0.
-_peak.broad_lorentz_y 0.()
-_peak.cutoff_fwhm 8
-_peak.type cwl-tch-pseudo-voigt
+_instrument_profile.broad_gauss_u 0.2()
+_instrument_profile.broad_gauss_v -0.5()
+_instrument_profile.broad_gauss_w 0.4()
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0
+_peak_profile.cutoff_widths 8
+_peak_profile.function cwl_tch_pseudo_voigt
 
 _instrument.setup_wavelength 1.87
 _instrument.calib_twotheta_offset 0.()
@@ -56,6 +56,14 @@ _background.intensity
 12 110. 0.()
 13 130. 0.()
 14 150. 0.()
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_gauss
+_microstructure.size_lorentz
+cosio isotropic none 0 0()
 
 loop_
 _data.two_theta

@@ -136,7 +136,8 @@ button needs `ToolTip.text: qsTr("Redo the last undone change")` and
 
 The live progress witness checks the status bar while fitting: it requires
 an actual `Stop fitting` control and an actual
-`fitting · it N` label while the fit runs. This replaces the former
+`Iteration N` label while the fit runs, with an optional slow-stage suffix
+such as `Iteration 2 · Derivatives 3/8`. This replaces the former
 `Fit iterationsN` expectation; completed outcome text and minimizer settings
 cannot satisfy it. The drawn `FitProgressBar` keeps its
 `Accessible.role: Accessible.ProgressBar` and `Accessible.name: bar.text`.
@@ -158,8 +159,10 @@ text from requested iterations, a timer, a kit name or completed fit results.
 The sampler begins before the real Start fitting action, polls the live hook on
 animation frames while the fit runs and stops at the successful results popup.
 At least one threaded-fit sample must have `running: true`, `visible: true` and
-`text` matching `fitting · it N` with a positive iteration, alongside the actual
-running control. Samples are retained with the before/after states; a completed
+`text` matching `Iteration N` or `Joint iteration N`, with a positive iteration
+and an optional slow-stage suffix, alongside the actual running control. Bare Fitting
+is valid before the first positive iteration. A short fit must reach the fitting phase
+even when browser frames miss its numbered updates. Samples are retained with the before/after states; a completed
 or hidden bar, or stale text with `running: false`, cannot satisfy the witness.
 
 Both numerical cases and the pending-upload replacement control open through

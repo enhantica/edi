@@ -3,7 +3,6 @@
 #include "scan_view_model.hpp"
 
 #include <QCoreApplication>
-#include <QCryptographicHash>
 #include <QFuture>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -204,7 +203,39 @@ QString ScanSession::readRun(const edi::Project& project) {
         run_.error = QStringLiteral("analysis/scan-run.json: %1").arg(QString::fromUtf8(refusal.what()));
         return run_.error;
     }
-    return decodeRun(bytes, run_);
+    const QString refusal = decodeRun(bytes, run_);
+    if (migrated_run_ && run_.identity == migrated_run_->before) {
+        run_.identity = migrated_run_->after;
+    }
+    return refusal;
+}
+
+bool ScanSession::outOfDate(const std::function<std::string()>& templateIdentity) const {
+    return run_.invalid || run_.mixed ||
+           (!run_.identity.empty() && run_.identity != templateIdentity());
+}
+
+void ScanSession::migrateRunIdentity(const edi::Project& project, std::string current) {
+    if (migrated_run_ || run_.invalid || run_.identity.empty() || run_.identity == current) {
+        return;
+    }
+    try {
+        if (edi::saved_scan_template_identity(project) == run_.identity) {
+            migrated_run_.emplace(MigratedRunIdentity{run_.identity, std::move(current)});
+            run_.identity = migrated_run_->after;
+        }
+    } catch (const std::exception&) {
+        // An unreadable source cannot prove the run's template. Keep the existing stale status.
+    }
+}
+
+void ScanSession::migrateRunBytes(std::optional<std::string>& bytes) const {
+    if (!migrated_run_ || !bytes) {
+        return;
+    }
+    if (auto replaced = edi::replace_scan_run_template(*bytes, migrated_run_->before, migrated_run_->after)) {
+        *bytes = std::move(*replaced);
+    }
 }
 
 QString ScanSession::decodeRun(const std::optional<std::string>& bytes, Run& run) {
@@ -227,6 +258,7 @@ QString ScanSession::decodeRun(const std::optional<std::string>& bytes, Run& run
     const QJsonValue identity = object.value(QStringLiteral("template"));
     const QJsonValue last = object.value(QStringLiteral("last"));
     const QJsonValue outcome = object.value(QStringLiteral("outcome"));
+    const QJsonValue file = object.value(QStringLiteral("single_file"));
     const QJsonValue seconds = object.value(QStringLiteral("seconds"));
     const QJsonValue mixed = object.value(QStringLiteral("mixed"));
     static const QStringList outcomes{QString(), QStringLiteral("success"), QStringLiteral("maxIterations"),
@@ -247,7 +279,11 @@ QString ScanSession::decodeRun(const std::optional<std::string>& bytes, Run& run
     if (!mixed.isUndefined() && !mixed.isBool()) {
         return invalid(QStringLiteral("a mixed flag that is not true or false"));
     }
+    if (!file.isUndefined() && (!file.isString() || last.toString() != QLatin1String("single"))) {
+        return invalid(QStringLiteral("a dataset without a single fit"));
+    }
     run.identity = identity.toString().toStdString();
+    run.single_file = file.toString().toStdString();
     run.last_single = last.toString() == QLatin1String("single");
     run.outcome = outcome.toString();
     run.seconds = seconds.isUndefined() ? -1.0 : seconds.toDouble();
@@ -493,6 +529,8 @@ QString ScanSession::writeRun(const edi::Project& project, const Run& run) {
                        {QStringLiteral("outcome"), run.outcome},
                        {QStringLiteral("last"), run.last_single ? QStringLiteral("single") : QStringLiteral("scan")},
                        {QStringLiteral("mixed"), run.mixed}};
+    if (!run.single_file.empty())
+        object.insert(QStringLiteral("single_file"), QString::fromStdString(run.single_file));
     if (run.seconds >= 0.0) {
         object.insert(QStringLiteral("seconds"), run.seconds);
     }
@@ -512,76 +550,7 @@ QString ScanSession::writeRun(const edi::Project& project, const Run& run) {
 }
 
 std::string ScanSession::templateIdentity(const edi::Project& project) {
-    // The name, title and description (project.edi), the fitting mode and the report's settings (reports/report.edi
-    // and analysis.edi's two chart items) are not the template: changing them leaves the results current. Neither are the fits' parameter correlations, a scan's own included (the
-    // `_fit_parameter_correlation` loop, its last category), nor its results (`_fit_result`, `_fit_result_bank`,
-    // `_fit_parameter`). The minimizer's settings are part of it: rows fitted under
-    // another bound or descent are another generation.
-    // Hashed from a copy, which is never calculated: a save of a calculated project adds its computed columns and
-    // categories (and a newer schema version), so the same inputs would hash differently before and after a
-    // calculation, e.g. the shown model at a scan's start against the template copy at its end.
-    const edi::Project inputs = project;  // NOLINT(performance-unnecessary-copy-initialization): see above.
-    return templateIdentity(edi::project_edi_files(inputs));
-}
-
-std::string ScanSession::templateIdentity(const std::vector<std::pair<std::string, std::string>>& files) {
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    const auto add = [&hash](std::string_view line) {
-        hash.addData(QByteArrayView(line.data(), static_cast<qsizetype>(line.size())));
-        hash.addData(QByteArrayView("\n", 1));
-    };
-    for (const auto& [path, body] : files) {
-        if (path == "project.edi" || path == "reports/report.edi") {
-            continue;
-        }
-        hash.addData(QByteArrayView(path.data(), static_cast<qsizetype>(path.size())));
-        hash.addData(QByteArrayView("\0", 1));
-        std::size_t start = 0;
-        bool correlations = false;
-        // Blank lines and a `loop_` line wait for the next line: the correlation loop takes them with it.
-        std::vector<std::string_view> pending;
-        while (start < body.size()) {
-            const std::size_t end = std::min(body.find('\n', start), body.size());
-            const std::string_view line(body.data() + start, end - start);
-            start = end + 1;
-            // A fit's results (its summary, its banks, the start values it began from) are what a run writes, not
-            // the template it ran from: a finished scan leaves its results current.
-            // Nor is the Shared list (ADR-0116 decision 13): sharing changes how the next fit continues, not which
-            // results are current, so it never removes the rows a next fit continues from.
-            if (line.starts_with("_fit_parameter_correlation.") || line.starts_with("_fit_parameter.") ||
-                line.starts_with("_fit_result.") || line.starts_with("_fit_result_bank.") ||
-                line.starts_with("_parametric_fit_shared.")) {
-                correlations = true;
-                pending.clear();
-                continue;
-            }
-            // A chart item takes the blank lines before it along, so a project hashes as it did without one.
-            if (line.starts_with("_correlation_chart.") || line.starts_with("_pattern_chart.") ||
-                line.starts_with("_evolution_chart.")) {
-                pending.clear();
-                continue;
-            }
-            if (correlations && !line.empty()) {
-                continue;
-            }
-            correlations = false;
-            if (line.empty() || line == "loop_") {
-                pending.push_back(line);
-                continue;
-            }
-            for (const std::string_view held : pending) {
-                add(held);
-            }
-            pending.clear();
-            if (!line.starts_with("_fitting_mode.")) {
-                add(line);
-            }
-        }
-        for (const std::string_view held : pending) {
-            add(held);
-        }
-    }
-    return hash.result().toHex().toStdString();
+    return edi::scan_template_identity(project);
 }
 
 namespace {
@@ -682,6 +651,7 @@ QString ScanSession::copyFiles(const edi::Project& project, Files& copied) {
         for (int which = 0; which < kResultFileCount; ++which) {
             *slot(copied, which) = read_file(directory / kResultFiles[which]);
         }
+        migrateRunBytes(copied.run);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
@@ -697,6 +667,7 @@ QString ScanSession::takeFiles(const edi::Project& project, Files& taken) {
         for (int which = 0; which < kResultFileCount; ++which) {
             *slot(taken, which) = read_file(directory / kResultFiles[which]);
         }
+        migrateRunBytes(taken.run);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
@@ -749,7 +720,10 @@ QString ScanSession::putFiles(const edi::Project& project, const Files& files, b
             if (const std::optional<std::string>& text = *slot(wanted, which)) {
                 const fs::path path = directory / (std::string(kResultFiles[which]) + ".edi-staged");
                 staged.push_back(which);
-                if (!crysta::output::write_temporary_file(path, *text)) {
+                edi::SavedScanFile kind = edi::SavedScanFile::Other;
+                if (which == 0) kind = edi::SavedScanFile::PointResults;
+                if (which == 4) kind = edi::SavedScanFile::BankResults;
+                if (!edi::write_staged_scan_file(project, path, *text, kind)) {
                     throw std::runtime_error("cannot write " + path.string());
                 }
             }
@@ -804,6 +778,7 @@ QString ScanSession::putFiles(const edi::Project& project, const Files& files, b
 bool ScanSession::runFile(const edi::Project& project, std::optional<std::string>& bytes) const {
     try {
         bytes = read_file(analysis_dir(project) / kResultFiles[2]);
+        migrateRunBytes(bytes);
         return true;
     } catch (const std::exception&) {
         bytes.reset();

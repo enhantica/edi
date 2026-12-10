@@ -133,6 +133,9 @@ std::set<std::string> correlation_hidden_names(Project& project, std::optional<s
                     left_out.push_back(&row->march_random_fract);
                 }
             }
+            for (Parameter* parameter : project.experiments[*bank]->broadening_parameters(link->structure_id.value())) {
+                left_out.push_back(parameter);
+            }
         }
     }
     // Every spelling of each left-out parameter, constrained ones included, by the one view (edi::ActiveView): a pair a

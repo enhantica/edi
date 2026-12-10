@@ -130,7 +130,7 @@ AppDialog {
             return;
         const chosen = [];
         for (const value of essentials)
-            if (String(essentialTexts[value.item] ?? "").trim() !== "")
+            if (value.source === "" && String(essentialTexts[value.item] ?? "").trim() !== "")
                 chosen.push(project.dataLoadAnswer(value.item, Number(essentialTexts[value.item])));
         project.applyDataLoad(chosen, dialog.powder && regionsBox.checked, dialog.powder && backgroundBox.checked, scaleBox.checked, !dialog.question.linkable || copyBox.checked);
     }
@@ -181,6 +181,9 @@ AppDialog {
                             "units": Session.units(essentialField.item)
                         })
                     placeholderText: essentialField.modelData.optional === true ? qsTr("optional") : ""
+                    // A value an instrument file supplied is shown for an OK, not typed into (edi ADR-0129).
+                    readOnly: essentialField.modelData.source !== ""
+                    ToolTip.text: readOnly ? qsTr("From the instrument file %1").arg(essentialField.modelData.source) : ""
                     warned: (dialog.essentialRefusals[item] ?? "") !== ""
                     onTextChanged: if (text !== (dialog.essentialTexts[item] ?? ""))
                         dialog.checkEssential(item, text)
@@ -213,8 +216,10 @@ AppDialog {
             topPadding: dialog.essentials.length > 0 ? EaStyle.Sizes.fontPixelSize * 1.5 : 0
             text: qsTr("Automatic excluded regions")
         }
-        StepNote {
+        ChoiceNote {
             id: regionsNote
+            maximumLineCount: 2
+            elide: Text.ElideRight
             visible: dialog.powder
             box: regionsBox
             objectName: "dataLoad.excludedRegions.note"
@@ -229,7 +234,9 @@ AppDialog {
             topPadding: EaStyle.Sizes.fontPixelSize * 0.5
             text: qsTr("Automatic background")
         }
-        StepNote {
+        ChoiceNote {
+            maximumLineCount: 2
+            elide: Text.ElideRight
             visible: dialog.powder
             box: backgroundBox
             objectName: "dataLoad.background.note"
@@ -243,7 +250,9 @@ AppDialog {
             topPadding: !dialog.powder && dialog.essentials.length > 0 ? EaStyle.Sizes.fontPixelSize * 1.5 : EaStyle.Sizes.fontPixelSize * 0.5
             text: qsTr("Automatic scale")
         }
-        StepNote {
+        ChoiceNote {
+            maximumLineCount: 2
+            elide: Text.ElideRight
             box: scaleBox
             objectName: "dataLoad.scale.note"
             text: qsTr("Matches the calculated peak heights to the data. You can re-estimate or adjust it in the sidebar's Linked structures group.")
@@ -259,24 +268,13 @@ AppDialog {
             topPadding: EaStyle.Sizes.fontPixelSize * 0.5
             text: qsTr("Copy data into the project")
         }
-        StepNote {
+        ChoiceNote {
+            maximumLineCount: 2
+            elide: Text.ElideRight
             visible: dialog.question.linkable
             box: copyBox
             objectName: "dataLoad.copy.note"
             text: copyBox.checked ? qsTr("The experiment holds its data in the project.") : dialog.question.online ? qsTr("The project keeps where the data comes from and its checksum, and downloads the data again when a fit needs it.") : qsTr("The experiment reads its file where it is; the project keeps the file's location.")
         }
-    }
-
-    // A step's note: grey, starting where its check box's label text starts, at most two lines.
-    component StepNote: EaElements.Label {
-        required property EaElements.CheckBox box
-        readonly property real indent: box.leftPadding + (box.indicator ? box.indicator.width + box.spacing : 0)
-
-        x: indent
-        width: column.width - indent
-        wrapMode: Text.Wrap
-        maximumLineCount: 2
-        elide: Text.ElideRight
-        color: EaStyle.Colors.themeForegroundDisabled
     }
 }

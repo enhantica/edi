@@ -39,3 +39,9 @@ start and continues with the one at the lower χ². Measured with `python -m edi
 linked against crysta `edab5435`, `OMP_NUM_THREADS=4`: edi iterations 7 → 4; edi rwp 0.07257054915 → 0.07257054917. No
 `reference` value moved. The `edi` block's `iterations` was labelled `reference`, but its source is crysta's own CLI
 output at its default settings, so it is a regression pin; both surfaces now give 4.
+
+## Experiment and banks
+
+The WISH experiment is stored in `project/experiments/wish.edi`. Its bank blocks are
+`wish_2_9`, `wish_4_7`, `wish_5_6`. Their block IDs still identify the bank-specific settings
+and parameters in the analysis and fit results.

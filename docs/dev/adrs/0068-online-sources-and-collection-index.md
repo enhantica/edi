@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-04
-- **Implementation:** 🟡 Partially implemented — the app's Load ▾ From web… popup, the sources table, the index
+- **Implementation:** 🟡 Partially implemented — the app's Load ▾ From online database… popup, the sources table, the index
   reader, the index generator, the CLI and Python readers, the Examples list from the collections, the example
   projects and the tutorials' inputs downloaded instead of bundled; the mirror `data.easydiffraction.org` remains
 - **Priority:** High
@@ -20,10 +20,18 @@ no database server.
 
 - **One Load menu per page.** The Structure and Experiment pages each show one row of three buttons: Load ▾, Create,
   Duplicate. The Experiment menu has two groups, a full experiment and measured data for the selected experiment (or a
-  new one when none is selected); each group offers From file… and From web…. The Structure menu offers the same two
+  new one when none is selected); each group offers From file…, From online database… and From web address…. The Structure menu offers the same
   for a structure. Each item shows its formats or sources in grey after its name; anything longer is a tool tip. Load
   data… left the experiments table row; its Data file cell shows the file name or "— no data yet".
-- **One popup.** From web… opens one dialog for all three kinds: a source selector at the top, the fields of the chosen
+- **A web address has its own window** (the owner, 2026-12-10): the address, Cancel and OK, with Copy data into the
+  project for measured data, and no search or list. What went wrong stands under the address in plain words, never a
+  status code alone; a load refused after the window closed, at once or later, brings it back with the address and the
+  reason. A folder, here and on this computer, is judged by all its measurements
+  (`edi::is_folder_measurement`: the text, NeXus and HDF5, and GSAS types, and for a single crystal `.int` and `.hkl`,
+  which FullProf also writes beside powder patterns): as separate experiments every one is loaded, as a scan they must be
+  one kind of text file, and a file that cannot be used refuses the load by name. One that serves an `index.json` is a
+  collection, to be added as a source. Both windows hand their files on through `OnlineDelivery`.
+- **One popup.** From online database… opens one dialog for all three kinds: a source selector at the top, the fields of the chosen
   source with ID first, Search, and a results table with a Kind column and a Load button per row. COD takes ID, formula
   (Hill notation), elements and space group; a collection takes ID, name, formula and space group for structures and
   ID, name, radiation, technique and instrument for experiments and data. Loading downloads the entry's file into a
@@ -48,10 +56,13 @@ no database server.
   app downloads it from the online collection when it is opened (it is not kept between sessions). Offline, opening
   it says the item is not installed with the app and
   must be downloaded, and the open project stays. The release refuses any repository archive over 95 MB before it
-  publishes (`tools/release/promote.py`). A local build reads a copy in place
-  (`EDI_LOCAL_COLLECTION`, cloned into `build/edi-data` by `tools/ci/app-build.sh` from the edi-data branch
-  `EDI_LOCAL_COLLECTION_REF`, default `main`; `EDI_LOCAL_COLLECTION=off` builds without), so it behaves as the
-  installed app. The web app, Python and the CLI have no collection copy.
+  publishes (`tools/release/promote.py`). A local build takes
+  its examples from its own checkout, so one changed with the app opens as changed before it is published:
+  `tools/ci/app-build.sh` writes them into `build/collection` with `tools/data/build_collection.py`, and that folder is
+  the built-in source's only location, since an online copy would replace every file that differs
+  (`EDI_LOCAL_COLLECTION_ONLY`). `EDI_LOCAL_COLLECTION_REF` takes a published edi-data branch instead, cloned into
+  `build/edi-data`, and `EDI_LOCAL_COLLECTION` a folder; both are read as the installed app reads its copy.
+  `EDI_LOCAL_COLLECTION=off` builds without. CI, installers and the web app do not use the checkout's examples. The web app, Python and the CLI have no collection copy.
   Small lesson projects can be built into the app from their CLI project files when a lesson needs the current
   app's version. Examples opens those archives directly. This serves simulated NiO before publication and supplies
   the shared extinction coefficients for SENJU and shared phase scales for BEER.
@@ -104,3 +115,8 @@ no database server.
   from the collection when a step needs them.
 - The collection is `enhantica/edi-data` (GitHub raw as the built-in source, `data.easydiffraction.org` as the
   mirror); `tools/data/build_collection.py populate` writes its content from the examples and the tutorial files.
+
+## Amendment, 2026-12: button names
+
+The group buttons say what they load: Load structure and Load experiment (Load where the whole label does not fit).
+The Datasets group has one Load data button; Create experiment's sections use Load data and Load resolution.

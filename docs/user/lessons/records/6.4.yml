@@ -36,12 +36,7 @@ start:
   - case: sc-neut-tof_taurine-senju
     files:
     - analysis/analysis.edi
-    - experiments/senju_1.edi
-    - experiments/senju_2.edi
-    - experiments/senju_3.edi
-    - experiments/senju_4.edi
-    - experiments/senju_5.edi
-    - experiments/senju_6.edi
+    - experiments/senju.edi
     - project.edi
     - structures/taurine.edi
 steps:
@@ -55,7 +50,7 @@ steps:
     project = edi.Project.load(path)
     print(project.experiments.names)
     # The shared extinction coefficients: one value each for all six banks
-    extinction = project.experiments['senju_1'].extinction
+    extinction = project.experiments['senju'].datasets[0].extinction
     print('coefficient_11', 'shared' if extinction.coefficient_11.shared else 'not shared')
     print('coefficient_22', 'shared' if extinction.coefficient_22.shared else 'not shared')
     print('coefficient_33', 'shared' if extinction.coefficient_33.shared else 'not shared')
@@ -120,7 +115,7 @@ steps:
     print('coefficient_33', extinction.coefficient_33)
   cli: '# the extinction fields of bank 1: x11 is _extinction.coefficient_11, the one the next step edits
 
-    grep ''^_extinction\.'' senju/experiments/senju_1.edi'
+    sed -n ''/^data_senju_1$/,/^data_senju_2$/p'' senju/experiments/senju.edi | grep ''^_extinction\.'''
   interfaces:
   - app
   - python
@@ -132,7 +127,7 @@ steps:
     target: appBar.tab.analysis
     check: page:analysis
   - title: Show the parameters of senju_1
-    text: Choose **senju_1** in the experiment filter, the first box above the **Parameters** table.
+    text: Choose **senju_1** in the block filter, the first box above the **Parameters** table.
     page: analysis
     target: parameters.datablock
     check: pick:parameters.datablock=senju_1
@@ -275,7 +270,7 @@ steps:
     check: fit-done
   - title: Read the fit results
     expectChi2: 30.27
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6.57×10³ before
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6570 before
       this fit).
     page: analysis
     target: fit.results.list
@@ -289,9 +284,9 @@ steps:
   python: |-
     def extinction_values(project):
         by_bank = {}
-        for bank in project.experiments.names:
-            extinction = project.experiments[bank].extinction
-            by_bank[bank] = (
+        for bank in project.experiments['senju'].datasets:
+            extinction = bank.extinction
+            by_bank[bank.name] = (
                 extinction.coefficient_11.value,
                 extinction.coefficient_22.value,
                 extinction.coefficient_33.value,
@@ -303,7 +298,7 @@ steps:
         print(bank, *(f'{value:.4f}' for value in values))
   cli: |-
     # All three coefficients in each of the six banks.
-    awk '/^_extinction\.coefficient_(11|22|33) / {print FILENAME, $1, $2}' senju/experiments/senju_[1-6].edi
+    awk '/^data_/ {bank = $0} /^_extinction\.coefficient_(11|22|33) / {print bank, $1, $2}' senju/experiments/senju.edi
   interfaces:
   - app
   - python
@@ -315,7 +310,7 @@ steps:
     tab: basic
     target: parameters.value@experiments.senju_1.extinction.coefficient_11
   - title: Show the parameters of senju_2
-    text: Choose **senju_2** in the experiment filter, the first box above the **Parameters** table.
+    text: Choose **senju_2** in the block filter, the first box above the **Parameters** table.
     page: analysis
     tab: basic
     target: parameters.datablock
@@ -336,7 +331,7 @@ steps:
   python: |-
     # Build the manual-tie form from a fresh copy of the start
     ties = edi.Project.load(path)
-    banks = [ties.experiments[f'senju_{bank}'].extinction for bank in range(1, 7)]
+    banks = [bank.extinction for bank in ties.experiments['senju'].datasets]
 
     def tie_coefficients(label, parameters):
         for bank, parameter in enumerate(parameters, start=1):
@@ -389,9 +384,13 @@ steps:
     tied = ('loop_\n_alias.id\n_alias.parameter_unique_name\n' + '\n'.join(aliases) + '\n\n'
             'loop_\n_constraint.id\n_constraint.expression\n' + '\n'.join(constraints) + '\n')
     p.write_text(text[:start] + tied + text[end:])
+    # Banks 2 to 6 take their coefficients from the constraints, so they are fixed.
+    model = Path('ties/experiments/senju.edi')
+    head, followers = model.read_text().split('\ndata_senju_2\n', 1)
+    import re
+    followers = re.sub(r'^(_extinction\.coefficient_(11|22|33)) 0\(\)$', r'\1 0', followers, flags=re.M)
+    model.write_text(head + '\ndata_senju_2\n' + followers)
     PY
-    # banks 2 to 6 take their coefficients from the constraints, so they are fixed
-    perl -pi -e 's/^(_extinction\.coefficient_(11|22|33)) 0\(\)$/$1 0/' ties/experiments/senju_[2-6].edi
     # the first two alias rows and the first constraint row
     sed -n '/^_alias.id/,/^$/p' ties/analysis/analysis.edi | head -4
     sed -n '/^_constraint.id/,/^$/p' ties/analysis/analysis.edi | head -3
@@ -400,7 +399,7 @@ steps:
     for model in senju ties; do
         awk '/^_extinction\.coefficient_(11|22|33) / {
              sub(/\(.*/, "", $2); print $1, $2
-        }' "$model"/experiments/senju_[1-6].edi > "$model-coefficients.txt"
+        }' "$model"/experiments/senju.edi > "$model-coefficients.txt"
     done
     paste senju-coefficients.txt ties-coefficients.txt |
         awk 'NF != 4 || $1 != $3 || $2 - $4 > 0.0001 || $4 - $2 > 0.0001 {different = 1}
@@ -481,12 +480,12 @@ steps:
     with Path('manual-scale/analysis/analysis.edi').open('a') as file:
         file.write('\nloop_\n_alias.id\n_alias.parameter_unique_name\n' + '\n'.join(aliases) + '\n')
         file.write('\nloop_\n_constraint.id\n_constraint.expression\n' + '\n'.join(ties) + '\n')
-    for n in range(2, 7):
-        model = Path(f'manual-scale/experiments/senju_{n}.edi')
-        text, changed = re.subn(r'^(taurine +[^ ()]+)\(\)$', r'\1', model.read_text(), flags=re.M)
-        if changed != 1:
-            raise ValueError(f'Find the free scale of taurine in bank {n}.')
-        model.write_text(text)
+    model = Path('manual-scale/experiments/senju.edi')
+    head, followers = model.read_text().split('\ndata_senju_2\n', 1)
+    followers, changed = re.subn(r'^(taurine +[^ ()]+)\(\)$', r'\1', followers, flags=re.M)
+    if changed != 5:
+        raise ValueError('Find the free scale of taurine in each of banks 2 to 6.')
+    model.write_text(head + '\ndata_senju_2\n' + followers)
     PY
     python -m edi fit shared-scale --report machine > shared-scale.txt
     python -m edi fit manual-scale --report machine > manual-scale.txt
@@ -508,10 +507,11 @@ steps:
 
     scales = []
     for project in ('shared-scale', 'manual-scale'):
-        for n in range(1, 7):
-            model = Path(f'{project}/experiments/senju_{n}.edi').read_text()
-            value, = re.findall(r'^taurine +([^ ()]+)(?:\([^)]*\))?$', model, flags=re.M)
-            scales.append(float(value))
+        model = Path(f'{project}/experiments/senju.edi').read_text()
+        values = re.findall(r'^taurine +([^ ()]+)(?:\([^)]*\))?$', model, flags=re.M)
+        if len(values) != 6:
+            raise ValueError('Find one taurine scale per SENJU bank.')
+        scales.extend(map(float, values))
     if not all(isclose(scale, scales[0], abs_tol=0.00001, rel_tol=0) for scale in scales):
         raise ValueError('The fitted scales differ across the banks or the projects.')
     print(f'Reduced χ²: {chi2:.5f}; shared scale from the saved model: {scales[0]:.5f}')

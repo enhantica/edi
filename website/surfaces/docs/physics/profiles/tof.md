@@ -16,13 +16,13 @@ H_L(d)=\gamma_0+(\gamma_1+\mathrm{strain}_L)d+(\gamma_2+\mathrm{size}_L)d^2.$$
 
 Here $v_0,v_1,v_2$ denote the stored variance coefficients labelled σ₀², σ₁² and σ₂²; the superscript is part of the variance notation, not an instruction to square their stored values again. The `broad_gauss_sigma_*` coefficients are variance coefficients, not standard deviations or FWHMs. `broad_lorentz_gamma_*` coefficients define Lorentzian FWHM. Keep their respective time/spacing units; see the [parameter index](../parameters.md#peak).
 
-## Symmetric pseudo-Voigt {#tof-pseudo-voigt}
+## Symmetric pseudo-Voigt {#tof_pseudo_voigt}
 
-`tof-pseudo-voigt` uses the [TCH width/mixing](cw.md#eq-tch), with $H_G,H_L$ in microseconds, and the symmetric unit-area pseudo-Voigt. It does not add the back-to-back exponential pulse.
+`tof_pseudo_voigt` uses the [TCH width/mixing](cw.md#eq-tch), with $H_G,H_L$ in microseconds, and the symmetric unit-area pseudo-Voigt. It does not add the back-to-back exponential pulse.
 
 ## Jorgensen pulse and profile {#eq-jorgensen}
 
-`tof-jorgensen` convolves a two-sided exponential pulse with a Gaussian. The rates are
+`tof_jorgensen` convolves a two-sided exponential pulse with a Gaussian. The rates are
 
 $$\alpha(d)=\alpha_0+\alpha_1/d,\qquad \beta(d)=\beta_0+\beta_1/d^4,$$
 
@@ -41,7 +41,7 @@ The normalisation already includes the Gaussian-convolution factors; do not reus
 
 ## Jorgensen–Von Dreele {#eq-jorgensen-von-dreele}
 
-`tof-jorgensen-von-dreele` adds the Lorentzian contribution through a common TCH width $H$ and mixing $\eta$:
+`tof_jorgensen_von_dreele` adds the Lorentzian contribution through a common TCH width $H$ and mixing $\eta$:
 
 $$\Omega=(1-\eta)\Omega_G+\eta\Omega_L.$$
 
@@ -55,7 +55,7 @@ $E_1$ is the exponential integral. At zero Lorentzian width the profile reduces 
 
 ## Ikeda–Carpenter {#ikeda-carpenter}
 
-`tof-ikeda-carpenter` is FullProf's `Npr 13`: the moderator pulse of Ikeda and Carpenter convolved with the pseudo-Voigt of [Jorgensen–Von Dreele](#eq-jorgensen-von-dreele), with the same widths and mixing. The pulse rates depend on the wavelength $\lambda=2d\sin\theta_{\mathrm{bank}}$:
+`tof_ikeda_carpenter` is FullProf's `Npr 13`: the moderator pulse of Ikeda and Carpenter convolved with the pseudo-Voigt of [Jorgensen–Von Dreele](#eq-jorgensen-von-dreele), with the same widths and mixing. The pulse rates depend on the wavelength $\lambda=2d\sin\theta_{\mathrm{bank}}$:
 
 $$\alpha=\frac{1}{\alpha_0+\lambda\alpha_1},\qquad \beta=\frac{1}{\beta_0},\qquad R=\exp\!\left(-\frac{81.799}{\kappa\lambda^2}\right).$$
 

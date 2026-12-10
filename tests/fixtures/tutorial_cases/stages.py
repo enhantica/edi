@@ -6,6 +6,8 @@ from collections import UserDict
 from contextlib import suppress
 from pathlib import Path
 
+from tests.fixtures import experiment_blocks
+from tests.fixtures.project_categories.profile_spelling import ARCHIVED_INSTRUMENT_FIELDS
 from tests.fixtures.tutorial_cases.install_cell import python_syntax
 
 
@@ -29,6 +31,10 @@ def group(path):
         ('rise_alpha_', 'peak asymmetry'),
         ('decay_beta_', 'peak asymmetry'),
         ('.peak.', 'peak widths'),
+        ('.peak_profile.', 'peak widths'),
+        ('.instrument_profile.', 'peak widths'),
+        ('.microstructure.', 'peak widths'),
+        ('.microstructure[', 'peak widths'),
         ('broad_', 'peak widths'),
         ('.cell.', 'cell'),
         ('.scale', 'scale'),
@@ -411,6 +417,8 @@ APP_CATEGORIES = {
     'Atomic displacement': 'isotropic displacement',
     'Atomic occupancies': 'occupancies',
     'Peak broadening': 'peak widths',
+    'Instrument profile': 'peak widths',
+    'Microstructure': 'peak widths',
     'Peak asymmetry': 'peak asymmetry',
     'Magnetic moments': 'magnetic moments',
     'Extinction': 'extinction',
@@ -423,12 +431,11 @@ class AppPopulation(UserDict):
     def __init__(self, project):
         super().__init__()
         self.project = project
+        self.patterns = experiment_blocks.patterns(project)
         self.table_names = set()
         self.table_members = {}
         self.datablock_names = {
-            str(block.name)
-            for blocks in [project.structures, project.experiments]
-            for block in blocks
+            str(block.name) for blocks in [project.structures, self.patterns] for block in blocks
         }
 
 
@@ -447,8 +454,20 @@ def app_population(case=None, *, project=None):  # noqa: PLR0912 - explicit cate
             reference,
         )
     )
+    legacy_profile_labels = {
+        uid.split('.', 1)[1]: label for uid, label in labels.items() if uid.startswith('peak.')
+    }
+    for field, label in legacy_profile_labels.items():
+        if field.startswith('mixing_'):
+            labels['peak_profile.' + field] = label
+        else:
+            labels['instrument_profile.' + field] = label
+    for current, archived in ARCHIVED_INSTRUMENT_FIELDS.items():
+        if archived in legacy_profile_labels:
+            labels['instrument_profile.' + current] = legacy_profile_labels[archived]
+    labels['microstructure.size_lorentz'] = 'Lₛ'
     adp_labels = dict(re.findall(r'\{"atom_site.adp_type", "([^"\n]+)", "([^"\n]+)"\}', reference))
-    for kind, blocks in [('structure', project.structures), ('experiment', project.experiments)]:  # noqa: PLR1702 - finite model walk
+    for kind, blocks in [('structure', project.structures), ('experiment', population.patterns)]:  # noqa: PLR1702 - finite model walk
         for block in blocks:
             for owner in [
                 'cell',
@@ -457,7 +476,9 @@ def app_population(case=None, *, project=None):  # noqa: PLR0912 - explicit cate
                 'atom_site_moment',
                 'magnetic_form_factor',
                 'instrument',
-                'peak',
+                'peak_profile',
+                'instrument_profile',
+                'microstructure',
                 'linked_structures',
                 'background',
                 'background_terms',
@@ -478,7 +499,7 @@ def app_population(case=None, *, project=None):  # noqa: PLR0912 - explicit cate
                     for name in dir(item):
                         if name.startswith('_'):
                             continue
-                        parameter = getattr(item, name)
+                        parameter = getattr(item, name, None)
                         owner_id = {
                             'atom_sites': 'atom_site',
                             'linked_structures': 'linked_structure',
@@ -528,13 +549,15 @@ def app_population(case=None, *, project=None):  # noqa: PLR0912 - explicit cate
 
 
 def app_cycles(steps, population=None):  # noqa: PLR0912, PLR0914, PLR0915 - ordered manifest effects
+    patterns = getattr(population, 'patterns', ())
+
     def canonical(value):
         value = re.sub(r"\[['\"]?([^]\"']+)['\"]?\]", r'.\1', value)
         if model is not None:
             value = re.sub(r'^(?:structures|experiments)\.', '', value)
             for kind, blocks in [
                 ('structure', model.structures),
-                ('experiment', model.experiments),
+                ('experiment', patterns),
             ]:
                 if len(blocks) == 1 and value.startswith(blocks[0].name + '.'):
                     value = kind + value[len(blocks[0].name) :]
@@ -591,7 +614,8 @@ def app_cycles(steps, population=None):  # noqa: PLR0912, PLR0914, PLR0915 - ord
                             or (category == 'Atomic displacement' and 'displacement' in g)
                             or (category == 'Instrument' and g == 'zero shift')
                         )
-                        and (not block or b == block[0])
+                        and (not block or not block[0] or b == block[0])
+                        and (len(block) < 2 or p.rsplit('.', 1)[-1].startswith(block[1]))
                     }
                     if not parameters:
                         raise ValueError('No independently observed members for ' + check)
@@ -675,7 +699,13 @@ def prose_cycles(source, population=None):  # noqa: PLR0912, PLR0914, PLR0915 - 
         ('background', r'\bbackground\b'),
         ('zero shift', r'\b(?:zero|offset)\b'),
         ('calibration', r'\bcalibration\b'),
-        ('peak widths', r'\b(?:widths?|peak profile|peak broadening|peak mixing)\b'),
+        (
+            'peak widths',
+            (
+                r'\b(?:widths?|peak profile|peak broadening|peak mixing|'
+                r'instrument profile|microstructure)\b'
+            ),
+        ),
         ('peak asymmetry', r'\b(?:peak asymmetry|asymmetry)\b'),
         ('cell', r'\bcell\b'),
         ('scale', r'\b(?:scales?|linked structures)\b'),
@@ -686,6 +716,11 @@ def prose_cycles(source, population=None):  # noqa: PLR0912, PLR0914, PLR0915 - 
     pending_constraints = 0
     seen_constraints = set()
     context = heading = ''
+    name_prefix = ''
+    table_members = {
+        label.casefold(): paths
+        for label, paths in getattr(population, 'table_members', {}).items()
+    }
     cycles = []
 
     def categories(paths):
@@ -741,6 +776,11 @@ def prose_cycles(source, population=None):  # noqa: PLR0912, PLR0914, PLR0915 - 
             selector = re.search(r'choose\s+(\w+)\s+in the datablock filter', command)
             if selector:
                 selected_block = selector[1]
+            name_filter = re.search(r'\benter ([a-z_]+) in filter by name\b', command)
+            if name_filter:
+                name_prefix = name_filter[1]
+            if 'clear filters' in command:
+                name_prefix = ''
             instruction = re.search(
                 r'\b(?:tick|clear|untick)\s+free\s+for\b|\bfree\s*[·:]?\s*all\b'
                 r'|^(?:[-•]\s*)?(?:free|fix)\s+'
@@ -750,7 +790,12 @@ def prose_cycles(source, population=None):  # noqa: PLR0912, PLR0914, PLR0915 - 
             if not instruction:
                 continue
             groups = {name for name, pattern in phrases if re.search(pattern, command)}
-            if 'instrument' in command:
+            # A category chosen before a named Free action is navigation. It
+            # supplies the scope only when the action is Free all.
+            instrument_scope = command[instruction.start() :]
+            if re.fullmatch(r'free\s*[·:]?\s*all', instruction[0]):
+                instrument_scope = command
+            if re.search(r'\binstrument\b(?! profile)', instrument_scope):
                 groups.add(
                     'zero shift' if re.search(r'zero|2θ.*offset', heading) else 'calibration'
                 )
@@ -852,6 +897,13 @@ def prose_cycles(source, population=None):  # noqa: PLR0912, PLR0914, PLR0915 - 
             first = re.search(r'first (\d+) background coefficients', command)
             if first:
                 candidates = {p for p in candidates if int(p.split('.')[-2]) < int(first[1])}
+            if name_prefix and re.search(r'\bfree\s*[·:]?\s*all\b', command):
+                candidates = {
+                    path for path in members if path.rsplit('.', 1)[-1].startswith(name_prefix)
+                }
+            named = re.search(r'\b(?:tick|clear|untick) free for (.+?)(?:\.|$)', command)
+            if named and named[1] in table_members:
+                candidates = table_members[named[1]] & members.keys()
             if not population:
                 # Standalone synthetic controls have no model; distinct named subgroups
                 # still need distinct identities before reducing them to category names.

@@ -3,8 +3,31 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/system/py/test_profile_schema_history.py
+    generated_projects: profile_schema_history/generate.py
+    why: Frozen saved projects compare migrated fits with the pre-rename engine.
+  - file: tests/system/py/test_legacy_microstructure_fit.py
+    generated_projects: sample_broadening/legacy_fit/generate.py
+    why: The two-phase SEPD project is an exact historical fit-identity input.
+  - file: tests/system/py/test_balzar_ceria_fit.py
+    generated_projects: sample_broadening/balzar/generate.py
+    why: Annealed and broadened Birmingham, D1A and HRPD observations independently constrain ceria apparent sizes.
+  - file: tests/system/py/test_microstructure_switch.py
+    generated_projects: model_switch/generate.py
+    why: A fit of an independently generated out-of-domain sphere must explain its refusal.
+  - file: tests/system/py/test_crystallite_shape_freedom.py
+    generated_projects: shape_freedom/generate.py
+    why: The CLI exercises the independently derived shape freedom matrix on generated cells.
+  - file: tests/system/py/test_cylinder_size_fit.py
+    generated_projects: sample_broadening/cylinder_series/generate.py
+    why: The cylinder series fits full independent size-distribution profiles generated on demand.
   # ADR-0080 gate 2: a declared example is itself a fitting case. Admit only this
   # exact gate file and a whole canonical example tree; never arbitrary scratch models.
+  - file: tests/integration/py/test_instrument_resolution.py
+    catalogue: true
+    executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
+    why: The CLI fits a disposable byte-identical copy of the measured Le Mans example.
+    assertion_feed: The locked calibration and the published volume-weighted sample size.
   - file: tests/system/py/test_case_regression_pins.py
     catalogue: true
   - file: tests/system/py/test_powder_calculation_cli.py
@@ -342,6 +365,10 @@ sites:
   - file: tests/system/py/test_joint_bank_ties.py
     case: ncaf-wish-3bank-s5
     why: Two banks of the five-bank FullProf extension isolate the hand-counted equality free set.
+  - file: tests/system/py/test_dotted_experiment_sharing.py
+    case: ncaf-wish-2bank-s3
+    why: The two-bank WISH inputs retain their measurements when the experiment IDs change.
+    assertion_feed: The dotted experiment name in the refusal before a joint calculation or fit.
   - file: tests/system/py/test_joint_series_seeded.py
     case: ncaf-wish-3bank-s5
     why: One point and two banks retain fixed FullProf atomic inputs and independently fitted bank scales.

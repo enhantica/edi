@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures import cif_import_cases as case
+from tests.fixtures import wish_banks
 from tests.fixtures.cif_import_baseline import generate_readers as reference
 from tests.fixtures.cif_import_baseline import source_free_markers
 from tests.fixtures.cif_import_baseline.canonical_positions import (
@@ -18,6 +19,7 @@ from tests.fixtures.cif_import_baseline.canonical_positions import (
     reader_values,
     restore_representative,
 )
+from tests.fixtures.cif_import_baseline.current_profile import schema_six
 from tests.fixtures.metadata_transition import shared_taurine
 
 BASE = Path(__file__).resolve().parents[2] / 'fixtures/cif_import_baseline'
@@ -30,11 +32,32 @@ TRANSITIONS = {
 }
 
 
+def source_reader_values(row, original, data, expected):
+    name = original.relative_to(case.ROOT).as_posix()
+    expected = source_free_markers.reader_values(name, expected, data)
+    expected = shared_taurine.reader_values(name, expected, data)
+    if row['path'] == 'tests/fixtures/e02_t2_ncaf_5bank/published_cod_1000236.cif':
+        symbol = '_atom_site_type_symbol'
+        assert expected[symbol] == ['Ca', 'Al', 'Na', 'F', 'F', 'F'], (
+            'COD 1000236 transition starts from the frozen neutral-element reader pin'
+        )
+        expected[symbol] = case.columns(data.decode())[symbol]
+    return expected
+
+
 @pytest.mark.parametrize('row', PINS['rows'], ids=lambda row: row['kind'] + ':' + row['path'])
 def test_main_reader_model_regression_pin_changes_only_published_parameter_state(tmp_path, row):
     api = importlib.import_module(case.API)
     factory = api.StructureFactory if row['kind'] == 'structure' else api.ExperimentFactory
-    obj = factory.from_cif_path(reference.source_path(row['path']))
+    original = reference.source_path(row['path'])
+    data = wish_banks.read_source(original)
+    source = original
+    if not original.is_file():
+        # The single-entity reader takes one file. Use the actual named block,
+        # without reserializing it or changing its historical marker key.
+        source = tmp_path / original.name
+        source.write_bytes(data)
+    obj = factory.from_cif_path(source)
     project = case.attach(api, row['kind'], obj)
     project.save_as(tmp_path / 'saved')
     folder = tmp_path / 'saved' / ('structures' if row['kind'] == 'structure' else 'experiments')
@@ -54,22 +77,16 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
         else:
             expected[name] = transition['after']
     expected = reader_values(row['path'], expected, row['values'])
-    original = reference.source_path(row['path'])
-    expected = source_free_markers.reader_values(
-        original.relative_to(case.ROOT).as_posix(), expected, original.read_bytes()
-    )
-    expected = shared_taurine.reader_values(
-        original.relative_to(case.ROOT).as_posix(), expected, original.read_bytes()
-    )
-    if row['path'] == 'tests/fixtures/e02_t2_ncaf_5bank/published_cod_1000236.cif':
-        symbol = '_atom_site_type_symbol'
-        assert expected[symbol] == ['Ca', 'Al', 'Na', 'F', 'F', 'F'], (
-            'COD 1000236 transition starts from the frozen neutral-element reader pin'
+    expected = source_reader_values(row, original, data, expected)
+    if row['kind'] == 'experiment':
+        assert actual.get('_edi_schema_version') == ['6'], (
+            'Every imported experiment saves in the canonical schema-six envelope'
         )
-        expected[symbol] = case.columns(original.read_text())[symbol]
+        expected = schema_six(expected)
     published = Path(row['path']).suffix.lower() == '.cif'
     assert set(actual) == set(expected), (
-        'The regression pin retains exactly the declared saved model fields'
+        'The regression pin retains exactly the declared saved model fields: '
+        + repr((sorted(expected.keys() - actual.keys()), sorted(actual.keys() - expected.keys())))
     )
     for name, values in expected.items():
         found = actual[name]
@@ -138,3 +155,28 @@ def test_reader_regression_pin_population_is_not_empty():
     assert any(Path(row['path']).suffix.lower() == '.cif' for row in PINS['rows']), (
         'The baseline includes successfully read published CIF structures'
     )
+    old_profile = {
+        '_edi_schema_version': ['3'],
+        '_linked_structure_structure_id': ['quartz'],
+        '_peak_type': ['cwl-tch-pseudo-voigt-fcj'],
+        '_peak_broad_lorentz_x': ['0'],
+        '_peak_broad_lorentz_y': ['0()'],
+        '_peak_asym_fcj_1': ['0.065(3)'],
+    }
+    active = schema_six(old_profile)
+    assert active == {
+        '_edi_schema_version': ['6'],
+        '_linked_structure_structure_id': ['quartz'],
+        '_peak_profile_function': ['cwl_tch_pseudo_voigt_fcj'],
+        '_instrument_profile_broad_lorentz_x': ['0'],
+        '_instrument_profile_broad_lorentz_y': ['0'],
+        '_instrument_profile_asym_fcj_sl': ['0.065(3)'],
+        '_microstructure_structure_id': ['quartz'],
+        '_microstructure_size_model': ['isotropic'],
+        '_microstructure_strain_model': ['none'],
+        '_microstructure_size_gauss': ['0'],
+        '_microstructure_size_lorentz': ['0()'],
+    }, 'The current reader retains the linked free zero and the FCJ uncertainty'
+    assert schema_six(old_profile | {'_peak_broad_lorentz_y': ['0']}) == {
+        key: value for key, value in active.items() if not key.startswith('_microstructure_')
+    }, 'Fixing only the archived free-zero width removes exactly the inactive phase fields'
