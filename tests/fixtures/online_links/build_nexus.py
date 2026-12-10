@@ -128,6 +128,36 @@ def series(path):
             signal[index, :] = np.interp(grid, rows[:, 0], rows[:, 1])
 
 
+def build_calibration_series():
+    variants = [
+        ('series_uncalibrated_q', 'Q', '1/Angstrom', [2.0, 3.0, 4.0, 5.0], None),
+        ('series_uncalibrated_d', 'd_spacing', 'Angstrom', [1.25, 1.5, 2.0, 2.5], None),
+        ('series_calibrated_q', 'Q', '1/Angstrom', [2.0, 3.0, 4.0, 5.0], 0.15406),
+        ('series_two_theta', 'two_theta', 'deg', [20.0, 30.0, 40.0, 50.0], None),
+    ]
+    for name, axis, units, x, wavelength in variants:
+        with h5py.File(HERE / f'{name}.h5', 'w') as archive:
+            entry = archive.create_group('entry')
+            entry.attrs.update(NX_class='NXentry', default='data')
+            data = nxdata(
+                entry,
+                'data',
+                axis,
+                x,
+                units,
+                [
+                    [9, 16, 25, 36],
+                    [49, 64, 81, 100],
+                    [121, 144, 169, 196],
+                ],
+            )
+            data.attrs['axes'] = ['.', axis]
+            if wavelength is not None:
+                mono = entry.create_group('instrument/monochromator')
+                mono.create_dataset('wavelength', data=wavelength).attrs['units'] = 'nm'
+
+
 if __name__ == '__main__':
     build()
     series(HERE / 'series.h5')
+    build_calibration_series()

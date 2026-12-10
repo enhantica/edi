@@ -2,11 +2,19 @@
 
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
+from tests.fixtures.online_links.project import (
+    FIXTURE,
+    SCAN,
+    digest,
+    link_experiment,
+    scan_project,
+)
 from tests.fixtures.ui_responsiveness.tab_inventory import declared_tabs
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -59,6 +67,9 @@ CASES = (
     + (
         ('linked_nexus_axis', 'LinkedNexusAxis', 'test_missing_file_calibration_refuses_link'),
         ('linked_nexus_axis', 'LinkedNexusAxis', 'test_reopen_preserves_first_loaded_axis'),
+        ('nexus_series_axis', 'NexusSeriesAxis', 'test_missing_calibration_refuses_series'),
+        ('nexus_series_axis', 'NexusSeriesAxis', 'test_supported_series_keeps_axis'),
+        ('nexus_series_axis', 'NexusSeriesAxis', 'test_legacy_series_opens_without_observations'),
     )
 )
 
@@ -69,6 +80,23 @@ def write_inventory(directory):
         for tab in areas['sidebar']:
             tab['empty'] = tab['key'] in EMPTY_SIDEBARS.get(page, ())
     (directory / 'workflow-tabs.json').write_text(json.dumps(tabs), encoding='utf-8')
+
+
+def write_legacy_series(directory):
+    projects = {}
+    for axis in ('q', 'd'):
+        project = directory / f'legacy-{axis}'
+        scan_project(project, template='0')
+        source = FIXTURE / f'series_uncalibrated_{axis}.h5'
+        relative = f'../{source.name}' if axis == 'q' else f'{SCAN}/{source.name}'
+        target = project / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        link_experiment(
+            project, path=relative, member='/entry/data/I', digest=digest(source.read_bytes())
+        )
+        projects[axis] = project.as_uri()
+    (directory / 'legacy-series.json').write_text(json.dumps(projects), encoding='utf-8')
 
 
 @pytest.mark.parametrize(('file', 'suite', 'case'), CASES, ids=[case for _, _, case in CASES])
@@ -84,6 +112,8 @@ def test_release_application_behavior(tmp_path, file, suite, case):
             (tmp_path / 'collection.json').write_text(json.dumps(collection), encoding='utf-8')
     if case == 'test_tabs_have_content':
         write_inventory(tmp_path)
+    if case == 'test_legacy_series_opens_without_observations':
+        write_legacy_series(tmp_path)
     environment = {
         **os.environ,
         'EDI_ACCEPTANCE_REFERENCE': str(tmp_path),
