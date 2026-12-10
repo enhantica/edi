@@ -451,22 +451,32 @@ def assert_search(shared, delegate=None):
 def assert_follow(text):
     follow = item(text, 'statusBar.fit.follow')
     enabled = 'clickable' if re.search(r'(?m)^\s*clickable:', follow) else 'enabled'
+    group = item(text, 'statusBar.fit.buttons')
     result = evaluate(
         '[null,{scanning:false,following:false},{scanning:false,following:true},'
-        '{scanning:true,following:false},{scanning:true,following:true}].map(fit=>{'
-        'const bar={fit};return ['
+        '{scanning:true,following:false},{scanning:true,following:true},'
+        '{scanning:true,following:true,home:true},{scanning:false,following:false,scanMode:false}]'
+        '.map(fit=>{const bar={fit,onHome:!!fit?.home};'
+        'if(fit) fit.scanMode=fit.scanMode??true;'
+        'const fitButtons={scanMode:('
+        + property_value(group, 'scanMode')
+        + ')};return ['
+        + property_value(follow, 'shown')
+        + ','
         + property_value(follow, enabled)
         + ','
         + property_value(follow, 'checked')
         + '];})',
     )
     assert result == [
-        [False, False],
-        [False, False],
-        [False, False],
-        [True, False],
-        [True, True],
-    ], 'Status Follow availability and checked state follow only the running scan'
+        [False, False, False],
+        [True, False, False],
+        [True, False, False],
+        [True, True, False],
+        [True, True, True],
+        [False, True, True],
+        [False, False, False],
+    ], 'Status Follow is scan-only, hidden on Home, and actionable and checked only during a scan'
     handler = 'onToggled' if re.search(r'(?m)^\s*onToggled:', follow) else 'onClicked'
     result = evaluate(
         '[false,true].map(initial=>{const bar={fit:{following:initial}};'
@@ -806,7 +816,7 @@ def status_item_results(text, fits):
     )
     context += outcome_functions(source('qml/Globals/FitOutcomes.qml'), include_context=False)
     context += '\nconst FitOutcomes={word,icon,color,textColor};'
-    body = 'const bar={keysFit:true,fit};const fitArea={};'
+    body = 'const bar={keysFit:true,fit,onHome:false};const fitArea={};'
     for name in ('running', 'scanning', 'summary', 'scanSummary'):
         body += (
             'const '
@@ -855,11 +865,12 @@ def status_progress_results(text, states, context):
     program = """
 states.map(state=>{
     bar.fit=state.fit===null?null:{...example,...state.fit};
-    bar.project=state.project??null;
+    bar.project=state.project?{readingData:"",...state.project}:null;
     bar.onHome=state.home??false;
     bar.opening=state.opening??false;
     AppState.analysisPageEnabled=state.analysis??true;
     AREA_PROPERTIES
+    PROGRESS_PROPERTIES
     const outcome=(OUTCOME_VALUE);
     const progress=((INPUTS)=>{
         const width=120;
@@ -877,7 +888,11 @@ states.map(state=>{
     replacements = {
         'AREA_PROPERTIES': ''.join(
             f'const {name}=({property_value(area, name)});fitArea.{name}={name};'
-            for name in ('running', 'scanning', 'summary')
+            for name in ('running', 'loading', 'scanning', 'summary')
+        ),
+        'PROGRESS_PROPERTIES': ''.join(
+            f'const {name}=({property_value(progress, name)});'
+            for name in ('downloadShown', 'counted', 'scanned')
         ),
         'INPUTS': ','.join(inputs),
         'PROGRESS_FACTS': ''.join(
@@ -907,10 +922,11 @@ def assert_scan_status(text):
 
 };const qsTr=x=>x;
 const FitOutcomes={separator:' | '};
-const bar={fit:{running:true,scanning:true,parametric:false,scanSummary:true,
+const bar={keysFit:true,onHome:false,fit:{
+running:true,scanning:true,parametric:false,scanSummary:true,
 ok:7,fail:2,scanOk:7,scanFailed:2,elapsed:'TIME',
 
-eta:'ETA',chi:'CHI',goodnessOfFit:'CHI',completed:12,total:24,fraction:0.5,
+eta:'ETA',chi:'CHI',goodnessOfFit:'CHI',completed:12,total:24,fraction:0.5,waitingForData:false,
 
 percent:50,scanFitted:9,scanSkipped:3,scanProcessed:12,scanTotal:24,iterations:'13',outcome:'success'}};
 const fitArea={};const outcome='success';const outdated=false;
@@ -920,6 +936,21 @@ statusBarIconForeground:'neutral'}};"""
     states = [
         ('per-file scan', {'fit': {}}, [True, True, False, [True, False, 0.5, 60, 0]]),
         ('single fit', {'fit': {'scanning': False}}, [True, True, False, [True, True, 0, 120, 0]]),
+        (
+            'counted stage of a single fit',
+            {'fit': {'scanning': False, 'longStage': True, 'workDone': 2, 'workTotal': 5}},
+            [True, True, False, [True, False, 0.4, 48, 0]],
+        ),
+        (
+            'named load takes the bar on Home, ahead of the live scan and download',
+            {
+                'fit': {},
+                'project': {**downloading, 'readingData': 'Reading pattern.xye'},
+                'home': True,
+                'analysis': False,
+            },
+            [True, True, False, [True, True, 0, 120, 0]],
+        ),
         ('terminal summary', {'fit': {'running': False}}, [True, False, True, None]),
         (
             'Joint scan',
@@ -928,7 +959,11 @@ statusBarIconForeground:'neutral'}};"""
         ),
         (
             'download before Analysis is available',
-            {'fit': None, 'project': downloading, 'analysis': False},
+            {
+                'fit': {'running': False, 'scanning': False, 'outcome': ''},
+                'project': downloading,
+                'analysis': False,
+            },
             [True, True, False, [False, False, 0, 0, 30]],
         ),
         (
@@ -948,7 +983,7 @@ statusBarIconForeground:'neutral'}};"""
         (
             'download complete without a fit',
             {
-                'fit': None,
+                'fit': {'running': False, 'scanning': False, 'outcome': ''},
                 'project': {'downloadLocal': 24, 'downloadTotal': 24},
                 'analysis': False,
             },
@@ -956,12 +991,12 @@ statusBarIconForeground:'neutral'}};"""
         ),
         (
             'Home',
-            {'fit': None, 'project': downloading, 'home': True},
+            {'fit': {}, 'project': downloading, 'home': True},
             [False, False, False, None],
         ),
         (
             'project opening',
-            {'fit': None, 'project': downloading, 'opening': True},
+            {'fit': {}, 'project': downloading, 'opening': True},
             [False, False, False, None],
         ),
     ]
@@ -971,7 +1006,10 @@ statusBarIconForeground:'neutral'}};"""
             'Status bar wiring: the fit area, progress, terminal outcome, processed fraction '
             'and independent fitted and download fills must follow the actual state: ' + state
         )
-    # Execute the text that is actually displayed, not an unused facts array.
+    # Execute the live value bindings passed to the native status text join.
+    assert property_value(values, 'text') == 'ApplicationInfo.statusFitValues()', (
+        'Status bar wiring: the live-value consumer calls the native fit status formatter'
+    )
     state = context + "bar.fit.scanning=true;bar.fit.running=true;bar.fit.outcome='success';"
     state += (
         outcome_functions(source('qml/Globals/FitOutcomes.qml'), include_context=False)
@@ -979,11 +1017,25 @@ statusBarIconForeground:'neutral'}};"""
     )
     state = state.replace("const FitOutcomes={separator:' | '};", '')
     state += '\nconst FitOutcomes=FitPresentation;'
+    native = block(source('src/app_info.cpp'), 'QJSValue ApplicationInfo::statusFitValues()')
+    for operation in (
+        r'assistantContextField\(f, "fitArea", "items"\)',
+        r'"slice", \{QJSValue\(1\)\}',
+        r'"filter", \{projectGuardedClosure\(f, 174, 1\)\}',
+        r'"map", \{projectGuardedClosure\(f, 175, 1\)\}',
+        r'"join", \{QJSValue\(QStringLiteral\(" "\)\)\}',
+    ):
+        require(
+            native, operation, 'The native status formatter joins the actual visible value tail'
+        )
     for name in ('running', 'scanning', 'summary', 'scanSummary'):
         expression = property_value(area, name)
         state += 'const ' + name + '=(' + expression + ');fitArea.' + name + '=' + name + ';'
     state += status_item_declarations(text)
-    shown = evaluate(property_value(values, 'text'), state)
+    shown = evaluate(
+        'fitArea.items.slice(1).filter(item=>item.shown).map(item=>item.valueText).join(" ")',
+        state,
+    )
     assert re.search(r'7.*2.*TIME.*ETA.*CHI', shown), (
         'Status bar wiring: the live-value consumer displays ok, fail, time, ETA and chi in order'
     )
