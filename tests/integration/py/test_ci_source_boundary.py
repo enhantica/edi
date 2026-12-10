@@ -115,6 +115,15 @@ def test_policy_refuses_a_source_job_with_an_unchecked_output_path(tmp_path, mut
     scripts.mkdir(parents=True)
     for name in ('lint.sh', 'portable_paths.py', 'source_publishers.py'):
         shutil.copyfile(ROOT / 'tools/ci' / name, scripts / name)
+    checks = tmp_path / 'tools/checks'
+    checks.mkdir()
+    for name in ('display_glyphs.py', 'row_buttons.py'):
+        shutil.copyfile(ROOT / 'tools/checks' / name, checks / name)
+    qml = tmp_path / 'app/qml'
+    qml.mkdir(parents=True)
+    (qml / 'FixtureTable.qml').write_text(
+        'Item { TableRow { RowButtonCell {} } }\n', encoding='utf-8'
+    )
     sandbox_bin = tmp_path / 'bin'
     sandbox_bin.mkdir()
     interpreter = shlex.quote(Path(sys.executable).as_posix())

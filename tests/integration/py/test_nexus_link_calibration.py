@@ -145,6 +145,49 @@ def test_python_refuses_a_link_without_file_calibration(tmp_path, capfd, library
 
 
 @pytest.mark.parametrize(
+    ('beam', 'source'),
+    [
+        ('constant wavelength', 'q_nm'),
+        ('constant wavelength', 'q_without_wavelength'),
+        ('time-of-flight', 'tof_calibrated_d'),
+        ('time-of-flight', 'tof_d_without_calibration'),
+    ],
+)
+def test_standalone_experiment_from_cif_path_keeps_no_data(tmp_path, library, beam, source):
+    data = tmp_path / f'{source}.h5'
+    shutil.copyfile(NEXUS / data.name, data)
+    experiment_file = tmp_path / 'standalone.edi'
+    template = TEMPLATES['cw'][0]
+    source_file = (
+        template / 'experiments/experiment.edi'
+        if beam == 'constant wavelength'
+        else ROOT / 'tests/fixtures/c11_t4_cw_selection/cases/tof_valid.edi'
+    )
+    document = gemmi.cif.read_file(str(source_file))
+    block = document.sole_block()
+    block.name = 'standalone'
+    block.find_loop('_linked_structure.structure_id')[0] = 'structure'
+    for item in list(block):
+        if item.loop is not None and '_data.intensity_meas' in item.loop.tags:
+            item.erase()
+    block.set_pair('_data_source.path', data.name)
+    document.write_file(str(experiment_file))
+    experiment = library.ExperimentFactory.from_cif_path(experiment_file)
+    assert experiment.data is None, (
+        'The standalone experiment parser holds no measured points from its external link'
+    )
+
+    project = library.Project.load(template)
+    project.experiments.clear()
+    project.experiments.add(experiment)
+    with pytest.raises((library.IoError, ValueError, RuntimeError), match=r'(?i)no measured data'):
+        project.analysis.fit(verbosity='off')
+    assert project.experiments['standalone'].data is None, (
+        'Fitting the standalone experiment cannot silently read or publish its external data'
+    )
+
+
+@pytest.mark.parametrize(
     ('kind', 'source', 'linked'),
     [
         *((kind, source, True) for kind, source in CALIBRATED_OR_NATIVE),

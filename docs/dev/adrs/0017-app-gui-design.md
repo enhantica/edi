@@ -1398,8 +1398,8 @@ projects (the owner, 2026-10-13).
 Every number the app and the report show is written in plain decimals unless the same digits times
 a power of ten are strictly shorter as shown, each superscript character counting one; a tie stays plain (the owner,
 2026-12-10). So 4677.88 with s.u. 0.56, 4680, 10000 and 0.00056 are plain, so is 12500000, and 125000000 is `1.25×10⁸`. A value without an
-s.u. has at most six significant digits, in a parameter field as in a table cell (the owner, 2026-11-22 and 2026-12-10), and
-three outside 0.001 to 1000; the parameter's popup, the hover text and the field being edited keep every digit. A value and its s.u. each take their own shorter form; an s.u. is
+s.u. has at most six significant digits (the owner, 2026-11-22 and 2026-12-10). A parameter field keeps the six at every
+size, so a calibration of 2401 reads 2401; a table cell has three outside 0.001 to 1000. The parameter's popup, the hover text and the field being edited keep every digit. A value and its s.u. each take their own shorter form; an s.u. is
 never written in its value's power of ten. The choice never changes a digit the s.u. rule wrote: 156 with s.u. 80 stays 156
 and 80, and only the zeros the rounding left at the end of a whole number may go. A chart axis writes all its ticks in one form, with a power of ten only when
 that makes its longest label strictly shorter (25000 to 100000 stay plain). One core function makes the choice (`edi::shorter_form`). The saved files and
@@ -1408,7 +1408,7 @@ the command line keep their own forms.
 A number that does not fit its cell is never cut short or written again: the cell keeps the text the rule writes and
 draws it smaller, so a column's width changes neither the digits nor the form (the owner, 2026-12-10, replacing the
 switch to scientific notation of 2026-10-22). Hovering shows every digit the number holds, written plainly. A parameter's
-field and table cell show it also with room for the text, whenever the text has fewer digits than the number stored, and with
+field and table cell show it also with room for the text, whenever the text is another number than the one stored, and with
 tooltips Off. A field being edited shows the value as edited at the full size. The size is set again whenever the column's width changes. It applies to every numeric table cell: the
 parameter values on every page, the Analysis table's s.u., min and max, the editable number cells (excluded regions,
 atom sites, scattering lengths, constraints), the measured data and reflections tables, the fit's start values, a

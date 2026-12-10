@@ -480,7 +480,9 @@ void OnlineSearch::searchAddress(const QString& address, int generation) {
                 return;
             }
             try {
-                web_folder_ = resolve->location().folder ? QString::fromStdString(resolve->location().link_url) : QString();
+                // The index just read is the one its entries' linked structures come from.
+                if (const edi::online::Location& found = resolve->location(); found.index)
+                    indexes_.insert(QString::fromStdString(found.index_base), std::make_shared<edi::online::Index>(*found.index));
                 finish(webEntries(resolve->location()));
                 if (generation == generation_) loadFound(resolve->location().index.has_value());
             } catch (const std::exception& error) {
@@ -510,7 +512,8 @@ std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Loca
         for (const edi::online::Entry* found : edi::online::search(*location.index, kind, {})) {
             edi::online::Entry entry = *found;
             for (edi::online::File& file : entry.files) file.path = edi::online::location_url(location.index_base, file.path);
-            entry.structures.clear();
+            entry.folder_url = location.link_url;
+            entry.index_base = location.index_base;
             entries.push_back(std::move(entry));
         }
         return entries;
@@ -548,6 +551,7 @@ std::vector<edi::online::Entry> OnlineSearch::webEntries(const edi::online::Loca
         folder.kind = kind;
         folder.name = tr("%1 · %2 files").arg(QString::fromStdString(folder.id)).arg(taken.size()).toStdString();
         folder.source = host;
+        folder.folder_url = location.link_url;
         folder.files = std::move(taken);
         entries.insert(entries.begin(), std::move(folder));
     }
@@ -618,18 +622,19 @@ void OnlineSearch::useAlternative() {
 }
 
 namespace {
-// One downloaded file in its own folder under `downloads`, so two entries with one file name never overwrite each
-// other; empty with the reason when it could not be written.
-// A new file `name` in a folder of its own under `downloads`.
+// Where one request's file `name` is written: beside the request's others, as a series of joint fits reads one folder.
+// Two entries with one file name never overwrite each other: the second goes into a folder of its own.
 QString download_path(QTemporaryDir& downloads, const QString& name) {
-    QDir folder(downloads.path());
-    QString sub = QString::number(QDateTime::currentMSecsSinceEpoch(), 36);
-    int n = 0;
-    while (folder.exists(sub)) sub += QString::number(++n);
-    folder.mkdir(sub);
-    return folder.filePath(sub + u'/' + name);
+    const QDir root(downloads.path());
+    for (int n = 0;; ++n) {
+        const QDir folder(root.filePath(QString::number(n)));
+        if (folder.exists(name)) continue;
+        root.mkpath(folder.path());
+        return folder.filePath(name);
+    }
 }
 
+// Empty with the reason when it could not be written.
 QString write_download(QTemporaryDir& downloads, const QString& name, const QByteArray& bytes, QString& error) {
     const QString path = download_path(downloads, name);
     QFile out(path);
@@ -653,7 +658,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
         // A folder's row: its files go to Load N datasets as, as several chosen rows do, each naming the entry, so a
         // scan of them can link the entry whole (ADR-0130).
         downloadFiles(entry->files, QStringList(static_cast<qsizetype>(entry->files.size()), QString::fromStdString(entry->id)),
-                      project, target);
+                      QString::fromStdString(entry->folder_url), project, target);
         return;
     }
     const QPointer<QObject> requestProject(project), requestTarget(target);
@@ -676,9 +681,9 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
         long long bytes = -1;
     };
     auto wanted = std::make_shared<QList<Wanted>>();
-    const auto plan = [wanted](const edi::online::Entry& e, const QString& structure) {
+    const auto plan = [wanted](const edi::online::Entry& e, const QString& structure, const std::string& base = {}) {
         const edi::online::File& f = e.files.front();
-        const QString path = QString::fromStdString(f.path);
+        const QString path = QString::fromStdString(base.empty() ? f.path : edi::online::location_url(base, f.path));
         wanted->append({path, QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), structure, f.bytes});
     };
     const auto start = [this, generation, fields, kind, bases, requestProject, requestTarget, newTarget, wanted] {
@@ -724,7 +729,8 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
     const QStringList ids = fields.structureIds;
     const edi::online::Entry own = *entry;
     // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-    withIndex(bases, [this, generation, ids, own, plan, start](const edi::online::Index* index, const QString& error, bool unreachable) {
+    withIndex(own.index_base.empty() ? bases : QStringList{QString::fromStdString(own.index_base)},
+              [this, generation, ids, own, plan, start](const edi::online::Index* index, const QString& error, bool unreachable) {
         if (generation != generation_) return;
         if (index == nullptr) {
             fail(error, unreachable);
@@ -737,7 +743,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
                 fail(tr("%1 needs the structure %2, which the collection does not list").arg(QString::fromStdString(own.name.empty() ? own.id : own.name), id), false);
                 return;
             }
-            plan(*found, id);
+            plan(*found, id, own.index_base);  // a web address's files are named by their full URLs
         }
         plan(own, {});
         start();
@@ -783,7 +789,7 @@ void OnlineSearch::loadMany(const QList<int>& rows, QObject* project, QObject* t
         files.push_back(entry->files.front());
         ids.append(QString::fromStdString(entry->id));
     }
-    downloadFiles(files, ids, project, target);
+    downloadFiles(files, ids, {}, project, target);
 }
 
 QStringList OnlineSearch::locations() const {
@@ -792,8 +798,8 @@ QStringList OnlineSearch::locations() const {
     return sources_->urlsOf(source_id_);
 }
 
-void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, const QStringList& ids, QObject* project,
-                                 QObject* target) {
+void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, const QStringList& ids, const QString& folder_url,
+                                 QObject* project, QObject* target) {
     struct Wanted {
         QString path, name, digest;
         long long bytes = -1;
@@ -801,16 +807,13 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
     auto wanted = std::make_shared<QList<Wanted>>();
     QList<CollectionOrigin> origins;
     const bool web = source_id_ == web_source();
-    // A web folder's row names its one entry for every file; rows chosen one by one name each file.
-    const bool folderRow = web && chosen.size() > 1 && ids.size() == static_cast<qsizetype>(chosen.size()) &&
-                           ids.count(ids.front()) == ids.size();
     for (std::size_t i = 0; i < chosen.size(); ++i) {
         const edi::online::File& f = chosen[i];
         const QString path = QString::fromStdString(f.path);
         wanted->append({path, QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), f.bytes});
         // A collection's file keeps its entry and digest; a web address's its URL (ADR-0130).
         if (web)
-            origins.append(CollectionOrigin{{}, QString::fromStdString(f.sha256), path, folderRow ? web_folder_ : QString()});
+            origins.append(CollectionOrigin{{}, QString::fromStdString(f.sha256), path, folder_url});
         else
             origins.append(CollectionOrigin{i < static_cast<std::size_t>(ids.size()) ? ids.at(static_cast<qsizetype>(i)) : QString(),
                                             QString::fromStdString(f.sha256), {}, {}});

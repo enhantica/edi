@@ -228,6 +228,7 @@ class ApplicationInfo : public QObject {
         NumberExponentOf,
         NumberFull,
         NumberPlainFull,
+        NumberInput,
         NumberParameter,
         NumberRuled,
         NumberRounded,

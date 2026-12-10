@@ -84,7 +84,11 @@ std::vector<SeriesGroup> group_series_files(const std::vector<std::string>& name
         for (std::size_t i = 0; i < cut[n].parts.size(); ++i) {
             pattern += i == cut[n].digits[varying] ? std::string("*") : cut[n].parts[i];
         }
-        const auto [it, fresh] = place.try_emplace(pattern, groups.size());
+        // The case of the extension makes no group of its own; the first file's spelling is the pattern's.
+        std::string key = pattern;
+        for (std::size_t i = std::min(key.rfind('.'), key.size()); i < key.size(); ++i)
+            key[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(key[i])));
+        const auto [it, fresh] = place.try_emplace(key, groups.size());
         if (fresh) {
             groups.push_back({pattern, {}});
         }

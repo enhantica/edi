@@ -62,6 +62,10 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths);
 /// project takes a scan asks this before it does, and a fit before it starts. Nothing for a project without a scan, with
 /// an HDF5 series, or whose files cannot be listed, which no reader reaches either. `stop` ends it early.
 void check_scan_files(const Project& project, const std::function<bool()>& stop = {});
+/// check_scan_files for a scan or a series being loaded, and each text file also needs a row the scan can read: a file with
+/// only a header is named here, before the project takes any. A fit does not ask it, so a saved scan keeps fitting the
+/// files before such a one.
+void check_new_scan_files(const Project& project, const std::function<bool()>& stop = {});
 /// The datasets of `project`'s scan as `demand`'s file list names them, before the project reads from it.
 ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand);
 

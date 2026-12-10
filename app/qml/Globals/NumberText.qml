@@ -7,7 +7,8 @@ import edi.app
 
 // The one rule for a number shown in the app (the owner, 2026-12-10; ADR-0017 §21): plain decimals, unless the same
 // digits times a power of ten are strictly shorter as shown (`4680`, `10000`, `0.00056`, but `1.25×10⁸`). Outside
-// 0.001 <= |x| < 1000 a value without an uncertainty has three significant digits. A value with an uncertainty is rounded
+// 0.001 <= |x| < 1000 a value without an uncertainty has three significant digits in a table and up to six in a field
+// (`entered`). A value with an uncertainty is rounded
 // by the project's rule for standard uncertainties, and each of the two takes its own shorter form, never the other's
 // power of ten (`4677.88`, `0.56`). The text never depends on the cell's width or on whether the parameter is free; a
 // field being edited shows the value in plain digits (`full`). The displayed texts come from edi::table_number and
@@ -62,7 +63,24 @@ QtObject {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberParameter, value, error, digits, undefined);
     }
 
-    // A parameter's value as a table cell and a field show it while it is not edited (the owner, 2026-11-22 and
+    // A parameter's value as a field shows it while it is not edited: as a table cell does, but up to six significant digits
+    // at every size, where a table has three outside 0.001 to 1000. A calibration of 2401 reads 2401 (the owner,
+    // 2026-12-10).
+    function entered(item) {
+        const text = shown(item, 6);
+        if (item === null || item.hasUncertainty && item.uncertainty > 0 || !/[0-9]/.test(text) || text.indexOf("/") >= 0)
+            return text;
+        const size = Math.abs(item.value);
+        return size === 0 || size >= 0.001 && size < 1000 || !isFinite(size) ? text : ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, item.value, undefined, undefined, undefined);
+    }
+
+    // The number a shown text stands for: without its s.u. and its unit sign, its power of ten read.
+    function numberOf(text) {
+        const digits = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+        return Number(String(text).trim().replace(/\([^)]*\)/, "").replace(/ ?[%°]$/, "").replace(/−/g, "-").replace(/×10(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/, (all, sign, power) => "e" + (sign !== "" ? "-" : "") + Array.from(power, digit => digits.indexOf(digit)).join("")));
+    }
+
+    // A parameter's value as a table cell shows it while it is not edited (the owner, 2026-11-22 and
     // 2026-12-10): as the project file spells it, unless it has no s.u. to give its digits and more than `digits`
     // significant ones; then rounded to those. The popup, the hover text and the editor keep every digit.
     function shown(item, digits) {
@@ -72,13 +90,12 @@ QtObject {
         return item.fileValue !== "" && (uncertainty > 0 || significantDigitsOf(item.fileValue) <= digits) ? item.fileValue : parameter(item.value, uncertainty, digits);
     }
 
-    // Whether `text`, what a cell or a field shows for `item`, has fewer digits than the number stored. A fraction and a
-    // size shown as ∞ stand for their number whole.
+    // Whether `text`, what a cell or a field shows for `item`, is another number than the one stored. A fraction and a size
+    // shown as ∞ stand for their number whole.
     function hidesDigits(item, text) {
         if (item === null || !/[0-9]/.test(text) || text.indexOf("/") >= 0)
             return false;
-        const stored = String(full(item.value)).trim().replace(/^[-+−]/, "").split(/[eE×(]/)[0].replace(".", "");
-        return stored.replace(/^0+/, "").replace(/0+$/, "").length > significantDigitsOf(text);
+        return numberOf(text) !== item.value;
     }
 
     // `value` and its uncertainty `error` rounded by the open project's rule: the `value`, `su` and `bracket`

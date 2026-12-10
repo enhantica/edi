@@ -10,9 +10,11 @@
 #include "assistant_result.hpp"
 #include "../../core/src/canonical_encoding.hpp"
 #include <limits>
+#include <set>
 #include <tuple>
 #include <bit>
 #include <QScopeGuard>
+#include <QSet>
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -399,7 +401,11 @@ void Session::releaseTemporaryRoots(const QStringList& candidates,const QString&
         retainTemporaryRoots(candidates);
         if(retained_temporary_roots_.isEmpty())return;
         QStringList closure;
-        const auto add=[&](const QString& path){if(!path.isEmpty() && !closure.contains(path))closure.append(path);};
+        QSet<QString> added;
+        const auto add=[&](const QString& path) {
+            if(path.isEmpty() || added.contains(path))return;
+            added.insert(path);closure.append(path);
+        };
         add(openedFrom);
         for(const auto& source:pending_open_sources_)add(source);
         const auto addModel=[&](ProjectViewModel* owner) {
@@ -408,7 +414,9 @@ void Session::releaseTemporaryRoots(const QStringList& candidates,const QString&
             add(QString::fromStdString(model.scan_data_root));add(QString::fromStdString(model.archive));
             if(model.sequential_fit.declared()) {
                 const auto scan=edi::scan_datasets(model);add(QString::fromStdString(scan.directory));
-                for(const auto& file:scan.files)add(QDir(QString::fromStdString(scan.directory)).filePath(QString::fromStdString(file)));
+                // A series in one HDF5 file names that file as its directory: its datasets are no files of their own.
+                if(!QFileInfo(QString::fromStdString(scan.directory)).isFile())
+                    for(const auto& file:scan.files)add(QDir(QString::fromStdString(scan.directory)).filePath(QString::fromStdString(file)));
             }
             if(const auto& staged=owner->retired_result_) {
                 add(staged->directory);add(staged->recovery_directory);
@@ -443,11 +451,13 @@ void Session::releaseTemporaryRoots(const QStringList& candidates,const QString&
             std::error_code error;
             const bool exists=std::filesystem::exists(directory,error);
             if(error)return true;
+            std::set<std::filesystem::path> compared;  // a folder's files share their ancestors
             for(const auto& path:closure) {
                 auto cursor=physical(path);
                 // Canonical ancestors plus filesystem equivalence cover aliases,
                 // directory mounts, descendant paths and not-yet-written leaves.
                 for(;;) {
+                    if(!compared.insert(cursor).second)break;
                     if(exists && std::filesystem::exists(cursor,error)) {
                         if(std::filesystem::equivalent(directory,cursor,error))return true;
                         if(error)return true;
