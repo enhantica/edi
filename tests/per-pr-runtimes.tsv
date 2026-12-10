@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T15:37:26Z
+# measured_utc = 2026-12-10T17:44:23Z
 #
+# Recorded from: edi-timings.txt at f5d62ac7b (26 scoped nodes; prior bank retained)
 # Merged task and development runtime inventories by node and fixture key without remeasurement.
 # Task bank rendered 2026-12-10T04:46:15Z.
 # Task bank rendered 2026-12-10T04:31:40Z.
@@ -68,12 +69,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315635
+# inventory_python = 315661
 # inventory_cpp = 64
-# inventory_measured = 222214
+# inventory_measured = 222240
 # inventory_unmeasured = 93485
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119567
+# inventory_pr_python = 119593
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -312132,6 +312133,18 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.000	tests/test_c34_t1a_selector_arity.py::test_separated_ignore_value_excludes_the_notebook_and_keeps_the_real_target
 0.000	tests/test_c34_t1a_selector_arity.py::test_separated_rootdir_value_is_consumed_and_target_kept
 0.000	tests/test_c34_t1a_selector_arity.py::test_unknown_bare_option_refuses_fail_closed
+1.000	tests/test_calc_and_fit_records.py::test_a_fit_records_its_agreement_factors[banks0]
+0.500	tests/test_calc_and_fit_records.py::test_a_fit_records_its_agreement_factors[banks1]
+0.560	tests/test_calc_and_fit_records.py::test_calc_finds_a_bank_as_the_loader_does[  data_]
+0.480	tests/test_calc_and_fit_records.py::test_calc_finds_a_bank_as_the_loader_does[DATA_]
+0.480	tests/test_calc_and_fit_records.py::test_calc_keeps_the_line_ends
+0.540	tests/test_calc_and_fit_records.py::test_calc_keeps_what_follows_the_series[# my comment\n]
+0.820	tests/test_calc_and_fit_records.py::test_calc_keeps_what_follows_the_series[_my.note kept\n]
+0.480	tests/test_calc_and_fit_records.py::test_calc_keeps_what_follows_the_series[loop_\n_my.id\n_my.value\n1 2.5\n]
+1.080	tests/test_calc_and_fit_records.py::test_calc_writes_each_bank_into_its_own_block
+0.340	tests/test_calc_and_fit_records.py::test_independent_fits_leave_no_record_of_one_of_them
+0.490	tests/test_calc_and_fit_records.py::test_the_checksum_skips_excluded_rows
+0.290	tests/test_calc_and_fit_records.py::test_the_report_names_the_file_that_holds_a_bank
 0.040	tests/test_calibration_writes.py::test_a_stored_group_is_dropped_when_its_activation_is_refused
 0.030	tests/test_calibration_writes.py::test_activation_admits_a_valid_pair_in_either_order[order0]
 0.030	tests/test_calibration_writes.py::test_activation_admits_a_valid_pair_in_either_order[order1]
@@ -312151,6 +312164,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.070	tests/test_content_check_release.py::test_the_release_squash_skips_dev_commits
 0.070	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_files
 0.080	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_title
+0.020	tests/test_experiment_cif_blocks.py::test_the_blocks_around_the_measurement_are_passed_over
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_calibrated_type_and_parameter_slots
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_existing_experiment_accepts_measured_data[constant wavelength-two_theta-PdCwlData-points0]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_existing_experiment_accepts_measured_data[time-of-flight-time_of_flight-PdTofData-points1]
@@ -312397,6 +312411,19 @@ UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_pdcif_calibration_items_belong_to_the_coefficient_rows[True-coeff_su]
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_pdcif_calibration_items_belong_to_the_coefficient_rows[True-diffractogram_id]
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_pdcif_calibration_items_belong_to_the_coefficient_rows[True-id]
+0.110	tests/test_line_shifts_in_files.py::test_a_shift_no_one_gave_is_a_fixed_zero_and_is_not_written
+0.160	tests/test_line_shifts_in_files.py::test_a_shift_the_user_changed_is_written[change0-calib_sample_displacement]
+0.140	tests/test_line_shifts_in_files.py::test_a_shift_the_user_changed_is_written[change0-calib_sample_transparency]
+0.100	tests/test_line_shifts_in_files.py::test_a_shift_the_user_changed_is_written[change1-calib_sample_displacement]
+0.090	tests/test_line_shifts_in_files.py::test_a_shift_the_user_changed_is_written[change1-calib_sample_transparency]
+0.070	tests/test_line_shifts_in_files.py::test_a_zero_the_file_gave_stays
+1.860	tests/test_magnetic_child_reflections.py::test_a_child_has_the_size_broadening_of_its_parent
+2.120	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[cosio]
+0.960	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[lbco]
+0.730	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[mnte]
+1.900	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[nio]
+0.170	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[False]
+0.160	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[True]
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::GitHub file and folder links pin the resolved commit
