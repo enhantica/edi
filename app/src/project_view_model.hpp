@@ -833,10 +833,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE bool applyDataLoadDefaults(bool background = true);
     // Why `value` is refused for the essential `item` of the load that is asking (the Main tab's rule, a wavelength the
     // calculation cannot hold included); empty when it is admitted.
-    Q_INVOKABLE QString essentialValueRefusal(const QString& item, double value) const;
+    Q_INVOKABLE QString essentialValueRefusal(const QString& item, double value);
     // The refusals of the popup's whole draft (a list of {item, value}, an empty field left out), by item: each answer
     // alone and the answers together (the X-ray pair), as the apply will check them; an item absent is admitted.
-    Q_INVOKABLE QList<edi_app::DataLoadRefusal> essentialDraftRefusals(const QList<edi_app::DataLoadAnswer>& draft) const;
+    // A pattern whose answers are those of the last call keeps its result.
+    Q_INVOKABLE QList<edi_app::DataLoadRefusal> essentialDraftRefusals(const QList<edi_app::DataLoadAnswer>& draft);
+    // How many patterns these calls checked, and how many times they copied the project.
+    struct DraftChecks {
+        std::size_t patterns = 0;
+        std::size_t project_copies = 0;
+    };
+    DraftChecks draftChecks() const { return draft_checks_; }
     DataLoadQuestion dataLoadQuestion() const { return data_load_question_; }
     bool askDataLoadOptions() const { return ask_data_load_options_; }
     void setAskDataLoadOptions(bool ask);
@@ -1979,6 +1986,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool own_detector = false;
         QString bank{};       // its bank, in a file of several
         QString bank_file{};  // its file, in a load of several
+        // The answers last checked for this pattern and what was refused, by field: checked again only for other answers.
+        struct Checked {
+            quint64 revision = 0;
+            std::vector<std::pair<std::string, double>> answers;
+            QMap<QString, QString> refused;
+        };
+        std::optional<Checked> checked{};
     };
     // What a load of GSAS files says once, however many it has, after all of them are in (edi ADR-0136).
     struct GsasNotes {
@@ -2104,7 +2118,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The popup's field that holds `item` of this preview: the item, or a bank's own field.
     static QString essentialKey(const ReadPreview& preview, const std::string& item);
     // The answers to what this preview lacks, as item and value.
-    static std::vector<std::pair<std::string, double>> answersFor(const ReadPreview& preview, const QList<DataLoadAnswer>& answers);
+    static std::vector<std::pair<std::string, double>> answersFor(const ReadPreview& preview, const QHash<QString, double>& answers);
     // The pattern each of the plan's `produced` experiments was made from.
     static std::vector<PatternKey> plannedPatterns(const LoadPlan& plan);
     // The options the experiment made from `pattern` takes: the popup's choices while there are any, else the defaults.
@@ -2135,6 +2149,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void noteLoaded(const LoadNotes& notes, const GsasNotes& gsas);
     void noteLoaded(const QString& name, const edi::DataLoadOutcome& outcome);
     DataLoadQuestion data_load_question_;
+    DraftChecks draft_checks_;
     bool ask_data_load_options_ = true;
     // Drops the running load and settles it as not loaded.
     void dropDataLoad();

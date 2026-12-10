@@ -124,6 +124,20 @@ void check_load_options(const Project& project, std::size_t index, const DataLoa
 /// which shows each at its field. Each answer alone (range, reach), then the answers together (calibration_refusals).
 std::vector<std::pair<std::string, std::string>> load_option_refusals(const Project& project, std::size_t index,
                                                                       const DataLoadOptions& options);
+/// The same check for the patterns of one load, each as the load would make it: in `project` in place of the experiment
+/// of its name, or beside the others. `project` is not changed, and is copied once at most, when the first wavelength's
+/// reach is checked.
+class LoadOptionCheck {
+   public:
+    explicit LoadOptionCheck(const Project& project) : project_(project) {}
+    std::vector<std::pair<std::string, std::string>> refusals(const BraggPdExperiment& pattern, const DataLoadOptions& options);
+    std::size_t project_copies() const { return scratch_ ? 1 : 0; }
+
+   private:
+    std::string reach_refusal(const BraggPdExperiment& pattern, bool second, double value);
+    const Project& project_;
+    std::optional<Project> scratch_;
+};
 /// Applies `options` to experiment `index` of `project`, in this order: the essential values, the excluded regions,
 /// the background, the scale. Meant for the detached project a load prepares off the GUI thread; the caller publishes
 /// the result as one edit, so a refusal here (std::invalid_argument, as check_load_options) leaves the live project

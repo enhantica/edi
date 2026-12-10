@@ -13324,7 +13324,14 @@ std::string wavelength_refusal(const Project& live, const Parameter& parameter, 
     }
     try {
         WorkSnapshot candidate = snapshot_for_work(live);
-        Project& project = candidate.project;
+        return wavelength_refusal_in(candidate.project, holder, second, value);
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the calculation reports it
+    }
+    return {};
+}
+
+std::string wavelength_refusal_in(Project& project, std::size_t holder, bool second, double value) {
+    try {
         InstrumentBase& instrument = project.experiments[holder]->instrument;
         assign_value(second ? *instrument.setup_wavelength_2 : *instrument.setup_wavelength, value);
         // The engine project as Project::calculate prepares and builds it, every dependent at its value.

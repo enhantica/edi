@@ -180,12 +180,15 @@ struct LoadWindow {
     }
     // Into the field of `item`; false without one.
     bool type(const QString& item, double value) const {
+        return set(QStringLiteral("dataLoad.essential.") + item, "text", QString::number(value));
+    }
+    bool set(const QString& name, const char* property, const QVariant& value) const {
         if (!QTest::qWaitFor([this] { return dialog->property("opened").toBool(); }, 5000)) return false;
         QList<QQuickItem*> items{qobject_cast<QQuickWindow*>(root.data())->contentItem()};
         if (auto* content = dialog->property("contentItem").value<QQuickItem*>()) items.append(content);
         while (!items.isEmpty()) {
             QQuickItem* at = items.takeLast();
-            if (at->objectName() == QStringLiteral("dataLoad.essential.") + item) return at->setProperty("text", QString::number(value));
+            if (at->objectName() == name) return at->setProperty(property, value);
             items.append(at->childItems());
         }
         return false;
@@ -1454,6 +1457,103 @@ private slots:
         QCOMPARE(experiments.size(), before + 6);
         const double expected[] = {1100, 1200, 2100, 2200, 3100, 4100};
         for (std::size_t i = 0; i < 6; ++i) QCOMPARE(experiments[before + i]->instrument.calib_d_to_tof_linear.value.get(), expected[i]);
+    }
+
+    // The window checks each file's starting DIFC once, and after an edit the edited file's alone, without a copy of the
+    // project: counted for 160 files, the first and the last of them edited.
+    void theWindowChecksEachFileOnce() {
+        constexpr int count = 160;
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (int i = 1; i <= count; ++i) {
+            const QString path = root.filePath(QStringLiteral("run_%1.gsa").arg(i, 3, 10, QLatin1Char('0')));
+            QVERIFY(write(path, "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        LoadWindow window;
+        QVERIFY2(window.dialog, qPrintable(window.error));
+        ProjectViewModel* project = freshProject(*window.session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        const std::size_t before = project->project().experiments.size();
+        const bool started = project->loadDatasets(project->experimentModels().constFirst(), files, false, true);
+        const int load = project->startedDataLoad();
+        QVERIFY2(wait_for_load_question(*project, started) == LoadWait::asking, qPrintable(project->lastError()));
+        const QList<DataLoadEssential> asked = project->dataLoadQuestion().essentials;
+        QCOMPARE(asked.size(), count);
+        QCOMPARE(asked.front().file, QStringLiteral("run_001.gsa"));
+        QCOMPARE(asked.back().file, QStringLiteral("run_160.gsa"));
+        // Off, and the window is open: every field has its starting value.
+        for (const char* step : {"dataLoad.excludedRegions", "dataLoad.background", "dataLoad.scale"})
+            QVERIFY(window.set(QString::fromLatin1(step), "checked", false));
+        QCOMPARE(project->draftChecks().patterns, std::size_t{count});
+
+        QVERIFY(window.type(asked.front().item, 1500));
+        QCOMPARE(project->draftChecks().patterns, std::size_t{count + 1});
+        QVERIFY(window.dialog->property("acceptable").toBool());
+        // A refused value stays refused while another field is edited.
+        QVERIFY(window.type(asked.back().item, -1));
+        QCOMPARE(project->draftChecks().patterns, std::size_t{count + 2});
+        QVERIFY(!window.dialog->property("acceptable").toBool());
+        QVERIFY(window.dialog->property("essentialsRefusal").toString().contains(QStringLiteral("run_160.gsa")));
+        QVERIFY(window.type(asked.front().item, 1600));
+        QCOMPARE(project->draftChecks().patterns, std::size_t{count + 3});
+        QVERIFY(!window.dialog->property("acceptable").toBool());
+        QVERIFY(window.type(asked.back().item, 2500));
+        QCOMPARE(project->draftChecks().patterns, std::size_t{count + 4});
+        QCOMPARE(project->draftChecks().project_copies, std::size_t{0});
+
+        QVERIFY(window.accept());
+        QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+        const auto& experiments = project->project().experiments;
+        QCOMPARE(experiments.size(), before + count);
+        QCOMPARE(experiments[before]->instrument.calib_d_to_tof_linear.value.get(), 1600.0);
+        QCOMPARE(experiments[before + 1]->instrument.calib_d_to_tof_linear.value.get(), edi::kStartDtofLinear);
+        QCOMPARE(experiments[before + count - 1]->instrument.calib_d_to_tof_linear.value.get(), 2500.0);
+    }
+
+    // A copied series of joint fits asks for the DIFC of each of its experiments, and saves both.
+    void aSeriesOfJointFitsAsksForEachDifc() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* name : {"a_1.gsa", "a_2.gsa", "b_1.gsa", "b_2.gsa"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(path, "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        LoadWindow window;
+        QVERIFY2(window.dialog, qPrintable(window.error));
+        ProjectViewModel* project = freshProject(*window.session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        const bool started = project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, true);
+        const int load = project->startedDataLoad();
+        QVERIFY2(wait_for_load_question(*project, started) == LoadWait::asking, qPrintable(project->lastError()));
+        const QList<DataLoadEssential> asked = project->dataLoadQuestion().essentials;
+        QCOMPARE(asked.size(), 2);
+        QCOMPARE(asked[0].file, QStringLiteral("a_1.xye"));
+        QCOMPARE(asked[1].file, QStringLiteral("b_1.xye"));
+        QVERIFY(window.type(asked[0].item, 1500));
+        QVERIFY(window.type(asked[1].item, 2500));
+        QVERIFY(window.accept());
+        QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(window.session->saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(window.session->lastError()));
+        const edi::Project reopened = edi::load_project(saved.toStdString());
+        for (const edi::Project* held : {&project->project(), &reopened}) {
+            const auto& members = held->sequential_fit.experiments;
+            QCOMPARE(members.size(), std::size_t{2});
+            QCOMPARE(held->experiments.size(), std::size_t{2});
+            QCOMPARE(members[0]->file_pattern, std::string("a_*.xye"));
+            QCOMPARE(members[1]->file_pattern, std::string("b_*.xye"));
+            QCOMPARE(held->experiments[0]->instrument.calib_d_to_tof_linear.value.get(), 1500.0);
+            QCOMPARE(held->experiments[1]->instrument.calib_d_to_tof_linear.value.get(), 2500.0);
+        }
     }
 
     // Bank 1 is noisy over its last points and bank 2 over its first: each is fitted without its own noisy end only. The

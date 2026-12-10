@@ -6060,12 +6060,11 @@ QString ProjectViewModel::essentialKey(const ReadPreview& preview, const std::st
 }
 
 std::vector<std::pair<std::string, double>> ProjectViewModel::answersFor(const ReadPreview& preview,
-                                                                         const QList<DataLoadAnswer>& answers) {
+                                                                         const QHash<QString, double>& answers) {
     std::vector<std::pair<std::string, double>> found;
     for (const edi::EssentialValue& missing : preview.missing) {
         const QString key = essentialKey(preview, missing.item);
-        const auto answer = std::ranges::find(answers, key, &DataLoadAnswer::item);
-        if (answer != answers.end()) found.emplace_back(missing.item, answer->value);
+        if (const auto answer = answers.constFind(key); answer != answers.cend()) found.emplace_back(missing.item, *answer);
     }
     return found;
 }
@@ -6267,8 +6266,10 @@ bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bo
     emit dataLoadQuestionChanged();
     if (!self || retired_) return false;
     LoadChoices parsed;
+    QHash<QString, double> answers;
+    for (const DataLoadAnswer& answer : essentials) answers.insert(answer.item, answer.value);
     for (const ReadPreview& preview : pending.previews)
-        parsed.patterns[preview.pattern] = {answersFor(preview, essentials), preview.regions};
+        parsed.patterns[preview.pattern] = {answersFor(preview, answers), preview.regions};
     parsed.excluded_regions = excludedRegions;
     parsed.background = background;
     parsed.scale = scale;
@@ -6290,48 +6291,47 @@ bool ProjectViewModel::applyDataLoadDefaults(bool background) {
     return applyDataLoad(essentials, true, background, true, data_load_question_.copy);
 }
 
-QString ProjectViewModel::essentialValueRefusal(const QString& item, double value) const {
+QString ProjectViewModel::essentialValueRefusal(const QString& item, double value) {
     for (const DataLoadRefusal& refusal : essentialDraftRefusals({DataLoadAnswer{item, value}})) {
         if (refusal.item == item) return refusal.message;
     }
     return {};
 }
 
-QList<DataLoadRefusal> ProjectViewModel::essentialDraftRefusals(const QList<DataLoadAnswer>& draft) const {
+QList<DataLoadRefusal> ProjectViewModel::essentialDraftRefusals(const QList<DataLoadAnswer>& draft) {
     if (!pending_load_ || !pending_load_->asking) return {};
     QMap<QString, QString> refused;
-    // The whole draft, checked against every experiment of the load that lacks a value, each as the load would make it,
-    // in a copy of the project: each answer alone (the Main tab's rule, a wavelength the calculation cannot hold
-    // included), then the answers together (the X-ray pair), edi::load_option_refusals, the apply's own check.
-    QList<DataLoadAnswer> answers;
+    // Every experiment of the load that lacks a value, as the load would make it: each answer alone (the Main tab's rule,
+    // a wavelength the calculation cannot hold included), then the answers together (the X-ray pair), as the apply checks
+    // them.
+    QHash<QString, double> answers;
     for (const DataLoadAnswer& answer : draft) {
-        if (std::isfinite(answer.value)) answers.append(answer);
+        if (std::isfinite(answer.value)) answers.insert(answer.item, answer.value);
         else refused.insert(answer.item, tr("Enter a number"));
     }
-    for (const ReadPreview& preview : pending_load_->previews) {
+    edi::LoadOptionCheck check(*project_);
+    for (ReadPreview& preview : pending_load_->previews) {
         edi::DataLoadOptions options;
         options.essentials = answersFor(preview, answers);
-        if (options.essentials.empty()) continue;
-        try {
-            edi::Project copy(*project_);
-            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(copy.experiments.begin(), copy.experiments.end());
-            const std::string key = edi::KeyTraits<edi::BraggPdExperiment>::canonical(preview.experiment->name);
-            std::size_t at = held.size();
-            for (std::size_t i = 0; i < held.size(); ++i)
-                if (edi::KeyTraits<edi::BraggPdExperiment>::canonical(held[i]->name) == key) at = i;
-            if (at == held.size()) held.push_back(std::make_shared<edi::BraggPdExperiment>(*preview.experiment));
-            else held[at] = std::make_shared<edi::BraggPdExperiment>(*preview.experiment);
-            copy.experiments.assign(std::move(held));
-            copy.adopt_experiments();
-            for (const auto& [item, refusal] : edi::load_option_refusals(copy, at, options)) {
-                const QString name = essentialKey(preview, item);
-                if (!refused.contains(name)) refused.insert(name, QString::fromUtf8(refusal.c_str()));
+        if (!preview.checked || preview.checked->revision != revision_ || preview.checked->answers != options.essentials) {
+            ReadPreview::Checked checked{revision_, options.essentials, {}};
+            if (!options.essentials.empty()) {
+                ++draft_checks_.patterns;
+                try {
+                    for (const auto& [item, refusal] : check.refusals(*preview.experiment, options)) {
+                        const QString name = essentialKey(preview, item);
+                        if (!checked.refused.contains(name)) checked.refused.insert(name, QString::fromUtf8(refusal.c_str()));
+                    }
+                } catch (const std::exception& refusal) {
+                    checked.refused.insert(essentialKey(preview, options.essentials.front().first), QString::fromUtf8(refusal.what()));
+                }
             }
-        } catch (const std::exception& refusal) {
-            const QString name = essentialKey(preview, options.essentials.front().first);
-            if (!refused.contains(name)) refused.insert(name, QString::fromUtf8(refusal.what()));
+            preview.checked = std::move(checked);
         }
+        for (const auto& [name, refusal] : preview.checked->refused.asKeyValueRange())
+            if (!refused.contains(name)) refused.insert(name, refusal);
     }
+    draft_checks_.project_copies += check.project_copies();
     QList<DataLoadRefusal> result;
     result.reserve(refused.size());
     for (auto it = refused.cbegin(); it != refused.cend(); ++it) {

@@ -35,10 +35,14 @@ AppDialog {
     property var essentialRefusals: ({})
     // An optional value (an X-ray tube's second line) may stay empty.
     readonly property bool essentialsOk: essentials.every(e => (essentialRefusals[e.item] ?? "") === "" && (e.optional === true || String(essentialTexts[e.item] ?? "").trim() !== ""))
-    // Every field is checked again whenever one changes: the X-ray pair is valid or not only together.
     function checkEssential(item, text) {
         const texts = Object.assign({}, essentialTexts);
         texts[item] = text;
+        checkEssentials(texts);
+    }
+    // The whole draft, as the X-ray pair is valid or not only together. The project checks again only the patterns whose
+    // answers changed.
+    function checkEssentials(texts) {
         essentialTexts = texts;
         const draft = [];
         const refusals = {};
@@ -70,22 +74,17 @@ AppDialog {
         // Prefilled with the experiment's current value (the start value it was built with when nothing set it), to
         // confirm or replace; selected on focus so typing replaces it.
         const texts = {};
-        const refusals = {};
         for (const value of asked.essentials) {
             // The plain number, so the text the check reads is the number shown (not 7.00×10³).
             texts[value.item] = value.present === true ? String(Number(value.value)) : "";
-            refusals[value.item] = "";
         }
-        essentialTexts = texts;
-        essentialRefusals = refusals;
         // Every step on, on every load (the owner, 2026-11-30).
         regionsBox.checked = true;
         backgroundBox.checked = true;
         scaleBox.checked = true;
         // ADR-0069's preset for data from a collection or a web address (ADR-0130).
         copyBox.checked = asked.copy;
-        for (const value of asked.essentials)
-            checkEssential(value.item, texts[value.item]);
+        checkEssentials(texts);
         answered = false;
         open();
     }
