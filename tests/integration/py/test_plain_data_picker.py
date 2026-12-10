@@ -31,6 +31,18 @@ def by_id(text, name):
     return text[begin:end]
 
 
+def picker_format_bindings(marker, existing_scope):
+    formats = '{\n' + marker + existing_scope.split('    function chooseData(', 1)[0] + '}'
+    data_types = block(formats, 'function dataTypes(')
+    return {
+        'DATA_FILTER': property_value(formats, 'dataFilter'),
+        'WEB_TYPES': property_value(formats, 'webTypes'),
+        'REFLECTION_TYPES': property_value(formats, 'reflectionTypes'),
+        'PATTERN_TYPES': property_value(formats, 'patternTypes'),
+        'DATA_TYPES': data_types[data_types.index('{') :],
+    }
+
+
 def require_picker(text, browser, scenario='accepted', *, sample_form='powder', grouped=False):
     selected = block(text, 'function chooseDataForSelected(')
     dialog = by_id(text, 'dataDialog')
@@ -42,8 +54,6 @@ def require_picker(text, browser, scenario='accepted', *, sample_form='powder', 
     # Keep the old empty-target vectors as refusal controls: Create now owns creation.
     no_target = scenario in {'create-target', 'empty-cancelled', 'empty-failed'}
     _, marker, existing_scope = text.partition('    readonly property string dataFilter:')
-    formats = '{\n' + marker + existing_scope.split('    function chooseData(', 1)[0] + '}'
-    data_types = block(formats, 'function dataTypes(')
     program = """
 let calls=[];
 const ExperimentViewModel={SingleCrystal:'single crystal'};
@@ -132,11 +142,7 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
     substitutions = {
         'BROWSER': json.dumps(browser),
         'SAMPLE_FORM': json.dumps(sample_form),
-        'DATA_FILTER': property_value(formats, 'dataFilter'),
-        'WEB_TYPES': property_value(formats, 'webTypes'),
-        'REFLECTION_TYPES': property_value(formats, 'reflectionTypes'),
-        'PATTERN_TYPES': property_value(formats, 'patternTypes'),
-        'DATA_TYPES': data_types[data_types.index('{') :],
+        **picker_format_bindings(marker, existing_scope),
         'DIALOG_PATTERNS': property_value(dialog, 'patterns'),
         'LOAD_DATA_FILE': block(text, 'function loadDataFile('),
         'CHOOSE': block(text, 'function chooseData('),
