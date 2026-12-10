@@ -866,7 +866,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE int countFilePatterns(const QUrl& file);
     /// Whether several files can be loaded together, one pattern each: the answer comes from a worker as filesChecked
     /// with the returned request number, a file holding a series refused by name. 0 when no file is NeXus or HDF5.
-    Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files);
+    /// `inWindow` has the refusal come as filesRefused, for the window that asked to show.
+    Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files, bool inWindow = false);
     /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project;
     /// `copy` false links the file. The load's popup does not ask copy or link again.
     Q_INVOKABLE bool loadFirstPattern(edi_app::ExperimentViewModel* experiment, const QUrl& file, bool copy);
@@ -874,6 +875,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// storedLoadRefused, for the window that asked to show.
     Q_INVOKABLE bool loadDataStored(edi_app::ExperimentViewModel* experiment, const QUrl& file,
                                     const edi_app::CollectionOrigin& origin, bool copy);
+    /// Between the two calls a refusal is held instead of announced, for the window that starts a load to show one made
+    /// at once. releaseRefusals returns what was held when nothing started; when the load did, it announces it.
+    Q_INVOKABLE void holdRefusals() { held_refusals_.emplace(); }
+    Q_INVOKABLE QString releaseRefusals(bool started);
     /// Has the load just started refuse as storedLoadRefused too, and returns its number (startedDataLoad).
     Q_INVOKABLE int refuseStartedLoadInWindow() { return stored_load_ = started_load_; }
     /// Where a downloaded `file` came from, kept while the series question asks how to load it: loadDatasets and
@@ -1208,6 +1213,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void seriesGroupsPreviewed(int request, const QString& text, bool valid);
     // countFilePatterns' answer: the patterns, 1 for a file that is no series or cannot be read (its load says why).
     void filePatternsCounted(int request, int patterns);
+    // In place of `refused` for a checkFilesTogether asked by a window, before its filesChecked.
+    void filesRefused(int request, const QString& reason);
     // checkFilesTogether's answer; not accepted, the refusal has been announced.
     void filesChecked(int request, bool accepted);
     // A message for the status bar's Messages (Session lists it): a load's account, a removal's links.
@@ -2102,6 +2109,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     CollectionOrigin load_origin_;
     qint64 load_origin_bytes_ = -1;
     std::optional<bool> stored_copy_;  // the same, for loadFirstPattern and loadDataStored
+    std::optional<QStringList> held_refusals_;  // set between holdRefusals and releaseRefusals
     int stored_load_ = 0;              // the load whose refusal comes as storedLoadRefused
     int second_load_ = 0;              // the load whose second phase runs, or ran last (second_phase_)
     // A load attempt while it is staged and published, by its load id (edi ADR-0126, the copy's states): its copied

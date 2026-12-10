@@ -1407,8 +1407,9 @@ the command line keep their own forms.
 
 A number that does not fit its cell is never cut short or written again: the cell keeps the text the rule writes and
 draws it smaller, so a column's width changes neither the digits nor the form (the owner, 2026-12-10, replacing the
-switch to scientific notation of 2026-10-22). Hovering shows every digit the number holds, written plainly, and a field
-being edited shows the value as edited at the full size. The size is set again whenever the column's width changes. It applies to every numeric table cell: the
+switch to scientific notation of 2026-10-22). Hovering shows every digit the number holds, written plainly. A parameter's
+field and table cell show it also with room for the text, whenever the text has fewer digits than the number stored, and with
+tooltips Off. A field being edited shows the value as edited at the full size. The size is set again whenever the column's width changes. It applies to every numeric table cell: the
 parameter values on every page, the Analysis table's s.u., min and max, the editable number cells (excluded regions,
 atom sites, scattering lengths, constraints), the measured data and reflections tables, the fit's start values, a
 scan's extracted values and the fit results dialog's agreement factors. It changes only what the screen shows: the

@@ -365,6 +365,21 @@ bool is_gsas_data_file(const std::string& path);
 /// converted when they are loaded and kept in the project. The text names the file `name`, when the one at `path` is a
 /// copy of it.
 std::string gsas_data_refusal(const std::string& path, const std::string& name = {});
+/// The kind of measured data a file's name says it holds, by its extension in either case.
+enum class MeasuredFileType {
+    None,         ///< no measured data
+    Text,         ///< columns of numbers: a pattern, or a single crystal's reflections
+    Reflections,  ///< .int and .hkl, reflections only
+    Hdf5,         ///< NeXus and HDF5 patterns
+    Gsas          ///< .gss, .gsa, .gda, .gsas or .fxye, refused by gsas_data_refusal where it has a BANK record
+};
+/// The extensions of MeasuredFileType::Text and Reflections, with their dots.
+const std::vector<std::string>& text_data_extensions();
+MeasuredFileType measured_file_type(const std::string& name);
+/// The one rule for which files of a folder are its measurements, for a folder on this computer and at a web address,
+/// when it is loaded and when a linked one is listed again: every file but None. A folder loaded as powder data leaves out
+/// Reflections too: FullProf writes them beside the patterns.
+bool is_folder_measurement(const std::string& name, SampleFormEnum sample);
 /// Either of the two for a file a saved project links, from this computer or downloaded: the project opens without those
 /// data, keeps the link and says why, and its other links are read.
 std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path);
@@ -729,7 +744,7 @@ DataKind data_kind(const BraggPdExperiment& experiment);
 /// naming the value still missing or a point the wavelength does not reach.
 void convert_pending_axis(BraggPdExperiment& experiment);
 /// The experiment's own wavelength and d-to-TOF conversion, each left empty while it is the start value nobody set
-/// (ADR-0126): what a NeXus axis conversion falls back on.
+/// (ADR-0126) or zero: what a NeXus axis conversion falls back on.
 InstrumentPreset experiment_calibration(const BraggPdExperiment& experiment);
 struct ReflectionRead;
 struct DataFileRead {

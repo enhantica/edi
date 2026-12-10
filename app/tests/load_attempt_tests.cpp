@@ -849,6 +849,66 @@ private slots:
         QVERIFY(edi::gsas_data_refusal(std::string(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5")).empty());
     }
 
+    // Which files of a folder are its measurements, and which of them keep it from being a scan: the one that differs is
+    // named with its own reason, a GSAS file by what it holds and not by its name.
+    void aFolderIsJudgedByAllItsMeasurements() {
+        using edi::MeasuredFileType;
+        for (const char* name : {"a.xye", "a.XY", "a.dat", "a.txt", "a.csv"})
+            QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Text);
+        // FullProf leaves its reflection lists beside the patterns: only a single crystal's folder is made of them.
+        for (const char* name : {"a.int", "a.HKL"}) {
+            QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Reflections);
+            QVERIFY(!edi::is_folder_measurement(name, edi::SampleFormEnum::POWDER));
+            QVERIFY(edi::is_folder_measurement(name, edi::SampleFormEnum::SINGLE_CRYSTAL));
+        }
+        for (const char* name : {"a.dat", "a.h5", "a.gss"}) QVERIFY(edi::is_folder_measurement(name, edi::SampleFormEnum::POWDER));
+        for (const char* name : {"a.nxs", "a.nx5", "a.h5", "a.HDF5"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Hdf5);
+        for (const char* name : {"a.gss", "a.GSA", "a.gda", "a.gsas", "a.fxye"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Gsas);
+        for (const char* name : {"README.md", "a.irf", "a.cif", "xye"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::None);
+
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QByteArray rows = "10 10 1\n20 20 2\n30 30 3\n";
+        const auto held = [&](const char* name, const QByteArray& bytes) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            return write(path, bytes) ? path.toStdString() : std::string();
+        };
+        const std::string a = held("a.xye", rows), b = held("b.xye", rows), c = held("c.dat", rows);
+        const std::string gsas = held("d.gss", "title\nBANK 1 3 3 RALF 1 1 1 1 FXYE\n" + rows);
+        const std::string packed = held("e.h5", "title\nBANK 1 3 3 RALF 1 1 1 1 FXYE\n" + rows);
+        const std::string nexus = EDI_SOURCE_DIR "/tests/fixtures/online_links/q_without_wavelength.h5";
+        const auto refusal = [](const std::vector<std::string>& paths) { return QString::fromStdString(edi::scan_folder_refusal(paths)); };
+        QCOMPARE(refusal({a, b}), QString());
+        QVERIFY(refusal({a, b, c}).startsWith(QStringLiteral("c.dat is not a .xye file")));
+        QVERIFY(refusal({a, b, gsas}).startsWith(QStringLiteral("d.gss is a GSAS data file")));
+        QVERIFY(refusal({a, b, packed}).startsWith(QStringLiteral("e.h5 is a GSAS data file")));
+        QVERIFY(refusal({a, b, nexus}).startsWith(QStringLiteral("q_without_wavelength.h5 is a NeXus or HDF5 file")));
+    }
+
+    // A FullProf folder loads as a scan of its patterns, its .hkl and .int results left out.
+    void aScanFolderLeavesReflectionListsOut() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QByteArray rows = "10 10 1\n20 20 2\n30 30 3\n40 20 2\n";
+        for (const char* name : {"a.dat", "b.dat"}) QVERIFY(write(root.filePath(QString::fromLatin1(name)), rows));
+        for (const char* name : {"a.hkl", "a.int"}) QVERIFY(write(root.filePath(QString::fromLatin1(name)), "1 0 0 400 20\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->createExperiment());
+        QSignalSpy refused(project, &ProjectViewModel::refused);
+        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(root.path()), false);
+        // The load starts once the folder is listed, so its question may be up before this call could wait for it.
+        const auto loaded = [project] { return project->project().sequential_fit.declared(); };
+        QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active || loaded() || refused.size() > 0, 15000);
+        QVERIFY2(refused.isEmpty(), qPrintable(project->lastError()));
+        if (project->dataLoadQuestion().active) QVERIFY(project->applyDataLoadDefaults(true));
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), 15000);
+        QCOMPARE(refused.size(), 0);
+        QCOMPARE(project->project().sequential_fit.file_pattern, std::string("*.dat"));
+        QCOMPARE(project->project().sequential_fit.template_file, std::string("a.dat"));
+    }
+
     // Two GSAS files copied as a scan: each becomes a text file of x, y and s.u. under its own name, the intensity divided
     // by the 2 µs step, and the template takes the angle and DIFC its file gives. Linked, they are refused.
     void gsasFilesAreCopiedAsAScan() {
@@ -935,6 +995,32 @@ private slots:
         }
     }
 
+    // Q or d needs a calibration from the file or the experiment; the zeros of a new experiment are none.
+    void aZeroCalibrationConvertsNothing() {
+        const std::string folder = EDI_SOURCE_DIR "/tests/fixtures/online_links/";
+        edi::BraggPdExperiment experiment;
+        experiment.experiment_type.beam_mode = edi::BeamModeEnum::TIME_OF_FLIGHT;
+        const std::string bare = folder + "tof_d_without_calibration.h5";
+        QVERIFY_THROWS_EXCEPTION(std::exception, (void)edi::read_data_file(edi::data_kind(experiment), bare, bare));
+        experiment.instrument.calib_d_to_tof_linear.value = 1000.0;
+        const edi::DataFileRead read = edi::read_data_file(edi::data_kind(experiment), bare, bare);
+        QCOMPARE(read.pattern.x, (std::vector<double>{2000.0, 2500.0, 3000.0}));
+        // At constant wavelength the refusal says the wavelength is missing, not that Q is out of reach at 0 Å.
+        edi::BraggPdExperiment cw;
+        cw.experiment_type.beam_mode = edi::BeamModeEnum::CONSTANT_WAVELENGTH;
+        edi::Parameter none;
+        none.value = 0.0;
+        cw.instrument.setup_wavelength = none;
+        const std::string q = folder + "q_without_wavelength.h5";
+        QString reason;
+        try {
+            (void)edi::read_data_file(edi::data_kind(cw), q, q);
+        } catch (const std::exception& refusal) {
+            reason = QString::fromUtf8(refusal.what());
+        }
+        QVERIFY2(reason.contains(QStringLiteral("needs the wavelength")), qPrintable(reason));
+    }
+
     // Two web links, the first one's file refused: it stays a link without data and says why, and the second is read.
     void aRefusedWebLinkLeavesTheOthers() {
         QTemporaryDir cache;
@@ -1014,6 +1100,43 @@ private slots:
         QCOMPARE(checked.constLast(), (QVariantList{request, true}));
         QCOMPARE(refused.size(), 1);
         QCOMPARE(project->checkFilesTogether({url("a.xye"), url("b.xye")}), 0);
+        // Asked by a window, the refusal goes to it alone.
+        QSignalSpy shown(project, &ProjectViewModel::filesRefused);
+        request = project->checkFilesTogether({url("centres.h5"), url("series.h5")}, true);
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 3, 15000);
+        QCOMPARE(shown.size(), 1);
+        QCOMPARE(shown.constFirst(), (QVariantList{request, message}));
+        QCOMPARE(refused.size(), 1);
+    }
+
+    // A window that starts a load gets a refusal made in that call, and the project's dialog stays away: a web folder's
+    // scan, linked or copied, with a file that is no text pattern.
+    void aRefusalAtOnceGoesToTheWindow() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QByteArray rows = "10 10 1\n20 20 2\n30 30 3\n40 20 2\n";
+        QList<QUrl> files;
+        QList<CollectionOrigin> origins;
+        for (const char* name : {"a.dat", "b.dat", "c.gss"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(path, qstrcmp(name, "c.gss") == 0 ? QByteArray("title\nBANK 1 4 4 RALF 1 1 1 1 FXYE\n") + rows : rows));
+            files.append(QUrl::fromLocalFile(path));
+            origins.append(CollectionOrigin{{}, {}, QStringLiteral("https://example.org/run/") + QString::fromLatin1(name),
+                                            QStringLiteral("https://example.org/run/")});
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->createExperiment());
+        QSignalSpy refused(project, &ProjectViewModel::refused);
+        for (const bool copy : {false, true}) {
+            project->holdRefusals();
+            const bool started = project->loadDatasets(project->experimentModels().constFirst(), files, true, copy, origins);
+            const QString reason = project->releaseRefusals(started);
+            QVERIFY(!started);
+            QVERIFY2(reason.startsWith(QStringLiteral("c.gss is a GSAS data file")), qPrintable(reason));
+        }
+        QCOMPARE(refused.size(), 0);
     }
 
     // The first pattern of a series, into an ordinary experiment and in place of a scan: one pattern, no scan, and one

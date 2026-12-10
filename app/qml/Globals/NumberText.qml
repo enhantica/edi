@@ -72,6 +72,15 @@ QtObject {
         return item.fileValue !== "" && (uncertainty > 0 || significantDigitsOf(item.fileValue) <= digits) ? item.fileValue : parameter(item.value, uncertainty, digits);
     }
 
+    // Whether `text`, what a cell or a field shows for `item`, has fewer digits than the number stored. A fraction and a
+    // size shown as ∞ stand for their number whole.
+    function hidesDigits(item, text) {
+        if (item === null || !/[0-9]/.test(text) || text.indexOf("/") >= 0)
+            return false;
+        const stored = String(full(item.value)).trim().replace(/^[-+−]/, "").split(/[eE×(]/)[0].replace(".", "");
+        return stored.replace(/^0+/, "").replace(/0+$/, "").length > significantDigitsOf(text);
+    }
+
     // `value` and its uncertainty `error` rounded by the open project's rule: the `value`, `su` and `bracket`
     // texts, or null without a project or a usable uncertainty. Reading the rule redraws the cells it changes.
     function ruled(value, error) {

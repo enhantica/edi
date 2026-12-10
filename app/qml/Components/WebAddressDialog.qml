@@ -41,11 +41,16 @@ AppDialog {
         dialog.open();
         address.forceActiveFocus();
     }
-    // A folder's files are loaded by Load N datasets as, after this window closed. Refused, the load brings it back.
+    // A folder's files and a file's series are loaded by the dialog that asks how, after this window closed. Refused, at
+    // once or later, the load brings it back.
     property int followed: 0
-    function follow(load, copy) {
-        dialog.followed = load;
+    function loadAsked(start, copy) {
         copyBox.checked = copy;
+        dialog.followed = 0;
+        const started = delivery.attempt(start);
+        if (started)
+            dialog.followed = dialog.project.refuseStartedLoadInWindow();
+        return started;
     }
     // Back with the address and the choice as they were, and the reason under the address.
     function showRefusal(reason) {

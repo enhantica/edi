@@ -1041,7 +1041,7 @@ SideBarGroup {
         const series = group.seriesWanted;
         group.seriesWanted = false;
         group.checkedFiles = null;
-        const request = group.project.checkFilesTogether(files);
+        const request = group.project.checkFilesTogether(files, copy !== null);
         if (request === 0) {
             group.openDatasets(experiment, files, origins, series, copy);
             return;
@@ -1058,6 +1058,10 @@ SideBarGroup {
     }
     Connections {
         target: group.checkedFiles !== null ? group.checkedFiles.project : null
+        function onFilesRefused(request: int, reason: string) {
+            if (group.checkedFiles !== null && request === group.checkedFiles.request && group.checkedFiles.project === group.project)
+                webAddress.showRefusal(reason);
+        }
         function onFilesChecked(request: int, accepted: bool) {
             const checked = group.checkedFiles;
             if (checked === null || request !== checked.request)
@@ -1129,10 +1133,11 @@ SideBarGroup {
             onAccepted: {
                 if (fileSeries.project === null || fileSeries.project !== group.project)
                     return;
-                if (fileSeries.asScan)
-                    group.project.loadDatasets(fileSeries.experiment, [fileSeries.file], true, fileSeries.copy);
+                const start = () => fileSeries.asScan ? group.project.loadDatasets(fileSeries.experiment, [fileSeries.file], true, fileSeries.copy) : group.project.loadFirstPattern(fileSeries.experiment, fileSeries.file, fileSeries.copy);
+                if (fileSeries.copyAsked)
+                    webAddress.loadAsked(start, fileSeries.copy);
                 else
-                    group.project.loadFirstPattern(fileSeries.experiment, fileSeries.file, fileSeries.copy);
+                    start();
             }
 
             Column {
@@ -1253,9 +1258,8 @@ SideBarGroup {
                 if (group.project === null || datasetsChoice.experiment === null)
                     return;
                 const origins = datasetsChoice.origins;
-                const started = datasetsChoice.asSeries ? group.project.loadSeriesOfJointFits(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.copy || datasetsChoice.mustCopy) : group.project.loadDatasets(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.asScan, datasetsChoice.copy || datasetsChoice.mustCopy, origins);
-                if (started && datasetsChoice.fromAddress)
-                    webAddress.follow(group.project.refuseStartedLoadInWindow(), datasetsChoice.copy);
+                const start = () => datasetsChoice.asSeries ? group.project.loadSeriesOfJointFits(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.copy || datasetsChoice.mustCopy) : group.project.loadDatasets(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.asScan, datasetsChoice.copy || datasetsChoice.mustCopy, origins);
+                const started = datasetsChoice.fromAddress ? webAddress.loadAsked(start, datasetsChoice.copy) : start();
                 group.settleOnlineEntries(started, origins);
             }
 
