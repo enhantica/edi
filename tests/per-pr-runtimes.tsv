@@ -10,10 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T04:00:45Z
+# measured_utc = 2026-12-10T04:02:44Z
 #
-# Combined the branch and development banks by node and fixture key without remeasurement.
-# Branch measurements take precedence on overlap; a measurement takes precedence over a hole.
+# Recorded from: banked rows (nothing added; 9 stale row(s) dropped)
+# Collected tests: 295585; with a reported duration: 108770
+# Module-scoped fixture costs recorded: 251
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -28,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 295594
+# inventory_python = 295585
 # inventory_cpp = 51
 # inventory_measured = 213624
-# inventory_unmeasured = 82021
+# inventory_unmeasured = 82012
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 99764
+# inventory_pr_python = 99757
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -197736,8 +197737,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_measured_brackets_are_point_uncertainties_and_must_agree[35-project]
 0.030	tests/integration/py/test_cif_import_contract.py::test_missing_wyckoff_is_inferred_and_supplied_charge_is_retained[.]
 0.030	tests/integration/py/test_cif_import_contract.py::test_missing_wyckoff_is_inferred_and_supplied_charge_is_retained[?]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_missing_wyckoff_is_inferred_but_a_supplied_charge_suffix_is_reported[.]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_missing_wyckoff_is_inferred_but_a_supplied_charge_suffix_is_reported[?]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_named_accounting_controls_observe_the_finished_model[empty-letter-collection-edi-path]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_named_accounting_controls_observe_the_finished_model[empty-letter-collection-path]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_named_accounting_controls_observe_the_finished_model[empty-letter-collection-str]
@@ -207809,7 +207808,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_case_records.py
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_case_records.py::test_each_record_carries_the_complete_ordered_tag_set[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 0.160	tests/integration/py/test_tutorial_case_records.py::test_each_record_carries_the_complete_ordered_tag_set[sc-neut-tof_taurine-senju]
 0.310	tests/integration/py/test_tutorial_case_records.py::test_owner_inventory_has_every_public_case_once_in_order
-UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_case_records.py::test_owner_inventory_has_exactly_twenty_four_unique_case_records
 0.030	tests/integration/py/test_tutorial_case_records.py::test_tutorial_intro_retains_caveats_without_code_or_stage_content
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_docs_presentation.py::test_built_navigation_groups_short_titles_under_the_five_iconed_sections[Application]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_docs_presentation.py::test_built_navigation_groups_short_titles_under_the_five_iconed_sections[Command line]
@@ -209261,11 +209259,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_ty
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[i_parent_is_always_on_extra]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[j_sites_show_the_published_wyckoff_positions_and_fit_freedom]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[k_rotational_import_holds_signed_file_rows]
-UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[k_rotational_import_uses_atom_type_and_read_only_rows]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[l_mixed_file_import_sets_families_and_analysis_controls]
-UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[l_mixed_modes_use_per_family_controls]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[m_magnetic_family_uses_analysis_and_one_undo]
-UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[m_magnetic_modes_use_species_and_conversion_controls]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[n_magnetic_conversion_preserves_displacive_modes]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[n_mixed_modes_reopen_held_rotations]
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[o_parent_record_converts_all_families]
@@ -290038,7 +290033,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-2.5-22]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-2.5-24]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-2.5-25]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-2.5-27]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-2.5-28]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-2.5-29]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-2.5-2]
@@ -290808,7 +290802,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-2.5-22]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-2.5-24]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-2.5-25]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-2.5-27]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-2.5-28]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-2.5-29]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-2.5-2]
@@ -292078,7 +292071,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_web_parallel_build.py:
 0.080	tests/system/py/test_wish_mode_fullprof.py::test_wish_calculated_intensities_match_fullprof_at_fixed_amplitudes[3]
 0.100	tests/system/py/test_wish_mode_fullprof.py::test_wish_calculated_intensities_match_fullprof_at_fixed_amplitudes[4]
 0.131	tests/system/py/test_wish_mode_fullprof.py::test_wish_calculated_intensities_match_fullprof_at_fixed_amplitudes[5]
-UNMEASURED:failed-in-this-run	tests/system/py/test_wish_mode_fullprof.py::test_wish_fit_by_amplitude_matches_fullprof_standard_uncertainties
 0.620	tests/system/py/test_writer_owned_neighbors.py::test_every_save_retains_exact_neighbors_of_its_generated_entity_documents[same-size-copy-experiments-assistant-copy-folder]
 0.560	tests/system/py/test_writer_owned_neighbors.py::test_every_save_retains_exact_neighbors_of_its_generated_entity_documents[same-size-copy-experiments-assistant-copy-zip]
 0.670	tests/system/py/test_writer_owned_neighbors.py::test_every_save_retains_exact_neighbors_of_its_generated_entity_documents[same-size-copy-experiments-assistant-folder]
