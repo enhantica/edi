@@ -52,16 +52,19 @@ OnlineLinkAddressSession {
         }, 10000, "The selected pattern exposes its independently authored count");
     }
 
-    function startLocalSeries() {
+    function check_prepare_empty_series_project() {
         resetProject();
-        const input = seriesInput();
-        const project = Session.project;
         openPage({page: AppState.Page.Experiment, group: "experiments"});
-        verify(Session.saveAs(input.project), "The starting experiment has a saved location: " + Session.lastError);
-        verify(project.currentExperiment.calculationOnly, "The starting experiment has no measured data");
+        verify(Session.saveAs(seriesInput().project), "The starting experiment has a saved location: " + Session.lastError);
+        verify(Session.project.currentExperiment.calculationOnly, "The starting experiment has no measured data");
+    }
+
+    function startLocalSeries() {
+        check_prepare_empty_series_project();
+        const project = Session.project;
         const previous = {name: project.currentExperiment.name, file: project.currentExperiment.dataFile,
                           datasets: project.datasets.count};
-        pageControl("group.experiments").loadDataFile(project.currentExperiment, input.file);
+        pageControl("group.experiments").loadDataFile(project.currentExperiment, seriesInput().file);
         acceptLinkedSeries(project);
         return previous;
     }
@@ -136,6 +139,52 @@ OnlineLinkAddressSession {
         project.undo();
         checkSeries(project, 3);
         checkSeries(project, 11);
+    }
+
+    function check_save_carried_series_source() {
+        const input = seriesInput();
+        const project = Session.project;
+        MeasuredLoad.run(this, app, project, () => {
+            verify(project.loadDatasets(project.currentExperiment, [input.file], true, false),
+                   "The HDF5 file in the project loads as a linked series: " + project.lastError);
+        }, {uncheck: ["excludedRegions", "background", "scale"]});
+        checkSeries(project, 0, 7, 500, "seven-series");
+        Session.setNextSaveData("linked");
+        verify(Session.save(), "The source writes a declaration for the carried series: " + Session.lastError);
+        Session.closeProject();
+    }
+
+    function check_carried_series_publication_data() {
+        return [{tag: "stable", changed: false}, {tag: "changed", changed: true}];
+    }
+
+    function check_carried_series_publication(data) {
+        const input = seriesInput();
+        verify(Session.openProject(input.operationSource), "The project opens with its own HDF5 file: " + Session.lastError);
+        const project = Session.project;
+        checkSeries(project, 0, 7, 500, "seven-series");
+        if (input.report) {
+            verify(SettingsProof.write(Session.projectDirectoryUrl(project.path), "reports/staging.html",
+                                       "<p>New report " + data.tag + "</p>"),
+                   "Report write-back has a new report in the archive's working folder");
+        }
+        if (data.changed) {
+            verify(SettingsProof.write(mailbox, "armed-source.txt", project.path + "/scans/seven-series.h5"),
+                   "The actor is armed on the carried HDF5 file before staging starts");
+        }
+        let accepted, reason;
+        if (input.report) {
+            reason = Session.writeBackReports();
+            accepted = reason === "";
+        } else {
+            Session.setNextSaveData("linked");
+            accepted = Session.saveProjectAs(data.changed ? input.rejected : input.destination, false, false);
+            reason = Session.lastError;
+        }
+        verify(SettingsProof.write(mailbox, "carried-publication.json", JSON.stringify({accepted, reason})),
+               "The app records its return status before the host checks the mutation receipt");
+        if (!data.changed)
+            Session.closeProject();
     }
 
     function check_load_web_series() {

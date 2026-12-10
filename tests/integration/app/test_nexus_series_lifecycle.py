@@ -2,6 +2,8 @@
 
 import json
 import shutil
+import struct
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -44,6 +46,15 @@ def saved_experiment(project):
     records = sorted((project / 'experiments').glob('*.edi'))
     assert len(records) == 1, 'The saved series belongs to one template experiment'
     return records[0].read_text()
+
+
+def included_series(destination):
+    if destination.suffix == '.zip':
+        with zipfile.ZipFile(destination) as archive:
+            [member] = [name for name in archive.namelist() if name.endswith('.h5')]
+            return archive.read(member)
+    [member] = destination.rglob('*.h5')
+    return member.read_bytes()
 
 
 def test_undo_first_twelve_pattern_load_restores_an_empty_experiment(tmp_path, series_project):
@@ -93,13 +104,7 @@ def test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source(
         tmp_path / 'copy', source, project, destination=destination.as_uri(), zip=zipped
     ) as app:
         app.check('save_local_series_as_copy')
-        if zipped:
-            with zipfile.ZipFile(destination) as archive:
-                [member] = [name for name in archive.namelist() if name.endswith('.h5')]
-                assert archive.read(member) == source.read_bytes()
-        else:
-            [member] = destination.rglob('*.h5')
-            assert member.read_bytes() == source.read_bytes()
+        assert included_series(destination) == source.read_bytes()
         source.rename(source.with_suffix('.offline'))
         app.check('reopen_local_series_copy')
 
@@ -115,6 +120,125 @@ def test_replace_linked_series_from_another_folder_with_the_same_leaf_and_undo(
         tmp_path / 'replace', source, project, replacement=replacement.as_uri()
     ) as app:
         app.check('replace_linked_series_same_name')
+
+
+@pytest.fixture(scope='module')
+def carried_series_actor(tmp_path_factory):
+    library = tmp_path_factory.mktemp('carried-series-actor') / 'mutation.so'
+    compiler = shutil.which('cc')
+    assert compiler, 'The same-size HDF5 actor requires the native C compiler'
+    source = SERIES.parents[1] / 'carried_series_mutation.c'
+    build = subprocess.run(
+        [
+            compiler,
+            '-shared',
+            '-fPIC',
+            str(source),
+            '-o',
+            str(library),
+            *(['-ldl'] if sys.platform == 'linux' else []),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=20,
+    )
+    assert build.returncode == 0, build.stderr
+    return library
+
+
+def prepare_series_mutation(monkeypatch, library, mailbox, prefix):
+    expected = REPLACEMENT.read_bytes()
+    # The uncompressed first pattern is 500, 501, ... . Changing the second byte of
+    # its first float gives 501 without changing the HDF5 layout or the file size.
+    first_pattern = struct.pack('<32f', *range(500, 532))
+    assert expected.count(first_pattern) == 1, 'The authored first pattern has one physical row'
+    byte = expected.index(first_pattern) + 1
+    changed = expected[:byte] + struct.pack('<f', 501)[1:2] + expected[byte + 1 :]
+    assert changed != expected and len(changed) == len(expected)
+    receipt = mailbox / 'mutation.txt'
+    preload = 'LD_PRELOAD' if sys.platform == 'linux' else 'DYLD_INSERT_LIBRARIES'
+    monkeypatch.setenv(preload, str(library), prepend=':')
+    monkeypatch.setenv('EDI_TEST_SERIES_STAGE_PREFIX', str(prefix.resolve()))
+    monkeypatch.setenv('EDI_TEST_SERIES_ARM', str(mailbox / 'armed-source.txt'))
+    monkeypatch.setenv('EDI_TEST_SERIES_BYTE', str(byte))
+    monkeypatch.setenv('EDI_TEST_SERIES_VALUE', str(changed[byte]))
+    monkeypatch.setenv('EDI_TEST_SERIES_RECEIPT', str(receipt))
+    return expected, changed, receipt
+
+
+def archive_carried_source(project, archive_path):
+    with zipfile.ZipFile(archive_path, 'w') as archive:
+        for file in sorted(project.rglob('*')):
+            if file.is_file():
+                archive.write(file, file.relative_to(project))
+    project.rename(project.with_name('offline-project'))
+
+
+def assert_carried_series_mutated(receipt, prefix, changed):
+    assert receipt.is_file(), 'The measured byte changes only after the actual stage is created'
+    stage, mutated = receipt.read_text().splitlines()
+    assert stage.startswith(str(prefix.resolve())), 'The actor entered the selected publication'
+    assert Path(mutated).read_bytes() == changed, 'The measured HDF5 source changed at equal size'
+
+
+def require_stable_report(archive_path):
+    with zipfile.ZipFile(archive_path) as archive:
+        assert archive.read('reports/staging.html') == b'<p>New report stable</p>'
+    return archive_path.read_bytes()
+
+
+@pytest.mark.skipif(sys.platform not in {'linux', 'darwin'}, reason='POSIX staging actor')
+@pytest.mark.parametrize('operation', ['save-as', 'report-write-back'])
+def test_same_size_carried_series_change_refuses_publication(
+    tmp_path, monkeypatch, carried_series_actor, operation
+):
+    project = tmp_path / 'project'
+    project.mkdir()
+    source = project / 'scans' / REPLACEMENT.name
+    mailbox = tmp_path / 'mailbox'
+    archive_path = tmp_path / 'reports.zip'
+    stable = tmp_path / 'stable'
+    rejected = tmp_path / 'rejected'
+    report = operation == 'report-write-back'
+    prefix = mailbox / 'tmp/edi-archives/reports-' if report else tmp_path / 'saved-'
+    expected, changed, receipt = prepare_series_mutation(
+        monkeypatch, carried_series_actor, mailbox, prefix
+    )
+
+    with series_host(
+        mailbox,
+        source,
+        project,
+        operationSource=(archive_path if report else project).as_uri(),
+        report=report,
+        destination=stable.as_uri(),
+        rejected=rejected.as_uri(),
+    ) as app:
+        app.check('prepare_empty_series_project')
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_bytes(expected)
+        app.check('save_carried_series_source')
+        if report:
+            archive_carried_source(project, archive_path)
+
+        publication = mailbox / 'carried-publication.json'
+        app.check('carried_series_publication', 'stable')
+        result = json.loads(publication.read_text())
+        assert result['accepted'], result['reason']
+        assert included_series(archive_path if report else stable) == expected
+        archived_before = require_stable_report(archive_path) if report else None
+
+        app.check('carried_series_publication', 'changed')
+        assert_carried_series_mutated(receipt, prefix, changed)
+        result = json.loads(publication.read_text())
+        assert not result['accepted'] and result['reason'], (
+            f'{operation} must report refusal after a same-size change during staging: {result}'
+        )
+        if report:
+            assert archive_path.read_bytes() == archived_before, 'The prior archive remains intact'
+        else:
+            assert not rejected.exists(), 'A refused Save As leaves no published destination'
 
 
 def test_saved_web_hdf5_reopens_as_a_series_from_its_warm_cache(
