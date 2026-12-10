@@ -44,7 +44,8 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
    records which file each block came from; crysta's saver writes each experiment's blocks into its one file.
 5. **Renames and removals follow the members**: renaming a block keeps it in its experiment. A remaining unlabelled
    block becomes its own file. A remaining bank keeps its dataset ID and file. Load data's replacement stays in the
-   experiment. A standalone block cannot take the name of another experiment's file.
+   experiment. Replacing measured data in a banked dataset replaces all its banks and retains its dataset ID.
+   A standalone block cannot take the name of another experiment's file.
 6. **Every route takes whole experiments.** Load experiment reads every block of a file as one experiment named by the
    file, Duplicate experiment copies every dataset of the selected one under new names, and Python's
    `add_from_edi_path` does the same. The Datasets group's Load data adds the chosen files to the experiment as new

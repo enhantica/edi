@@ -295,7 +295,7 @@ SideBarGroup {
                         visible: !row.loadsData
                         tags: [row.datasetsTag]
                         editable: row.experiment !== null && row.experiment.canLoadData
-                        toolTip: row.bankCount > 1 ? qsTr("Replace the selected bank's measured data") : row.datasetCount === 1 && !group.scan ? qsTr("Replace the measured data") : qsTr("Load more measured data")
+                        toolTip: row.datasetCount === 1 && !group.scan ? qsTr("Replace the measured data") : qsTr("Load more measured data")
                         onClicked: {
                             let experiment = row.experiment;
                             if (row.bankCount > 1) {
