@@ -832,10 +832,74 @@ def status_item_results(text, fits):
     )
 
 
-def assert_scan_status(text):
+def status_progress_results(text, states, context):
     area = item(text, 'statusBar.fit')
     progress = item(text, 'statusBar.fit.progress')
     outcome = item(text, 'statusBar.fit.outcome')
+    assert control_type(text, 'statusBar.fit.progress') == 'FitProgressBar', (
+        'Status bar wiring: the live progress uses the shared fitting and download control'
+    )
+    component = block(source('qml/Components/FitProgressBar.qml'), 'Item {')
+    inputs = (
+        'fitting',
+        'fittedCount',
+        'downloadLocal',
+        'downloadTotal',
+        'indeterminate',
+        'fraction',
+    )
+    facts = ('buffering', 'bufferFraction', 'fittedFraction', 'striped', 'fillWidth')
+    context += '\nconst example=bar.fit; const AppState={};'
+    program = """
+states.map(state=>{
+    bar.fit=state.fit===null?null:{...example,...state.fit};
+    bar.project=state.project??null;
+    bar.onHome=state.home??false;
+    bar.opening=state.opening??false;
+    AppState.analysisPageEnabled=state.analysis??true;
+    AREA_PROPERTIES
+    const outcome=(OUTCOME_VALUE);
+    const progress=((INPUTS)=>{
+        const width=120;
+        const bar={width,INPUTS};
+        PROGRESS_FACTS
+        return {...bar,visible:(PROGRESS_VISIBLE),downloadWidth:(DOWNLOAD_WIDTH)};
+    })(BINDINGS);
+    const areaVisible=(AREA_VISIBLE);
+    const progressVisible=areaVisible && progress.visible;
+    return [areaVisible,progressVisible,(TERMINAL),progressVisible?
+        [progress.fitting,progress.striped,progress.fraction,progress.fillWidth,progress.downloadWidth]:null];
+})
+"""
+    visible = property_value(progress, 'visible', default='')
+    replacements = {
+        'AREA_PROPERTIES': ''.join(
+            f'const {name}=({property_value(area, name)});fitArea.{name}={name};'
+            for name in ('running', 'scanning', 'summary')
+        ),
+        'INPUTS': ','.join(inputs),
+        'PROGRESS_FACTS': ''.join(
+            f'const {name}=({property_value(component, name)});bar.{name}={name};'
+            for name in facts
+        ),
+        'PROGRESS_VISIBLE': property_value(component, 'visible'),
+        'DOWNLOAD_WIDTH': property_value(item(component, 'downloadFill'), 'width'),
+        'BINDINGS': ','.join(f'({property_value(progress, name)})' for name in inputs),
+        'AREA_VISIBLE': property_value(area, 'visible'),
+        'OUTCOME_VALUE': property_value(outcome, 'outcome'),
+        'TERMINAL': property_value(outcome, 'shown'),
+    }
+    if visible:
+        program = program.replace(
+            'areaVisible && progress.visible', 'areaVisible && (' + visible + ')'
+        )
+    for token, value in replacements.items():
+        program = program.replace(token, value)
+    return evaluate(program, context + '\nconst states=' + json.dumps(states) + ';')
+
+
+def assert_scan_status(text):
+    area = item(text, 'statusBar.fit')
     values = item(text, 'statusBar.fit.values')
     context = """String.prototype.arg=function(value){return this.replace(/%[1-9]/,String(value));
 
@@ -850,51 +914,61 @@ percent:50,scanFitted:9,scanSkipped:3,scanProcessed:12,scanTotal:24,iterations:'
 const fitArea={};const outcome='success';const outdated=false;
 const EaStyle={Colors:{red:'red',green:'green',themeForeground:'neutral',
 statusBarIconForeground:'neutral'}};"""
-    running = property_value(area, 'running')
-    states = [(True, True, False), (True, False, False), (False, True, False), (True, True, True)]
-    prop = 'fraction' if re.search(r'(?m)^\s*fraction:', progress) else 'value'
-    maximum = property_value(progress, 'to') if re.search(r'(?m)^\s*to:', progress) else '1'
-    expressions = [
-        property_value(progress, 'visible'),
-        property_value(outcome, 'shown'),
-        'run ? (' + property_value(progress, 'indeterminate') + ') : null',
-        'run && scan ? (' + property_value(progress, prop) + ') : null',
-        'run && scan ? (' + maximum + ') : null',
+    downloading = {'downloadLocal': 6, 'downloadTotal': 24}
+    states = [
+        ('per-file scan', {'fit': {}}, [True, True, False, [True, False, 0.5, 60, 0]]),
+        ('single fit', {'fit': {'scanning': False}}, [True, True, False, [True, True, 0, 120, 0]]),
+        ('terminal summary', {'fit': {'running': False}}, [True, False, True, None]),
+        (
+            'Joint scan',
+            {'fit': {'parametric': True}},
+            [True, True, False, [True, True, 0, 120, 0]],
+        ),
+        (
+            'download before Analysis is available',
+            {'fit': None, 'project': downloading, 'analysis': False},
+            [True, True, False, [False, False, 0, 0, 30]],
+        ),
+        (
+            'overlapping fit and download',
+            {'fit': {}, 'project': {'downloadLocal': 18, 'downloadTotal': 24}},
+            [True, True, False, [True, False, 0.5, 45, 90]],
+        ),
+        (
+            'fit waiting for data',
+            {
+                'fit': {'running': False, 'waitingForData': True, 'outcome': ''},
+                'project': downloading,
+                'analysis': False,
+            },
+            [True, True, False, [True, False, 0.5, 0, 30]],
+        ),
+        (
+            'download complete without a fit',
+            {
+                'fit': None,
+                'project': {'downloadLocal': 24, 'downloadTotal': 24},
+                'analysis': False,
+            },
+            [False, False, False, None],
+        ),
+        (
+            'Home',
+            {'fit': None, 'project': downloading, 'home': True},
+            [False, False, False, None],
+        ),
+        (
+            'project opening',
+            {'fit': None, 'project': downloading, 'opening': True},
+            [False, False, False, None],
+        ),
     ]
-    context += '\nconst states=' + json.dumps(states) + ';'
-    actual = evaluate(
-        'states.map(([run,scan,parametric])=>{ bar.fit.running=run; bar.fit.scanning=scan; '
-        'bar.fit.parametric=parametric; '
-        'fitArea.running=('
-        + running
-        + '); fitArea.summary=!fitArea.running; fitArea.scanning=('
-        + property_value(area, 'scanning')
-        + '); return ['
-        + ','.join(expressions)
-        + '];})',
-        context,
-    )
-    for (run, scan, parametric), (visible, terminal, striped, fill, maximum) in zip(
-        states, actual, strict=True
-    ):
-        assert visible == run, (
-            'Status bar wiring: progress visibility follows the actual running producer'
+    actual = status_progress_results(text, [data for _, data, _ in states], context)
+    for (state, _, expected), observed in zip(states, actual, strict=True):
+        assert observed == expected, (
+            'Status bar wiring: the fit area, progress, terminal outcome, processed fraction '
+            'and independent fitted and download fills must follow the actual state: ' + state
         )
-        assert terminal == (not run), (
-            'Status bar wiring: outcome visibility follows the terminal producer'
-        )
-        if run:
-            assert striped == (not scan or parametric), (
-                'Single fits and Joint scans stripe, while per-file scans have determinate fill'
-            )
-            if scan and not parametric:
-                assert isinstance(fill, (int, float)) and isinstance(maximum, (int, float)), (
-                    'Status bar wiring: processed count division produces a numeric fill'
-                )
-                assert maximum > 0 and fill / maximum == 1 / 2, (
-                    'Status bar wiring: the displayed fill includes fitted and skipped datasets '
-                    'divided by their total'
-                )
     # Execute the text that is actually displayed, not an unused facts array.
     state = context + "bar.fit.scanning=true;bar.fit.running=true;bar.fit.outcome='success';"
     state += (
@@ -1648,9 +1722,7 @@ def test_status_observer_rejects_wrong_progress_polarity_fill_producer_and_unuse
                 'bar.fit.scanning',
             ),
             (
-                property_value(item(good, 'statusBar.fit.progress'), 'fraction')
-                if 'fraction:' in item(good, 'statusBar.fit.progress')
-                else property_value(item(good, 'statusBar.fit.progress'), 'value'),
+                property_value(item(good, 'statusBar.fit.progress'), 'fraction'),
                 '1',
             ),
             ('bar.fit !== null && bar.fit.running', 'false'),
@@ -1674,3 +1746,21 @@ def test_status_observer_rejects_wrong_progress_polarity_fill_producer_and_unuse
             )
             with pytest.raises(AssertionError):
                 assert_scan_status(fitted)
+            processed = good.replace('bar.fit.scanFitted : 0', 'bar.fit.scanProcessed : 0', 1)
+            assert processed != good, (
+                'Status bar wiring: the processed-count escape reaches the buffered fit fill'
+            )
+            with pytest.raises(AssertionError):
+                assert_scan_status(processed)
+
+        if channel == 'producer':
+            for lost_branch in (
+                'progress.buffering || ',
+                ' || (bar.fit !== null && bar.fit.waitingForData)',
+            ):
+                disconnected = good.replace(lost_branch, '', 1)
+                assert disconnected != good, (
+                    'Status bar wiring: each lost download or waiting branch reaches the bar'
+                )
+                with pytest.raises(AssertionError):
+                    assert_scan_status(disconnected)

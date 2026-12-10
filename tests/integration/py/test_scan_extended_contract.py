@@ -204,6 +204,25 @@ def test_empty_selectors_are_hidden_on_experiment_and_structure_pages():
     )
 
 
+def dataset_selector_script(selector):
+    index = property_value(selector, 'datasetIndex')
+    selection = '(function()' + index + ')()' if index.startswith('{') else '(' + index + ')'
+    return (
+        '(()=>{const datasetModel={count:2,text:(i,key)=>key==="block"?[42,19][i]:null};'
+        'const scan={scan:true,currentDatasetIndex:42,currentExperimentIndex:42,'
+        'datasets:datasetModel};'
+        'const banked={scan:false,currentDatasetIndex:0,currentExperimentIndex:43,'
+        'datasets:datasetModel};'
+        'return [[true,scan,1],[true,banked,1],[false,banked,null],[true,null,null]]'
+        '.map(([experiments,project,pick])=>{const view={project};'
+        'const selected='
+        + selection
+        + ';if(pick!==null) ('
+        + property_value(selector, 'onDatasetActivated')
+        + ')(pick);return [selected,project?.currentExperimentIndex??null];});})()'
+    )
+
+
 def test_selector_moves_to_main_tab_bar_once():
     main = source('qml/Components/MainView.qml')
     assert main.count('MainAreaBlockSelector {') == 1, (
@@ -217,6 +236,9 @@ def test_selector_moves_to_main_tab_bar_once():
     placement = source('qml/Components/MainAreaBlockSelector.qml')
     assert len(re.findall(r'(?m)^\s*BlockSelector\s*\{', placement)) == 2, (
         'One selector row contains exactly one main selector and one dataset selector'
+    )
+    assert len(re.findall(r'(?m)^\s*SeriesSelectors\s*\{', placement)) == 1, (
+        'The same row owns the bank selector for a multi-bank measurement'
     )
     primary = object_id(placement, 'selector')
     datasets = object_id(placement, 'datasetSelector')
@@ -254,22 +276,17 @@ def test_selector_moves_to_main_tab_bar_once():
         + ')(17);return [picked,selector.currentIndex];})()'
     )
     selector = block(main, 'MainAreaBlockSelector {')
-    mapping = (
-        '[true,false].map(scan=>{'
-        'const project={scan,currentExperimentIndex:42,datasets:{count:2,text:(i,key)=>'
-        'key==="block"?[42,19][i]:null}};'
-        'const experiments=true,view={project};'
-        'const selected=(function()'
-        + property_value(selector, 'datasetIndex')
-        + ')();('
-        + property_value(selector, 'onDatasetActivated')
-        + ')(1);return [selected,project.currentExperimentIndex];})'
+    damaged = selector.replace(
+        'view.project.currentDatasetIndex', 'view.project.currentExperimentIndex'
     )
-    picked, blocks, routed = javascript(
+    assert damaged != selector, 'The regression control reaches the dataset selection binding'
+    picked, blocks, wrong_index, routed = javascript(
         'console.log(JSON.stringify(['
         + activation
         + ','
-        + mapping
+        + dataset_selector_script(selector)
+        + ','
+        + dataset_selector_script(damaged)
         + ','
         + structure_selector_script(main)
         + ']));'
@@ -277,8 +294,12 @@ def test_selector_moves_to_main_tab_bar_once():
     assert picked == [[17], 3], (
         'Picker activation forwards the source index and restores the shared selection binding'
     )
-    assert blocks == [[42, 1], [0, 19]], (
-        'Datasets select scan rows or map to their stored dataset block index'
+    assert blocks == [[42, 1], [0, 19], [-1, 19], [-1, None]], (
+        'The selector reads the current dataset even on a non-first bank, activates a scan '
+        'row or an ordinary dataset block, and clears on Structure or without a project'
+    )
+    assert wrong_index != blocks, (
+        'Reading the selected bank block as a dataset row must fail the selector witness'
     )
     assert routed == STRUCTURE_SELECTION, (
         'The selector line still routes by the active structure or experiment tab'
