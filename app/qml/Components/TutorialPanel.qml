@@ -185,10 +185,12 @@ Popup {
         if (temporary) {
             if (chosen.start !== "aside" && chosen.start !== "new") {
                 // The example's project downloads first; the tutorial begins once it has opened aside.
-                if (Session.openExampleAside(String(chosen.start).replace(/^example:/, "")))
-                    panel.pendingStart = chosen;
-                else
+                // A bundled one opens within the call, so it is awaited before.
+                panel.pendingStart = chosen;
+                if (!Session.openExampleAside(String(chosen.start).replace(/^example:/, ""))) {
+                    panel.pendingStart = null;
                     panel.close();
+                }
                 return;
             }
             const started = chosen.start === "aside" ? Session.setProjectAside() : Session.createProjectAside("tutorial", chosen.title);
