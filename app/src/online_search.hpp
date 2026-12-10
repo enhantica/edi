@@ -101,8 +101,8 @@ private:
     QList<Choice> choices_;
 };
 
-/// One From web… popup's state (ADR-0068): the source chosen among those offering the page's kind, that source's
-/// fields, the search and its results, and the download of a chosen entry's file. A collection source answers from
+/// The state of From online database… and From web address… (ADR-0068): the source chosen among those offering the
+/// page's kind, that source's fields, the search and its results, and the download of a chosen entry's file. A collection source answers from
 /// its `index.json`; COD from its query service, unless its URL is a local folder, which is read as a collection
 /// (the test seam, OnlineSourcesModel). A download lands in a temporary file that the project's ordinary file
 /// loaders then read, so online loading has no reader of its own.
@@ -169,6 +169,9 @@ public:
     /// Download the first file of a result into a temporary file; `fileReady` then carries it to the loaders
     /// with the project and the measured-data target the request was made for (null target: a new one).
     Q_INVOKABLE void load(int row, QObject* project, QObject* target);
+    /// From web address…: find what `address` names and download it. One file comes as fileReady; a folder's files come
+    /// together as filesReady.
+    Q_INVOKABLE void loadAddress(const QString& address, QObject* project, QObject* target);
     /// Several measured data entries at once (owner, 2026-11-04): each downloaded and checked, then filesReady.
     Q_INVOKABLE void loadMany(const QList<int>& rows, QObject* project, QObject* target);
     /// Forget everything shown: results, message, the chosen source stays.
@@ -256,6 +259,8 @@ private:
     QStringList locations() const;
     /// Resolve a web address (edi::online::Resolve) and list what it names.
     void searchAddress(const QString& address, int generation);
+    /// Download what the address was found to name, for the request loadAddress made.
+    void loadFound(bool collection);
     /// The rows of a resolved address for this kind: each file, and for a folder of measured data one row of all.
     std::vector<edi::online::Entry> webEntries(const edi::online::Location& location) const;
     /// Download `files` for Load N datasets as; `ids` names each file's collection entry, in order.
@@ -271,6 +276,7 @@ private:
     QString source_id_, message_, detail_, alternative_id_;
     // The address of the last folder a web address resolved to, which a folder's row links whole.
     QString web_folder_;
+    QPointer<QObject> address_project_, address_target_;  // loadAddress
     QString progress_;
     bool busy_ = false, unreachable_ = false, searched_ = false;
     int generation_ = 0;

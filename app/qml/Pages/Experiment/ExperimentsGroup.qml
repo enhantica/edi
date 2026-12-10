@@ -432,7 +432,8 @@ SideBarGroup {
                     y: loadButton.height
                     // Nothing below the last item (the owner, 2026-11-04).
                     bottomPadding: 0
-                    width: Math.max(loadButton.width, EaStyle.Sizes.fontPixelSize * 24)
+                    width: Math.ceil(Math.max(loadButton.width, EaStyle.Sizes.fontPixelSize * 24, experimentAddressEntry.implicitWidth + leftPadding + rightPadding))
+                    readonly property real labelWidth: Math.ceil(Math.max(experimentWebEntry.labelImplicitWidth, experimentAddressEntry.labelImplicitWidth))
 
                     LoadMenuHeader {
                         first: true
@@ -440,6 +441,7 @@ SideBarGroup {
                     }
                     LoadMenuItem {
                         objectName: "experiments.load.experimentFile"
+                        labelWidth: loadMenu.labelWidth
                         fontIcon: "ed:settings-file"
                         text: qsTr("From file…")
                         hint: ".edi .cif"
@@ -448,12 +450,24 @@ SideBarGroup {
                         onTriggered: ApplicationInfo.loadFormFiles(true)
                     }
                     LoadMenuItem {
+                        id: experimentWebEntry
                         objectName: "experiments.load.experimentWeb"
+                        labelWidth: loadMenu.labelWidth
                         fontIcon: "ed:online-sources"
-                        text: qsTr("From web…")
+                        text: qsTr("From online database…")
                         hint: "EasyDiffraction"
                         toolTip: qsTr("Search EasyDiffraction's collection for a full experiment and open it")
                         onTriggered: onlineLoad.openFor("experiment", null)
+                    }
+                    LoadMenuItem {
+                        id: experimentAddressEntry
+                        objectName: "experiments.load.experimentAddress"
+                        labelWidth: loadMenu.labelWidth
+                        fontIcon: "ed:online-sources"
+                        text: qsTr("From web address…")
+                        hint: qsTr("Link to a file or folder")
+                        toolTip: qsTr("Load a full experiment from the web address of its file")
+                        onTriggered: webAddress.openFor("experiment", null)
                     }
                 }
             }
@@ -736,13 +750,26 @@ SideBarGroup {
             objectName: "experiments.load.dataWeb"
             labelWidth: dataMenu.labelWidth
             fontIcon: "ed:online-sources"
-            text: qsTr("From web…")
+            text: qsTr("From online database…")
             hint: "EasyDiffraction"
             toolTip: qsTr("Search EasyDiffraction's collection for measured data")
             onTriggered: {
                 const target = dataMenu.target;
                 const adding = dataMenu.adding;
                 group.confirmScanReplacement(() => onlineLoad.openFor("data", target, adding));
+            }
+        }
+        LoadMenuItem {
+            objectName: "experiments.load.dataAddress"
+            labelWidth: dataMenu.labelWidth
+            fontIcon: "ed:online-sources"
+            text: qsTr("From web address…")
+            hint: qsTr("Link to a file or folder")
+            toolTip: qsTr("Load measured data from the web address of a file, or of a folder with data files")
+            onTriggered: {
+                const target = dataMenu.target;
+                const adding = dataMenu.adding;
+                group.confirmScanReplacement(() => webAddress.openFor("data", target, adding));
             }
         }
     }
@@ -794,6 +821,18 @@ SideBarGroup {
             group.askDatasets(experiment, files, origins);
         }
         onSeriesReady: (file, experiment, patterns) => group.askFileSeries(experiment, file, patterns)
+    }
+    WebAddressDialog {
+        id: webAddress
+        project: group.project
+        onDatasetsReady: (files, experiment, origins, joining, copy) => {
+            if (experiment === null || group.project === null)
+                return;
+            group.seriesWanted = false;
+            group.project.setDataJoin(joining ? experiment : null);
+            group.askDatasets(experiment, files, origins, copy);
+        }
+        onSeriesReady: (file, experiment, patterns, copy) => group.askFileSeries(experiment, file, patterns, copy)
     }
 
     // Measured data goes into the selected experiment (the owner, 2026-11-04); the menu offers it only then.
@@ -943,13 +982,15 @@ SideBarGroup {
             file: file
         };
     }
-    function askFileSeries(experiment, file, patterns) {
+    // `copy` is given when copy or link was asked already (From web address…): the dialog leaves its box out.
+    function askFileSeries(experiment, file, patterns, copy = null) {
         const dialog = fileSeriesComponent.createObject(Overlay.overlay, {
             project: group.project,
             experiment: experiment,
             file: file,
             patterns: patterns,
-            copy: group.project.filesBytes([file]) <= 50 * 1024 * 1024
+            copyAsked: copy !== null,
+            copy: copy ?? (group.project.filesBytes([file]) <= 50 * 1024 * 1024)
         }) as AppDialog;
         dialog.open();
     }
@@ -996,13 +1037,13 @@ SideBarGroup {
     // Every choice of several files comes here, from the desktop's or the browser's chooser or the web. NeXus files among
     // them are checked on a worker first: one holding a series is refused, as these choices take one pattern per file.
     property var checkedFiles: null
-    function askDatasets(experiment, files, origins = []) {
+    function askDatasets(experiment, files, origins = [], copy = null) {
         const series = group.seriesWanted;
         group.seriesWanted = false;
         group.checkedFiles = null;
         const request = group.project.checkFilesTogether(files);
         if (request === 0) {
-            group.openDatasets(experiment, files, origins, series);
+            group.openDatasets(experiment, files, origins, series, copy);
             return;
         }
         group.checkedFiles = {
@@ -1011,7 +1052,8 @@ SideBarGroup {
             experiment: experiment,
             files: files,
             origins: origins,
-            series: series
+            series: series,
+            copy: copy
         };
     }
     Connections {
@@ -1022,10 +1064,10 @@ SideBarGroup {
                 return;
             group.checkedFiles = null;
             if (accepted && checked.project === group.project)
-                group.openDatasets(checked.experiment, checked.files, checked.origins, checked.series);
+                group.openDatasets(checked.experiment, checked.files, checked.origins, checked.series, checked.copy);
         }
     }
-    function openDatasets(experiment, files, origins, series) {
+    function openDatasets(experiment, files, origins, series, copy) {
         // Copied by default for a small set, linked above 20 files or 50 MB (the owner, 2026-11-04). Files from a data
         // collection carry their entry and digest (`origins`): linked, they are downloaded again when a fit needs them.
         const dialog = datasetsComponent.createObject(Overlay.overlay, {
@@ -1035,7 +1077,8 @@ SideBarGroup {
             joining: !series && group.project.joinsData(experiment),
             asScan: !series && !group.project.joinsData(experiment) && files.length > 5,
             asSeries: series,
-            copy: files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024
+            fromAddress: copy !== null,
+            copy: copy ?? (files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024)
         }) as AppDialog;
         dialog.open();
     }
@@ -1073,6 +1116,7 @@ SideBarGroup {
             property url file
             property int patterns: 0
             property bool copy: true
+            property bool copyAsked: false
             // A scan fits one experiment, so a project of several takes the first pattern only.
             readonly property bool scanPossible: group.scan ? !group.series : group.project !== null && group.project.experiments.count === 1
             property bool firstOnly: false
@@ -1118,12 +1162,14 @@ SideBarGroup {
                     onClicked: fileSeries.firstOnly = true
                 }
                 Item {
+                    visible: !fileSeries.copyAsked
                     width: 1
                     height: EaStyle.Sizes.fontPixelSize * 0.5
                 }
                 // For either choice: Load measured data does not ask it again.
                 EaElements.CheckBox {
                     objectName: "datasets.fileSeries.copy"
+                    visible: !fileSeries.copyAsked
                     ToolTip.text: fileSeries.asScan ? (fileSeries.copy ? qsTr("The file is copied into the project's folder.") : qsTr("The scan reads the file where it is; the project keeps the file's location.")) : (fileSeries.copy ? qsTr("The experiment holds its data in the project.") : qsTr("The experiment reads its file where it is; the project keeps the file's location."))
                     height: allPatterns.height
                     text: qsTr("Copy data into the project")
@@ -1180,6 +1226,8 @@ SideBarGroup {
                     ok.enabled = datasetsChoice.acceptable;
             }
             property bool copy: true
+            // From web address… asked for these files: it shows why they were refused.
+            property bool fromAddress: false
             property var origins: []
             // A scan's files are read from its folder, so a collection's files are copied for one (edi ADR-0069).
             // Separate experiments may keep their files linked, a powder pattern and a single crystal's reflections
@@ -1200,6 +1248,8 @@ SideBarGroup {
                     return;
                 const origins = datasetsChoice.origins;
                 const started = datasetsChoice.asSeries ? group.project.loadSeriesOfJointFits(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.copy || datasetsChoice.mustCopy) : group.project.loadDatasets(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.asScan, datasetsChoice.copy || datasetsChoice.mustCopy, origins);
+                if (started && datasetsChoice.fromAddress)
+                    webAddress.follow(group.project.refuseStartedLoadInWindow(), datasetsChoice.copy);
                 group.settleOnlineEntries(started, origins);
             }
 

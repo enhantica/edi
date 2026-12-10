@@ -13,6 +13,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QTimer>
 
 #include <algorithm>
@@ -20,6 +21,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <numeric>
 #include <stdexcept>
 
 #include "background.hpp"
@@ -46,7 +48,7 @@ QString field_hint(const QString& key) {
     return hints.value(key);
 }
 
-// The source row that reads a web address the user types instead of a collection (ADR-0130).
+// The source id while a web address the user types is read instead of a collection (ADR-0130). No list offers it.
 QString web_source() { return QStringLiteral("web"); }
 
 // A file's format by its extension, as the collection names formats; empty for one edi does not load.
@@ -259,7 +261,6 @@ void OnlineSearch::refreshSources() {
     QList<OnlineChoiceModel::Choice> choices;
     if (sources_)
         for (const OnlineSourcesModel::Source& s : sources_->sourcesFor(kind_)) choices.append({s.id, s.name, {}});
-    choices.append({web_source(), tr("Web address"), {}});
     sources_model_->assign(std::move(choices));
     emit sourcesChanged();
 }
@@ -482,6 +483,7 @@ void OnlineSearch::searchAddress(const QString& address, int generation) {
             try {
                 web_folder_ = resolve->location().folder ? QString::fromStdString(resolve->location().link_url) : QString();
                 finish(webEntries(resolve->location()));
+                if (generation == generation_) loadFound(resolve->location().index.has_value());
             } catch (const std::exception& error) {
                 fail(QString::fromUtf8(error.what()), false);
             }
@@ -734,6 +736,31 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
     });
 }
 
+void OnlineSearch::loadAddress(const QString& address, QObject* project, QObject* target) {
+    setSourceId(web_source());
+    setField(QStringLiteral("address"), address.trimmed());
+    address_project_ = project;
+    address_target_ = target;
+    search();
+}
+
+void OnlineSearch::loadFound(bool collection) {
+    const int rows = results_->rowCount();
+    const edi::online::Entry* first = results_->at(0);
+    if (first == nullptr) {
+        fail(tr("This address has nothing to load here"), false);
+    } else if (collection && rows > 1) {
+        // A whole collection is searched, not loaded.
+        fail(tr("This address is a collection of %1 entries. Add it to the online sources in Preferences and choose From online database…").arg(rows), false);
+    } else if (rows == 1 || first->files.size() > 1) {
+        load(0, address_project_, address_target_);
+    } else {
+        QList<int> all(rows);
+        std::iota(all.begin(), all.end(), 0);
+        loadMany(all, address_project_, address_target_);
+    }
+}
+
 void OnlineSearch::loadMany(const QList<int>& rows, QObject* project, QObject* target) {
     if (!sources_ || rows.isEmpty()) return;
     if (!eligible(source_id_)) {
@@ -928,8 +955,18 @@ void OnlineSearch::fail(const QString& message, bool unreachable) {
 #else
     const QString unreached = tr("The address cannot be reached");
 #endif
-    message_ = unreachable ? (web ? unreached : tr("%1 cannot be reached").arg(sourceName())) : message;
-    detail_ = unreachable ? message : QString();
+    // What a site answers for a web address, in words; its status code stays in the tool tip.
+    static const QRegularExpression answered(QStringLiteral(" answered (4\\d\\d)$"));
+    const QRegularExpressionMatch refused = web && !unreachable ? answered.match(message) : QRegularExpressionMatch();
+    const QString status = refused.captured(1);
+    // A page that lists no files (a site's start page, a release page) is no folder to the user either.
+    const bool unlisted = web && message.startsWith(QStringLiteral("the address serves neither"));
+    const bool missing = unlisted || status == QStringLiteral("404") || status == QStringLiteral("410");
+    if (unreachable) message_ = web ? unreached : tr("%1 cannot be reached").arg(sourceName());
+    else if (missing) message_ = tr("No file or folder was found at this address");
+    else if (!status.isEmpty()) message_ = tr("The site does not let this address be read");
+    else message_ = web && !message.isEmpty() ? message.left(1).toUpper() + message.mid(1) : message;
+    detail_ = unreachable || unlisted || refused.hasMatch() ? message : QString();
     unreachable_ = unreachable;
     alternative_id_.clear();
     if (unreachable && sources_ && !web) {

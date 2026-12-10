@@ -377,12 +377,14 @@ experiments.duplicate	Duplicate experiment	Duplicate	clone
 experiments.instrument.export	Save instrument file as…		ed:save
 experiments.instrument.fromFile	Load instrument file…		ed:settings-file
 experiments.load	Load		upload
+experiments.load.dataAddress	From web address…		globe
 experiments.load.dataFile	From file…		file
 experiments.load.dataFolder	Folder as a series…		folder-open
 experiments.load.dataSeries	Several files as a series…		clone
-experiments.load.dataWeb	From web…		globe
+experiments.load.dataWeb	From online database…		globe
+experiments.load.experimentAddress	From web address…		globe
 experiments.load.experimentFile	From file…		file
-experiments.load.experimentWeb	From web…		globe
+experiments.load.experimentWeb	From online database…		globe
 experiments.locateFile	Locate file…		
 experiments.locateFolder	Locate folder…		
 extinction	Extinction		gem
@@ -1195,8 +1197,9 @@ structure_view.show_moments	Moments
 structures.create	Create structure	Create	plus-circle
 structures.duplicate	Duplicate structure	Duplicate	clone
 structures.load	Load		upload
+structures.load.address	From web address…		globe
 structures.load.file	From file…		file
-structures.load.web	From web…		globe
+structures.load.web	From online database…		globe
 structures.magneticPopup	Magnetic symmetry analysis		
 structures.typeDialog.confirm	Change the structure		
 su_format	Standard uncertainties		balance-scale

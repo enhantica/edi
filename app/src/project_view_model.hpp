@@ -870,6 +870,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project;
     /// `copy` false links the file. The load's popup does not ask copy or link again.
     Q_INVOKABLE bool loadFirstPattern(edi_app::ExperimentViewModel* experiment, const QUrl& file, bool copy);
+    /// loadDataInto with copy or link already chosen, as From web address does. A refusal after this returned comes as
+    /// storedLoadRefused, for the window that asked to show.
+    Q_INVOKABLE bool loadDataStored(edi_app::ExperimentViewModel* experiment, const QUrl& file,
+                                    const edi_app::CollectionOrigin& origin, bool copy);
+    /// Has the load just started refuse as storedLoadRefused too, and returns its number (startedDataLoad).
+    Q_INVOKABLE int refuseStartedLoadInWindow() { return stored_load_ = started_load_; }
     /// Where a downloaded `file` came from, kept while the series question asks how to load it: loadDatasets and
     /// loadFirstPattern of that file then link it to its address or entry instead of its temporary copy.
     Q_INVOKABLE void noteDownloaded(const QUrl& file, const edi_app::CollectionOrigin& origin);
@@ -1188,6 +1194,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Each edit, as it is made: what keeps unsaved work follows it (the web app, edi ADR-0052 §9).
     void edited();
     void refused(const QString& message);
+    // In place of `refused` for a load of loadDataStored or refuseStartedLoadInWindow, before its dataLoadSettled.
+    void storedLoadRefused(int load, const QString& message);
     void magneticGroupsFound(const edi_app::MagneticGraph& graph);
     void magneticCandidatesAdded(int request, int count);
     void magneticCandidatesRefused(int request, const QString& message);
@@ -2089,7 +2097,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The origin of the single file the load starting in this call reads (loadDataInto, loadDataIntoNewExperiment).
     CollectionOrigin load_origin_;
     qint64 load_origin_bytes_ = -1;
-    std::optional<bool> stored_copy_;  // the same, for loadFirstPattern
+    std::optional<bool> stored_copy_;  // the same, for loadFirstPattern and loadDataStored
+    int stored_load_ = 0;              // the load whose refusal comes as storedLoadRefused
+    int second_load_ = 0;              // the load whose second phase runs, or ran last (second_phase_)
     // A load attempt while it is staged and published, by its load id (edi ADR-0126, the copy's states): its copied
     // folder, and whether an edit of its own publication applied. The edit that applies the publication hands the
     // folder to the project; only this attempt's own refusals remove it, before they are announced, so another load
@@ -2254,6 +2264,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     quint64 revision_ = 0;
     QString last_error_;
     void announceRefused(const QString& message);  // every `refused`, with the file it attaches
+    void announceLoadRefused(int id, const QString& message);
     void announceBrokenRelations();
     QString broken_relations_;  // the relation problem last announced (announceBrokenRelations)
     QString published_name_, published_title_, published_description_, published_last_modified_;

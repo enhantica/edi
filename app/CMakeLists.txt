@@ -221,6 +221,8 @@ qt_add_qml_module(edi_app_module
         qml/Components/LoadMenuItem.qml
         qml/Components/TableFileSelector.qml
         qml/Components/OnlineLoadDialog.qml
+        qml/Components/OnlineDelivery.qml
+        qml/Components/WebAddressDialog.qml
         ${EDI_APP_ASSISTANT_QML}
         qml/Components/BlockSelector.qml
         qml/Components/ChoiceNote.qml
@@ -843,19 +845,15 @@ if(EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
     set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS
                  "EDI_APP_BUNDLED_COLLECTION=\"${edi_collection_from_binary}\"")
 endif()
-# A local build reads a copy of the collection where it is (tools/ci/app-build.sh sets it; the owner, 2026-11-17). With
-# EDI_LOCAL_COLLECTION_ONLY, for the copy made from this checkout, no online copy replaces its files.
+# A local build reads a copy of the collection where it is, so it opens examples as the installed app does
+# (tools/ci/app-build.sh sets it; the owner, 2026-11-17).
 set(EDI_LOCAL_COLLECTION "" CACHE PATH "A copy of the edi-data collection the app in the build tree reads in place")
-option(EDI_LOCAL_COLLECTION_ONLY "Read the EasyDiffraction collection from EDI_LOCAL_COLLECTION alone" OFF)
 if(EDI_LOCAL_COLLECTION AND NOT EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
     if(NOT EXISTS "${EDI_LOCAL_COLLECTION}/index.json")
         message(FATAL_ERROR "EDI_LOCAL_COLLECTION ${EDI_LOCAL_COLLECTION} has no index.json")
     endif()
     set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS
                  "EDI_APP_BUNDLED_COLLECTION=\"${EDI_LOCAL_COLLECTION}\"")
-    if(EDI_LOCAL_COLLECTION_ONLY)
-        set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS EDI_APP_LOCAL_COLLECTION_ONLY)
-    endif()
 endif()
 
 if(TARGET edi_assistant_native AND EDI_APP_ASSISTANT)

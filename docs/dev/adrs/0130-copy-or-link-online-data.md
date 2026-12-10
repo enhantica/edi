@@ -3,7 +3,7 @@
 - **Status:** Proposed
 - **Date:** 2026-12-05
 - **Implementation:** 🟡 Partially implemented — the link record, the file-list digest, the block table, the shared
-  cache and its Preferences row, web addresses in From web, scans published as one entry of files, the new
+  cache and its Preferences row, From web address…, scans published as one entry of files, the new
   `_data_source` tags with the meaning table's refusals, linked collection scans (`prepare_scan`,
   `scan_runtime_config`, the template checked by source), web-address links of one file and the storage row in the
   load popup are in place, and the app reads a linked collection scan from the cache at open or downloads it with
@@ -72,7 +72,7 @@ they are needed.
    or a folder's files. A GitHub `blob` address is read from `raw.githubusercontent.com`, a `tree` address is listed
    through the contents API, and a branch or tag is resolved to its commit, so a saved link never follows a moving
    ref. Any other folder is read through its edi `index.json`, else its HTTP directory listing, files of that folder
-   only. From web gains a "Web address" source row for it.
+   only. From web address… is its window (ADR-0068).
 
 5. **Large files are read in verified blocks.** A file is read through 4 MiB blocks. Its block table is a small text
    file: `edi-blocks/1`, then `<bytes> <sha256> <block size>`, then one SHA-256 per block. The table is bound to the

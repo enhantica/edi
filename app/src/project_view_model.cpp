@@ -1888,8 +1888,17 @@ void ProjectViewModel::announceBrokenRelations() {
 
 // Every refusal is announced here, with the file it attaches fixed as it starts (RefusalAnnouncement).
 void ProjectViewModel::announceRefused(const QString& message) {
+    if (second_phase_ && second_load_ == stored_load_ && second_load_ != 0) {
+        emit storedLoadRefused(second_load_, message);
+        return;
+    }
     const RefusalAnnouncement announcement(this);
     emit refused(message);
+}
+
+void ProjectViewModel::announceLoadRefused(int id, const QString& message) {
+    if (id != 0 && id == stored_load_) emit storedLoadRefused(id, message);
+    else announceRefused(message);
 }
 
 QString ProjectViewModel::takeRefusedFile(const QString& message) {
@@ -5271,6 +5280,17 @@ bool ProjectViewModel::loadFirstPattern(ExperimentViewModel* experiment, const Q
     return loadDataInto(experiment, file, downloaded_.value(file));
 }
 
+bool ProjectViewModel::loadDataStored(ExperimentViewModel* experiment, const QUrl& file, const CollectionOrigin& origin, bool copy) {
+    const QPointer<ProjectViewModel> self(this);
+    const auto forget = qScopeGuard([this, self] {
+        if (self) stored_copy_.reset();
+    });
+    stored_copy_ = copy;
+    const bool started = loadDataInto(experiment, file, origin);
+    if (self && started) stored_load_ = started_load_;
+    return started;
+}
+
 void ProjectViewModel::noteDownloaded(const QUrl& file, const CollectionOrigin& origin) { downloaded_.insert(file, origin); }
 
 void ProjectViewModel::rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file) {
@@ -5649,19 +5669,28 @@ void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome>
     pending.job_copies = false;
     load_clock_.stop();
     const QPointer<ProjectViewModel> self(this);
-    if (!copy_error.isEmpty()) {
+    for (auto& [reader, outcome] : outcomes)
+        for (ReadPreview& preview : outcome.previews) pending.previews.push_back(preview);
+    QString refusal = copy_error;
+    // A link names a whole file, so one that gives several experiments has to be copied, as in Load N datasets as.
+    if (refusal.isEmpty() && pending.stored_copy == false && pending.previews.size() > 1) {
+        const QString file = QString::fromStdString(pending.previews.front().file);
+        refusal = (edi::nexus::has_hdf5_extension(file.toStdString())
+                       ? tr("%1 holds several detector banks: choose Copy data into the project to load them")
+                       : tr("%1 holds several datasets: choose Copy data into the project to load them"))
+                      .arg(QFileInfo(file).fileName());
+    }
+    if (!refusal.isEmpty()) {
         pending.copy.release();
         disconnect(pending.watch);
         emit loadingDataChanged();
         emit readingDataChanged();
         if (!self || retired_) return;
-        setLastError(copy_error);
-        announceRefused(copy_error);
+        setLastError(refusal);
+        announceLoadRefused(id, refusal);
         if (self) emit dataLoadSettled(id, false);
         return;
     }
-    for (auto& [reader, outcome] : outcomes)
-        for (ReadPreview& preview : outcome.previews) pending.previews.push_back(preview);
     askOrProceed(std::move(pending), std::move(outcomes));
 }
 
@@ -5703,6 +5732,7 @@ void ProjectViewModel::proceedDataLoad(PendingLoad pending, std::map<std::string
         bool staged = false;
         settling_loads_[id].copy = std::move(pending.copy);  // this load's own refusals while staging remove it first
         staging_load_ = id;
+        second_load_ = id;
         try {
             staged = pending.second && pending.second();
         } catch (const std::exception& refusal) {
@@ -5831,7 +5861,7 @@ void ProjectViewModel::publishLoadPlan(int id, const LoadNotes& notes, const QSt
     if (!refusal.isEmpty()) {
         releaseLoadCopy(id);
         setLastError(refusal);
-        announceRefused(refusal);
+        announceLoadRefused(id, refusal);
     } else {
         try {
             const int outer = std::exchange(publishing_load_, id);
