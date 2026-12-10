@@ -9636,7 +9636,7 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
     } catch (const edi::ScanFileNotLocal& waiting) {
         // Asked of the downloader first; shown when it has come (scanFilesArrived).
         view_waits_download_ = index;
-        refuseDatasetView(request, index, QString::fromUtf8(waiting.what()));
+        refuseDatasetView(request, index, QString::fromUtf8(waiting.what()), true);
         return;
     } catch (const std::exception& refusal) {
         refuseDatasetView(request, index, QString::fromUtf8(refusal.what()));
@@ -9908,7 +9908,7 @@ void ProjectViewModel::startViewRead() {
     });
 }
 
-void ProjectViewModel::refuseDatasetView(std::uint64_t request, int index, const QString& refusal) {
+void ProjectViewModel::refuseDatasetView(std::uint64_t request, int index, const QString& refusal, bool awaited) {
     const PublicationScope publication(*this);
     if (retired_ || request != view_request_) return;
 #if EDI_UI_INSTRUMENTATION
@@ -9920,7 +9920,8 @@ void ProjectViewModel::refuseDatasetView(std::uint64_t request, int index, const
     view_applied_ = request;
     setLastError(refusal);
     publishCalculating();
-    if (!retired_ && (fit_ == nullptr || !fit_->finishScanProjection(request, index, false, refusal))) {
+    // A file still downloading is shown when it comes: nothing to tell the user.
+    if (!retired_ && (fit_ == nullptr || !fit_->finishScanProjection(request, index, false, refusal)) && !awaited) {
         announceRefused(refusal);
     }
 }
@@ -9973,7 +9974,9 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
         return;
     }
     if (!view.data && view.series.empty()) {
-        refuseDatasetView(request, index, view.error.isEmpty() ? tr("The chosen dataset could not be shown") : view.error);
+        refuseDatasetView(request, index,
+                          view.error.isEmpty() ? tr("The chosen dataset could not be shown") : view.error,
+                          view.waits_download);
         return;
     }
     edi::Project& project = *project_;
