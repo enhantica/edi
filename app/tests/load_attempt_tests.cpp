@@ -19,6 +19,7 @@
 #include <cmath>
 
 #include "edi/assistant.hpp"
+#include "edi/gsas_data.hpp"
 #include "edi/io.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/nexus.hpp"
@@ -945,7 +946,25 @@ private slots:
         QCOMPARE(*data.time_of_flight, (std::vector<double>{1001, 1003, 1005}));
         QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas), (std::vector<double>{5, 10, 15}));
         QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas_su), (std::vector<double>{0.5, 1, 1.5}));
-        QVERIFY(bytes(QString::fromStdString(datasets.directory) + QStringLiteral("/run_2.xye")).contains("# ambient_temperature=5\n"));
+        // A new extraction rule of the scan finds the temperature as it stands.
+        QVERIFY(bytes(QString::fromStdString(datasets.directory) + QStringLiteral("/run_2.xye")).contains("\nTEMP 5\n"));
+    }
+
+    // Each bank has the temperature of its own comments, and the incident beam monitor's is nobody's.
+    void gsasBanksHaveTheirOwnTemperature() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = root.filePath(QStringLiteral("banks.gsa"));
+        const QByteArray rows = "    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        const auto bank = [&rows](const char* number) { return "BANK " + QByteArray(number) + " 3 1 CONST 1000 2 0 0 ESD\n" + rows; };
+        QVERIFY(write(path, "title\n# Temperature: 300 K\n" + bank("0") + "# Temperature: 10 K\n" + bank("1") +
+                                "# Temperature: 20 K\n" + bank("2") + "# no value\n" + bank("3")));
+        const edi::GsasHeader header = edi::read_gsas_header(path.toStdString());
+        QCOMPARE(header.banks.size(), std::size_t{3});
+        QCOMPARE(header.banks[0].temperature, std::optional<double>(10));
+        QCOMPARE(header.banks[1].temperature, std::optional<double>(20));
+        QCOMPARE(header.banks[2].temperature, std::optional<double>());
+        QCOMPARE(header.temperature, std::optional<double>(10));
     }
 
     // A good file first and a GSAS file later that cannot be read (its x do not fit its BANK record): the whole scan or

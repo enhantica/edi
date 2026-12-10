@@ -208,14 +208,16 @@ GsasHeader header_of(const GsasFileRecords& records, const std::string& where) {
         found.number = bank.number;
         for (const std::string& comment : bank.comments) {
             if (comment.size() > 400) continue;
-            if (!header.temperature) header.temperature = matched(comment, temperature);
+            if (!found.temperature) found.temperature = matched(comment, temperature);
             if (!header.primary_flight_path) header.primary_flight_path = positive(matched(comment, primary));
             if (comment.find("Total flight path") == std::string::npos) continue;
             found.total_flight_path = positive(matched(comment, place, 1));
             found.twotheta = positive(matched(comment, place, 2));
             found.d_to_tof_linear = positive(matched(comment, place, 3));
         }
-        if (bank.number != 0) header.banks.push_back(found);  // bank 0 is the incident beam monitor
+        if (bank.number == 0) continue;  // the incident beam monitor
+        if (!header.temperature) header.temperature = found.temperature;
+        header.banks.push_back(found);
     }
     if (header.banks.empty()) throw IoError(where + " holds only an incident beam monitor (bank 0)");
     if (!header.temperature && header.title.size() <= 400) header.temperature = matched(header.title, titled);

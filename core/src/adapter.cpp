@@ -5736,9 +5736,16 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
     text.precision(std::numeric_limits<double>::max_digits10);
     text << "# " << header.title << '\n';
     for (const std::string& comment : comments) text << comment << '\n';
-    // In one form whatever the source's, for the scan's extraction rules.
-    if (header.temperature) text << "# ambient_temperature=" << *header.temperature << '\n';
-    if (const auto& angle = header.banks.front().twotheta) text << "# detector_twotheta=" << *angle << '\n';
+    // In one form whatever the source's. The temperature's is the one a new extraction rule of a scan looks for; the scan's
+    // reader passes over a line with a word in it.
+    const auto plain = [&text](const char* label, std::optional<double> value) {
+        if (!value) return;
+        const auto digits = text.precision(10);
+        text << label << *value << '\n';
+        text.precision(digits);
+    };
+    plain("TEMP ", header.temperature);
+    plain("# detector_twotheta=", header.banks.front().twotheta);
     for (std::size_t i = 0; i < rows.x.size(); ++i) text << rows.x[i] << ' ' << rows.y[i] << ' ' << rows.sigma[i] << '\n';
     std::ofstream out(target, std::ios::binary);
     out << text.str();

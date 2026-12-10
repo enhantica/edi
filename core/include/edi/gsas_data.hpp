@@ -18,12 +18,13 @@ struct GsasBankHeader {
     std::optional<double> twotheta;           ///< detector angle, degrees
     std::optional<double> total_flight_path;  ///< source to detector, m
     std::optional<double> d_to_tof_linear;    ///< DIFC, µs/Å
+    std::optional<double> temperature;        ///< K, from the comments before this bank
 };
 
 /// What a GSAS data file says beside its points.
 struct GsasHeader {
     std::string title;                          ///< the first line, without blanks at its ends
-    std::optional<double> temperature;          ///< K, from a comment, else from `T=<value>K` in the title
+    std::optional<double> temperature;          ///< K, the first bank's that has one, else from `T=<value>K` in the title
     std::optional<double> primary_flight_path;  ///< source to sample, m
     std::vector<GsasBankHeader> banks;          ///< in file order, without the incident beam monitor (bank 0)
 };

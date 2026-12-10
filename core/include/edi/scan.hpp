@@ -54,7 +54,7 @@ struct ScanDatasets {
 ScanDatasets scan_datasets(const Project& project);
 /// Copies a scan's data file into `directory` and returns the copy's name. A GSAS data file becomes a text file
 /// `<stem>.xye` of x, y and s.u., with its title and comments and, where it gives them, the lines
-/// `# ambient_temperature=<K>` and `# detector_twotheta=<degrees>`; any other file is copied as it is. Throws IoError
+/// `TEMP <K>` and `# detector_twotheta=<degrees>`; any other file is copied as it is. Throws IoError
 /// naming the file when it cannot be read or copied, holds several banks, or its name is taken in `directory`.
 std::string copy_scan_file(const std::string& from, const std::string& directory, BeamModeEnum beam_mode);
 /// Why a scan of separate files cannot read the one at `path`, or empty: a GSAS data file (gsas_data_refusal), or a NeXus
