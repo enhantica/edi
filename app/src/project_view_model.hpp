@@ -2108,6 +2108,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // holds one pattern or cannot be read.
     std::optional<edi::nexus::Layout> seriesLayout(const std::string& path) const;
     void noteFirstPattern(const QString& file, std::size_t patterns, const QString& experiment);
+    // The files none of whose banks could keep the calibration of `experiment` (PlainDataLoad::calibration_left_out).
+    void noteCalibrationLeftOut(const QStringList& files, const QString& experiment);
     std::optional<PendingLoad> pending_load_;
     // The origin of the single file the load starting in this call reads (loadDataInto, loadDataIntoNewExperiment).
     CollectionOrigin load_origin_;

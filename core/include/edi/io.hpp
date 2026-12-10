@@ -715,6 +715,7 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     std::vector<std::size_t> skipped_lines{};  // a plain reflection file's lines that are not reflections
     std::vector<std::int32_t> dataset_codes{};  // reflection dataset codes, in returned experiment order
     std::optional<std::string> banked_dataset{};  // the dataset name before adding bank suffixes
+    bool calibration_left_out = false;  // none of a GSAS file's banks has a DIFC near the experiment's calibration
 };
 /// A dataset's detector banks by their names in the file (`bank1`).
 using DatasetBanks = std::map<std::string, std::shared_ptr<const BraggPdExperiment>>;

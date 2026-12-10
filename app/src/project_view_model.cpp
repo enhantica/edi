@@ -3687,6 +3687,13 @@ void ProjectViewModel::noteFirstPattern(const QString& file, std::size_t pattern
     emit information(tr("Only the first pattern of %1 was loaded into '%2'; the file holds %3 patterns").arg(file, experiment).arg(patterns));
 }
 
+void ProjectViewModel::noteCalibrationLeftOut(const QStringList& files, const QString& experiment) {
+    if (files.isEmpty()) return;
+    const QString named = files.size() == 1 ? files.front() : tr("%1 and %2 more").arg(files.front()).arg(files.size() - 1);
+    emit information(tr("The calibration of '%1' was not used for %2: no detector bank there has a DIFC within 5 % of it. Each bank "
+                        "has the values its file gives.").arg(experiment, named));
+}
+
 int ProjectViewModel::previewSeriesGroups(const QList<QUrl>& files) {
     static int requests = 0;
     const int request = ++requests;
@@ -4260,11 +4267,13 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         // One file in place of a scan: the template takes its data, as Load data does elsewhere.
         edi::Project next(base);
         std::vector<std::size_t> produced;
+        QStringList left_out;
         try {
             attempt.reading(files.front().toLocalFile());
             const std::string path = files.front().toLocalFile().toStdString();
             auto read = readDataFile(source, path, path, false);
             attempt.read();
+            if (read.calibration_left_out) left_out.append(fileName(files.front()));
             if (const QString refusal = linkSource(read, files.front()); !refusal.isEmpty())
                 return refuse(refusal);
             produced = replace_banked_dataset(next, static_cast<std::size_t>(index), read);
@@ -4290,9 +4299,11 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             return refuse(tr("%1 could not be loaded: the data was not placed").arg(fileName(files.front())));
         const QString loaded = QString::fromStdString(next.experiments[produced.front()]->name.value());
         return stage(std::move(next), produced, {files.front().toLocalFile().toStdString()},
-                     [this, patterns, loaded, name = fileName(files.front())] {
+                     [this, self, patterns, loaded, name = fileName(files.front()), left_out,
+                      calibrated = QString::fromStdString(source.name.value())] {
                          qCInfo(lcApp, "a scan replaced by one dataset");
                          if (patterns > 1) noteFirstPattern(name, patterns, loaded);
+                         if (self && !retired_) noteCalibrationLeftOut(left_out, calibrated);
                      }, nullptr);
     }
     if (!asScan) {
@@ -4311,6 +4322,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         std::vector<std::string> sources;  // each batch entry's file, for the load's options (edi ADR-0126)
         const edi::DatasetBanks banks = edi::dataset_banks(base, source, true);
+        QStringList left_out;
+        const QString calibrated = QString::fromStdString(source.name.value());
         for (const QUrl& file : files) {
             edi::PlainDataLoad read;
             try {
@@ -4323,6 +4336,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             }
             if (const QString refusal = linkSource(read, file); !refusal.isEmpty())
                 return refuse(refusal);
+            if (read.calibration_left_out) left_out.append(fileName(file));
             const std::string dataset = read.banked_dataset ? reserve_experiment_name(taken, *read.banked_dataset) : std::string{};
             const auto add = [&](edi::BraggPdExperiment& block) {
                 uniqueName(block);
@@ -4349,7 +4363,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             std::vector<std::size_t> produced;
             for (std::size_t i = base.experiments.size(); i < next.experiments.size(); ++i) produced.push_back(i);
             return stage(std::move(next), produced, sources,
-                         [this, self, count] {
+                         [this, self, count, left_out, calibrated] {
+                             noteCalibrationLeftOut(left_out, calibrated);
+                             if (!self || retired_) return;
                              setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
                              if (self && !retired_) qCInfo(lcApp, "a scan replaced by %d datasets as experiments", count);
                          },
@@ -4374,7 +4390,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             return refuse(QString::fromUtf8(problem.what()));
         }
         plan.files = std::move(sources);
-        plan.publish = [this, self, refuse, count, members = std::move(members)](const LoadPlan& done, const LoadNotes& notes) {
+        plan.publish = [this, self, refuse, count, members = std::move(members), left_out, calibrated](const LoadPlan& done, const LoadNotes& notes) {
             edi::Project& live = *project_;
             std::vector<edi::BraggPdExperiment> prepared;
             for (const std::size_t at : done.produced)
@@ -4394,6 +4410,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             const bool joins = analysis_ != nullptr && live.experiments.size() > 1;
             noteAddedExperiments(before, joins);
             noteLoaded(notes);
+            if (!self || retired_) return true;
+            noteCalibrationLeftOut(left_out, calibrated);
             if (!self || retired_) return true;
             setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
             if (joins) analysis_->setFittingMode(QStringLiteral("joint"));
@@ -5266,8 +5284,9 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     plan.files.assign(plan.produced.size(), file.toLocalFile().toStdString());
     const QString summary = load_summary(load, reflection_rows, datasets).arg(file_name, loaded_name);
     const std::size_t patterns = series && !replace_project ? series->points() : 1;
+    const QStringList left_out = load.calibration_left_out ? QStringList{file_name} : QStringList();
     plan.publish = [this, self, refuse, input, index, name, replace_project, summary, patterns, file_name,
-                    loaded_name](const LoadPlan& done, const LoadNotes& notes) {
+                    loaded_name, left_out](const LoadPlan& done, const LoadNotes& notes) {
         edi::Project& live = *project_;
         if (static_cast<std::size_t>(index) >= live.experiments.size())
             return refuse(tr("The experiment the file was chosen for is no longer in the project"));
@@ -5315,6 +5334,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
         emit message(summary);
         if (!self || retired_) return true;
         if (patterns > 1) noteFirstPattern(file_name, patterns, loaded_name);
+        if (self && !retired_) noteCalibrationLeftOut(left_out, QString::fromStdString(name));
         if (!self || retired_) return true;
         setCurrentExperimentIndex(static_cast<int>(showing));
         qCInfo(lcApp, "measured data loaded");

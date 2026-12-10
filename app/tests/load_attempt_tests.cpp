@@ -1000,6 +1000,61 @@ private slots:
             QCOMPARE(block->instrument.calib_d_to_tof_offset.value, QString::fromStdString(block->name.value()).endsWith(QStringLiteral("_bank3")) ? 0.0 : 7.0);
     }
 
+    // A calibrated experiment without bank numbers gives its calibration to the bank with the nearest DIFC within 5 %, to the
+    // first bank of a file without any, and to none when all are further away, which a message says.
+    void anUnnumberedCalibrationGoesToTheNearestBank() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        struct Case {
+            const char* file;
+            double calibrated;
+            bool given;
+            std::vector<double> difc;
+            std::vector<double> offset;
+        };
+        // The file's DIFC are 1000, 2000 and 3000.
+        for (const Case& at : {Case{"near", 2950, true, {1000, 2000, 2950}, {0, 0, 7}}, Case{"edge", 2100, true, {1000, 2100, 3000}, {0, 7, 0}},
+                               Case{"none", 2950, false, {2950}, {7}}, Case{"far", 2500, true, {1000, 2000, 3000}, {0, 0, 0}}}) {
+            QByteArray text = "title\n";
+            for (int bank = 1; bank <= 3; ++bank) {
+                if (at.given) text += "# Total flight path 42.0m, tth 90.0deg, DIFC " + QByteArray::number(1000 * bank) + ".0\n";
+                text += "BANK " + QByteArray::number(bank) + " 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n";
+            }
+            const QString path = root.filePath(QString::fromLatin1(at.file) + QStringLiteral(".gsa"));
+            QVERIFY(write(path, text));
+            Session session(nullptr);
+            ProjectViewModel* project = freshProject(session);
+            QVERIFY(project);
+            QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+            QVERIFY(project->createExperiment());
+            edi::InstrumentBase& instrument = project->project().experiments.front()->instrument;
+            instrument.calib_d_to_tof_linear.value = at.calibrated;
+            instrument.calib_d_to_tof_linear.placeholder = false;
+            instrument.calib_d_to_tof_offset.value = 7;
+            if (!at.given) {
+                // The other banks' DIFC is asked for, so only what the read makes is compared.
+                const edi::PlainDataLoad load = edi::experiment_with_plain_data(*project->project().experiments.front(), path.toStdString(), true);
+                QCOMPARE(load.experiment.instrument.calib_d_to_tof_linear.value, at.difc.front());
+                QCOMPARE(load.experiment.instrument.calib_d_to_tof_offset.value, at.offset.front());
+                QVERIFY(!load.experiment.instrument.calib_d_to_tof_linear.placeholder && !load.calibration_left_out);
+                QCOMPARE(load.more.size(), std::size_t{2});
+                for (const auto& bank : load.more) QVERIFY(bank.instrument.calib_d_to_tof_linear.placeholder);
+                continue;
+            }
+            QSignalSpy information(project, &ProjectViewModel::information);
+            QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(path))),
+                     qPrintable(project->lastError()));
+            const auto& blocks = project->project().experiments;
+            QCOMPARE(blocks.size(), std::size_t{3});
+            for (std::size_t i = 0; i < blocks.size(); ++i) {
+                QCOMPARE(blocks[i]->instrument.calib_d_to_tof_linear.value, at.difc[i]);
+                QCOMPARE(blocks[i]->instrument.calib_d_to_tof_offset.value, at.offset[i]);
+            }
+            const auto told = std::ranges::count_if(information, [](const QList<QVariant>& said) { return said.front().toString().contains(QStringLiteral("within 5 %")); });
+            QCOMPARE(told, qstrcmp(at.file, "far") == 0 ? 1 : 0);
+        }
+    }
+
     // A folder of GSAS files is copied without being asked to, as the folder chooser starts it; a project never links one.
     void aGsasFolderIsCopiedAsAScan() {
         QTemporaryDir root;

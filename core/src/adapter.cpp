@@ -5935,7 +5935,27 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     const BraggPdExperiment blank(load.experiment);
     // The angle and DIFC in a GSAS file can be the plain geometry, so they never replace a calibration: a bank the dataset
     // already has keeps its own, with its profile, and a new bank takes the file's.
-    const auto keep_calibration = [&](BraggPdExperiment& into, PlainDataRows& pattern, bool first) {
+    // Without bank numbers to go by, the experiment's calibration belongs to the bank with the nearest DIFC within 5 %, and
+    // to the first one when the file gives none.
+    const PlainDataRows* nearest = nullptr;
+    const std::optional<double> known = experiment_calibration(experiment).d_to_tof_linear;
+    if (read.gsas && !cw && known && banks.empty() && !rows.banks.empty()) {
+        double distance = 0.05 * *known;
+        bool given = false;
+        const auto compare = [&](const PlainDataRows& pattern) {
+            if (!pattern.preset.d_to_tof_linear) return;
+            given = true;
+            const double apart = std::abs(*pattern.preset.d_to_tof_linear - *known);
+            if (nearest == nullptr ? apart > distance : apart >= distance) return;
+            nearest = &pattern;
+            distance = apart;
+        };
+        compare(rows);
+        for (const PlainDataRows& bank : rows.banks) compare(bank);
+        if (!given) nearest = &rows;
+        load.calibration_left_out = nearest == nullptr;
+    }
+    const auto keep_calibration = [&](BraggPdExperiment& into, PlainDataRows& pattern) {
         if (!read.gsas) return;
         const auto own = pattern.bank.empty() ? banks.end() : banks.find(pattern.bank);
         if (own != banks.end()) {
@@ -5944,8 +5964,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         }
         if (cw) pattern.preset = {};
         if (cw || !experiment_calibration(into).d_to_tof_linear) return;
-        // Without banks to go by, the experiment's calibration stays with the pattern that takes its place.
-        if (own != banks.end() || (first && (pattern.bank.empty() || banks.empty()))) {
+        if (own != banks.end() || pattern.bank.empty() || &pattern == nearest) {
             pattern.preset = {};
             return;
         }
@@ -5953,7 +5972,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         into.instrument.calib_d_to_tof_linear.placeholder = true;
         pattern.preset.d_to_tof_offset = pattern.preset.d_to_tof_quadratic = pattern.preset.d_to_tof_reciprocal = 0.0;
     };
-    keep_calibration(load.experiment, rows, true);
+    keep_calibration(load.experiment, rows);
     load.experiment.name = blank.name.value();
     const auto take = [cw, &load](BraggPdExperiment& into, PlainDataRows& pattern) {
         PdDataBase data;
@@ -6002,7 +6021,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         load.experiment.name = base + '_' + rows.bank;
         for (PlainDataRows& bank : rows.banks) {
             BraggPdExperiment next(blank);
-            keep_calibration(next, bank, false);
+            keep_calibration(next, bank);
             load.points += bank.x.size();
             load.nonpositive += bank.nonpositive;
             load.unweighted += bank.unweighted;

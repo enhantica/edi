@@ -53,7 +53,8 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
 9. **Header values.** The angle and DIFC from Mantid's comment fill the instrument of an experiment without a calibration. They
    can be the plain geometry, so they never replace a calibration. Loaded into a dataset of several banks, a bank with
    the number of an existing one keeps that bank's calibration and profile, and a new bank takes the file's. When the
-   experiment has a calibration but no bank numbers, the file's first bank keeps it. `read_gsas_header` gives these values,
+   experiment has a calibration but no bank numbers, the bank with the nearest DIFC within 5 % keeps it, and the first bank
+   when the file gives no DIFC. When no DIFC is that near, every bank takes the file's values and a message says so. `read_gsas_header` gives these values,
    the flight paths and each bank's temperature without reading the points. The comments of bank 0 give no temperature.
 10. **Copied, never linked.** The points are converted once and kept in the project. A scan's GSAS files are written into the
     project as `.xye` text with their comments, the angle, and the temperature as `TEMP <K>`, the form a new extraction rule
