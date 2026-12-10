@@ -362,7 +362,7 @@
         },
         {
           "title": "Close the fit results",
-          "text": "Close the results with **OK** in the dialog.",
+          "text": "Close the results with **OK** in the dialog. Next: lesson 4.1, **4.1. Load reflections and set the experiment**, in **Home › Tutorials**.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"

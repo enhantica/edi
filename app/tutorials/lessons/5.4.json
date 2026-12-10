@@ -79,7 +79,7 @@
         },
         {
           "title": "Note candidate A's residual",
-          "text": "Note candidate A's residual from 10° to 40°: small, from about −130 to +170 counts, largest at the first magnetic peak near 10.8°. You compare it with candidate B's later.",
+          "text": "Note candidate A's residual from 10° to 40°: small, from about −130 to +175 counts, largest at the first magnetic peak near 10.8°. You compare it with candidate B's later.",
           "page": "analysis",
           "target": "chart.view.residual"
         },
@@ -158,7 +158,7 @@
         },
         {
           "title": "Read the fit results",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.90 (about 116.32 before this fit).",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.91 (about 116.32 before this fit).",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -233,7 +233,7 @@
         },
         {
           "title": "Compare the moment sizes",
-          "text": "For candidate B, Co1 has **|M|** about 1.55(17) μB and Co2 has **My** about −0.65(34) μB. Single-crystal measurements on Co₂SiO₄ at 2.5 K give 3.87(3) and 3.35(2) μB.",
+          "text": "For candidate B, Co1 has **|M|** about 1.54 μB and Co2 has **My** about −0.67 μB. Single-crystal measurements on Co₂SiO₄ at 2.5 K give 3.87(3) and 3.35(2) μB.",
           "page": "structure",
           "target": "atomSiteMoment.modulus.0",
           "tab": "basic",
@@ -260,7 +260,7 @@
         },
         {
           "title": "Choose the candidate",
-          "text": "Candidate A gives reduced χ² 6.69 rather than 62.90 and leaves smaller residuals at the magnetic peaks. Keep candidate A in `cosio_candidate_a`. Next is lesson 5.5, Type IV.",
+          "text": "Candidate A gives reduced χ² 6.69 rather than 62.91 and leaves smaller residuals at the magnetic peaks. Keep candidate A in `cosio_candidate_a`. Next is lesson 5.5, Type IV.",
           "page": "analysis",
           "target": "statusBar.fit.values"
         }

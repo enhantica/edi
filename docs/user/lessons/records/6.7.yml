@@ -475,7 +475,7 @@ steps:
     check: pick:evolution.parameters.box=cosio.atom_site_moment.Co2.crystalaxis_y
   - title: Find the ordering temperature
     text: 'Compare the Co2 curve with Co1. Both moments drop steeply near 52 K and are close to zero by about 54 K. Next:
-      lesson 7.1, Connect the built-in assistant.'
+      lesson 6.8, **6.8. Fit a scan linked from the data collection**, in **Home › Tutorials**.'
     page: analysis
     target: evolution.view
 results:

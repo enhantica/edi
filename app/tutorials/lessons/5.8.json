@@ -127,7 +127,7 @@
         },
         {
           "title": "Read the fitted moments",
-          "text": "Read **My** on **Ce_1** and **Ce_2**. The values are about 0.38 and 0.30 μB. Symmetry gives Mx = −My and Mz = 0 on both orbits.",
+          "text": "Read **My** on **Ce_1** and **Ce_2**. The values are about 0.38 and 0.30 μB. Symmetry gives Mx = −My and Mz = 0 on both orbits. Next: lesson 5.9, **5.9. Fit two arms of the Ho₂BaNiO₅ star**, in **Home › Tutorials**.",
           "page": "structure",
           "target": "atomSiteMoments.list",
           "tab": "basic"

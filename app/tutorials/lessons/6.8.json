@@ -67,7 +67,7 @@
         },
         {
           "title": "Read the scan results",
-          "text": "The scan results open. **Files fitted** reads 213/213 and **Failed** 0, as for the same scan held in the project in lesson 6.7.",
+          "text": "The scan results open. **Files fitted** reads 213/213 and **Failed** 0, as for the same scan held in the project in lesson 6.7. Next: lesson 7.1, **7.1. Connect the built-in assistant**, in **Home › Tutorials**.",
           "page": "analysis",
           "target": "fit.results.list"
         },
