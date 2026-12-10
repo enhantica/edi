@@ -172,10 +172,10 @@ without computing any of them itself.
   The second line holds the levels, net moment, isotropy, parameters and starting-moment controls, followed by the
   graph/list toggle. The parent grey group card shows two lines.
   The Symmetry modes table shows each mode's Fourier support in its k column, beside the site and amplitude.
-- **Moments or symmetry modes** (the owner, 2026-12-10). The toolbar's `parameters: Moments | Symmetry modes`, before
-  `start`, chooses what describes each structure Add makes. Moments is the default: the structure is Atom-based with no
-  mode family, and each card's third line gives the allowed moment components of each site, for example
-  `Co (0, 0, Mz)`. The list drops its Irrep column, since it has a column for each site. The isotropy filter, chosen
+- **Moments or symmetry modes** (the owner, 2026-12-10). The toolbar's `parameters: Moments | Symmetry modes`, first in
+  its row because it alone changes which selectors follow it, chooses what describes each structure Add makes. Moments is
+  the default: the structure is Atom-based with no mode family, and each card has two lines, its tooltip giving the
+  allowed moment components of each site, for example `Co (0, 0, Mz)`. The list drops its Irrep column, since it has a column for each site. The isotropy filter, chosen
   order only and the primary irrep are hidden and have no effect. Symmetry modes shows them and adds Mode-based
   structures, as below. The groups offered and the sizes of the starting moments are the same for both, apart from
   chosen order only. Their directions are the same or ones the parent's symmetry makes equivalent, so the powder pattern
