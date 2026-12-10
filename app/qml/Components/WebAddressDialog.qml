@@ -26,6 +26,8 @@ AppDialog {
     readonly property string error: dialog.tried === "" || dialog.tried !== address.text || dialog.search.busy ? "" : dialog.search.message !== "" ? dialog.search.message : delivery.message
     readonly property bool canLoad: address.text.trim() !== "" && !dialog.search.busy && dialog.project !== null
 
+    // A new address was asked for, which replaces the one before it.
+    signal submitted
     signal datasetsReady(var files, var experiment, var origins, bool joining, bool copy)
     signal seriesReady(url file, var experiment, int patterns, bool copy)
 
@@ -73,6 +75,7 @@ AppDialog {
             return;
         delivery.message = "";
         dialog.tried = address.text;
+        dialog.submitted();
         dialog.search.kind = dialog.kind;
         dialog.search.loadAddress(address.text, dialog.project, dialog.targetExperiment);
     }

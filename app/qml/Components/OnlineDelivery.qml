@@ -47,10 +47,14 @@ QtObject {
         return started;
     }
 
+    // The file a worker looks at is no longer wanted: its answer is ignored.
     function forget() {
         delivery.countedFile = null;
         delivery.checkedFile = null;
+        delivery.waitingTarget = null;
     }
+    // The experiment that file is for, null once it is removed.
+    property ExperimentViewModel waitingTarget: null
 
     // A new experiment's type from the entry: its technique and radiation when it states them, else the page's
     // pending selectors (ProjectViewModel.newExperiment…); the project refuses an impossible pair before anything
@@ -92,6 +96,11 @@ QtObject {
 
     readonly property Connections answers: Connections {
         target: delivery.search
+        // A new address or entry replaces the one before it.
+        function onBusyChanged() {
+            if (delivery.search.busy)
+                delivery.forget();
+        }
         function onFilesReady(files, project, target, origins) {
             if (!delivery.active || delivery.project === null || project !== delivery.project)
                 return;
@@ -134,10 +143,10 @@ QtObject {
             } else if (!newTarget) {
                 const request = target.sampleForm !== ExperimentViewModel.SingleCrystal ? delivery.project.countFilePatterns(file) : 0;
                 if (request !== 0) {
+                    delivery.waitingTarget = target;
                     delivery.countedFile = {
                         request: request,
                         project: project,
-                        target: target,
                         file: file,
                         entry: entry
                     };
@@ -173,10 +182,10 @@ QtObject {
             delivery.startLoad(target, file, entry);
             return;
         }
+        delivery.waitingTarget = target;
         delivery.checkedFile = {
             request: request,
             project: delivery.project,
-            target: target,
             file: file,
             entry: entry,
             gsas: false
@@ -200,12 +209,12 @@ QtObject {
             delivery.checkedFile = null;
             if (!accepted || checked.project !== delivery.project)
                 return;
-            if (checked.target === null)
+            if (delivery.waitingTarget === null)
                 delivery.message = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
             else if (checked.gsas)
                 delivery.copyNeeded(qsTr("This is a GSAS data file. It is converted when it is loaded, so it is always copied into the project. Press OK to copy it."));
             else
-                delivery.startLoad(checked.target, checked.file, checked.entry);
+                delivery.startLoad(delivery.waitingTarget, checked.file, checked.entry);
         }
     }
     function startLoad(target, file, entry) {
@@ -225,18 +234,19 @@ QtObject {
             delivery.countedFile = null;
             if (counted.project !== delivery.project)
                 return;
-            if (counted.target === null) {
+            const target = delivery.waitingTarget;
+            if (target === null) {
                 delivery.message = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
                 return;
             }
             if (patterns < 2) {
-                delivery.loadInto(counted.target, counted.file, counted.entry);
+                delivery.loadInto(target, counted.file, counted.entry);
                 return;
             }
             delivery.project.noteDownloaded(counted.file, counted.entry.origin);
-            delivery.project.setDataJoin(delivery.joining ? counted.target : null);
+            delivery.project.setDataJoin(delivery.joining ? target : null);
             delivery.delivered();
-            delivery.seriesReady(counted.file, counted.target, patterns);
+            delivery.seriesReady(counted.file, target, patterns);
         }
     }
 }

@@ -825,6 +825,9 @@ SideBarGroup {
     WebAddressDialog {
         id: webAddress
         project: group.project
+        // The check of an earlier address's files would answer under this one. A choice of local files stays.
+        onSubmitted: if (group.checkedFiles !== null && group.checkedFiles.copy !== null)
+            group.dropWaitingChoice()
         onDatasetsReady: (files, experiment, origins, joining, copy) => {
             if (experiment === null || group.project === null)
                 return;
@@ -968,17 +971,24 @@ SideBarGroup {
     // One chosen file into `experiment`: a file holding a series asks first whether to load all its patterns. The
     // count comes from a worker; a newer choice replaces the one waiting for it.
     property var countedFile: null
-    function loadDataFile(experiment, file) {
+    // The experiment the waiting choice is for, null once it is removed: the choice is then dropped.
+    property ExperimentViewModel waitingExperiment: null
+    function dropWaitingChoice() {
         group.countedFile = null;
+        group.checkedFiles = null;
+        group.waitingExperiment = null;
+    }
+    function loadDataFile(experiment, file) {
+        group.dropWaitingChoice();
         const request = experiment && experiment.sampleForm !== ExperimentViewModel.SingleCrystal ? group.project.countFilePatterns(file) : 0;
         if (request === 0) {
             group.project.loadDataInto(experiment, file);
             return;
         }
+        group.waitingExperiment = experiment;
         group.countedFile = {
             request: request,
             project: group.project,
-            experiment: experiment,
             file: file
         };
     }
@@ -1001,13 +1011,14 @@ SideBarGroup {
             if (counted === null || request !== counted.request)
                 return;
             group.countedFile = null;
-            if (counted.project !== group.project)
+            const experiment = group.waitingExperiment;
+            if (counted.project !== group.project || experiment === null)
                 return;
             if (patterns < 2) {
-                group.project.loadDataInto(counted.experiment, counted.file);
+                group.project.loadDataInto(experiment, counted.file);
                 return;
             }
-            group.askFileSeries(counted.experiment, counted.file, patterns);
+            group.askFileSeries(experiment, counted.file, patterns);
         }
     }
 
@@ -1041,16 +1052,16 @@ SideBarGroup {
     function askDatasets(experiment, files, origins = [], copy = null) {
         const series = group.seriesWanted;
         group.seriesWanted = false;
-        group.checkedFiles = null;
+        group.dropWaitingChoice();
         const request = group.project.checkFilesTogether(files, copy !== null);
         if (request === 0) {
             group.openDatasets(experiment, files, origins, series, copy, false);
             return;
         }
+        group.waitingExperiment = experiment;
         group.checkedFiles = {
             request: request,
             project: group.project,
-            experiment: experiment,
             files: files,
             origins: origins,
             series: series,
@@ -1073,8 +1084,8 @@ SideBarGroup {
             if (checked === null || request !== checked.request)
                 return;
             group.checkedFiles = null;
-            if (accepted && checked.project === group.project)
-                group.openDatasets(checked.experiment, checked.files, checked.origins, checked.series, checked.copy, checked.gsas);
+            if (accepted && checked.project === group.project && group.waitingExperiment !== null)
+                group.openDatasets(group.waitingExperiment, checked.files, checked.origins, checked.series, checked.copy, checked.gsas);
         }
     }
     function openDatasets(experiment, files, origins, series, copy, gsas) {

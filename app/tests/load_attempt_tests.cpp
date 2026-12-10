@@ -11,6 +11,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -1169,6 +1171,55 @@ private slots:
         QVERIFY(own.instrument.correction_calib_d_to_tof_linear && own.peak.correction_broad_gauss_sigma_1);
         QCOMPARE(own.peak.broad_gauss_sigma_1.value, 999.0);
         QCOMPARE(own.instrument_file_name, std::string("detector"));
+    }
+
+    // A worker looks at a downloaded file before it is linked. A new address, or the experiment's removal, comes first: the
+    // file is not loaded, and nothing is said about it under the new address.
+    void aNewAddressEndsTheCheckOfTheOneBefore() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString plain = root.filePath(QStringLiteral("a.xye")), gsas = root.filePath(QStringLiteral("a.gss"));
+        QVERIFY(write(plain, "1001 5 1\n1003 10 1\n1005 15 1\n"));
+        QVERIFY(write(gsas, "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+        FolderServer host;
+        for (const QString& file : {plain, gsas}) {
+            for (const char* meanwhile : {"nothing", "new address", "removed"}) {
+                Session session(nullptr);
+                ProjectViewModel* project = freshProject(session);
+                QVERIFY(project);
+                QVERIFY(project->createExperiment());
+                QQmlApplicationEngine engine;
+                configure_engine(engine);
+                QQmlComponent component(&engine);
+                component.loadFromModule("edi.app", "OnlineDelivery");
+                OnlineSearch* search = session.onlineSearch();
+                QScopedPointer<QObject> delivery(component.createWithInitialProperties({{QStringLiteral("search"), QVariant::fromValue(search)},
+                                                                                        {QStringLiteral("project"), QVariant::fromValue(project)},
+                                                                                        {QStringLiteral("active"), true},
+                                                                                        {QStringLiteral("copyAsked"), true},
+                                                                                        {QStringLiteral("copy"), false}}));
+                QVERIFY2(delivery, qPrintable(component.errorString()));
+                QSignalSpy delivered(delivery.data(), SIGNAL(delivered()));
+                QSignalSpy copyNeeded(delivery.data(), SIGNAL(copyNeeded(QString)));
+                QSignalSpy checked(project, &ProjectViewModel::filesChecked);
+                OnlineEntry entry;
+                entry.origin.url = host.url(QStringLiteral("/a"));
+                ExperimentViewModel* experiment = project->experimentModels().constFirst();
+                emit search->fileReady(QStringLiteral("data"), QUrl::fromLocalFile(file), entry, project, experiment, false);
+                if (qstrcmp(meanwhile, "new address") == 0) search->loadAddress(host.url(QStringLiteral("/missing.xye")), project, experiment);
+                if (qstrcmp(meanwhile, "removed") == 0) {
+                    project->removeExperiment(0);
+                    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+                }
+                QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 1, 15000);
+                QCoreApplication::sendPostedEvents();
+                const bool answered = qstrcmp(meanwhile, "nothing") == 0;
+                QCOMPARE(delivered.size(), answered && file == plain ? 1 : 0);
+                QCOMPARE(copyNeeded.size(), answered && file == gsas ? 1 : 0);
+                QCOMPARE(project->startedDataLoad() != 0, answered && file == plain);
+                project->cancelDataLoad();
+            }
+        }
     }
 
     // However many time-of-flight GSAS files a load has, it says once that they were divided by their bin widths.
