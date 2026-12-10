@@ -1022,6 +1022,43 @@ private slots:
         QCOMPARE(checked.constLast(), (QVariantList{request, true}));
         QCOMPARE(refused.size(), 1);
         QCOMPARE(project->checkFilesTogether({url("a.xye"), url("b.xye")}), 0);
+        // Asked by a window, the refusal goes to it alone.
+        QSignalSpy shown(project, &ProjectViewModel::filesRefused);
+        request = project->checkFilesTogether({url("centres.h5"), url("series.h5")}, true);
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 3, 15000);
+        QCOMPARE(shown.size(), 1);
+        QCOMPARE(shown.constFirst(), (QVariantList{request, message}));
+        QCOMPARE(refused.size(), 1);
+    }
+
+    // A window that starts a load gets a refusal made in that call, and the project's dialog stays away: a web folder's
+    // scan, linked or copied, with a file that is no text pattern.
+    void aRefusalAtOnceGoesToTheWindow() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QByteArray rows = "10 10 1\n20 20 2\n30 30 3\n40 20 2\n";
+        QList<QUrl> files;
+        QList<CollectionOrigin> origins;
+        for (const char* name : {"a.dat", "b.dat", "c.gss"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(path, qstrcmp(name, "c.gss") == 0 ? QByteArray("title\nBANK 1 4 4 RALF 1 1 1 1 FXYE\n") + rows : rows));
+            files.append(QUrl::fromLocalFile(path));
+            origins.append(CollectionOrigin{{}, {}, QStringLiteral("https://example.org/run/") + QString::fromLatin1(name),
+                                            QStringLiteral("https://example.org/run/")});
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->createExperiment());
+        QSignalSpy refused(project, &ProjectViewModel::refused);
+        for (const bool copy : {false, true}) {
+            project->holdRefusals();
+            const bool started = project->loadDatasets(project->experimentModels().constFirst(), files, true, copy, origins);
+            const QString reason = project->releaseRefusals(started);
+            QVERIFY(!started);
+            QVERIFY2(reason.startsWith(QStringLiteral("c.gss is a GSAS data file")), qPrintable(reason));
+        }
+        QCOMPARE(refused.size(), 0);
     }
 
     // The first pattern of a series, into an ordinary experiment and in place of a scan: one pattern, no scan, and one

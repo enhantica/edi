@@ -21,10 +21,29 @@ QtObject {
 
     // The window's work is done: it closes.
     signal delivered
-    // The load started with copy or link asked was refused after the window had closed.
+    // A load with copy or link asked was refused, at once or after the window had closed.
     signal refused(string reason)
     signal datasetsReady(var files, var experiment, var origins)
     signal seriesReady(url file, var experiment, int patterns)
+
+    // Runs `start`, which starts a load and returns whether it did. A window that asked copy or link shows a refusal made
+    // in this call itself, as it shows a later one, in place of the project's own dialog.
+    function attempt(start) {
+        if (!delivery.copyAsked)
+            return start();
+        const project = delivery.project;
+        let started = false;
+        let reason = "";
+        project.holdRefusals();
+        try {
+            started = start();
+        } finally {
+            reason = project.releaseRefusals(started);
+        }
+        if (reason !== "")
+            delivery.refused(reason);
+        return started;
+    }
 
     function forget() {
         delivery.countedFile = null;
@@ -80,7 +99,7 @@ QtObject {
                 return;
             }
             // A folder's structures or experiments, each file as From file… loads it.
-            const loaded = delivery.search.kind === "structure" ? files.filter(file => delivery.project.loadStructure(file)).length > 0 : delivery.project.loadExperiments(files);
+            const loaded = delivery.attempt(() => delivery.search.kind === "structure" ? files.filter(file => delivery.project.loadStructure(file)).length > 0 : delivery.project.loadExperiments(files));
             if (loaded)
                 delivery.delivered();
         }
@@ -91,12 +110,12 @@ QtObject {
                 delivery.message = qsTr("The project changed while the download was running; nothing was loaded");
                 return;
             }
-            // A refused load says why in the window's dialog (the project's refusal), once (the owner, 2026-11-04).
+            // A refused load says why once (the owner, 2026-11-04): under the address, or in the project's dialog.
             let done = false;
             if (kind === "structure")
-                done = delivery.project.loadStructure(file);
+                done = delivery.attempt(() => delivery.project.loadStructure(file));
             else if (kind === "experiment")
-                done = delivery.project.loadExperimentWithStructures(file, entry.structureFiles, entry.name !== "" ? entry.name : entry.id);
+                done = delivery.attempt(() => delivery.project.loadExperimentWithStructures(file, entry.structureFiles, entry.name !== "" ? entry.name : entry.id));
             else if (!newTarget && target === null) {
                 delivery.message = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
                 return;
@@ -116,7 +135,7 @@ QtObject {
                 return;
             } else {
                 const type = delivery.typeTokens(entry);
-                done = delivery.project.loadDataIntoNewExperiment(file, type.sampleForm, type.beamMode, type.radiationProbe, entry.origin);
+                done = delivery.attempt(() => delivery.project.loadDataIntoNewExperiment(file, type.sampleForm, type.beamMode, type.radiationProbe, entry.origin));
             }
             if (done)
                 delivery.settleLoaded(kind, entry);
@@ -137,7 +156,7 @@ QtObject {
     }
     function loadInto(target, file, entry) {
         delivery.project.setDataJoin(delivery.joining ? target : null);
-        const started = delivery.copyAsked ? delivery.project.loadDataStored(target, file, entry.origin, delivery.copy) : delivery.project.loadDataInto(target, file, entry.origin);
+        const started = delivery.attempt(() => delivery.copyAsked ? delivery.project.loadDataStored(target, file, entry.origin, delivery.copy) : delivery.project.loadDataInto(target, file, entry.origin));
         if (started)
             delivery.settleLoaded("data", entry);
     }

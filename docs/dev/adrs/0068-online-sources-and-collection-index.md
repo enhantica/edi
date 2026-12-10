@@ -25,7 +25,8 @@ no database server.
   data… left the experiments table row; its Data file cell shows the file name or "— no data yet".
 - **A web address has its own window** (the owner, 2026-12-10): the address, Cancel and OK, with Copy data into the
   project for measured data, and no search or list. What went wrong stands under the address in plain words, never a
-  status code alone. A folder, here and on this computer, is judged by all its measurements
+  status code alone; a load refused after the window closed, at once or later, brings it back with the address and the
+  reason. A folder, here and on this computer, is judged by all its measurements
   (`edi::measured_file_type`: the text, NeXus and HDF5, and GSAS types): as separate experiments every one is loaded, as a
   scan they must be one kind of text file, and a file that cannot be used refuses the load by name. One
   that serves an `index.json` is a collection, to be added as a source. Both windows hand their files on through

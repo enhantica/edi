@@ -1892,8 +1892,21 @@ void ProjectViewModel::announceRefused(const QString& message) {
         emit storedLoadRefused(second_load_, message);
         return;
     }
+    if (held_refusals_) {
+        if (!held_refusals_->contains(message)) held_refusals_->append(message);
+        return;
+    }
     const RefusalAnnouncement announcement(this);
     emit refused(message);
+}
+
+QString ProjectViewModel::releaseRefusals(bool started) {
+    const QStringList held = std::exchange(held_refusals_, std::nullopt).value_or(QStringList());
+    if (!started) return held.join(u'\n');
+    const QPointer<ProjectViewModel> self(this);
+    for (const QString& message : held)
+        if (self && !retired_) announceRefused(message);
+    return {};
 }
 
 void ProjectViewModel::announceLoadRefused(int id, const QString& message) {
@@ -3611,7 +3624,7 @@ int ProjectViewModel::countFilePatterns(const QUrl& file) {
     return request;
 }
 
-int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files) {
+int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files, bool inWindow) {
     QStringList paths;
     for (const QUrl& file : files)
         if (edi::nexus::has_hdf5_extension(file.toLocalFile().toStdString())) paths.append(file.toLocalFile());
@@ -3619,7 +3632,7 @@ int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files) {
     static int requests = 0;
     const int request = ++requests;
     const QPointer<ProjectViewModel> self(this);
-    run_in_background([self, request, paths] {
+    run_in_background([self, request, paths, inWindow] {
         QString refusal;
         for (const QString& path : paths) {
             try {
@@ -3632,11 +3645,14 @@ int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files) {
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the load reads the file again and says why
             }
         }
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, refusal] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, refusal, inWindow] {
             if (!self || self->retired_) return;
             if (!refusal.isEmpty()) {
                 self->setLastError(refusal);
-                if (self && !self->retired_) self->announceRefused(refusal);
+                if (self && !self->retired_) {
+                    if (inWindow) emit self->filesRefused(request, refusal);
+                    else self->announceRefused(refusal);
+                }
             }
             if (self && !self->retired_) emit self->filesChecked(request, refusal.isEmpty());
         }, Qt::QueuedConnection);
