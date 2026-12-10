@@ -101,8 +101,8 @@ The page → view-model contract is the packet's §3; its rules:
 - **One object per parameter.** One `ParameterItem` per shown core parameter; every view binds the same
   object; its path is the fit surface's identity path. *Closes:* views of one value disagreeing.
 - **Fine-grained notification.** After a write the registry publishes, per parameter, only the fields whose
-  core value changed; list models change by single-row inserts, removals and moves and one `dataChanged` per
-  changed row — never a reset, except when a project is opened, created or closed. Every edit is a
+  core value changed; list models change by inserts and removals, neighbouring rows together, single-row
+  moves and one `dataChanged` per changed row — never a reset, except when a project is opened, created or closed. Every edit is a
   request to the calculation worker (ADR-0020): the calculation runs off the GUI thread, and its dependents
   (the pattern, a shown Text tab, the report) update once, when it is published. A replaced project's model
   graph is freed before the open returns. Released QML items follow their normal event-loop deletion;
