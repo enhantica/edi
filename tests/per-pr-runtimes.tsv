@@ -58,6 +58,7 @@
 # Three HDF5 lifecycle cases were collected and left unmeasured during the static-only train join.
 # Review 31 HDF5 gates failed on 6642aef46; runtimes await a passing replay.
 # Recorded from: focused ADR-0134 grouped WISH calculator round-trip at Edi f165758f4.
+# Recorded from: six scoped Edi CLI cases on a535553ac using the 6f60fd0b9 extension; five expected-red rows await green measurements.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -72,12 +73,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315687
+# inventory_python = 315693
 # inventory_cpp = 64
-# inventory_measured = 222260
-# inventory_unmeasured = 93491
+# inventory_measured = 222261
+# inventory_unmeasured = 93496
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119619
+# inventory_pr_python = 119625
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -214470,6 +214471,12 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_c34_t28_value_expressions.py:
 2.360	tests/system/py/test_c34_t28_value_storage.py::test_every_loop_stores_all_schema_cells_in_typed_value_columns[SequentialExtractRule]
 2.400	tests/system/py/test_c34_t28_value_storage.py::test_every_loop_stores_all_schema_cells_in_typed_value_columns[Structure]
 0.000	tests/system/py/test_c34_t28_value_storage.py::test_physical_reader_distinguishes_values_from_stable_column_handles
+1.068	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[canonical-control]
+UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[crlf-generated-loop]
+UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[grouped-with-authored-suffix]
+UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[indented-first-header]
+UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[single-with-authored-suffix]
+UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[uppercase-second-header]
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[case-only]
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[collection-extras]
 0.000	tests/system/py/test_case_examples.py::test_case_record_cannot_relabel_provenance_as_a_curated_facet[facilities]
