@@ -7,6 +7,7 @@
 #include <exception>
 #include <map>
 #include <mutex>
+#include <thread>
 #include <set>
 #include <stdexcept>
 #include <tuple>
@@ -174,15 +175,20 @@ struct FitJob::State {
     bool records_posted = false;
     // The solver's unit of work, noted by the worker and read by the owner.
     std::mutex work_mutex;
-    FitWorkUnit work;
+    std::map<std::thread::id, FitWorkUnit> work;  // a scan's parallel fits each have their own
 
     void note_work(const FitWorkProgress& progress) {
         const std::scoped_lock lock(work_mutex);
-        work.note(progress, std::chrono::steady_clock::now());
+        work[std::this_thread::get_id()].note(progress, std::chrono::steady_clock::now());
     }
     void end_work() {
         const std::scoped_lock lock(work_mutex);
-        work.end();
+        work.clear();
+    }
+    // The calling thread's.
+    void end_own_work() {
+        const std::scoped_lock lock(work_mutex);
+        work.erase(std::this_thread::get_id());
     }
     // Worker thread: the owner's `finishing`, once a fit.
     static void send_finishing(const std::shared_ptr<State>& self, const work::Emit& emit, bool& sent) {
@@ -388,7 +394,7 @@ bool FitJob::start(const Project* scan_template) {
             bool finishing = false;
             const FileCompleteCallback on_file_complete = [&](const ScanFileRecord& record) {
                 // A Joint fit of a scan writes its rows once its iterations are done.
-                self->end_work();
+                if (kind == "parametric") self->end_work();
                 if (kind == "parametric") State::send_finishing(self, emit, finishing);
                 if (const auto observe = worker_file_observer.load(std::memory_order_acquire)) {
                     observe(record.file_name);
@@ -466,7 +472,6 @@ bool FitJob::start(const Project* scan_template) {
             std::optional<JointRoundScope> round;
             if (self->hooks.joint_round) {
                 round.emplace([&self, &emit](std::size_t done, std::size_t total) {
-                    self->end_work();
                     emit([self, done, total] {
                         if (self->open && self->hooks.joint_round) {
                             self->hooks.joint_round(done, total);
@@ -478,12 +483,12 @@ bool FitJob::start(const Project* scan_template) {
             std::chrono::steady_clock::time_point last_delivery;
             std::optional<FitWorkScope> fit_work;
             const bool whole = kind == "single" || kind == "joint";  // one descent: its statistics end it
-            const std::function<void()> unit_ended = [&self] { self->end_work(); };
+            const std::function<void()> unit_ended = [&self] { self->end_own_work(); };
             {
                 const FitWorkCallback unit = [&self, &emit, &finishing, whole,
-                                              points = kind == "parametric"](const FitWorkProgress& progress) {
-                    // Of a Joint fit of a scan's points, only what tells its own end.
-                    if (points && progress.total == 0 && progress.stage != FitWorkStage::Jacobian) self->end_work();
+                                              scan = outcome->scan](const FitWorkProgress& progress) {
+                    // A file's fit on its own thread does not tell the end of its statistics.
+                    if (scan && progress.stage == FitWorkStage::Statistics) self->end_own_work();
                     else self->note_work(progress);
                     if (whole && progress.stage == FitWorkStage::Statistics)
                         State::send_finishing(self, emit, finishing);
@@ -623,7 +628,12 @@ work::Ticket FitJob::ticket() const noexcept { return state_->ticket; }
 
 std::optional<FitWorkProgress> FitJob::long_work(std::chrono::milliseconds at_least) const {
     const std::scoped_lock lock(state_->work_mutex);
-    return state_->work.running_for(at_least, std::chrono::steady_clock::now());
+    const auto now = std::chrono::steady_clock::now();
+    const FitWorkUnit* longest = nullptr;
+    for (const auto& [thread, unit] : state_->work) {
+        if (unit.running_for(at_least, now) && (longest == nullptr || unit.since() < longest->since())) longest = &unit;
+    }
+    return longest != nullptr ? longest->running_for(at_least, now) : std::nullopt;
 }
 
 std::optional<double> FitJob::solver_elapsed_ms() const {
