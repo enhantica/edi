@@ -1361,7 +1361,7 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
             row.uid = std::string(parameter.spec->category) + "." + parameter.spec->name;
             if (row.name.empty()) row.name = parameter.spec->name;
             if (row.category.empty()) row.category = parameter.spec->category;
-            // Decimals inside 0.001..1000, else scientific notation (table_value_su, table_number).
+            // Each number in its shorter form (table_value_su, table_number).
             const FileText text = file_text(parameter, rule);
             // A value with an s.u. keeps the rounding the s.u. gives it; one without has three significant digits.
             if (row.su && *row.su != 0.0 && std::isfinite(*row.su)) {

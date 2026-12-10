@@ -5683,8 +5683,8 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
             return QStringLiteral("%1: the expected successful fit result is unavailable").arg(title);
         const double pin = current.expectChi2;
         bool ok = false;
-        // "35.86 → 9.88" or "1.19×10³ → 1.06×10³": the value the fit ended at is the last. A value shown with
-        // a power of ten carries three significant digits, so it matches within half its last digit.
+        // "35.86 → 9.88", "1190 → 1060" or "1.42×10⁸": the value the fit ended at is the last. One of 1000 or more
+        // carries three significant digits, so it matches within half its third digit.
         static const QRegularExpression last(QStringLiteral(
             "([0-9]+)(?:\\.([0-9]+))?(?:\u00D710([\u207B]?)([\u2070\u00B9\u00B2\u00B3\u2074-\u2079]+))?\\D*$"));
         const auto match = last.match(fit->goodnessOfFit());
@@ -5700,6 +5700,8 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
                 if (!match.captured(3).isEmpty()) power = -power;
                 chi2 *= std::pow(10.0, power);
                 tolerance = std::max(tolerance, 0.5 * std::pow(10.0, power - static_cast<int>(decimals.size())));
+            } else if (match.captured(1).size() > 3) {
+                tolerance = std::max(tolerance, 0.5 * std::pow(10.0, static_cast<int>(match.captured(1).size()) - 3));
             }
         }
         // The values are read from two decimal strings, so 104.43 - 104.42 is a hair over 0.01.

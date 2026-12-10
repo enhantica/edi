@@ -126,7 +126,7 @@
         },
         {
           "title": "Compare the peak heights",
-          "text": "**Scale** 9 sets the height of the calculated pattern: its tallest peak reaches about 5.1×10³, the tallest measured one about 3.5×10³. Lesson 3.3 fits the scale. Next: lesson 3.2, **3.2. Background and excluded regions**, in **Home › Tutorials**.",
+          "text": "**Scale** 9 sets the height of the calculated pattern: its tallest peak reaches about 5100, the tallest measured one about 3500. Lesson 3.3 fits the scale. Next: lesson 3.2, **3.2. Background and excluded regions**, in **Home › Tutorials**.",
           "page": "experiment",
           "tab": "basic",
           "target": "linkedStructure.scale.0"

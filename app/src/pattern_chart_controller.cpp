@@ -13,18 +13,12 @@
 #include <set>
 #include <utility>
 
+#include "edi/report.hpp"
 #include "ui_probe.hpp"
 
 namespace edi_app {
 
 namespace {
-QString superscript_power(int power) {
-    static const QString digits = QStringLiteral("⁰¹²³⁴⁵⁶⁷⁸⁹");
-    QString exponent = power < 0 ? QStringLiteral("⁻") : QString();
-    for (const QChar digit : QString::number(std::abs(power))) exponent += digits.at(digit.digitValue());
-    return QStringLiteral("×10") + exponent;
-}
-
 bool in_decimal_range(double size) { return size >= 0.001 && size < 1000.0; }
 
 // A tick without the rounding its computation left: to the quantum, and 0 below it.
@@ -60,7 +54,7 @@ QString axis_label(double value, const AxisLabels& format) {
         while (mantissa.endsWith(u'0')) mantissa.chop(1);
         if (mantissa.endsWith(u'.')) mantissa.chop(1);
     }
-    return mantissa + superscript_power(power);
+    return QString::fromStdString(edi::shorter_form(mantissa.toStdString(), power));
 }
 
 AxisLabels axis_labels(const std::vector<double>& ticks) {

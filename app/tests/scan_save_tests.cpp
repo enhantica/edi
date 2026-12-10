@@ -25,6 +25,8 @@
 #include "edi/assistant_limits.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/io.hpp"
+#include "edi/report.hpp"
+#include "pattern_chart_controller.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
 #include "structure_view_model.hpp"
@@ -176,6 +178,59 @@ private slots:
         QVERIFY(QFileInfo(root.filePath("analysis/results.csv")).size() > 0);
     }
 
+    // ADR-0017 §21: plain decimals unless the power of ten is strictly shorter, lengths counted by hand.
+    void numbersTakeTheirShorterForm_data() {
+        QTest::addColumn<double>("value");
+        QTest::addColumn<QString>("number");
+        QTest::addColumn<QString>("su");
+        QTest::addColumn<QString>("shown");
+        QTest::addColumn<QString>("shownSu");
+        QTest::newRow("tof linear") << 4677.88 << "4677.88" << "0.56" << "4677.88" << "0.56";
+        QTest::newRow("no su") << 4677.88 << "4677.88" << "" << "4680" << "";
+        QTest::newRow("ten thousand") << 10000.0 << "10000" << "" << "10000" << "";
+        QTest::newRow("small tie") << 0.00056 << "0.00056" << "" << "0.000560" << "";
+        QTest::newRow("large tie") << 12500000.0 << "12500000" << "" << "12500000" << "";
+        QTest::newRow("shorter") << 125000000.0 << "125000000" << "" << "1.25×10⁸" << "";
+        QTest::newRow("negative") << -1.87e-10 << "-0.000000000187" << "" << "-1.87×10⁻¹⁰" << "";
+        QTest::newRow("small pair") << 3.7e-6 << "0.000003700" << "0.000000008" << "3.700×10⁻⁶" << "8×10⁻⁹";
+        QTest::newRow("su alone shorter") << 3.89086 << "3.89086" << "0.00002" << "3.89086" << "2×10⁻⁵";
+        QTest::newRow("su tie") << 3.890864 << "3.890864" << "0.000018" << "3.890864" << "0.000018";
+        QTest::newRow("whole pair") << 22900000.0 << "22900000" << "100000" << "22900000" << "100000";
+        QTest::newRow("zero") << 0.0 << "0.00000" << "0.00018" << "0.00000" << "0.00018";
+    }
+    void numbersTakeTheirShorterForm() {
+        QFETCH(double, value);
+        QFETCH(QString, number);
+        QFETCH(QString, su);
+        QFETCH(QString, shown);
+        QFETCH(QString, shownSu);
+        if (su.isEmpty()) {
+            QCOMPARE(QString::fromStdString(edi::table_number(value, number.toStdString(), true)), shown);
+            return;
+        }
+        const auto [text, suText] = edi::table_value_su(value, number.toStdString(), su.toStdString(), true);
+        QCOMPARE(QString::fromStdString(text), shown);
+        QCOMPARE(QString::fromStdString(suText), shownSu);
+    }
+    void axisTicksAndBracketsTakeTheirShorterForm() {
+        const auto labels = [](const std::vector<double>& ticks) {
+            QStringList out;
+            const auto format = edi_app::axis_labels(ticks);
+            for (const double tick : ticks) out << edi_app::axis_label(tick, format);
+            return out.join(u' ');
+        };
+        QCOMPARE(labels({0, 500, 1000, 1500}), QStringLiteral("0 500 1000 1500"));
+        QCOMPARE(labels({10000, 20000}), QStringLiteral("10000 20000"));
+        QCOMPARE(labels({1e8, 1.25e8}), QStringLiteral("1×10⁸ 1.25×10⁸"));
+        QCOMPARE(labels({0.0005, 0.001}), QStringLiteral("0.0005 0.001"));
+        QCOMPARE(QString::fromStdString(edi::table_text(4677.88, "4677.88(56)", true)), QStringLiteral("4677.88(56)"));
+        QCOMPARE(QString::fromStdString(edi::table_text(1.865e-10, "0.0000000001865(15)", true)), QStringLiteral("1.865(15)×10⁻¹⁰"));
+        QCOMPARE(QString::fromStdString(edi::display_exponents("1.23e3 %, 7.45e9 %")), QStringLiteral("1230 %, 7.45×10⁹ %"));
+        // The command line's forms are unchanged.
+        const auto [value, su] = edi::table_value_su(4677.88, "4677.88", "0.56", false);
+        QCOMPARE(QString::fromStdString(value + " " + su), QStringLiteral("4.67788e3 0.00056e3"));
+        QCOMPARE(QString::fromStdString(edi::table_number(4677.88, "4677.88", false)), QStringLiteral("4.68e3"));
+    }
     void denseFixedBackgroundDoesNotCrowdOutProjectContext() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
         auto& anchors = project.experiment().background;

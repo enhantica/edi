@@ -118,7 +118,7 @@ std::string display_text(const Parameter& parameter, const std::string& su_rule,
 /// A value of a numeric item without an s.u., by the item's dictionary format.
 std::string display_text(std::string_view uid, double value, std::string_view variant = {});
 /// The same value as a display shows it, by the app's one rule for numbers: a decimal when 0.001 <= |x| < 1000, else
-/// three significant digits with a power of ten ("8.40×10⁻⁵"; "8.40e-5" without `display`).
+/// three significant digits in the shorter form ("4680", "8.40×10⁻⁶"; "4.68e3", "8.40e-6" without `display`).
 std::string shown_text(std::string_view uid, double value, std::string_view variant = {}, bool display = true);
 /// A stored value with enough digits to read back the same number in an editor.
 std::string edit_text(double value);

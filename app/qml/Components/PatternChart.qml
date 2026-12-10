@@ -253,7 +253,7 @@ Item {
     function yValues(axis: ValueAxis, scale: int): list<real> {
         return ApplicationInfo.patternYValues(axis, scale);
     }
-    // Each tick on its own by the rule for numbers (NumberText.axisFormat): 500, 1×10³, 1.5×10³. The controller picks
+    // Each tick on its own by the rule for numbers (NumberText.axisFormat): 500, 1000, 1500. The controller picks
     // each step so the widest label, written in `labelFont`, leaves room between neighbours.
     readonly property var mainYFormat: NumberText.axisFormat(yValues(mainY, controller.yScale), false)
     readonly property var residualYFormat: NumberText.axisFormat(yValues(residualY, PatternChartController.Linear), false)

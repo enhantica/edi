@@ -372,13 +372,13 @@ steps:
     page: experiment
     target: chart.view.main
   - title: Compare the peak heights
-    text: '**Scale** 9 sets the height of the calculated pattern: its tallest peak reaches about 5.1×10³, the tallest measured
-      one about 3.5×10³. Lesson 3.3 fits the scale. Next: lesson 3.2, **3.2. Background and excluded regions**, in **Home
+    text: '**Scale** 9 sets the height of the calculated pattern: its tallest peak reaches about 5100, the tallest measured
+      one about 3500. Lesson 3.3 fits the scale. Next: lesson 3.2, **3.2. Background and excluded regions**, in **Home
       › Tutorials**.'
     page: experiment
     tab: basic
     target: linkedStructure.scale.0
-  explain: The tallest measured peak is at 39.5° with 3532 counts. The calculated peak next to it is at 38.95°, about 5.1×10³
+  explain: The tallest measured peak is at 39.5° with 3532 counts. The calculated peak next to it is at 38.95°, about 5100
     high, so the calculated pattern is still too tall and about 0.5° too low in 2θ. Lesson 3.3 fits these differences. In
     a Python notebook the chart needs a front end that shows HTML output, such as JupyterLab; without one you see only the
     `View(html=…)` text.

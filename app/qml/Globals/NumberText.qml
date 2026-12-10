@@ -5,13 +5,13 @@ import QtQuick
 
 import edi.app
 
-// The one rule for a number shown in the app (the owner, 2026-11-09 and 2026-11-11): a decimal when
-// 0.001 <= |x| < 1000 (zero is 0), else three significant digits times a power of ten with a superscript exponent
-// (`8.40×10⁻⁵`). A value with an uncertainty is rounded by the project's rule for standard uncertainties, and outside
-// that range both are written in the value's power of ten (`2.290×10⁷`, `0.010×10⁷`); an uncertainty beside a value
-// inside the range follows the rule on its own (`2.5×10⁻⁴`). The text never depends on the cell's width or on whether
-// the parameter is free; a field being edited shows the value in plain digits (`full`). The displayed texts come from
-// edi::table_number and edi::table_value_su, which the report uses too.
+// The one rule for a number shown in the app (the owner, 2026-12-10; ADR-0017 §21): plain decimals, unless the same
+// digits times a power of ten are strictly shorter as shown (`4680`, `10000`, `0.00056`, but `1.25×10⁸`). Outside
+// 0.001 <= |x| < 1000 a value without an uncertainty has three significant digits. A value with an uncertainty is rounded
+// by the project's rule for standard uncertainties, and each of the two takes its own shorter form, never the other's
+// power of ten (`4677.88`, `0.56`). The text never depends on the cell's width or on whether the parameter is free; a
+// field being edited shows the value in plain digits (`full`). The displayed texts come from edi::table_number and
+// edi::table_value_su, which the report uses too.
 QtObject {
     function renderedWidth(text, metrics) {
         return Math.max(metrics.advanceWidth(text), metrics.tightBoundingRect(text).width);
@@ -91,9 +91,8 @@ QtObject {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberPlain, value, width, undefined, undefined);
     }
 
-    // How an axis writes its ticks, each on its own by the rule above: a decimal when 0.001 <= |x| < 1000, else three
-    // significant digits times a power of ten, trailing zeros dropped (500, 1×10³, 1.5×10³), with the fewest digits
-    // that write every tick exactly, or else tell neighbours apart. `shared` is not used.
+    // How an axis writes its ticks, each on its own by the rule above, trailing zeros dropped (500, 1000, 1×10⁵), with
+    // the fewest digits that write every tick exactly, or else tell neighbours apart. `shared` is not used.
     function axisFormat(ticks, shared) {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberAxisFormat, ticks, shared, undefined, undefined);
     }
@@ -115,8 +114,7 @@ QtObject {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberDecimal, text, undefined, undefined, undefined);
     }
 
-    // A number's text by the rule for numbers: a decimal when 0.001 <= |x| < 1000, else three significant digits times
-    // a power of ten (`8.40×10⁻⁵`; the owner, 2026-11-09 and 2026-11-11). A text that is not a number is returned as
+    // A number's text by the rule for numbers, without an uncertainty (`4680`, `8.40×10⁻⁶`). A text that is not a number is returned as
     // it is; `significant` is not used.
     function compact(text, significant) {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberCompact, text, significant, undefined, undefined);

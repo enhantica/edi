@@ -121,7 +121,7 @@
         },
         {
           "title": "Read a fitted tensor entry",
-          "text": "In **Atomic displacement**, find Y2. Its **11** fell from 0.0011 to about 7.0×10⁻⁴. Its **12** moved from 0 to about −9×10⁻⁵.",
+          "text": "In **Atomic displacement**, find Y2. Its **11** fell from 0.0011 to about 0.00070. Its **12** moved from 0 to about −9×10⁻⁵.",
           "page": "structure",
           "target": "atomSiteAdp.ani11.1",
           "tab": "basic",

@@ -4563,9 +4563,9 @@ QString powerOfTen(int power) {
 
 bool finiteNumber(const QJSValue& value) { return value.isNumber() && std::isfinite(value.toNumber()); }
 
-// A number's text by the rule for numbers (owner records 2026-11-09 and 2026-11-11, item 6): a decimal when
-// 0.001 <= |x| < 1000 ("9.3e1" is 93), else three significant digits times a power of ten ("8.40×10⁻⁵"). A text that
-// is not a number, or is already written that way, is returned as it is.
+// A number's text by the rule for numbers (edi::table_number): a decimal when 0.001 <= |x| < 1000 ("9.3e1" is 93), else
+// three significant digits, times a power of ten only where that is shorter ("4680", "8.40×10⁻⁶"). A text that is not a
+// number, or is already written that way, is returned as it is.
 QString shownNumberText(const QString& text) {
     bool ok = false;
     const double number = text.trimmed().toDouble(&ok);
@@ -9064,16 +9064,10 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
                                                         : edi::su_text(su, su, std::string(edi::kDefaultSuRule)).su;
         return QString::fromStdString(edi::table_value_su(su, text, text, true).second);
     };
-    // Paired displays keep the value's exponent. A separate fitting hint may use the s.u.'s own exponent.
-    const auto shownSu = [&](const QJSValue& su, const QJSValue& number, bool preferOwn) -> QJSValue {
+    // An s.u. beside its value is rounded with it; its form is its own either way.
+    const auto shownSu = [&](const QJSValue& su, const QJSValue& number) -> QJSValue {
         if (!finiteNumber(su) || su.toNumber() <= 0.0) return QJSValue(QString());
-        if (finiteNumber(number)) {
-            const QString shared = shownPair(number, su, QJSValue()).second;
-            if (!preferOwn || !shared.contains(QChar(0x00D7))) return QJSValue(shared);
-            const QString own = ownSu(su.toNumber());
-            return QJSValue(own.size() < shared.size() ? own : shared);
-        }
-        return QJSValue(ownSu(su.toNumber()));
+        return QJSValue(finiteNumber(number) ? shownPair(number, su, QJSValue()).second : ownSu(su.toNumber()));
     };
     // Axis labels, each tick written on its own by the rule (pattern_chart_controller.hpp: axis_labels).
     if (operation == NumberAxisFormat) {
@@ -9101,8 +9095,8 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
     case NumberParameter:
     case NumberNarrowParameter: return QJSValue(shownPair(value, second, third).first);
     case NumberRounded: return QJSValue(shownPair(value, second, fourth).first);
-    case NumberError: return shownSu(value, third, false);
-    case NumberOwnUncertainty: return shownSu(value, second, true);
+    case NumberError: return shownSu(value, third);
+    case NumberOwnUncertainty: return shownSu(value, second);
     case NumberCompact:
     case NumberWrittenNarrow: return value.isString() ? QJSValue(shownNumberText(value.toString())) : value;
     case NumberFitted: {
@@ -11122,7 +11116,8 @@ QJSValue ApplicationInfo::scanIntensityText(const QJSValue& value) const {
     const auto f = panelUsageEngine(this); const auto counts = panelUsageGlobalCall(f, "intensityCounts", {value});
     if (!numberFinite(f, counts)) return QJSValue(QStringLiteral(""));
     if (counts.strictlyEquals(QJSValue(0))) return QJSValue(QStringLiteral("0"));
-    return numberReplaceExponent(f, projectInvoke(f, "NumberText", "exponent", {counts, QJSValue(2)}));
+    const QString text = projectInvoke(f, "NumberText", "exponent", {counts, QJSValue(2)}).toString();
+    return QJSValue(QString::fromStdString(edi::display_exponents(text.toStdString())));
 }
 void ApplicationInfo::scanLegendToggle(const QJSValue& key) const {
     const auto f = panelUsageEngine(this); if (!key.strictlyEquals(QJSValue(QStringLiteral("")))) {

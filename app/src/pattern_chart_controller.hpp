@@ -26,9 +26,8 @@
 
 namespace edi_app {
 
-// How an axis writes its tick labels, by the rule for numbers (owner records 2026-11-09 and 2026-11-11, item 6): each
-// tick on its own, a decimal when 0.001 <= |x| < 1000 and otherwise a power of ten with three significant digits,
-// trailing zeros dropped. `decimals` and `digits` are the fewest that write every tick exactly, or else tell them apart;
+// How an axis writes its tick labels, by the rule for numbers (ADR-0017 §21): each tick on its own, in decimals unless a
+// power of ten is shorter (edi::shorter_form), trailing zeros dropped. `decimals` and `digits` are the fewest that write every tick exactly, or else tell them apart;
 // `quantum` is the size below which a tick is zero (the rounding left in a computed tick).
 struct AxisLabels {
     int decimals = 0;

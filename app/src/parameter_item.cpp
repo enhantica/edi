@@ -157,8 +157,8 @@ void ParameterItem::refreshFileText() {
     QString value;
     QString su;
     QString edit;
-    // Very large or small numbers in scientific notation, as every parameter table writes them (owner record
-    // 2026-11-09): a value with an s.u. keeps its rounding in the value's power, one without has three digits.
+    // Each number in its shorter form, as every parameter table writes it (ADR-0017 §21): a value with an s.u. keeps its
+    // rounding, one without has three significant digits outside 0.001 to 1000.
     if (own_ != nullptr) {
         const std::string text = edi::display_text(uid_.toStdString(), value_);
         value = QString::fromStdString(edi::table_number(value_, text, true));

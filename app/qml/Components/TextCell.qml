@@ -26,7 +26,7 @@ EaComponents.ListViewTextInput {
     // The item a numeric cell shows, `category.name`.
     property string uid: ""
     // A number as the file spells it (by the app's rule for numbers without an item), shown by the rule for numbers
-    // while it is not edited (a power of ten outside 0.001 to 1000, NumberText.compact), with the file's spelling, or
+    // while it is not edited (a power of ten where that is shorter, NumberText.compact), with the file's spelling, or
     // the number in full without an item, on hover.
     readonly property bool numeric: accepts === "number" && typeof value === "number" && isFinite(value)
     // A read-only value the program computed (an output category's) is shown by its item's display format instead, as

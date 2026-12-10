@@ -696,7 +696,7 @@ Item {
     }
     readonly property var xFormat: axisFormatOf(axisX, axisX.min, axisX.max, axisX.tickInterval)
     readonly property var yFormat: axisFormatOf(axisY, axisY.min, axisY.max, axisY.tickInterval)
-    // The ends in scientific notation with two significant digits, 1.4e4 (the owner, 2026-10-27).
+    // The ends with two significant digits (the owner, 2026-10-27), in the shorter form: 14000, 1.4×10⁷.
     function intensityText(value: real): string {
         return ApplicationInfo.scanIntensityText(value);
     }

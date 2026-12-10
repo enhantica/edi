@@ -82,7 +82,7 @@
         },
         {
           "title": "Read the fit results",
-          "text": "Find reduced χ² of **30.27** (was 6.57×10³). Check **Success** for the six-bank fit. Close with **OK**.",
+          "text": "Find reduced χ² of **30.27** (was 6570). Check **Success** for the six-bank fit. Close with **OK**.",
           "page": "analysis",
           "target": "fit.results.value.3",
           "reads": [
