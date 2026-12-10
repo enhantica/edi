@@ -19,6 +19,14 @@ Item {
         collapsed: false
     }
 
+    Component {
+        id: freshDatasets
+        DatasetsGroup {
+            pageShown: true
+            collapsed: false
+        }
+    }
+
     TestCase {
         id: test
         name: "ScanTableWidths"
@@ -64,9 +72,13 @@ Item {
             tryVerify(() => Session.project.readyForEdit(), 15000, "The project is ready for its next action");
         }
 
+        function fileStem(name) {
+            return name === "small" ? "width-small" : "wide-measurements-for-an-independent-scan";
+        }
+
         function load(name) {
             const project = Session.project;
-            const path = Qt.resolvedUrl("../../fixtures/table_widths/" + name + "/width-" + name + ".h5");
+            const path = Qt.resolvedUrl("../../fixtures/table_widths/" + name + "/" + fileStem(name) + ".h5");
             MeasuredLoad.run(this, null, project, () => {
                 verify(project.loadDatasets(project.currentExperiment, [path], true, false), project.lastError);
             });
@@ -79,7 +91,7 @@ Item {
             compare(project.datasets.count, count, "The project model holds every generated dataset");
             tryCompare(project, "currentDatasetIndex", selected, 5000, "The dataset selection is kept");
             compare(table.currentRow, selected, "The table marks the kept selection");
-            const keys = Array.from({length: count}, (_, row) => "width-" + name + "_" + row);
+            const keys = Array.from({length: count}, (_, row) => fileStem(name) + "_" + row);
             compare(Array.from({length: count}, (_, row) => project.datasets.text(row, "file")), keys,
                     "Every pattern's file key keeps its source order: " + name);
             compare(Array.from({length: count}, (_, row) => project.datasets.text(row, "name")), keys,
@@ -118,15 +130,49 @@ Item {
             ready();
             Session.closeProject();
             tryCompare(table, "count", 0, 5000, "Closing detaches every row before measuring reopen");
+            return {folder, counts: [loaded, replaced, undone]};
+        }
+
+        function shownWidths(view) {
+            return Array.from(view.columnWidths, width => Number(width));
+        }
+
+        function checkFreshWidths() {
+            const fresh = createTemporaryObject(freshDatasets, surface, {
+                project: Session.project, width: datasets.width, x: surface.width
+            });
+            verify(fresh !== null, "A new Datasets group can measure the reopened project's rows independently");
+            const reference = findChild(fresh, "datasets.list");
+            verify(reference !== null, "The fresh group provides its own real Datasets table");
+            tryCompare(reference, "count", table.count, 5000,
+                       "The fresh table measures the same complete reopened listing");
+            tryVerify(() => reference.laidOut && !reference.refitting && !reference.measureRunning &&
+                      shownWidths(reference).every(width => Number.isFinite(width)), 5000,
+                      "The new table settles its widths with no previous project layout");
+            const expected = shownWidths(reference);
+            verify(expected.length > 0 && reference.nameColumnWidth > 0,
+                   "Independent layout produces both visible columns and a positive Name width");
+            const nameWidth = reference.nameColumnWidth;
+            tryCompare(table, "nameColumnWidth", nameWidth, 5000,
+                       "The reopened Name column matches the freshly measured dataset names");
+            tryVerify(() => JSON.stringify(shownWidths(table)) === JSON.stringify(expected), 5000,
+                      "All reopened column widths match a fresh layout of the reopened rows");
+            fresh.destroy();
+            return nameWidth;
+        }
+
+        function reopen(folder, name, count, level) {
+            Session.closeProject();
+            tryCompare(table, "count", 0, 5000, "Closing detaches every row before measuring reopen");
             publication = {action: "reopen", inserted: 0, removed: 0, moved: 0, reset: 0, widthInputs: []};
             verify(Session.openProject(folder), Session.lastError);
-            inspect(name, count, level, selected);
+            inspect(name, count, level, 17);
             ready();
-            const reopened = publication;
+            const nameWidth = checkFreshWidths();
+            const result = publication;
             publication = null;
-            checkBound(reopened);
-            Session.closeProject();
-            return [loaded, replaced, undone, reopened];
+            checkBound(result);
+            return {result, nameWidth};
         }
 
         function rowSignals(result) {
@@ -137,22 +183,31 @@ Item {
             const detail = JSON.stringify(result);
             const shapeChanges = rowSignals(result);
             verify(shapeChanges > 0 && shapeChanges <= 2, "A scan change publishes neighbouring rows in groups: " + detail);
-            compare(result.widthInputs.length, 1, "One width pass per scan change: " + detail);
-            verify(result.widthInputs[0] > 0 && result.widthInputs[0] <= 200,
-                   "At most 200 names or files supply a width pass: " + detail);
+            if (result.action === "reopen")
+                verify(result.widthInputs.length <= 1, "Reopen needs at most one width pass: " + detail);
+            else
+                compare(result.widthInputs.length, 1, "One width pass per scan change: " + detail);
+            for (const inputs of result.widthInputs)
+                verify(inputs > 0 && inputs <= 200, "At most 200 names or files supply a width pass: " + detail);
         }
 
         function test_scan_changes_publish_bounded_rows_and_width_work() {
             const smaller = cycle("small", 1201, 100, "large", 4097, 500);
             const larger = cycle("large", 4097, 500, "small", 1201, 100);
-            for (let index = 0; index < smaller.length; ++index) {
-                const small = smaller[index];
-                const large = larger[index];
+            for (let index = 0; index < smaller.counts.length; ++index) {
+                const small = smaller.counts[index];
+                const large = larger.counts[index];
                 compare(rowSignals(large), rowSignals(small),
                         "Row signal counts are independent of scan length for " + small.action);
                 compare(large.widthInputs, small.widthInputs,
                         "Width-pass input counts are independent of scan length for " + small.action);
             }
+            const shortNames = reopen(smaller.folder, "small", 1201, 100);
+            const longNames = reopen(larger.folder, "large", 4097, 500);
+            verify(longNames.nameWidth > shortNames.nameWidth,
+                   "The longer reopened names require more room, so the short scan's widths cannot pass");
+            compare(rowSignals(longNames.result), rowSignals(shortNames.result),
+                    "Reopening either scan emits the same bounded number of row signals");
         }
     }
 }
