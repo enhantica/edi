@@ -1291,6 +1291,23 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             steps_.push_back({QStringLiteral("freecheck-%1").arg(i + 1, 2, 10, QLatin1Char('0')), actions});
         }
     }
+    // The Evolution chart of a long scan whose parameter is switched while it fits: the scan EDI_DEMO_SCAN_PROJECT names,
+    // switched to EDI_DEMO_EVOLUTION_PARAMETER after 1000 files, then seen every 1000 more (`--demo-only evoswitch-`).
+    if (only.startsWith(QLatin1String("evoswitch-"))) {
+        const QString project = qEnvironmentVariable("EDI_DEMO_SCAN_PROJECT");
+        const QString parameter = qEnvironmentVariable("EDI_DEMO_EVOLUTION_PARAMETER");
+        steps_.push_back({"evoswitch-1-before", {"resize:1480x900", "open-project:" + project,
+                                                 "wait-enabled:appBar.tab.analysis", analysis,
+                                                 "statusBar.fit.button", "wait-files:300", "capture-now"}});
+        steps_.push_back({"evoswitch-1-evolution", {"mainArea.tab.evolution", "wait-files:1000", "capture-now"}});
+        steps_.push_back({"evoswitch-2-list", {"evolution.parameters", "capture-now"}});
+        steps_.push_back({"evoswitch-3-switched", {"choose:" + parameter, "capture-now"}});
+        for (int files = 2000; files <= 6000; files += 1000) {
+            steps_.push_back({QStringLiteral("evoswitch-%1-files").arg(files),
+                              {"wait-files:" + QString::number(files), "capture-now"}});
+        }
+        steps_.push_back({"evoswitch-9-stopped", {"statusBar.fit.button", "wait-fit"}});
+    }
     // Map's More popup with its colour map box, on the synthetic series (`--demo-only mappopup-`).
     if (only.startsWith(QLatin1String("mappopup-"))) {
         const QString root = QString::fromUtf8(EDI_CLI_PROJECTS_DIR) + "/";
