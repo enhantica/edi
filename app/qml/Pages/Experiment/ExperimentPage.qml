@@ -93,6 +93,8 @@ WorkflowPage {
                     shownTier: "Basic"
                     contents: page.contents
                     measured: page.measured
+                    // The range is a powder pattern's grid; a single crystal calculates reflections (the owner, 2026-12-10).
+                    admitted: categoryId !== "data_range" || !page.singleCrystal
                 }
             }
         }

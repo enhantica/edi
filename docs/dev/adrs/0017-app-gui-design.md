@@ -225,7 +225,8 @@ The decisions it rests on, unchanged here:
 - **Measured data is on Extras** (the owner, 2026-09-29), not Basic: its summary fields and data table are
   the first group of Experiment → Extras, above Peak profile's Extras part (the core's order among the Extras
   groups puts it first). Sidebar only: the core's category order, the files and the Analysis table are
-  unchanged. Calculation range (a calculation-only experiment's grid) stays on Basic.
+  unchanged. Calculation range (a calculation-only experiment's grid) stays on Basic, for powder patterns only: a
+  single crystal calculates reflections and has no grid (the owner, 2026-12-10).
 - **Background** shows at most four table rows (the owner, 2026-10-04; five before), then scrolls (`maxRowCountShow`, as the other tables);
   Its buttons stay below it: Add point, Id from position and Estimate for points, and Add term, Id from order and
   Estimate for a polynomial or Chebyshev background's terms, each with its longer wording as a tooltip (the owner,
