@@ -10,9 +10,11 @@
 #include "assistant_result.hpp"
 #include "../../core/src/canonical_encoding.hpp"
 #include <limits>
+#include <set>
 #include <tuple>
 #include <bit>
 #include <QScopeGuard>
+#include <QSet>
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -399,7 +401,11 @@ void Session::releaseTemporaryRoots(const QStringList& candidates,const QString&
         retainTemporaryRoots(candidates);
         if(retained_temporary_roots_.isEmpty())return;
         QStringList closure;
-        const auto add=[&](const QString& path){if(!path.isEmpty() && !closure.contains(path))closure.append(path);};
+        QSet<QString> added;
+        const auto add=[&](const QString& path) {
+            if(path.isEmpty() || added.contains(path))return;
+            added.insert(path);closure.append(path);
+        };
         add(openedFrom);
         for(const auto& source:pending_open_sources_)add(source);
         const auto addModel=[&](ProjectViewModel* owner) {
@@ -408,7 +414,9 @@ void Session::releaseTemporaryRoots(const QStringList& candidates,const QString&
             add(QString::fromStdString(model.scan_data_root));add(QString::fromStdString(model.archive));
             if(model.sequential_fit.declared()) {
                 const auto scan=edi::scan_datasets(model);add(QString::fromStdString(scan.directory));
-                for(const auto& file:scan.files)add(QDir(QString::fromStdString(scan.directory)).filePath(QString::fromStdString(file)));
+                // A series in one HDF5 file names that file as its directory: its datasets are no files of their own.
+                if(!QFileInfo(QString::fromStdString(scan.directory)).isFile())
+                    for(const auto& file:scan.files)add(QDir(QString::fromStdString(scan.directory)).filePath(QString::fromStdString(file)));
             }
             if(const auto& staged=owner->retired_result_) {
                 add(staged->directory);add(staged->recovery_directory);
@@ -443,11 +451,13 @@ void Session::releaseTemporaryRoots(const QStringList& candidates,const QString&
             std::error_code error;
             const bool exists=std::filesystem::exists(directory,error);
             if(error)return true;
+            std::set<std::filesystem::path> compared;  // a folder's files share their ancestors
             for(const auto& path:closure) {
                 auto cursor=physical(path);
                 // Canonical ancestors plus filesystem equivalence cover aliases,
                 // directory mounts, descendant paths and not-yet-written leaves.
                 for(;;) {
+                    if(!compared.insert(cursor).second)break;
                     if(exists && std::filesystem::exists(cursor,error)) {
                         if(std::filesystem::equivalent(directory,cursor,error))return true;
                         if(error)return true;
@@ -1557,6 +1567,8 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
                     project_->includeDataInto(*copy, staged.folder, &included, &includedAny, &operation.inputs);
                 !refusal.isEmpty())
                 throw edi::IoError(refusal.toStdString());
+            if (const QString changed = project_->seriesFileChanged(operation.inputs, false); !changed.isEmpty())
+                throw edi::IoError(changed.toStdString());
         }
         edi::adopt_saved_project(*copy, staged.folder.toStdString());
         staged.project = std::move(copy);
@@ -1579,13 +1591,12 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         written << QString::fromStdString(file);
     }
     if (!included.isEmpty() && staged.project) written << QString::fromStdString(staged.project->sequential_fit.data_dir);
-    // So is a linked HDF5 series' file, copied in where the series now reads it.
+    // So is a linked HDF5 series' file, from the web or this computer, copied in where the series now reads it.
     if (includedAny && staged.project && operation.snapshot) {
         const auto& before = operation.snapshot->experiments;
         const auto& after = staged.project->experiments;
         for (std::size_t i = 0; i < before.size() && i < after.size(); ++i) {
-            const bool was_linked = !before[i]->collection_id.empty() || !before[i]->data_url.empty();
-            if (was_linked && !after[i]->data_member.empty() && !after[i]->data_path.empty())
+            if (!after[i]->data_member.empty() && !after[i]->data_path.empty() && after[i]->data_path != before[i]->data_path)
                 written << QString::fromStdString(after[i]->data_path);
         }
     }
@@ -1915,24 +1926,27 @@ void Session::fetchTutorialFiles(const QStringList& names,
     }
     const QPointer<Session> receiver(this);
     auto fetched = std::make_shared<QList<QPair<QString, QByteArray>>>();
+    // The step holds itself weakly: only a fetch under way keeps it, so it is freed once all ended.
     auto step = std::make_shared<std::function<void(int)>>();
-    *step = [receiver, wanted, fetched, step, done](int index) {
-        if (!receiver) return;
+    const std::weak_ptr<std::function<void(int)>> itself = step;
+    *step = [receiver, wanted, fetched, itself, done](int index) {
+        const std::shared_ptr<std::function<void(int)>> running = itself.lock();
+        if (!receiver || !running) return;
         if (index == wanted->size()) {
             done(*fetched, {});
             return;
         }
         const QString id = (*wanted)[index].first, name = (*wanted)[index].second;
-        receiver->collection_examples_->whenRead(id, [receiver, fetched, step, done, index, id, name] {
+        receiver->collection_examples_->whenRead(id, [receiver, fetched, running, done, index, id, name] {
             if (!receiver) return;
-            receiver->collection_examples_->fetchBytes(id, [receiver, fetched, step, done, index, name](const QByteArray& bytes, const QString& error) {
+            receiver->collection_examples_->fetchBytes(id, [receiver, fetched, running, done, index, name](const QByteArray& bytes, const QString& error) {
                 if (!receiver) return;
                 if (!error.isEmpty()) {
                     done({}, tr("%1 could not be fetched: %2").arg(name, error));
                     return;
                 }
                 fetched->append({name, bytes});
-                (*step)(index + 1);
+                (*running)(index + 1);
             });
         });
     };

@@ -185,6 +185,7 @@ qt_add_qml_module(edi_app_module
         src/scan_session.hpp src/scan_session.cpp
         src/experiment_view_model.hpp src/experiment_view_model.cpp
         src/analysis_view_model.hpp src/analysis_view_model.cpp
+        src/time_left.hpp
         src/fit_view_model.hpp src/fit_view_model.cpp
         src/parameter_table_model.hpp src/parameter_table_model.cpp
         src/report_view_model.hpp src/report_view_model.cpp
@@ -221,8 +222,11 @@ qt_add_qml_module(edi_app_module
         qml/Components/LoadMenuItem.qml
         qml/Components/TableFileSelector.qml
         qml/Components/OnlineLoadDialog.qml
+        qml/Components/OnlineDelivery.qml
+        qml/Components/WebAddressDialog.qml
         ${EDI_APP_ASSISTANT_QML}
         qml/Components/BlockSelector.qml
+        qml/Components/ChoiceNote.qml
         qml/Components/ChoiceRadioButton.qml
         qml/Components/CategoryGroup.qml
         qml/Components/SideBarGroup.qml
@@ -645,6 +649,11 @@ if(NOT EMSCRIPTEN)
     if(TARGET edi_assistant_native)
         target_link_libraries(edi_linked_structure_calculation_tests PRIVATE edi_assistant_native)
     endif()
+    qt_add_executable(edi_time_left_tests EXCLUDE_FROM_ALL tests/time_left_tests.cpp)
+    target_link_libraries(edi_time_left_tests PRIVATE Qt6::Core Qt6::Test)
+    target_include_directories(edi_time_left_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    set_target_properties(edi_time_left_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE
+        QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
     qt_add_executable(edi_scan_save_tests EXCLUDE_FROM_ALL tests/scan_save_tests.cpp)
     target_link_libraries(edi_scan_save_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::Test)
     target_include_directories(edi_scan_save_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -845,19 +854,15 @@ if(EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
     set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS
                  "EDI_APP_BUNDLED_COLLECTION=\"${edi_collection_from_binary}\"")
 endif()
-# A local build reads a copy of the collection where it is (tools/ci/app-build.sh sets it; the owner, 2026-11-17). With
-# EDI_LOCAL_COLLECTION_ONLY, for the copy made from this checkout, no online copy replaces its files.
+# A local build reads a copy of the collection where it is, so it opens examples as the installed app does
+# (tools/ci/app-build.sh sets it; the owner, 2026-11-17).
 set(EDI_LOCAL_COLLECTION "" CACHE PATH "A copy of the edi-data collection the app in the build tree reads in place")
-option(EDI_LOCAL_COLLECTION_ONLY "Read the EasyDiffraction collection from EDI_LOCAL_COLLECTION alone" OFF)
 if(EDI_LOCAL_COLLECTION AND NOT EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
     if(NOT EXISTS "${EDI_LOCAL_COLLECTION}/index.json")
         message(FATAL_ERROR "EDI_LOCAL_COLLECTION ${EDI_LOCAL_COLLECTION} has no index.json")
     endif()
     set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS
                  "EDI_APP_BUNDLED_COLLECTION=\"${EDI_LOCAL_COLLECTION}\"")
-    if(EDI_LOCAL_COLLECTION_ONLY)
-        set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS EDI_APP_LOCAL_COLLECTION_ONLY)
-    endif()
 endif()
 
 if(TARGET edi_assistant_native AND EDI_APP_ASSISTANT)

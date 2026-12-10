@@ -134,7 +134,7 @@ Column {
             IconCell {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `linkedStructure.color.${row.index}`
-                icon: ParameterNames.categoryIcon("linked_structure", "")
+                icon: ParameterNames.blockIcon("structure", row.colorIndex)
                 iconColor: AppColors.structure(row.colorIndex)
                 toolTip: qsTr("Calculated pattern color")
             }

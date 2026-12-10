@@ -84,6 +84,78 @@
         1024,
         1024
       ]
+    },
+    "ed:assistant": {
+      "path_sha256": "1ea413d7586012bb7b1e33760bd3e77a6180e5fb2bdaa2c45f11af287b9d2ea5",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:fit-independent": {
+      "path_sha256": "2d77e553585e9c5dd3d6fa10c06fb18467d941e48343fb196a569b2ae4d361bb",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:fit-joint": {
+      "path_sha256": "d6f062277c552fa41bf5c802810c375dd7566cab52b73dc2773dadab0c7119a9",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:fit-sequential": {
+      "path_sha256": "ecb21be5cc9a6367fbdc2e01ddb987f97ba732fde7b606976701580e062602b2",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:fit-single": {
+      "path_sha256": "6fd577c99d5c05be479fd36454b34352a588df582ba00e3ebc5208b307dd424d",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:magnetic": {
+      "path_sha256": "2fa71915405aff9101ef6b434a92a4df71935f5e67b617374a977ce89a067639",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:minimizer": {
+      "path_sha256": "4c884735caccba455e9469b30edde6b3f93ddd1dbff372ccc472be1fd61f3723",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:pattern": {
+      "path_sha256": "f9b53230c8bad79fbaf9e3a4ddd7e6df9951b005d68c54f5139da65ea831f94b",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
     }
   },
   "toolbar": {

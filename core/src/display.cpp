@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -486,8 +487,16 @@ std::string display_text(std::string_view uid, double value, std::string_view va
 }
 
 std::string edit_text(double value) {
-    return crysta::format_display(value, {crysta::DisplayFormat::Kind::Significant,
-                                         std::numeric_limits<double>::max_digits10});
+    // The fewest digits that read back the same: 17 of them would write 0.1 as 0.10000000000000001.
+    std::string text;
+    for (int digits = std::numeric_limits<double>::digits10; digits <= std::numeric_limits<double>::max_digits10; ++digits) {
+        text = crysta::format_display(value, {crysta::DisplayFormat::Kind::Significant, digits});
+        std::istringstream input(text);
+        input.imbue(std::locale::classic());
+        double read = 0.0;
+        if (input >> read && read == value) break;
+    }
+    return text;
 }
 
 std::string shown_text(std::string_view uid, double value, std::string_view variant, bool display) {

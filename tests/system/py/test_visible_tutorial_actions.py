@@ -243,12 +243,11 @@ def web_workflow_errors(steps, kinds):
 @pytest.mark.parametrize('entry', scripts(), ids=itemgetter('id'))
 def test_every_authored_step_is_one_visible_operation(entry):
     assert not web_workflow_errors(entry['steps'], declared_web_kinds(entry)), (
-        'Each declared import has ordered visible Load, From web, Search and row steps: '
+        'Each import has visible Load, From online database, Search and row steps in order: '
         + entry['id']
     )
     assert not visible_action_errors(entry['steps']), (
-        'Every built-in operation is visibly taught, with Load, From web, Search and row click '
-        'in separate ordered steps: '
+        'Every built-in operation uses separate Load, From online database, Search and row steps: '
         + entry['id']
         + ' / '
         + repr(visible_action_errors(entry['steps']))

@@ -73,6 +73,8 @@ Item {
     }
     readonly property Component kVector: kVectorComponent
     readonly property Component analysis: analysisComponent
+    // The open Find k dialog, also while it still searches; it destroys itself on closing.
+    property KVectorPopup kVectorPopup: null
 
     function setPeakMode(on) {
         // Marks are placed and drawn on the pattern's own axis: marking shows it, and the axis box waits until
@@ -90,7 +92,7 @@ Item {
     // project; the k dialog, the analysis and Add receive its identity and Add refuses it once anything in it
     // changed.
     function openKVectors() {
-        if (ItemLocator.find(chart.Window.window, "chart.kVectors"))
+        if (chart.kVectorPopup)
             return;
         // Find k ends the plot gesture and includes its last tap in the snapshot.
         markClick.commitPending();
@@ -103,6 +105,7 @@ Item {
             snapshot: snapshot
         }) as KVectorPopup;
         popup.chosen.connect((k, rank, members) => chart.openAnalysis(k, rank, snapshot, members));
+        chart.kVectorPopup = popup;
         popup.open();
     }
     function openAnalysis(k, rank, snapshot, members) {
@@ -1108,8 +1111,8 @@ Item {
             elide: Text.ElideMiddle
             segments: [
                 {
-                    // A magnetic structure's magnetic row: the magnet, as its group's icon (the owner, 2026-11-03).
-                    "icon": modelData.magnetic ? "ed:magnetic-form-factors" : "ed:structure",
+                    // The magnet on a magnetic structure's magnetic row, the gem on the others (edi ADR-0084 §7).
+                    "icon": modelData.icon,
                     "color": ink
                 },
                 {

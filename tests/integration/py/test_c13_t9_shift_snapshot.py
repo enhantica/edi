@@ -78,10 +78,19 @@ def test_absent_shift_remains_absent_with_stable_saved_bytes(tmp_path, probe, ba
     restored = edi.Project.load(tmp_path / 'first')
     for experiment in restored.experiments:
         for name in TERMS:
-            assert getattr(experiment.instrument, name) is None, (
-                ' an undeclared shift stays absent'
+            parameter = getattr(experiment.instrument, name)
+            assert parameter is not None and parameter.value == 0 and not parameter.free, (
+                'An undeclared shift is available in the CW model as a fixed zero'
             )
     restored.save_as(tmp_path / 'second')
+    implicit_tags = {'_instrument.' + name for name in TERMS}
+    for save in ('first', 'second'):
+        for path in (tmp_path / save / 'experiments').glob('*.edi'):
+            lines = path.read_text().splitlines()
+            tags = {line.split()[0].lower() for line in lines if line.strip()}
+            assert tags.isdisjoint(implicit_tags), (
+                'Save must omit both implicit zero shifts from the experiment file'
+            )
     assert tree_bytes_with_normalized_project_metadata(
         tmp_path / 'first', 'created', 'last_modified'
     ) == tree_bytes_with_normalized_project_metadata(

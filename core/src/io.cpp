@@ -3427,7 +3427,13 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         // without them holds crysta's default 0, fixed, which its writer leaves out again. An instrument file states
         // only the shifts it names: one read as 0 would replace the experiment's own (ADR-0129).
         const auto line_shift = [&](const ParameterSpec& spec) {
-            return instrument_check_deferred == nullptr ? optional_zero(spec) : find_spec_parameter(block, spec, where);
+            std::optional<Parameter> found = find_spec_parameter(block, spec, where);
+            if (!found && instrument_check_deferred == nullptr) {
+                found = Parameter{};
+                found->uncertainty = std::nullopt;  // the writer keeps a zero with an uncertainty
+                found->spec = &spec;
+            }
+            return found;
         };
         experiment.instrument.calib_sample_displacement = line_shift(spec::instrument_sample_displacement);
         experiment.instrument.calib_sample_transparency = line_shift(spec::instrument_sample_transparency);
@@ -4997,6 +5003,20 @@ static std::vector<std::string> data_block_texts(const std::string& text, bool p
     return blocks;
 }
 
+// The blocks of an experiment file to read, one per dataset. A CIF stays whole: crysta reads its one experiment block
+// and passes over the others, a publication's for example.
+static std::vector<std::string> dataset_texts(const std::string& text, const std::string& where) {
+    std::vector<std::string> blocks = data_block_texts(text, true);
+    if (blocks.size() > 1) {
+        std::vector<std::string> tags;
+        for (const Token& token : tokenize(text, where)) {
+            if (is_tag(token)) tags.push_back(token.text);
+        }
+        if (detail::is_cif_names(tags)) return {text};
+    }
+    return blocks;
+}
+
 // A structure or experiment text as a block for edi's reader: a CIF through crysta, any other
 // text as it is.
 static Block edi_text_block(const std::string& text, const std::string& where, bool experiment,
@@ -5352,7 +5372,7 @@ static void settle_extracted_intensities(const Project& project, ExperimentBase&
 
 bool experiment_edi_is_grouped(const std::string& path) {
     return reading_file(path, [&] {
-        const auto blocks = data_block_texts(read_file(path));
+        const auto blocks = dataset_texts(read_file(path), path);
         return blocks.size() > 1 || !shared_dataset_id(edi_text_block(blocks.front(), path, true, {}), path).empty();
     });
 }
@@ -5382,7 +5402,7 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
     };
     for (const std::string& path : paths) {
         const std::vector<std::string> texts =
-            reading_file(path, [&] { return data_block_texts(read_file(path), true); });
+            reading_file(path, [&] { return dataset_texts(read_file(path), path); });
         if (texts.size() > 1 && members == nullptr) {
             throw IoError(path + ": an experiment of several datasets cannot be added here");
         }
@@ -5435,6 +5455,68 @@ void add_loaded_structure(Project& project, Structure structure) {
         detail::check_mode_amplitude_edit(project, candidate);
     }
     project.structures.push_back(structure);
+}
+
+bool same_structure_content(const Structure& one, const Structure& other) {
+    Project first;
+    Project second;
+    first.structures.push_back(one);
+    second.structures.push_back(other);
+    (void)apply_relations(first);
+    (void)apply_relations(second);
+    Structure& a = *first.structures.back();
+    Structure& b = *second.structures.back();
+    // An anisotropic site's isotropic value only follows its tensor.
+    for (Structure* structure : {&a, &b})
+        for (const auto& site : structure->atom_sites)
+            if (is_anisotropic_adp_type(site->adp_type.value())) site->adp_iso.value = 0.0;
+    // Completing a structure twice can move a tied value in its last digit; nothing larger is let through.
+    const auto near = [](double x, double y) {
+        return x == y || (std::isnan(x) && std::isnan(y)) ||
+               std::abs(x - y) <= 1e-15 + 1e-12 * std::max(std::abs(x), std::abs(y));
+    };
+    const auto same_numbers = [&near](auto& x, auto& y) {
+        const std::vector<Parameter*> left = x.parameters();
+        const std::vector<Parameter*> right = y.parameters();
+        return std::ranges::equal(left, right, [&near](const Parameter* p, const Parameter* q) {
+            return near(p->value.get(), q->value.get());
+        });
+    };
+    // Rows in the same order, with the same ids, numbers and the given texts.
+    const auto same_rows = [&same_numbers](auto& x, auto& y, auto... text) {
+        return std::ranges::equal(x, y, [&](const auto& p, const auto& q) {
+            return p->id.value() == q->id.value() && (((*p).*text == (*q).*text) && ...) && same_numbers(*p, *q);
+        });
+    };
+    // The mode basis' matrix and cell are worked out from the rest.
+    const auto magnetic = [](const Structure& structure) {
+        MagneticDescription description = structure.magnetic.get();
+        description.mode_family_refused = false;
+        description.mode_family_matrix.clear();
+        description.mode_family_cell.clear();
+        return description;
+    };
+    return a.space_group.name_h_m == b.space_group.name_h_m &&
+           a.space_group.coord_system_code == b.space_group.coord_system_code &&
+           a.space_group.it_number == b.space_group.it_number && a.calc_method == b.calc_method &&
+           a.mode_families == b.mode_families && magnetic(a) == magnetic(b) &&
+           std::ranges::equal(a.scattering_lengths_fm.get(), b.scattering_lengths_fm.get(),
+                              [&near](const auto& p, const auto& q) { return p.first == q.first && near(p.second, q.second); }) &&
+           same_numbers(a.cell, b.cell) &&
+           same_rows(a.atom_sites, b.atom_sites, &AtomSite::type_symbol, &AtomSite::wyckoff_letter,
+                     &AtomSite::signed_site_symmetry, &AtomSite::adp_type) &&
+           same_rows(a.atom_site_aniso, b.atom_site_aniso) &&
+           same_rows(a.atom_site_moment, b.atom_site_moment, &AtomSiteMoment::symmform) &&
+           std::ranges::equal(a.atom_site_moment, b.atom_site_moment, [&near](const auto& p, const auto& q) {
+               // A spherical form has its own numbers; the components follow them.
+               if (!p->spherical_form.get() || !q->spherical_form.get()) return true;
+               return near(p->spherical_modulus.value.get(), q->spherical_modulus.value.get()) &&
+                      near(p->spherical_polar.value.get(), q->spherical_polar.value.get()) &&
+                      near(p->spherical_azimuthal.value.get(), q->spherical_azimuthal.value.get());
+           }) &&
+           same_rows(a.magnetic_form_factors, b.magnetic_form_factors, &MagneticFormFactor::ion,
+                     &MagneticFormFactor::approximation) &&
+           same_rows(a.mode_amplitudes, b.mode_amplitudes);
 }
 
 void require_held_links(const Project& project, const BraggPdExperiment& experiment, const std::string& where,
@@ -6082,8 +6164,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         const fs::path file(path);
         source = relative_to_root(path);
         // ADR-0134: an experiment file holds its datasets' blocks, including individual detector banks.
-        const std::vector<std::string> dataset_texts = data_block_texts(read_file(file.string()), true);
-        for (const std::string& dataset_text : dataset_texts) {
+        const std::vector<std::string> texts =
+            reading_file(file.string(), [&] { return dataset_texts(read_file(file.string()), file.string()); });
+        for (const std::string& dataset_text : texts) {
             const Block experiment_block = reading_file(file.string(), [&] {
                 return edi_text_block(dataset_text, file.string(), true, file_warning);
             });
@@ -6141,7 +6224,12 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             // the experiment without data and the project still opens.
             if (!experiment.data_path.empty()) {
                 const std::string linked = linked_data_file(directory, experiment.data_path);
-                if (std::filesystem::is_regular_file(linked)) {
+                std::string refusal;
+                if (std::filesystem::is_regular_file(linked)) refusal = linked_data_refusal(experiment, linked);
+                if (!refusal.empty()) {
+                    // Opened without its data rather than with wrong ones.
+                    warn("experiment '" + experiment.name + "': its data was not read: " + refusal);
+                } else if (std::filesystem::is_regular_file(linked)) {
                     // The declared experiment, its instrument and facility included, with the file's data.
                     read_linked_file(experiment, linked, file.string());
                 }
@@ -6162,7 +6250,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             }
             experiment_source[datablock_key(experiment.name, "experiment")] = source;
             std::string shared_dataset = shared_dataset_id(experiment_block, file.string());
-            if (dataset_texts.size() > 1 || !shared_dataset.empty()) {
+            if (texts.size() > 1 || !shared_dataset.empty()) {
                 ExperimentDataset member;
                 member.dataset_id = experiment.name.value();
                 member.experiment_id = file.stem().string();

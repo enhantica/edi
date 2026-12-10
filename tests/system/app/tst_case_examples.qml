@@ -31,7 +31,7 @@ Item {
             verify(OnlineHttpFixture.attachExamples(Session), "The observer replaces only the collection transport");
             OnlineHttpFixture.clearExamples();
             OnlineHttpFixture.exampleText(200, JSON.stringify(input.index));
-            OnlineHttpFixture.useDefaultLocations(Session);
+            OnlineHttpFixture.useReleaseCollectionLocations(Session);
             tryVerify(() => OnlineHttpFixture.exampleKnown(Session, input.ready), 5000, "The real parser adopts the complete index before the Examples list is observed");
             if (checkRequests) {
                 compare(OnlineHttpFixture.exampleRequests().length, 1, "The catalogue consumes one actual index response");

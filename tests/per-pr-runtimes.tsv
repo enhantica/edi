@@ -10,8 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T18:45:49Z
+# measured_utc = 2026-12-10T18:07:59Z
 #
+# Recorded from: final.log (20 scoped catalogue fixed-point nodes; previous bank retained)
+# Recorded from: edi-timings.txt at f5d62ac7b (26 scoped nodes; prior bank retained)
 # Merged task and development runtime inventories by node and fixture key without remeasurement.
 # Task bank rendered 2026-12-10T04:46:15Z.
 # Task bank rendered 2026-12-10T04:31:40Z.
@@ -54,7 +56,9 @@
 # Collected cases without a measurement are explicitly declared unmeasured.
 # Final release train union by node and fixture key, keeping banked measurements and declared holes.
 # Three HDF5 lifecycle cases were collected and left unmeasured during the static-only train join.
-# Three focused instrument Banks App gates failed on the pre-fix route and remain unmeasured.
+# Review 31 HDF5 gates failed on 6642aef46; runtimes await a passing replay.
+# Recorded from: focused ADR-0134 grouped WISH calculator round-trip at Edi f165758f4.
+# Recorded from: six scoped Edi CLI cases on a535553ac using the 6f60fd0b9 extension; five expected-red rows await green measurements.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -69,12 +73,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315638
+# inventory_python = 315693
 # inventory_cpp = 64
-# inventory_measured = 222213
-# inventory_unmeasured = 93489
+# inventory_measured = 222261
+# inventory_unmeasured = 93496
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119570
+# inventory_pr_python = 119625
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -654,6 +658,11 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.640	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[single]
 0.031	tests/integration/app/test_nexus_project_archive.py::test_native_hdf5_save_has_lossless_project
 0.020	tests/integration/app/test_nexus_project_archive.py::test_native_hdf5_save_has_plottable_data
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_replace_linked_series_from_another_folder_with_the_same_leaf_and_undo
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_same_size_carried_series_change_refuses_publication[report-write-back]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_same_size_carried_series_change_refuses_publication[save-as]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[archive]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[folder]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_save_does_not_read_all_bytes_of_a_linked_hdf5_series
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_saved_web_hdf5_reopens_as_a_series_from_its_warm_cache
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_nexus_series_lifecycle.py::test_undo_first_twelve_pattern_load_restores_an_empty_experiment
@@ -201608,7 +201617,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e04_t5_calculator_save.p
 UNMEASURED:failed-in-this-run	tests/integration/py/test_e04_t5_calculator_save.py::test_e04_t5_unsupported_calculator_warns_and_saves_crysta[cryspy]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_e04_t5_calculator_save.py::test_e04_t5_unsupported_calculator_warns_and_saves_crysta[crysta]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_e04_t5_calculator_save.py::test_e04_t5_unsupported_calculator_warns_and_saves_crysta[unsupported-backend]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_e04_t5_calculator_save.py::test_e04_t5_writer_emits_calculator_on_each_experiment
+1.518	tests/integration/py/test_e04_t5_calculator_save.py::test_e04_t5_writer_emits_calculator_on_each_experiment
 0.230	tests/integration/py/test_e05_t1_bank_identity.py::test_duplicate_bank_identity_refused_without_rewriting[cli-conflicting]
 0.210	tests/integration/py/test_e05_t1_bank_identity.py::test_duplicate_bank_identity_refused_without_rewriting[cli-identical]
 0.030	tests/integration/py/test_e05_t1_bank_identity.py::test_duplicate_bank_identity_refused_without_rewriting[python-conflicting]
@@ -210765,9 +210774,6 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_claude_account_journey.py::t
 0.790	tests/system/app/test_claude_account_journey.py::test_refused_conversation_open_keeps_the_account_connected
 0.005	tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_feedback_attachment_typing.py::test_typing_with_a_real_attachment_stays_responsive
-UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_banks_workflow_app.py::test_data_file_column_follows_the_selected_series_run
-UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_banks_workflow_app.py::test_processed_wish_series_load_reaches_the_template
-UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_banks_workflow_app.py::test_single_block_irf_chooser_reads_the_file_once
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-setup-and-widths]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-table-widths]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-table]
@@ -211019,6 +211025,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.p
 4.380	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_mask_excludes_observed_peak]
 3.800	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_multiple_crystal_links_refuse]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_table_analyse_add_stays_on_pattern]
+UNMEASURED:pending-fixed-sdk-runtime	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_three_marks_keeps_ranked_candidates]
 UNMEASURED:expected-product-red	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[first_arm_draft:find_k]
 UNMEASURED:expected-product-red	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[first_arm_draft:structure_kind]
 UNMEASURED:expected-product-red	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[first_arm_draft:tools]
@@ -214305,6 +214312,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_c34_t28_native_pairing.py::te
 0.240	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[corpus:lam7o3-p021/project0]
 0.260	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[corpus:lam7o3-p021/project1]
 0.200	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[corpus:multiphase-scales/project]
+0.330	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[corpus:si-sepd-ikeda-carpenter/project]
 0.220	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[corpus:single-crystal-cwl-pr2nio4-basic/project]
 0.210	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[corpus:single-crystal-cwl-tbti-anisotropic-adp/project]
 0.220	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[corpus:single-crystal-cwl-tbti-basic/project]
@@ -214317,18 +214325,27 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_c34_t28_native_pairing.py::te
 0.380	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[corpus:single-crystal-senju-taurine-converged/project]
 0.200	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[corpus:single-crystal-tof-taurine-basic/project]
 0.300	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[corpus:yap-spodi-3k/project]
+1.270	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_ceb6-d20/project]
 0.320	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_cosio-d20/project]
 UNMEASURED:not-measured-in-this-join	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_cosio-d20_2k/project]
+2.970	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project]
 1.010	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project0]
 1.100	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project1]
 UNMEASURED:not-measured-in-this-join	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project]
+0.120	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan-linked/project]
 1.010	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan/project]
+0.600	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project]
 0.280	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_hs-hrpt/project]
 0.300	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project]
 0.300	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/project]
+0.410	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_lamn-3t2/project]
 0.250	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_lbco-hrpt/project]
+0.170	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project]
+0.120	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_lbco-hrpt_nexus/project]
+0.070	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project]
 0.180	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_lbco_simulation/project]
 0.280	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_lmo-echidna/project]
+0.230	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project]
 0.280	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_y2o3-spodi/project]
 0.310	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_y2o3_beta-adp/project]
 0.290	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project]
@@ -214340,22 +214357,32 @@ UNMEASURED:not-measured-in-this-join	tests/system/py/test_c34_t28_saved_bytes.py
 0.270	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_diamond-dream_mcstas/project]
 0.550	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project]
 0.550	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project]
+3.570	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project]
+0.270	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_lamn-pol-str/project]
 0.250	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_lbco-si-mcstas/project]
+2.210	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project]
 0.940	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_ncaf-wish/project]
 0.350	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_si-sepd/project]
+0.330	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project]
 0.500	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project]
+0.570	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_ceo2-round-robin/project]
+0.630	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project]
 0.240	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_lam7o3-p021/project]
 1.430	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_latp-bm01_scan/project]
 0.440	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_latp_scan-4f/project]
 0.370	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_lif_single/project]
 0.630	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_pbso4-lab/project]
+0.400	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project]
 0.450	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_pbso4-lab_round-robin/project]
+0.630	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/sc-neut-cwl_cosio-heidi/project]
 0.240	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/sc-neut-cwl_pr2nio4-5c2/project]
 0.220	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/sc-neut-cwl_pr2nio4-5c2_basic/project]
 0.220	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project]
 0.220	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp/project]
 0.200	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project]
+0.070	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_exclusions/project]
 0.230	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction/project]
+0.090	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_simulation/project]
 0.360	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/sc-neut-tof_taurine-senju/project]
 0.210	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/sc-neut-tof_taurine-unknown_basic/project]
 0.870	tests/system/py/test_c34_t28_saved_bytes.py::test_c34_t28_live_main_provenance_cannot_hide_changed_scientific_input
@@ -214444,6 +214471,12 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_c34_t28_value_expressions.py:
 2.360	tests/system/py/test_c34_t28_value_storage.py::test_every_loop_stores_all_schema_cells_in_typed_value_columns[SequentialExtractRule]
 2.400	tests/system/py/test_c34_t28_value_storage.py::test_every_loop_stores_all_schema_cells_in_typed_value_columns[Structure]
 0.000	tests/system/py/test_c34_t28_value_storage.py::test_physical_reader_distinguishes_values_from_stable_column_handles
+1.068	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[canonical-control]
+UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[crlf-generated-loop]
+UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[grouped-with-authored-suffix]
+UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[indented-first-header]
+UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[single-with-authored-suffix]
+UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[uppercase-second-header]
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[case-only]
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[collection-extras]
 0.000	tests/system/py/test_case_examples.py::test_case_record_cannot_relabel_provenance_as_a_curated_facet[facilities]
@@ -312136,6 +312169,18 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.000	tests/test_c34_t1a_selector_arity.py::test_separated_ignore_value_excludes_the_notebook_and_keeps_the_real_target
 0.000	tests/test_c34_t1a_selector_arity.py::test_separated_rootdir_value_is_consumed_and_target_kept
 0.000	tests/test_c34_t1a_selector_arity.py::test_unknown_bare_option_refuses_fail_closed
+1.000	tests/test_calc_and_fit_records.py::test_a_fit_records_its_agreement_factors[banks0]
+0.500	tests/test_calc_and_fit_records.py::test_a_fit_records_its_agreement_factors[banks1]
+0.560	tests/test_calc_and_fit_records.py::test_calc_finds_a_bank_as_the_loader_does[  data_]
+0.480	tests/test_calc_and_fit_records.py::test_calc_finds_a_bank_as_the_loader_does[DATA_]
+0.480	tests/test_calc_and_fit_records.py::test_calc_keeps_the_line_ends
+0.540	tests/test_calc_and_fit_records.py::test_calc_keeps_what_follows_the_series[# my comment\n]
+0.820	tests/test_calc_and_fit_records.py::test_calc_keeps_what_follows_the_series[_my.note kept\n]
+0.480	tests/test_calc_and_fit_records.py::test_calc_keeps_what_follows_the_series[loop_\n_my.id\n_my.value\n1 2.5\n]
+1.080	tests/test_calc_and_fit_records.py::test_calc_writes_each_bank_into_its_own_block
+0.340	tests/test_calc_and_fit_records.py::test_independent_fits_leave_no_record_of_one_of_them
+0.490	tests/test_calc_and_fit_records.py::test_the_checksum_skips_excluded_rows
+0.290	tests/test_calc_and_fit_records.py::test_the_report_names_the_file_that_holds_a_bank
 0.040	tests/test_calibration_writes.py::test_a_stored_group_is_dropped_when_its_activation_is_refused
 0.030	tests/test_calibration_writes.py::test_activation_admits_a_valid_pair_in_either_order[order0]
 0.030	tests/test_calibration_writes.py::test_activation_admits_a_valid_pair_in_either_order[order1]
@@ -312155,6 +312200,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.070	tests/test_content_check_release.py::test_the_release_squash_skips_dev_commits
 0.070	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_files
 0.080	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_title
+0.020	tests/test_experiment_cif_blocks.py::test_the_blocks_around_the_measurement_are_passed_over
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_calibrated_type_and_parameter_slots
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_existing_experiment_accepts_measured_data[constant wavelength-two_theta-PdCwlData-points0]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_existing_experiment_accepts_measured_data[time-of-flight-time_of_flight-PdTofData-points1]
@@ -312401,6 +312447,19 @@ UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_pdcif_calibration_items_belong_to_the_coefficient_rows[True-coeff_su]
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_pdcif_calibration_items_belong_to_the_coefficient_rows[True-diffractogram_id]
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_pdcif_calibration_items_belong_to_the_coefficient_rows[True-id]
+0.110	tests/test_line_shifts_in_files.py::test_a_shift_no_one_gave_is_a_fixed_zero_and_is_not_written
+0.160	tests/test_line_shifts_in_files.py::test_a_shift_the_user_changed_is_written[change0-calib_sample_displacement]
+0.140	tests/test_line_shifts_in_files.py::test_a_shift_the_user_changed_is_written[change0-calib_sample_transparency]
+0.100	tests/test_line_shifts_in_files.py::test_a_shift_the_user_changed_is_written[change1-calib_sample_displacement]
+0.090	tests/test_line_shifts_in_files.py::test_a_shift_the_user_changed_is_written[change1-calib_sample_transparency]
+0.070	tests/test_line_shifts_in_files.py::test_a_zero_the_file_gave_stays
+1.860	tests/test_magnetic_child_reflections.py::test_a_child_has_the_size_broadening_of_its_parent
+2.120	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[cosio]
+0.960	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[lbco]
+0.730	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[mnte]
+1.900	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[nio]
+0.170	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[False]
+0.160	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[True]
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::GitHub file and folder links pin the resolved commit

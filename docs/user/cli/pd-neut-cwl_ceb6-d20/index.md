@@ -10,7 +10,8 @@ description: >-
 CeB₆ orders antiferromagnetically below 2.3 K. Its magnetic peaks index with two propagation vectors of the cubic
 cell, k₁ = (¼, ¼, 0) and k₂ = (¼, ¼, ½). Together they give a commensurate structure in a cell four times longer
 along a and b and twice as long along c, 32 cubic cells in all. This project describes it by the magnetic space group
-P_abam (BNS 55.360) in that cell, which `python -m edi magnetic add` finds from the cubic parent and the two vectors.
+P_abam (BNS 55.360) in that cell, which `python -m edi magnetic add --parameters modes` finds from the cubic parent
+and the two vectors.
 The cerium atoms fall on two orbits, each with its moment along (−1, 1, 0). One symmetry-mode amplitude sets the size on each orbit.
 
 The data are D20 (ILL) patterns at 0.06 K and at 3.8 K, subtracted, so the nuclear peaks cancel and only the

@@ -1732,8 +1732,8 @@ class Edit {
         });
     }
     // The magnetic popup's Add (edi ADR-0078): the prepared candidate structures, each powder experiment's links to
-    // them with only the first enabled, its parent's link disabled, and the carried texture rows, all or none. The
-    // parent link's free scale and texture move to the first child: free there, fixed on the parent (owner,
+    // them with only the first enabled, its parent's link disabled, and the carried texture rows and isotropic size and strain terms, all or none.
+    // The parent link's free scale and texture move to the first child: free there, fixed on the parent (owner,
     // 2026-11-27), and Undo restores both.
     static Edit add_magnetic_candidates(Project& project, std::shared_ptr<const PreparedMagneticCandidates> prepared) {
         return Edit([&project, prepared = std::move(prepared)] {
@@ -1871,6 +1871,7 @@ class Edit {
         for (const auto& structure : prepared.children()) structures.push_back(std::make_shared<Structure>(*structure));
         std::vector<std::vector<ItemVec<LinkedStructure>::Ptr>> links;
         std::vector<std::vector<ItemVec<PrefOrient>::Ptr>> texture;
+        std::vector<std::vector<ItemVec<SampleBroadening>::Ptr>> broadening;
         // A link or texture row with no id is the parent's while the parent is the project's one structure; it is
         // written with the parent's id before the children make that ambiguous.
         const bool lone = project.structures.size() == 1 && project.structures.front()->name.value() == prepared.parent;
@@ -1921,28 +1922,53 @@ class Edit {
                 row->index_l = add.axis[2];
                 kept_texture.push_back(std::move(row));
             }
+            // The sample is the same one, so each child has the parent's isotropic size and strain (ADR-0129); the
+            // other models refused at preparation. A term shared with other phases stays as free as they are.
+            auto& kept_broadening = broadening.emplace_back();
+            std::vector<ItemVec<SampleBroadening>::Ptr> added_broadening;
+            for (const auto& held : experiment->sample_broadening) {
+                auto row = std::make_shared<SampleBroadening>(*held);
+                if (parents(row->structure_id.value())) {
+                    row->structure_id = prepared.parent;
+                    for (const auto& add : prepared.links) {
+                        if (add.experiment != e) continue;
+                        added_broadening.push_back(std::make_shared<SampleBroadening>(*held));
+                        added_broadening.back()->structure_id = add.structure;
+                    }
+                    for (const auto term : kIsotropicTerms)
+                        if (!parametric_shared(project, (*held).*term)) ((*row).*term).free = false;
+                }
+                kept_broadening.push_back(std::move(row));
+            }
+            kept_broadening.insert(kept_broadening.end(), added_broadening.begin(), added_broadening.end());
         }
-        // The parent's own texture parameters, by identity: an alias is the parent's only when it resolves to one.
-        std::set<const Parameter*> parent_texture;
-        for (const auto& experiment : project.experiments)
+        // The parent's own texture, size and strain parameters, by identity: an alias is the parent's only when it
+        // resolves to one.
+        std::set<const Parameter*> carried;
+        for (const auto& experiment : project.experiments) {
             for (const auto& row : experiment->preferred_orientation)
                 if (parents(row->structure_id.value())) {
-                    parent_texture.insert(&row->march_r);
-                    parent_texture.insert(&row->march_random_fract);
+                    carried.insert(&row->march_r);
+                    carried.insert(&row->march_random_fract);
                 }
-        carry_texture_relations(project, prepared, parent_texture);
+            for (const auto& row : experiment->sample_broadening)
+                if (parents(row->structure_id.value()))
+                    for (const auto term : kIsotropicTerms) carried.insert(&((*row).*term));
+        }
+        carry_phase_relations(project, prepared, carried);
         for (std::size_t i = 0; i < project.experiments.size(); ++i) {
             project.experiments[i]->linked_structures.assign(std::move(links[i]));
             project.experiments[i]->preferred_orientation.assign(std::move(texture[i]));
+            project.experiments[i]->sample_broadening.assign(std::move(broadening[i]));
         }
         project.structures.assign(std::move(structures));
     }
-    // The parent texture's relations, carried to each child's own texture parameters. Only a
-    // constraint that sets a parent March–Dollase parameter is copied, as one setting the child's: its target is
-    // then a new parameter, so no target gains a second writer. One that the parent's texture drives elsewhere stays
+    // The relations of the parent's texture, size and strain, carried to each child's own parameters. Only a
+    // constraint that sets one of the parent's is copied, as one setting the child's: its target is
+    // then a new parameter, so no target gains a second writer. One that the parent's value drives elsewhere stays
     // single. An alias's parameter keeps its experiment and field; only the phase part names the child.
-    static void carry_texture_relations(Project& project, const PreparedMagneticCandidates& prepared,
-                                        const std::set<const Parameter*>& parent_texture) {
+    static void carry_phase_relations(Project& project, const PreparedMagneticCandidates& prepared,
+                                      const std::set<const Parameter*>& carried) {
         const auto split = [](const std::string& text) {
             std::vector<std::string> parts;
             std::size_t start = 0;
@@ -1952,18 +1978,18 @@ class Edit {
             return parts;
         };
         std::vector<std::string> children;
-        for (const auto& texture : prepared.textures)
-            if (std::find(children.begin(), children.end(), texture.structure) == children.end())
-                children.push_back(texture.structure);
+        for (const auto& link : prepared.links)
+            if (std::find(children.begin(), children.end(), link.structure) == children.end())
+                children.push_back(link.structure);
         std::map<std::string, std::vector<std::string>> parent_aliases;  // alias id -> its parameter name's parts
         const ActiveView view(project);
         for (const auto& alias : project.aliases) {
-            // Only an alias that resolves to the parent's own texture parameter is the parent's: one naming a missing
+            // Only an alias that resolves to one of the parent's carried parameters is the parent's: one naming a missing
             // bank or anything else is left as it is, never multiplied.
-            if (!parent_texture.contains(view.resolve(alias->parameter_unique_name.value()))) continue;
+            if (!carried.contains(view.resolve(alias->parameter_unique_name.value()))) continue;
             const std::vector<std::string> parts = split(alias->parameter_unique_name.value());
             // The phase part is the structure's name (the long form) or its datablock key (the short form).
-            if (parts.size() >= 2 && (parts.back() == "march_r" || parts.back() == "march_random_fract") &&
+            if (parts.size() >= 2 &&
                 (parts[parts.size() - 2] == prepared.parent ||
                  parts[parts.size() - 2] == datablock_key(prepared.parent, "structure")))
                 parent_aliases[alias->id.value()] = parts;
@@ -1985,7 +2011,7 @@ class Edit {
             }
             return out;
         };
-        // The constraints that set a parent texture parameter: the first identifier, before '=', is its alias. Only a
+        // The constraints that set a carried parameter: the first identifier, before '=', is its alias. Only a
         // sound rule is copied: every alias it names exists and resolves to a parameter. A rule that names an
         // undeclared or unresolved alias stays the user's to repair and is never multiplied.
         std::map<std::string, const ParameterAlias*> declared;

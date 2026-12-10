@@ -97,6 +97,8 @@ WorkflowPage {
                     shownTier: "Basic"
                     contents: page.contents
                     measured: page.measured
+                    // The range is a powder pattern's grid; a single crystal calculates reflections (the owner, 2026-12-10).
+                    admitted: categoryId !== "data_range" || !page.singleCrystal
                 }
             }
         }
@@ -148,6 +150,8 @@ WorkflowPage {
     }
     // Tools (owner, 2026-11-28, sidebar tabs by role; edi ADR-0017 §2): what acts on the experiment without being one of
     // its categories. Background estimation, then the k-vector search.
+    // Both work on measured data.
+    toolsFilled: measured
     toolsItem: Component {
         EaComponents.SideBarColumn {
             Repeater {
@@ -171,7 +175,10 @@ WorkflowPage {
     // on, read-only, a Preferences setting.
     settingsItem: Component {
         EaComponents.SideBarColumn {
-            ReflectionColumnsGroup {}
+            // A single crystal's reflection table has no size columns.
+            ReflectionColumnsGroup {
+                visible: !page.singleCrystal
+            }
             PerformanceGroup {
                 shows: "threads"
             }

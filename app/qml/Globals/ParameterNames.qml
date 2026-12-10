@@ -15,9 +15,9 @@ import edi.app
 QtObject {
     id: names
 
-    // A block kind's icon, as the block tables show it.
-    function blockIcon(kind) {
-        return ApplicationInfo.nameBlockIcon(kind);
+    // A block's icon, as the block tables show it: a structure's own by its index (edi ADR-0084 §7), else its kind's.
+    function blockIcon(kind, index) {
+        return ApplicationInfo.nameBlockIcon(kind, index);
     }
 
     // The reviewed category icons are shared by sidebar groups and Analysis name segments.

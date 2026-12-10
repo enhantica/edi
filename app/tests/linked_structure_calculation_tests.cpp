@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
@@ -16,6 +17,7 @@
 #include "edi/magnetic_cell.hpp"
 #include "edi/model.hpp"
 #include "edi/selectors.hpp"
+#include "edi/symmetry.hpp"
 #include "edi/threading.hpp"
 #include "engine_setup.hpp"
 #include "project_view_model.hpp"
@@ -23,17 +25,18 @@ Q_IMPORT_QML_PLUGIN(edi_appPlugin)
 
 extern "C" Q_NEVER_INLINE void edi_link_probe_phase(const char* text) { qInfo("%s", text); }
 
-// The LBCO example with three magnetic structures added as Find symmetry adds them, each with its symmetry modes.
-static edi::Project lbcoWithThreeMagneticStructures() {
+// The LBCO example with three magnetic structures added as the symmetry analysis adds them.
+static edi::Project lbcoWithThreeMagneticStructures(
+    edi::MagneticParameters parameters = edi::MagneticParameters::SymmetryModes) {
     auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
     const auto graph = edi::magnetic_candidate_graph(*project.structures.front(), std::vector<std::string>{"0,0,0"},
-                                                     std::vector<std::string>{"Co"}, false);
+                                                     std::vector<std::string>{"Co"}, false, false);
     std::vector<std::size_t> nodes;
     for (std::size_t node = 0; node < graph.nodes.size(); ++node) {
         const std::string& bns = graph.nodes[node].bns;
         if (bns == "123.345" || bns == "65.486" || bns == "166.101") nodes.push_back(node);
     }
-    const auto prepared = edi::prepare_magnetic_candidates(project, 0, graph, nodes, true);
+    const auto prepared = edi::prepare_magnetic_candidates(project, 0, graph, nodes, true, false, {}, {}, {}, parameters);
     edi::Edit::prepare_magnetic_add(edi::snapshot_for_work(project), *prepared)(project)();
     return project;
 }
@@ -88,6 +91,62 @@ private slots:
         QCOMPARE(newestLinks.load(), std::size_t(3));
         QCOMPARE(published, 1);
         QVERIFY(project.experiment().computed_current());
+    }
+    // Add with Moments and Add with symmetry modes start from moments of the same size, along directions the parent's
+    // symmetry makes equivalent, so each structure gives the same powder pattern. Switching an atom-based structure to
+    // modes afterwards keeps its moments as they are.
+    void momentsAndModesGiveTheSamePattern() {
+        edi::set_engine_threads(2);
+        edi::Project moments = lbcoWithThreeMagneticStructures(edi::MagneticParameters::Moments);
+        edi::Project modes = lbcoWithThreeMagneticStructures(edi::MagneticParameters::SymmetryModes);
+        const auto components = [](const edi::Project& project) {
+            std::vector<double> out;
+            for (const auto& structure : project.structures)
+                for (const auto& row : structure->atom_site_moment)
+                    for (const auto* m : {&row->crystalaxis_x, &row->crystalaxis_y, &row->crystalaxis_z})
+                        out.push_back(m->value.get());
+            return out;
+        };
+        // The cells here are cubic, so a moment's size is the length of its components.
+        const auto sizes = [&components](const edi::Project& project) {
+            std::vector<double> out;
+            const auto held = components(project);
+            for (std::size_t i = 0; i + 2 < held.size(); i += 3) out.push_back(std::hypot(held[i], held[i + 1], held[i + 2]));
+            return out;
+        };
+        // Each magnetic structure's pattern, one enabled at a time.
+        const auto patterns = [](edi::Project& project) {
+            std::vector<double> out;
+            auto& links = project.experiment().linked_structures;
+            for (std::size_t shown = 1; shown < links.size(); ++shown) {
+                for (std::size_t i = 0; i < links.size(); ++i) links[i]->enabled = i == shown;
+                project.calculate();
+                const auto& calc = project.experiment().data->intensity_calc.values();
+                out.insert(out.end(), calc.begin(), calc.end());
+            }
+            return out;
+        };
+        const auto same = [](const std::vector<double>& a, const std::vector<double>& b) {
+            if (a.empty() || a.size() != b.size()) return false;
+            for (std::size_t i = 0; i < a.size(); ++i)
+                if (std::abs(a[i] - b[i]) > 1e-9 * std::max(1.0, std::abs(a[i]))) return false;
+            return true;
+        };
+        QCOMPARE(moments.structures.size(), std::size_t(4));
+        for (std::size_t i = 1; i < 4; ++i) {
+            QVERIFY(moments.structures[i]->mode_families.empty());
+            QVERIFY(moments.structures[i]->mode_amplitudes.empty());
+            QVERIFY(!modes.structures[i]->mode_amplitudes.empty());
+        }
+        const auto started = components(moments);
+        QVERIFY(std::ranges::any_of(started, [](double m) { return std::abs(m) > 1.0; }));
+        QVERIFY(same(sizes(moments), sizes(modes)));
+        const auto atoms = patterns(moments);
+        QVERIFY(same(atoms, patterns(modes)));
+        for (std::size_t i = 1; i < 4; ++i) edi::set_structure_mode_families(*moments.structures[i], {"mag"});
+        QVERIFY(!moments.structures[1]->mode_amplitudes.empty());
+        QVERIFY(same(started, components(moments)));
+        QVERIFY(same(atoms, patterns(moments)));
     }
     // Four LBCO structures, three of them magnetic with symmetry modes. Selecting one shows what is there already;
     // fitting another or editing a scale calculates the pattern once. None of them touches a symmetry, so none works

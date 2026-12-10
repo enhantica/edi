@@ -23,7 +23,7 @@ load several files at once and to keep large data where it is. crysta now lets a
 
 ## Decision
 
-1. Load measured data From file… and From web… take several files. For more than one, "Load N datasets as" offers
+1. Load measured data From file…, From online database… and From web address… take several files. For more than one, "Load N datasets as" offers
    separate experiments, each a copy of the selected experiment's setup named after its file, or one experiment with a
    scan, the selected experiment its template. Up to five files default to separate experiments, more to a scan.
 2. A scan's files are copied into `scans/<name>` in the saved project, or linked: the scan reads their own folder.
@@ -56,9 +56,11 @@ load several files at once and to keep large data where it is. crysta now lets a
    and keeps it linked above. Each save is an operation made at its start (Save, Save as to a new or an existing
    folder or a .zip, Save a copy, the browser's Save, Save as and Download): it carries this decision, the plan it
    was made from and the state it read (the model, its revision, and a receipt of every input file's content; a
-   scan's files, or the one HDF5 file that holds them all, by name and size, unread, ADR-0026), and a save started
-   meanwhile makes its own. A moving save of a changed project is planned again; bytes copied that differ from the
-   receipt refuse the save. The assistant's save, unless it names untitled work, runs that second save once
+   scan's files by their folder, number and size, unread, ADR-0026; the one HDF5 file that holds them all by its place,
+   size and modification time, also unread), and a save started meanwhile makes its own. An HDF5 file the save copies
+   must still have that place, size and time after the copy and until the project is published, else the save refuses.
+   A moving save of a changed project is planned again; bytes copied that differ from the receipt refuse the save. The
+   assistant's save, unless it names untitled work, runs that second save once
    before it answers, so it reports what was saved. The app writes the assistant's work report into the project's
    folder itself: that write waits while a save holds the project, and a save waits for one already started, at most
    one second in all, its retry included; a write that takes longer is found as any other change is (ADR-0057).

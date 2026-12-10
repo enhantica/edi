@@ -517,6 +517,8 @@ TestCase {
         const newRow = rowAt(table, count);
         const loadCells = Render.descendants(newRow).filter(item => item instanceof T.AbstractButton && item.visible && /^Load(?:…|\.\.\.)$/.test(item.text));
         compare(loadCells.length, 2, "Empty Datasets and Resolution use two separate short Load… cells");
+        verify(!chips(newRow).some(chip => /^×[0-9]+$/.test(chip.label)),
+               "A newly simulated experiment with a Load… Datasets cell has no measured dataset count");
         verify(loadCells.every(item => caret(item) !== undefined), "The two empty file menus each have a caret");
     }
 

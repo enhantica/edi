@@ -5,7 +5,7 @@ icon: fa5/database
 # Get data and tutorials
 
 EasyDiffraction keeps its example structures, measured data and projects in one collection, the
-same one the application's **Load ▾ From web…** reads. Python lists it and downloads what you name.
+same one the application's **Load ▾ From online database…** reads. Python lists it and downloads what you name.
 
 ## List and download data
 

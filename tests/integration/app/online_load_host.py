@@ -140,6 +140,8 @@ def run_online_host(  # noqa: PLR0913 - explicit selectors belong to the fixture
     environment = {
         **os.environ,
         'TMPDIR': str(scratch),
+        'TMP': str(scratch),
+        'TEMP': str(scratch),
         'QT_QPA_PLATFORM': 'offscreen',
         'QT_QUICK_BACKEND': 'software',
         'EDI_ONLINE_SOURCES': sources,

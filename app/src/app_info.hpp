@@ -228,6 +228,7 @@ class ApplicationInfo : public QObject {
         NumberExponentOf,
         NumberFull,
         NumberPlainFull,
+        NumberInput,
         NumberParameter,
         NumberRuled,
         NumberRounded,
@@ -834,7 +835,7 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE QJSValue digitCellWidth() const;
     Q_INVOKABLE QJSValue digitTextRuns() const;
     Q_INVOKABLE QJSValue digitRunIsDigit(const QJSValue& text) const;
-    Q_INVOKABLE QJSValue nameBlockIcon(const QJSValue& kind) const;
+    Q_INVOKABLE QJSValue nameBlockIcon(const QJSValue& kind, const QJSValue& index) const;
     Q_INVOKABLE QJSValue nameParameterIcon(const QJSValue& name) const;
     Q_INVOKABLE QJSValue nameSegments(const QJSValue& item) const;
     Q_INVOKABLE QJSValue blockNamesShown() const;

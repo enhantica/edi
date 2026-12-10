@@ -459,11 +459,13 @@ TEST_CASE("E04-T9 I13a publication is byte-equivalent to the retained direct cal
         direct.calculate();
         auto snapshot = edi::snapshot_for_work(project);
         e04_t9::OwnerQueue queue;
-        edi::work::Worker worker([&](auto d) { queue.post(std::move(d)); });
         std::optional<edi::CalculationResult> result;
+        edi::work::Worker worker([&](auto d) { queue.post(std::move(d)); });
         worker.submit("transaction", [&](const auto& token, const auto&) {
             result.emplace(edi::calculate(snapshot, token)); return []{};
-        }); queue.one();
+        });
+        // The CeB6 calculation on the CI build can exceed the queue's usual watchdog.
+        queue.one(std::chrono::seconds(60));
         REQUIRE_MESSAGE((result.has_value()),
                         "The worker must return a calculation before its result can be published");
         CHECK_MESSAGE((edi::publish(project, std::move(*result)) == edi::PublishOutcome::Published),

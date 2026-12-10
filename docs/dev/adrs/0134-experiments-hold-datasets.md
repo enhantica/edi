@@ -69,7 +69,8 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
   draw fitted, partially fitted and unfitted marks at the same diameter. The experiment selector shows partial
   progress as a fitted/total count, which the table also provides in the status tooltip. The dataset-count chip
   takes its icon from the group's fitting mode. Selecting Single to fit one scan dataset leaves the group's
-  last scan mode on the chip.
+  last scan mode on the chip. An experiment without measured data has no count chip anywhere: its Datasets cell offers
+  Load….
 
 ## Alternatives considered
 

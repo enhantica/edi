@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -100,6 +101,9 @@ std::string power_form(const std::string& mantissa, int power);
 // the value is 0, else three significant digits, with `display` in their shorter form ("4680", "1.87×10⁻¹⁰") and on the
 // command line always as "4.68e3".
 std::string table_number(double value, const std::string& decimal, bool display);
+// A value without an s.u. in an input field, outside 0.001 to 1000: up to six significant digits, where a table has three,
+// in the form table_number would choose ("2401", "1.23457×10⁻⁶").
+std::string input_number(double value);
 // A value with its s.u., each already rounded by the s.u. under `su_rule` (`value_text`, `su_text`). With `display` those
 // digits are kept (156 with s.u. 80 stays 156 and 80) and each takes its own
 // shorter form, the s.u. never the value's power of ten: "4677.88" and "0.56". The command line keeps both in decimals
@@ -208,6 +212,11 @@ std::string scan_summary(int total_files, int ok_count, int fail_count, double c
 // shared emitter (make_progress_report + format_fit_report) — edi's `--report machine --stream`
 // surface writes one per accepted step, before the terminal record. Contract, not edi presentation.
 std::string progress_report(const IterationRecord& record);
+
+// An experiment file's text with each block's calculated series (block name -> x and intensity), written by crysta as
+// `crysta <dir> calc` writes it: only the series an earlier run wrote is replaced.
+std::string with_calculated_series(const std::string& text,
+                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series);
 
 // The machine calc record, rendered by crysta's shared
 // emitter (make_calc_report + format_fit_report) — one implementation with `crysta <dir> calc`,

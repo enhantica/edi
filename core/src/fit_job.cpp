@@ -172,6 +172,25 @@ struct FitJob::State {
     std::mutex records_mutex;
     std::vector<ScanFileRecord> records;
     bool records_posted = false;
+    // The solver's unit of work, noted by the worker and read by the owner.
+    std::mutex work_mutex;
+    FitWorkUnit work;
+
+    void note_work(const FitWorkProgress& progress) {
+        const std::scoped_lock lock(work_mutex);
+        work.note(progress, std::chrono::steady_clock::now());
+    }
+    void end_work() {
+        const std::scoped_lock lock(work_mutex);
+        work.end();
+    }
+    // Worker thread: the owner's `finishing`, once a fit.
+    static void send_finishing(const std::shared_ptr<State>& self, const work::Emit& emit, bool& sent) {
+        if (std::exchange(sent, true)) return;
+        emit([self] {
+            if (self->open && self->hooks.finishing) self->hooks.finishing();
+        });
+    }
 
     // Owner thread: the fit has ended. The live project takes its result only if nothing it depends on
     // was written since the snapshot; then the fitted parameters and the fitted pattern, together.
@@ -319,9 +338,10 @@ bool FitJob::start(const Project* scan_template) {
             };
             const ScanStartCallback on_scan_start = [&self, &emit](const ScanPreamble& preamble) {
                 // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
-                emit([self, preamble] {
+                emit([self, told = preamble, now = std::chrono::steady_clock::now()]() mutable {
                     if (self->open && self->hooks.scan_started) {
-                        self->hooks.scan_started(preamble);
+                        told.started_at = now;
+                        self->hooks.scan_started(told);
                     }
                 });
             };
@@ -364,7 +384,12 @@ bool FitJob::start(const Project* scan_template) {
                     }
                 };
             }
-            const FileCompleteCallback on_file_complete = [&self, &emit, &file_frame](const ScanFileRecord& record) {
+            const std::string kind = fit_kind(snapshot->project);
+            bool finishing = false;
+            const FileCompleteCallback on_file_complete = [&](const ScanFileRecord& record) {
+                // A Joint fit of a scan writes its rows once its iterations are done.
+                self->end_work();
+                if (kind == "parametric") State::send_finishing(self, emit, finishing);
                 if (const auto observe = worker_file_observer.load(std::memory_order_acquire)) {
                     observe(record.file_name);
                 }
@@ -372,6 +397,7 @@ bool FitJob::start(const Project* scan_template) {
                 {
                     const std::lock_guard lock(self->records_mutex);
                     self->records.push_back(record);
+                    self->records.back().completed_at = std::chrono::steady_clock::now();
                     post = !std::exchange(self->records_posted, true);
                 }
                 // One delivery takes every record queued by the time it runs; a frame sent after a record is
@@ -440,6 +466,7 @@ bool FitJob::start(const Project* scan_template) {
             std::optional<JointRoundScope> round;
             if (self->hooks.joint_round) {
                 round.emplace([&self, &emit](std::size_t done, std::size_t total) {
+                    self->end_work();
                     emit([self, done, total] {
                         if (self->open && self->hooks.joint_round) {
                             self->hooks.joint_round(done, total);
@@ -450,10 +477,22 @@ bool FitJob::start(const Project* scan_template) {
             std::optional<FitWorkProgress> last_progress;
             std::chrono::steady_clock::time_point last_delivery;
             std::optional<FitWorkScope> fit_work;
-            if (!outcome->scan && fit_kind(snapshot->project) == "joint" &&
-                self->hooks.work_progress) {
-                fit_work.emplace(
-                    [&](const FitWorkProgress& progress) {
+            const bool whole = kind == "single" || kind == "joint";  // one descent: its statistics end it
+            const std::function<void()> unit_ended = [&self] { self->end_work(); };
+            {
+                const FitWorkCallback unit = [&self, &emit, &finishing, whole,
+                                              points = kind == "parametric"](const FitWorkProgress& progress) {
+                    // Of a Joint fit of a scan's points, only what tells its own end.
+                    if (points && progress.total == 0 && progress.stage != FitWorkStage::Jacobian) self->end_work();
+                    else self->note_work(progress);
+                    if (whole && progress.stage == FitWorkStage::Statistics)
+                        State::send_finishing(self, emit, finishing);
+                };
+                if (kind != "joint") fit_work.emplace(unit, unit_ended);
+                else fit_work.emplace(
+                    [&, unit](const FitWorkProgress& progress) {
+                        unit(progress);
+                        if (!self->hooks.work_progress) return;
                         const auto now = std::chrono::steady_clock::now();
                         if (last_progress && progress.stage == last_progress->stage &&
                             progress.total == last_progress->total &&
@@ -473,11 +512,13 @@ bool FitJob::start(const Project* scan_template) {
                                 self->hooks.work_progress(progress);
                         });
                     },
-                    self->solver_clock);
+                    unit_ended, self->solver_clock);
             }
             try {
                 outcome->result = fit_by_mode(snapshot->project, on_iteration, on_start, should_cancel, on_scan_start,
                                               on_file_complete, on_file_fitted, on_iterate, budget);
+                self->end_work();
+                State::send_finishing(self, emit, finishing);
                 if (held_iterate && !token.cancelled()) {  // a cancelled fit's views return to the published results
                     send_iterate(std::move(*held_iterate));
                 }
@@ -487,6 +528,7 @@ bool FitJob::start(const Project* scan_template) {
             } catch (...) {
                 outcome->refusal = "the fit failed";
             }
+            self->end_work();
             if (fit_work) self->solver_clock.finish(std::chrono::steady_clock::now());
             if (outcome->scan) {
                 std::set<std::uint64_t> left;
@@ -523,18 +565,24 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                 });
             };
             callbacks.should_cancel = [&self, &token] { return token.cancelled() || (self->checkpoint && self->checkpoint()); };
-            if (stage) {
-                callbacks.on_stage = [&self, &emit, &stage](const FitSequenceStageOutcome& done) {
+            callbacks.on_stage = [&self, &emit, &stage](const FitSequenceStageOutcome& done) {
+                self->end_work();  // what follows a stage's fit is not its last unit
+                if (stage) {
                     // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
                     emit([self, stage, done] {
                         if (self->open) stage(done);
                     });
-                };
-            }
+                }
+            };
+            bool finishing = false;
+            const FitWorkScope fit_work([&self](const FitWorkProgress& progress) { self->note_work(progress); },
+                                        [&self] { self->end_work(); });
             try {
                 const ScopedCores cores(budget);
                 outcome->sequence = std::make_shared<FitSequenceReport>(
                     run_fit_sequence(snapshot->project, options, callbacks));
+                self->end_work();
+                State::send_finishing(self, emit, finishing);
                 // The adopted pattern is the fitted values' own calculation, as a single fit publishes its last one.
                 if (!outcome->sequence->project_restored) snapshot->project.calculate();
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
@@ -543,6 +591,7 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                 outcome->sequence->reason = std::string("internal_error: ") + error.what();
                 outcome->sequence->project_restored = true;
             }
+            self->end_work();
             return [self, outcome] { State::finish(self, *outcome); };
         });
     return true;
@@ -571,6 +620,11 @@ void FitJob::send_every_pattern(bool on) { state_->every_pattern.store(on, std::
 bool FitJob::running() const noexcept { return state_->ticket != 0; }
 
 work::Ticket FitJob::ticket() const noexcept { return state_->ticket; }
+
+std::optional<FitWorkProgress> FitJob::long_work(std::chrono::milliseconds at_least) const {
+    const std::scoped_lock lock(state_->work_mutex);
+    return state_->work.running_for(at_least, std::chrono::steady_clock::now());
+}
 
 std::optional<double> FitJob::solver_elapsed_ms() const {
     return state_->solver_clock.elapsed_ms();

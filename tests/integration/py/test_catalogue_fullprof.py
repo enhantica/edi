@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from edi import verification
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.example_catalogue.fullprof_profile import read_profile
 from tests.fixtures.metadata_transition import schema_six_inputs, task_inputs
 from tests.fixtures.metadata_transition.source_bytes import read_previous
@@ -73,7 +74,11 @@ def test_fullprof_reference_binds_all_committed_start_inputs_and_outputs(case):
         'Reference provenance must name FullProf and the exact unmodified start'
     )
     project = ROOT / record['start_project']
-    inputs = {p.relative_to(project).as_posix(): sha256(p) for p in sorted(project.rglob('*.edi'))}
+    inputs = {
+        p.relative_to(project).as_posix(): sha256(p)
+        for p in experiment_blocks.source_files(project)
+        if p.suffix == '.edi'
+    }
     assert record['project_sha256'] == inputs, (
         'Every structure, experiment, free flag and constraint must match the referenced start'
     )

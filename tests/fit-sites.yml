@@ -365,6 +365,10 @@ sites:
   - file: tests/system/py/test_joint_bank_ties.py
     case: ncaf-wish-3bank-s5
     why: Two banks of the five-bank FullProf extension isolate the hand-counted equality free set.
+  - file: tests/system/py/test_dotted_experiment_sharing.py
+    case: ncaf-wish-2bank-s3
+    why: The two-bank WISH inputs retain their measurements when the experiment IDs change.
+    assertion_feed: The dotted experiment name in the refusal before a joint calculation or fit.
   - file: tests/system/py/test_joint_series_seeded.py
     case: ncaf-wish-3bank-s5
     why: One point and two banks retain fixed FullProf atomic inputs and independently fitted bank scales.

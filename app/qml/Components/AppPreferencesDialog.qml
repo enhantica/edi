@@ -743,7 +743,7 @@ AppDialog {
                         // Square, as in a one-line row, centred in the taller row.
                         height: EaStyle.Sizes.tableRowHeight
                         on: onlineRow.model.enabled
-                        ToolTip.text: onlineRow.model.enabled ? qsTr("Leave this source out of the From web… popup") : qsTr("Offer this source in the From web… popup")
+                        ToolTip.text: onlineRow.model.enabled ? qsTr("Leave this source out of From online database…") : qsTr("Offer this source in From online database…")
                         onClicked: Session.onlineSources.setEnabled(onlineRow.model.id, !onlineRow.model.enabled)
                     }
                     EaComponents.ListViewButton {

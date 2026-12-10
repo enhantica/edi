@@ -371,9 +371,17 @@ ExperimentGroupListModel::ExperimentGroupListModel(QObject* parent)
                      "fittingMode", "firstDataset", "datasetsTag", "fittedCount", "bankCount", "banked"},
                     parent) {}
 
-QVariantList ExperimentGroupListModel::tagsAt(int row, const QString& role) const {
+QList<TagChip> ExperimentGroupListModel::tagsAt(int row, const QString& role) const {
     const QVariant value = get(row, role);
-    return value.typeId() == QMetaType::QVariantList ? value.toList() : QVariantList{value};
+    QList<TagChip> chips;
+    for (const QVariant& tag : value.typeId() == QMetaType::QVariantList ? value.toList() : QVariantList{value}) {
+        const QVariantMap map = tag.toMap();
+        if (map.isEmpty()) continue;
+        chips.append({map.value(QStringLiteral("label")).toString(), map.value(QStringLiteral("glyph")).toString(),
+                      map.value(QStringLiteral("light")).toString(), map.value(QStringLiteral("dark")).toString(),
+                      map.value(QStringLiteral("outlined")).toBool()});
+    }
+    return chips;
 }
 
 void ExperimentGroupListModel::setGroups(const QList<Group>& groups) {
@@ -586,8 +594,9 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     // The data-not-found line names the selected experiment's linked file: it follows the selection and every change
     // the folder's line follows.
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, &ProjectViewModel::missingDataFileChanged);
-    load_clock_.setInterval(1000);
-    connect(&load_clock_, &QTimer::timeout, this, &ProjectViewModel::readingDataChanged);
+    load_timer_.setSingleShot(true);
+    load_timer_.setInterval(1000);
+    connect(&load_timer_, &QTimer::timeout, this, &ProjectViewModel::showLoadWork);
     connect(this, &ProjectViewModel::missingDataFolderChanged, this, &ProjectViewModel::missingDataFileChanged);
     connect(this, &ProjectViewModel::missingDataFileChanged, this, &ProjectViewModel::pendingCollectionDataChanged);
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, [this] {
@@ -1799,6 +1808,47 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
     return true;
 }
 
+const edi::Structure* ProjectViewModel::heldStructure(const std::string& name) const {
+    const std::string key = edi::KeyTraits<edi::Structure>::canonical(name);
+    for (const auto& held : project_->structures)
+        if (edi::KeyTraits<edi::Structure>::canonical(held->name.value()) == key) return held.get();
+    return nullptr;
+}
+
+bool ProjectViewModel::holdsStructureOf(const QUrl& file) const {
+    try {
+        const edi::Structure structure = edi::load_structure_file(file.toLocalFile().toStdString());
+        const edi::Structure* held = heldStructure(structure.name.value());
+        return held != nullptr && edi::same_structure_content(*held, structure);
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+QStringList ProjectViewModel::loadStructures(const QList<QUrl>& files) {
+    const QPointer<ProjectViewModel> self(this);
+    QStringList refused;
+    for (const QUrl& file : files) {
+        holdRefusals();
+        const bool loaded = loadStructure(file);
+        if (!self || retired_) return refused;
+        QString reason = releaseRefusals(loaded);
+        if (!self || retired_) return refused;
+        if (loaded) continue;
+        // One the project holds already with the same content, as when a folder is loaded again after a file was repaired.
+        if (holdsStructureOf(file)) {
+            setLastError({});
+            if (!self || retired_) return refused;
+            continue;
+        }
+        // The file is a temporary download: its name says which one, its folder nothing.
+        const QString name = QFileInfo(file.toLocalFile()).fileName();
+        reason.replace(file.toLocalFile(), name);
+        refused.append(reason.startsWith(name) ? reason : tr("%1: %2").arg(name, reason));
+    }
+    return refused;
+}
+
 bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QList<QUrl>& structures, const QString& label) {
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
     const PublicationScope publication(*this);
@@ -1823,6 +1873,7 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
     const auto show = [this](const std::string& note) { emit message(QString::fromStdString(note)); };
     // The structures the project lacks, by name: one it holds already is reused, never added twice.
     std::vector<edi::Structure> missing;
+    QStringList different;  // held with other content than the entry's: the project's stay in use, and the user is told
     for (const QUrl& url : structures) {
         edi::Structure structure;
         try {
@@ -1833,9 +1884,9 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
                               .arg(entry, QFileInfo(url.toLocalFile()).completeBaseName(), plain(QString::fromUtf8(refusal.what()), url.toLocalFile())));
         }
         const std::string key = edi::KeyTraits<edi::Structure>::canonical(structure.name.value());
-        const bool held = std::any_of(project.structures.begin(), project.structures.end(), [&key](const auto& item) {
-                              return edi::KeyTraits<edi::Structure>::canonical(item->name.value()) == key;
-                          }) || std::any_of(missing.begin(), missing.end(), [&key](const edi::Structure& item) {
+        const edi::Structure* own = heldStructure(structure.name.value());
+        if (own != nullptr && !edi::same_structure_content(*own, structure)) different.append(QString::fromStdString(own->name.value()));
+        const bool held = own != nullptr || std::any_of(missing.begin(), missing.end(), [&key](const edi::Structure& item) {
                               return edi::KeyTraits<edi::Structure>::canonical(item.name.value()) == key;
                           });
         if (!held) missing.push_back(std::move(structure));
@@ -1874,6 +1925,14 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
     if (!self || retired_) return true;
     if (project.structures.size() > structuresBefore) setCurrentStructureIndex(static_cast<int>(structure_models_.size()) - 1);
     setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
+    if (experimentsBefore < project.experiments.size()) {
+        const QString experiment = QString::fromStdString(project.experiments[experimentsBefore]->name.value());
+        for (const QString& name : std::as_const(different)) {
+            emit message(tr("%1 uses the project's own structure %2. The structure %2 listed with the experiment is different "
+                            "and was not loaded.").arg(experiment, name));
+            if (!self || retired_) return true;
+        }
+    }
     qCInfo(lcApp, "experiment loaded from the web with %d structure(s)", static_cast<int>(project.structures.size() - structuresBefore));
     return true;
 }
@@ -1900,8 +1959,38 @@ void ProjectViewModel::announceBrokenRelations() {
 
 // Every refusal is announced here, with the file it attaches fixed as it starts (RefusalAnnouncement).
 void ProjectViewModel::announceRefused(const QString& message) {
+    if (second_phase_ && second_load_ == stored_load_ && second_load_ != 0) {
+        emit storedLoadRefused(second_load_, message);
+        return;
+    }
+    // The last step of a load from a window, while nothing of it is in the project yet.
+    if (publishing_load_ != 0 && publishing_load_ == stored_load_) {
+        const auto found = settling_loads_.find(publishing_load_);
+        if (found != settling_loads_.end() && !found->second.applied) {
+            emit storedLoadRefused(publishing_load_, message);
+            return;
+        }
+    }
+    if (held_refusals_) {
+        if (!held_refusals_->contains(message)) held_refusals_->append(message);
+        return;
+    }
     const RefusalAnnouncement announcement(this);
     emit refused(message);
+}
+
+QString ProjectViewModel::releaseRefusals(bool started) {
+    const QStringList held = std::exchange(held_refusals_, std::nullopt).value_or(QStringList());
+    if (!started) return held.join(u'\n');
+    const QPointer<ProjectViewModel> self(this);
+    for (const QString& message : held)
+        if (self && !retired_) announceRefused(message);
+    return {};
+}
+
+void ProjectViewModel::announceLoadRefused(int id, const QString& message) {
+    if (id != 0 && id == stored_load_) emit storedLoadRefused(id, message);
+    else announceRefused(message);
 }
 
 QString ProjectViewModel::takeRefusedFile(const QString& message) {
@@ -2061,6 +2150,14 @@ QString carried_text_sha256(const std::string& text) {
     return QString::fromLatin1(QCryptographicHash::hash(kept, QCryptographicHash::Sha256).toHex());
 }
 
+// A series' HDF5 file as a save identifies it without reading it: where it is, its size and when it last changed.
+QJsonObject series_file_state(const QString& path) {
+    const QFileInfo info(path);
+    return {{QStringLiteral("physical"), info.canonicalFilePath()},
+            {QStringLiteral("size"), static_cast<double>(info.size())},
+            {QStringLiteral("modified"), static_cast<double>(info.lastModified().toMSecsSinceEpoch())}};
+}
+
 // The same for a record file; empty when it cannot be read.
 QString carried_record_sha256(const QString& path) {
     QFile file(path);
@@ -2071,11 +2168,27 @@ QString carried_record_sha256(const QString& path) {
 }
 }  // namespace
 
+QString ProjectViewModel::seriesFileChanged(const QString& receipt, bool copiedOnly) const {
+    const QJsonObject linked = QJsonDocument::fromJson(receipt.toUtf8()).object().value(QStringLiteral("linked")).toObject();
+    for (auto entry = linked.begin(); entry != linked.end(); ++entry) {
+        const QJsonObject planned = entry.value().toObject();
+        if (!planned.contains(QStringLiteral("modified"))) continue;
+        if (copiedOnly && !planned.value(QStringLiteral("carried")).toBool()) continue;
+        const QJsonObject now = series_file_state(entry.key());
+        for (auto field = now.begin(); field != now.end(); ++field) {
+            if (planned.value(field.key()) != field.value())
+                return tr("%1 changed while the project was being saved: save again").arg(QFileInfo(entry.key()).fileName());
+        }
+    }
+    return {};
+}
+
 QString ProjectViewModel::linkedInputsKey(bool wholeTree) const {
-    // The content of every input the save reads from disk, as a receipt (JSON, so any path is spelled exactly): a linked
-    // file by its absolute place with its physical place, size and SHA-256; with `wholeTree`, every carried file by its
-    // place in the project with its size and SHA-256, or, for a link, what it points at. A file that cannot be read
-    // has no hash, and a save that needs it refuses.
+    // Every input the save reads from disk, as a receipt (JSON, so any path is spelled exactly): a linked file by its
+    // absolute place with its physical place, size and SHA-256; with `wholeTree`, every carried file by its place in the
+    // project with its size and SHA-256, or, for a link, what it points at. A scan's files are not read: its folder is
+    // named with its number of files, and the one HDF5 file of a series with its size and the time it last changed. A
+    // file that cannot be read has no hash, and a save that needs it refuses.
     QJsonObject linked;
     QJsonObject tree;
     const auto describe = [](const QString& file) {
@@ -2105,11 +2218,10 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree) const {
         // A scan whose datasets are all in one HDF5 file is the same: the file can be gigabytes, so it is named with its
         // size and the time it last changed.
         if (project.sequential_fit.declared() && !experiment->data_member.empty()) {
-            const QFileInfo info(path);
             scanFiles.insert(path);
-            linked.insert(path, QJsonObject{{QStringLiteral("physical"), info.canonicalFilePath()},
-                                            {QStringLiteral("size"), static_cast<double>(info.size())},
-                                            {QStringLiteral("modified"), static_cast<double>(info.lastModified().toMSecsSinceEpoch())}});
+            QJsonObject entry = series_file_state(path);
+            entry.insert(QStringLiteral("carried"), !outside_project(base, path));
+            linked.insert(path, entry);
             continue;
         }
         linked.insert(path, describe(path));
@@ -2172,6 +2284,8 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
     const QJsonDocument parsed = QJsonDocument::fromJson(receipt.toUtf8(), &error);
     if (error.error != QJsonParseError::NoError || !parsed.isObject())
         return tr("The save's record of its inputs could not be read: nothing was written");
+    // A copy made while its HDF5 file changed can have the planned size, so the file itself must be as it was planned.
+    if (const QString changed = seriesFileChanged(receipt, true); !changed.isEmpty()) return changed;
     const QJsonObject tree = parsed.object().value(QStringLiteral("tree")).toObject();
     QSet<QString> generated;
     try {
@@ -2659,13 +2773,14 @@ void ProjectViewModel::pointAtIncluded(const edi::Project& written) {
         for (std::size_t i = 0; i < held->experiments.size() && i < written.experiments.size(); ++i) {
             const edi::BraggPdExperiment& saved = *written.experiments[i];
             // A series the save copied in reads its copy, the member kept.
-            const edi::BraggPdExperiment& was = *held->experiments[i];
-            if (!saved.data_member.empty() && saved.collection_id.empty() && saved.data_url.empty() &&
-                (!was.collection_id.empty() || !was.data_url.empty())) {
+            if (!saved.data_member.empty() && saved.collection_id.empty() && saved.data_url.empty()) {
+                const edi::BraggPdExperiment& was = *held->experiments[i];
+                if (was.collection_id.empty() && was.data_url.empty() && was.data_path == saved.data_path) continue;
                 const std::string member = saved.data_member;
                 edi::online::clear_data_link(*held->experiments[i]);
                 held->experiments[i]->data_path = saved.data_path;
                 held->experiments[i]->data_member = member;
+                held->experiments[i]->data_digest = saved.data_digest;
                 held->linked_series_file.clear();
                 held->linked_series_file_hold.reset();
                 held->linked_series_serving = 0;
@@ -2697,8 +2812,12 @@ void ProjectViewModel::adoptIncludedData(const edi::Project& linkedState, const 
             changed = true;
         }
         const std::string& was = linked.data_path;
-        if (was.empty() || !before->experiments[i]->data_path.empty()) continue;
+        if (was.empty()) continue;
         const QString file = QString::fromStdString(edi::linked_data_file(old_base, was));
+        // A series' file was copied in, so its experiment has a path either way: the one outside is put back.
+        const bool copiedSeries = !linked.data_member.empty() && outside_project(old_base, file);
+        if (!copiedSeries && !before->experiments[i]->data_path.empty()) continue;
+        if (copiedSeries) before->experiments[i]->data_digest = linked.data_digest;
         before->experiments[i]->data_path = declared_folder(project_->path, file).toStdString();
         changed = true;
     }
@@ -2706,13 +2825,16 @@ void ProjectViewModel::adoptIncludedData(const edi::Project& linkedState, const 
         before->sequential_fit.data_dir = declared_folder(project_->path, linkedScan).toStdString();
         changed = true;
     }
-    if (!changed) return;
-    undo_history_.emplace_back(AppliedText{std::move(before), {}});
-    syncUndo();
-    if (retired_) return;
-    // The scan's files are the same, but a read in flight was of the linked folder: the listing and the shown
+    const bool seriesMoved = seriesFile(*project_) != seriesFile(linkedState);
+    if (!changed && !seriesMoved) return;
+    if (changed) {
+        undo_history_.emplace_back(AppliedText{std::move(before), {}});
+        syncUndo();
+        if (retired_) return;
+    }
+    // The scan's files are the same, but a read in flight was of the linked folder or file: the listing and the shown
     // dataset are read again from the copies.
-    if (!linkedScan.isEmpty()) followScanDeclaration();
+    if (!linkedScan.isEmpty() || seriesMoved) followScanDeclaration();
     if (retired_) return;
     emit missingDataFolderChanged();
     qCInfo(lcApp, "linked data included in the save");
@@ -2826,6 +2948,13 @@ QString ProjectViewModel::declareDataFolder(const QString& folder) {
     }
     edi::Project next(*project_);
     next.sequential_fit.data_dir = declared_folder(project_->path, folder).toStdString();
+    try {
+        edi::check_new_scan_files(next);
+    } catch (const std::exception& refusal) {
+        const QString error = QString::fromUtf8(refusal.what());
+        setLastError(error);
+        return error;
+    }
     auto before = std::make_shared<const edi::Project>(*project_);
     QString error = apply(edi::Edit::replace_project(*project_, std::move(next)), true);
     if (!self || retired_) return error;
@@ -3359,6 +3488,9 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
     served_series_ = prepared.served ? prepared.series_file : std::string();
     // Held while this project is open, so cache upkeep and Clear in Preferences keep what it reads from.
     holdCacheEntries();
+    QStringList refused;
+    for (const std::string& link : prepared.refused) refused.append(QString::fromStdString(link));
+    refused_links_ = refused.join(QLatin1Char('\n'));
     for (const std::string& warning : prepared.warnings) emit message(QString::fromStdString(warning));
     for (edi::Project* held : {&target, project_.get()}) {
         held->linked_series_file = prepared.series_file;
@@ -3480,6 +3612,11 @@ void ProjectViewModel::fetchCollectionFor(CollectionWaiter waiter) {
                     continue;
                 }
                 if (!collectionTargetsFilled(held.targets)) {
+                    // A link whose file is refused stays without its data: another fetch would bring the same file.
+                    if (!refused_links_.isEmpty()) {
+                        if (held.done) held.done(refused_links_);
+                        continue;
+                    }
                     later.push_back(held);
                     continue;
                 }
@@ -3556,18 +3693,23 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
     if (!self || retired_ || !target) return;
     run_in_background([self, target, folder, copy] {
         const QDir directory(folder.toLocalFile());
-        const QStringList names = directory.entryList(
-            {"*.xye", "*.xy", "*.dat", "*.txt", "*.csv"}, QDir::Files, QDir::Name);
         QList<QUrl> files;
-        files.reserve(names.size());
-        for (const QString& name : names) files.append(QUrl::fromLocalFile(directory.filePath(name)));
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, files = std::move(files), copy] {
+        std::vector<std::string> paths;
+        for (const QString& name : directory.entryList(QDir::Files, QDir::Name)) {
+            // Always a scan, which reads powder patterns.
+            if (!edi::is_folder_measurement(name.toStdString(), edi::SampleFormEnum::POWDER)) continue;
+            files.append(QUrl::fromLocalFile(directory.filePath(name)));
+            paths.push_back(directory.filePath(name).toStdString());
+        }
+        const QString refusal = files.size() < 2 ? tr("The folder must contain at least two dataset files (.xye, .xy, .dat, .txt or .csv)")
+                                                 : QString::fromStdString(edi::scan_folder_refusal(paths));
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, files = std::move(files), refusal, copy] {
             if (!self || self->retired_) return;
             self->listing_dataset_folder_ = false;
             emit self->listingDatasetFolderChanged();
             if (!self || self->retired_ || !target) return;
-            if (files.size() < 2) {
-                self->setLastError(tr("The folder must contain at least two dataset files (.xye, .xy, .dat, .txt or .csv)"));
+            if (!refusal.isEmpty()) {
+                self->setLastError(refusal);
                 if (self && !self->retired_) self->announceRefused(self->last_error_);
                 return;
             }
@@ -3595,7 +3737,7 @@ int ProjectViewModel::countFilePatterns(const QUrl& file) {
     return request;
 }
 
-int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files) {
+int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files, bool inWindow) {
     QStringList paths;
     for (const QUrl& file : files)
         if (edi::nexus::has_hdf5_extension(file.toLocalFile().toStdString())) paths.append(file.toLocalFile());
@@ -3603,24 +3745,27 @@ int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files) {
     static int requests = 0;
     const int request = ++requests;
     const QPointer<ProjectViewModel> self(this);
-    run_in_background([self, request, paths] {
+    run_in_background([self, request, paths, inWindow] {
         QString refusal;
         for (const QString& path : paths) {
             try {
                 const std::size_t patterns = edi::nexus::layout(path.toStdString()).points();
                 if (patterns < 2) continue;
-                refusal = tr("%1 holds a series of %2 patterns, which cannot be loaded together with other files. Choose "
-                             "it on its own with From file… to load all its patterns or the first only.")
+                refusal = tr("%1 holds a series of %2 patterns, which cannot be loaded together with other files. Load "
+                             "it on its own, all its patterns or the first only.")
                               .arg(QFileInfo(path).fileName()).arg(patterns);
                 break;
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the load reads the file again and says why
             }
         }
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, refusal] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, refusal, inWindow] {
             if (!self || self->retired_) return;
             if (!refusal.isEmpty()) {
                 self->setLastError(refusal);
-                if (self && !self->retired_) self->announceRefused(refusal);
+                if (self && !self->retired_) {
+                    if (inWindow) emit self->filesRefused(request, refusal);
+                    else self->announceRefused(refusal);
+                }
             }
             if (self && !self->retired_) emit self->filesChecked(request, refusal.isEmpty());
         }, Qt::QueuedConnection);
@@ -3771,7 +3916,6 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
     pending.id = load_serial_;
     pending.text = reading_text(paths);
-    pending.started_ms = QDateTime::currentMSecsSinceEpoch();
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     const int id = pending.id;
     const auto cancelled = pending.cancelled;
@@ -3781,10 +3925,8 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     pending.job_copies = copy;
     pending_load_ = std::move(pending);
     started_load_ = id;
-    load_clock_.start();
+    load_timer_.start();
     emit loadingDataChanged();
-    if (!self || retired_) return false;
-    emit readingDataChanged();
     if (!self || retired_) return false;
     listing_dataset_folder_ = true;
     emit listingDatasetFolderChanged();
@@ -3853,15 +3995,21 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     error = tr("The folder %1 could not be made in the project").arg(relative);
                     return;
                 }
-                for (const std::string& file : names) {
-                    if (cancelled->load()) {  // dropped: the result is only cleaned up
-                        error = tr("The series was cancelled");
-                        return;
-                    }
-                    const QString base_name = QString::fromStdString(file);
-                    if (!QFile::copy(QDir(from).filePath(base_name), QDir(target).filePath(base_name))) {
-                        error = tr("%1 could not be copied into the project").arg(base_name);
-                        return;
+                for (edi::SeriesGroup& group : groups) {
+                    // The copies of one experiment take the extension of its pattern, as a Joint fit finds its files by it.
+                    const QString extension = QString::fromStdString(std::filesystem::path(group.pattern).extension().string());
+                    for (std::string& file : group.files) {
+                        if (cancelled->load()) {  // dropped: the result is only cleaned up
+                            error = tr("The series was cancelled");
+                            return;
+                        }
+                        const QString base_name = QString::fromStdString(file);
+                        const QString copied = extension.contains(u'*') ? base_name : base_name.chopped(extension.size()) + extension;
+                        if (!QFile::copy(QDir(from).filePath(base_name), QDir(target).filePath(copied))) {
+                            error = tr("%1 could not be copied into the project").arg(base_name);
+                            return;
+                        }
+                        file = copied.toStdString();
                     }
                 }
                 from = target;
@@ -4000,9 +4148,8 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                 }
                 disconnect(self->pending_load_->watch);
                 self->pending_load_.reset();
-                self->load_clock_.stop();
                 emit self->loadingDataChanged();
-                if (auto* live = self.data(); live && !live->retired_) emit live->readingDataChanged();
+                if (auto* live = self.data(); live && !live->retired_) live->endLoadWork();
                 if (!self || self->retired_) {
                     if (error.isEmpty()) discardCopy();
                     return;
@@ -4011,7 +4158,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                 // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
                 self->setLastError(refusal);
                 if (!self || self->retired_) return;
-                self->announceRefused(refusal);
+                self->announceLoadRefused(id, refusal);
                 if (self && !self->retired_) emit self->dataLoadSettled(id, false);
             },
             Qt::QueuedConnection);
@@ -4140,6 +4287,8 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         if (oneEntry)
             return tr("%1 is one of the files of %2, which links only as a whole scan: choose Copy data into the project")
                 .arg(QFileInfo(file.toLocalFile()).fileName(), entry);
+        if (const std::string refusal = edi::moving_axis_refusal(read.experiment, file.toLocalFile().toStdString()); !refusal.empty())
+            return QString::fromStdString(refusal);
         const qsizetype at = files.indexOf(file);
         const CollectionOrigin origin = at >= 0 && at < origins.size() ? origins.at(at) : CollectionOrigin{};
         if (!origin.id.isEmpty() || !origin.url.isEmpty())
@@ -4209,6 +4358,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         try {
             attempt.reading(files.front().toLocalFile());
+            // Copied or linked, a series is read from its file each time the project is opened.
+            if (const std::string refusal = edi::moving_axis_refusal(source, path); !refusal.empty())
+                return refuse(QString::fromStdString(refusal));
             auto read = readDataFile(source, path, path, false);  // the first point
             attempt.read();
             if (copy) {
@@ -4259,6 +4411,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         const auto count = static_cast<qlonglong>(series->points());
         const QString name = fileName(files.front());
+        // The same file loaded again may have grown: the load always lists its datasets anew.
+        scan_declaration_.clear();
+        scan_series_file_.clear();
         return stageCopied(std::move(next), {0}, {path},
                            [this, self, count, name] {
                                if (self && !retired_)
@@ -4523,9 +4678,10 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         names.sort();
         const QString suffix = QFileInfo(names.front()).suffix();
-        const bool oneSuffix = !suffix.isEmpty() && std::all_of(names.begin(), names.end(), [&](const QString& n) { return QFileInfo(n).suffix() == suffix; });
+        const bool oneSuffix = !suffix.isEmpty() && std::all_of(names.begin(), names.end(), [&](const QString& n) { return QFileInfo(n).suffix().compare(suffix, Qt::CaseInsensitive) == 0; });
         const QString pattern = oneSuffix ? QStringLiteral("*.") + suffix : QStringLiteral("*");
-        QStringList held = QDir(parent).entryList(QStringList{pattern}, QDir::Files, QDir::Name);
+        QStringList held = QDir(parent).entryList(QStringList{pattern}, QDir::Files, QDir::Name);  // whatever the extension's case
+        held.sort();
         if (held != names)
             return refuse(tr("%1 holds other %2 files too; copy the chosen ones into the project instead").arg(parent, oneSuffix ? QStringLiteral(".") + suffix : QString()));
         edi::Project next(base);
@@ -5358,10 +5514,30 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
     return loadData(index, file);
 }
 
-bool ProjectViewModel::loadFirstPattern(ExperimentViewModel* experiment, const QUrl& file) {
+bool ProjectViewModel::loadFirstPattern(ExperimentViewModel* experiment, const QUrl& file, bool copy) {
+    const QPointer<ProjectViewModel> self(this);
+    const auto forget = qScopeGuard([this, self] {
+        if (!self) return;
+        stored_copy_.reset();
+        load_origin_ = {};
+        load_origin_bytes_ = -1;
+    });
+    stored_copy_ = copy;
+    rememberLoadOrigin(downloaded_.value(file), file);
     if (experiment_models_.contains(experiment) && project_->sequential_fit.declared())
         return startDatasets(experiment, {file}, false, true, {}, false, true);
     return loadDataInto(experiment, file, downloaded_.value(file));
+}
+
+bool ProjectViewModel::loadDataStored(ExperimentViewModel* experiment, const QUrl& file, const CollectionOrigin& origin, bool copy) {
+    const QPointer<ProjectViewModel> self(this);
+    const auto forget = qScopeGuard([this, self] {
+        if (self) stored_copy_.reset();
+    });
+    stored_copy_ = copy;
+    const bool started = loadDataInto(experiment, file, origin);
+    if (self && started) stored_load_ = started_load_;
+    return started;
 }
 
 void ProjectViewModel::noteDownloaded(const QUrl& file, const CollectionOrigin& origin) { downloaded_.insert(file, origin); }
@@ -5380,7 +5556,7 @@ bool generated_name(const std::string& name) {
            std::all_of(name.begin() + 10, name.end(), [](char c) { return c >= '0' && c <= '9'; });
 }
 
-// What the Experiments group says while files are read: the file, or how many, and their size.
+// What the status bar says while files are read: the file, or how many, and their size.
 QString reading_text(const QStringList& files) {
     qint64 bytes = 0;
     for (const QString& file : files) bytes += QFileInfo(file).size();
@@ -5524,6 +5700,16 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
     for (const QUrl& file : files)
         if (!file.isLocalFile()) return now();
     if (!editReadinessRefusal(false).isEmpty()) return now();
+    if (asScan && files.size() > 1 && !origins.isEmpty() && !origins.front().folder.isEmpty()) {
+        // A web folder's files, as loadDatasetFolder asks for a folder on this computer.
+        std::vector<std::string> paths;
+        for (const QUrl& file : files) paths.push_back(file.toLocalFile().toStdString());
+        if (const std::string refusal = edi::scan_folder_refusal(paths); !refusal.empty()) {
+            setLastError(QString::fromStdString(refusal));
+            announceRefused(last_error_);
+            return false;
+        }
+    }
     const edi::Project& project = *project_;
     const edi::BraggPdExperiment& source = *project.experiments[static_cast<std::size_t>(index)];
     const edi::DataKind kind = edi::data_kind(source);
@@ -5615,11 +5801,11 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
     pending.id = load_serial_;
     pending.text = reading_text(order.files);
-    pending.started_ms = QDateTime::currentMSecsSinceEpoch();
     pending.copy.scan = order.scan;  // the job writes it: owned once the job is done (finishDataLoad)
     pending.job_copies = order.scan.has_value();
     pending.second = std::move(order.second);
     pending.storage_chosen = order.storage_chosen;
+    pending.stored_copy = stored_copy_;
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     // A file from a collection or a web address may be linked; a load of several files decides in Load N datasets as.
     if (order.files.size() == 1) {
@@ -5636,9 +5822,8 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     }
     pending_load_ = std::move(pending);
     started_load_ = id;
-    load_clock_.start();
+    load_timer_.start();
     emit loadingDataChanged();
-    emit readingDataChanged();
     QStringList copies;
     QString into;
     if (order.scan) {
@@ -5739,21 +5924,29 @@ void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome>
     pending_load_.reset();
     pending.copy.own();  // the job is done writing: the copy goes with this load unless a publication takes it
     pending.job_copies = false;
-    load_clock_.stop();
     const QPointer<ProjectViewModel> self(this);
-    if (!copy_error.isEmpty()) {
+    for (auto& [reader, outcome] : outcomes)
+        for (ReadPreview& preview : outcome.previews) pending.previews.push_back(preview);
+    QString refusal = copy_error;
+    // A link names a whole file, so one that gives several experiments has to be copied, as in Load N datasets as.
+    if (refusal.isEmpty() && pending.stored_copy == false && pending.previews.size() > 1) {
+        const QString file = QString::fromStdString(pending.previews.front().file);
+        refusal = (edi::nexus::has_hdf5_extension(file.toStdString())
+                       ? tr("%1 holds several detector banks: choose Copy data into the project to load them")
+                       : tr("%1 holds several datasets: choose Copy data into the project to load them"))
+                      .arg(QFileInfo(file).fileName());
+    }
+    if (!refusal.isEmpty()) {
         pending.copy.release();
         disconnect(pending.watch);
         emit loadingDataChanged();
-        emit readingDataChanged();
+        endLoadWork();
         if (!self || retired_) return;
-        setLastError(copy_error);
-        announceRefused(copy_error);
+        setLastError(refusal);
+        announceLoadRefused(id, refusal);
         if (self) emit dataLoadSettled(id, false);
         return;
     }
-    for (auto& [reader, outcome] : outcomes)
-        for (ReadPreview& preview : outcome.previews) pending.previews.push_back(preview);
     askOrProceed(std::move(pending), std::move(outcomes));
 }
 
@@ -5763,10 +5956,11 @@ void ProjectViewModel::askOrProceed(PendingLoad pending, std::map<std::string, R
     DataLoadQuestion question = dataLoadQuestionFor(pending);
     if (question.active) {
         pending.asking = true;
+        pending.text.clear();
         pending.outcomes = std::move(outcomes);
         pending_load_ = std::move(pending);
         data_load_question_ = std::move(question);
-        emit readingDataChanged();
+        endLoadWork();
         emit dataLoadQuestionChanged();
         return;
     }
@@ -5795,6 +5989,7 @@ void ProjectViewModel::proceedDataLoad(PendingLoad pending, std::map<std::string
         bool staged = false;
         settling_loads_[id].copy = std::move(pending.copy);  // this load's own refusals while staging remove it first
         staging_load_ = id;
+        second_load_ = id;
         try {
             staged = pending.second && pending.second();
         } catch (const std::exception& refusal) {
@@ -5816,7 +6011,7 @@ void ProjectViewModel::proceedDataLoad(PendingLoad pending, std::map<std::string
             pending.copy.release();
             disconnect(pending.watch);
             emit loadingDataChanged();
-            emit readingDataChanged();
+            endLoadWork();
             if (self && !retired_) emit dataLoadSettled(id, false);
             return;
         }
@@ -5844,21 +6039,29 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     const int id = pending.id;
     pending.asking = false;
     pending.preparing = true;
-    pending.text = tr("Preparing %1").arg(plan.files.empty() ? QString() : QFileInfo(QString::fromStdString(plan.files.front())).fileName());
+    pending.preparing_text = tr("Preparing %1").arg(plan.files.empty() ? QString() : QFileInfo(QString::fromStdString(plan.files.front())).fileName());
     const auto cancelled = pending.cancelled;
+    // Chosen before the read for a series' first pattern, else in the popup.
+    const bool chosen_linked = pending.stored_copy == false;
+    const bool linked = chosen_linked || (!pending.stored_copy && choices && !choices->copy);
+    const CollectionOrigin origin = pending.origin;
     std::shared_ptr<edi::Project> next = plan.next;
     std::vector<std::size_t> produced = plan.produced;
     std::vector<std::string> files = plan.files;
     pending.plan = std::move(plan);
     pending_load_ = std::move(pending);
-    emit readingDataChanged();
+    // Reading already named stays until preparing has taken a second of its own.
+    if (!load_timer_.isActive()) load_timer_.start();
     const QPointer<ProjectViewModel> self(this);
+    if (chosen_linked) keepLinkedOnSave();
     if (!self || retired_) return;
     run_in_background([self, id, cancelled, next, produced = std::move(produced), files = std::move(files),
-                       choices = std::move(choices)] {
+                       choices = std::move(choices), linked, origin] {
         LoadNotes notes;
         QString error;
         try {
+            // The scan's every file, not only the first one read for the chart, before the project takes any.
+            edi::check_new_scan_files(*next, [cancelled] { return cancelled->load(); });
             for (std::size_t k = 0; k < produced.size() && !cancelled->load(); ++k) {
                 const std::size_t at = produced[k];
                 if (at >= next->experiments.size()) continue;
@@ -5869,11 +6072,13 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 // ADR-0130: the storage choice. Linked, the experiment keeps its data in this session and saves the
                 // collection entry or web address with the digest of the bytes received.
                 // A local file is linked by its path, as Load N datasets as links a folder's files.
-                if (choices && !choices->copy && produced.size() == 1) {
-                    if (choices->origin.id.isEmpty() && choices->origin.url.isEmpty()) {
+                if (linked && produced.size() == 1) {
+                    if (const std::string refusal = edi::moving_axis_refusal(*next->experiments[at], file); !refusal.empty())
+                        throw std::invalid_argument(refusal);
+                    if (origin.id.isEmpty() && origin.url.isEmpty()) {
                         next->experiments[at]->data_path =
                             declared_folder(next->path, QString::fromStdString(file)).toStdString();
-                    } else if (const QString refusal = link_downloaded(*next->experiments[at], choices->origin, file);
+                    } else if (const QString refusal = link_downloaded(*next->experiments[at], origin, file);
                                !refusal.isEmpty()) {
                         throw std::invalid_argument(refusal.toStdString());
                     }
@@ -5897,10 +6102,9 @@ void ProjectViewModel::publishLoadPlan(int id, const LoadNotes& notes, const QSt
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
     disconnect(pending.watch);
-    load_clock_.stop();
     const QPointer<ProjectViewModel> self(this);
     emit loadingDataChanged();
-    emit readingDataChanged();
+    endLoadWork();
     if (!self || retired_) return;
     // Held here while the publication runs: the edit that applies it hands it to the project, and this attempt's own
     // refusals remove it before they are announced.
@@ -5916,7 +6120,7 @@ void ProjectViewModel::publishLoadPlan(int id, const LoadNotes& notes, const QSt
     if (!refusal.isEmpty()) {
         releaseLoadCopy(id);
         setLastError(refusal);
-        announceRefused(refusal);
+        announceLoadRefused(id, refusal);
     } else {
         try {
             const int outer = std::exchange(publishing_load_, id);
@@ -5926,7 +6130,7 @@ void ProjectViewModel::publishLoadPlan(int id, const LoadNotes& notes, const QSt
             releaseLoadCopy(id);  // nothing if the publication had applied: the project holds it then
             if (self && !retired_) {
                 setLastError(QString::fromUtf8(problem.what()));
-                announceRefused(last_error_);
+                announceLoadRefused(id, last_error_);
             }
         }
     }
@@ -5960,6 +6164,7 @@ bool ProjectViewModel::completePlanNow(LoadPlan plan) {
     const QPointer<ProjectViewModel> self(this);
     LoadNotes notes;
     try {
+        edi::check_new_scan_files(*plan.next);
         for (std::size_t k = 0; k < plan.produced.size(); ++k) {
             const std::size_t at = plan.produced[k];
             if (at >= plan.next->experiments.size()) continue;
@@ -5978,18 +6183,22 @@ bool ProjectViewModel::completePlanNow(LoadPlan plan) {
     return plan.publish && plan.publish(plan, notes);
 }
 
+// A file the user chose to link stays linked when the project is saved: the save's copy rule would otherwise copy small
+// linked data back in (ADR-0069 point 5). This session only, unless a mode is already chosen.
+void ProjectViewModel::keepLinkedOnSave() {
+    if (include_data_on_save_.has_value()) return;
+    include_data_on_save_ = QStringLiteral("linked");
+    emit includeDataOnSaveChanged();
+}
+
 bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bool excludedRegions,
                                      bool background, bool scale, bool copy) {
     if (!pending_load_ || !pending_load_->asking) return false;
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
     const QPointer<ProjectViewModel> self(this);
-    // A file the user chose to link stays linked when the project is saved: the save's copy rule would otherwise
-    // copy small linked data back in (ADR-0069 point 5). This session only, unless a mode is already chosen.
-    if (!copy && data_load_question_.linkable && !include_data_on_save_.has_value()) {
-        include_data_on_save_ = QStringLiteral("linked");
-        emit includeDataOnSaveChanged();
-    }
+    if (!copy && data_load_question_.linkable) keepLinkedOnSave();
+    if (!self || retired_) return false;
     data_load_question_ = {};
     emit dataLoadQuestionChanged();
     if (!self || retired_) return false;
@@ -6010,7 +6219,6 @@ bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bo
     parsed.scale = scale;
     // A series' route already made what Load datasets chose: the popup's default never re-links it.
     parsed.copy = copy || pending.storage_chosen;
-    parsed.origin = pending.origin;
     std::map<std::string, ReadOutcome> outcomes = std::move(pending.outcomes);
     proceedDataLoad(std::move(pending), std::move(outcomes), std::move(parsed));
     return true;
@@ -6122,7 +6330,7 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
     }
     // ADR-0130 and I9: one measured-data file, local or from a collection or a web address, always shows its storage
     // choice, preset by ADR-0069's rule. An HDF5 series keeps its own Keep linked choice.
-    if (!pending.storage_chosen && previews.size() == 1 && previews.front().experiment->data_member.empty()) {
+    if (!pending.storage_chosen && !pending.stored_copy && previews.size() == 1 && previews.front().experiment->data_member.empty()) {
         const bool online = !pending.origin.id.isEmpty() || !pending.origin.url.isEmpty();
         const qint64 bytes =
             online ? pending.origin_bytes : QFileInfo(QString::fromStdString(previews.front().file)).size();
@@ -6143,7 +6351,6 @@ void ProjectViewModel::dropDataLoad() {
     const bool asking = pending_load_->asking;
     const bool job_copies = pending_load_->job_copies;
     pending_load_.reset();  // asking or preparing, its ScanCopy removes the copied folder; reading, the job does
-    load_clock_.stop();
     if (asking) {
         // Cancel in the popup: the load's reads are dropped and nothing changes.
         data_load_question_ = {};
@@ -6151,17 +6358,24 @@ void ProjectViewModel::dropDataLoad() {
     }
     const QPointer<ProjectViewModel> self(this);
     emit loadingDataChanged();
-    emit readingDataChanged();
+    endLoadWork();
     // A job still writing a copied folder settles the load once it has removed it.
     if (self && !job_copies) emit dataLoadSettled(id, false);
 }
 
 void ProjectViewModel::cancelDataLoad() { dropDataLoad(); }
 
-QString ProjectViewModel::readingData() const {
-    if (!pending_load_ || pending_load_->asking) return {};
-    const qint64 seconds = (QDateTime::currentMSecsSinceEpoch() - pending_load_->started_ms) / 1000;
-    return tr("%1, %2 s").arg(pending_load_->text).arg(seconds);
+void ProjectViewModel::showLoadWork() {
+    if (!pending_load_ || pending_load_->asking) return;
+    load_text_ = pending_load_->preparing ? pending_load_->preparing_text : pending_load_->text;
+    emit readingDataChanged();
+}
+
+void ProjectViewModel::endLoadWork() {
+    load_timer_.stop();
+    if (load_text_.isEmpty()) return;
+    load_text_.clear();
+    emit readingDataChanged();
 }
 
 edi::PlainDataLoad ProjectViewModel::readDataFile(const edi::BraggPdExperiment& experiment, const std::string& reader,
@@ -6646,8 +6860,41 @@ QStringList ProjectViewModel::magneticArms(int index, const QString& k) const {
     return out;
 }
 
+static MagneticGraph magneticGraphValue(const edi::MagneticCandidateGraph& found, int id, qint64 snapshot, int row) {
+    MagneticGraph graph;
+    graph.graphId = id;
+    graph.snapshot = snapshot;
+    graph.row = row;
+    for (const std::string& member : found.members) graph.members.push_back(QString::fromStdString(member));
+    graph.cell = QString::fromStdString(found.cell);
+    graph.parentCells = static_cast<int>(found.parent_cells);
+    graph.parent = {QString::fromStdString(found.parent.bns), QString::fromStdString(found.parent.name), found.parent.type};
+    for (const edi::MagneticCandidateNode& n : found.nodes) {
+        MagneticNode node;
+        node.bns = QString::fromStdString(n.bns);
+        node.name = QString::fromStdString(n.name);
+        node.type = n.type;
+        node.row = n.row;
+        node.embedding = static_cast<int>(n.embedding);
+        node.domains = static_cast<int>(n.domains);
+        node.netMoment = n.net_moment;
+        node.momentAllowed = n.moment_allowed;
+        node.transform = QString::fromStdString(n.transform_to_bns);
+        node.moments = QString::fromStdString(n.moments);
+        for (const std::size_t s : n.subgroups) node.subgroups.push_back(static_cast<int>(s));
+        for (const std::string& label : n.isotropy) node.isotropy.push_back(QString::fromStdString(label));
+        for (const std::string& label : n.needs) node.needs.push_back(QString::fromStdString(label));
+        graph.nodes.push_back(std::move(node));
+    }
+    graph.irrepsFound = found.irreps_found;
+    graph.isotropyRefusal = QString::fromStdString(found.isotropy_refusal);
+    graph.irrepPoint = QString::fromStdString(found.irrep_point);
+    graph.irrepDimension = found.irrep_real_dimension;
+    return graph;
+}
+
 int ProjectViewModel::findMagneticGroups(int index, const QStringList& members, const QStringList& sites,
-                                          bool withZeroMomentGroups, qint64 snapshot, int row) {
+                                          bool withZeroMomentGroups, qint64 snapshot, int row, bool withIrreps) {
     const unsigned search = ++magnetic_search_;
     magnetic_graph_.reset();
     magnetic_graph_id_ = 0;
@@ -6700,47 +6947,34 @@ int ProjectViewModel::findMagneticGroups(int index, const QStringList& members, 
         magnetic_graph_id_ = static_cast<int>(search);
         magnetic_graph_snapshot_ = snapshot;
         magnetic_graph_row_ = row;
-        MagneticGraph graph;
-        graph.graphId = static_cast<int>(search);
-        graph.snapshot = snapshot;
-        graph.row = row;
-        for (const std::string& member : magnetic_graph_->members) graph.members.push_back(QString::fromStdString(member));
-        graph.cell = QString::fromStdString(magnetic_graph_->cell);
-        graph.parentCells = static_cast<int>(magnetic_graph_->parent_cells);
-        graph.parent = {QString::fromStdString(magnetic_graph_->parent.bns), QString::fromStdString(magnetic_graph_->parent.name),
-                        magnetic_graph_->parent.type};
-        for (const edi::MagneticCandidateNode& n : magnetic_graph_->nodes) {
-            MagneticNode node;
-            node.bns = QString::fromStdString(n.bns);
-            node.name = QString::fromStdString(n.name);
-            node.type = n.type;
-            node.row = n.row;
-            node.embedding = static_cast<int>(n.embedding);
-            node.domains = static_cast<int>(n.domains);
-            node.netMoment = n.net_moment;
-            node.momentAllowed = n.moment_allowed;
-            node.transform = QString::fromStdString(n.transform_to_bns);
-            node.moments = QString::fromStdString(n.moments);
-            for (const std::size_t s : n.subgroups) node.subgroups.push_back(static_cast<int>(s));
-            for (const std::string& label : n.isotropy) node.isotropy.push_back(QString::fromStdString(label));
-            for (const std::string& label : n.needs) node.needs.push_back(QString::fromStdString(label));
-            graph.nodes.push_back(std::move(node));
-        }
-        graph.isotropyRefusal = QString::fromStdString(magnetic_graph_->isotropy_refusal);
-        graph.irrepPoint = QString::fromStdString(magnetic_graph_->irrep_point);
-        graph.irrepDimension = magnetic_graph_->irrep_real_dimension;
-        emit magneticGroupsFound(graph);
+        emit magneticGroupsFound(magneticGraphValue(*magnetic_graph_, magnetic_graph_id_, snapshot, row));
     });
     std::vector<std::string> ks;
     for (const QString& member : searched) ks.push_back(member.toStdString());
-    watcher->setFuture(QtConcurrent::run(magneticPool(), [parent, ks, ticked, withZeroMomentGroups]() -> Result {
+    watcher->setFuture(QtConcurrent::run(magneticPool(), [parent, ks, ticked, withZeroMomentGroups, withIrreps]() -> Result {
         try {
-            return edi::magnetic_candidate_graph(*parent, ks, ticked, withZeroMomentGroups);
+            return edi::magnetic_candidate_graph(*parent, ks, ticked, withZeroMomentGroups, withIrreps);
         } catch (const std::exception& refusal) {
             return QString::fromUtf8(refusal.what());
         }
     }));
     return static_cast<int>(search);  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented to this and deleteLater on finished
+}
+
+bool ProjectViewModel::findMagneticIrreps(int graph) {
+    if (!magnetic_graph_ || graph <= 0 || graph != magnetic_graph_id_) return false;
+    auto* watcher = new QFutureWatcher<edi::MagneticCandidateGraph>(this);
+    connect(watcher, &QFutureWatcher<edi::MagneticCandidateGraph>::finished, this, [this, watcher, graph] {
+        watcher->deleteLater();
+        if (!magnetic_graph_ || graph != magnetic_graph_id_) return;
+        magnetic_graph_ = watcher->result();
+        emit magneticIrrepsFound(magneticGraphValue(*magnetic_graph_, graph, magnetic_graph_snapshot_, magnetic_graph_row_));
+    });
+    watcher->setFuture(QtConcurrent::run(magneticPool(), [found = *magnetic_graph_]() mutable {
+        edi::find_magnetic_irreps(found);
+        return found;
+    }));
+    return true;  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented to this and deleteLater on finished
 }
 
 QString ProjectViewModel::magneticGroupMoments(int node) {
@@ -6761,11 +6995,11 @@ struct MagneticAddPreparation {
 
 MagneticAddPreparation prepareMagneticAdd(
     const edi::Project& project, int index, const edi::MagneticCandidateGraph& graph, const QList<int>& nodes,
-    bool startMoments, bool chosenOrderOnly, const QList<int>& primaryChoices, std::stop_token stop = {},
+    bool startMoments, bool chosenOrderOnly, const QList<int>& primaryChoices, bool symmetryModes, std::stop_token stop = {},
     const std::function<void(std::size_t)>& progress = {}) {
     std::vector<std::size_t> picked;
     for (const int n : nodes) picked.push_back(static_cast<std::size_t>(n));
-    if (!primaryChoices.isEmpty() && primaryChoices.size() != nodes.size())
+    if (symmetryModes && !primaryChoices.isEmpty() && primaryChoices.size() != nodes.size())
         throw std::invalid_argument("each added magnetic group needs its own order-parameter choice");
     std::vector<std::size_t> choices;
     for (const int c : primaryChoices) {
@@ -6774,7 +7008,9 @@ MagneticAddPreparation prepareMagneticAdd(
     }
     MagneticAddPreparation result;
     result.prepared = edi::prepare_magnetic_candidates(project, static_cast<std::size_t>(index), graph, picked,
-                                                       startMoments, chosenOrderOnly, choices, stop, progress);
+                                                       startMoments, chosenOrderOnly, choices, stop, progress,
+                                                       symmetryModes ? edi::MagneticParameters::SymmetryModes
+                                                                     : edi::MagneticParameters::Moments);
     if (startMoments)
         result.withoutIntensity = edi::magnetic_candidates_without_intensity(project, *result.prepared, stop);
     return result;
@@ -6838,11 +7074,11 @@ bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes,
 }
 
 bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
-                                             const QList<int>& primaryChoices, bool select) {
+                                             const QList<int>& primaryChoices, bool select, bool symmetryModes) {
     try {
         validateMagneticAdd(graph);
         const auto result = prepareMagneticAdd(*project_, magnetic_graph_structure_, *magnetic_graph_, nodes,
-                                               startMoments, chosenOrderOnly, primaryChoices);
+                                               startMoments, chosenOrderOnly, primaryChoices, symmetryModes);
         return publishMagneticAdd(magnetic_graph_snapshot_, result.prepared, result.withoutIntensity, select,
                                   edi::Edit::add_magnetic_candidates(*project_, result.prepared));
     } catch (const std::exception& refusal) {
@@ -6854,7 +7090,7 @@ bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes,
 }
 
 int ProjectViewModel::startMagneticAdd(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
-                                       const QList<int>& primaryChoices, bool select) {
+                                       const QList<int>& primaryChoices, bool select, bool symmetryModes) {
     if (magnetic_add_job_) cancelMagneticAdd(magnetic_add_job_->request);
     const int request = ++magnetic_add_request_;
     try {
@@ -6901,10 +7137,10 @@ int ProjectViewModel::startMagneticAdd(int graph, const QList<int>& nodes, bool 
             emit magneticCandidatesRefused(job->request, error);
         });
         watcher->setFuture(QtConcurrent::run(magneticPool(),
-            [source, candidates, job, index, nodes, startMoments, chosenOrderOnly, primaryChoices]() -> Result {
+            [source, candidates, job, index, nodes, startMoments, chosenOrderOnly, primaryChoices, symmetryModes]() -> Result {
                 try {
                     auto prepared = prepareMagneticAdd(source->project, index, *candidates, nodes, startMoments,
-                                                       chosenOrderOnly, primaryChoices, job->stop.get_token(),
+                                                       chosenOrderOnly, primaryChoices, symmetryModes, job->stop.get_token(),
                                                        [&job](std::size_t count) { job->completed.store(count); });
                     if (job->stop.stop_requested()) return QString();
                     job->validating.store(true);
@@ -7647,6 +7883,7 @@ void ProjectViewModel::loadScan() {
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, focus);
     connect(this, &ProjectViewModel::seriesChanged, this, focus);
     connect(this, &ProjectViewModel::edited, this, &ProjectViewModel::syncPatternBraggRows);
+    connect(this, &ProjectViewModel::edited, this, &ProjectViewModel::syncStructureMarks);
     connect(evolution_, &EvolutionViewModel::refused, this, [this](const QString& message) {
         setLastError(message);
         announceRefused(message);
@@ -7660,6 +7897,7 @@ void ProjectViewModel::loadScan() {
     }
     const edi::Project& project = *project_;
     scan_declaration_ = scanDeclaration(project);
+    scan_series_file_ = seriesFile(project);
     // A dataset row a view shows gets its extract values read, if its results row has none: for every project, as a
     // scan declared later lists its datasets in the same rows.
     // A list's rows are read for their scan values while a shown list's delegates watch them (watchExperimentRow),
@@ -7686,13 +7924,27 @@ void ProjectViewModel::loadScan() {
     syncScanAdmission();
 }
 
+std::string ProjectViewModel::seriesFile(const edi::Project& project) {
+    const edi::BraggPdExperiment* series = edi::hdf5_series_experiment(project);
+    if (series == nullptr) return {};
+    // A file inside the project by its place there, which a Save as keeps; any other by its full path.
+    std::string file = series->data_path;
+    if (!file.empty()) {
+        const std::string& base = project.scan_data_root.empty() ? project.path : project.scan_data_root;
+        const QString full = QDir::cleanPath(QString::fromStdString(edi::linked_data_file(base, file)));
+        if (outside_project(base, full)) file = full.toStdString();
+    }
+    return file + '\x1f' + series->data_url + '\x1f' + series->collection_id + '\x1f' + series->data_digest + '\x1f' +
+           series->data_member;
+}
+
 std::string ProjectViewModel::scanDeclaration(const edi::Project& project) {
     const edi::SequentialFitConfig& scan = project.sequential_fit;
     // The prepared folder of a linked scan too, and whether a linked series' file is ready: the datasets are listed once
     // their files are in the cache (ADR-0130).
     std::string declared = scan.data_dir + '\x1f' + scan.file_pattern + '\x1f' + (scan.reverse ? "1" : "0") + '\x1f' +
                            scan.template_file + '\x1f' + project.linked_scan_folder + '\x1f' +
-                           (project.linked_series_file.empty() ? "" : "series");
+                           (project.linked_series_file.empty() ? "" : "series") + '\x1f' + seriesFile(project);
     for (const auto& bank : scan.experiments) {
         declared += '\x1e' + bank->experiment_id.value() + '\x1f' + bank->file_pattern.value();
     }
@@ -7738,6 +7990,9 @@ void ProjectViewModel::followScanDeclaration() {
         return;
     }
     scan_declaration_ = declared;
+    std::string file = seriesFile(*project_);
+    const bool otherFile = file != scan_series_file_;
+    scan_series_file_ = std::move(file);
     if (QStringList columns = scanColumns(*project_); columns != scan_columns_) {
         scan_columns_ = std::move(columns);
         emit scanColumnsChanged();
@@ -7771,7 +8026,9 @@ void ProjectViewModel::followScanDeclaration() {
     emit missingDataFolderChanged();
     // Other files at the same rows (another folder or pattern, the order reversed): the shown dataset is read from its
     // new file. Rules that only extract other values keep the files, and the shown dataset only takes its new row.
-    if (scan_session_->datasets().files != listed.files || scan_session_->datasets().directory != listed.directory) {
+    // Two HDF5 files of one name list the same rows, so the file itself is compared too.
+    if (otherFile || scan_session_->datasets().files != listed.files ||
+        scan_session_->datasets().directory != listed.directory) {
         forgetProjection();
     }
     syncScanAdmission();
@@ -8447,6 +8704,44 @@ void ProjectViewModel::syncPatternBraggRows() {
     if (most == pattern_bragg_rows_) return;
     pattern_bragg_rows_ = most;
     emit patternBraggRowsChanged();
+}
+
+QStringList ProjectViewModel::structureIcons() const {
+    QStringList icons;
+    for (const edi::StructureMark& mark : structure_marks_) {
+        const std::string_view icon = edi::structure_icon(mark.magnetic);
+        icons.append(QString::fromLatin1(icon.data(), static_cast<qsizetype>(icon.size())));
+    }
+    return icons;
+}
+
+void ProjectViewModel::syncStructureMarks() {
+    const auto& structures = project_->structures;
+    if (structures.size() != static_cast<std::size_t>(structure_models_.size())) return;
+    // Matching parents reads whole structures: only another list, or a structure turned magnetic or crystal, asks again.
+    bool same = marked_structures_ == structure_models_ && structure_marks_.size() == structures.size();
+    for (std::size_t i = 0; same && i < structures.size(); ++i) {
+        same = structure_marks_[i].magnetic == edi::structure_magnetic(*structures[i]);
+    }
+    if (!same) {
+        std::vector<edi::StructureMark> marks = edi::structure_marks(*project_);
+        // A parent found stays the parent while both exist, so fitting its cell does not change the child's colour.
+        for (qsizetype i = 0; i < marked_structures_.size(); ++i) {
+            const std::optional<std::size_t> held = structure_marks_[static_cast<std::size_t>(i)].parent;
+            const qsizetype child = structure_models_.indexOf(marked_structures_[i]);
+            if (!held || child < 0 || !marks[static_cast<std::size_t>(child)].magnetic) continue;
+            const qsizetype parent = structure_models_.indexOf(marked_structures_[static_cast<qsizetype>(*held)]);
+            if (parent >= 0 && !marks[static_cast<std::size_t>(parent)].magnetic) {
+                marks[static_cast<std::size_t>(child)].parent = static_cast<std::size_t>(parent);
+            }
+        }
+        marked_structures_ = structure_models_;
+        if (marks != structure_marks_) {
+            structure_marks_ = std::move(marks);
+            emit structureMarksChanged();
+        }
+    }
+    for (ExperimentViewModel* experiment : experiment_models_) experiment->setStructureMarks(structure_marks_);
 }
 
 void ProjectViewModel::syncColourPositions() {
@@ -12040,7 +12335,10 @@ void ProjectViewModel::publish(bool structural) {
     ++model_revision_;  // every publication: modelSnapshot is made again
     if (structural) {
         drag_undo_.reset();  // the parameters it names may be gone; its full record still restores them by name
+        // The publication below checks the spelling; checking it here as well saved the whole project to text twice.
+        registry_->setSpellingDeferred(true);
         registry_->rebuild(*project_);
+        registry_->setSpellingDeferred(false);
         syncBlocks();
         showStructureView();  // an apply or an undo can change what the structure saved
     }
@@ -12431,6 +12729,7 @@ void ProjectViewModel::syncBlocks() {
     }
     emit experimentModelsChanged();  // a sample form may have changed too
     syncColourPositions();
+    syncStructureMarks();
     syncPatternBraggRows();
     syncLoadState();
     if (retired_) return;

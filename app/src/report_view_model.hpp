@@ -203,6 +203,7 @@ class ReportViewModel : public QObject {
         edi::ReportOverrides choices;
         bool vesta = false;
         std::vector<std::size_t> colour_positions;
+        std::vector<edi::StructureMark> structure_marks;
         std::vector<std::string> formats;  // the formats of the saved reports on disk, whose digests are judged
         bool embed = false;
         std::shared_ptr<const edi::ReportLibraries> libraries;

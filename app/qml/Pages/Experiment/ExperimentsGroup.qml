@@ -51,7 +51,7 @@ SideBarGroup {
     readonly property real fitColumnWidth: Math.ceil(Math.max(fitTitle.advanceWidth, mostDatasets > 1 ? fitCount.advanceWidth + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.5 : 0)) + AppSizes.tableCellMargin * 2
 
     objectName: "group.experiments"
-    title: qsTr("Experiments (%1)").arg(project ? project.experimentGroups.count : 0)
+    title: project && project.experimentGroups.count > 0 ? qsTr("Experiments (%1)").arg(project.experimentGroups.count) : qsTr("Experiments")
     icon: "ed:experiment"
     last: SideBarGroups.isLast(group)
     // Open at the start, unlike the category groups (owner, 2026-10-05; edi ADR-0017 §3).
@@ -427,7 +427,8 @@ SideBarGroup {
                     y: loadButton.height
                     // Nothing below the last item (the owner, 2026-11-04).
                     bottomPadding: 0
-                    width: Math.max(loadButton.width, EaStyle.Sizes.fontPixelSize * 24)
+                    width: Math.ceil(Math.max(loadButton.width, EaStyle.Sizes.fontPixelSize * 24, experimentAddressEntry.implicitWidth + leftPadding + rightPadding))
+                    readonly property real labelWidth: Math.ceil(Math.max(experimentWebEntry.labelImplicitWidth, experimentAddressEntry.labelImplicitWidth))
 
                     LoadMenuHeader {
                         first: true
@@ -435,6 +436,7 @@ SideBarGroup {
                     }
                     LoadMenuItem {
                         objectName: "experiments.load.experimentFile"
+                        labelWidth: loadMenu.labelWidth
                         fontIcon: "ed:settings-file"
                         text: qsTr("From file…")
                         hint: ".edi .cif"
@@ -443,12 +445,24 @@ SideBarGroup {
                         onTriggered: ApplicationInfo.loadFormFiles(true)
                     }
                     LoadMenuItem {
+                        id: experimentWebEntry
                         objectName: "experiments.load.experimentWeb"
+                        labelWidth: loadMenu.labelWidth
                         fontIcon: "ed:online-sources"
-                        text: qsTr("From web…")
+                        text: qsTr("From online database…")
                         hint: "EasyDiffraction"
                         toolTip: qsTr("Search EasyDiffraction's collection for a full experiment and open it")
                         onTriggered: onlineLoad.openFor("experiment", null)
+                    }
+                    LoadMenuItem {
+                        id: experimentAddressEntry
+                        objectName: "experiments.load.experimentAddress"
+                        labelWidth: loadMenu.labelWidth
+                        fontIcon: "ed:online-sources"
+                        text: qsTr("From web address…")
+                        hint: qsTr("Link to a file or folder")
+                        toolTip: qsTr("Load a full experiment from the web address of its file")
+                        onTriggered: webAddress.openFor("experiment", null)
                     }
                 }
             }
@@ -714,13 +728,26 @@ SideBarGroup {
             objectName: "experiments.load.dataWeb"
             labelWidth: dataMenu.labelWidth
             fontIcon: "ed:online-sources"
-            text: qsTr("From web…")
+            text: qsTr("From online database…")
             hint: "EasyDiffraction"
             toolTip: qsTr("Search EasyDiffraction's collection for measured data")
             onTriggered: {
                 const target = dataMenu.target;
                 const adding = dataMenu.adding;
                 group.confirmScanReplacement(() => onlineLoad.openFor("data", target, adding));
+            }
+        }
+        LoadMenuItem {
+            objectName: "experiments.load.dataAddress"
+            labelWidth: dataMenu.labelWidth
+            fontIcon: "ed:online-sources"
+            text: qsTr("From web address…")
+            hint: qsTr("Link to a file or folder")
+            toolTip: qsTr("Load measured data from the web address of a file, or of a folder with data files")
+            onTriggered: {
+                const target = dataMenu.target;
+                const adding = dataMenu.adding;
+                group.confirmScanReplacement(() => webAddress.openFor("data", target, adding));
             }
         }
     }
@@ -772,6 +799,18 @@ SideBarGroup {
             group.askDatasets(experiment, files, origins);
         }
         onSeriesReady: (file, experiment, patterns) => group.askFileSeries(experiment, file, patterns)
+    }
+    WebAddressDialog {
+        id: webAddress
+        project: group.project
+        onDatasetsReady: (files, experiment, origins, joining, copy) => {
+            if (experiment === null || group.project === null)
+                return;
+            group.seriesWanted = false;
+            group.project.setDataJoin(joining ? experiment : null);
+            group.askDatasets(experiment, files, origins, copy);
+        }
+        onSeriesReady: (file, experiment, patterns, copy) => group.askFileSeries(experiment, file, patterns, copy)
     }
 
     // Measured data goes into the selected experiment (the owner, 2026-11-04); the menu offers it only then.
@@ -921,13 +960,15 @@ SideBarGroup {
             file: file
         };
     }
-    function askFileSeries(experiment, file, patterns) {
+    // `copy` is given when copy or link was asked already (From web address…): the dialog leaves its box out.
+    function askFileSeries(experiment, file, patterns, copy = null) {
         const dialog = fileSeriesComponent.createObject(Overlay.overlay, {
             project: group.project,
             experiment: experiment,
             file: file,
             patterns: patterns,
-            copy: group.project.filesBytes([file]) <= 50 * 1024 * 1024
+            copyAsked: copy !== null,
+            copy: copy ?? (group.project.filesBytes([file]) <= 50 * 1024 * 1024)
         }) as AppDialog;
         dialog.open();
     }
@@ -974,13 +1015,13 @@ SideBarGroup {
     // Every choice of several files comes here, from the desktop's or the browser's chooser or the web. NeXus files among
     // them are checked on a worker first: one holding a series is refused, as these choices take one pattern per file.
     property var checkedFiles: null
-    function askDatasets(experiment, files, origins = []) {
+    function askDatasets(experiment, files, origins = [], copy = null) {
         const series = group.seriesWanted;
         group.seriesWanted = false;
         group.checkedFiles = null;
-        const request = group.project.checkFilesTogether(files);
+        const request = group.project.checkFilesTogether(files, copy !== null);
         if (request === 0) {
-            group.openDatasets(experiment, files, origins, series);
+            group.openDatasets(experiment, files, origins, series, copy);
             return;
         }
         group.checkedFiles = {
@@ -989,21 +1030,26 @@ SideBarGroup {
             experiment: experiment,
             files: files,
             origins: origins,
-            series: series
+            series: series,
+            copy: copy
         };
     }
     Connections {
         target: group.checkedFiles !== null ? group.checkedFiles.project : null
+        function onFilesRefused(request: int, reason: string) {
+            if (group.checkedFiles !== null && request === group.checkedFiles.request && group.checkedFiles.project === group.project)
+                webAddress.showRefusal(reason);
+        }
         function onFilesChecked(request: int, accepted: bool) {
             const checked = group.checkedFiles;
             if (checked === null || request !== checked.request)
                 return;
             group.checkedFiles = null;
             if (accepted && checked.project === group.project)
-                group.openDatasets(checked.experiment, checked.files, checked.origins, checked.series);
+                group.openDatasets(checked.experiment, checked.files, checked.origins, checked.series, checked.copy);
         }
     }
-    function openDatasets(experiment, files, origins, series) {
+    function openDatasets(experiment, files, origins, series, copy) {
         // Copied by default for a small set, linked above 20 files or 50 MB (the owner, 2026-11-04). Files from a data
         // collection carry their entry and digest (`origins`): linked, they are downloaded again when a fit needs them.
         // Several experiments take many files as a series: a scan has one.
@@ -1016,7 +1062,8 @@ SideBarGroup {
             joining: !series && joins,
             asScan: !series && !joins && !banks && files.length > 5,
             asSeries: series || (banks && !joins),
-            copy: files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024
+            fromAddress: copy !== null,
+            copy: copy ?? (files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024)
         }) as AppDialog;
         dialog.open();
     }
@@ -1054,6 +1101,7 @@ SideBarGroup {
             property url file
             property int patterns: 0
             property bool copy: true
+            property bool copyAsked: false
             // A scan fits one experiment, so a project of several takes the first pattern only.
             readonly property bool scanPossible: group.scan ? !group.series : group.project !== null && group.project.experiments.count === 1
             property bool firstOnly: false
@@ -1066,10 +1114,11 @@ SideBarGroup {
             onAccepted: {
                 if (fileSeries.project === null || fileSeries.project !== group.project)
                     return;
-                if (fileSeries.asScan)
-                    group.project.loadDatasets(fileSeries.experiment, [fileSeries.file], true, fileSeries.copy);
+                const start = () => fileSeries.asScan ? group.project.loadDatasets(fileSeries.experiment, [fileSeries.file], true, fileSeries.copy) : group.project.loadFirstPattern(fileSeries.experiment, fileSeries.file, fileSeries.copy);
+                if (fileSeries.copyAsked)
+                    webAddress.loadAsked(start, fileSeries.copy);
                 else
-                    group.project.loadFirstPattern(fileSeries.experiment, fileSeries.file);
+                    start();
             }
 
             Column {
@@ -1082,28 +1131,38 @@ SideBarGroup {
                     objectName: "datasets.fileSeries.all"
                     width: fileSeriesColumn.width
                     enabled: fileSeries.scanPossible
-                    text: qsTr("Sequential fit: one experiment for all %1 patterns").arg(fileSeries.patterns)
+                    text: qsTr("Sequential fit: one experiment for all patterns")
                     checked: fileSeries.asScan
                     onClicked: fileSeries.firstOnly = false
                 }
+                ChoiceNote {
+                    objectName: "datasets.fileSeries.all.note"
+                    box: allPatterns
+                    text: fileSeries.scanPossible ? qsTr("First fit the first pattern in Single mode. When it is ready, choose Sequential in Analysis to fit them all. Evolution is available as soon as the scan is loaded.") : qsTr("A sequential fit takes one experiment. To load all patterns, keep only the template experiment in the project.")
+                }
                 ChoiceRadioButton {
+                    id: firstPattern
                     objectName: "datasets.fileSeries.first"
                     width: fileSeriesColumn.width
                     text: qsTr("First pattern only")
                     checked: !fileSeries.asScan
                     onClicked: fileSeries.firstOnly = true
                 }
-                EaElements.Label {
-                    width: fileSeriesColumn.width
-                    wrapMode: Text.Wrap
-                    visible: fileSeries.asScan || !fileSeries.scanPossible
-                    text: fileSeries.scanPossible ? qsTr("First fit the first pattern in Single mode. When it is ready, choose Sequential in Analysis to fit them all. Evolution is available as soon as the scan is loaded.") : qsTr("A sequential fit takes one experiment. To load all patterns, keep only the template experiment in the project.")
+                ChoiceNote {
+                    objectName: "datasets.fileSeries.first.note"
+                    box: firstPattern
+                    text: qsTr("The experiment gets the first pattern in the file. The others are not loaded.")
                 }
-                // The first pattern's own load asks this with its other options.
+                Item {
+                    visible: !fileSeries.copyAsked
+                    width: 1
+                    height: EaStyle.Sizes.fontPixelSize * 0.5
+                }
+                // For either choice: Load measured data does not ask it again.
                 EaElements.CheckBox {
                     objectName: "datasets.fileSeries.copy"
-                    visible: fileSeries.asScan
-                    ToolTip.text: fileSeries.copy ? qsTr("The file is copied into the project's folder.") : qsTr("The scan reads the file where it is; the project keeps the file's location.")
+                    visible: !fileSeries.copyAsked
+                    ToolTip.text: fileSeries.asScan ? (fileSeries.copy ? qsTr("The file is copied into the project's folder.") : qsTr("The scan reads the file where it is; the project keeps the file's location.")) : (fileSeries.copy ? qsTr("The experiment holds its data in the project.") : qsTr("The experiment reads its file where it is; the project keeps the file's location."))
                     height: allPatterns.height
                     text: qsTr("Copy data into the project")
                     checked: fileSeries.copy
@@ -1132,11 +1191,11 @@ SideBarGroup {
             function previewGroups() {
                 datasetsChoice.previewText = "";
                 datasetsChoice.previewValid = false;
-                if (datasetsChoice.asSeries && group.project !== null)
+                if (!datasetsChoice.joining && group.project !== null)
                     datasetsChoice.previewRequest = group.project.previewSeriesGroups(datasetsChoice.files);
             }
-            onAsSeriesChanged: previewGroups()
-            // Made already a series (Several files as a series…): grouped at once, and OK waits for it.
+            // Grouped at once, whichever choice is taken: the dialog has room for the result and keeps its height. OK
+            // waits for it only for a series.
             Component.onCompleted: {
                 previewGroups();
                 const ok = datasetsChoice.standardButton(Dialog.Ok);
@@ -1159,6 +1218,8 @@ SideBarGroup {
                     ok.enabled = datasetsChoice.acceptable;
             }
             property bool copy: true
+            // From web address… asked for these files: it shows why they were refused.
+            property bool fromAddress: false
             property var origins: []
             // A scan's files are read from its folder, so a collection's files are copied for one (edi ADR-0069).
             // Separate experiments may keep their files linked, a powder pattern and a single crystal's reflections
@@ -1178,7 +1239,8 @@ SideBarGroup {
                 if (group.project === null || datasetsChoice.experiment === null)
                     return;
                 const origins = datasetsChoice.origins;
-                const started = datasetsChoice.asSeries ? group.project.loadSeriesOfJointFits(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.copy || datasetsChoice.mustCopy) : group.project.loadDatasets(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.asScan, datasetsChoice.copy || datasetsChoice.mustCopy, origins);
+                const start = () => datasetsChoice.asSeries ? group.project.loadSeriesOfJointFits(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.copy || datasetsChoice.mustCopy) : group.project.loadDatasets(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.asScan, datasetsChoice.copy || datasetsChoice.mustCopy, origins);
+                const started = datasetsChoice.fromAddress ? webAddress.loadAsked(start, datasetsChoice.copy) : start();
                 group.settleOnlineEntries(started, origins);
             }
 
@@ -1199,7 +1261,13 @@ SideBarGroup {
                         datasetsChoice.asSeries = false;
                     }
                 }
+                ChoiceNote {
+                    objectName: "datasets.separate.note"
+                    box: jointChoice
+                    text: datasetsChoice.joining ? qsTr("Each file is added to this experiment as a dataset of its own.") : qsTr("Each file becomes an experiment of its own, and Analysis is set to Joint.")
+                }
                 ChoiceRadioButton {
+                    id: scanChoice
                     objectName: "datasets.scan"
                     visible: !datasetsChoice.joining
                     width: datasetsColumn.width
@@ -1210,7 +1278,14 @@ SideBarGroup {
                         datasetsChoice.asSeries = false;
                     }
                 }
+                ChoiceNote {
+                    objectName: "datasets.scan.note"
+                    visible: !datasetsChoice.joining
+                    box: scanChoice
+                    text: qsTr("First fit the template dataset in Single mode. When it is ready, choose Sequential in Analysis to fit the folder. Evolution is available as soon as the scan is loaded.")
+                }
                 ChoiceRadioButton {
+                    id: seriesChoice
                     objectName: "datasets.series"
                     visible: !datasetsChoice.joining
                     width: datasetsColumn.width
@@ -1221,25 +1296,24 @@ SideBarGroup {
                         datasetsChoice.asScan = false;
                     }
                 }
-                EaElements.Label {
-                    width: datasetsColumn.width
-                    wrapMode: Text.Wrap
-                    visible: datasetsChoice.asScan
-                    text: qsTr("First fit the template dataset in Single mode. When it is ready, choose Sequential in Analysis to fit the folder. Evolution is available as soon as the scan is loaded.")
+                ChoiceNote {
+                    objectName: "datasets.series.note"
+                    visible: !datasetsChoice.joining
+                    box: seriesChoice
+                    text: qsTr("Each experiment shows its first point. Choose Sequential in Analysis to fit the points one after another.")
                 }
-                EaElements.Label {
+                // The groups found, or why the files make none; its room stays while another choice is taken.
+                ChoiceNote {
                     objectName: "datasets.series.groups"
-                    width: datasetsColumn.width
-                    wrapMode: Text.Wrap
-                    visible: datasetsChoice.asSeries
+                    visible: !datasetsChoice.joining
+                    opacity: datasetsChoice.asSeries ? 1 : 0
+                    box: seriesChoice
                     color: datasetsChoice.previewValid || datasetsChoice.previewText === "" ? EaStyle.Colors.themeForeground : EaStyle.Colors.red
                     text: datasetsChoice.previewText === "" ? qsTr("Grouping the files by name") : datasetsChoice.previewText
                 }
-                EaElements.Label {
-                    width: datasetsColumn.width
-                    wrapMode: Text.Wrap
-                    visible: datasetsChoice.asSeries
-                    text: qsTr("Each experiment shows its first point. Choose Sequential in Analysis to fit the points one after another.")
+                Item {
+                    width: 1
+                    height: EaStyle.Sizes.fontPixelSize * 0.5
                 }
                 EaElements.CheckBox {
                     id: copyBox

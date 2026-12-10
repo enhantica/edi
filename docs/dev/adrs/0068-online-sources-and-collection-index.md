@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-04
-- **Implementation:** 🟡 Partially implemented — the app's Load ▾ From web… popup, the sources table, the index
+- **Implementation:** 🟡 Partially implemented — the app's Load ▾ From online database… popup, the sources table, the index
   reader, the index generator, the CLI and Python readers, the Examples list from the collections, the example
   projects and the tutorials' inputs downloaded instead of bundled; the mirror `data.easydiffraction.org` remains
 - **Priority:** High
@@ -20,10 +20,18 @@ no database server.
 
 - **One Load menu per page.** The Structure and Experiment pages each show one row of three buttons: Load ▾, Create,
   Duplicate. The Experiment menu has two groups, a full experiment and measured data for the selected experiment (or a
-  new one when none is selected); each group offers From file… and From web…. The Structure menu offers the same two
+  new one when none is selected); each group offers From file…, From online database… and From web address…. The Structure menu offers the same
   for a structure. Each item shows its formats or sources in grey after its name; anything longer is a tool tip. Load
   data… left the experiments table row; its Data file cell shows the file name or "— no data yet".
-- **One popup.** From web… opens one dialog for all three kinds: a source selector at the top, the fields of the chosen
+- **A web address has its own window** (the owner, 2026-12-10): the address, Cancel and OK, with Copy data into the
+  project for measured data, and no search or list. What went wrong stands under the address in plain words, never a
+  status code alone; a load refused after the window closed, at once or later, brings it back with the address and the
+  reason. A folder, here and on this computer, is judged by all its measurements
+  (`edi::is_folder_measurement`: the text, NeXus and HDF5, and GSAS types, and for a single crystal `.int` and `.hkl`,
+  which FullProf also writes beside powder patterns): as separate experiments every one is loaded, as a scan they must be
+  one kind of text file, and a file that cannot be used refuses the load by name. One that serves an `index.json` is a
+  collection, to be added as a source. Both windows hand their files on through `OnlineDelivery`.
+- **One popup.** From online database… opens one dialog for all three kinds: a source selector at the top, the fields of the chosen
   source with ID first, Search, and a results table with a Kind column and a Load button per row. COD takes ID, formula
   (Hill notation), elements and space group; a collection takes ID, name, formula and space group for structures and
   ID, name, radiation, technique and instrument for experiments and data. Loading downloads the entry's file into a

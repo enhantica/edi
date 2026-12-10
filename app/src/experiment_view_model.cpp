@@ -1493,6 +1493,12 @@ void ExperimentViewModel::setDatasetColourPlace(std::size_t place) {
     emit patternSourceChanged();
 }
 
+void ExperimentViewModel::setStructureMarks(std::vector<edi::StructureMark> marks) {
+    if (marks == structure_marks_) return;
+    structure_marks_ = std::move(marks);
+    emit colourPositionsChanged();
+}
+
 void ExperimentViewModel::setColourPlace(std::optional<std::size_t> place, std::size_t count,
                                          std::vector<std::size_t> positions) {
     if (place == colour_place_ && (!place || count == colour_count_) && positions == colour_positions_) {
