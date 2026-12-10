@@ -1055,6 +1055,23 @@ private slots:
         }
     }
 
+    // Starts of the bins are taken as written, whole numbers too, and a first bin the BANK record contradicts is refused.
+    void gsasBinStartsAreTakenAsWritten() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto read = [&root](const QByteArray& first_width) {
+            const QString path = root.filePath(QStringLiteral("starts.gsa"));
+            if (!write(path, "title\nBANK 1 4 4 RALF 96000 " + first_width + " 96000 0.0006 FXYE\n"
+                             "3000 20 2\n3002 40 4\n3006 80 8\n3014 1 1\n")) throw std::runtime_error("not written");
+            return edi::read_data_file({false, edi::BeamModeEnum::TIME_OF_FLIGHT, {}}, path.toStdString(), path.toStdString()).pattern;
+        };
+        const edi::PlainDataRows rows = read("64");  // 1/32 us, so 2 us
+        QCOMPARE(rows.x, (std::vector<double>{3001, 3004, 3010}));
+        QCOMPARE(rows.y, (std::vector<double>{10, 10, 10}));
+        QCOMPARE(rows.sigma, (std::vector<double>{1, 1, 1}));
+        QVERIFY_THROWS_EXCEPTION(std::exception, read("128"));
+    }
+
     // A folder of GSAS files is copied without being asked to, as the folder chooser starts it; a project never links one.
     void aGsasFolderIsCopiedAsAScan() {
         QTemporaryDir root;

@@ -406,9 +406,8 @@ struct Steps {
     std::optional<double> ratio;  // the same ratio
 
     explicit operator bool() const { return step || ratio; }
-    // Of the bin with its centre, or with its start, at `x`.
+    // Of the bin with its centre at `x`.
     double centred(double x) const { return step ? *step : 2. * x * (*ratio - 1.) / (*ratio + 1.); }
-    double started(double x) const { return step ? *step : x * (*ratio - 1.); }
 };
 
 Steps steps_of(const Bank& bank, const std::vector<double>& x, std::size_t from, std::size_t n) {
@@ -446,7 +445,7 @@ std::size_t section_length(const Bank& bank, const std::vector<double>& x, std::
     return good;
 }
 
-// The largest part of its width by which the rounding of the file can change a bin.
+// The largest part of its width by which the rounding of the centres can change a bin.
 constexpr double width_tolerance = 0.05;
 
 // The widths of touching bins from their centres and the first bin in the BANK record. Evenly spaced centres alone do not
@@ -543,16 +542,10 @@ void to_time_of_flight(Bank& bank, bool mantid, bool multiplied) {
             // Starts: the last record only closes the bin before it.
             if (x.size() < 2) bank.refuse("has too few points to give its bin widths" + std::string(undecided));
             const Measured width = first_bin(bank).width;
-            const double rounding = 2. * bank.rounding.at(x.back());
-            Steps steps = steps_of(bank, x, 0, x.size());
-            if (steps && std::abs(steps.started(x.front()) - width.value) > width.error + rounding) steps = {};
-            for (std::size_t i = 0; i + 1 < x.size(); ++i) {
-                widths.push_back(steps ? steps.started(x[i]) : x[i + 1] - x[i]);
-                // ALT starts are whole clock ticks, so nothing is rounded.
-                if (!steps && type != "ALT" && 2. * bank.rounding.at(x[i + 1]) > width_tolerance * widths.back())
-                    bank.refuse("does not decide the width of the bin at x = " + std::to_string(x[i]) +
-                                ": the rounding of its x is too coarse" + undecided);
-            }
+            if (std::abs(x[1] - x[0] - width.value) > width.error + 2. * bank.rounding.at(x[1]) + 1e-9 * x[1])
+                bank.refuse("has a first bin of width " + std::to_string(width.value) + " in its BANK record and of width " +
+                            std::to_string(x[1] - x[0]) + " in its x" + undecided);
+            for (std::size_t i = 0; i + 1 < x.size(); ++i) widths.push_back(x[i + 1] - x[i]);
             for (auto* column : {&points.x, &points.y, &points.sigma}) column->pop_back();
         }
         for (std::size_t i = 0; i < x.size(); ++i) x[i] += 0.5 * widths[i];
