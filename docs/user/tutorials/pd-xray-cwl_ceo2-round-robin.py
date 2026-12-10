@@ -72,9 +72,12 @@ for parameter in [
 ]:
     parameter.free = True
 
-# %%
+# %
 project.analysis.fit()
 project.display.fit.results()
+
+# %
+project.display.pattern('standard')
 
 # %% [markdown]
 # ## Fit the instrument's widths and asymmetry

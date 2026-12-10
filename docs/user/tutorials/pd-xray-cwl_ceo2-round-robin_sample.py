@@ -95,9 +95,12 @@ for parameter in [
 ]:
     parameter.free = True
 
-# %%
+# %
 project.analysis.fit()
 project.display.fit.results()
+
+# %
+project.display.pattern('sample')
 
 # %% [markdown]
 # ## Fit the crystallite size
