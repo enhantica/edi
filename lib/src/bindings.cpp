@@ -4796,7 +4796,33 @@ NB_MODULE(_edi, m) {
             "enabled", [](const edi::LinkedStructure& self) { return self.enabled.get(); },
             [](edi::LinkedStructure& self, bool value) { self.enabled = value; },
             "Whether the phase takes part: a disabled link is kept and saved, but neither calculated "
-            "nor fitted.");
+            "nor fitted.")
+        .def_prop_rw(
+            "magnetic_d_min_mode", [](const edi::LinkedStructure& self) { return self.magnetic_d_min_mode.get(); },
+            [](edi::LinkedStructure& self, const std::string& mode) {
+                if (mode != "auto" && mode != "manual") {
+                    throw nb::value_error(("magnetic_d_min_mode is '" + mode + "', expected auto or manual").c_str());
+                }
+                if (mode == "manual" && !self.magnetic_d_min.get()) {
+                    self.magnetic_d_min = edi::magnetic_d_min_in_use(self);  // start from the derived d
+                }
+                self.magnetic_d_min_mode = mode;
+            },
+            "How the lower d of the phase's magnetic reflections is set: 'auto' derives it from the "
+            "magnetic form factors, 'manual' takes magnetic_d_min, as FullProf's DLIM.")
+        .def_prop_rw(
+            "magnetic_d_min", [](const edi::LinkedStructure& self) { return edi::magnetic_d_min_in_use(self); },
+            [](edi::LinkedStructure& self, std::optional<double> d) {
+                if (d && (!std::isfinite(*d) || *d <= 0.0)) {
+                    throw nb::value_error("magnetic_d_min must be a positive d in Å");
+                }
+                self.magnetic_d_min = d;
+                self.magnetic_d_min_mode = std::string(d ? "manual" : "auto");
+            },
+            nb::arg("value").none(),
+            "The lower d (Å) of the phase's magnetic reflections in use: derived when the mode is "
+            "'auto', typed when 'manual'; None for a structure without moments or when nothing is "
+            "left out. Setting a number makes the mode manual, None makes it auto.");
     def_parameter_field(linked_structure, "scale", &edi::LinkedStructure::scale);
     // A time-of-flight phase's Sabine extinction; 0 and fixed is none.
     def_parameter_field(linked_structure, "extinction", &edi::LinkedStructure::extinction);

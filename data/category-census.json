@@ -1039,6 +1039,26 @@
           "storage": [
             "crysta::Column<std::string>"
           ]
+        },
+        {
+          "member": "LinkedStructure::magnetic_d_min_mode",
+          "type": "detail::Written<std::string>",
+          "items": [
+            "magnetic_d_min_mode"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "LinkedStructure::magnetic_d_min",
+          "type": "detail::Written<std::optional<double>>",
+          "items": [
+            "magnetic_d_min"
+          ],
+          "storage": [
+            "crysta::Column<std::optional<double>>"
+          ]
         }
       ],
       "row": "LinkedStructure",
@@ -6660,6 +6680,16 @@
     {
       "member": "LinkedStructure::fixed_peak_profile",
       "type": "detail::Written<std::string>",
+      "category": "_linked_structure"
+    },
+    {
+      "member": "LinkedStructure::magnetic_d_min_mode",
+      "type": "detail::Written<std::string>",
+      "category": "_linked_structure"
+    },
+    {
+      "member": "LinkedStructure::magnetic_d_min",
+      "type": "detail::Written<std::optional<double>>",
       "category": "_linked_structure"
     },
     {

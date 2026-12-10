@@ -3344,11 +3344,27 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         (str != 0. && str != 1. && str != 2. && str != -1.) || (options[nvk] != 0. && !classic_magnetic)) {
         pcr.fail("Unsupported FullProf phase type, symmetry operators or propagation vectors", phase);
     }
+    // A magnetic phase's DLIM <pattern> <d> pairs: the lower d of its reflections in that pattern.
+    std::map<std::size_t, double> d_limits;
     if (classic_magnetic) {
         zero_propagation_vectors(pcr, phase, end, integer(std::abs(options[nvk]), pcr.path.string()));
-        if (std::any_of(labels.begin(), labels.end(), [](const auto& label) { return lower(label) == "dlim"; })) {
-            note("The FullProf d-spacing limits (DLIM) of phase '" + structure->name.value() +
-                 "' are not read; all its reflections are calculated");
+        for (std::size_t k = 0; k < labels.size(); ++k) {
+            if (lower(labels[k]) != "dlim") continue;
+            double pattern_number = 0.;
+            double d = 0.;
+            try {
+                if (k + 2 < labels.size()) {
+                    pattern_number = number(std::string(labels[k + 1]), pcr.path.string());
+                    d = number(std::string(labels[k + 2]), pcr.path.string());
+                }
+            } catch (const IoError&) {
+                d = 0.;
+            }
+            if (pattern_number < 1. || pattern_number != std::floor(pattern_number) || !(d > 0.) || !std::isfinite(d)) {
+                pcr.fail("FullProf DLIM needs a pattern number and a positive d", phase);
+            }
+            d_limits[static_cast<std::size_t>(pattern_number)] = d;
+            k += 2;
         }
     }
     // Str=1 or -1: the phase's strain is Stephens' quartic form (S_HKL); Str=2 or -1: its size is the quadratic form
@@ -3799,6 +3815,10 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         }
         auto link = std::make_shared<LinkedStructure>();
         link->structure_id = structure->name.value();
+        if (const auto limit_d = d_limits.find(i + 1); limit_d != d_limits.end()) {
+            link->magnetic_d_min_mode = std::string("manual");
+            link->magnetic_d_min = limit_d->second;
+        }
         pattern.model->linked_structures.push_back(link);
         if (pattern.single_crystal()) {
             if (le_bail || fixed_intensities) {

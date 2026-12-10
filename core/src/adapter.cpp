@@ -9594,6 +9594,8 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
                                param(link->scale, crysta::SCALE, "scale"), link->enabled.get());
         }
         links.back().fixed_peak_profile = parse_fixed_peak_profile(link->fixed_peak_profile.get());
+        links.back().magnetic_d_min_mode = link->magnetic_d_min_mode.get();
+        links.back().magnetic_d_min = link->magnetic_d_min.get();
         // A time-of-flight phase's Sabine extinction crosses with its link.
         links.back().extinction.set_free(false);
         links.back().extinction.set_value(0.0);
@@ -10621,6 +10623,47 @@ RelationProject relation_project(const Project& model, const SetAside& aside = {
 }
 
 }  // namespace
+
+namespace {
+
+// The structure `link` names in the project that holds it, or null.
+const Structure* linked_structure_of(const LinkedStructure& link) {
+    const detail::Membership* membership = link.row.record();
+    const detail::KeyedBase* owner = membership != nullptr ? membership->owner : nullptr;
+    const Project* model = owner != nullptr ? owner->host() : nullptr;
+    if (model == nullptr) {
+        return nullptr;
+    }
+    for (const auto& structure : model->structures) {
+        if (structure->name.value() == link.structure_id.value() ||
+            (link.structure_id.value().empty() && model->structures.size() == 1)) {
+            return structure.get();
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+bool links_magnetic_structure(const LinkedStructure& link) {
+    const Structure* structure = linked_structure_of(link);
+    return structure != nullptr && structure->atom_site_moment.size() != 0;
+}
+
+std::optional<double> magnetic_d_min_in_use(const LinkedStructure& link) {
+    if (!links_magnetic_structure(link)) {
+        return std::nullopt;
+    }
+    if (link.magnetic_d_min_mode.get() == "manual") {
+        return link.magnetic_d_min.get();
+    }
+    try {
+        const double d = crysta::automatic_magnetic_d_min(to_crysta_structure(*linked_structure_of(link)));
+        return d > 0.0 ? std::optional<double>(d) : std::nullopt;
+    } catch (const std::exception&) {  // a structure crysta refuses derives nothing
+        return std::nullopt;
+    }
+}
 
 std::optional<WeightFraction> weight_fraction(const LinkedStructure& link) {
     const detail::Membership* membership = link.row.record();

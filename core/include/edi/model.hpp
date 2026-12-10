@@ -4199,6 +4199,10 @@ struct LinkedStructure : std::enable_shared_from_this<LinkedStructure> {
     // A time-of-flight phase's Sabine extinction; 0 and fixed is none.
     Parameter extinction{0.0};
     detail::Written<std::string> fixed_peak_profile;
+    // The lower d (Å) of this structure's magnetic reflections in this experiment: "auto" takes the d crysta derives
+    // from the magnetic form factors, "manual" takes magnetic_d_min, as FullProf's DLIM does.
+    detail::Written<std::string> magnetic_d_min_mode{std::string("auto")};
+    detail::Written<std::optional<double>> magnetic_d_min;
     // This phase's agreement in its experiment at the project's last fit (`_fit_result_phase`, keyed by the
     // experiment and the structure; crysta's LinkedStructure carries the same): R_Bragg and R_F as fractions.
     // Absent when the project holds no fit result.
@@ -4711,8 +4715,10 @@ template <>
 struct RowSchema<edi::LinkedStructure> {
     static constexpr const char* name = "_linked_structure";
     static constexpr auto fields = std::tuple{&edi::LinkedStructure::structure_id, &edi::LinkedStructure::scale, &edi::LinkedStructure::enabled,
-                                              &edi::LinkedStructure::extinction, &edi::LinkedStructure::fixed_peak_profile};
-    static constexpr std::array items{"structure_id", "scale", "enabled", "extinction", "fixed_peak_profile"};
+                                              &edi::LinkedStructure::extinction, &edi::LinkedStructure::fixed_peak_profile,
+                                              &edi::LinkedStructure::magnetic_d_min_mode, &edi::LinkedStructure::magnetic_d_min};
+    static constexpr std::array items{"structure_id", "scale", "enabled", "extinction", "fixed_peak_profile",
+                                      "magnetic_d_min_mode", "magnetic_d_min"};
     static constexpr std::array legacy{"_easydiffraction_sc_crystal_block", "_sc_crystal_block", "_pd_phase_block"};
 };
 }  // namespace crysta
@@ -5653,6 +5659,12 @@ struct WeightFraction {
 /// the only enabled structure. Otherwise absent when the link belongs to no project, takes no part,
 /// or a structure's cell mass is unknown.
 std::optional<WeightFraction> weight_fraction(const LinkedStructure& link);
+/// Whether `link` names a structure with magnetic moments in the project that holds it.
+bool links_magnetic_structure(const LinkedStructure& link);
+/// The lower d (Å) of the magnetic reflections of `link`'s structure in use: the typed one when its mode is
+/// manual, else the one crysta derives from the magnetic form factors. Absent when nothing is left out, the
+/// link belongs to no project, or its structure has no moments.
+std::optional<double> magnetic_d_min_in_use(const LinkedStructure& link);
 
 /// One value of a shape model's crystallite (ADR-0129) and its s.u. from the last fit: "crystallite_volume"
 /// (nm³), "crystallite_diameter" (the equivalent sphere's, nm), and "crystallite_lvol_<n>", "crystallite_larea_<n>"
