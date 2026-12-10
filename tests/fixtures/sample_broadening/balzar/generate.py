@@ -103,7 +103,9 @@ def project_files(name):
     raw = source_bytes(source)
     identifiers = ISOTROPIC if name == 'd1a-isotropic' else ELLIPSOID
     free = '()' if standard else ''
-    peaks = ''.join(f'_peak.{key} {value}{free}\n' for key, value in INSTRUMENT_WIDTHS.items())
+    peaks = ''.join(
+        f'_instrument_profile.{key} {value}{free}\n' for key, value in INSTRUMENT_WIDTHS.items()
+    )
     experiment = (
         HEADER
         + peaks
@@ -250,7 +252,8 @@ _peak_profile.cutoff_widths 12
     # Keep the published HRPD asymmetry and geometry while calibrating the core widths.
     free_widths = BIRMINGHAM_WIDTHS if beam == 'birmingham' else HRPD_FREE_WIDTHS
     peaks = ''.join(
-        f'_peak.{key} {value}{free if key in free_widths else ""}\n' for key, value in widths
+        f'_instrument_profile.{key} {value}{free if key in free_widths else ""}\n'
+        for key, value in widths
     )
     experiment = f"""\
 data_{beam}

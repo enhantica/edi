@@ -199,6 +199,7 @@ def test_saved_byte_inventory_covers_every_current_cli_and_corpus_project(tmp_pa
         == current_cases
         | {
             'repo:docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project',
+            'repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan/project',
             'repo:docs/user/cli/pd-neut-tof_diamond-dream_mcstas/project',
             'repo:docs/user/cli/pd-xray-cwl_latp_scan-4f/project',
             'repo:docs/user/cli/pd-xray-cwl_lif_single/project',

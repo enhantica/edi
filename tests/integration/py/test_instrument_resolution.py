@@ -17,6 +17,7 @@ import gemmi
 import numpy as np
 import pytest
 
+from tests.fixtures import instrument_cif_source as native
 from tools.testing.fit_policy import FitPolicyViolation
 
 FIXTURES = Path(__file__).resolve().parents[2] / 'fixtures' / 'instrument_resolution'
@@ -44,7 +45,7 @@ def _experiment(name, *, tof):
         name=name,
         beam_mode='time-of-flight' if tof else 'constant wavelength',
         radiation_probe='neutron',
-        peak_type='tof-jorgensen-von-dreele' if tof else 'cwl-tch-pseudo-voigt-fcj',
+        peak_type='tof_jorgensen_von_dreele' if tof else 'cwl_tch_pseudo_voigt_fcj',
     )
 
 
@@ -72,7 +73,7 @@ def test_instprm_export_preserves_gsas_instrument_values(tmp_path, oracle):
     experiment.save_instrument_file(str(exported))
     reopened = _experiment('reopened', tof=tof)
     reopened.load_instrument_file(str(exported))
-    assert reopened.peak.type == experiment.peak.type, (
+    assert reopened.peak_profile.function == experiment.peak_profile.function, (
         'Standalone GSAS-II export must preserve the effective profile family on reread.'
     )
     reexported = tmp_path / 'reopened.instprm'
@@ -129,9 +130,9 @@ UVWXYZ 0.275264 -0.393932 0.216173 0.00317 0.01240 0.00419
             'FullProf Res=1 must preserve the independent neutron wavelength in angstroms.'
         )
         for field, value in expected.items():
-            assert getattr(experiment.peak, field).value == pytest.approx(value, rel=1e-6), (
-                f'The FullProf reader must recover the independent {field} on both reads.'
-            )
+            assert getattr(experiment.instrument_profile, field).value == pytest.approx(
+                value, rel=1e-6
+            ), f'The FullProf reader must recover the independent {field} on both reads.'
 
 
 def test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock(tmp_path):
@@ -160,8 +161,8 @@ def test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock(tmp_path)
         'The saved instrument must reopen in the locked state.'
     )
     with pytest.raises((ValueError, RuntimeError), match=r'(?i)lock'):
-        experiment.peak.broad_gauss_w.free = True
-    assert experiment.peak.broad_gauss_w.free is False, (
+        experiment.instrument_profile.broad_gauss_w.free = True
+    assert experiment.instrument_profile.broad_gauss_w.free is False, (
         'A refused fit edit must leave the file Gaussian width fixed.'
     )
     experiment.instrument.calib_twotheta_offset.free = True
@@ -169,8 +170,8 @@ def test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock(tmp_path)
         'The zero offset must remain editable while the instrument file is locked.'
     )
     experiment.instrument_locked = False
-    experiment.peak.broad_gauss_w.free = True
-    assert experiment.peak.broad_gauss_w.free is True, (
+    experiment.instrument_profile.broad_gauss_w.free = True
+    assert experiment.instrument_profile.broad_gauss_w.free is True, (
         'Explicit unlock must permit the loaded Gaussian width to enter a fit.'
     )
 
@@ -200,7 +201,8 @@ def _calculate_gsas_profile(oracle, axis):
     project.structures.add_from_cif_path(FIXTURES / 'ceria.cif')
     project.experiments.add(_experiment('bank', tof=tof))
     experiment = project.experiments['bank']
-    experiment.linked_structures.create(structure_id=project.structures[0].name, scale=1.0)
+    phase = project.structures[0].name
+    experiment.linked_structures.create(structure_id=phase, scale=1.0)
     experiment.load_instrument_file(
         str(FIXTURES / oracle['input']), bank=oracle['bank'] if tof else None
     )
@@ -208,8 +210,11 @@ def _calculate_gsas_profile(oracle, axis):
     strain = oracle.get('microstrain_ppm', REFERENCE['microstrain_ppm'])
     if tof:
         difc = oracle['instrument']['difC']
-        experiment.peak.broad_lorentz_size.value = 1e-4 * difc / size
-        experiment.peak.broad_lorentz_strain.value = 1e-6 * difc * strain
+        experiment.microstructure.create(
+            structure_id=phase,
+            size_lorentz=1e-4 * difc / size,
+            strain_lorentz=1e-6 * difc * strain,
+        )
         data = edi.PdTofData(
             time_of_flight=axis,
             intensity_meas=np.zeros_like(axis),
@@ -217,8 +222,11 @@ def _calculate_gsas_profile(oracle, axis):
         )
     else:
         wavelength = oracle['instrument']['Lam']
-        experiment.peak.broad_lorentz_size.value = 0.018 * wavelength / (math.pi * size)
-        experiment.peak.broad_lorentz_strain.value = 0.00018 * strain / math.pi
+        experiment.microstructure.create(
+            structure_id=phase,
+            size_lorentz=0.018 * wavelength / (math.pi * size),
+            strain_lorentz=0.00018 * strain / math.pi,
+        )
         data = edi.PdCwlData(
             two_theta=axis,
             intensity_meas=np.zeros_like(axis),
@@ -314,6 +322,8 @@ def test_hrpd_bank_2_keeps_tail_from_below_measured_range():
 def _save_experiment_block(experiment, directory):
     project = edi.Project(name='experiment_round_trip')
     project.experiments.clear()
+    if experiment.linked_structures:
+        project.structures.add_from_cif_str(native.PHASE)
     project.experiments.add(experiment)
     project.save_as(directory)
     source = directory / 'experiments' / f'{experiment.name}.edi'
@@ -322,10 +332,10 @@ def _save_experiment_block(experiment, directory):
 
 _NATIVE_STANDARD = (
     'data_standard\n'
-    '_edi.schema_version 3\n'
+    '_edi.schema_version 6\n'
     '_experiment_type.sample_form powder\n'
     '_experiment_type.scattering_type bragg\n'
-    '_peak.cutoff_fwhm 12\n'
+    '_peak_profile.cutoff_widths 12\n'
     '_experiment_type.radiation_probe neutron\n'
 )
 
@@ -361,24 +371,21 @@ def test_native_instrument_round_trip_preserves_every_table_knot(tmp_path, tof):
         )
         setup = (
             "_experiment_type.beam_mode 'time-of-flight'\n"
-            '_peak.type tof-jorgensen-von-dreele\n'
+            '_peak_profile.function tof_jorgensen_von_dreele\n'
             '_instrument.calib_d_to_tof_linear 48235.19\n'
             '_instrument.calib_d_to_tof_offset 8\n'
             '_instrument.calib_d_to_tof_quadratic 1.72\n'
             '_instrument.setup_twotheta_bank 168.33\n'
-            '_peak.broad_gauss_sigma_0 25\n'
-            '_peak.broad_gauss_sigma_1 221.2\n'
-            '_peak.broad_gauss_sigma_2 0\n'
-            '_peak.broad_lorentz_gamma_0 4\n'
-            '_peak.broad_lorentz_gamma_1 0\n'
-            '_peak.broad_lorentz_gamma_2 0\n'
-            '_peak.broad_gauss_strain 0\n'
-            '_peak.broad_lorentz_size 0\n'
-            '_peak.broad_lorentz_strain 0\n'
-            '_peak.rise_alpha_0 0\n'
-            '_peak.rise_alpha_1 0.1272\n'
-            '_peak.decay_beta_0 0.025998\n'
-            '_peak.decay_beta_1 0.007945\n'
+            '_instrument_profile.broad_gauss_sigma_0 25\n'
+            '_instrument_profile.broad_gauss_sigma_1 221.2\n'
+            '_instrument_profile.broad_gauss_sigma_2 0\n'
+            '_instrument_profile.broad_lorentz_gamma_0 4\n'
+            '_instrument_profile.broad_lorentz_gamma_1 0\n'
+            '_instrument_profile.broad_lorentz_gamma_2 0\n'
+            '_instrument_profile.rise_alpha_0 0\n'
+            '_instrument_profile.rise_alpha_1 0.1272\n'
+            '_instrument_profile.decay_beta_0 0.025998\n'
+            '_instrument_profile.decay_beta_1 0.007945\n'
         )
     else:
         columns = ('two_theta', 'broad_gauss_fwhm', 'broad_lorentz_fwhm', 'centre_shift')
@@ -388,34 +395,37 @@ def test_native_instrument_round_trip_preserves_every_table_knot(tmp_path, tof):
         )
         setup = (
             "_experiment_type.beam_mode 'constant wavelength'\n"
-            '_peak.type cwl-tch-pseudo-voigt-fcj\n'
-            '_peak.asym_fcj_1 0\n'
-            '_peak.asym_fcj_2 0\n'
+            '_peak_profile.function cwl_tch_pseudo_voigt_fcj\n'
+            '_instrument_profile.asym_fcj_sl 0\n'
+            '_instrument_profile.asym_fcj_dl 0\n'
             '_instrument.setup_wavelength 1.54056\n'
             '_instrument.calib_twotheta_offset 0\n'
-            '_peak.broad_gauss_u 0\n'
-            '_peak.broad_gauss_v 0\n'
-            '_peak.broad_gauss_w 0.007\n'
-            '_peak.broad_lorentz_x 0\n'
-            '_peak.broad_lorentz_y 0.025\n'
+            '_instrument_profile.broad_gauss_u 0\n'
+            '_instrument_profile.broad_gauss_v 0\n'
+            '_instrument_profile.broad_gauss_w 0.007\n'
+            '_instrument_profile.broad_lorentz_x 0\n'
+            '_instrument_profile.broad_lorentz_y 0.025\n'
         )
     authored = tmp_path / 'standard.edi'
     authored.write_text(
         _NATIVE_STANDARD
         + setup
-        + '_peak.broad_gauss_size 0.125\n'
-        + '_peak.resolution_kind table\nloop_\n'
-        + ''.join(f'_peak_table.{column}\n' for column in columns)
+        + 'loop_\n_linked_structure.structure_id\n_linked_structure.scale\nphase 1\n'
+        'loop_\n_microstructure.structure_id\n_microstructure.size_model\n'
+        '_microstructure.strain_model\n_microstructure.size_gauss\n'
+        'phase isotropic none 0.125\n'
+        + '_instrument_profile.kind table\nloop_\n'
+        + ''.join(f'_instrument_profile_table.{column}\n' for column in columns)
         + ''.join(' '.join(map(str, row)) + '\n' for row in expected),
         encoding='utf-8',
     )
 
     # Nontrivial decimal knots, rate/width conventions, and signed shifts specified above.
     def check_table(block):
-        assert gemmi.cif.as_string(block.find_value('_peak.resolution_kind')) == 'table', (
+        assert gemmi.cif.as_string(block.find_value('_instrument_profile.kind')) == 'table', (
             'The selected table representation must survive an experiment save.'
         )
-        actual = block.find('_peak_table.', list(columns))
+        actual = block.find('_instrument_profile_table.', list(columns))
         assert tuple(tuple(float(cell) for cell in row) for row in actual) == expected, (
             'Every calibration knot and signed shift must survive exactly.'
         )
@@ -423,16 +433,18 @@ def test_native_instrument_round_trip_preserves_every_table_knot(tmp_path, tof):
     experiment = edi.ExperimentFactory.from_cif_path(authored)
     block = _save_experiment_block(experiment, tmp_path / 'native')
     check_table(block)
-    assert float(block.find_value('_peak.broad_gauss_size')) == 0.125, (
-        'Loading a native experiment must also bring its sample profile.'
-    )
+    assert [
+        (phase, float(value))
+        for phase, value in block.find('_microstructure.', ['structure_id', 'size_gauss'])
+    ] == [('phase', 0.125)], 'Loading a native experiment must also bring its sample profile.'
 
     cif = tmp_path / 'calibration.cif'
     cif.write_text(authored.read_text(encoding='utf-8'), encoding='utf-8')
     receiver = _experiment('other_sample', tof=tof)
-    receiver.peak.broad_gauss_size.value = 0.375
+    receiver.linked_structures.create(structure_id='phase', scale=1.0)
+    receiver.microstructure.create(structure_id='phase', size_gauss=0.375)
     receiver.load_instrument_file(str(cif))
-    assert receiver.peak.broad_gauss_size.value == 0.375, (
+    assert receiver.microstructure['phase'].size_gauss.value == 0.375, (
         'The foreign CIF instrument selector must leave the receiving sample width intact.'
     )
     assert receiver.instrument_file == cif.name and receiver.instrument_locked, (
@@ -445,41 +457,42 @@ def test_native_instrument_round_trip_keeps_independent_cw_laws(tmp_path):
     # The same U, V, W have different meanings in degrees and tan(theta).
     # Persist the selected bases and the coefficients at project save precision.
     expected = {
-        '_peak.broad_gauss_u': 0.000002134695143769,
-        '_peak.broad_gauss_v': -0.000137239374527,
-        '_peak.broad_gauss_w': 0.024783452930823,
-        '_peak.broad_lorentz_x': 0.012341591726841,
-        '_peak.broad_lorentz_y': 0.032541349883619,
-        '_peak.broad_lorentz_z': 0.005194138736212,
+        '_instrument_profile.broad_gauss_u': 0.000002134695143769,
+        '_instrument_profile.broad_gauss_v': -0.000137239374527,
+        '_instrument_profile.broad_gauss_w': 0.024783452930823,
+        '_instrument_profile.broad_lorentz_x': 0.012341591726841,
+        '_instrument_profile.broad_lorentz_y': 0.032541349883619,
+        '_instrument_profile.broad_lorentz_z': 0.005194138736212,
     }
     source = tmp_path / 'standard.edi'
     source.write_text(
         _NATIVE_STANDARD + "_experiment_type.beam_mode 'constant wavelength'\n"
         '_instrument.setup_wavelength 1.54056\n'
         '_instrument.calib_twotheta_offset 0\n'
-        '_peak.type cwl-tch-pseudo-voigt-fcj\n'
-        '_peak.gauss_law two_theta\n'
-        '_peak.lorentz_law tan\n' + ''.join(f'{tag} {value}\n' for tag, value in expected.items()),
+        '_peak_profile.function cwl_tch_pseudo_voigt_fcj\n'
+        '_instrument_profile.broad_gauss_law two_theta\n'
+        '_instrument_profile.broad_lorentz_law tan_theta\n'
+        + ''.join(f'{tag} {value}\n' for tag, value in expected.items()),
         encoding='utf-8',
     )
     experiment = edi.ExperimentFactory.from_cif_path(source)
     block = _save_experiment_block(experiment, tmp_path / 'reopened')
-    law = gemmi.cif.as_string(block.find_value('_peak.gauss_law'))
+    law = gemmi.cif.as_string(block.find_value('_instrument_profile.broad_gauss_law'))
     assert law == 'two_theta', (
         'Saving the loaded native experiment must preserve the non-default Gaussian angular basis.'
     )
-    lorentz = block.find_value('_peak.lorentz_law')
-    assert not lorentz or gemmi.cif.as_string(lorentz) == 'tan', (
+    lorentz = block.find_value('_instrument_profile.broad_lorentz_law')
+    assert not lorentz or gemmi.cif.as_string(lorentz) == 'tan_theta', (
         'The Lorentzian basis must remain independently tan when Gaussian uses two theta.'
     )
     # Crysta ADR-0092 §7 specifies six significant digits for values without an s.u.
     saved = {
-        '_peak.broad_gauss_u': 0.00000213470,
-        '_peak.broad_gauss_v': -0.000137239,
-        '_peak.broad_gauss_w': 0.0247835,
-        '_peak.broad_lorentz_x': 0.0123416,
-        '_peak.broad_lorentz_y': 0.0325413,
-        '_peak.broad_lorentz_z': 0.00519414,
+        '_instrument_profile.broad_gauss_u': 0.00000213470,
+        '_instrument_profile.broad_gauss_v': -0.000137239,
+        '_instrument_profile.broad_gauss_w': 0.0247835,
+        '_instrument_profile.broad_lorentz_x': 0.0123416,
+        '_instrument_profile.broad_lorentz_y': 0.0325413,
+        '_instrument_profile.broad_lorentz_z': 0.00519414,
     }
     assert {tag: float(block.find_value(tag)) for tag in saved} == saved, (
         'Native CW must preserve all six coefficients at documented save precision.'
@@ -497,14 +510,14 @@ def test_native_instrument_round_trip_keeps_the_tof_crossover_law(tmp_path):
         '_instrument.calib_d_to_tof_thermal_reciprocal': 19.9522,
         '_instrument.calib_crossover_position': 1.264,
         '_instrument.calib_crossover_width': 2.363,
-        '_peak.rise_epithermal_0': 1.4705,
-        '_peak.decay_epithermal_0': 2.483,
-        '_peak.rise_epithermal_1': -0.8533,
-        '_peak.decay_epithermal_1': 9.298,
-        '_peak.rise_thermal_0': 7.387,
-        '_peak.decay_thermal_0': 27.18,
-        '_peak.rise_thermal_1': 4.0124,
-        '_peak.decay_thermal_1': 4.733,
+        '_instrument_profile.rise_time_epithermal_0': 1.4705,
+        '_instrument_profile.decay_time_epithermal_0': 2.483,
+        '_instrument_profile.rise_time_epithermal_1': -0.8533,
+        '_instrument_profile.decay_time_epithermal_1': 9.298,
+        '_instrument_profile.rise_time_thermal_0': 7.387,
+        '_instrument_profile.decay_time_thermal_0': 27.18,
+        '_instrument_profile.rise_time_thermal_1': 4.0124,
+        '_instrument_profile.decay_time_thermal_1': 4.733,
     }
     source = tmp_path / 'standard.edi'
     source.write_text(
@@ -512,21 +525,17 @@ def test_native_instrument_round_trip_keeps_the_tof_crossover_law(tmp_path):
         '_instrument.setup_twotheta_bank 144.845\n'
         '_instrument.calib_d_to_tof_law crossover\n'
         '_instrument.calib_d_to_tof_quadratic 0\n'
-        '_peak.type tof-jorgensen-von-dreele\n'
-        '_peak.rise_alpha_0 0\n'
-        '_peak.rise_alpha_1 0\n'
-        '_peak.decay_beta_0 0\n'
-        '_peak.decay_beta_1 0\n'
-        '_peak.broad_gauss_sigma_0 3.5544\n'
-        '_peak.broad_gauss_sigma_1 33.0419\n'
-        '_peak.broad_gauss_sigma_2 0\n'
-        '_peak.broad_lorentz_gamma_0 0\n'
-        '_peak.broad_lorentz_gamma_1 0\n'
-        '_peak.broad_lorentz_gamma_2 0\n'
-        '_peak.broad_gauss_size 0\n'
-        '_peak.broad_gauss_strain 0\n'
-        '_peak.broad_lorentz_size 0\n'
-        '_peak.broad_lorentz_strain 0\n'
+        '_peak_profile.function tof_jorgensen_von_dreele\n'
+        '_instrument_profile.rise_alpha_0 0\n'
+        '_instrument_profile.rise_alpha_1 0\n'
+        '_instrument_profile.decay_beta_0 0\n'
+        '_instrument_profile.decay_beta_1 0\n'
+        '_instrument_profile.broad_gauss_sigma_0 3.5544\n'
+        '_instrument_profile.broad_gauss_sigma_1 33.0419\n'
+        '_instrument_profile.broad_gauss_sigma_2 0\n'
+        '_instrument_profile.broad_lorentz_gamma_0 0\n'
+        '_instrument_profile.broad_lorentz_gamma_1 0\n'
+        '_instrument_profile.broad_lorentz_gamma_2 0\n'
         + ''.join(f'{tag} {value}\n' for tag, value in expected.items()),
         encoding='utf-8',
     )
@@ -582,7 +591,7 @@ Si Si a Biso 0 0 0 1 0
         name='bank',
         beam_mode='constant wavelength',
         radiation_probe='neutron',
-        peak_type='cwl-gaussian',
+        peak_type='cwl_gaussian',
     )
     project.experiments.add(experiment)
     bank = project.experiments['bank']
@@ -590,9 +599,9 @@ Si Si a Biso 0 0 0 1 0
     bank.linked_structures[0].scale.free = True
     bank.instrument.setup_wavelength.value = 1.0
     bank.instrument.calib_twotheta_offset.value = offset
-    bank.peak.broad_gauss_u.value = 0.0
-    bank.peak.broad_gauss_v.value = 0.0
-    bank.peak.broad_gauss_w.value = 0.035
+    bank.instrument_profile.broad_gauss_u.value = 0.0
+    bank.instrument_profile.broad_gauss_v.value = 0.0
+    bank.instrument_profile.broad_gauss_w.value = 0.035
     delta = (native_axis - (60 + offset)) / fwhm
     bank.data = edi.PdCwlData(
         two_theta=native_axis,
@@ -606,9 +615,9 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
     def instrument_parameters(bank):
         return (
             bank.instrument.setup_wavelength,
-            bank.peak.broad_gauss_u,
-            bank.peak.broad_gauss_v,
-            bank.peak.broad_gauss_w,
+            bank.instrument_profile.broad_gauss_u,
+            bank.instrument_profile.broad_gauss_v,
+            bank.instrument_profile.broad_gauss_w,
         )
 
     def instrument_values(bank):
@@ -620,7 +629,7 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
     standard = _analytic_gaussian_project('standard', 0.2)
     calibration = standard.experiments['bank']
     # The analytic standard has FWHM 0.2 degrees, so its Gaussian W is 0.04 degrees².
-    calibration.peak.broad_gauss_w.value = 0.04
+    calibration.instrument_profile.broad_gauss_w.value = 0.04
     fitted = instrument_values(calibration)
     standard_path = tmp_path / 'standard'
     standard.save_as(standard_path)
@@ -697,12 +706,12 @@ def _check_cli_locked_ceria_fit(tmp_path, command):
     def locked_values(bank):
         return (
             bank.instrument.setup_wavelength.value,
-            bank.peak.broad_gauss_u.value,
-            bank.peak.broad_gauss_v.value,
-            bank.peak.broad_gauss_w.value,
-            bank.peak.broad_lorentz_x.value,
-            bank.peak.broad_lorentz_y.value,
-            bank.peak.broad_lorentz_z.value,
+            bank.instrument_profile.broad_gauss_u.value,
+            bank.instrument_profile.broad_gauss_v.value,
+            bank.instrument_profile.broad_gauss_w.value,
+            bank.instrument_profile.broad_lorentz_x.value,
+            bank.instrument_profile.broad_lorentz_y.value,
+            bank.instrument_profile.broad_lorentz_z.value,
         )
 
     completed = subprocess.run(
@@ -722,8 +731,12 @@ def _check_cli_locked_ceria_fit(tmp_path, command):
         'The persisted Le Mans sample fit must keep the standard widths and wavelength locked.'
     )
     # Balzar et al. (2004), Eq. 18 and Table 4 give 224 Å for Le Mans with standard strain.
-    lorentz = math.pi / 2 * finished.peak.broad_lorentz_size.value
-    gauss = math.sqrt(finished.peak.broad_gauss_size.value) / 2 * math.sqrt(math.pi / math.log(2))
+    lorentz = math.pi / 2 * finished.microstructure['broadened'].size_lorentz.value
+    gauss = (
+        math.sqrt(finished.microstructure['broadened'].size_gauss.value)
+        / 2
+        * math.sqrt(math.pi / math.log(2))
+    )
     ratio = lorentz / (math.sqrt(math.pi) * gauss)
     breadth = gauss * math.exp(-(ratio**2)) / math.erfc(ratio)
     size = finished.instrument.setup_wavelength.value / math.radians(breadth)
