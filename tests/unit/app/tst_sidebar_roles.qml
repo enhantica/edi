@@ -57,14 +57,13 @@ TestCase {
                 verify(sidebar, "The current workflow page has a real sidebar for " + name);
                 compare(Array.from(sidebar.tabs).map(tab => tab.objectName), tabs.map(tab => "sideBar.tab." + tab), name + " exposes Main, Extra, Text, Tools and Settings in the approved order");
                 for (const role of ["basic", "extras", "tools", "settings"]) {
+                    const pane = Ui.selectSidebarTab(test, page, role, sidebar);
                     if ((empty[name] ?? []).includes(role)) {
-                        const tab = Array.from(sidebar.tabs).find(item => item.objectName === "sideBar.tab." + role);
-                        verify(tab && tab.visible && !tab.enabled,
-                               name + " keeps its empty " + role + " tab visible but disabled");
-                        verify(!tab.checked, name + " cannot display an empty " + role + " pane");
+                        const invite = Ui.find(pane, "sideBar.note.invite");
+                        verify(invite && /href=["']idea["']/.test(invite.text),
+                               name + " opens an invitation and feedback link on its " + role + " tab");
                         continue;
                     }
-                    const pane = Ui.selectSidebarTab(test, page, role, sidebar);
                     const groups = Ui.groupNames(pane);
                     if (role === "tools") {
                         for (const group of tools[name])

@@ -26,7 +26,7 @@ LOAD_DIALOG_CASES = (
     'test_first_pattern_copied_into_project',
     'test_first_pattern_linked_to_external_file',
 )
-EMPTY_SIDEBARS = {
+INVITATION_TABS = {
     'project': {'tools'},
     'analysis': {'tools'},
     'report': {'extras', 'tools', 'settings'},
@@ -78,7 +78,7 @@ def write_inventory(directory):
     tabs = declared_tabs()
     for page, areas in tabs.items():
         for tab in areas['sidebar']:
-            tab['empty'] = tab['key'] in EMPTY_SIDEBARS.get(page, ())
+            tab['invites_ideas'] = tab['key'] in INVITATION_TABS.get(page, ())
     (directory / 'workflow-tabs.json').write_text(json.dumps(tabs), encoding='utf-8')
 
 

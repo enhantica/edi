@@ -63,23 +63,25 @@ def build():
 
     build_tof_banks(HERE / 'tof_bank.h5')
     build_tof_banks(HERE / 'tof_calibrated_d.h5', in_d_spacing=True)
+    build_tof_banks(HERE / 'tof_calibrated_q.h5', in_q=True)
+    build_calibrated_cw_d(HERE / 'cw_calibrated_d.h5')
     build_tof_banks(HERE / 'tof_missing_unit.h5', calibrated=False)
     build_tof_banks(HERE / 'tof_two_banks.h5', second_bank=True)
     build_uncalibrated_d_bank(HERE / 'tof_d_without_calibration.h5')
     build_uncalibrated_q(HERE / 'q_without_wavelength.h5')
 
 
-def build_tof_banks(path, *, calibrated=True, second_bank=False, in_d_spacing=False):
+def build_tof_banks(path, *, calibrated=True, second_bank=False, in_d_spacing=False, in_q=False):
     with h5py.File(path, 'w') as archive:
         entry = archive.create_group('entry')
         entry.attrs['NX_class'] = 'NXentry'
         instrument = entry.create_group('instrument')
         instrument.attrs.update(NX_class='NXinstrument', name='ISIS')
-        axis = (
-            ('d_spacing', [2.0, 2.5], 'Angstrom')
-            if in_d_spacing
-            else ('tof', [10_000.0, 15_000.0], 'us')
-        )
+        axis = ('tof', [10_000.0, 15_000.0], 'us')
+        if in_d_spacing:
+            axis = ('d_spacing', [2.0, 2.5], 'Angstrom')
+        if in_q:
+            axis = ('Q', [2.0, 3.5], '1/Angstrom')
         nxdata(entry, 'data_bank1', *axis, [64.0, 144.0])
         bank = instrument.create_group('bank1')
         bank.attrs['NX_class'] = 'NXdetector'
@@ -96,6 +98,15 @@ def build_tof_banks(path, *, calibrated=True, second_bank=False, in_d_spacing=Fa
             nxdata(entry, 'data_bank2', 'tof', [11_000.0, 16_000.0], 'us', [25.0, 81.0])
             archive.copy(bank, instrument, name='bank2')
             instrument['bank2/difc'][()] = 80_000.0
+
+
+def build_calibrated_cw_d(path):
+    with h5py.File(path, 'w') as archive:
+        entry = archive.create_group('entry')
+        entry.attrs['NX_class'] = 'NXentry'
+        nxdata(entry, 'data', 'd_spacing', [2.0, 2.5], 'Angstrom', [64.0, 144.0])
+        mono = entry.create_group('instrument/monochromator')
+        mono.create_dataset('wavelength', data=0.15406).attrs['units'] = 'nm'
 
 
 def build_uncalibrated_d_bank(path):

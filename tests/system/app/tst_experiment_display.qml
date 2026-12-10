@@ -122,14 +122,16 @@ TestCase {
                         continue;
                     }
                     const experimentTools = area === "sidebar" && name === "experiment" && tab.key === "tools";
-                    const empty = tab.empty || (experimentTools && !(data.powder && data.measured));
-                    if (empty && button.enabled)
-                        problems.push(label + " is empty but enabled");
-                    if (experimentTools && !empty && !button.enabled)
-                        problems.push(label + " has powder tools but is disabled");
+                    const analysisSettings = area === "sidebar" && name === "analysis" && tab.key === "settings";
+                    const unavailable = (experimentTools || analysisSettings) && !data.measured;
+                    if (unavailable && button.enabled)
+                        problems.push(label + " is enabled despite having no groups for this experiment");
+                    if ((tab.invites_ideas || ((experimentTools || analysisSettings) && !unavailable)) &&
+                        !button.enabled)
+                        problems.push(label + " has an invitation or applicable groups but is disabled");
                     if (area === "main" && tab.key === "meascalc" && !data.measured && button.enabled)
                         problems.push(label + " enables Meas vs calc without measured data");
-                    if (!button.enabled || !button.visible || empty)
+                    if (!button.enabled || !button.visible || unavailable)
                         continue;
                     Ui.click(test, Probe, app, tab.object);
                     if (area === "sidebar") {
@@ -137,9 +139,14 @@ TestCase {
                                   shown.displayedSidebarItem.objectName === "sideBar.content." + tab.key,
                                   2500, label + " opens its own sidebar content");
                         const content = shown.displayedSidebarItem;
-                        if (["sideBar.note.invite", "sideBar.note.waiting"].some(note =>
-                            Render.descendants(content).some(item => item.objectName === note && item.visible)))
-                            problems.push(label + " offers only an empty-content notice");
+                        const invite = Render.descendants(content).find(
+                            item => item.objectName === "sideBar.note.invite" && item.visible);
+                        if (tab.invites_ideas && (!invite || !/href=["']idea["']/.test(invite.text)))
+                            problems.push(label + " is missing its visible invitation and feedback link");
+                        if (!tab.invites_ideas && invite)
+                            problems.push(label + " offers an invitation in place of its applicable groups");
+                        if (experimentTools && data.measured && !Ui.groupNames(content).includes("k_search"))
+                            problems.push(label + " is missing the available k-vector search group");
                     } else {
                         tryVerify(() => button.checked && shown.displayedMainItem !== null, 2500,
                                   label + " opens its own main content");
@@ -182,7 +189,7 @@ TestCase {
         return chart;
     }
 
-    function extrema(block, withSu) {
+    function measuredExtrema(block) {
         const lines = block.trim().split(/\r?\n/);
         const first = lines.findIndex(line => line.startsWith("_data."));
         verify(first >= 0, "The raw bank block has its authored measured data loop");
@@ -193,19 +200,22 @@ TestCase {
         const intensity = tags.indexOf("_data.intensity_meas");
         const uncertainty = tags.indexOf("_data.intensity_meas_su");
         verify(intensity >= 0 && uncertainty >= 0, "The measured loop names its values and uncertainties");
-        let minimum = Infinity;
-        let maximum = -Infinity;
+        let low = Infinity;
+        let high = -Infinity;
+        let uncertaintyLow = Infinity;
         for (; row < lines.length; ++row) {
             const columns = lines[row].trim().split(/\s+/);
             if (columns.length !== tags.length)
                 break;
             const y = Number(columns[intensity]);
-            const su = withSu ? Number(columns[uncertainty]) : 0;
-            minimum = Math.min(minimum, y - su);
-            maximum = Math.max(maximum, y + su);
+            const su = Number(columns[uncertainty]);
+            low = Math.min(low, y);
+            high = Math.max(high, y);
+            uncertaintyLow = Math.min(uncertaintyLow, y - su);
         }
-        verify(Number.isFinite(minimum) && maximum > minimum, "The selected raw bank has a nonzero intensity span");
-        return [minimum, maximum];
+        verify([low, high, uncertaintyLow].every(Number.isFinite) && high > low,
+               "The raw bank has a finite uncertainty edge and a nonzero intensity span");
+        return {low, high, uncertaintyLow};
     }
 
     function test_wish_axis_padding_follows_the_drawn_data() {
@@ -215,29 +225,39 @@ TestCase {
         const blocks = new Map(raw.split(/^data_/m).slice(1).map(block => [block.split(/\s/, 1)[0], block]));
         const names = ["wish_1_10", "wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"];
         compare(Array.from(blocks.keys()), names, "The raw observation file contains each of the five named WISH banks");
+        const styles = ["band", "line", "points", "linePoints"];
+        const project = open(Probe.repoUrl(path(wish)));
         const failures = [];
-        for (const [style, su] of [["line", false], ["band", true]]) {
-            Preferences.patternMeasuredStyle = style;
-            const project = open(Probe.repoUrl(path(wish)));
-            for (const [bank, name] of names.entries()) {
-                project.currentBank = bank;
-                tryVerify(() => !project.calculating && project.currentExperiment.name === name &&
-                          Probe.datasetReady(project), 15000, "The selected WISH bank publishes its observations: " + name);
-                const chart = pattern();
+        for (const [bank, name] of names.entries()) {
+            project.currentBank = bank;
+            tryVerify(() => !project.calculating && project.currentExperiment.name === name &&
+                      Probe.datasetReady(project), 15000, "The selected WISH bank publishes its observations: " + name);
+            const chart = pattern();
+            const styleControl = findChild(chart, "chart.toolbar.measuredStyle");
+            verify(styleControl !== null, "The powder Pattern exposes its measured-style selector");
+            compare(Array.from(styleControl.tokens), styles, "The range check exercises every powder measured style");
+            const axis = findChild(chart, "chart.axis.y");
+            const {low, high, uncertaintyLow} = measuredExtrema(blocks.get(name));
+            const span = high - low;
+            const padding = span / 10;
+            const expected = [low - padding, high + padding];
+            const tolerance = span * 1e-6;
+            if (bank === 0)
+                verify(uncertaintyLow < expected[0],
+                       "The first WISH bank has an uncertainty that extends beyond the required lower bound");
+            for (const [index, style] of styles.entries()) {
+                Preferences.patternMeasuredStyle = style;
+                tryCompare(styleControl, "shownIndex", index, 2500,
+                           "The selected bank is displaying its real measured style: " + style);
                 chart.hideAllButMeasured();
-                const axis = findChild(chart, "chart.axis.y");
-                const [low, high] = extrema(blocks.get(name), su);
-                const pad = (high - low) / 10;
-                const tolerance = (high - low) * 1e-6;
-                const expected = [low - pad, high + pad];
                 verify(waitForPolish(chart) && waitForRendering(chart),
-                       "The selected measured style renders before the axis is compared");
-                if (Math.abs(axis.min - expected[0]) > tolerance || Math.abs(axis.max - expected[1]) > tolerance)
-                    failures.push([style, name, [axis.min, axis.max], expected]);
+                       "The measured-only view renders before reading its fitted axis");
+                const actual = [axis.min, axis.max];
+                if (!actual.every((value, endpoint) => Math.abs(value - expected[endpoint]) <= tolerance))
+                    failures.push([style, name, actual, expected]);
             }
-            Session.closeProject();
         }
-        compare(failures, [], "Each WISH bank pads both raw drawn extrema equally with or without uncertainties");
+        compare(failures, [], "All five WISH banks pad the same raw intensities by a tenth at each end in every powder style");
     }
 
     function test_single_crystal_bars_start_at_zero() {

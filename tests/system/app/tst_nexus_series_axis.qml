@@ -147,7 +147,9 @@ TestCase {
         for (let i = 0; i < expected.length; ++i)
             verify(Math.abs(first[i] - expected[i]) < 1e-8, "The first load uses the source axis at observation " + i);
         const calibration = project.currentExperiment.instrument.parameterNamed("setup_wavelength");
-        const changed = calibration.value * 1.001;
+        // The project writes calibrations without an s.u. at six significant digits.
+        const changed = Number((calibration.value * 1.001).toPrecision(6));
+        verify(changed !== calibration.value, "The six-digit wavelength edit differs from the original");
         calibration.value = changed;
         tryCompare(calibration, "value", changed, 2500, "The experiment wavelength changes before reading another pattern");
         select(project, 2, lastCounts);
@@ -162,7 +164,7 @@ TestCase {
                   "Reopen retains all patterns of the supported series");
         select(reopened, 0, firstCounts);
         const stored = reopened.currentExperiment.instrument.parameterNamed("setup_wavelength").value;
-        verify(Math.abs(stored - changed) < changed * 1e-7, "Reopen restores the experiment wavelength that was saved");
+        verify(stored === changed, "Reopen restores the exact six-digit wavelength that was saved");
         compare(axis(), first, "Reopening with the changed experiment wavelength preserves the original x values");
         select(reopened, 2, lastCounts);
         compare(axis(), first, "The other pattern preserves its x values after reopening as well");

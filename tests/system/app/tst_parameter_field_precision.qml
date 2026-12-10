@@ -70,6 +70,18 @@ TestCase {
         return cell;
     }
 
+    function editOneDigit(editor, item, full) {
+        const position = full.length - 2;
+        const expected = full.slice(0, position) + "8" + full.slice(position + 1);
+        verify(full[position] !== "8", "The chosen final-place digit changes on the authored value");
+        editor.select(position, position + 1);
+        verify(SettingsProof.key(editor, Qt.Key_8), "The focused editor receives one real digit");
+        tryCompare(editor, "text", expected, 2000, "One digit changes without rounding any of the other digits");
+        verify(SettingsProof.key(editor, Qt.Key_Return), "Return commits the one-digit edit through the real editor");
+        tryCompare(item, "value", Number(expected), 2000,
+                   "The stored parameter differs only at the digit that was edited");
+    }
+
     function test_display_and_full_precision_data() {
         const rows = [
             {page: "structure", group: "cell", name: "cell.length_a", file: "structures/structure.edi",
@@ -124,6 +136,13 @@ TestCase {
         tryCompare(field, "activeFocus", false, 2000, "Focus leaves the field without typing a value");
         compare(snapshot(project, item), before, "Focusing and leaving changes neither the parameter nor Undo history");
 
+        field.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(field, "text", data.full, 2000, "The focused page field starts editing from the original full value");
+        editOneDigit(field, item, data.full);
+        app.contentItem.forceActiveFocus();
+        project.undo();
+        tryCompare(item, "value", Number(data.full), 2000, "One Undo restores the exact page-field value");
+
         const cell = tableCell(item);
         compare(Ui.numericText(cell.text), expected,
                 "The Analysis table shows the same independently expected precision for this parameter");
@@ -135,5 +154,12 @@ TestCase {
         popup.close();
         tryCompare(popup, "opened", false, 2000, "Closing leaves the popup without editing");
         compare(snapshot(project, item), before, "The popup adds no Undo entry and leaves the exact value stored");
+        const editPopup = Ui.parameterPopup(test, cell);
+        const editField = Ui.parameterValue(test, cell, editPopup);
+        Ui.focusParameter(test, editField);
+        tryCompare(editField, "text", data.full, 2000, "The popup starts editing from the original full value");
+        editOneDigit(editField, item, data.full);
+        if (editPopup.opened)
+            editPopup.close();
     }
 }

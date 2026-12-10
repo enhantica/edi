@@ -57,29 +57,34 @@ Item {
             verify(Math.abs(field.item.value - value) < Math.max(1e-8, Math.abs(value) * 1e-12), "The actual field commits the independently requested scale");
             settled();
         }
-        function fitMatchesReset(expected) {
+        function fitMatchesReset(committed) {
             const band = object("chart.series.meas.band");
             const top = ChartOracle.points(object("chart.series.meas.band.top"));
             const bottom = ChartOracle.points(object("chart.series.meas.band.bottom"));
-            verify(top.length === bottom.length && top.every((point, i) => point.x === bottom[i].x),
-                   "The measured band edges pair at identical physical sample coordinates");
-            const dots = object("chart.measured");
-            const line = object("chart.series.meas");
-            const drawn = (band.visible ? top.concat(bottom) : [])
-                        .concat(dots.visible ? SettingsProof.points(dots) : [])
-                        .concat(line.visible ? ChartOracle.points(line) : []);
-            const points = drawn.map(point => point.y).filter(Number.isFinite);
+            verify(band.visible && top.length > 0 && top.length === bottom.length &&
+                   top.every((point, i) => point.x === bottom[i].x),
+                   "The measured band still draws paired uncertainty edges while the range is fitted");
+
+            const measured = Probe.rows(Session.project.currentExperiment.pattern)
+                                  .map(row => row.intensityMeas).filter(Number.isFinite);
+            const background = ChartOracle.points(object("chart.series.bkg"))
+                                          .map(point => point.y).filter(Number.isFinite);
             const calculated = curve();
-            verify(points.length > 0, "The refit reference contains the drawn measured pattern");
-            const low = Math.min(...points, calculated.low), high = Math.max(...points, calculated.high);
-            const below = low - expected.low, above = expected.high - high;
-            verify(below > 0 && above > 0, "The fitted range contains the measured and calculated curves with padding");
-            verify(Math.abs(below - above) < (high - low) * 1e-6,
-                   "The powder range pads the lower and upper drawn extrema by the same amount");
+            verify(measured.length > 0 && background.length > 0,
+                   "The refit reference has measured and background values alongside the calculated curve");
+            const low = Math.min(...measured, ...background, calculated.low);
+            const high = Math.max(...measured, ...background, calculated.high);
+            const span = high - low;
+            verify(span > 0, "The scientific values have a nonzero common span");
+            const padding = span / 10;
+            const tolerance = span * 1e-6;
+            verify(Math.abs(committed.low - (low - padding)) <= tolerance &&
+                   Math.abs(committed.high - (high + padding)) <= tolerance,
+                   "The committed powder range pads the measured, calculated and background extrema by one tenth at both ends");
             const reset = object("chart.toolbar.reset");
             mouseClick(reset, reset.width / 2, reset.height / 2);
             settled();
-            tryVerify(() => same(bounds(), expected), 2000, "The range fitted on commit matches the existing user's fit-to-data zoom reset");
+            tryVerify(() => same(bounds(), committed), 2000, "The range fitted on commit matches the user's fit-to-data zoom reset");
         }
         function open(path) {
             if (field) field.destroy();
@@ -126,6 +131,7 @@ Item {
         function test_drag_holds_and_commits_refit() {
             Preferences.resetToDefaults();
             Preferences.patternMeasuredStyle = "band";
+            Preferences.patternYScale = "linear";
             const parameter = open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project");
             const original = parameter.value, initial = bounds();
             edit(original * 1000);

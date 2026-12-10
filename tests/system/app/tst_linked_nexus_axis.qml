@@ -93,8 +93,10 @@ TestCase {
 
     function test_reopen_preserves_first_loaded_axis_data() {
         return [
-            {tag: "linked-q-with-wavelength", tof: false, name: "q_nm", linked: true, points: 2},
-            {tag: "linked-d-with-calibration", tof: true, name: "tof_calibrated_d", linked: true, points: 2},
+            {tag: "linked-cw-q", tof: false, name: "q_nm", linked: true, points: 2, q: [2, 3.5]},
+            {tag: "linked-cw-d", tof: false, name: "cw_calibrated_d", linked: true, points: 2, d: [2, 2.5]},
+            {tag: "linked-tof-q", tof: true, name: "tof_calibrated_q", linked: true, points: 2, q: [2, 3.5]},
+            {tag: "linked-tof-d", tof: true, name: "tof_calibrated_d", linked: true, points: 2, d: [2, 2.5]},
             {tag: "linked-two-theta", tof: false, name: "centres", linked: true, points: 2},
             {tag: "linked-tof", tof: true, name: "tof_bank", linked: true, points: 2},
             {tag: "copied-q", tof: false, name: "q_without_wavelength", linked: false, points: 2},
@@ -110,10 +112,20 @@ TestCase {
                   observationAxis().length === data.points, 10000, "The first load publishes the exact authored point count");
         const first = observationAxis();
         verify(first.every(Number.isFinite), "The first read publishes finite observation positions");
+        if (data.q || data.d) {
+            const spacing = data.q ? data.q.map(q => 2 * Math.PI / q) : data.d;
+            const expected = spacing.map(d => data.tof ? 7476.91 * d - 1.54 * d * d - 9.29 :
+                    360 / Math.PI * Math.asin(1.5406 / (2 * d))).sort((a, b) => a - b);
+            for (let index = 0; index < expected.length; ++index)
+                verify(Math.abs(first[index] - expected[index]) < 1e-8,
+                       "The first read uses Bragg geometry or the file TOF calibration at point " + index);
+        }
         const field = data.tof ? "calib_d_to_tof_linear" : "setup_wavelength";
         const calibration = project.currentExperiment.instrument.parameterNamed(field);
         verify(calibration !== null && calibration.value > 0, "The loaded experiment has the calibration to change");
-        const changed = calibration.value * 1.001;
+        // The project writes calibrations without an s.u. at six significant digits.
+        const changed = Number((calibration.value * 1.001).toPrecision(6));
+        verify(changed !== calibration.value, "The six-digit calibration edit differs from the original");
         calibration.value = changed;
         tryCompare(calibration, "value", changed, 2500, "The experiment changes its calibration before the save");
         const model = "experiments/" + project.currentExperiment.name + ".edi";
@@ -129,8 +141,8 @@ TestCase {
                   observationAxis().length === data.points, 10000,
                   "The reopened project publishes its NeXus observation positions");
         const reopened = Session.project.currentExperiment.instrument.parameterNamed(field);
-        verify(reopened !== null && Math.abs(reopened.value - changed) <= Math.abs(changed) * 1e-7,
-               "The reader restores the changed experiment calibration from disk");
+        verify(reopened !== null && reopened.value === changed,
+               "The reader restores the exact six-digit calibration from disk");
         compare(observationAxis(), first, "A different saved calibration cannot move the first loaded x values");
     }
 }

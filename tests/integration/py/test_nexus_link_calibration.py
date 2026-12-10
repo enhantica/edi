@@ -1,9 +1,9 @@
 """A local NeXus link cannot change its observation coordinates on a later save."""
 
+import importlib
 import shutil
 from pathlib import Path
 
-import edi
 import gemmi
 import numpy as np
 import pytest
@@ -30,10 +30,50 @@ UNCALIBRATED = (
 )
 CALIBRATED_OR_NATIVE = (
     ('cw', 'q_nm'),
+    ('cw', 'cw_calibrated_d'),
+    ('tof', 'tof_calibrated_q'),
     ('tof', 'tof_calibrated_d'),
     ('cw', 'centres'),
     ('tof', 'tof_bank'),
 )
+
+
+@pytest.fixture
+def library():
+    return importlib.import_module('edi')
+
+
+def source_axis(kind, name):
+    coordinates = {
+        'q_nm': ('q', (2.0, 3.5)),
+        'cw_calibrated_d': ('d', (2.0, 2.5)),
+        'tof_calibrated_q': ('q', (2.0, 3.5)),
+        'tof_calibrated_d': ('d', (2.0, 2.5)),
+    }.get(name)
+    if coordinates is None:
+        return None
+    quantity, source = coordinates
+    values = np.asarray(source)
+    spacing = 2 * np.pi / values if quantity == 'q' else values
+    if kind == 'cw':
+        # The fixture specifies 0.15406 nm. Bragg's law uses the same units as d.
+        converted = np.rad2deg(2 * np.arcsin(1.5406 / (2 * spacing)))
+    else:
+        # The file stores DIFC in us/nm, and DIFA and TZERO in angstrom-based units.
+        converted = 7476.91 * spacing - 1.54 * spacing**2 - 9.29
+    return np.sort(converted)
+
+
+def check_source_axis(kind, source, observed):
+    first = source_axis(kind, source)
+    if first is not None:
+        np.testing.assert_allclose(
+            observed,
+            first,
+            rtol=0,
+            atol=1e-8,
+            err_msg='The first read uses the authored Q or d and the Bragg or TOF relation',
+        )
 
 
 def stage(tmp_path, kind, source, *, linked):
@@ -55,13 +95,13 @@ def stage(tmp_path, kind, source, *, linked):
 
 
 @pytest.mark.parametrize(('kind', 'source'), UNCALIBRATED)
-def test_python_refuses_a_link_without_file_calibration(tmp_path, kind, source):
+def test_python_refuses_a_link_without_file_calibration(tmp_path, library, kind, source):
     _, experiment, _ = stage(tmp_path, kind, source, linked=True)
     with pytest.raises(
-        (edi.IoError, ValueError, RuntimeError),
+        (library.IoError, ValueError, RuntimeError),
         match=r'(?is)(?=.*(?:wavelength|calibration))(?=.*copy.*data.*project)',
     ):
-        edi.ExperimentFactory.from_cif_path(experiment)
+        library.ExperimentFactory.from_cif_path(experiment)
 
 
 @pytest.mark.parametrize(
@@ -72,15 +112,15 @@ def test_python_refuses_a_link_without_file_calibration(tmp_path, kind, source):
     ],
 )
 def test_nexus_observation_axis_survives_a_change_to_project_calibration(
-    tmp_path, kind, source, linked
+    tmp_path, library, kind, source, linked
 ):
     root, experiment, data = stage(tmp_path, kind, source, linked=linked)
     _, name, axis, calibration = TEMPLATES[kind]
-    project = edi.Project.load(root)
+    project = library.Project.load(root)
     if not linked:
         # The Python data-path factory uses this reader. Pass the held calibration as the
         # input to copying so these files can be normalized to the measured axis once.
-        prepared = edi._experiment_with_data_file(project.experiments[name], str(data))
+        prepared = library._experiment_with_data_file(project.experiments[name], str(data))
         project.experiments.clear()
         project.experiments.add(prepared)
     exp = project.experiments[name]
@@ -88,12 +128,13 @@ def test_nexus_observation_axis_survives_a_change_to_project_calibration(
     assert observed.size >= 2 and np.isfinite(observed).all(), (
         'The first read publishes the authored finite NeXus observation axis'
     )
+    check_source_axis(kind, source, observed)
     setting = getattr(exp.instrument, calibration)
-    changed = setting.value * 1.001
+    # The project writes a calibration without an s.u. at six significant digits.
+    changed = float(f'{setting.value * 1.001:.6g}')
+    assert changed != setting.value, 'The six-digit calibration edit differs from the original'
     setting.value = changed
-    assert setting.value == pytest.approx(changed, rel=1e-12), (
-        'The experiment calibration actually changes before saving'
-    )
+    assert setting.value == changed, 'The experiment applies the chosen calibration before saving'
     project.save()
 
     assert (
@@ -102,10 +143,10 @@ def test_nexus_observation_axis_survives_a_change_to_project_calibration(
     ), 'Save retains the external link or embedded observations that the test chose'
     if not linked:
         data.unlink()
-    restored = edi.Project.load(root)
+    restored = library.Project.load(root)
     reopened = restored.experiments[name]
-    assert getattr(reopened.instrument, calibration).value == pytest.approx(changed, rel=1e-7), (
-        'Reopening reads the changed calibration from the saved model'
+    assert getattr(reopened.instrument, calibration).value == changed, (
+        'Reopening reads the exact six-digit calibration from the saved model'
     )
     np.testing.assert_array_equal(
         getattr(reopened.data, axis),

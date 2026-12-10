@@ -102,7 +102,7 @@ TestCase {
                    "The requested file or pattern count appears only in the dialog title");
             for (const [index, prefix] of notes) {
                 const note = items.find(item => typeof item.text === "string" && item.text.startsWith(prefix));
-                verify(note !== undefined && note.visible && note.width > 0 && note.height > 0,
+                verify(note !== undefined && note.visible && note.opacity === 1 && note.width > 0 && note.height > 0,
                        "Every approved description stays visible while selecting " + selected + ": " + prefix);
                 compare(String(note.color), String(Style.Colors.themeForegroundDisabled),
                         "The description uses the subdued label colour");
@@ -136,26 +136,49 @@ TestCase {
         compare(all.text, "Sequential fit: one experiment for all patterns",
                 "The approved first choice does not repeat the number from the title");
         layout(popup, 43802, ["datasets.fileSeries.all", "datasets.fileSeries.first"],
-               [[0, "First fit the first pattern in Single mode."]], "datasets.fileSeries.copy");
+               [[0, "First fit the first pattern in Single mode."],
+                [1, "The experiment gets the first pattern in the file."]], "datasets.fileSeries.copy");
         popup.reject();
     }
 
     function test_dataset_choice_layout() {
         const popup = datasetChoices(["run01_bank1.xye", "run01_bank2.xye", "run02_bank1.xye", "run02_bank2.xye"]);
         compare(popup.title, "Load 4 datasets as", "The title names the four independently supplied files");
+        tryCompare(popup, "previewValid", true, 4000, "The authored files form valid groups before any choice is clicked");
+        verify(waitForPolish(popup.contentItem), "The resolved grouping preview has been laid out");
         layout(popup, 4, ["datasets.separate", "datasets.scan", "datasets.series"],
-               [[1, "First fit the template dataset in Single mode."],
+               [[0, "Each file becomes an experiment of its own,"],
+                [1, "First fit the template dataset in Single mode."],
                 [2, "Each experiment shows its first point."]], "datasets.copy");
         popup.reject();
     }
 
     function test_refused_series_keeps_the_reason() {
         const popup = datasetChoices(["point01.xye", "point02.xye"]);
-        click(findChild(popup.contentItem, "datasets.series"));
-        tryVerify(() => Render.descendants(popup.contentItem).some(item => item.visible &&
-                  typeof item.text === "string" && /do not split into one pattern per experiment/.test(item.text)),
-                  4000, "The refusal explains that these files form only one name pattern");
+        const root = popup.contentItem;
+        const groups = findChild(root, "datasets.series.groups");
+        verify(groups !== null, "The datasets dialog has a grouping preview under the series choice");
+        tryVerify(() => /do not split into one pattern per experiment/.test(groups.text),
+                  4000, "The preview explains that these files form only one name pattern");
+        verify(waitForPolish(root), "The grouping preview lays out before selecting the series");
+        const height = popup.height;
+        const previewHeight = groups.height;
+        verify(previewHeight > 0, "The grouping preview reserves room for the reason");
+        verify(groups.visible && groups.opacity === 0, "The initial joint choice reserves the grouping space without painting the reason");
+        click(findChild(root, "datasets.series"));
+        tryVerify(() => groups.visible && groups.opacity === 1, 2000, "The series choice makes the refusal reason visible");
         verify(!popup.standardButton(Dialog.Ok).enabled, "The invalid series cannot be accepted");
+        verify(waitForPolish(root), "The refusal has finished laying out under the series choice");
+        compare(popup.height, height, "Showing the refusal preserves dialog height");
+        for (const id of ["datasets.scan", "datasets.separate"]) {
+            click(findChild(root, id));
+            tryVerify(() => groups.visible && groups.opacity === 0, 2000,
+                      "Another choice keeps the grouping space without painting the reason");
+            verify(popup.standardButton(Dialog.Ok).enabled, "Another choice can proceed with these files");
+            verify(waitForPolish(root), "The alternate choice has finished laying out");
+            compare(groups.height, previewHeight, "The transparent preview occupies the same room");
+            compare(popup.height, height, "Hiding the refusal preserves dialog height");
+        }
         popup.reject();
     }
 

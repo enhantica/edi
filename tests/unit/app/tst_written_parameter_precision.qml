@@ -107,7 +107,8 @@ Item {
             compare(parameter.hasUncertainty, ref.hasSu, "Optional uncertainty presence is distinct from numerical zero");
             compare(parameter.free, ref.free, "The normal parser retains the supplied free flag");
             verify(parameter.fileValue !== "", "The tested item has a genuine canonical written spelling");
-            compare(Ui.numericText(parameter.fileEditValue), ref.written, "The published editing spelling has the independent Decimal/save meaning");
+            verify(Ui.numericText(parameter.fileEditValue) === ref.value,
+                   "The editing spelling round-trips the independently supplied stored value");
             compare(parameter.fileValue, chosen(ref), "The published display token follows the independent rounding and length rule");
             if (ref.su > 0) {
                 verify(parameter.fileSu !== "", "A positive supplied SU retains its canonical written uncertainty");
@@ -162,10 +163,8 @@ Item {
                     else
                         compare(control.font.pixelSize, wideSize, "The wide allocation restores the ordinary font");
                     verify(!String(control.text).includes("…"), "Numeric display never substitutes an ellipsis");
-                    if (control === controls[1])
-                        compare(Ui.numericText(control.editText), ref.value, "The standalone field keeps the exact value when editing at any width");
-                    else
-                        compare(control.editText, item.fileEditValue, "The table cell keeps its canonical token through every display-only resize");
+                    verify(Ui.numericText(control.editText) === ref.value,
+                           "Both controls retain the exact stored editing value at any width");
                     compare(state(item), before, "Narrow display never mutates the real scientific value, SU, free flag or file pair");
                     compare(control.item, item, "Resizing cannot substitute another parameter owner");
                 }
@@ -203,10 +202,8 @@ Item {
                     tryCompare(control, "text", chosen(ref), 2000, "Positive room preserves the entire selected token");
                     verify(control.font.pixelSize < control.fullMetrics.font.pixelSize, "Positive narrow room scales the displayed token");
                 }
-                if (data.tag === "field")
-                    compare(Ui.numericText(control.editText), ref.value, "Allocation guards preserve the field's exact editing value");
-                else
-                    compare(control.editText, item.fileEditValue, "Allocation guards preserve the table cell's canonical token");
+                verify(Ui.numericText(control.editText) === ref.value,
+                       "Allocation guards preserve the exact stored editing value");
                 compare(state(item), before, "Allocation transitions cannot mutate the original value, SU presence or free flag");
                 compare(control.item, item, "Allocation transitions retain the original typed owner");
                 verify(!String(control.text).includes("…"), "Unallocated and narrow text never substitute an ellipsis");
@@ -244,10 +241,15 @@ Item {
             compare(state(item), before, "Font fitting preserves the original scientific and canonical state");
         }
         function test_noop_and_manual_draft_data() {
-            return [{tag: "cell", component: cellFactory}, {tag: "field", component: fieldFactory}];
+            const consumers = [{tag: "cell", component: cellFactory}, {tag: "field", component: fieldFactory}];
+            return ["signed-owner-1", "six-digit-save"].flatMap(witness => consumers.map(consumer => ({
+                tag: consumer.tag + "-" + witness,
+                component: consumer.component,
+                witness
+            })));
         }
         function test_noop_and_manual_draft(data) {
-            const ref = cases().find(row => row.tag === "iucr_99-signed-owner-1");
+            const ref = cases().find(row => row.tag === "iucr_99-" + data.witness);
             const loaded = open(ref), item = loaded.item, before = state(item);
             const control = createTemporaryObject(data.component, surface, {item});
             verify(control !== null && waitForPolish(control), "The actual editable consumer lays out before pointer and keyboard input");
