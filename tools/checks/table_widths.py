@@ -23,7 +23,17 @@ import tempfile
 from pathlib import Path
 
 SHARED = {'DataTable.qml'}
-EXCEPTIONS = {'DatasetsGroup.qml', 'AboutDialog.qml'}
+# The places each file may keep: its own rule (DatasetsGroup) or a short list. One more is refused.
+EXCEPTIONS = {
+    'AboutDialog.qml': 1,
+    'DatasetsGroup.qml': 1,
+    'DescriptionTab.qml': 2,
+    'ExperimentsGroup.qml': 1,
+    'FitResultsDialog.qml': 1,
+    'MagneticPopup.qml': 1,
+    'SelectorField.qml': 1,
+    'StructuresGroup.qml': 1,
+}
 
 MEASURES = re.compile(r'\b(?:advanceWidth|boundingRect|tightBoundingRect)\s*\(')
 TABLE_CALL = re.compile(r'\b(?:textColumnWidth|naturalTextColumnWidth)\s*\(')
@@ -230,6 +240,15 @@ def self_test() -> int:
                     wrong.append(
                         f'table_widths: {what} was {"accepted" if refused else "refused"}'
                     )
+        # A file with an exception keeps its places and gets no new one.
+        loop = PLANTED['a loop that measures']
+        for name, allowed in EXCEPTIONS.items():
+            kept = Path(folder) / name
+            for count, refused in ((allowed, False), (allowed + 1, True)):
+                kept.write_text('Item {' + loop * count + '\n}\n', encoding='utf-8')
+                if (main([str(kept)], quiet=True) == 1) != refused:
+                    verdict = 'accepted' if refused else 'refused'
+                    wrong.append(f'table_widths: {count} places in {name} were {verdict}')
     for line in wrong:
         print(line, file=sys.stderr)
     return 1 if wrong else 0
@@ -246,7 +265,14 @@ def main(arguments: list[str], *, quiet: bool = False) -> int:
     if not files:
         print('table_widths: no QML file found', file=sys.stderr)
         return 1
-    found = [line for f in files if f.name not in SHARED | EXCEPTIONS for line in problems(f)]
+    found = []
+    for f in files:
+        places = [] if f.name in SHARED else problems(f)
+        allowed = EXCEPTIONS.get(f.name, 0)
+        if len(places) > allowed:
+            found += places
+            if allowed:
+                found.append(f'{f}: {len(places)} places, {allowed} allowed')
     if found and not quiet:
         print('\n'.join(found), file=sys.stderr)
         print(

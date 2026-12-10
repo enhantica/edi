@@ -109,9 +109,10 @@ built from it was accepted on 2026-11-21.
      - a name, ID or file column reads a bounded number of texts, at most 200 in a model of more than 1000 rows;
      - the widths are found at most once per whole change (a load, a replacement, an undo, a project opened), never once
        per row, so a model publishes neighbouring rows together;
-     - only the shared table code (`DataTable.qml` and its functions in `app_info.cpp`) measures rows.
-       `tools/checks/table_widths.py` refuses a measuring loop over rows in any other QML file. `DatasetsGroup.qml`, which
-       shares its room by its own rule, and `AboutDialog.qml`, a short fixed list, are its only exceptions.
+     - only the shared code (`DataTable.qml` and its functions in `app_info.cpp`, and `ApplicationInfo.widestOfRows`
+       for a drop-down list) chooses which rows are measured. `tools/checks/table_widths.py` refuses a measuring loop over
+       rows in any other QML file. Its exceptions are `DatasetsGroup.qml`, which shares its room by its own rule, and a
+       few files whose lists are short, each with the number of places it may keep.
    - **T6** Column positions and widths do not change (± 0 px) across an edit, a type change (Biso to Uani), a fit, a
      load of the same project, a page switch and back, and every frame of a fast scroll.
      Numeric cells measure the complete decimal or scientific form, including the leading sign and the exponent.
