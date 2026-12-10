@@ -24,3 +24,13 @@ def write_pattern(directory, name, contents):
     file = directory / name
     file.write_bytes(contents.encode('ascii'))
     return file
+
+
+def noisy_tof_rows():
+    """Two overlapping grids with 12 noisy bins at opposite ends."""
+    intensity = [60, 140] * 6 + [100] * 40 + [110] * 12
+    x = range(3010, 4271, 20)
+    return (
+        list(zip(x, intensity, [2] * 64, strict=True)),
+        list(zip(x, [2 * y for y in reversed(intensity)], [4] * 64, strict=True)),
+    )

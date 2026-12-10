@@ -10,12 +10,14 @@ import "MeasuredLoad.js" as MeasuredLoad
 ExperimentWorkflowSession {
     property var gsasInput
 
-    function prepare(supplied = true) {
+    function prepare(supplied = true, structure = null) {
         resetProject(false);
         const record = SettingsProof.fileObservation(mailbox, "gsas.json");
         verify(record.exists, "The GSAS load uses independently authored detector files");
         gsasInput = JSON.parse(record.text);
         const project = Session.project;
+        if (structure !== null)
+            verify(project.loadStructure(structure), "The measured fit has a valid independent crystal structure");
         verify(project.createExperiment(), "The measured data has a powder experiment to load into");
         verify(project.setExperimentType(project.currentExperimentIndex, "beamMode", "time-of-flight"),
                "The initial experiment uses a TOF instrument");
@@ -345,6 +347,157 @@ ExperimentWorkflowSession {
         } finally {
             project.filesHoldGsas.disconnect(gsas);
             project.filesChecked.disconnect(checked);
+        }
+    }
+
+    function check_batch_difc_identity_data() {
+        return [{tag: "two-gsas"}, {tag: "with-text"}];
+    }
+
+    function check_batch_difc_identity(data) {
+        const project = prepare(false);
+        const sources = gsasInput.selection;
+        const before = project.experiments.count;
+        const beforeGroups = project.experimentGroups.count;
+        const previous = project.startedDataLoad();
+        const settlements = [];
+        const record = (id, loaded) => settlements.push([id, loaded]);
+        project.askDataLoadOptions = true;
+        project.dataLoadSettled.connect(record);
+        try {
+            openPage({page: AppState.Page.Experiment, group: "experiments"});
+            pageControl("group.experiments").askDatasets(project.currentExperiment, sources.map(source => source.url));
+            const dialog = () => Probe.objectsNamed(app, "datasets.choice").find(item => item.opened);
+            tryVerify(() => {
+                settle();
+                return !!dialog();
+            }, 8000, "The selected GSAS and text files reach the normal organization choice");
+            compare(dialog().asScan, false, "Two selected files default to separate experiments");
+            click(dialog().standardButton(Dialog.Ok));
+
+            let panel;
+            tryVerify(() => {
+                settle();
+                panel = findChild(app, "dataLoad.options");
+                return panel?.opened && project.startedDataLoad() !== previous;
+            }, 8000, "The separate experiments reach the normal calibration question");
+            const label = Session.label("instrument.calib_d_to_tof_linear");
+            const title = field => field.parameter.shortPrettyName;
+            const fields = panel.essentials.map(value =>
+                findChild(panel.contentItem, "dataLoad.essential." + value.item)).filter(field =>
+                field?.visible && !field.readOnly && title(field).includes(label));
+            compare(fields.length, 2, "Two missing DIFCs yield two visible editable fields");
+            for (const [index, source] of sources.entries()) {
+                const plain = data.tag === "with-text" && index === 1;
+                const field = fields.find(input => plain ? title(input) === label :
+                    title(input).includes(source.file) && /\bbank\s*0*1\b/i.test(title(input)));
+                verify(field !== undefined, "Each DIFC input identifies its file and bank, or stays general for plain text");
+                field.text = String(source.banks[0].difc);
+            }
+            const request = project.startedDataLoad();
+            MeasuredLoad.confirm(this, app);
+            tryVerify(() => settlements.length === 1, 10000, "The joint selection reaches a single terminal result");
+            compare(settlements, [[request, true]], "The distinct answers are admitted together");
+            compare(project.experimentGroups.count, beforeGroups + sources.length,
+                    "Each selected file is published as its own experiment group");
+            const expected = sources.flatMap(source => source.banks.map(bank => ({rows: bank.rows, difc: bank.difc, file: source.file})));
+            compare(project.experiments.count, before + expected.length,
+                    "The published runs contain every authored detector exactly once");
+            for (let index = before; index < project.experiments.count; ++index) {
+                project.currentExperimentIndex = index;
+                let entry = -1;
+                tryVerify(() => {
+                    const experiment = project.currentExperiment;
+                    const x = measured(experiment)[0]?.[0];
+                    entry = expected.findIndex(bank => bank.file === experiment.dataFile && bank.rows[0][0] === x);
+                    return entry >= 0;
+                }, 5000, "The published detector is identified by its source file and measured axis");
+                const experiment = project.currentExperiment;
+                const bank = expected.splice(entry, 1)[0];
+                observations(project, bank.rows);
+                compare(experiment.instrument.parameterNamed("calib_d_to_tof_linear").value, bank.difc,
+                        "The detector keeps its own entered DIFC or the calibration written in its header");
+            }
+            compare(expected.length, 0, "Every individual answer is checked on the detector that uses it");
+        } finally {
+            project.dataLoadSettled.disconnect(record);
+        }
+    }
+
+    function check_bank_local_exclusions() {
+        const silicon = Probe.repoUrl("tests/fixtures/c12_t3_space_group_code/si_origin_2.edi");
+        const project = prepare(false, silicon);
+        project.askDataLoadOptions = true;
+        MeasuredLoad.run(this, app, project, () => {
+            verify(project.loadDataInto(project.currentExperiment, gsasInput.noisyFile),
+                   "The ordinary measured-data route opens a two-bank file");
+            let panel;
+            tryVerify(() => {
+                settle();
+                panel = findChild(app, "dataLoad.options");
+                return panel?.opened || project.lastError !== "";
+            }, 8000, "Both detectors reach the normal measured-data options window");
+            verify(panel?.opened, "The two banks are admitted before applying the defaults: " + project.lastError);
+            for (const name of ["excludedRegions", "background", "scale"]) {
+                const option = findChild(panel.contentItem, "dataLoad." + name);
+                verify(option?.visible && option.checked, "Every normal automatic option remains checked");
+            }
+        });
+        compare(project.bankLabels.length, 2, "The shared source provides two selectable detectors");
+
+        const coefficients = [];
+        const publishedRanges = [];
+        for (let index = 0; index < 2; ++index) {
+            project.currentBank = index;
+            const expected = gsasInput.noisyBanks[index];
+            observations(project, expected.rows);
+            const experiment = project.currentExperiment;
+            publishedRanges.push(Probe.rows(experiment.excludedRegions).map(row => [Number(row.start), Number(row.end)]));
+
+            // Fit a constant against the published ranges. Its independently
+            // known mean changes if the clean tail from the other bank is lost.
+            verify(experiment.scale !== null, "Each detector has the template's valid crystal structure");
+            experiment.scale.value = 0;
+            experiment.scale.free = false;
+            experiment.backgroundEstimateMode = "manual";
+            experiment.backgroundType = "polynomial";
+            const terms = experiment.backgroundTerms;
+            const original = Probe.rows(terms);
+            for (let row = original.length - 1; row >= 0; --row)
+                if (original[row].order !== 0)
+                    terms.remove(row);
+            if (terms.count === 0)
+                terms.append();
+            const constant = Probe.rows(terms)[0];
+            verify(terms.count === 1 && constant?.order === 0, "Only the constant background is available to fit");
+            constant.coef.value = 50;
+            coefficients.push(constant.coef);
+        }
+        verify(project.setParametersFree(coefficients, true), "Both independent bank constants are free for the joint fit");
+        project.analysis.fittingMode = "joint";
+        tryVerify(() => !project.calculating && project.fit.available, 8000,
+                  "Both detector patterns are ready for the real joint fit");
+        project.fit.start();
+        tryVerify(() => !project.fit.running && project.fit.outcome !== "", 15000,
+                  "The real joint fit reaches a terminal result");
+        compare(project.fit.outcome, "success", "Both bank backgrounds converge in the joint fit: " + project.lastError);
+
+        for (let index = 0; index < 2; ++index) {
+            project.currentBank = index;
+            const expected = gsasInput.noisyBanks[index];
+            observations(project, expected.rows);
+            const pattern = project.currentExperiment.pattern;
+            tryVerify(() => !pattern.stale && Probe.rows(pattern).some(row => row.calcStatus === "incl"),
+                      5000, "The completed fit publishes point membership for the selected detector");
+            const used = Probe.rows(pattern).filter(row => row.calcStatus === "incl" &&
+                         Number.isFinite(row.intensityCalc)).map(row => row.x);
+            compare(used, expected.included, "The real fit uses exactly the points outside this detector's own exclusion");
+            // Constant sigma within a bank makes the optimum its arithmetic mean.
+            const mean = (40 * 100 + 12 * 110) / 52 * (index + 1);
+            const fitted = Probe.rows(project.currentExperiment.backgroundTerms)[0].coef.value;
+            verify(Math.abs(fitted - mean) < 1e-5, "The fitted background agrees with the hand-calculated mean of the included bins");
+            compare(publishedRanges[index], [expected.excluded],
+                    "The detector retains only the noisy end found in its own pattern");
         }
     }
 
