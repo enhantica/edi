@@ -515,22 +515,43 @@ std::vector<Parameter*> group_members(Project& project, const std::string& key) 
 
 }  // namespace
 
+namespace {
+
+// One Shared declaration as the settle step judges it: whether the project still names the parameter, the group it is
+// kept under, and, in a joint fit, why the group cannot be shared (empty when it can).
+struct SharedAdmission {
+    bool held = false;
+    std::string key;
+    std::string refusal;
+};
+
+SharedAdmission admit_shared(const Project& project, const std::vector<NamedParameter>& named, const std::string& name) {
+    SharedAdmission out;
+    out.held = std::any_of(named.begin(), named.end(), [&](const NamedParameter& each) { return each.unique_name == name; });
+    if (!out.held) return out;
+    out.key = group_key(project, named, name);
+    // A joint group is admitted whole or not at all: a copy missing from an experiment,
+    // or one a user constraint or symmetry sets, drops it, and no copy is changed.
+    if (!project.sequential_fit.declared()) {
+        const Parameter* listed = nullptr;
+        for (const NamedParameter& each : named) {
+            if (each.unique_name == out.key) listed = each.parameter;
+        }
+        out.refusal = listed != nullptr ? share_refusal(project, *listed) : "it is not in the project";
+    }
+    return out;
+}
+
+}  // namespace
+
 std::vector<std::string> shared_group_problems(const Project& project) {
     std::vector<std::string> problems;
     const std::vector<NamedParameter> named = named_parameters(project);
     for (const auto& row : project.sequential_fit.shared) {
         const std::string& name = row->parameter_unique_name.value();
-        const auto listed = std::find_if(named.begin(), named.end(),
-                                         [&](const NamedParameter& each) { return each.unique_name == name; });
-        std::string reason;
-        if (listed == named.end()) {
-            reason = "it is not in the project";
-        } else if (!project.sequential_fit.declared()) {
-            reason = share_refusal(project, *listed->parameter);
-        }
-        if (reason.empty() && suspended_shared_group(project, named, group_key(project, named, name))) {
-            reason = "an instrument file locks it";
-        }
+        const SharedAdmission admission = admit_shared(project, named, name);
+        std::string reason = admission.held ? admission.refusal : "it is not in the project or is set by a relation";
+        if (reason.empty() && suspended_shared_group(project, named, admission.key)) reason = "an instrument file locks it";
         if (!reason.empty()) problems.push_back("Shared '" + name + "': " + reason);
     }
     return problems;
@@ -858,31 +879,15 @@ std::vector<std::string> settle_parametric_shared(Project& project) {
     std::vector<std::string> keys;
     for (std::size_t i = 0; i < project.sequential_fit.shared.size(); ++i) {
         const std::string name = project.sequential_fit.shared[i]->parameter_unique_name.value();
-        bool held = false;
-        for (const NamedParameter& each : named) {
-            held = held || each.unique_name == name;
-        }
-        if (!held) {
+        const SharedAdmission admission = admit_shared(project, named, name);
+        if (!admission.held) {
             notes.push_back("shared parameter '" + name + "' is not in the project or is set by a relation; dropped");
             continue;
         }
-        const std::string key = group_key(project, named, name);
-        // A joint group is admitted whole or not at all: a copy missing from an experiment,
-        // or one a user constraint or symmetry sets, drops it, and no copy is changed.
-        if (!project.sequential_fit.declared()) {
-            const Parameter* listed = nullptr;
-            for (const NamedParameter& each : named) {
-                if (each.unique_name == key) listed = each.parameter;
-            }
-            const std::string refusal = listed != nullptr ? share_refusal(project, *listed) : "it is not in the project";
-            if (!refusal.empty()) {
-                std::string note = "shared parameter '";
-                note += name;
-                note += "' dropped: ";
-                note += refusal;
-                notes.push_back(std::move(note));
-                continue;
-            }
+        const std::string& key = admission.key;
+        if (!admission.refusal.empty()) {
+            notes.push_back("shared parameter '" + name + "' dropped: " + admission.refusal);
+            continue;
         }
         if (key != name) {
             std::string note = "shared parameter '";
