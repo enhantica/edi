@@ -19,13 +19,16 @@ has the newest entries.
   and press **Load** on a row.
 - **Python:** `edi.load_collection("https://example.org/my-data")` reads a collection; `edi.list_data()` and
   `edi.download_data("pd-neut-cwl_lbco-hrpt")` list and download entries of EasyDiffraction's collection.
-- **Command line:** `edi collection list`, `edi collection find ID` and `edi collection fetch ID`, each with
-  `--source URL_OR_FOLDER` for another collection.
+- **Command line:** `edi list-data` and `edi download-data ID` list and download entries of the collection, with the
+  standalone `edi` or with `python -m edi`. The Python package's command line also has `python -m edi collection list`,
+  `python -m edi collection find ID` and `python -m edi collection fetch ID`, each with `--source URL_OR_FOLDER` for
+  another collection.
 
 ## Load from a web address, copy or link
 
-The **Web address** source in **From web…** reads a file, a GitHub file or folder, or a folder that serves an
-`index.json`, from the address you paste. Measured data from the web can be copied into the project or linked: the
+The **Web address** source in **From web…** reads a file, a GitHub file or folder, a folder that serves an
+`index.json`, or a folder whose address returns a plain file listing, from the address you paste. Structures,
+experiments and projects loaded this way are always copied. Measured data from the web can be copied into the project or linked: the
 popup's last row, **Copy data into the project**, is ticked up to 50 MiB. A linked file is saved as its address or
 collection entry with its SHA-256 checksum, kept in a data cache the application, the command line and Python share,
 and downloaded again when a fit needs it. The documentation's guide *Copy or link online data* has the details.

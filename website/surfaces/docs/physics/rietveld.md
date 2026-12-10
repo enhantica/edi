@@ -50,7 +50,7 @@ Every dataset starts from the same template values, so the starting model does n
 
 ## Intensity extraction {#intensity-extraction}
 
-Le Bail and Pawley take each reflection's intensity from the measured pattern instead of calculating it from the atoms. For such a structure the product $s_p\,|F_h|^2$ in the [calculated pattern](#eq-rietveld-pattern) holds one extracted value per reflection, so the atoms, displacements, moments and the phase scale do not enter; the cell, profile, background and zero still do. The method is chosen per structure: see [calculation method](../user-guide/analysis-workflow/structure.md#calculation-method). One value is kept per set of Laue-equivalent reflections, in the units of $|F_h|^2$, so it compares directly with a Rietveld value. R Bragg and weight fractions are not defined for an extracted structure.
+Le Bail and Pawley take each reflection's intensity from the measured pattern instead of calculating it from the atoms. For such a structure the product $s_p\,|F_h|^2$ in the [calculated pattern](#eq-rietveld-pattern) holds one extracted value per reflection, so the atoms, displacements, moments and the phase scale do not enter; the cell, profile, background and zero still do. The exception is a Pawley structure whose intensities are all held, as a FullProf phase with fixed relative intensities imports: the held values, $|F_h|^2$ converted from the file's intensities by dividing out multiplicity and the Lorentz factor at the starting cell, keep their ratios and have no s.u., and the phase scale $s_p$ enters and can be fitted. The method is chosen per structure: see [calculation method](../user-guide/analysis-workflow/structure.md#calculation-method). One value is kept per set of Laue-equivalent reflections, in the units of $|F_h|^2$, so it compares directly with a Rietveld value. R Bragg and weight fractions are not defined for an extracted structure.
 
 ### Le Bail intensity extraction {#le-bail-intensity-extraction}
 
@@ -65,7 +65,7 @@ $p_{hi}$ is reflection $h$'s calculated contribution at point $i$, $b_i$ the bac
 
 ### Pawley intensity extraction {#pawley-intensity-extraction}
 
-Every intensity is a linear parameter of the least-squares fit, fitted together with the cell, profile, background and zero. Reflections that coincide for every allowed cell share one parameter. Reflections that only nearly overlap are pulled towards equal shares, a pull that matters only where the data cannot separate them. No intensity goes below zero. The fit gives a standard uncertainty for each intensity above zero; one held at zero has none.
+Every intensity is a linear parameter of the least-squares fit, fitted together with the cell, profile, background and zero, unless all of a structure's intensities in an experiment are held, when they stay at their values, without an s.u., and its phase scale can be fitted instead. Reflections that coincide for every allowed cell share one parameter. Reflections that only nearly overlap are pulled towards equal shares, a pull that matters only where the data cannot separate them. No intensity goes below zero. The fit gives a standard uncertainty for each intensity above zero; one held at zero has none.
 
 The distinction is described in the [IUCr intensity-extraction overview](https://onlinelibrary.wiley.com/iucr/itc/Ha/ch4o2v0001/sec4o2o2/).
 

@@ -49,7 +49,7 @@ CellLabel {
     font.pixelSize: displayedPixelSize
     // The base's tooltip shows the number in full while the cell shows it shorter or elided.
     fullText: full
-    shortened: shown !== number || truncated
+    shortened: shown !== number || displayedPixelSize < EaStyle.Sizes.fontPixelSize || truncated
 
     FontMetrics {
         id: metrics

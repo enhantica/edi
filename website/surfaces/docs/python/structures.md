@@ -55,7 +55,7 @@ for row in project.experiments[0].extracted_intensities:
     print(row.structure_id, row.index_h, row.index_k, row.index_l, row.f_squared)
 ```
 
-Setting a method the structure cannot take, such as Le Bail for a structure linked to a single crystal, raises a `ValueError` with the reason. The extracted intensities are read-only; `f_squared_su` is set for a Pawley structure. Setting `rietveld` again keeps every atom.
+Setting a method the structure cannot take, such as Le Bail for a structure linked to a single crystal, raises a `ValueError` with the reason. The extracted intensities are read-only; `f_squared_su` is set for a fitted Pawley structure; held rows of a FullProf import with fixed relative intensities have no s.u., and their `f_squared` is the file's intensity converted to F². Setting `rietveld` again keeps every atom.
 
 ## Read a structure file
 
