@@ -1675,7 +1675,12 @@ bool ExperimentViewModel::loadInstrumentFile(const QString& path, const QString&
         return false;
     }
     const QPointer<ExperimentViewModel> self(this);
-    const QString refusal = editor_.apply_undoable(edi::Edit::instrument_file(experiment_, file, bank.toStdString()));
+    const QString refusal = editor_.apply_undoable(
+        edi::Edit::instrument_file(experiment_, file, bank.toStdString()),
+        [name = experiment_.name.value(), file, bank = bank.toStdString()](edi::Project& project) {
+            for (const auto& held : project.experiments)
+                if (held->name.value() == name) edi::load_initial_instrument(*held, *file, bank);
+        });
     if (!self) return refusal.isEmpty();
     setLastError(refusal);
     if (refusal.isEmpty() && !experiment_.instrument_file_note.empty()) {

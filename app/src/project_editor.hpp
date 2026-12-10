@@ -49,6 +49,11 @@ class ProjectEditor {
     virtual QString apply(const edi::Edit& change, bool structural) = 0;
     // The same for a load that replaces many values at once: the project takes one Undo step back.
     virtual QString apply_undoable(const edi::Edit& change) { return apply(change, true); }
+    // The same, for a change whose new values a scan's template takes too: `to_template` makes the change there.
+    virtual QString apply_undoable(const edi::Edit& change, const std::function<void(edi::Project&)>& to_template) {
+        (void)to_template;
+        return apply_undoable(change);
+    }
     virtual QString apply_mode_edit(const edi::Edit& change, const QStringList& = {}) {
         return apply(change, true);
     }

@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T18:07:59Z
+# measured_utc = 2026-12-10T18:45:49Z
 #
 # Recorded from: final.log (20 scoped catalogue fixed-point nodes; previous bank retained)
 # Recorded from: edi-timings.txt at f5d62ac7b (26 scoped nodes; prior bank retained)
@@ -59,6 +59,7 @@
 # Review 31 HDF5 gates failed on 6642aef46; runtimes await a passing replay.
 # Recorded from: focused ADR-0134 grouped WISH calculator round-trip at Edi f165758f4.
 # Recorded from: six scoped Edi CLI cases on a535553ac using the 6f60fd0b9 extension; five expected-red rows await green measurements.
+# Three focused instrument Banks App gates failed on the pre-fix route and remain unmeasured.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -73,12 +74,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315693
+# inventory_python = 315696
 # inventory_cpp = 64
 # inventory_measured = 222261
-# inventory_unmeasured = 93496
+# inventory_unmeasured = 93499
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119625
+# inventory_pr_python = 119628
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -210774,6 +210775,9 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_claude_account_journey.py::t
 0.790	tests/system/app/test_claude_account_journey.py::test_refused_conversation_open_keeps_the_account_connected
 0.005	tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_feedback_attachment_typing.py::test_typing_with_a_real_attachment_stays_responsive
+UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_banks_workflow_app.py::test_data_file_column_follows_the_selected_series_run
+UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_banks_workflow_app.py::test_processed_wish_series_load_reaches_the_template
+UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_banks_workflow_app.py::test_single_block_irf_chooser_reads_the_file_once
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-setup-and-widths]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-table-widths]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-table]
