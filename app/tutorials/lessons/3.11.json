@@ -35,15 +35,15 @@
           "title": "Switch lbco to Le Bail",
           "text": "The example opens with **Calculation** set to **Rietveld**: peak intensities computed from the atoms. Choose **Le Bail** in the **Calculation** column of the **Structures** table.",
           "page": "structure",
-          "target": "structures.calcMethod.0",
-          "check": "pick:structures.calcMethod.0=Le Bail",
+          "target": "structures.calculation.0",
+          "check": "token:structures.calculation.0=le_bail",
           "tab": "basic"
         },
         {
           "title": "Check the calculation method",
           "text": "**Calculation** reads **Le Bail**: the peak intensities now come from the measured pattern, not from the atoms.",
           "page": "structure",
-          "target": "structures.calcMethod.0",
+          "target": "structures.calculation.0",
           "tab": "basic"
         },
         {
@@ -127,15 +127,15 @@
           "title": "Switch pbso4 to Pawley",
           "text": "This example also opens in **Rietveld**. Choose **Pawley** in the **Calculation** column of the **Structures** table.",
           "page": "structure",
-          "target": "structures.calcMethod.0",
-          "check": "pick:structures.calcMethod.0=Pawley",
+          "target": "structures.calculation.0",
+          "check": "token:structures.calculation.0=pawley",
           "tab": "basic"
         },
         {
           "title": "Check the calculation method",
           "text": "**Calculation** reads **Pawley**: each peak intensity becomes a parameter of the fit.",
           "page": "structure",
-          "target": "structures.calcMethod.0",
+          "target": "structures.calculation.0",
           "tab": "basic"
         },
         {
