@@ -1450,14 +1450,18 @@ detail::NativeForm from_engine(crysta::NativeForm form) {
     return {std::move(form.labels), std::move(form.coefficients), form.invariant,
             std::move(form.laue_class), std::move(form.outside), form.reflection, form.equivalent};
 }
+
+std::vector<crysta::HklTerm> to_engine(const std::vector<detail::HklTerm>& form) {
+    std::vector<crysta::HklTerm> native;
+    native.reserve(form.size());
+    for (const detail::HklTerm& term : form) native.push_back({term.powers, term.coefficient});
+    return native;
+}
 }  // namespace
 
 detail::NativeForm detail::native_broadening_form(const Structure& structure, int degree,
                                                 const std::vector<HklTerm>& form) {
-    std::vector<crysta::HklTerm> native;
-    native.reserve(form.size());
-    for (const HklTerm& term : form) native.push_back({term.powers, term.coefficient});
-    return from_engine(crysta::native_form(to_crysta_structure(structure), degree, native));
+    return from_engine(crysta::native_form(to_crysta_structure(structure), degree, to_engine(form)));
 }
 
 detail::NativeForm detail::native_broadening_tensor(const Structure& structure,
@@ -1515,17 +1519,7 @@ detail::NativeFree detail::native_free_set(const std::vector<std::vector<double>
     // An orthonormal basis of the class's span, to split each free source direction into the part the class keeps and
     // the part it holds at zero. The kept part must be one the chosen coefficients vary; the rest the class forbids.
     std::vector<std::vector<double>> basis;
-    for (const auto& vector : native) {
-        std::vector<double> v = vector;
-        for (const auto& b : basis) {
-            const double along = dot(v, b);
-            for (std::size_t k = 0; k < v.size(); ++k) v[k] -= along * b[k];
-        }
-        const double norm = std::sqrt(dot(v, v));
-        if (norm <= 1e-9) continue;
-        for (double& entry : v) entry /= norm;
-        basis.push_back(std::move(v));
-    }
+    for (const auto& vector : native) crysta::extend_orthonormal(basis, vector, 1e-9);
     for (std::size_t j = 0; j < source.size(); ++j) {
         if (!free[j]) continue;
         std::vector<double> kept(source[j].size(), 0.0);
@@ -1538,28 +1532,14 @@ detail::NativeFree detail::native_free_set(const std::vector<std::vector<double>
             refuse(j);
             continue;
         }
-        // kept = sum of weights times the chosen coefficients' vectors, by the normal equations.
-        std::vector<std::vector<double>> system(n, std::vector<double>(n + 1, 0.0));
-        for (std::size_t a = 0; a < n; ++a) {
-            for (std::size_t b = 0; b < n; ++b) system[a][b] = dot(native[chosen[a]], native[chosen[b]]);
-            system[a][n] = dot(native[chosen[a]], kept);
-        }
-        for (std::size_t c = 0; c < n; ++c) {
-            std::size_t pivot = c;
-            for (std::size_t r = c + 1; r < n; ++r)
-                if (std::abs(system[r][c]) > std::abs(system[pivot][c])) pivot = r;
-            std::swap(system[c], system[pivot]);
-            for (std::size_t r = 0; r < n; ++r) {
-                if (r == c || system[c][c] == 0.0) continue;
-                const double factor = system[r][c] / system[c][c];
-                for (std::size_t k = c; k <= n; ++k) system[r][k] -= factor * system[c][k];
-            }
-        }
+        // kept = sum of weights times the chosen coefficients' vectors, by least squares.
+        std::vector<std::vector<double>> columns;
+        for (const std::size_t c : chosen) columns.push_back(native[c]);
+        const std::vector<double> weights = crysta::least_squares_in_basis(columns, kept);
         std::vector<double> rebuilt(kept.size(), 0.0);
         for (std::size_t a = 0; a < n; ++a) {
-            const double weight = system[a][a] != 0.0 ? system[a][n] / system[a][a] : 0.0;
-            out.weights[j][chosen[a]] = weight;
-            for (std::size_t k = 0; k < rebuilt.size(); ++k) rebuilt[k] += weight * native[chosen[a]][k];
+            out.weights[j][chosen[a]] = weights[a];
+            for (std::size_t k = 0; k < rebuilt.size(); ++k) rebuilt[k] += weights[a] * native[chosen[a]][k];
         }
         double miss = 0.0, size = 0.0;
         for (std::size_t k = 0; k < kept.size(); ++k) {
@@ -1572,19 +1552,7 @@ detail::NativeFree detail::native_free_set(const std::vector<std::vector<double>
 }
 
 std::vector<double> detail::monomial_vector(int degree, const std::vector<HklTerm>& form) {
-    std::vector<double> out(static_cast<std::size_t>((degree + 1) * (degree + 2) / 2), 0.0);
-    for (const HklTerm& term : form) {
-        // Index of (i, j, m) with i + j + m = degree, by i descending then j descending.
-        const int i = term.powers[0], j = term.powers[1];
-        std::size_t index = 0;
-        for (int a = degree; a > i; --a) index += static_cast<std::size_t>(degree - a + 1);
-        index += static_cast<std::size_t>(degree - i - j);
-        if (i + j + term.powers[2] != degree || index >= out.size()) {
-            throw std::invalid_argument("a term of another degree in a broadening form");
-        }
-        out[index] += term.coefficient;
-    }
-    return out;
+    return crysta::monomial_coefficients(degree, to_engine(form));
 }
 
 std::string detail::laue_class_name_of(const Structure& structure) {
