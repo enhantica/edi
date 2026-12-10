@@ -370,9 +370,17 @@ ExperimentGroupListModel::ExperimentGroupListModel(QObject* parent)
                      "fittingMode", "firstDataset", "datasetsTag", "fittedCount", "bankCount", "banked"},
                     parent) {}
 
-QVariantList ExperimentGroupListModel::tagsAt(int row, const QString& role) const {
+QList<TagChip> ExperimentGroupListModel::tagsAt(int row, const QString& role) const {
     const QVariant value = get(row, role);
-    return value.typeId() == QMetaType::QVariantList ? value.toList() : QVariantList{value};
+    QList<TagChip> chips;
+    for (const QVariant& tag : value.typeId() == QMetaType::QVariantList ? value.toList() : QVariantList{value}) {
+        const QVariantMap map = tag.toMap();
+        if (map.isEmpty()) continue;
+        chips.append({map.value(QStringLiteral("label")).toString(), map.value(QStringLiteral("glyph")).toString(),
+                      map.value(QStringLiteral("light")).toString(), map.value(QStringLiteral("dark")).toString(),
+                      map.value(QStringLiteral("outlined")).toBool()});
+    }
+    return chips;
 }
 
 void ExperimentGroupListModel::setGroups(const QList<Group>& groups) {
@@ -11675,7 +11683,10 @@ void ProjectViewModel::publish(bool structural) {
     ++model_revision_;  // every publication: modelSnapshot is made again
     if (structural) {
         drag_undo_.reset();  // the parameters it names may be gone; its full record still restores them by name
+        // The publication below checks the spelling; checking it here as well saved the whole project to text twice.
+        registry_->setSpellingDeferred(true);
         registry_->rebuild(*project_);
+        registry_->setSpellingDeferred(false);
         syncBlocks();
         showStructureView();  // an apply or an undo can change what the structure saved
     }

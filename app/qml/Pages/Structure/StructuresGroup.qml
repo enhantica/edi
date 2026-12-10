@@ -66,7 +66,7 @@ SideBarGroup {
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
             }
             readonly property real structureWidth: columnWidth(qsTr("Structure"), structureTags)
-            readonly property real calculationWidth: columnWidth(qsTr("Calculation"), calculationTags)
+            readonly property real calculationWidth: columnWidth(Session.categoryTitle("structure"), calculationTags)
             readonly property real modesWidth: columnWidth(qsTr("Modes"), modeTags)
             FontMetrics {
                 id: headerFont
@@ -103,7 +103,7 @@ SideBarGroup {
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    text: qsTr("Calculation")
+                    text: Session.categoryTitle("structure")
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight

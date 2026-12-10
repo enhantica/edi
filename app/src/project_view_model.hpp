@@ -55,6 +55,7 @@
 #include "edi/worker.hpp"
 #include "correlation_view_model.hpp"
 #include "evolution_view_model.hpp"
+#include "example_list_model.hpp"
 #include "scan_view_model.hpp"
 #include "scan_session.hpp"
 #include "experiment_view_model.hpp"
@@ -217,7 +218,7 @@ class ExperimentGroupListModel : public RowTableModel {
    public:
     explicit ExperimentGroupListModel(QObject* parent);
     // A row's chips, for QML that measures the Type and Datasets columns: `typeTags`, or `datasetsTag` as one chip.
-    Q_INVOKABLE QVariantList tagsAt(int row, const QString& role) const;
+    Q_INVOKABLE QList<edi_app::TagChip> tagsAt(int row, const QString& role) const;
     struct Group {
         QString name;
         ExperimentViewModel* experiment = nullptr;
