@@ -221,6 +221,8 @@ Column {
                 fullValue: known ? NumberText.plainFull(fractionValue) : ""
                 uncertainty: known ? Session.suText("linked_structure.weight_fraction", fractionValue, fractionError) : ""
                 uid: "linked_structure.weight_fraction"
+                shortName: Session.label(uid)
+                sourceItem: row.model.scale ?? null
                 derivedName: row.model.scale ? row.model.scale.fullName.slice(0, row.model.scale.fullName.lastIndexOf(".") + 1) + "weight_fraction" : ""
                 color: EaStyle.Colors.themeForegroundMinor
                 ToolTip.text: row.weightFraction?.extracted ? qsTr("No weight fraction: a linked structure's intensities are extracted (Le Bail or Pawley), so its amount is unknown") : Session.tooltip("linked_structure.weight_fraction")
