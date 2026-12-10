@@ -270,6 +270,8 @@ A GSAS data file has a title line and a `BANK` record before the points of each 
 - Points with an intensity of zero or below, or without an uncertainty, are left out.
 - The detector angle and DIFC are taken from the file when it gives them. For a file of one bank they do not replace a calibration the experiment already has.
 - The data are always copied into the project, never linked. Files loaded as a scan are stored as text files of `x`, intensity and standard uncertainty. They keep the source's comments and add the lines `# ambient_temperature=` and `# detector_twotheta=` where the file gives those values, so an extraction rule can read them.
+- A scan, and a series of joint fits, takes one pattern from each file. A GSAS file with several banks is refused there: load such files as separate experiments.
+- A scan or series also refuses a GSAS file with an uncertainty below 0.0001 after the conversion, because the sequential fit would replace that uncertainty with 1. Load the files as separate experiments, which keep it.
 - A folder loaded as a scan must hold its patterns in one file type. One with the same patterns as `.dat` and `.gss` files is refused, and the message names a file. `.raw` files in a folder are left out: choose them with **From file…**.
 
 Any other layout is refused, and so is a truncated bank or a file that does not show how wide its bins are. The message names the file and the reason. Export each bank of such a file to a text file instead, with the intensity per microsecond for time of flight.
