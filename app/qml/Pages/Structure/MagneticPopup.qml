@@ -1040,7 +1040,11 @@ AppDialog {
                         delegate: TableRow {
                             id: listRow
                             required property int modelData
-                            readonly property var data_: popup.nodes[modelData]
+                            // A row outlives its group for a moment when another search replaces the groups.
+                            readonly property var data_: popup.nodes[modelData] ?? ({
+                                    bns: "",
+                                    moments: ""
+                                })
                             objectName: `magnetic.listRow.${listRow.index}`
                             readonly property bool tutorialKeepClear: true
                             HoverHandler {
