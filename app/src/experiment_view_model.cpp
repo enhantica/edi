@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "experiment_view_model.hpp"
 #include "background.hpp"
-#include <QPointer>
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QMetaMethod>
+#include <QPointer>
 #include <QScopeGuard>
 #include <string_view>
 
@@ -25,12 +28,14 @@
 #include "edi/background_estimate.hpp"
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
+#include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "parameter_item.hpp"
 #include "parameter_registry.hpp"
 #include "pattern_chart_controller.hpp"
 #include "project_editor.hpp"
+#include "web_files.hpp"
 
 namespace edi_app {
 
@@ -209,6 +214,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       experiment_(*held_),
       made_for_(experiment_.experiment_type),
       editor_(editor),
+      peak_table_rows_(new PeakTableListModel(experiment_, this)),
       registry_(registry),
       sample_form_options_(new OptionListModel(this)),
       beam_mode_options_(new OptionListModel(this)),
@@ -312,6 +318,8 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     }
     peak_type_options_->setItemOptions("peak_profile.function", edi::supported_peak_profiles(mode), edi::default_peak_profile(mode));
     absorption_type_options_->setItemOptions("absorption.type", edi::supported_absorption_families(mode));
+    instrument_lock_options_ = new OptionListModel(this);
+    instrument_lock_options_->setOptions({"unlocked", "locked"}, "unlocked", {tr("Unlocked").toStdString(), tr("Locked").toStdString()});
     extinction_type_options_->setOptions(edi::extinction_type_tokens(), "none", edi::extinction_type_choice_labels());
     mosaic_distribution_options_->setOptions(edi::mosaic_distribution_tokens(), "gaussian",
                                              edi::mosaic_distribution_labels());
@@ -1050,7 +1058,9 @@ void ExperimentViewModel::setRange(double start, double end, double step) {
 }
 
 void ExperimentViewModel::setPeakType(const QString& token) {
-    if (token.toStdString() == edi::effective_peak_type_view(experiment_)) {
+    // Choosing the current profile again changes nothing, except that a TCH profile read without Z gains it.
+    if (token.toStdString() == edi::effective_peak_type_view(experiment_) &&
+        !edi::tch_z_missing(experiment_.peak, token.toStdString())) {
         return;
     }
     const QPointer<ExperimentViewModel> self(this);
@@ -1300,6 +1310,13 @@ void ExperimentViewModel::sync() {
            &ExperimentViewModel::peakTypeChanged);
     update(absorption_type_, QString::fromStdString(experiment_.absorption.type.value_or("none")),
            &ExperimentViewModel::absorptionTypeChanged);
+    update(instrument_file_, QString::fromStdString(experiment_.instrument_file_name), &ExperimentViewModel::instrumentFileChanged);
+    update(instrument_lock_, QString(edi::is_instrument_locked(experiment_) ? "locked" : "unlocked"),
+           &ExperimentViewModel::instrumentLockChanged);
+    update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::resolutionTableChanged);
+    update(can_load_instrument_, edi::can_load_instrument_file(experiment_), &ExperimentViewModel::canLoadInstrumentChanged);
+    // One predicate for the cell and the load it offers: an experiment holding an instrument resolution takes a file.
+    update(holds_instrument_, edi::can_load_instrument_file(experiment_), &ExperimentViewModel::holdsInstrumentChanged);
     update(extinction_type_, QString::fromStdString(experiment_.extinction.type.value_or("none")),
            &ExperimentViewModel::extinctionTypeChanged);
     update(mosaic_distribution_, QString::fromStdString(experiment_.extinction.mosaic_distribution.value_or("")),
@@ -1350,6 +1367,7 @@ void ExperimentViewModel::sync() {
     if (!values_only_ || listed_points_ != measured_range_->points()) syncCategories();
     instrument_->sync();
     peak_->sync();
+    peak_table_rows_->sync();
     peak_asymmetry_->sync();
     for (ParameterListModel* family : peak_families_) {
         family->sync();
@@ -1604,6 +1622,105 @@ void ExperimentViewModel::markPatternStale() {
         pattern_source_.current = false;
         emit patternWentStale();  // the series are the same: the chart changes its `current` and nothing else
     }
+}
+
+void ExperimentViewModel::setInstrumentLock(const QString& token) {
+    if (token == instrument_lock_) return;
+    const QPointer<ExperimentViewModel> self(this);
+    const QString refusal = editor_.apply(edi::Edit::instrument_lock(experiment_, token == "locked"), true);
+    if (self) setLastError(refusal);
+}
+
+namespace {
+QString suffix_globs(const edi::InstrumentFormat& format) {
+    QStringList globs;
+    for (const std::string& suffix : format.suffixes) globs.append(QStringLiteral("*") + QString::fromStdString(suffix));
+    return globs.join(QLatin1Char(' '));
+}
+}  // namespace
+
+QStringList ExperimentViewModel::instrumentFileFilters() {
+    QStringList filters;
+    QStringList every;
+    for (const edi::InstrumentFormat& format : edi::instrument_formats()) {
+        filters.append(QString::fromStdString(format.program) + QStringLiteral(" (") + suffix_globs(format) + QLatin1Char(')'));
+        every.append(suffix_globs(format));
+    }
+    filters.prepend(tr("Instrument files (%1)").arg(every.join(QLatin1Char(' '))));
+    return filters;
+}
+
+QStringList ExperimentViewModel::instrumentExportFilters() {
+    QStringList filters;
+    for (const edi::InstrumentFormat& format : edi::instrument_formats()) {
+        if (format.write) {
+            filters.append(QString::fromStdString(format.program) + QStringLiteral(" (") + suffix_globs(format) + QLatin1Char(')'));
+        }
+    }
+    return filters;
+}
+
+QStringList ExperimentViewModel::instrumentFileBanks(const QString& path) {
+    QStringList banks;
+    listed_instrument_.reset();
+    try {
+        listed_instrument_ = std::make_shared<const edi::InstrumentFile>(edi::read_instrument_file(path.toStdString()));
+        listed_instrument_path_ = path;
+        for (const edi::InstrumentBank& bank : listed_instrument_->banks) {
+            banks.append(QString::fromStdString(bank.name));
+        }
+    } catch (const std::exception& error) {
+        setLastError(QString::fromStdString(error.what()));
+        return {};
+    }
+    setLastError({});
+    return banks;
+}
+
+bool ExperimentViewModel::loadInstrumentFile(const QString& path, const QString& bank) {
+    std::shared_ptr<const edi::InstrumentFile> file;
+    if (listed_instrument_ && listed_instrument_path_ == path) file = std::move(listed_instrument_);
+    listed_instrument_.reset();
+    try {
+        if (!file) file = std::make_shared<const edi::InstrumentFile>(edi::read_instrument_file(path.toStdString()));
+    } catch (const std::exception& error) {
+        setLastError(QString::fromStdString(error.what()));
+        return false;
+    }
+    const QPointer<ExperimentViewModel> self(this);
+    const QString refusal = editor_.apply(edi::Edit::instrument_file(experiment_, file, bank.toStdString()), true);
+    if (!self) return refusal.isEmpty();
+    setLastError(refusal);
+    if (refusal.isEmpty() && !experiment_.instrument_file_note.empty()) {
+        emit information(QString::fromStdString(experiment_.instrument_file_note));
+    }
+    return refusal.isEmpty();
+}
+
+bool ExperimentViewModel::exportInstrument(const QString& path) {
+    // In a browser the file is written in memory, where it stays for a later load, and handed to the browser to
+    // download under its name.
+    const bool download = WebFiles::available();
+    const QString name = QFileInfo(path).fileName();
+    const QString memory = QDir::temp().filePath(QStringLiteral("edi-instrument-export"));
+    const QString target = download ? QDir(memory).filePath(name) : path;
+    if (download) QDir().mkpath(memory);
+    try {
+        const std::optional<edi::InstrumentFormat> format = edi::instrument_format_for(target.toStdString());
+        if (!format || !format->write) throw edi::IoError(path.toStdString() + " is not an instrument file edi writes");
+        edi::write_instrument_file(experiment_, target.toStdString(), format->key);
+        if (download) {
+            QFile written(target);
+            if (!written.open(QIODevice::ReadOnly) || !WebFiles::download(written.readAll(), name))
+                throw edi::IoError("cannot hand " + name.toStdString() + " to the browser");
+        }
+    } catch (const std::exception& error) {
+        setLastError(QString::fromStdString(error.what()));
+        return false;
+    }
+    setLastError({});
+    emit instrumentExported(target);
+    return true;
 }
 
 void ExperimentViewModel::setCanLoadData(bool can_load_data) {

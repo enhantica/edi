@@ -42,7 +42,7 @@ def shape(delta, width, eta):
 
 
 def selector(token):
-    return token.replace('-', '_') if token in TOKENS else token
+    return token.replace('-', '_') if token in {*TOKENS, 'cwl-pseudo-voigt-fcj'} else token
 
 
 def tag(field):

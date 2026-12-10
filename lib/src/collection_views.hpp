@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <memory>
+#include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <string_view>
 #include <vector>
 
@@ -58,15 +60,20 @@ struct KeyedView {
         }
         return -1;
     }
-    // Insert-or-replace under `name` (upstream `__setitem__`): replace the item with the same
-    // canonical key IN PLACE, else append. Both go through the collection's own admission — the
-    // ids stay unique, and an item another collection holds is refused.
+    // Insert or replace in place under `name`. A file calibration is installed on a new experiment.
     void set_item(const std::string& name, std::shared_ptr<T> item) {
         validate_insert(*this, *item);  // per-collection admission (ADL; a no-op by default)
         const std::string wanted = KeyTraits<T>::canonical(name);
         ItemVec<T>& items = vec();
         for (std::size_t i = 0; i < items.size(); ++i) {
             if (KeyTraits<T>::canonical(key_of(*items[i])) == wanted) {
+                if constexpr (std::is_same_v<T, BraggPdExperiment>) {
+                    if (items[i].get() != item.get() &&
+                        (has_instrument_calibration(*items[i]) || has_instrument_calibration(*item))) {
+                        throw std::invalid_argument("experiment '" + wanted +
+                                                    "': add a new experiment for an instrument calibration");
+                    }
+                }
                 items.replace_at(i, std::move(item));
                 return;
             }

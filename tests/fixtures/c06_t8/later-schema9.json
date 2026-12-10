@@ -25,7 +25,9 @@
     "tests/fixtures/e05_t1/pd-neut-cwl_lamn-3t2.record": "0259b659284c8a622003376a2c505ba2fd7e24aebb770b5fad4a80384682786e",
     "tests/fixtures/e05_t1/pd-neut-tof_lamn-pol-str.record": "a51a4540aa8344ad5b12586c376277003c682f24449acbac1fd0d27715c4b1d7",
     "tests/fixtures/e05_t1/pd-neut-cwl_ceb6-d20.record": "743f16923683d2e1c5bfe25d33b57138a71f49a41d1e3e81a4161e0d40734cda",
-    "tests/fixtures/e05_t1/pd-neut-cwl_ho2banio5-d1b.record": "aef881c6e580b9520341de730aef5299dc4fc4aecc32aa01a5ff6ba800ce4c3d"
+    "tests/fixtures/e05_t1/pd-neut-cwl_ho2banio5-d1b.record": "aef881c6e580b9520341de730aef5299dc4fc4aecc32aa01a5ff6ba800ce4c3d",
+    "tests/fixtures/e05_t1/pd-xray-cwl_ceo2-round-robin.record": "7097df04c430f18c824db13e3cef998330109c27a02998e34e74e3424194f68e",
+    "tests/fixtures/e05_t1/pd-xray-cwl_ceo2-round-robin_sample.record": "71e6a08d0faecc3969d55dd55353c6d60a34d05bd08425425b984205a90f3134"
   },
   "appended_cases": {
     "ids": [
@@ -36,11 +38,13 @@
       "pd-neut-cwl_lamn-3t2",
       "pd-neut-tof_lamn-pol-str",
       "pd-neut-cwl_ceb6-d20",
-      "pd-neut-cwl_ho2banio5-d1b"
+      "pd-neut-cwl_ho2banio5-d1b",
+      "pd-xray-cwl_ceo2-round-robin",
+      "pd-xray-cwl_ceo2-round-robin_sample"
     ],
     "sha256": {
-      "tests/fixtures/e05_t1/cli.json": "b268580e9fbb84f07f9dd29b6245ceaaa64042b85d44d0cd134955b4e9d9b309",
-      "tests/fixtures/e05_t1/cli.hpp": "ab00514154adb5bb8a3d128a28c12ebd2650e20894b11d5bee488490f91d3f34"
+      "tests/fixtures/e05_t1/cli.json": "2782e0881a89e134cb483c5a4fc71233b7a91446b006aa1b82d2e1e7080456b0",
+      "tests/fixtures/e05_t1/cli.hpp": "e1875d195f87b2a84c3f287aff3c2403989d1c4a37553981caeb96141d7c7d94"
     }
   }
 }

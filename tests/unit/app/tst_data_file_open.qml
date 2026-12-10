@@ -69,14 +69,20 @@ TestCase {
 
         openWindow();
         const input = Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment");
-        verify(Session.openProject(SettingsProof.copyProject(input)), "The GUI opens the existing powder project before replacing data");
+        verify(Session.openProject(SettingsProof.copyProject(input)), "The GUI opens the existing powder project");
         tryCompare(Session.project, "calculating", false, 15000, "The starting calculation settles before the probe");
-        const previousFile = Session.project.currentExperiment.dataFile;
+        const project = Session.project;
+        project.askDataLoadOptions = true;
+        verify(project.createExperiment(), "The file chooser targets a new experiment");
+        const wavelength = project.currentExperiment.instrument.parameterNamed("setup_wavelength");
+        verify(wavelength !== null, "The new powder row exposes its wavelength");
+        wavelength.value = 1.54;
+        const previousFile = project.currentExperiment.dataFile;
         verify(previousFile !== fileName, "The destination initially has different data");
         Ui.click(test, Probe, app, "appBar.tab.experiment");
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, app, "group.experiments");
-        Ui.click(test, Probe, app, "experiments.datasets.0");
+        Ui.click(test, Probe, app, "experiments.loadData." + project.currentExperimentGroup);
         let menu;
         tryVerify(() => {
             menu = Probe.objectsWithProperty(app, "objectName")
@@ -91,7 +97,6 @@ TestCase {
             return dialogs.length === 1;
         }, 2000, "From file opens one native chooser");
 
-        const project = Session.project;
         let between = null;
         Qt.callLater(() => {
             if (Session.project === project)
@@ -113,14 +118,15 @@ TestCase {
         compare(measured[0], expected[0][1], "The plot starts with the first admitted source intensity");
         compare(measured[measured.length - 1], expected[expected.length - 1][1],
                 "The plot reaches the final admitted source intensity");
-        compare(onReturn, previousFile, "Accepting the chooser returns before the replacement is published");
+        compare(onReturn, previousFile, "Accepting the chooser returns before the first observations are published");
         compare(between.file, previousFile, "The GUI event runs before the read's result reaches the experiment");
         verify(between.progress, "The window shows accessible data-loading progress during the pending read");
-        verify(!loadProgress(fileName), "The data-loading progress retires after the result reaches the window");
+        verify(!project.loadingData && !loadProgress(fileName),
+               "The model and accessible progress both retire after data reaches the window");
     }
 
     function test_dropped_load_reports_its_own_number_data() {
-        return [{ tag: "replacement" }, { tag: "cancel" }, { tag: "remove-experiment" }];
+        return [{ tag: "supersede-pending" }, { tag: "cancel" }, { tag: "remove-experiment" }];
     }
 
     function test_dropped_load_reports_its_own_number(data) {
@@ -129,18 +135,26 @@ TestCase {
                "The data load tests start from a committed powder project");
         const project = Session.project;
         tryCompare(project, "calculating", false, 15000, "The starting calculation settles");
+        verify(project.createExperiment(), "The asynchronous loads target a new row");
+        const index = project.currentExperimentIndex;
+        const originalCount = project.experiments.count;
+        project.askDataLoadOptions = true;
+        project.currentExperiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
         const original = project.currentExperiment.dataFile;
         const firstPath = "tests/fixtures/ui_responsiveness/scan/44k_data/scan-0514_pilatus_integrated_0000.xy";
         const secondPath = "tests/fixtures/online_sources/three_points.xye";
         settlements.target = project;
         verify(settlements.valid, "A started load emits a numbered settlement");
-        verify(project.loadData(0, Probe.repoUrl(firstPath)), "The first file is admitted");
+        verify(project.loadData(index, Probe.repoUrl(firstPath)), "The first file is admitted");
         const firstId = project.startedDataLoad();
         verify(firstId > 0, "The first load gets a positive identifier");
         compare(settlements.count, 0, "The first call returns before publishing a settlement");
 
-        if (data.tag === "replacement") {
-            verify(project.loadData(0, Probe.repoUrl(secondPath)), "The replacement file is admitted");
+        if (data.tag === "supersede-pending") {
+            verify(project.currentExperiment.calculationOnly,
+                   "The first in-flight request has published no measured data");
+            verify(project.loadData(index, Probe.repoUrl(secondPath)),
+                   "A newer request can supersede an unpublished first load");
             const secondId = project.startedDataLoad();
             verify(secondId > 0 && secondId !== firstId, "The replacement gets a different identifier");
             MeasuredLoad.confirmModel(this, project);
@@ -157,14 +171,14 @@ TestCase {
             if (data.tag === "cancel")
                 project.cancelDataLoad();
             else
-                project.removeExperiment(0);
+                project.removeExperiment(index);
             tryCompare(settlements, "count", 1, 15000, "A discarded read settles once");
             compare(recordedSettlements(), [[firstId, false]],
                     "The discarded identifier reports that no data was applied");
             if (data.tag === "cancel")
                 compare(project.currentExperiment.dataFile, original, "Cancel retains the previous data file");
             else
-                compare(project.experiments.count, 0, "Dropping the old read leaves its target removed");
+                compare(project.experiments.count, originalCount - 1, "Dropping the old read leaves its target removed");
         }
     }
 
@@ -173,9 +187,13 @@ TestCase {
         verify(Session.openProject(SettingsProof.copyProject(original)), "The edit uses a saved powder project");
         const project = Session.project;
         tryCompare(project, "calculating", false, 15000, "The initial view is ready before the read");
+        project.askDataLoadOptions = true;
+        verify(project.createExperiment(), "The edit and asynchronous read share a new powder row");
+        const index = project.currentExperimentIndex;
+        project.currentExperiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
         settlements.target = project;
         const input = Probe.repoUrl("tests/fixtures/online_sources/three_points.xye");
-        verify(project.loadData(0, input), "The powder read is admitted");
+        verify(project.loadData(index, input), "The fresh powder row admits its first read");
         const id = project.startedDataLoad();
         verify(id > 0, "The first call returns its own request id while reading");
         const editedCutoff = 14.125;
@@ -192,6 +210,7 @@ TestCase {
         verify(Session.createProject("reflection_case", "", String(SettingsProof.emptyDirectory())),
                "The application creates a fresh project for the reflection read");
         const project = Session.project;
+        project.askDataLoadOptions = true;
         verify(project.createExperiment(), "The project contains one empty experiment");
         verify(project.setExperimentType(0, "sampleForm", "single crystal"),
                "The input is targeted at an empty single-crystal experiment");

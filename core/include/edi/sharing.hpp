@@ -53,6 +53,10 @@ std::string share_refusal(const Project& project, const Parameter& parameter);
 /// parameters asks once instead of once per parameter. A parameter it does not list is not named.
 std::unordered_map<const Parameter*, std::string> share_refusals(const Project& project);
 
+/// ADR-0116: each Shared group the project declares that it cannot keep, as "Shared '<name>': <reason>": a parameter
+/// no longer in the project, one sharing now refuses (share_refusal), or a group an instrument file locks.
+std::vector<std::string> shared_group_problems(const Project& project);
+
 /// ADR-0116: shares or unshares `parameter` in the parametric fit: one value for every point, fixed or free. The free
 /// flag is left as it is. Refuses (std::invalid_argument) a dependent and a parameter the project does not name.
 void set_parametric_shared(Project& project, Parameter& parameter, bool shared);

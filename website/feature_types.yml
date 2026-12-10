@@ -65,6 +65,7 @@ rows:
   CW displacement and transparency shifts: [pd, cwl]
   TOF zero, linear and quadratic calibration: [pd, tof]
   Import an instrument resolution file: [pd]
+  Export an instrument resolution file: [pd]
   Separate instrument resolution parameters: [pd]
   X-ray wavelength doublet: [pd, xray, cwl]
   X-ray polarization and monochromator: [pd, xray, cwl]

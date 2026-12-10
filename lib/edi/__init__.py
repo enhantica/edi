@@ -187,6 +187,7 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     CwlPdXrayInstrument,
     CwlPseudoVoigt,
     CwlPseudoVoigtBerarBaldinozzi,
+    CwlPseudoVoigtFcj,
     CwlTchPseudoVoigt,
     CwlTchPseudoVoigtFcj,
     CylinderHewatAbsorption,
@@ -334,6 +335,9 @@ from edi._edi import (  # noqa: E402 - after the __path__ resolution
     check_import_roundtrip as check_import_roundtrip,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    instrument_formats as instrument_formats,
+)
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
     log_level as log_level,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
@@ -376,6 +380,7 @@ __all__ = [
     'CwlPdXrayInstrument',
     'CwlPseudoVoigt',
     'CwlPseudoVoigtBerarBaldinozzi',
+    'CwlPseudoVoigtFcj',
     'CwlTchPseudoVoigt',
     'CwlTchPseudoVoigtFcj',
     'CylinderHewatAbsorption',
@@ -465,6 +470,7 @@ __all__ = [
     'download_data',
     'download_tutorial',
     'error_report',
+    'instrument_formats',
     'iteration_line',
     'list_data',
     'list_tutorials',
@@ -1429,6 +1435,7 @@ _CW_PEAK_TYPES = frozenset({
     'cwl_lorentzian',
     'cwl_pseudo_voigt',
     'cwl_pseudo_voigt_berar_baldinozzi',
+    'cwl_pseudo_voigt_fcj',
     'cwl_tch_pseudo_voigt',
     'cwl_tch_pseudo_voigt_fcj',
 })
@@ -1447,6 +1454,7 @@ _CW_PROFILE_KEYS = {
         'asym_bb_b1': 0.0,
         'asym_bb_limit': 180.0,
     },
+    'cwl_pseudo_voigt_fcj': {'asym_fcj_sl': 0.0, 'asym_fcj_dl': 0.0},
     'cwl_tch_pseudo_voigt': _TCH_KEYS,
     'cwl_tch_pseudo_voigt_fcj': {**_TCH_KEYS, 'asym_fcj_sl': 0.0, 'asym_fcj_dl': 0.0},
 }
@@ -1501,6 +1509,7 @@ _PEAK_PROFILE_BY_TOKEN = {
     'cwl_pseudo_voigt_berar_baldinozzi': PeakProfileTypeEnum.CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI,
     'cwl_tch_pseudo_voigt': PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT,
     'cwl_tch_pseudo_voigt_fcj': PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT_FCJ,
+    'cwl_pseudo_voigt_fcj': PeakProfileTypeEnum.CWL_PSEUDO_VOIGT_FCJ,
     'tof_pseudo_voigt': PeakProfileTypeEnum.TOF_PSEUDO_VOIGT,
     'tof_ikeda_carpenter': PeakProfileTypeEnum.TOF_IKEDA_CARPENTER,
 }

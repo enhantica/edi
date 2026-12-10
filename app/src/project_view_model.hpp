@@ -205,8 +205,7 @@ class ExperimentListModel : public RowTableModel {
 
 // edi ADR-0134: the project's experiments, each a group of datasets: roles `name`, `experiment` (the first dataset's
 // ExperimentViewModel), `fitOutcome`, `datasetCount`, `typeTags` (the experiment type's chips, each a map of label, icon,
-// light, dark and outlined), `colorIndex` (its first dataset's), `resolution` (the instrument resolution file, empty
-// until one is loaded), `fittingMode` (single, joint or sequential: how its datasets are fitted), `firstDataset`
+// light, dark and outlined), `colorIndex` (its first dataset's), `fittingMode` (single, joint or sequential: how its datasets are fitted), `firstDataset`
 // (the index of its first dataset among the project's experiment blocks, or a scan's datasets) and `datasetsTag`, the
 // Datasets cell's ×N chip.
 class ExperimentGroupListModel : public RowTableModel {
@@ -225,7 +224,6 @@ class ExperimentGroupListModel : public RowTableModel {
         int dataset_count = 0;
         QVariantList type_tags;
         int color_index = 0;
-        QString resolution;
         QString fitting_mode;
         int first_dataset = 0;
         // How many of its datasets the last fit fitted (see dataset_fitted).
@@ -641,6 +639,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void watchExperimentRow(QObject* view, int row, bool on);
     // D12: add blocks from `.edi` files; on a refusal nothing changes and `refused` names the reason.
     Q_INVOKABLE bool loadStructure(const QUrl& file);
+    // The named experiment's instrument terms, by tag: {value, locked} (edi::instrument_terms). Empty when the project
+    // holds no such experiment.
     Q_INVOKABLE bool loadExperiments(const QList<QUrl>& files);
     /// A full experiment from the web with the structures it links (ADR-0068): each structure file whose name the
     /// project does not hold yet is added, then the experiment, as one undoable change; `label` names the entry in a
@@ -804,7 +804,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE bool duplicateExperiment();
     // Load data…: the plain-data file's rows (crysta's reader) become the measured data of experiment `index`, one
     // made with Create experiment; its type then locks and its range shows the data's. An experiment still named
-    // experiment1, experiment2, … takes the file's name. A second load replaces the data. One undoable step, and
+    // experiment1, experiment2, … takes the file's name. One undoable step, and
     // one message saying what the reader skipped or changed.
     //
     // Every Load data route reads its files off the GUI thread (edi ADR-0110): it returns false when it refused in the
@@ -957,7 +957,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The selected experiment's linked data file when it was not found, else empty: the Experiment
     /// page marks it "data not found" and offers Locate file….
     QString missingDataFile() const;
-    /// Reads the selected experiment's data from `file` instead and links it there (one undoable change).
+    /// Reads a missing linked measurement from `file` and updates its name and location (one undoable change).
     Q_INVOKABLE bool locateDataFile(edi_app::ExperimentViewModel* experiment, const QUrl& file);
     /// The selected experiment's collection entry when its data is not here yet, else empty: the Experiment page says
     /// it is downloaded when a fit starts and offers Download.

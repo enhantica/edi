@@ -219,6 +219,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/AppPreferencesDialog.qml
         qml/Components/LoadMenuHeader.qml
         qml/Components/LoadMenuItem.qml
+        qml/Components/TableFileSelector.qml
         qml/Components/OnlineLoadDialog.qml
         ${EDI_APP_ASSISTANT_QML}
         qml/Components/BlockSelector.qml
@@ -547,7 +548,7 @@ qt_add_resources(edi_app_module "edi_tutorials" PREFIX "/edi/tutorials"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/tutorials
                  FILES tutorials/manifest.json tutorials/tour.json tutorials/tour-sidebar.json tutorials/tour-preferences.json
                        tutorials/introduction.json ${EDI_LESSON_STEPS})
-# The tutorials' two input files (tutorials/files) are not bundled either: the session fetches them from the
+# The tutorials' input files (tutorials/files) are not bundled either: the session fetches them from the
 # collection, which `build_collection.py populate` writes them into.
 qt_add_resources(edi_app_module "edi_documentation_script" PREFIX "/edi/docs"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/docs FILES docs/y2o3-spodi.js)

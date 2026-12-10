@@ -10,6 +10,15 @@
   (`tools/docs/app_tutorial_plan.py`), never written by hand; a new kind of action in a plan gets its step kind here
   before any tutorial uses it.
 
+**Amended 2026-12-05:** two step kinds for instrument files (ADR-0129). `instrument-exported:<file>` exports the
+shown experiment's instrument into the tutorial's folder, as Save instrument file as… does; it holds once that file is
+written. `instrument-file:<file>` loads the file a step exported, locked; it holds when the shown experiment's
+instrument comes from that file. Both are file chooser cards with no App target.
+
+**Amended 2026-12-06:** a lesson save records its destination folder on desktop or the download's name and
+fingerprint in a browser. A card targeting "As project folder…" points at "As project zip…" when the browser
+can write only a download.
+
 **Amended 2026-11-27:** a generated tutorial gets the introduction every tutorial opens with (ADR-0064) from the app's
 loader, not from the generator, which is unchanged. The replay passes the introduction with its Start, telling it by its
 kind, and numbers the steps after it from 1, as the docs pages do.

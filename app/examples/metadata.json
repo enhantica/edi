@@ -1182,6 +1182,112 @@
         "docs/user/cli/pd-xray-cwl_pbso4-lab/project/structures/pbso4.edi"
       ]
     },
+    "pd-xray-cwl_ceo2-round-robin": {
+      "samples": [
+        "CeO₂ [Fm-3m]"
+      ],
+      "origin": "Laboratory X-ray",
+      "detail": "Size-strain round robin · the standard",
+      "values": {
+        "sampleForm": [
+          "powder"
+        ],
+        "beamMode": [
+          "constant wavelength"
+        ],
+        "probe": [
+          "xray"
+        ],
+        "scatteringType": [
+          "bragg"
+        ],
+        "purpose": [
+          "refinement"
+        ],
+        "fittingMode": [
+          "single"
+        ],
+        "facilities": [
+          ""
+        ],
+        "instruments": [
+          ""
+        ],
+        "dimensionality": [
+          "1d"
+        ],
+        "polarisation": [
+          "__not_applicable__"
+        ],
+        "structure": [
+          "crystal"
+        ]
+      },
+      "searchAliases": [
+        "pd-xray-cwl_ceo2-round-robin",
+        "CeO₂ [Fm-3m] · Laboratory X-ray",
+        "Size-strain round robin · the standard"
+      ],
+      "sources": [
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/project.edi",
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/analysis/analysis.edi",
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/experiments/standard.edi",
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/structures/annealed.edi"
+      ]
+    },
+    "pd-xray-cwl_ceo2-round-robin_sample": {
+      "samples": [
+        "CeO₂ [Fm-3m]"
+      ],
+      "origin": "Laboratory X-ray",
+      "detail": "Size-strain round robin · the sample",
+      "values": {
+        "sampleForm": [
+          "powder"
+        ],
+        "beamMode": [
+          "constant wavelength"
+        ],
+        "probe": [
+          "xray"
+        ],
+        "scatteringType": [
+          "bragg"
+        ],
+        "purpose": [
+          "refinement"
+        ],
+        "fittingMode": [
+          "single"
+        ],
+        "facilities": [
+          ""
+        ],
+        "instruments": [
+          ""
+        ],
+        "dimensionality": [
+          "1d"
+        ],
+        "polarisation": [
+          "__not_applicable__"
+        ],
+        "structure": [
+          "crystal"
+        ]
+      },
+      "searchAliases": [
+        "pd-xray-cwl_ceo2-round-robin_sample",
+        "CeO₂ [Fm-3m] · Laboratory X-ray",
+        "Size-strain round robin · the sample"
+      ],
+      "sources": [
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/project.edi",
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/analysis/analysis.edi",
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/experiments/sample.edi",
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/structures/broadened.edi"
+      ]
+    },
     "pd-xray-cwl_lam7o3-p021": {
       "samples": [
         "La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma]"

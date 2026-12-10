@@ -374,6 +374,8 @@ experiments.cancelReading	Cancel
 experiments.create	Create experiment	Create	plus-circle
 experiments.downloadData	Download		
 experiments.duplicate	Duplicate experiment	Duplicate	clone
+experiments.instrument.export	Save instrument file as…		ed:save
+experiments.instrument.fromFile	Load instrument file…		ed:settings-file
 experiments.load	Load		upload
 experiments.load.dataFile	From file…		file
 experiments.load.dataFolder	Folder as a series…		folder-open
@@ -525,6 +527,7 @@ header.group	Group
 header.h_k_l	h k l		
 header.id	ID		
 header.indexed	Indexed		
+header.instrument_file	Instrument file		
 header.irrep	Irrep		
 header.last_modified	Last modified		
 header.level	Level		
@@ -560,10 +563,18 @@ home.survey	Take the user survey		external-link-alt
 home.tutorials	Tutorials		graduation-cap
 home.update	Update available		arrow-circle-up
 instrument	Instrument		microscope
+instrument.calib_crossover_position	Crossover position		
+instrument.calib_crossover_width	Crossover width		
+instrument.calib_d_to_tof_law	TOF calibration law		
+instrument.calib_d_to_tof_law=crossover	Thermal/epithermal crossover		
+instrument.calib_d_to_tof_law=polynomial	Polynomial		
 instrument.calib_d_to_tof_linear	TOF linear		radiation
 instrument.calib_d_to_tof_offset	TOF offset		arrows-alt-h
 instrument.calib_d_to_tof_quadratic	TOF quadratic		radiation
 instrument.calib_d_to_tof_reciprocal	TOF reciprocal		radiation
+instrument.calib_d_to_tof_thermal_linear	TOF thermal linear		
+instrument.calib_d_to_tof_thermal_offset	TOF thermal offset		
+instrument.calib_d_to_tof_thermal_reciprocal	TOF thermal reciprocal		
 instrument.calib_sample_displacement	Sample displacement		arrows-alt-h
 instrument.calib_sample_transparency	Sample transparency		arrows-alt-h
 instrument.calib_twotheta_offset	2θ offset		arrows-alt-h
@@ -576,6 +587,24 @@ instrument.setup_wavelength	Wavelength		radiation
 instrument.setup_wavelength@doublet	Wavelength 1		radiation
 instrument.setup_wavelength_2	Wavelength 2		radiation
 instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
+instrument_correction	Instrument correction		sliders-h
+instrument_correction.calib_crossover_position	ΔCrossover position		
+instrument_correction.calib_crossover_width	ΔCrossover width		
+instrument_correction.calib_d_to_tof_linear	ΔTOF linear		
+instrument_correction.calib_d_to_tof_quadratic	ΔTOF quadratic		
+instrument_correction.calib_d_to_tof_thermal_linear	ΔTOF thermal linear		
+instrument_correction.calib_d_to_tof_thermal_offset	ΔTOF thermal offset		
+instrument_correction.calib_d_to_tof_thermal_reciprocal	ΔTOF thermal reciprocal		
+instrument_file	Instrument file		file-import
+instrument_file.bank	Bank		
+instrument_file.format	File format		
+instrument_file.locked	Locked		
+instrument_file.name	Instrument file		
+instrument_file.note	Note		
+instrument_file_item	Instrument file items		list
+instrument_file_item.id	ID		
+instrument_file_item.tag	Item		
+instrument_file_item.value	File value		
 instrument_profile	Instrument profile		shapes
 instrument_profile.asym_bb_a0	A₀		balance-scale-left
 instrument_profile.asym_bb_a1	A₁		balance-scale-left
@@ -604,11 +633,19 @@ instrument_profile.broad_lorentz_y	Y		shapes
 instrument_profile.broad_lorentz_z	Z		shapes
 instrument_profile.decay_beta_0	β₀		shapes
 instrument_profile.decay_beta_1	β₁		shapes
+instrument_profile.decay_time_epithermal_0	Decay time ε₀		
+instrument_profile.decay_time_epithermal_1	Decay time ε₁		
+instrument_profile.decay_time_thermal_0	Decay time θ₀		
+instrument_profile.decay_time_thermal_1	Decay time θ₁		
 instrument_profile.kind	Resolution		
 instrument_profile.kind=law	law		
 instrument_profile.kind=table	table		
 instrument_profile.rise_alpha_0	α₀		shapes
 instrument_profile.rise_alpha_1	α₁		shapes
+instrument_profile.rise_time_epithermal_0	Rise time ε₀		
+instrument_profile.rise_time_epithermal_1	Rise time ε₁		
+instrument_profile.rise_time_thermal_0	Rise time θ₀		
+instrument_profile.rise_time_thermal_1	Rise time θ₁		
 instrument_profile.storage_kappa	κ		shapes
 instrument_profile_table	Instrument profile table		table
 instrument_profile_table.broad_gauss_fwhm	H_G		
@@ -841,6 +878,59 @@ pd_calc.component_intensities_net	Structure calc
 pd_calc_overall	Structure curves		chart-area
 pd_calc_overall.component_presentation_order	Structure order		
 pd_calc_overall.method	Method		
+peak	Peak profile		shapes
+peak.asym_beba_a0	A₀		balance-scale-left
+peak.asym_beba_a1	A₁		balance-scale-left
+peak.asym_beba_b0	B₀		balance-scale-left
+peak.asym_beba_b1	B₁		balance-scale-left
+peak.asym_beba_limit	AsyLim		balance-scale-left
+peak.asym_fcj_1	S/L		balance-scale-left
+peak.asym_fcj_2	D/L		balance-scale-left
+peak.broad_gauss_sigma_0	σ₀²		shapes
+peak.broad_gauss_sigma_1	σ₁²		shapes
+peak.broad_gauss_sigma_2	σ₂²		shapes
+peak.broad_gauss_size	Size G		shapes
+peak.broad_gauss_strain	Strain G		shapes
+peak.broad_gauss_u	U		shapes
+peak.broad_gauss_v	V		shapes
+peak.broad_gauss_w	W		shapes
+peak.broad_lorentz_gamma_0	γ₀		shapes
+peak.broad_lorentz_gamma_1	γ₁		shapes
+peak.broad_lorentz_gamma_2	γ₂		shapes
+peak.broad_lorentz_size	Size L		shapes
+peak.broad_lorentz_strain	Strain L		shapes
+peak.broad_lorentz_x	X		shapes
+peak.broad_lorentz_y	Y		shapes
+peak.cutoff_fwhm.auto	Set automatically		magic
+peak.decay_beta_0	β₀		shapes
+peak.decay_beta_1	β₁		shapes
+peak.rise_alpha_0	α₀		shapes
+peak.rise_alpha_1	α₁		shapes
+peak.storage_kappa	κ		shapes
+peak_correction	Peak correction		sliders-h
+peak_correction.broad_gauss_sigma_0	Δσ₀²		
+peak_correction.broad_gauss_sigma_1	Δσ₁²		
+peak_correction.broad_gauss_sigma_2	Δσ₂²		
+peak_correction.broad_gauss_u	ΔU		
+peak_correction.broad_gauss_v	ΔV		
+peak_correction.broad_gauss_w	ΔW		
+peak_correction.broad_lorentz_gamma_0	Δγ₀		
+peak_correction.broad_lorentz_gamma_1	Δγ₁		
+peak_correction.broad_lorentz_gamma_2	Δγ₂		
+peak_correction.broad_lorentz_x	ΔX		
+peak_correction.broad_lorentz_y	ΔY		
+peak_correction.decay_beta_0	Δβ₀		
+peak_correction.decay_beta_1	Δβ₁		
+peak_correction.decay_time_epithermal_0	ΔDecay time ε₀		
+peak_correction.decay_time_epithermal_1	ΔDecay time ε₁		
+peak_correction.decay_time_thermal_0	ΔDecay time θ₀		
+peak_correction.decay_time_thermal_1	ΔDecay time θ₁		
+peak_correction.rise_alpha_0	Δα₀		
+peak_correction.rise_alpha_1	Δα₁		
+peak_correction.rise_time_epithermal_0	ΔRise time ε₀		
+peak_correction.rise_time_epithermal_1	ΔRise time ε₁		
+peak_correction.rise_time_thermal_0	ΔRise time θ₀		
+peak_correction.rise_time_thermal_1	ΔRise time θ₁		
 peak_profile	Peak profile		shapes
 peak_profile.cutoff_widths	Cutoff widths		
 peak_profile.cutoff_widths.auto	Set automatically		magic
@@ -849,6 +939,7 @@ peak_profile.function=cwl_gaussian	Gaussian
 peak_profile.function=cwl_lorentzian	Lorentzian		
 peak_profile.function=cwl_pseudo_voigt	Pseudo-Voigt		
 peak_profile.function=cwl_pseudo_voigt_berar_baldinozzi	Pseudo-Voigt + Bérar-Baldinozzi asymmetry		
+peak_profile.function=cwl_pseudo_voigt_fcj	Pseudo-Voigt + Finger-Cox-Jephcoat asymmetry (FCJ)		
 peak_profile.function=cwl_tch_pseudo_voigt	Thompson-Cox-Hastings pseudo-Voigt (TCH)		
 peak_profile.function=cwl_tch_pseudo_voigt_fcj	Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)		
 peak_profile.function=tof_ikeda_carpenter	Ikeda-Carpenter		
@@ -857,6 +948,7 @@ peak_profile.function=tof_jorgensen_von_dreele	Jorgensen-Von Dreele
 peak_profile.function=tof_pseudo_voigt	Pseudo-Voigt		
 peak_profile.mixing_eta_0	Eta0		
 peak_profile.mixing_eta_1	Eta1		
+peak_table	Resolution table		table
 performance.preferences	Preferences		cog
 preferences	Preferences		
 preferences.ai.sources.add	Add skill source		plus-circle

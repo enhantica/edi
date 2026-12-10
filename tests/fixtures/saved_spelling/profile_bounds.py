@@ -14,8 +14,8 @@ def polynomial_values(tokens, grid, *, constrained):
     return values[0] + values[1] * t + values[2] * t**2
 
 
-def polynomial_error(tokens, grid, *, constrained):
-    steps = [float(half_step(token)) if '(' in token else 0.0 for token in tokens]
+def polynomial_error(tokens, grid, *, constrained, rule='iucr_19'):
+    steps = [float(half_step(token, rule=rule)) if '(' in token else 0.0 for token in tokens]
     assert len(steps) == 3, (
         'The authored profile vehicle has exactly three background coefficients'
     )

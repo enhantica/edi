@@ -263,6 +263,22 @@ projects:
     diffraction-lib: refine-pbso4-xray
     executing: true
     user-facing: true
+  - id: pd-xray-cwl_ceo2-round-robin
+    title: "CeO₂ round robin standard on a laboratory diffractometer"
+    short-name: "CeO₂ round robin standard"
+    # Lesson 3.15's first part: the annealed standard alone, its cell fixed at the certified value, the instrument
+    # fitted and exported as an instrument file.
+    follows-diffraction-lib: refine-pbso4-xray
+    executing: true
+    user-facing: true
+  - id: pd-xray-cwl_ceo2-round-robin_sample
+    title: "CeO₂ round robin sample with the Le Mans instrument file"
+    short-name: "CeO₂ round robin sample"
+    # Lesson 3.15's second part: the broadened sample with the instrument file loaded and locked, only its size
+    # terms, scale, zero, cell and background free.
+    follows-diffraction-lib: refine-pbso4-xray
+    executing: true
+    user-facing: true
   - id: pd-xray-cwl_lam7o3-p021
     title: "La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ on P02.1"
     short-name: "LaM₇O₃"

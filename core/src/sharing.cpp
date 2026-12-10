@@ -416,22 +416,41 @@ std::optional<std::size_t> shared_row(const Project& project, const std::string&
     return std::nullopt;
 }
 
-// The experiment a unique name belongs to, and the rest of the name after its datablock; none for a name outside every
-// experiment (a structure's).
-std::optional<std::pair<std::string, std::string>> experiment_part(const Project& project, const std::string& name) {
-    for (const auto& experiment : project.experiments) {
-        const std::string prefix = experiment->name + ".";
-        if (name.rfind(prefix, 0) == 0) {
-            return std::make_pair(experiment->name, name.substr(prefix.size()));
-        }
-    }
-    return std::nullopt;
+// The experiment that owns a parameter, by the slot walk, and the rest of its unique name after the experiment's
+// datablock.
+struct ExperimentPart {
+    const ExperimentBase* experiment;
+    std::string path;
+};
+
+// None for a parameter outside every experiment (a structure's). `slot` is a NamedParameter or a NamedSlot.
+template <typename Slot>
+std::optional<ExperimentPart> experiment_part(const Slot& slot) {
+    if (slot.experiment == nullptr) return std::nullopt;
+    const std::string block = KeyTraits<BraggPdExperiment>::canonical(slot.experiment->name.value());
+    return ExperimentPart{slot.experiment, slot.unique_name.substr(block.size() + 1)};
+}
+
+// The same of the parameter `named` lists under `name`; none when it lists no such name.
+std::optional<ExperimentPart> experiment_part(const std::vector<NamedParameter>& named, const std::string& name) {
+    const auto found = std::find_if(named.begin(), named.end(),
+                                    [&](const NamedParameter& each) { return each.unique_name == name; });
+    return found == named.end() ? std::nullopt : experiment_part(*found);
 }
 
 // ADR-0116: the shared names take effect in the parametric fit of a scan and in a joint fit; in every other mode they
 // are kept and do nothing.
 bool active(const Project& project) {
     return project.fitting_mode == "joint";
+}
+
+bool suspended_shared_group(const std::vector<NamedParameter>& named, const std::string& key) {
+    const auto part = experiment_part(named, key);
+    if (!part) return false;
+    return std::any_of(named.begin(), named.end(), [&](const NamedParameter& member) {
+        const auto copy = experiment_part(member);
+        return copy && copy->path == part->path && instrument_parameter_locked(*copy->experiment, *member.parameter);
+    });
 }
 
 // ADR-0129: a phase's isotropic TOF term (`<experiment>.microstructure.<phase>.<term>`) is shared across
@@ -493,7 +512,7 @@ std::string group_key(const Project& project, const std::vector<NamedParameter>&
     if (project.sequential_fit.declared()) {
         return name;
     }
-    const auto part = experiment_part(project, name);
+    const auto part = experiment_part(named, name);
     if (!part) {
         return name;
     }
@@ -501,19 +520,12 @@ std::string group_key(const Project& project, const std::vector<NamedParameter>&
     // while that copy exists, in every mode.
     for (const auto& row : project.sequential_fit.shared) {
         const std::string& listed = row->parameter_unique_name.value();
-        const auto other = experiment_part(project, listed);
-        if (!other || other->second != part->second) continue;
-        for (const NamedParameter& each : named) {
-            if (each.unique_name == listed) return listed;
-        }
+        const auto other = experiment_part(named, listed);
+        if (other && other->path == part->path) return listed;
     }
-    for (const auto& experiment : project.experiments) {
-        const std::string candidate = experiment->name + "." + part->second;
-        for (const NamedParameter& each : named) {
-            if (each.unique_name == candidate) {
-                return candidate;
-            }
-        }
+    for (const NamedParameter& each : named) {  // in project order
+        const auto other = experiment_part(each);
+        if (other && other->path == part->path) return each.unique_name;
     }
     return name;
 }
@@ -552,13 +564,14 @@ std::vector<Parameter*> group_members(Project& project, const std::string& key) 
         }
         return members;
     }
-    const auto part = project.sequential_fit.declared() ? std::nullopt : experiment_part(project, key);
+    const auto part =
+        project.sequential_fit.declared() ? std::nullopt : experiment_part(named_parameters(project), key);
     for (const NamedSlot& slot : named_slots(project)) {
         if (slot.parameter->dependence != Dependence::Independent) {
             continue;
         }
-        const auto own = part ? experiment_part(project, slot.unique_name) : std::nullopt;
-        if (part ? own.has_value() && own->second == part->second : slot.unique_name == key) {
+        const auto own = part ? experiment_part(slot) : std::nullopt;
+        if (part ? own.has_value() && own->path == part->path : slot.unique_name == key) {
             members.push_back(slot.parameter);
         }
     }
@@ -569,28 +582,67 @@ std::vector<Parameter*> group_members(Project& project, const std::string& key) 
 
 namespace {
 
-// A parameter's unique name, a dependent's included.
-std::optional<std::string> any_name_of(const Project& project, const Parameter& parameter) {
-    for (const NamedParameter& named : named_parameters(project)) {
-        if (named.parameter == &parameter) return named.unique_name;
+// One Shared declaration as the settle step judges it: whether the project still names the parameter, the group it is
+// kept under, and, in a joint fit, why the group cannot be shared (empty when it can).
+struct SharedAdmission {
+    bool held = false;
+    std::string key;
+    std::string refusal;
+};
+
+SharedAdmission admit_shared(const Project& project, const std::vector<NamedParameter>& named, const std::string& name) {
+    SharedAdmission out;
+    out.held = std::any_of(named.begin(), named.end(), [&](const NamedParameter& each) { return each.unique_name == name; });
+    if (!out.held) return out;
+    out.key = group_key(project, named, name);
+    // A joint group is admitted whole or not at all: a copy missing from an experiment,
+    // or one a user constraint or symmetry sets, drops it, and no copy is changed.
+    if (!project.sequential_fit.declared() || phase_group(project, name)) {
+        const Parameter* listed = nullptr;
+        for (const NamedParameter& each : named) {
+            if (each.unique_name == out.key) listed = each.parameter;
+        }
+        out.refusal = listed != nullptr ? share_refusal(project, *listed) : "it is not in the project";
     }
-    for (const NamedParameter& named : named_dependents(project)) {
-        if (named.parameter == &parameter) return named.unique_name;
+    return out;
+}
+
+}  // namespace
+
+std::vector<std::string> shared_group_problems(const Project& project) {
+    std::vector<std::string> problems;
+    const std::vector<NamedParameter> named = named_parameters(project);
+    for (const auto& row : project.sequential_fit.shared) {
+        const std::string& name = row->parameter_unique_name.value();
+        const SharedAdmission admission = admit_shared(project, named, name);
+        std::string reason = admission.held ? admission.refusal : "it is not in the project or is set by a relation";
+        if (reason.empty() && suspended_shared_group(named, admission.key)) reason = "an instrument file locks it";
+        if (!reason.empty()) problems.push_back("Shared '" + name + "': " + reason);
+    }
+    return problems;
+}
+
+namespace {
+
+// A parameter as the walk names it, a dependent's included.
+std::optional<NamedParameter> named_entry(const Project& project, const Parameter& parameter) {
+    for (const std::vector<NamedParameter>& list : {named_parameters(project), named_dependents(project)}) {
+        for (const NamedParameter& named : list) {
+            if (named.parameter == &parameter) return named;
+        }
     }
     return std::nullopt;
 }
 
 // How many experiments hold `path` (a unique name without its datablock), as a parameter or a dependent.
 std::size_t holders_of(const Project& project, const std::string& path) {
-    std::set<std::string> experiments;
-    const auto count = [&](const std::vector<NamedParameter>& list) {
+    std::set<const ExperimentBase*> experiments;
+    for (const std::vector<NamedParameter>& list : {named_parameters(project), named_dependents(project)}) {
         for (const NamedParameter& named : list) {
-            const auto part = experiment_part(project, named.unique_name);
-            if (part && part->second == path) experiments.insert(part->first);
+            const auto part = experiment_part(named);
+            if (part && part->path == path) experiments.insert(part->experiment);
         }
-    };
-    count(named_parameters(project));
-    count(named_dependents(project));
+    }
     return experiments.size();
 }
 
@@ -620,29 +672,32 @@ std::string dependent_reason(const Project& project, const std::string& name) {
     return id.empty() ? "set by symmetry" : "set by the constraint '" + id + "'";
 }
 
+// Why a phase group cannot be shared, empty when it can.
+std::string phase_group_refusal(const Project& project, const std::vector<PhaseMember>& members) {
+    if (members.size() < 2) return "already one value for the experiment's phases";
+    for (const PhaseMember& member : members) {
+        if (member.dependent) return dependent_reason(project, member.name);
+    }
+    return {};
+}
+
 }  // namespace
 
 std::string share_refusal(const Project& project, const Parameter& parameter) {
-    const std::optional<std::string> name = any_name_of(project, parameter);
-    if (!name) return "only a parameter a fit can vary can be shared";
-    if (const auto members = phase_group(project, *name)) {
-        if (members->size() < 2) return "already one value for the experiment's phases";
-        for (const PhaseMember& member : *members) {
-            if (member.dependent) return dependent_reason(project, member.name);
-        }
-        return {};
-    }
+    const std::optional<NamedParameter> entry = named_entry(project, parameter);
+    if (!entry) return "only a parameter a fit can vary can be shared";
+    if (const auto members = phase_group(project, entry->unique_name)) return phase_group_refusal(project, *members);
     if (project.sequential_fit.declared()) {
-        return parameter.dependence == Dependence::Independent ? std::string() : dependent_reason(project, *name);
+        return parameter.dependence == Dependence::Independent ? std::string() : dependent_reason(project, entry->unique_name);
     }
-    const auto part = experiment_part(project, *name);
-    if (!part || holders_of(project, part->second) < 2) return "already one value for all experiments";
+    const auto part = experiment_part(*entry);
+    if (!part || holders_of(project, part->path) < 2) return "already one value for all experiments";
     // No pair, no Shared: every experiment must have the parameter.
-    if (holders_of(project, part->second) < project.experiments.size()) return "not in every experiment";
+    if (holders_of(project, part->path) < project.experiments.size()) return "not in every experiment";
     // Shared never changes a user constraint (owner, 2026-11-26): a copy any of them sets keeps the whole group out.
     for (const NamedParameter& dependent : named_dependents(project)) {
-        const auto other = experiment_part(project, dependent.unique_name);
-        if (other && other->second == part->second) return dependent_reason(project, dependent.unique_name);
+        const auto other = experiment_part(dependent);
+        if (other && other->path == part->path) return dependent_reason(project, dependent.unique_name);
     }
     return {};
 }
@@ -652,6 +707,23 @@ std::unordered_map<const Parameter*, std::string> share_refusals(const Project& 
     const std::vector<NamedParameter> dependents = named_dependents(project);
     std::unordered_map<const Parameter*, std::string> refusals;
     refusals.reserve(parameters.size() + dependents.size());
+    // The phase groups first, in every mode, as share_refusal reads them; the rules below leave them as they are.
+    std::unordered_map<const Parameter*, std::pair<const NamedParameter*, bool>> listed;
+    for (const auto* list : {&parameters, &dependents})
+        for (const NamedParameter& named : *list) listed.try_emplace(named.parameter, &named, list == &dependents);
+    for (const auto& experiment : project.experiments) {
+        for (Parameter SampleBroadening::*term : kIsotropicTerms) {
+            std::vector<PhaseMember> members;
+            for (const auto& row : experiment->sample_broadening) {
+                const Parameter* parameter = &((*row).*term);
+                if (const auto found = listed.find(parameter); found != listed.end())
+                    members.push_back({found->second.first->unique_name, parameter, found->second.second, false});
+            }
+            if (members.empty()) continue;
+            const std::string refusal = phase_group_refusal(project, members);
+            for (const PhaseMember& member : members) refusals.emplace(member.parameter, refusal);
+        }
+    }
     if (project.sequential_fit.declared()) {
         for (const auto* list : {&parameters, &dependents})
             for (const NamedParameter& named : *list)
@@ -663,25 +735,25 @@ std::unordered_map<const Parameter*, std::string> share_refusals(const Project& 
     }
     // The experiments holding each path, and the first dependent a constraint or symmetry sets at each path, in the
     // order share_refusal reads them.
-    std::unordered_map<std::string, std::set<std::string>> holders;
+    std::unordered_map<std::string, std::set<const ExperimentBase*>> holders;
     std::unordered_map<std::string, std::string> set_at;
-    std::unordered_map<const Parameter*, std::optional<std::pair<std::string, std::string>>> parts;
+    std::unordered_map<const Parameter*, std::optional<ExperimentPart>> parts;
     for (const auto* list : {&parameters, &dependents}) {
         for (const NamedParameter& named : *list) {
-            auto part = experiment_part(project, named.unique_name);
+            auto part = experiment_part(named);
             if (part) {
-                holders[part->second].insert(part->first);
-                if (list == &dependents) set_at.try_emplace(part->second, named.unique_name);
+                holders[part->path].insert(part->experiment);
+                if (list == &dependents) set_at.try_emplace(part->path, named.unique_name);
             }
             parts.try_emplace(named.parameter, std::move(part));
         }
     }
     for (const auto& [parameter, part] : parts) {
-        const std::size_t held = part ? holders[part->second].size() : 0;
+        const std::size_t held = part ? holders[part->path].size() : 0;
         std::string refusal;
         if (!part || held < 2) refusal = "already one value for all experiments";
         else if (held < project.experiments.size()) refusal = "not in every experiment";
-        else if (const auto found = set_at.find(part->second); found != set_at.end())
+        else if (const auto found = set_at.find(part->path); found != set_at.end())
             refusal = dependent_reason(project, found->second);
         refusals.emplace(parameter, std::move(refusal));
     }
@@ -706,7 +778,7 @@ std::vector<Parameter*> shared_group(Project& project, Parameter& parameter) {
     for (const NamedParameter& each : named) {
         if (each.parameter == &parameter) {
             const std::string key = group_key(project, named, each.unique_name);
-            if (takes_effect(project, key) && shared_row(project, key)) {
+            if (takes_effect(project, key) && shared_row(project, key) && !suspended_shared_group(named, key)) {
                 return group_members(project, key);
             }
         }
@@ -722,7 +794,7 @@ const Parameter* shared_leader(const Project& project, const Parameter& paramete
     for (const NamedParameter& each : named) {
         if (each.parameter != &parameter) continue;
         const std::string key = group_key(project, named, each.unique_name);
-        if (!shared_row(project, key) || !takes_effect(project, key)) return nullptr;
+        if (!shared_row(project, key) || !takes_effect(project, key) || suspended_shared_group(named, key)) return nullptr;
         for (const NamedParameter& other : named) {
             if (other.unique_name == key) return other.parameter;
         }
@@ -766,8 +838,8 @@ std::size_t refused_group(const Project& project, const std::vector<NewGroup>& g
 }
 
 std::invalid_argument share_refused(const Project& project, const Parameter& parameter, const std::string& reason) {
-    const std::optional<std::string> any = any_name_of(project, parameter);
-    return std::invalid_argument((any ? *any : std::string("parameter")) + " cannot be shared: " + reason);
+    const std::optional<NamedParameter> any = named_entry(project, parameter);
+    return std::invalid_argument((any ? any->unique_name : std::string("parameter")) + " cannot be shared: " + reason);
 }
 
 // Everything one Shared action does, decided before anything changes: every parameter passes the entry rules, and the
@@ -993,31 +1065,15 @@ std::vector<std::string> settle_parametric_shared(Project& project) {
     std::vector<std::string> keys;
     for (std::size_t i = 0; i < project.sequential_fit.shared.size(); ++i) {
         const std::string name = project.sequential_fit.shared[i]->parameter_unique_name.value();
-        bool held = false;
-        for (const NamedParameter& each : named) {
-            held = held || each.unique_name == name;
-        }
-        if (!held) {
+        const SharedAdmission admission = admit_shared(project, named, name);
+        if (!admission.held) {
             notes.push_back("shared parameter '" + name + "' is not in the project or is set by a relation; dropped");
             continue;
         }
-        const std::string key = group_key(project, named, name);
-        // A joint group is admitted whole or not at all: a copy missing from an experiment,
-        // or one a user constraint or symmetry sets, drops it, and no copy is changed.
-        if (!project.sequential_fit.declared() || phase_group(project, name)) {
-            const Parameter* listed = nullptr;
-            for (const NamedParameter& each : named) {
-                if (each.unique_name == key) listed = each.parameter;
-            }
-            const std::string refusal = listed != nullptr ? share_refusal(project, *listed) : "it is not in the project";
-            if (!refusal.empty()) {
-                std::string note = "shared parameter '";
-                note += name;
-                note += "' dropped: ";
-                note += refusal;
-                notes.push_back(std::move(note));
-                continue;
-            }
+        const std::string& key = admission.key;
+        if (!admission.refusal.empty()) {
+            notes.push_back("shared parameter '" + name + "' dropped: " + admission.refusal);
+            continue;
         }
         if (key != name) {
             std::string note = "shared parameter '";
@@ -1045,7 +1101,8 @@ std::vector<std::string> settle_parametric_shared(Project& project) {
                 if (member == each.parameter) listed = member;
             }
         }
-        const bool takes_value = takes_effect(project, key) && members.size() > 1 && listed != nullptr;
+        const bool takes_value = takes_effect(project, key) && members.size() > 1 && listed != nullptr &&
+                                 !suspended_shared_group(named, key);
         admitted.push_back({takes_value ? listed : nullptr, key, members});
     }
     for (std::string refusal = assignment_refusal(project, group_writes(admitted)); !refusal.empty();
@@ -1099,6 +1156,8 @@ std::vector<std::string> settle_parametric_shared(Project& project) {
 
 std::vector<std::pair<std::string, std::size_t>> experiment_shared_paths(const Project& project) {
     std::vector<std::pair<std::string, std::size_t>> found;
+    std::vector<NamedParameter> named = named_parameters(project);
+    for (NamedParameter& dependent : named_dependents(project)) named.push_back(std::move(dependent));
     const auto trimmed = [](const std::string& text) {
         const auto first = text.find_first_not_of(" \t");
         const auto last = text.find_last_not_of(" \t");
@@ -1118,14 +1177,14 @@ std::vector<std::pair<std::string, std::size_t>> experiment_shared_paths(const P
         const auto lhs = aliased(trimmed(text.substr(0, equals)));
         const auto rhs = aliased(trimmed(text.substr(equals + 1)));
         if (!lhs || !rhs) continue;
-        const auto member = experiment_part(project, *lhs);
-        const auto leader = experiment_part(project, *rhs);
-        if (!member || !leader || member->first == leader->first || member->second != leader->second) continue;
+        const auto member = experiment_part(named, *lhs);
+        const auto leader = experiment_part(named, *rhs);
+        if (!member || !leader || member->experiment == leader->experiment || member->path != leader->path) continue;
         bool listed = false;
-        for (const auto& [path, place] : found) listed = listed || path == leader->second;
+        for (const auto& [path, place] : found) listed = listed || path == leader->path;
         if (listed) continue;
         for (std::size_t i = 0; i < project.experiments.size(); ++i) {
-            if (project.experiments[i]->name == leader->first) found.emplace_back(leader->second, i);
+            if (project.experiments[i].get() == leader->experiment) found.emplace_back(leader->path, i);
         }
     }
     return found;

@@ -316,11 +316,7 @@ def test_c09_t8_classic_numeric_corpus_and_comma_counterfactual_are_deterministi
 
 
 def test_c09_t8_writer_round_trips_presence_of_embedded_data(tmp_path: Path) -> None:
-    """Measured data survives save/reload; clearing it writes an unloadable project.
-
-    The one loader makes the latter direction an explicit refusal: a saved experiment must
-    declare measured data or a calculation range before it can be loaded again.
-    """
+    """Measured data survives save and reopen. A project with no axis or range refuses."""
     import edi
 
     project = edi.Project.load(_single_project())
@@ -330,15 +326,13 @@ def test_c09_t8_writer_round_trips_presence_of_embedded_data(tmp_path: Path) -> 
     restored = edi.Project.load(destination)
     assert all(experiment.data is not None for experiment in restored.experiments)
 
-    # Strip the data and prove the writer does not fabricate an observation; the one loader then
-    # refuses because the resulting experiment declares neither category.
     for experiment in project.experiments:
         experiment.data = None
     stripped = tmp_path / 'stripped'
     project.save_as(stripped)
     assert all(
         '_data.' not in path.read_text(encoding='utf-8') for path in stripped.rglob('*.edi')
-    )
+    ), 'Clearing the data node and saving cannot fabricate any measured observation'
     with pytest.raises(edi.IoError, match=r'(?i)(complete|embedded|data)'):
         edi.Project.load(stripped)
 

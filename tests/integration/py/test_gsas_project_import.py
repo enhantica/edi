@@ -76,13 +76,15 @@ def test_gsas_text_import_round_trips_settings_and_observations(tmp_path):
         'A zero GSAS-II instrument Y stays separate from the phase size.'
     )
     sample = experiment.microstructure['phase']
-    assert sample.strain_lorentz.value == pytest.approx(0.05729578), (
-        'GSAS-II import and native reopen preserve converted profile parameters and '
-        'measured observations.'
+    # GSASIIpwd.GetSampleSigGam gives centidegrees. The size is in micrometres
+    # and microstrain is in ppm. Both terms belong to the sample.
+    size = 1.8 * 1.909 / (math.pi * 1) / 100
+    strain = 0.018 * 1000 / math.pi / 100
+    assert sample.size_lorentz.value == pytest.approx(size, abs=5e-8), (
+        'Native reopen must preserve the independently converted GSAS-II sample size term.'
     )
-    assert sample.size_lorentz.value == pytest.approx(0.0109377643, abs=5e-8), (
-        'GSAS-II import and native reopen preserve converted profile parameters and '
-        'measured observations.'
+    assert sample.strain_lorentz.value == pytest.approx(strain, abs=5e-7), (
+        'Native reopen must preserve the independently converted GSAS-II sample strain term.'
     )
     assert experiment.instrument_profile.asym_fcj_sl.value == pytest.approx(0.001), (
         'GSAS-II import and native reopen preserve converted profile parameters and '

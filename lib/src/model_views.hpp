@@ -20,6 +20,14 @@
 
 namespace edi::views {
 
+struct ExperimentTypeNode {
+    ExperimentBase* experiment = nullptr;
+    ExperimentType detached;
+
+    ExperimentType& storage() { return experiment ? experiment->experiment_type : detached; }
+    const ExperimentType& storage() const { return experiment ? experiment->experiment_type : detached; }
+};
+
 // ---- Powder profile --------------------------------------------------------------------------
 
 struct PeakProfileNode {

@@ -1834,6 +1834,43 @@
         ]
       ]
     },
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/experiments/standard.edi": {
+      "before_sha256": "422cecd7a807a89089e3c371a10b01b978d6e55b1f1bb2d4aee77a6057565efa",
+      "after_sha256": "53d76b74b44f35c02fe64cecc8d7339f29b6039898b98a48f65c0be3e23f2d0a",
+      "spans": [
+        [
+          36,
+          45,
+          "_peak.broad_gauss_u 0.004()\n_peak.broad_gauss_v -0.002()\n_peak.broad_gauss_w 0.002()\n_peak.broad_lorentz_x 0.01()\n_peak.broad_lorentz_y 0.02()\n_peak.asym_fcj_1 0.02()\n_peak.asym_fcj_2 0.02()\n_peak.cutoff_fwhm 30\n_peak.type cwl-tch-pseudo-voigt-fcj\n"
+        ],
+        [
+          50,
+          51,
+          "_edi.schema_version 3\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/experiments/sample.edi": {
+      "before_sha256": "73d37c9014589d06db7ff5e9b488f9a7e70addd04251e3c8c3444daa4898dca4",
+      "after_sha256": "09f82024173f3543d267d6b3cdd04940c41d1b739205d3c650c3869fffdebbbc",
+      "spans": [
+        [
+          21,
+          29,
+          "\"_peak.broad_gauss_u\" -8.035329335546356e-05\n\"_peak.broad_gauss_v\" 0.0003758378077240593\n\"_peak.broad_gauss_w\" 0.0010158604744209291\n\"_peak.broad_lorentz_x\" 0.037578182061363576\n\"_peak.broad_lorentz_y\" 0.01162109559131829\n\"_peak.asym_fcj_1\" 0.019882440547277325\n\"_peak.asym_fcj_2\" 0.019882440547276073\n\"_peak.broad_lorentz_z\" 0.\n"
+        ],
+        [
+          56,
+          74,
+          "_peak.broad_gauss_u -0.0000803533\n_peak.broad_gauss_v 0.000375838\n_peak.broad_gauss_w 0.00101586\n_peak.broad_lorentz_x 0.0375782\n_peak.broad_lorentz_y 0.0116211\n_peak.asym_fcj_1 0.0198824\n_peak.asym_fcj_2 0.0198824\n_peak.broad_gauss_size 0.03(0)\n_peak.broad_gauss_strain 0\n_peak.broad_lorentz_size 0.1(0)\n_peak.broad_lorentz_strain 0\n_peak.broad_lorentz_z 0\n_peak.cutoff_fwhm 30\n_peak.type cwl-tch-pseudo-voigt-fcj\n"
+        ],
+        [
+          79,
+          80,
+          "_edi.schema_version 3\n"
+        ]
+      ]
+    },
     "docs/user/cli/pd-xray-cwl_lam7o3-p021/project/analysis/analysis.edi": {
       "before_sha256": "0b4d006ced295d6e44f8c24d69cd88567b2df3a940f5f66b8c0ee00a19e144fc",
       "after_sha256": "f9a42d0cdd357439a153aa6dc287c7eb8400efa37ff1785fd1493ef24b22c45d",

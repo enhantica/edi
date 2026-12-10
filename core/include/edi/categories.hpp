@@ -105,6 +105,15 @@ inline void add_if_shown(std::vector<CategoryField>& fields, const char* name, P
     }
 }
 
+template <class Slots, class Owner>
+void add_crossover_fields(Category& category, const Slots& resolution_slots, Owner& owner) {
+    for (const auto& slot : resolution_slots) {
+        if (slot.family == ResolutionFamily::Crossover) {
+            add_optional(category.fields, slot.spec->name, owner.*slot.field);
+        }
+    }
+}
+
 }  // namespace detail
 
 // The peak category's parameter fields and asymmetry subheading for the experiment's profile. With `every_carried`
@@ -143,16 +152,18 @@ inline Category instrument_profile_category(ExperimentBase& experiment, bool eve
         // The fourth slot is kappa on Ikeda-Carpenter and beta_1 on every other profile, never both, so every list
         // of the experiment's values names the one its file, fit and Python view carry.
         const bool kappa = profile == "tof_ikeda_carpenter";
+        const bool crossover = experiment.instrument.calib_d_to_tof_law == "crossover";
         for (const auto& [name, member] : detail::tof_peak_fields()) {
-            if (std::string_view(name) == "decay_beta_1") {
-                if (kappa) {
-                    detail::add_optional(category.fields, "storage_kappa", peak.storage_kappa);
-                    continue;
-                }
+            const std::string_view item = name;
+            if (kappa && item == "decay_beta_1") {
+                detail::add_optional(category.fields, "storage_kappa", peak.storage_kappa);
+                continue;
             }
-            detail::add_if_shown(category.fields, name, peak.*member,
-                                 detail::tof_profile_declares(profile, name), every_carried);
+            const bool polynomial_rate = item.starts_with("rise_") || item.starts_with("decay_");
+            const bool used = detail::tof_profile_declares(profile, name) && !(crossover && polynomial_rate);
+            detail::add_if_shown(category.fields, name, peak.*member, used, every_carried);
         }
+        if (crossover) detail::add_crossover_fields(category, detail::peak_resolution_slots(), peak);
     }
     return category;
 }
@@ -185,9 +196,13 @@ inline Category instrument_category(ExperimentBase& experiment) {
         {"calib_d_to_tof_linear", &InstrumentBase::calib_d_to_tof_linear},
         {"calib_d_to_tof_quadratic", &InstrumentBase::calib_d_to_tof_quadratic},
         {"calib_d_to_tof_reciprocal", &InstrumentBase::calib_d_to_tof_reciprocal}};
+    const bool crossover = !constant_wavelength && instrument.calib_d_to_tof_law == "crossover";
     for (const auto& [name, member] : tof) {
-        detail::add_if_shown(category.fields, name, instrument.*member, !constant_wavelength);
+        const bool epithermal = member != &InstrumentBase::calib_d_to_tof_quadratic &&
+                                member != &InstrumentBase::calib_d_to_tof_reciprocal;
+        detail::add_if_shown(category.fields, name, instrument.*member, !constant_wavelength && (!crossover || epithermal));
     }
+    if (crossover) detail::add_crossover_fields(category, detail::instrument_resolution_slots(), instrument);
     return category;
 }
 
@@ -274,6 +289,26 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
     categories.push_back(instrument_category(experiment));
     categories.push_back(peak_profile_category(experiment));
     categories.push_back(instrument_profile_category(experiment, every_carried));
+    if (every_carried) {
+        // What a fit can vary also holds the engaged resolution slots (edi ADR-0129): the crossover law's terms and
+        // the corrections to an instrument file's terms, each by the name its label resolves (a correction by its
+        // category and leaf).
+        const auto engaged = [](Category& category, const auto& table, auto& owner) {
+            for (const auto& slot : table) {
+                OptionalParameter& field = owner.*slot.field;
+                if (!field) continue;
+                if (std::any_of(category.fields.begin(), category.fields.end(),
+                                [&](const CategoryField& existing) { return existing.parameter == &*field; })) continue;
+                const std::string kind = slot.spec->category;
+                const bool correction = kind == ::edi::spec::peak_correction_broad_gauss_u.category ||
+                                        kind == ::edi::spec::instrument_correction_calib_d_to_tof_linear.category;
+                category.fields.push_back(
+                    {correction ? kind + "." + slot.spec->name : std::string(slot.spec->name), &*field, true});
+            }
+        };
+        engaged(categories[categories.size() - 3], detail::instrument_resolution_slots(), experiment.instrument);
+        engaged(categories.back(), detail::peak_resolution_slots(), experiment.peak);
+    }
     // The declared model's rows — the line-segment points, or a polynomial or Chebyshev model's
     // terms.
     if (experiment.background_type == "line-segment") {
@@ -507,6 +542,7 @@ std::vector<FitStartRow> fit_start_rows(const Project& project);
 struct NamedParameter {
     std::string unique_name;
     const Parameter* parameter = nullptr;
+    const ExperimentBase* experiment = nullptr;  // the one that owns it; null for a structure's
 };
 std::vector<NamedParameter> named_parameters(const Project& project);
 // ActiveView: the project as every user-facing view sees it under the disabled-link ruling (owner, 2026-11-27;
@@ -558,10 +594,13 @@ std::optional<std::string> named_parameter(const Project& project,const Paramete
 // The dependents (each parameter a relation sets), by unique name, in the slot walk's order.
 std::vector<NamedParameter> named_dependents(const Project& project);
 
-// The same walk over a project being written: each refinable parameter by its unique name.
+// The same walk over a project being written: each refinable parameter by its unique name, and by its slot id, the
+// other spelling crysta accepts in an alias.
 struct NamedSlot {
     std::string unique_name;
     Parameter* parameter = nullptr;
+    const ExperimentBase* experiment = nullptr;  // the one that owns it; null for a structure's
+    std::string id{};
 };
 std::vector<NamedSlot> named_slots(Project& project);
 

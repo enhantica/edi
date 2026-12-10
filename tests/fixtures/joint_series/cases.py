@@ -39,22 +39,22 @@ A La a Biso 0.17 0.23 0.31 1 0.3
 """
 
 
-def experiment(name, *, scale=2, wavelength=1.54, phases=('phase',)):
+def experiment(name, *, scale=2, wavelength=1.54, phases=('phase',), measured=True):
     text = f"""data_{name}
-_edi.schema_version 3
+_edi.schema_version 6
 _calculator.type crysta
 _experiment_type.sample_form powder
 _experiment_type.radiation_probe neutron
 _experiment_type.scattering_type bragg
 _experiment_type.beam_mode "constant wavelength"
 _scattering_source.neutron_scattering_length sears1992
-_peak.type cwl-tch-pseudo-voigt
-_peak.broad_gauss_u 0
-_peak.broad_gauss_v 0
-_peak.broad_gauss_w 0.15
-_peak.broad_lorentz_x 0
-_peak.broad_lorentz_y 0
-_peak.cutoff_fwhm 8
+_peak_profile.function cwl_tch_pseudo_voigt
+_instrument_profile.broad_gauss_u 0
+_instrument_profile.broad_gauss_v 0
+_instrument_profile.broad_gauss_w 0.15
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0
+_peak_profile.cutoff_widths 8
 _instrument.calib_twotheta_offset 0
 _instrument.setup_wavelength {wavelength}
 _background.type line-segment
@@ -69,11 +69,17 @@ _linked_structure.structure_id
 _linked_structure.scale
 """
     text += ''.join(f'{phase} {scale}()\n' for phase in phases)
+    if not measured:
+        return text + (
+            f'\n_data_range.two_theta_min {GRID[0]:.17g}\n'
+            f'_data_range.two_theta_max {GRID[-1]:.17g}\n'
+            f'_data_range.two_theta_step {GRID[1] - GRID[0]:.17g}\n'
+        )
     text += '\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'
     return text + ''.join(f'{x:.17g} 1 1\n' for x in GRID)
 
 
-def base_project(root, *, phases=('phase',)):
+def base_project(root, *, phases=('phase',), measured=True):
     root = Path(root)
     for directory in ('structures', 'experiments', 'analysis', 'scan'):
         (root / directory).mkdir(parents=True, exist_ok=True)
@@ -82,7 +88,13 @@ def base_project(root, *, phases=('phase',)):
         (root / 'structures' / f'{phase}.edi').write_text(structure(phase))
     for index, bank in enumerate(BANKS):
         (root / 'experiments' / f'{index}_{bank}.edi').write_text(
-            experiment(bank, scale=SCALES[0][index], wavelength=(1.54, 1.27)[index], phases=phases)
+            experiment(
+                bank,
+                scale=SCALES[0][index],
+                wavelength=(1.54, 1.27)[index],
+                phases=phases,
+                measured=measured,
+            )
         )
     (root / 'analysis/analysis.edi').write_text(
         '_edi.schema_version 3\n_fitting_mode.type joint\n'
@@ -146,12 +158,25 @@ def fit_record_project(root, engine, mode):
     text = analysis.read_text().split('_sequential_fit.data_dir', 1)[0]
     analysis.write_text(text.replace('_fitting_mode.type joint', f'_fitting_mode.type {mode}'))
     suffixes = ('b5',) if single else ('b5', 'b1')
-    for index, suffix in enumerate(suffixes):
-        experiment = root / 'experiments' / f'{index}_{BANKS[index]}.edi'
-        template, marker, _ = experiment.read_text().partition('_data.intensity_meas_su\n')
-        observations = (root / 'scan' / f'{keys[0]}_{suffix}.xy').read_text()
-        experiment.write_text(template + marker + observations)
+    embed_point(
+        root,
+        {
+            bank: root / 'scan' / f'{keys[0]}_{suffix}.xy'
+            for bank, suffix in zip(BANKS[: len(suffixes)], suffixes, strict=True)
+        },
+    )
     return root, keys
+
+
+def embed_point(root, observations):
+    for index, bank in enumerate(BANKS):
+        if bank not in observations:
+            continue
+        experiment = root / 'experiments' / f'{index}_{bank}.edi'
+        template = experiment.read_text().split('_data.intensity_meas_su\n', 1)[0]
+        experiment.write_text(
+            template + '_data.intensity_meas_su\n' + observations[bank].read_text()
+        )
 
 
 def csv_rows(path):
@@ -176,9 +201,9 @@ def relations(root, aliases, expressions):
     analysis.write_text(text)
 
 
-def ratio_covariance_project(root, engine, *, source):
+def ratio_covariance_project(root, engine, *, source, measured=True):
     """Equal ZMV phases: member scales t,t*v/u make w_beta = v/(u+v)."""
-    root = base_project(root, phases=('phase', 'other'))
+    root = base_project(root, phases=('phase', 'other'), measured=measured)
     for name in ('phase', 'other'):
         path = root / 'structures' / f'{name}.edi'
         path.write_text(structure(name, free=False))
@@ -258,9 +283,8 @@ def clear_free_flags(text):
 
 def calculation_covariance(project, parameters):
     start = np.array([p.value for p in parameters])
-    observations = np.concatenate([
-        np.asarray(project.experiments[b].data.intensity_meas) for b in BANKS
-    ])
+    counts = np.concatenate([project.experiments[bank].data.intensity_meas for bank in BANKS])
+    weights = np.concatenate([project.experiments[bank].data.intensity_meas_su for bank in BANKS])
 
     def calculated(vector):
         for parameter, value in zip(parameters, vector, strict=True):
@@ -270,9 +294,6 @@ def calculation_covariance(project, parameters):
             np.asarray(project.experiments[b].data.intensity_calc).copy() for b in BANKS
         ])
 
-    weights = np.concatenate([
-        np.asarray(project.experiments[b].data.intensity_meas_su) for b in BANKS
-    ])
     columns = []
     for index, value in enumerate(start):
         step = 1e-5 * max(abs(value), 0.01)
@@ -280,7 +301,7 @@ def calculation_covariance(project, parameters):
         upper[index] += step
         lower[index] -= step
         columns.append((calculated(upper) - calculated(lower)) / (2 * step) / weights)
-    residual = (calculated(start) - observations) / weights
+    residual = (calculated(start) - counts) / weights
     jacobian = np.array(columns).T
     chi_square = (residual @ residual) / (len(residual) - len(parameters))
     return np.linalg.inv(jacobian.T @ jacobian) * chi_square, chi_square

@@ -1,0 +1,165 @@
+id: '3.15'
+section: 3
+title: Instrument from a standard
+summary: Calibrate the instrument on a standard and export it as an instrument file
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - xray
+  beamMode:
+  - constant wavelength
+minutes: 20
+prerequisites:
+- '3.3'
+- '3.6'
+before: Free parameters in stages and read peak profiles (3.3, 3.6).
+interfaces:
+- app
+- python
+- cli
+learn:
+- 'Part 1, for instrument scientists: fit the instrument on a standard with its cell fixed, and export it as an
+  instrument file.'
+- Part 2, for users, is lesson 3.17, which starts from the provided file.
+start:
+  note: 'The CeO₂ size-strain round robin measured in Le Mans with the Cu Kα doublet: its annealed standard, whose lines
+    are as narrow as the instrument makes them. Lesson 3.17, Part 2, fits the round robin''s nanocrystalline sample with
+    the instrument file this lesson exports.'
+  cases:
+  - case: pd-xray-cwl_ceo2-round-robin
+    files:
+    - analysis/analysis.edi
+    - experiments/standard.edi
+    - project.edi
+    - structures/annealed.edi
+steps:
+- id: step-01
+  action: 'Part 1, for instrument scientists: open the CeO₂ standard.'
+  interfaces:
+  - app
+  - python
+  - cli
+  python: |
+    path = edi.download_data('pd-xray-cwl_ceo2-round-robin', destination='data')
+    project = edi.Project.load(path)
+    standard = project.experiments['standard']
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-xray-cwl_ceo2-round-robin -d downloads
+
+    mv downloads/*/pd-xray-cwl_ceo2-round-robin ceo2'
+  callouts:
+  - title: Start on the Project page
+    text: 'Before this: lessons 3.3 and 3.6. Click **Start** to begin on the Project page.'
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_ceo2-round-robin**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-xray-cwl_ceo2-round-robin
+  - title: Open the standard
+    text: Click the **CeO₂ [Fm-3m] · Laboratory X-ray** row described as **Size-strain round robin · the standard**. It
+      opens the structure **annealed** and the experiment **standard** with its measured data.
+    page: project
+    target: examples.open.pd-xray-cwl_ceo2-round-robin
+    check: example:pd-xray-cwl_ceo2-round-robin
+  explain: 'An instrument scientist does this part once per instrument configuration and gives the instrument file to the
+    users. A standard''s cell is known, so it is fixed, never fitted. With a certified standard, fix the value on its
+    certificate: for NIST SRM 674b ceria, a = 5.41153 (30) Å (certificate, Table 3). The round robin''s annealed ceria is
+    not a certified standard, and its paper gives only a ≈ 5.41 Å, so this lesson assumes the SRM 674b value for it, an
+    approximation. With the known Cu Kα1 and Kα2 wavelengths, the zero shift and the sample displacement carry the angle
+    calibration. At a synchrotron or a constant-wavelength neutron source, fit the wavelength against the fixed cell
+    instead.'
+- id: step-02
+  action: Fit the standard's instrument terms.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "project.analysis.fit()\nproject.display.fit.results()"
+  cli: python -m edi fit ceo2
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page. The **Parameters** table shows the free instrument terms of **standard**, its zero
+      shift, sample displacement, U, V, W, X, Y and the asymmetry S/L and D/L, with its scale and background. The cell
+      of **annealed** is fixed.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Run the calibration fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the calibration result
+    expectChi2: 8.18
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.18.
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: The fit varies 16 parameters of the standard.
+- id: step-03
+  action: Check that the standard is fitted well.
+  interfaces:
+  - app
+  - python
+  python: project.display.pattern('standard')
+  callouts:
+  - title: Inspect the residual
+    text: 'The lower panel of the **Pattern** view shows the residual, measured minus calculated. It stays flat across the
+      whole range, with no wave at the peaks that a wrong zero, width or asymmetry would leave. The line above the chart
+      reads Rwp about 12.2 % and reduced χ² about 8.18.'
+    page: analysis
+    target: chart.view.residual
+  explain: Export the instrument only from a fit this good. A residual that rises and falls at each peak means a width,
+    the asymmetry or the angle calibration is still wrong, and the file would pass that error to every sample.
+- id: step-04
+  action: Export the standard's instrument as an instrument file.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: |
+    standard.save_instrument_file('lemans.irf')
+    print(open('lemans.irf', encoding='utf-8').read())
+  cli: python -m edi instrument save ceo2 standard lemans.irf
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: analysis
+    target: appBar.tab.experiment
+    check: page:experiment
+    tab: basic
+  - title: Open the standard's instrument menu
+    text: Click **None** in the **Instrument file** cell of **standard**.
+    page: experiment
+    target: experiments.loadInstrument.0
+    check: menu:experiments.instrument.export
+    tab: basic
+  - title: Save the instrument file
+    text: Choose **Save instrument file as…** and save the file as `lemans.irf`, FullProf's instrument resolution format.
+    page: experiment
+    target: experiments.instrument.export
+    check: menu-closed:experiments.instrument.export;instrument-exported:lemans.irf
+    tab: basic
+  explain: The file holds the fitted U, V, W, X, Y and asymmetry, the two wavelengths with their ratio and the monochromator.
+    The zero shift and the displacement stay out of it, as FullProf keeps them with each sample.
+results:
+- 'Part 1, the standard: **Success**, 16 free parameters, reduced χ² 8.18, Rwp 12.2 %.'
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters and points match exactly.
+data:
+- Catalogue project `pd-xray-cwl_ceo2-round-robin` → `projects/pd-xray-cwl_ceo2-round-robin.zip`. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '3.17'

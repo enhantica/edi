@@ -28,6 +28,35 @@ def test_excluded_regions_are_in_the_basic_category_tier():
     )
 
 
+def test_cwl_width_row_combines_uvw_xyz_and_keeps_mixing_and_tof_separate():
+    text = source('src/experiment_view_model.cpp')
+    match = re.search(r'int peak_family\([^)]*\)\s*\{(.*?)\n\}', text, re.DOTALL)
+    assert match, 'The layout gate must reach the ordinary instrument classifier'
+    family = match.group(1)
+    width = re.search(r'if\s*\(([^\n{};]+)\)\s*\{\s*return\s+1\s*;', family)
+    assert width and all(
+        f'starts("{prefix}")' in width.group(1) for prefix in ('broad_gauss_', 'broad_lorentz_')
+    ), 'CW U V W X Y Z must share the instrument width row'
+    assert 'mixing_' not in family and re.search(r'return\s+3\s*;\s*$', family), (
+        'Mixing parameters must stay outside the instrument widths and TOF exponentials'
+    )
+    view = source('src/experiment_view_model.hpp')
+    assert re.search(r'peakOther\(\) const \{ return peak_families_\[3\]; \}', view), (
+        'The profile consumes the separate classifier family for mixing parameters'
+    )
+    peak = source('qml/Pages/Experiment/PeakGroup.qml')
+    assert re.search(
+        r'fields:[^\n]*peakOther[^\n]*\n\s*prefix: "peak_profile"\n'
+        r'\s*sharedColumns: group\.gridColumns',
+        peak,
+    ), 'Mixing must appear in its own profile grid'
+    assert re.search(
+        r'fields:[^\n]*peakGaussian[^\n]*\n\s*prefix: "instrument_profile"\n'
+        r'\s*sharedColumns:[^\n]*group\.gridColumns',
+        peak,
+    ), 'The instrument width row must consume the shared six-column grid'
+
+
 def test_profile_instrument_display_places_each_beams_widths_before_asymmetry():
     text = source('src/experiment_view_model.cpp')
     match = re.search(r'int peak_family\([^)]*\)\s*\{(.*?)\n\}', text, re.DOTALL)

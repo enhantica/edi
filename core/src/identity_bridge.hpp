@@ -11,9 +11,8 @@
 #include <utility>
 #include <vector>
 
-// ADR-0016: the loader's reach into crysta's ONE identity decision — the identity-column table and
-// the representable-id domain — defined in adapter.cpp, edi's one crysta
-// contact (ADR-0003). core/src-private; never installed.
+// The loader's entry points to crysta through adapter.cpp (ADR-0003), including identity rules (ADR-0016).
+// Private to core/src.
 
 namespace crysta {
 struct KeptDeclaration;
@@ -116,6 +115,17 @@ std::string ikeda_carpenter_load_message(const std::array<double, 14>& peak, dou
 // The current `.edi` name `tag` reads as by crysta's dictionary: an older `.edi` spelling's, and with `every_name` (a
 // structure or experiment block) any name an item lists, `.edi` or CIF, in either notation; else `tag` itself.
 std::string current_edi_name(const std::string& tag, bool every_name);
+
+// Dictionary checks for the instrument reader. Instrument item tags must be canonical .edi names.
+bool is_numeric_dictionary_name(const std::string& tag);
+bool is_single_row_dictionary_name(const std::string& tag);
+bool is_instrument_dictionary_tag(std::string_view tag);
+
+std::optional<double> fullprof_number(std::string_view token);
+std::optional<int> fullprof_integer(std::string_view token);
+const char* resolution_table_problem(const ExperimentBase& experiment);
+std::vector<double> cwl_pseudo_voigt_fcj_peak(const std::vector<double>& two_theta, double centre,
+                                            double fwhm, double eta, double s_over_l, double d_over_l);
 
 // Versioned `.edi` spellings and fit references share the native loader's migration table.
 int experiment_schema_version(std::string_view token);

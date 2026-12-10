@@ -584,6 +584,140 @@
       ]
     },
     {
+      "name": "_instrument_profile_table",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "PeakTableRow::id",
+          "type": "ItemKey",
+          "items": [
+            "id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::two_theta",
+          "type": "detail::Written<double>",
+          "items": [
+            "two_theta"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::d_spacing",
+          "type": "detail::Written<double>",
+          "items": [
+            "d_spacing"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::broad_gauss_fwhm",
+          "type": "detail::Written<double>",
+          "items": [
+            "broad_gauss_fwhm"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::broad_gauss_variance",
+          "type": "detail::Written<double>",
+          "items": [
+            "broad_gauss_variance"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::broad_lorentz_fwhm",
+          "type": "detail::Written<double>",
+          "items": [
+            "broad_lorentz_fwhm"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::rise_alpha",
+          "type": "detail::Written<double>",
+          "items": [
+            "rise_alpha"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::decay_beta",
+          "type": "detail::Written<double>",
+          "items": [
+            "decay_beta"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        },
+        {
+          "member": "PeakTableRow::centre_shift",
+          "type": "detail::Written<double>",
+          "items": [
+            "centre_shift"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        }
+      ],
+      "row": "PeakTableRow"
+    },
+    {
+      "name": "_instrument_file_item",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "InstrumentFileItem::id",
+          "type": "ItemKey",
+          "items": [
+            "id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "InstrumentFileItem::tag",
+          "type": "detail::WrittenText",
+          "items": [
+            "tag"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "InstrumentFileItem::value",
+          "type": "detail::WrittenText",
+          "items": [
+            "value"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        }
+      ],
+      "row": "InstrumentFileItem"
+    },
+    {
       "name": "_excluded_reflection",
       "form": "loop",
       "columns": [
@@ -2211,11 +2345,90 @@
           "items": [
             "asym_bb_limit"
           ]
+        },
+        {
+          "member": "PeakBase::resolution_kind",
+          "type": "std::string",
+          "items": [
+            "kind"
+          ]
+        },
+        {
+          "member": "PeakBase::gauss_law",
+          "type": "std::string",
+          "items": [
+            "broad_gauss_law"
+          ]
+        },
+        {
+          "member": "PeakBase::lorentz_law",
+          "type": "std::string",
+          "items": [
+            "broad_lorentz_law"
+          ]
+        },
+        {
+          "member": "PeakBase::rise_time_epithermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_epithermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::decay_time_epithermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_epithermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::rise_time_epithermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_epithermal_1"
+          ]
+        },
+        {
+          "member": "PeakBase::decay_time_epithermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_epithermal_1"
+          ]
+        },
+        {
+          "member": "PeakBase::rise_time_thermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_thermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::decay_time_thermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_thermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::rise_time_thermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_thermal_1"
+          ]
+        },
+        {
+          "member": "PeakBase::decay_time_thermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_thermal_1"
+          ]
         }
       ],
       "owner": "PeakBase",
       "legacy": [
-        "_easydiffraction_peak"
+        "_easydiffraction_peak",
+        "_peak",
+        "_edi_instrument_profile"
       ]
     },
     {
@@ -2326,6 +2539,48 @@
           "items": [
             "facility"
           ]
+        },
+        {
+          "member": "InstrumentBase::calib_d_to_tof_law",
+          "type": "std::string",
+          "items": [
+            "calib_d_to_tof_law"
+          ]
+        },
+        {
+          "member": "InstrumentBase::calib_d_to_tof_thermal_offset",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_thermal_offset"
+          ]
+        },
+        {
+          "member": "InstrumentBase::calib_d_to_tof_thermal_linear",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_thermal_linear"
+          ]
+        },
+        {
+          "member": "InstrumentBase::calib_d_to_tof_thermal_reciprocal",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_thermal_reciprocal"
+          ]
+        },
+        {
+          "member": "InstrumentBase::calib_crossover_position",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_crossover_position"
+          ]
+        },
+        {
+          "member": "InstrumentBase::calib_crossover_width",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_crossover_width"
+          ]
         }
       ],
       "owner": "InstrumentBase",
@@ -2333,6 +2588,236 @@
         "_instr",
         "_diffrn_radiation_wavelength",
         "_pd_calib"
+      ]
+    },
+    {
+      "name": "_peak_correction",
+      "form": "one row",
+      "columns": [
+        {
+          "member": "PeakBase::correction_rise_alpha_0",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_alpha_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_rise_alpha_1",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_alpha_1"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_decay_beta_0",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_beta_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_decay_beta_1",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_beta_1"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_gauss_sigma_0",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_gauss_sigma_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_gauss_sigma_1",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_gauss_sigma_1"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_gauss_sigma_2",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_gauss_sigma_2"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_lorentz_gamma_0",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_lorentz_gamma_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_lorentz_gamma_1",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_lorentz_gamma_1"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_lorentz_gamma_2",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_lorentz_gamma_2"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_gauss_u",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_gauss_u"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_gauss_v",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_gauss_v"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_gauss_w",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_gauss_w"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_lorentz_x",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_lorentz_x"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_broad_lorentz_y",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_lorentz_y"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_rise_time_epithermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_epithermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_decay_time_epithermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_epithermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_rise_time_epithermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_epithermal_1"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_decay_time_epithermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_epithermal_1"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_rise_time_thermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_thermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_decay_time_thermal_0",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_thermal_0"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_rise_time_thermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "rise_time_thermal_1"
+          ]
+        },
+        {
+          "member": "PeakBase::correction_decay_time_thermal_1",
+          "type": "OptionalParameter",
+          "items": [
+            "decay_time_thermal_1"
+          ]
+        }
+      ],
+      "owner": "PeakBase",
+      "legacy": [
+        "_edi_peak_correction"
+      ]
+    },
+    {
+      "name": "_instrument_correction",
+      "form": "one row",
+      "columns": [
+        {
+          "member": "InstrumentBase::correction_calib_d_to_tof_linear",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_linear"
+          ]
+        },
+        {
+          "member": "InstrumentBase::correction_calib_d_to_tof_quadratic",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_quadratic"
+          ]
+        },
+        {
+          "member": "InstrumentBase::correction_calib_d_to_tof_thermal_offset",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_thermal_offset"
+          ]
+        },
+        {
+          "member": "InstrumentBase::correction_calib_d_to_tof_thermal_linear",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_thermal_linear"
+          ]
+        },
+        {
+          "member": "InstrumentBase::correction_calib_d_to_tof_thermal_reciprocal",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_d_to_tof_thermal_reciprocal"
+          ]
+        },
+        {
+          "member": "InstrumentBase::correction_calib_crossover_position",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_crossover_position"
+          ]
+        },
+        {
+          "member": "InstrumentBase::correction_calib_crossover_width",
+          "type": "OptionalParameter",
+          "items": [
+            "calib_crossover_width"
+          ]
+        }
+      ],
+      "owner": "InstrumentBase",
+      "legacy": [
+        "_edi_instrument_correction"
       ]
     },
     {
@@ -2525,6 +3010,48 @@
           "type": "std::optional<std::string>",
           "items": [
             "absences"
+          ]
+        }
+      ],
+      "owner": "ExperimentBase"
+    },
+    {
+      "name": "_instrument_file",
+      "form": "one row",
+      "columns": [
+        {
+          "member": "ExperimentBase::instrument_file_name",
+          "type": "std::string",
+          "items": [
+            "name"
+          ]
+        },
+        {
+          "member": "ExperimentBase::instrument_file_format",
+          "type": "std::string",
+          "items": [
+            "format"
+          ]
+        },
+        {
+          "member": "ExperimentBase::instrument_file_bank",
+          "type": "std::string",
+          "items": [
+            "bank"
+          ]
+        },
+        {
+          "member": "ExperimentBase::instrument_file_note",
+          "type": "std::string",
+          "items": [
+            "note"
+          ]
+        },
+        {
+          "member": "ExperimentBase::instrument_file_locked",
+          "type": "std::string",
+          "items": [
+            "locked"
           ]
         }
       ],
@@ -5236,6 +5763,86 @@
       "part": "the row's identity as a calculation input"
     },
     {
+      "member": "PeakTableRow::id",
+      "type": "ItemKey",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::two_theta",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::d_spacing",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::broad_gauss_fwhm",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::broad_gauss_variance",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::broad_lorentz_fwhm",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::rise_alpha",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::decay_beta",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::centre_shift",
+      "type": "detail::Written<double>",
+      "category": "_instrument_profile_table"
+    },
+    {
+      "member": "PeakTableRow::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "PeakTableRow::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
+      "member": "InstrumentFileItem::id",
+      "type": "ItemKey",
+      "category": "_instrument_file_item"
+    },
+    {
+      "member": "InstrumentFileItem::tag",
+      "type": "detail::WrittenText",
+      "category": "_instrument_file_item"
+    },
+    {
+      "member": "InstrumentFileItem::value",
+      "type": "detail::WrittenText",
+      "category": "_instrument_file_item"
+    },
+    {
+      "member": "InstrumentFileItem::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "InstrumentFileItem::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
       "member": "ExcludedReflection::id",
       "type": "ItemKey",
       "category": "_excluded_reflection"
@@ -5656,6 +6263,176 @@
       "category": "_instrument_profile"
     },
     {
+      "member": "PeakBase::rise_time_epithermal_0",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::decay_time_epithermal_0",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::rise_time_epithermal_1",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::decay_time_epithermal_1",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::rise_time_thermal_0",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::decay_time_thermal_0",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::rise_time_thermal_1",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::decay_time_thermal_1",
+      "type": "OptionalParameter",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::correction_rise_alpha_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_rise_alpha_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_decay_beta_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_decay_beta_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_gauss_sigma_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_gauss_sigma_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_gauss_sigma_2",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_lorentz_gamma_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_lorentz_gamma_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_lorentz_gamma_2",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_gauss_u",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_gauss_v",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_gauss_w",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_lorentz_x",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_broad_lorentz_y",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_rise_time_epithermal_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_decay_time_epithermal_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_rise_time_epithermal_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_decay_time_epithermal_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_rise_time_thermal_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_decay_time_thermal_0",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_rise_time_thermal_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::correction_decay_time_thermal_1",
+      "type": "OptionalParameter",
+      "category": "_peak_correction"
+    },
+    {
+      "member": "PeakBase::gauss_law",
+      "type": "std::string",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::lorentz_law",
+      "type": "std::string",
+      "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::resolution_kind",
+      "type": "std::string",
+      "category": "_instrument_profile"
+    },
+    {
       "member": "PeakBase::storage_kappa",
       "type": "OptionalParameter",
       "category": "_instrument_profile"
@@ -5779,6 +6556,71 @@
       "member": "InstrumentBase::facility",
       "type": "std::string",
       "category": "_instrument"
+    },
+    {
+      "member": "InstrumentBase::calib_d_to_tof_law",
+      "type": "std::string",
+      "category": "_instrument"
+    },
+    {
+      "member": "InstrumentBase::calib_d_to_tof_thermal_offset",
+      "type": "OptionalParameter",
+      "category": "_instrument"
+    },
+    {
+      "member": "InstrumentBase::calib_d_to_tof_thermal_linear",
+      "type": "OptionalParameter",
+      "category": "_instrument"
+    },
+    {
+      "member": "InstrumentBase::calib_d_to_tof_thermal_reciprocal",
+      "type": "OptionalParameter",
+      "category": "_instrument"
+    },
+    {
+      "member": "InstrumentBase::calib_crossover_position",
+      "type": "OptionalParameter",
+      "category": "_instrument"
+    },
+    {
+      "member": "InstrumentBase::calib_crossover_width",
+      "type": "OptionalParameter",
+      "category": "_instrument"
+    },
+    {
+      "member": "InstrumentBase::correction_calib_d_to_tof_linear",
+      "type": "OptionalParameter",
+      "category": "_instrument_correction"
+    },
+    {
+      "member": "InstrumentBase::correction_calib_d_to_tof_quadratic",
+      "type": "OptionalParameter",
+      "category": "_instrument_correction"
+    },
+    {
+      "member": "InstrumentBase::correction_calib_d_to_tof_thermal_offset",
+      "type": "OptionalParameter",
+      "category": "_instrument_correction"
+    },
+    {
+      "member": "InstrumentBase::correction_calib_d_to_tof_thermal_linear",
+      "type": "OptionalParameter",
+      "category": "_instrument_correction"
+    },
+    {
+      "member": "InstrumentBase::correction_calib_d_to_tof_thermal_reciprocal",
+      "type": "OptionalParameter",
+      "category": "_instrument_correction"
+    },
+    {
+      "member": "InstrumentBase::correction_calib_crossover_position",
+      "type": "OptionalParameter",
+      "category": "_instrument_correction"
+    },
+    {
+      "member": "InstrumentBase::correction_calib_crossover_width",
+      "type": "OptionalParameter",
+      "category": "_instrument_correction"
     },
     {
       "member": "InstrumentBase::row",
@@ -6522,14 +7364,16 @@
       "type": "PeakBase",
       "holds": [
         "_peak_profile",
-        "_instrument_profile"
+        "_instrument_profile",
+        "_peak_correction"
       ]
     },
     {
       "member": "ExperimentBase::instrument",
       "type": "InstrumentBase",
       "holds": [
-        "_instrument"
+        "_instrument",
+        "_instrument_correction"
       ]
     },
     {
@@ -6785,6 +7629,45 @@
       "type": "ItemVec<ExcludedReflection>",
       "holds": [
         "_excluded_reflection"
+      ]
+    },
+    {
+      "member": "ExperimentBase::peak_table",
+      "type": "ItemVec<PeakTableRow>",
+      "holds": [
+        "_instrument_profile_table"
+      ]
+    },
+    {
+      "member": "ExperimentBase::instrument_file_name",
+      "type": "std::string",
+      "category": "_instrument_file"
+    },
+    {
+      "member": "ExperimentBase::instrument_file_format",
+      "type": "std::string",
+      "category": "_instrument_file"
+    },
+    {
+      "member": "ExperimentBase::instrument_file_bank",
+      "type": "std::string",
+      "category": "_instrument_file"
+    },
+    {
+      "member": "ExperimentBase::instrument_file_note",
+      "type": "std::string",
+      "category": "_instrument_file"
+    },
+    {
+      "member": "ExperimentBase::instrument_file_locked",
+      "type": "std::string",
+      "category": "_instrument_file"
+    },
+    {
+      "member": "ExperimentBase::instrument_file_items",
+      "type": "ItemVec<InstrumentFileItem>",
+      "holds": [
+        "_instrument_file_item"
       ]
     },
     {
@@ -8059,6 +8942,26 @@
       "member": "CwlPeakSlot::tag",
       "type": "const char*",
       "not_storage": "a row of the CW peak slot table: field, metadata and tag"
+    },
+    {
+      "member": "ResolutionSlot::field",
+      "type": "OptionalParameter Owner::*",
+      "not_storage": "a row of the instrument resolution tables: field, metadata, tag, family"
+    },
+    {
+      "member": "ResolutionSlot::spec",
+      "type": "const ParameterSpec*",
+      "not_storage": "a row of the instrument resolution tables: field, metadata, tag, family"
+    },
+    {
+      "member": "ResolutionSlot::tag",
+      "type": "const char*",
+      "not_storage": "a row of the instrument resolution tables: field, metadata, tag, family"
+    },
+    {
+      "member": "ResolutionSlot::family",
+      "type": "ResolutionFamily",
+      "not_storage": "a row of the instrument resolution tables: field, metadata, tag, family"
     }
   ],
   "file_categories": {
@@ -8140,6 +9043,12 @@
     "_edi_extracted_intensity": [
       "_extracted_intensity"
     ],
+    "_edi_instrument_correction": [
+      "_instrument_correction"
+    ],
+    "_edi_instrument_profile": [
+      "_instrument_profile"
+    ],
     "_edi_k_selection": [
       "_edi_k_selection"
     ],
@@ -8148,6 +9057,9 @@
     ],
     "_edi_parent_identity": [
       "_edi_parent_identity"
+    ],
+    "_edi_peak_correction": [
+      "_peak_correction"
     ],
     "_edi_structure": [
       "_structure"
@@ -8203,8 +9115,20 @@
     "_instrument": [
       "_instrument"
     ],
+    "_instrument_correction": [
+      "_instrument_correction"
+    ],
+    "_instrument_file": [
+      "_instrument_file"
+    ],
+    "_instrument_file_item": [
+      "_instrument_file_item"
+    ],
     "_instrument_profile": [
       "_instrument_profile"
+    ],
+    "_instrument_profile_table": [
+      "_instrument_profile_table"
     ],
     "_irrep": [
       "_irrep"
@@ -8277,6 +9201,12 @@
     ],
     "_pd_pref_orient_March_Dollase": [
       "_preferred_orientation"
+    ],
+    "_peak": [
+      "_instrument_profile"
+    ],
+    "_peak_correction": [
+      "_peak_correction"
     ],
     "_peak_profile": [
       "_peak_profile"

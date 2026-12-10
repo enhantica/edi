@@ -250,4 +250,4 @@ results:
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
 - Catalogue project `pd-neut-tof_si-sepd` → `projects/pd-neut-tof_si-sepd.zip`, 33 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-next: '4.1'
+next: '3.15'

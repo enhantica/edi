@@ -48,6 +48,8 @@ _PROFILE_TOKENS = {
     b'tof-pseudo-voigt',
 }
 _COSIO_START = 'pd-neut-cwl_cosio-d20_start-1'
+_CERIA_STANDARD = 'pd-xray-cwl_ceo2-round-robin'
+_CERIA_SAMPLE = 'pd-xray-cwl_ceo2-round-robin_sample'
 _APP_LIF = 'app/examples/pd-xray-cwl_lif/project/experiments/cu_ka.edi'
 _APP_LIF_REVISIONS = ('91d3ed43ac543d14b1ffd9fbf2263a7db12830cc', 'b6fbf15fe')
 _DORMANT_CW = {'pd-neut-cwl_y2o3_beta-adp', 'pd-neut-cwl_y2o3-spodi'}
@@ -87,11 +89,22 @@ def replace_once(data, before, after):
 
 def experiment_rewrite(before, case):
     legacy_size = False
+    phase_terms = {}
+
+    def profile_tag(field):
+        tag = _PROFILE_TERMS.get(field)
+        if tag is None:
+            assert _INSTRUMENT_TERM.fullmatch(field), 'The renamed instrument field is declared'
+            tag = b'_instrument_profile.' + field
+        return tag
 
     def profile(match):
         nonlocal legacy_size
         field, separator, value = match.groups()
         if field in _PHASE_TERMS:
+            if case == _CERIA_SAMPLE:
+                phase_terms[_PHASE_TERMS[field]] = value
+                return b''
             assert re.fullmatch(rb'0(?:\.0*)?', value), (
                 'Only fixed-zero archived sample scalars can use the dormant phase row'
             )
@@ -100,11 +113,7 @@ def experiment_rewrite(before, case):
         if field == b'type':
             assert value in _PROFILE_TOKENS, 'The historical input declares a known profile'
             value = value.replace(b'-', b'_')
-        tag = _PROFILE_TERMS.get(field)
-        if tag is None:
-            assert _INSTRUMENT_TERM.fullmatch(field), 'The renamed instrument field is declared'
-            tag = b'_instrument_profile.' + field
-        return tag + separator + value + b'\n'
+        return profile_tag(field) + separator + value + b'\n'
 
     data, versions = re.subn(rb'(?m)^_edi\.schema_version [23]$', b'_edi.schema_version 6', before)
     assert versions == 1, 'The archived experiment upgrades one schema-two or schema-three line'
@@ -114,6 +123,37 @@ def experiment_rewrite(before, case):
     )
     for old, new in _PHASE_TERMS.items():
         data = data.replace(b'_microstructure.' + old + b'\n', b'_microstructure.' + new + b'\n')
+    if case == _CERIA_SAMPLE:
+        (links,) = _LINK.findall(before)
+        (link,) = links.splitlines()
+        phase = link.split()[0]
+        assert phase == b'broadened', 'The migrated sample widths belong to the linked Ceria phase'
+        assert phase_terms[b'strain_gauss'] == phase_terms[b'strain_lorentz'] == b'0', (
+            'The legacy Ceria sample fixes the two strain terms at zero'
+        )
+        data = re.sub(
+            rb'(?m)^"_peak\.(\w+)"',
+            lambda match: b'"' + profile_tag(match[1]) + b'"',
+            data,
+        )
+        loop = (
+            b'loop_\n'
+            + _PHASE_TAGS
+            + b'_microstructure.size_gauss\n_microstructure.size_lorentz\n'
+            + b' '.join((
+                phase,
+                b'isotropic',
+                b'none',
+                phase_terms[b'size_gauss'],
+                phase_terms[b'size_lorentz'],
+            ))
+            + b'\n\n'
+        )
+        return replace_once(
+            data,
+            b'\n_instrument_profile.broad_gauss_u ',
+            b'\n' + loop + b'_instrument_profile.broad_gauss_u ',
+        )
     if case == _APP_LIF:
         assert data.endswith(b'_linked_structure.scale\nlif 0.01\n'), (
             'The archived app example has one final link for the original LiF phase'
@@ -320,6 +360,8 @@ def generate(before_ref, after_ref):
         'pd-neut-tof_ncaf-wish-5bank_scan-6p',
         'pd-neut-tof_ncaf-wish-5bank_synthetic-100p',
         'pd-xray-cwl_pbso4-lab_pawley',
+        _CERIA_STANDARD,
+        _CERIA_SAMPLE,
     )
     inventory.update(
         name

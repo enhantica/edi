@@ -47,6 +47,7 @@
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
 #include "edi/edits.hpp"
+#include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/parameter_walk.hpp"
@@ -87,12 +88,15 @@ struct PreparedScanView {
 inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& experiment,
                                          const std::vector<ScanViewValue>& values, PdDataBase data) {
     PreparedScanView prepared{&experiment, std::move(data), {}};
-    std::map<std::string, Parameter*> by_name;
-    for (const NamedSlot& slot : named_slots(project)) by_name.emplace(slot.unique_name, slot.parameter);
+    std::map<std::string, NamedSlot> by_name;
+    for (NamedSlot& slot : named_slots(project)) by_name.emplace(slot.unique_name, slot);
     prepared.targets.reserve(values.size());
     for (const auto& value : values) {
-        if (const auto found = by_name.find(value.unique_name); found != by_name.end())
-            prepared.targets.push_back({found->second, value.value, value.uncertainty, value.start});
+        const auto found = by_name.find(value.unique_name);
+        if (found == by_name.end()) continue;
+        const NamedSlot& slot = found->second;
+        const bool held = slot.experiment != nullptr && instrument_parameter_locked(*slot.experiment, *slot.parameter);
+        if (!held) prepared.targets.push_back({slot.parameter, value.value, value.uncertainty, value.start});
     }
     // The values the dataset is shown with, over its grid, are held to the profile's domain as any
     // grid's arrival is, on a copy: the live parameters keep their values and write identities.
@@ -1001,6 +1005,22 @@ class Edit {
             experiment.instrument.name = instrument;
         });
     }
+    // ADR-0129: one bank of an instrument file taken into the experiment, locked (apply_instrument_file), and the
+    // instrument lock set or cleared (lock_instrument, unlock_instrument_file).
+    static Edit instrument_file(ExperimentBase& experiment, std::shared_ptr<const InstrumentFile> file, std::string bank) {
+        return Edit([&experiment, file = std::move(file), bank = std::move(bank)] {
+            load_initial_instrument(experiment, *file, bank);
+        });
+    }
+    static Edit instrument_lock(ExperimentBase& experiment, bool locked) {
+        return Edit([&experiment, locked] {
+            if (locked) {
+                lock_instrument(experiment);
+            } else {
+                unlock_instrument_file(experiment);
+            }
+        });
+    }
     static Edit peak_profile(ExperimentBase& experiment, std::string token) {
         return Edit([&experiment, token = std::move(token)] { select_peak_profile(experiment, token); });
     }
@@ -1741,15 +1761,9 @@ class Edit {
         // block Add.
         Project probe(project);
         place_magnetic_candidates(probe, prepared);
-        {
-            std::multiset<std::string> before;
-            for (std::string& problem : relation_problems(project)) before.insert(std::move(problem));
-            for (const std::string& problem : relation_problems(probe)) {
-                const auto held = before.find(problem);
-                if (held == before.end())
-                    throw std::invalid_argument("The aliases and constraints would no longer hold: " + problem);
-                before.erase(held);
-            }
+        const std::vector<std::string> added = added_problems(relation_problems(project), relation_problems(probe));
+        if (!added.empty()) {
+            throw std::invalid_argument("The aliases and constraints would no longer hold: " + added.front());
         }
         // The relations the batch adds or changes, checked on their own whatever the old ones' state: a copy of the
         // prospective project keeping only the affected declarations must compile and complete in crysta. Affected
@@ -2525,14 +2539,12 @@ class Edit {
             return AppliedResult{nullptr, inserted.get()};
         });
     }
-    // An experiment without measured data replaced in its place by `replacement` (a new type of it, from
-    // simulation_experiment): refused once the experiment holds measured data, whose type the data fixes.
+    // A type change builds a new grid and instrument before either measurements or calibration are installed.
     static Edit replace_experiment(Project& project, const ExperimentBase& experiment, BraggPdExperiment replacement) {
         auto next = std::make_shared<BraggPdExperiment>(std::move(replacement));
         return Edit(ResultOperation{}, [&project, &experiment, next] {
-            if (!experiment.calculation_only) {
-                throw std::invalid_argument("the experiment '" + experiment.name +
-                                            "' holds measured data, which fixes its type");
+            if (const std::string refusal = experiment_type_refusal(experiment); !refusal.empty()) {
+                throw std::invalid_argument(refusal);
             }
             std::vector<ItemVec<BraggPdExperiment>::Ptr> all(project.experiments.begin(), project.experiments.end());
             const auto found = std::find_if(all.begin(), all.end(), [&experiment](const auto& held) {

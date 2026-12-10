@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "fullprof_wavelength.hpp"
+
 #include "fullprof_project_io.hpp"
 
 #include <algorithm>
@@ -24,6 +26,8 @@
 #include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edit.hpp"
+#include "edi/fullprof_irf.hpp"
+#include "edi/instrument_file.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/project_import.hpp"
 #include "edi/project_archive.hpp"
@@ -94,13 +98,9 @@ std::string heading(const std::string& comment) {
     return result;
 }
 
-double number(std::string token, const std::string& where) {
-    for (char& c : token) {
-        if (c == 'd' || c == 'D') {
-            c = 'E';
-        }
-    }
-    return parse_edi_double(token, where);
+double number(std::string_view token, const std::string& where) {
+    if (const auto value = detail::fullprof_number(token)) return *value;
+    throw IoError(where + ": invalid FullProf number '" + std::string(token) + "'");
 }
 
 Row numbers(const Words& fields, const std::string& where) {
@@ -271,22 +271,6 @@ struct Refinement {
     }
 };
 
-struct TofResolution {
-    std::array<double, 4> calibration{};
-    std::array<double, 3> sigma{};
-    std::array<double, 3> gamma{};
-    std::array<double, 4> exponential{};
-    double bank_angle = 0.;
-    std::optional<std::array<double, 3>> range;
-};
-
-struct CwResolution {
-    std::array<double, 5> widths{};
-    std::array<double, 2> asymmetry{};
-    std::optional<std::array<double, 3>> wavelengths;
-    std::optional<double> polarization;
-};
-
 struct Pattern {
     std::shared_ptr<BraggPdExperiment> model = std::make_shared<BraggPdExperiment>();
     std::string file;
@@ -297,8 +281,8 @@ struct Pattern {
     int format = 0;
     int scattering_count = 0;
     int resolution_format = 0;
-    std::optional<TofResolution> resolution;
-    std::optional<CwResolution> cw_resolution;
+    // The resolution file (Res), one bank: its part is the instrument resolution, locked (ADR-0129).
+    std::optional<InstrumentFile> resolution;
     std::map<std::string, double> neutron_lengths;
     int absorption = 0;
     int orientation = 0;
@@ -322,6 +306,11 @@ struct Pattern {
     int reflection_extinction_model = 0;
 
     bool tof() const { return job < 0; }
+    const InstrumentBank* resolution_bank() const { return resolution ? &resolution->banks.front() : nullptr; }
+    bool resolution_supplies(const std::string& tag) const {
+        const InstrumentBank* bank = resolution_bank();
+        return bank != nullptr && bank->supplied && bank->supplied->contains(tag);
+    }
     bool xray() const { return job == 0 || job == 2; }
     bool single_crystal() const { return model->reflections.has_value(); }
     bool simulation() const { return !single_crystal() && std::abs(job) > 1; }
@@ -444,118 +433,6 @@ fs::path resolution_path(const PCR& pcr, std::size_t declaration) {
     pcr.fail("Missing FullProf resolution companion " + portable, declaration);
 }
 
-TofResolution tof_resolution(const PCR& pcr, std::size_t declaration) {
-    const auto path = resolution_path(pcr, declaration);
-    auto source = input(path);
-    TofResolution result;
-    std::set<std::string> seen;
-    bool reading = false;
-    for (std::string line; std::getline(source, line);) {
-        const auto fields = words(std::string_view(line).substr(0, line.find_first_of("!#")));
-        if (fields.empty()) {
-            continue;
-        }
-        const auto label = lower(fields[0]);
-        if (label == "nprof") {
-            const auto options = numbers(Words(fields.begin() + 1, fields.end()), path.string());
-            if (reading || options != Row{9.}) {
-                pcr.fail("FullProf polynomial TOF resolution requires NPROF 9", declaration);
-            }
-            reading = true;
-            continue;
-        }
-        if (!reading) {
-            continue;
-        }
-        if (label == "end") {
-            break;
-        }
-        if (!seen.insert(label).second) {
-            pcr.fail("Duplicate FullProf resolution directive " + fields[0], declaration);
-        }
-        const auto values = numbers(Words(fields.begin() + 1, fields.end()), path.string());
-        if (label == "d2tof" && values.size() >= 2 && values.size() <= 4) {
-            result.calibration = {values.size() >= 3 ? values.back() : 0., values[0], values[1],
-                                  values.size() == 4 ? values[2] : 0.};
-        } else if (label == "zd2tof" && values.size() == 3) {
-            result.calibration = {values[0], values[1], values[2], 0.};
-        } else if (label == "twoth" && values.size() == 1) {
-            result.bank_angle = values[0];
-        } else if (label == "sigma" && values.size() == result.sigma.size()) {
-            std::copy(values.begin(), values.end(), result.sigma.begin());
-        } else if (label == "gamma" && values.size() == result.gamma.size()) {
-            std::copy(values.begin(), values.end(), result.gamma.begin());
-        } else if (label == "alfbe" && values.size() == result.exponential.size()) {
-            std::copy(values.begin(), values.end(), result.exponential.begin());
-        } else if (label == "tofrg" && values.size() == 3 && values[0] < values[2] && values[1] > 0.) {
-            result.range = std::array{values[0], values[1], values[2]};
-        } else {
-            pcr.fail("Unsupported FullProf resolution directive " + fields[0], declaration);
-        }
-    }
-    if (!reading || (!seen.contains("d2tof") && !seen.contains("zd2tof")) ||
-        (seen.contains("d2tof") && seen.contains("zd2tof")) ||
-        !seen.contains("twoth") || !seen.contains("sigma") || !seen.contains("gamma") ||
-        !seen.contains("alfbe") || result.bank_angle <= 0.) {
-        pcr.fail("Incomplete FullProf polynomial TOF resolution data", declaration);
-    }
-    return result;
-}
-
-CwResolution cw_resolution(const PCR& pcr, const Pattern& pattern, std::size_t declaration) {
-    const auto path = resolution_path(pcr, declaration);
-    auto source = input(path);
-    CwResolution result;
-    std::vector<Row> widths;
-    for (std::string line; std::getline(source, line);) {
-        const auto fields = words(std::string_view(line).substr(0, line.find_first_of("!#")));
-        if (fields.empty()) {
-            continue;
-        }
-        if (lower(trim(line)).starts_with("resolution function") && widths.empty()) {
-            continue;  // Legacy CW IRFs put an indented instrument description first.
-        }
-        const auto label = lower(fields[0]);
-        if (label == "end") {
-            break;
-        }
-        if (label == "jobt" || label == "geom") {
-            const auto value = fields.size() > 1 ? lower(fields[1]) : "";
-            if ((label == "geom" && value != "deby" && !(value == "bragg" && !pattern.xray())) ||
-                (label == "jobt" && value != (pattern.xray() ? "xray" : "neut"))) {
-                pcr.fail("Unsupported FullProf resolution geometry or probe", declaration);
-            }
-            continue;
-        }
-        if (label == "wave" || label == "prof" || label == "cthm" || label == "thrg" || label == "asym") {
-            const auto values = numbers(Words(fields.begin() + 1, fields.end()), path.string());
-            if (label == "wave" && values.size() == 3) {
-                result.wavelengths = std::array{values[0], values[1], values[2]};
-            } else if (label == "prof" && !values.empty() && values[0] == 7.) {
-                // TCH does not use the three generic Shape parameters.
-            } else if (label == "cthm" && values.size() == 1 && values[0] >= 0. && values[0] <= 1.) {
-                result.polarization = values[0];
-            } else if (label == "asym" && values.size() == 2) {
-                result.asymmetry = {values[0], values[1]};
-            } else if (label != "thrg" || values.size() != 3) {
-                pcr.fail("Unsupported FullProf CW resolution directive " + fields[0], declaration);
-            }
-        } else if (fields.size() == 6 && fields.front().find_first_of("0123456789+-.") == 0) {
-            widths.push_back(numbers(fields, path.string()));
-        } else {
-            pcr.fail("Unsupported FullProf CW resolution record " + fields[0], declaration);
-        }
-    }
-    if (widths.empty() || widths.size() > 2 || widths[0][5] != 0. ||
-        (widths.size() == 2 && widths[1] != widths[0] &&
-         (!result.wavelengths || ((*result.wavelengths)[2] != 0. &&
-                                 (*result.wavelengths)[0] != (*result.wavelengths)[1])))) {
-        pcr.fail("FullProf CW resolution requires one supported width law for both wavelengths", declaration);
-    }
-    std::copy_n(widths[0].begin(), result.widths.size(), result.widths.begin());
-    return result;
-}
-
 struct Data {
     std::vector<double> x, y, sigma;
 
@@ -631,13 +508,12 @@ Grid uniform_grid(double first, double step, double last, const fs::path& path) 
 }
 
 Grid grid_from_line(const std::string& line, const fs::path& path) {
-    std::istringstream stream(line);
-    stream.imbue(std::locale::classic());
-    double first = 0., step = 0., last = 0.;
-    if (!(stream >> first >> step >> last)) {
+    const auto fields = words(std::string_view(line).substr(0, line.find_first_of("!#")));
+    if (fields.size() < 3) {
         throw IoError(path.string() + ": expected the FullProf start, step and end header");
     }
-    return uniform_grid(first, step, last, path);
+    const auto where = path.string();
+    return uniform_grid(number(fields[0], where), number(fields[1], where), number(fields[2], where), path);
 }
 
 Data stepped_data(const fs::path& path) {
@@ -645,11 +521,9 @@ Data stepped_data(const fs::path& path) {
     std::string line;
     std::optional<Grid> grid;
     for (int i = 0; i <= 7 && std::getline(file, line); ++i) {
-        std::istringstream header(line);
-        header.imbue(std::locale::classic());
-        double first = 0., step = 0., last = 0.;
-        if (header >> first >> step >> last) {
-            grid = uniform_grid(first, step, last, path);
+        const auto fields = words(line);
+        if (fields.size() >= 3 && fields[0].find_first_of("0123456789+-.") == 0) {
+            grid = grid_from_line(line, path);
             break;
         }
     }
@@ -657,7 +531,8 @@ Data stepped_data(const fs::path& path) {
         throw IoError(path.string() + ": expected the FullProf start, step and end header");
     }
     Data result;
-    for (double y; result.x.size() < grid->count && file >> y;) {
+    for (std::string field; result.x.size() < grid->count && file >> field;) {
+        const double y = number(field, path.string());
         result.push(grid->first + static_cast<double>(result.x.size()) * grid->step, y, std::sqrt(std::max(1., y)));
     }
     if (result.x.size() != grid->count) {
@@ -830,8 +705,10 @@ Data gsas_data(const fs::path& path, bool isis) {
             raw.push(row[0], row[1], row[2]);
         }
     } else {
-        for (double x, y, sigma; file >> x >> y >> sigma;) {
-            raw.push(x, y, sigma);
+        for (std::string x, y, sigma; file >> x;) {
+            if (!(file >> y >> sigma)) throw IoError(path.string() + ": incomplete GSAS X Y sigma row");
+            const auto where = path.string();
+            raw.push(number(x, where), number(y, where), number(sigma, where));
         }
     }
     if (count < (ralf ? 2 : 1) || raw.x.size() != static_cast<std::size_t>(count)) {
@@ -1024,7 +901,7 @@ void reflection_data(const PCR& pcr, Pattern& pattern, Refinement& refine, Proje
         exp->calculation_only = false;
         if (!pattern.tof()) {
             const auto& wavelength = data.instrument.setup_wavelength;
-            if (!wavelength || wavelength->value <= 0.) {
+            if (!wavelength || !std::isfinite(wavelength->value.get()) || wavelength->value <= 0.) {
                 pcr.fail("Missing positive wavelength in FullProf reflection data " + path.filename().string());
             }
             exp->instrument.setup_wavelength->value = wavelength->value.get();
@@ -1419,6 +1296,49 @@ void read_background(const PCR& pcr, Pattern& pattern, Refinement& refine,
     }
 }
 
+// Engages a correction family whole, as the `.edi` reader does, then sets one of its items: the pcr's own instrument
+// term beside a resolution file (ADR-0129). A zero, fixed term adds nothing and engages nothing.
+void correct(ExperimentBase& experiment, Refinement& refine, OptionalParameter& field, const Coded& coded) {
+    if (coded.value == 0. && coded.code == 0.) return;
+    const auto engage = [](auto& owner, const auto& slots, const OptionalParameter& wanted) {
+        std::optional<detail::ResolutionFamily> family;
+        for (const auto& slot : slots) {
+            if (&(owner.*slot.field) == &wanted) family = slot.family;
+        }
+        if (!family) return false;
+        for (const auto& slot : slots) {
+            if (slot.family != *family || owner.*slot.field) continue;
+            Parameter zero;
+            zero.spec = slot.spec;
+            zero.value = 0.;
+            owner.*slot.field = zero;
+        }
+        return true;
+    };
+    if (!engage(experiment.peak, detail::peak_resolution_slots(), field) &&
+        !engage(experiment.instrument, detail::instrument_resolution_slots(), field)) {
+        throw std::logic_error("not a correction item");
+    }
+    refine.set(field, coded);
+}
+
+// A five-term row with its codes, in either of FullProf's spellings: value-code pairs on one line, or the values on
+// one line and the codes on the next.
+CodedRow crossover_row(const PCR& pcr, std::size_t header, std::size_t end) {
+    const auto first = pcr.next(header + 1, end);
+    const auto fields = words(pcr.lines[first].text);
+    if (fields.size() >= 10) {
+        const Row row = pcr.row(first, 10);
+        CodedRow out;
+        for (std::size_t i = 0; i < 5; ++i) {
+            out.values.push_back(row[2 * i]);
+            out.codes.push_back(pcr.refinement_enabled ? row[2 * i + 1] : 0.);
+        }
+        return out;
+    }
+    return pair_after(pcr, header, end, 5);
+}
+
 void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
                        std::size_t setup, std::size_t range, std::size_t calibration, std::size_t end,
                        bool combined_range) {
@@ -1449,12 +1369,27 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
         pcr.fail("Invalid FullProf calculation range", range);
     }
     auto values = pcr.after(setup, end, pattern.tof() ? 3 : 8);
-    if (pattern.cw_resolution) {
-        if (pattern.cw_resolution->wavelengths) {
-            std::copy(pattern.cw_resolution->wavelengths->begin(), pattern.cw_resolution->wavelengths->end(), values.begin());
+    if (!pattern.tof()) {
+        if (const char* problem = detail::fullprof_wavelength_problem(values[0], values[1], values[2])) {
+            pcr.fail(std::string("FullProf PCR: ") + problem, setup);
         }
-        if (pattern.cw_resolution->polarization) {
-            values[5] = *pattern.cw_resolution->polarization;
+        if (!pattern.xray() && detail::fullprof_doublet(values[0], values[1], values[2])) {
+            pcr.fail("EDI supports one constant wavelength for neutron patterns", setup);
+        }
+    }
+    // The file's wavelengths and monochromator stand for the pcr's, as FullProf reads them.
+    if (const InstrumentBank* file = pattern.resolution_bank(); file != nullptr && !pattern.tof()) {
+        const InstrumentBase& source = file->experiment.instrument;
+        if (pattern.resolution_supplies("_instrument.setup_wavelength")) {
+            const double first = source.setup_wavelength->value.get();
+            const bool doublet = pattern.resolution_supplies("_instrument.setup_wavelength_2");
+            values[0] = first;
+            values[1] = doublet ? source.setup_wavelength_2->value.get() : first;
+            values[2] = doublet ? source.setup_wavelength_2_to_1_ratio->value.get() : 0.;
+        }
+        if (pattern.resolution_supplies("_instrument.setup_monochromator_twotheta")) {
+            const double c = std::cos(source.setup_monochromator_twotheta->value.get() * std::numbers::pi / 180.);
+            values[5] = c * c;
         }
     }
     const auto zero = pcr.after(calibration, end, pattern.tof() ? 7 : 9);
@@ -1465,27 +1400,71 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
         if (zero.size() != 7 && zero.size() != 9) {
             pcr.fail("Unexpected FullProf TOF calibration columns", calibration);
         }
-        const auto base = pattern.resolution.value_or(TofResolution{});
-        refine.set(instrument.calib_d_to_tof_offset, {zero[0] + base.calibration[0], zero[1]});
-        refine.set(instrument.calib_d_to_tof_linear, {zero[2] + base.calibration[1], zero[3]});
-        refine.set(instrument.calib_d_to_tof_quadratic, {zero[4] + base.calibration[2], zero[5]});
-        refine.set(instrument.calib_d_to_tof_reciprocal,
-                   {base.calibration[3] + (zero.size() == 9 ? zero[6] : 0.), zero.size() == 9 ? zero[7] : 0.});
-        instrument.setup_twotheta_bank.value = pattern.resolution ? base.bank_angle : zero.back();
-        if (base.range) {
-            pattern.lo = (*base.range)[0];
-            pattern.step = (*base.range)[1];
-            pattern.hi = (*base.range)[2];
+        const Coded reciprocal{zero.size() == 9 ? zero[6] : 0., zero.size() == 9 ? zero[7] : 0.};
+        if (pattern.profile == 10) {
+            // FullProf's Npr 10 (TOF manual Panels 9-10): Zero and Dtt1 are the epithermal line, LINE 16 the thermal
+            // line and the crossover. Dtt2 and Dtt_1overD have no place in that law.
+            // Its line has seven fields (FullProf's `gabriela.pcr`): a ninth would put the bank angle elsewhere.
+            if (zero.size() != 7) pcr.fail("FullProf Npr 10's calibration line is Zero, Dtt1, Dtt2 and 2ThetaBank", calibration);
+            if (zero[4] != 0. || zero[5] != 0.) pcr.fail("FullProf Npr 10 takes no Dtt2", calibration);
+            const auto cross = crossover_row(pcr, pcr.require("zerot", calibration + 1, end), end);
+            instrument.calib_d_to_tof_law = "crossover";
+            refine.set(instrument.calib_d_to_tof_thermal_offset, spec::instrument_calib_d_to_tof_thermal_offset,
+                       cross.at(0));
+            if (pattern.resolution_bank() != nullptr) {
+                // FullProf adds the pcr's thermal line and crossover to the Res=6 file's (fp2k 8.50: a change of
+                // Dtt1t, x-cross or width in either file moves the pattern alike), so the pcr's are the corrections.
+                correct(exp, refine, instrument.correction_calib_d_to_tof_thermal_linear, cross.at(1));
+                correct(exp, refine, instrument.correction_calib_d_to_tof_thermal_reciprocal, cross.at(2));
+                correct(exp, refine, instrument.correction_calib_crossover_position, cross.at(3));
+                correct(exp, refine, instrument.correction_calib_crossover_width, cross.at(4));
+            } else {
+                refine.set(instrument.calib_d_to_tof_thermal_linear, spec::instrument_calib_d_to_tof_thermal_linear,
+                           cross.at(1));
+                refine.set(instrument.calib_d_to_tof_thermal_reciprocal,
+                           spec::instrument_calib_d_to_tof_thermal_reciprocal, cross.at(2));
+                refine.set(instrument.calib_crossover_position, spec::instrument_calib_crossover_position, cross.at(3));
+                refine.set(instrument.calib_crossover_width, spec::instrument_calib_crossover_width, cross.at(4));
+            }
+        }
+        if (const InstrumentBank* file = pattern.resolution_bank()) {
+            // FullProf adds the pcr's calibration to the file's. The zero is never the instrument's, so the two zeros
+            // add; the file's Dtt1 and Dtt2 stay locked and the pcr's are the correction (ADR-0129).
+            refine.set(instrument.calib_d_to_tof_offset,
+                       {zero[0] + file->experiment.instrument.calib_d_to_tof_offset.value.get(), zero[1]});
+            // FullProf 8.50 ignores a Res=6 file's epithermal Dtt1 (measured with fp2k), so Npr 10's pcr Dtt1 is the
+            // whole value and the correction is what it adds to the file's.
+            const double file_linear = file->experiment.instrument.calib_d_to_tof_linear.value.get();
+            correct(exp, refine, instrument.correction_calib_d_to_tof_linear,
+                    {pattern.profile == 10 ? zero[2] - file_linear : zero[2], zero[3]});
+            correct(exp, refine, instrument.correction_calib_d_to_tof_quadratic, {zero[4], zero[5]});
+            if (reciprocal.value != 0. || reciprocal.code != 0.) {
+                pcr.fail("FullProf Dtt_1overD beside a resolution file has no correction in EDI", calibration);
+            }
+            if (file->tof_range) {
+                pattern.lo = (*file->tof_range)[0];
+                pattern.step = (*file->tof_range)[1];
+                pattern.hi = (*file->tof_range)[2];
+            }
+        } else {
+            refine.set(instrument.calib_d_to_tof_offset, {zero[0], zero[1]});
+            refine.set(instrument.calib_d_to_tof_linear, {zero[2], zero[3]});
+            refine.set(instrument.calib_d_to_tof_quadratic, {zero[4], zero[5]});
+            refine.set(instrument.calib_d_to_tof_reciprocal, reciprocal);
+            instrument.setup_twotheta_bank.value = zero.back();
         }
     } else {
         pattern.background_origin = values[3];
         exp.peak.cutoff_fwhm = values[4];
         pattern.asymmetry_limit = values[7];
-        if (values[0] <= 0. || zero[8] != 0. ||
+        if (!std::isfinite(zero[6]) || zero[6] < 0.) {
+            pcr.fail("FullProf PCR Lambda must be finite and non-negative (0 leaves the setup wavelength)", calibration);
+        }
+        if (zero[8] != 0. ||
             (values.size() >= 10 && values[9] != 0. && values[9] != values[6])) {
             pcr.fail("Unsupported FullProf wavelength, secondary absorption or additional CW instrument terms", setup);
         }
-        refine.set(instrument.setup_wavelength, spec::instrument_wavelength, {zero[6] > 0. && !(pattern.cw_resolution && pattern.cw_resolution->wavelengths)
+        refine.set(instrument.setup_wavelength, spec::instrument_wavelength, {zero[6] > 0. && !pattern.resolution_supplies("_instrument.setup_wavelength")
                                                                          ? zero[6] : values[0], zero[7]});
         refine.set(instrument.calib_twotheta_offset, spec::instrument_twotheta_offset, {zero[0], zero[1]});
         if (zero[2] != 0. || zero[3] != 0.) {
@@ -1500,7 +1479,7 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
             if (values[2] < 0. || cthm < 0. || cthm > 1. || polarization < 0. || polarization > 1.) {
                 pcr.fail("Unsupported FullProf X-ray doublet or polarization coefficients", setup);
             }
-            const bool doublet = values[2] > 0. && values[1] != values[0];
+            const bool doublet = detail::fullprof_doublet(values[0], values[1], values[2]);
             refine.set(instrument.setup_wavelength_2, spec::instrument_wavelength_2, {doublet ? values[1] : 0., 0.});
             refine.set(instrument.setup_wavelength_2_to_1_ratio, spec::instrument_wavelength_2_to_1_ratio,
                        {doublet ? values[2] : 0., 0.});
@@ -1521,8 +1500,6 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
                 refine.set(instrument.setup_polarization_coefficient, spec::instrument_polarization_coefficient, {0., 0.});
                 refine.set(instrument.setup_monochromator_twotheta, spec::instrument_monochromator_twotheta, {0., 0.});
             }
-        } else if (values[2] != 0. && values[1] != values[0]) {
-            pcr.fail("EDI supports one constant wavelength for neutron patterns", setup);
         }
         if (values[6] != 0.) {
             if (pattern.xray() && pattern.polarization_model != 0) {
@@ -1537,14 +1514,57 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
     }
 }
 
+// The resolution file's part becomes the experiment's instrument resolution, locked and named (ADR-0129). FullProf
+// refining a term the file supplies has nothing to refine in EDI: the file's term is fixed and the pcr's is the
+// correction, so a code on the file's own item is refused.
+void apply_resolution(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp, Refinement& refine) {
+    if (!pattern.resolution) return;
+    // The pcr's own corrections to the file's terms, read before the file is applied, which clears any it finds. A
+    // restored correction is a new cell, so the refinement code read for the old one moves with it.
+    std::vector<OptionalParameter> corrections;
+    std::vector<Parameter*> cells;
+    for (OptionalParameter* correction : instrument_corrections(exp)) {
+        corrections.push_back(*correction);
+        cells.push_back(*correction ? &correction->value() : nullptr);
+    }
+    try {
+        apply_instrument_file(exp, *pattern.resolution);
+        const auto targets = instrument_corrections(exp);
+        for (std::size_t i = 0; i < targets.size(); ++i) {
+            *targets[i] = corrections[i];
+            const auto code = cells[i] == nullptr ? refine.codes.end() : refine.codes.find(cells[i]);
+            if (code == refine.codes.end() || !*targets[i]) continue;
+            const Coded coded = code->second;
+            refine.codes.erase(code);
+            refine.codes.emplace(&targets[i]->value(), coded);
+        }
+    } catch (const std::invalid_argument& error) {
+        pcr.fail(error.what());
+    }
+    std::set<std::string> locked;
+    for (const auto& row : exp.instrument_file_items) locked.insert(row->tag.value());
+    for (const auto& [parameter, coded] : refine.codes) {
+        if (parameter->spec != nullptr && locked.contains(parameter->spec->edi_names[0])) {
+            pcr.fail("FullProf refines " + std::string(parameter->spec->edi_names[0]) + ", which the resolution file " +
+                     pattern.resolution->name + " supplies");
+        }
+    }
+}
+
 void cw_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
                 Refinement& refine, const CodedRow& scale, const CodedRow& width, const CodedRow& shape) {
     auto& peak = exp.peak;
     const auto nonzero = [&](std::size_t i) { return shape.values[i] != 0. || shape.codes[i] != 0.; };
     const bool beba = nonzero(2) || nonzero(3) || nonzero(4) || nonzero(5);
-    const auto base = pattern.cw_resolution.value_or(CwResolution{});
+    const InstrumentBank* file = pattern.resolution_bank();
+    const auto& source_peak = file != nullptr ? file->experiment.peak : PeakBase{};
+    const bool file_fcj = file != nullptr && source_peak.asym_fcj_1 &&
+                          (source_peak.asym_fcj_1->value.get() != 0. || source_peak.asym_fcj_2->value.get() != 0.);
     const bool fcj_from_pcr = shape.values.size() >= 8 && shape.codes.size() >= 8 && (nonzero(6) || nonzero(7));
-    const bool fcj = fcj_from_pcr || base.asymmetry[0] != 0. || base.asymmetry[1] != 0.;
+    if (file_fcj && fcj_from_pcr) {
+        pcr.fail("FullProf FCJ asymmetry in both the pcr and the resolution file " + pattern.resolution->name);
+    }
+    const bool fcj = fcj_from_pcr || file_fcj;
     if (beba && (pattern.profile != 5 || fcj)) {
         pcr.fail("Unsupported FullProf combination of CW peak profile and Bérar–Baldinozzi asymmetry");
     }
@@ -1560,44 +1580,65 @@ void cw_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
         pcr.fail("Unsupported FullProf FCJ profile");
     }
     select_peak_profile(exp, profile);
-    const auto width_at = [&](std::size_t column) {
-        auto coded = width.at(column);
-        coded.value += base.widths[column];
-        return coded;
-    };
-    refine.set(peak.broad_gauss_u, spec::peak_broad_gauss_u, width_at(0));
-    refine.set(peak.broad_gauss_v, spec::peak_broad_gauss_v, width_at(1));
-    refine.set(peak.broad_gauss_w, spec::peak_broad_gauss_w, width_at(2));
-    if (peak.broad_lorentz_x) {
-        // The pcr's X and Y are each phase's own, refined on the sample (read with the phase); the instrument keeps
-        // the resolution file's.
-        refine.set(peak.broad_lorentz_x, Coded{base.widths[3], 0.});
-        refine.set(peak.broad_lorentz_y, Coded{base.widths[4], 0.});
-    } else {
-        // FullProf Npr 5 uses X for the angular slope of the mixing coefficient.
-        if (peak.mixing_eta_0) {
-            refine.set(peak.mixing_eta_0, scale.at(1));
-            refine.set(peak.mixing_eta_1, width_at(3));
-            // FullProf's Npr 5 width is U, V, W and IG only (its manual, eq. 3.20); Y shapes Npr 4,
-            // 6 and 7, so its value here changes nothing and is left out.
-            if (width.values.size() > 4 && width.values[4] != 0.) {
-                note("FullProf width Y of experiment '" + exp.name.value() +
-                     "' is not used by its pseudo-Voigt profile (Npr=5) and is left out");
-            }
-            pcr.zero(width.codes, 4, 5, "CWL width Y code");
-        } else {
-            pcr.zero(width.values, 3, 5, "CWL width X/Y");
-            pcr.zero(width.codes, 3, 5, "CWL width X/Y code");
+    if (file != nullptr) {
+        // A table file supplies no law items, yet a TCH experiment carries them (zero, unused under a table).
+        refine.set(peak.broad_gauss_u, spec::peak_broad_gauss_u, Coded{});
+        refine.set(peak.broad_gauss_v, spec::peak_broad_gauss_v, Coded{});
+        refine.set(peak.broad_gauss_w, spec::peak_broad_gauss_w, Coded{});
+        refine.set(peak.broad_lorentz_x, spec::peak_broad_lorentz_x, Coded{});
+        refine.set(peak.broad_lorentz_y, spec::peak_broad_lorentz_y, Coded{});
+        apply_resolution(pcr, pattern, exp, refine);
+        if (fcj && !file_fcj) {
+            peak.type = profile;
+            conform_peak_slots(peak, profile);
         }
     }
-    if (fcj) {
+    // FullProf's pcr widths are on the tan basis of the sample terms: U tan²θ is the Gaussian strain, X tanθ the
+    // Lorentzian strain and Y/cosθ the Lorentzian size. X and Y are each phase's own, read with the phase; so is U
+    // beside a resolution file, where V and W are the instrument's corrections (ADR-0129).
+    if (pattern.profile == 7) {
+        if (file != nullptr) {
+            correct(exp, refine, peak.correction_broad_gauss_v, width.at(1));
+            correct(exp, refine, peak.correction_broad_gauss_w, width.at(2));
+        } else {
+            refine.set(peak.broad_gauss_u, spec::peak_broad_gauss_u, width.at(0));
+            refine.set(peak.broad_gauss_v, spec::peak_broad_gauss_v, width.at(1));
+            refine.set(peak.broad_gauss_w, spec::peak_broad_gauss_w, width.at(2));
+            refine.set(peak.broad_lorentz_x, Coded{});
+            refine.set(peak.broad_lorentz_y, Coded{});
+        }
+    } else {
+        const auto width_at = [&](std::size_t column) { return width.at(column); };
+        refine.set(peak.broad_gauss_u, spec::peak_broad_gauss_u, width_at(0));
+        refine.set(peak.broad_gauss_v, spec::peak_broad_gauss_v, width_at(1));
+        refine.set(peak.broad_gauss_w, spec::peak_broad_gauss_w, width_at(2));
+        if (peak.broad_lorentz_x) {
+            refine.set(peak.broad_lorentz_x, width_at(3));
+            refine.set(peak.broad_lorentz_y, width_at(4));
+        } else {
+            // FullProf Npr 5 uses X for the angular slope of the mixing coefficient.
+            if (peak.mixing_eta_0) {
+                refine.set(peak.mixing_eta_0, scale.at(1));
+                refine.set(peak.mixing_eta_1, width_at(3));
+                // FullProf's Npr 5 width law does not use Y (manual, eq. 3.20).
+                if (width.values.size() > 4 && width.values[4] != 0.) {
+                    note("FullProf width Y of experiment '" + exp.name.value() +
+                         "' is not used by its pseudo-Voigt profile (Npr=5) and is left out");
+                }
+                pcr.zero(width.codes, 4, 5, "CWL width Y code");
+            } else {
+                pcr.zero(width.values, 3, 5, "CWL width X/Y");
+                pcr.zero(width.codes, 3, 5, "CWL width X/Y code");
+            }
+        }
+    }
+    if (fcj_from_pcr) {
         note("FullProf FCJ asymmetry of experiment '" + exp.name.value() +
              "' is calculated with EasyDiffraction's FCJ model and without AsyLim; low-angle peaks differ");
         std::array<Coded, 2> apertures{};
         for (std::size_t column = 0; column < apertures.size(); ++column) {
             apertures[column] = shape.values.size() > 6 + column && shape.codes.size() > 6 + column
                 ? shape.at(6 + column) : Coded{0., 0.};
-            apertures[column].value += base.asymmetry[column];
         }
         if ((apertures[0].value == 0.) != (apertures[1].value == 0.)) {
             const auto present = apertures[0].value != 0. ? 0U : 1U;
@@ -1627,19 +1668,17 @@ void cw_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
         note("FullProf Bérar–Baldinozzi asymmetry P1-P4 of experiment '" + exp.name.value() +
              "' is evaluated at each reflection by EasyDiffraction; low-angle peak shapes differ");
     }
-    if (pattern.cw_resolution) {
-        note("The FullProf resolution file widths of experiment '" + exp.name.value() +
-             "' are added to U, V, W, X and Y; only the sums are kept");
-    }
 }
 
-std::array<Coded, 4> tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
-                                 Refinement& refine, const CodedRow& sigma, const CodedRow& gamma,
-                                 const CodedRow& shape, const CodedRow& absorption) {
+void tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp, Refinement& refine,
+                 const CodedRow& sigma, const CodedRow& gamma, const CodedRow& shape,
+                 const CodedRow& thermal, const CodedRow& absorption) {
     std::string profile;
     switch (pattern.profile) {
         case 7: profile = "tof_pseudo_voigt"; break;
         case 9: profile = "tof_jorgensen_von_dreele"; break;
+        // Npr 10 is the same profile with the thermal/epithermal crossover law (FullProf TOF manual, Panels 9-10).
+        case 10: profile = "tof_jorgensen_von_dreele"; break;
         case 13: profile = "tof_ikeda_carpenter"; break;
         default: pcr.fail("Unsupported FullProf TOF profile Npr=" + std::to_string(pattern.profile));
     }
@@ -1647,39 +1686,53 @@ std::array<Coded, 4> tof_profile(const PCR& pcr, const Pattern& pattern, BraggPd
     auto& peak = exp.peak;
     pcr.zero(sigma.values, 3, 4, "TOF Sigma-Q");
     pcr.zero(sigma.codes, 3, 4, "TOF Sigma-Q code");
-    const auto base = pattern.resolution.value_or(TofResolution{});
-    const auto width_pair = [&](Coded raw, const Coded& contribution, double base_value) {
-        raw.value += base_value;
-        return profile_pair(pcr, refine, raw, contribution, 1., -1., 1.);
-    };
-    const auto sigma2 = width_pair(sigma.at(0), sigma.at(5), base.sigma[0]);
-    const auto sigma1 = width_pair(sigma.at(1), sigma.at(4), base.sigma[1]);
-    auto sigma0 = sigma.at(2);
-    sigma0.value += base.sigma[2];
-    refine.set(peak.broad_gauss_sigma_2, sigma2[0]);
-    refine.set(peak.broad_gauss_sigma_1, sigma1[0]);
-    refine.set(peak.broad_gauss_sigma_0, sigma0);
-    const auto gamma2 = width_pair(gamma.at(0), gamma.at(4), base.gamma[0]);
-    const auto gamma1 = width_pair(gamma.at(1), gamma.at(3), base.gamma[1]);
-    auto gamma0 = gamma.at(2);
-    gamma0.value += base.gamma[2];
-    refine.set(peak.broad_lorentz_gamma_2, gamma2[0]);
-    refine.set(peak.broad_lorentz_gamma_1, gamma1[0]);
-    refine.set(peak.broad_lorentz_gamma_0, gamma0);
-    if (pattern.profile != 7) {
-        const auto exponential = [&](std::size_t column) {
-            auto coded = shape.at(column + 2);
-            coded.value += base.exponential[column];
-            return coded;
-        };
-        refine.set(peak.rise_alpha_0, exponential(0));
-        refine.set(peak.decay_beta_0, exponential(1));
-        refine.set(peak.rise_alpha_1, exponential(2));
-        // Npr 13 reads the same row as alph0, beta0, alph1 and kappa.
-        if (pattern.profile == 13) {
-            refine.set(peak.storage_kappa, exponential(3));
+    // FullProf adds each isotropic size and strain column to the width row on the same power of d (fp2k 8.50: Iso-GStrain
+    // 12 draws as Sigma-1 + 12, likewise Iso-GSize, Iso-LorStrain and Iso-LorSize), so the rows are the instrument's and
+    // the columns the sample's. Beside a resolution file the file's terms are locked and the pcr's rows are the
+    // corrections, never added to them (ADR-0129).
+    const InstrumentBank* file = pattern.resolution_bank();
+    if (file != nullptr) apply_resolution(pcr, pattern, exp, refine);
+    const auto instrument_term = [&](OptionalParameter& correction, Parameter& own, const Coded& coded) {
+        if (file != nullptr) {
+            correct(exp, refine, correction, coded);
         } else {
-            refine.set(peak.decay_beta_1, exponential(3));
+            refine.set(own, coded);
+        }
+    };
+    instrument_term(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2, sigma.at(0));
+    instrument_term(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1, sigma.at(1));
+    instrument_term(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0, sigma.at(2));
+    instrument_term(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2, gamma.at(0));
+    instrument_term(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1, gamma.at(1));
+    instrument_term(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0, gamma.at(2));
+    if (pattern.profile == 10) {
+        // Times, reciprocal to Npr 9's rates: the crossover items, never the rate items (ADR-0129).
+        const auto rate = [&](OptionalParameter& correction, OptionalParameter& own, const ParameterSpec& spec,
+                              const Coded& coded) {
+            if (file != nullptr) {
+                correct(exp, refine, correction, coded);
+            } else {
+                refine.set(own, spec, coded);
+            }
+        };
+        rate(peak.correction_rise_time_epithermal_0, peak.rise_time_epithermal_0, spec::peak_rise_time_epithermal_0, shape.at(2));
+        rate(peak.correction_decay_time_epithermal_0, peak.decay_time_epithermal_0, spec::peak_decay_time_epithermal_0, shape.at(3));
+        rate(peak.correction_rise_time_epithermal_1, peak.rise_time_epithermal_1, spec::peak_rise_time_epithermal_1, shape.at(4));
+        rate(peak.correction_decay_time_epithermal_1, peak.decay_time_epithermal_1, spec::peak_decay_time_epithermal_1, shape.at(5));
+        rate(peak.correction_rise_time_thermal_0, peak.rise_time_thermal_0, spec::peak_rise_time_thermal_0, thermal.at(0));
+        rate(peak.correction_decay_time_thermal_0, peak.decay_time_thermal_0, spec::peak_decay_time_thermal_0, thermal.at(1));
+        rate(peak.correction_rise_time_thermal_1, peak.rise_time_thermal_1, spec::peak_rise_time_thermal_1, thermal.at(2));
+        rate(peak.correction_decay_time_thermal_1, peak.decay_time_thermal_1, spec::peak_decay_time_thermal_1, thermal.at(3));
+        pcr.zero(shape.values, 6, shape.values.size(), "TOF wavelength-dependent shape terms");
+        pcr.zero(shape.codes, 6, shape.codes.size(), "TOF wavelength-dependent shape code");
+    } else if (pattern.profile != 7) {
+        instrument_term(peak.correction_rise_alpha_0, peak.rise_alpha_0, shape.at(2));
+        instrument_term(peak.correction_decay_beta_0, peak.decay_beta_0, shape.at(3));
+        instrument_term(peak.correction_rise_alpha_1, peak.rise_alpha_1, shape.at(4));
+        if (pattern.profile == 13) {
+            refine.set(peak.storage_kappa, spec::peak_storage_kappa, shape.at(5));
+        } else {
+            instrument_term(peak.correction_decay_beta_1, peak.decay_beta_1, shape.at(5));
         }
         pcr.zero(shape.values, 6, shape.values.size(), "TOF wavelength-dependent shape terms");
         pcr.zero(shape.codes, 6, shape.codes.size(), "TOF wavelength-dependent shape code");
@@ -1696,7 +1749,6 @@ std::array<Coded, 4> tof_profile(const PCR& pcr, const Pattern& pattern, BraggPd
             refine.set(exp.absorption.abscor1, {absorption.values[0], absorption.values[1]});
         }
     }
-    return {sigma2[1], sigma1[1], gamma2[1], gamma1[1]};
 }
 
 std::string element(std::string type) {
@@ -1724,32 +1776,19 @@ std::string element(std::string type) {
 }
 
 // A TOF phase's own isotropic size and strain terms, in edi's order (Gaussian size, strain, Lorentzian size, strain):
-// FullProf's Iso-GSize, Iso-GStrain, Iso-LorSize and Iso-LorStrain. A term whose base width is fixed drives only itself.
-std::array<Coded, 4> tof_sample_terms(Refinement& refine, const CodedRow& sigma, const CodedRow& gamma) {
-    const auto own = [&refine](Coded base, Coded term) {
-        if (base.code == 0.) term.code = refine.shared_code(term.code);
-        return term;
-    };
-    return {own(sigma.at(0), sigma.at(5)), own(sigma.at(1), sigma.at(4)), own(gamma.at(0), gamma.at(4)),
-            own(gamma.at(1), gamma.at(3))};
+// FullProf's Iso-GSize, Iso-GStrain, Iso-LorSize and Iso-LorStrain, which it adds to the width rows.
+std::array<Coded, 4> tof_sample_terms(const CodedRow& sigma, const CodedRow& gamma) {
+    return {sigma.at(5), sigma.at(4), gamma.at(4), gamma.at(3)};
 }
 
-// FullProf's TOF base widths include the phase's own size and strain terms (ADR-0129): the phases share only
-// what is left, the instrument's part. A term's code stays in it while its base width is refined, since the
-// instrument's direction is then a combination of the two.
+// The TOF width rows without the phase's own size and strain columns (ADR-0129): what the phases share.
 void tof_instrument_part(CodedRow& sigma, CodedRow& gamma) {
-    const auto take = [](CodedRow& row, std::size_t base, std::size_t term) {
-        row.values[base] -= row.values[term];
-        row.values[term] = 0.;
-        if (row.codes[base] == 0.) row.codes[term] = 0.;
+    const auto clear = [](CodedRow& row, std::size_t from) {
+        for (std::size_t column = from; column < row.values.size(); ++column) row.values[column] = 0.;
+        for (std::size_t column = from; column < row.codes.size(); ++column) row.codes[column] = 0.;
     };
-    take(sigma, 0, 5);
-    take(sigma, 1, 4);
-    take(gamma, 0, 4);
-    take(gamma, 1, 3);
-    // Ani-LSize and Size-Model are the phase's anisotropic size model.
-    for (std::size_t column = 6; column < sigma.values.size(); ++column) sigma.values[column] = 0.;
-    for (std::size_t column = 6; column < sigma.codes.size(); ++column) sigma.codes[column] = 0.;
+    clear(sigma, 4);
+    clear(gamma, 3);
 }
 
 // The CW width row without GauSiz, LorSiz and Size-Model, which are the phase's own (ADR-0129).
@@ -2166,12 +2205,10 @@ void isotropic_into_harmonic(const PCR& pcr, Pattern& pattern, Refinement& refin
     }
 }
 
-// TOF widths and CW Bérar–Baldinozzi A coefficients undo a coupled sum (ADR-0129).
+// CW Bérar–Baldinozzi A coefficients undo a coupled sum.
 bool same_profile_value(const ParameterSpec* parameter, double a, double b) {
     if (a == b) return true;
-    const bool coupled = parameter == &spec::peak_broad_gauss_sigma_2 || parameter == &spec::peak_broad_gauss_sigma_1 ||
-                         parameter == &spec::peak_broad_lorentz_gamma_2 || parameter == &spec::peak_broad_lorentz_gamma_1 ||
-                         parameter == &spec::peak_asym_beba_a0 || parameter == &spec::peak_asym_beba_a1;
+    const bool coupled = parameter == &spec::peak_asym_beba_a0 || parameter == &spec::peak_asym_beba_a1;
     return coupled && std::abs(a - b) <= 1e-9 * std::max({1., std::abs(a), std::abs(b)});
 }
 
@@ -2198,39 +2235,55 @@ void import_phase_peak(const PCR& pcr, Pattern& pattern, LinkedStructure& link, 
     BraggPdExperiment phase;
     phase.name = experiment.name.value();
     phase.experiment_type = experiment.experiment_type;
+    phase.instrument = experiment.instrument;
     Refinement phase_refine;
     phase_refine.converted_automatic_groups = refine.converted_automatic_groups;
     read_peak(phase, phase_refine);
     if (phase.peak.type != experiment.peak.type) {
         pcr.fail("FullProf phases in one pattern use different peak profile families", line);
     }
+    // A correction family is optional until a phase first uses it. Its missing values are fixed zero.
+    for (const auto& slot : peak_resolution_slots()) {
+        auto& common = experiment.peak.*slot.field;
+        auto& specific = phase.peak.*slot.field;
+        if (std::string_view(slot.spec->category) != "peak_correction" || bool(common) == bool(specific)) {
+            continue;
+        }
+        auto& missing = common ? specific : common;
+        Parameter zero;
+        zero.spec = slot.spec;
+        zero.value = 0.;
+        missing = zero;
+    }
     const auto source_code = [](const Refinement& source, Parameter* parameter) {
         const auto found = source.codes.find(parameter);
         return found == source.codes.end() ? Coded{parameter->value.get()} : found->second;
     };
-    const auto shared = experiment.peak.parameters();
-    const auto own = phase.peak.parameters();
+    std::map<std::string_view, Parameter*> shared;
+    for (auto* parameter : experiment.peak.parameters()) {
+        shared.emplace(fullprof_phase_peak_key(*parameter->spec), parameter);
+    }
     FixedPeakProfile overrides;
-    for (std::size_t i = 0; i < own.size(); ++i) {
-        const auto common = source_code(refine, shared[i]);
-        const auto specific = source_code(phase_refine, own[i]);
-        const auto* name = own[i]->spec->name;
+    for (auto* parameter : phase.peak.parameters()) {
+        const auto name = fullprof_phase_peak_key(*parameter->spec);
+        auto* shared_parameter = shared.at(name);
+        const auto common = source_code(refine, shared_parameter);
+        const auto specific = source_code(phase_refine, parameter);
         if (specific.code == common.code && specific.multiplier == common.multiplier &&
-            same_profile_value(own[i]->spec, specific.value, common.value)) {
+            same_profile_value(parameter->spec, specific.value, common.value)) {
             continue;
         }
         if (specific.code == 0.) {
             overrides.emplace(name, specific.value);
         } else if (common.code == 0.) {
-            // Keep the earlier phases fixed when this phase introduces a varying coefficient.
             for (const auto& earlier : experiment.linked_structures) {
                 if (earlier.get() != &link) {
                     auto profile = parse_fixed_peak_profile(earlier->fixed_peak_profile.get());
-                    profile.try_emplace(name, common.value);
+                    profile.try_emplace(std::string(name), common.value);
                     earlier->fixed_peak_profile = format_fixed_peak_profile(profile);
                 }
             }
-            refine.set(*shared[i], specific);
+            refine.set(*shared_parameter, specific);
         } else {
             pcr.fail("FullProf phases vary the same peak coefficient independently", line);
         }
@@ -2664,9 +2717,9 @@ std::vector<std::array<int, 4>> reflection_rows(const PCR& pcr, const fs::path& 
         std::array<int, 4> row{};
         bool valid = fields.size() >= 4;
         for (std::size_t i = 0; valid && i < row.size(); ++i) {
-            const auto [end, result] =
-                std::from_chars(fields[i].data(), fields[i].data() + fields[i].size(), row[i]);
-            valid = result == std::errc{} && end == fields[i].data() + fields[i].size();
+            const auto value = detail::fullprof_integer(fields[i]);
+            valid = value.has_value();
+            if (valid) row[i] = *value;
         }
         if (!valid || row[3] < 1 || (row[0] == 0 && row[1] == 0 && row[2] == 0)) {
             throw IoError(
@@ -3778,7 +3831,15 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             tof_instrument_part(sigma_instrument, gamma_instrument);
             auto signature = profile_signature(sigma_instrument, shape, gamma_instrument);
             const auto shape_start = pcr.require("pref1 ", begin, limit);
-            const auto shape_codes = pcr.next(pcr.next(shape_start + 1, limit) + 1, limit);
+            auto shape_codes = pcr.next(pcr.next(shape_start + 1, limit) + 1, limit);
+            CodedRow thermal;
+            if (pattern.profile == 10) {
+                const auto thermal_start = pcr.require("alph0t", shape_codes + 1, limit);
+                thermal = pair_after(pcr, thermal_start, limit, 4);
+                shape_codes = pcr.next(pcr.next(thermal_start + 1, limit) + 1, limit);
+                signature.push_back(thermal.values);
+                signature.push_back(thermal.codes);
+            }
             const auto last = pcr.lines.begin() + static_cast<std::ptrdiff_t>(limit);
             const auto absorption_line = std::find_if(
                 pcr.lines.begin() + static_cast<std::ptrdiff_t>(shape_codes + 1), last,
@@ -3836,13 +3897,12 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 pattern.model->special_reflections.push_back(row);
                 ++special_line;
             }
-            std::optional<std::array<Coded, 4>> phase_terms;
             import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
                               [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
-                                  phase_terms = tof_profile(pcr, pattern, experiment, profile_refine,
-                                                            sigma, gamma, shape, first ? absorption : CodedRow{});
+                                  tof_profile(pcr, pattern, experiment, profile_refine, sigma, gamma, shape, thermal,
+                                              first ? absorption : CodedRow{});
                               });
-            const auto terms = phase_terms ? *phase_terms : tof_sample_terms(refine, sigma, gamma);
+            const auto terms = tof_sample_terms(sigma, gamma);
             anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
                              sigma.values.size() > 7 ? sigma.values[7] : 0., sigma.at(6));
             if (quadratic) {
@@ -3885,6 +3945,11 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 for (std::size_t column = 3; column < 5 && column < shared.codes.size(); ++column) {
                     shared.codes[column] = 0.;
                 }
+                // Beside a resolution file U is the phase's Gaussian strain.
+                if (pattern.resolution_bank() != nullptr) {
+                    shared.values[0] = 0.;
+                    if (!shared.codes.empty()) shared.codes[0] = 0.;
+                }
             }
             auto signature = profile_signature(shared, shape, {});
             signature.push_back({scale.values[1], scale.codes[1]});
@@ -3913,12 +3978,20 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 // FullProf's H_L = X tan θ + (Y + LorSiz) / cos θ: X is the phase's Lorentzian strain, and Y and
                 // LorSiz add into its Lorentzian size, one of them at most varying. A harmonic or quadratic size,
                 // Lorentzian too, takes that isotropic size into its own form.
+                // Beside a resolution file U is the phase's Gaussian strain.
                 const Coded x = width.at(3);
                 const Coded y = width.at(4);
+                const Coded u = pattern.resolution_bank() != nullptr ? width.at(0) : Coded{};
                 if (stephens && set(x)) {
                     pcr.fail("FullProf X of phase '" + structure->name.value() +
                                  "' beside its Stephens strain is not read: X tan θ is an isotropic Lorentzian strain, "
                                  "which EDI's Stephens model does not add; set X to 0 or Str to 0",
+                             begin);
+                }
+                if (stephens && set(u)) {
+                    pcr.fail("FullProf U of phase '" + structure->name.value() +
+                                 "' beside a resolution file and its Stephens strain is not read: U tan²θ is an isotropic "
+                                 "Gaussian strain, which EDI's Stephens model does not add; set U to 0 or Str to 0",
                              begin);
                 }
                 if (y.code != 0. && lorentz_size.code != 0.) {
@@ -3943,11 +4016,12 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                     }
                     size = {};
                 }
-                if (set(gauss_size) || set(size) || set(x)) {
+                if (set(gauss_size) || set(size) || set(x) || set(u)) {
                     SampleBroadening& row = broadening_row(pattern, *structure);
                     refine.set(row.broad_gauss_size, gauss_size);
                     refine.set(row.broad_lorentz_size, size);
                     refine.set(row.broad_lorentz_strain, x);
+                    if (set(u)) refine.set(row.broad_gauss_strain, u);
                 }
             }
             if (stephens) stephens_strain(pcr, pattern, refine, *structure, begin, limit);
@@ -4343,10 +4417,16 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
         }
         const auto header = pcr.require("resolution file", resolution_row + 1, output_header);
         resolution_row = pcr.next(header + 1, output_header);
-        if (pattern.tof() && pattern.profile == 9 && pattern.resolution_format == 5) {
-            pattern.resolution = tof_resolution(pcr, resolution_row);
-        } else if (!pattern.tof() && pattern.profile == 7 && pattern.resolution_format == 1) {
-            pattern.cw_resolution = cw_resolution(pcr, pattern, resolution_row);
+        const int res = pattern.resolution_format;
+        // Res=6 is FullProf's crossover, read with its own pcr profile (Npr 10).
+        if (pattern.tof() ? (pattern.profile == 9 && res == 5) || (pattern.profile == 10 && res == 6)
+                          : pattern.profile == 7 && res >= 1 && res <= 4) {
+            pattern.resolution = read_irf(resolution_path(pcr, resolution_row).string(), res);
+            if (pattern.resolution->banks.size() != 1) {
+                pcr.fail("The FullProf resolution file " + pattern.resolution->name + " holds " +
+                             std::to_string(pattern.resolution->banks.size()) + " banks; EDI reads a one-bank file here",
+                         resolution_row);
+            }
         } else {
             pcr.fail("Unsupported FullProf resolution model Res=" + std::to_string(pattern.resolution_format), header);
         }

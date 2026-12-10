@@ -82,6 +82,7 @@
 #include "crysta/fit_quality.hpp"
 #include "crysta/fit_report.hpp"
 #include "crysta/fittability.hpp"
+#include "crysta/fullprof_number.hpp"
 #include "crysta/identity.hpp"
 #include "crysta/legacy_metadata.hpp"
 #include "crysta/model.hpp"
@@ -97,6 +98,7 @@
 #include "crysta/recompute.hpp"
 #include "crysta/residual.hpp"
 #include "crysta/peaks/tof_ikeda_carpenter.hpp"
+#include "crysta/resolution_table.hpp"
 #if __has_include("crysta/cif_report.hpp")
 #include "crysta/cif_report.hpp"
 #endif
@@ -5353,8 +5355,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     PlainDataLoad load{BraggPdExperiment(experiment), std::filesystem::path(source_path).filename().string()};
     // New data from this file, reflections or a pattern: an earlier link of the experiment's data no longer holds. A
     // caller that links the new file says so itself.
-    load.experiment.data_path.clear();
-    online::clear_data_link(load.experiment);
+    load.experiment.detach_data_source();
     // New data starts with an unknown facility and instrument, which the user chooses (ADR-0054); the previous
     // data's description does not carry over.
     load.experiment.description_chosen = true;
@@ -7621,9 +7622,9 @@ void append_shared_ties(const Project& model, crysta::Project& converted) {
     if (model.sequential_fit.declared() || model.sequential_fit.shared.empty()) {
         return;
     }
-    std::set<std::string> held;
+    std::map<std::string, const Parameter*> held;
     for (const NamedParameter& named : named_parameters(model)) {
-        held.insert(named.unique_name);
+        held.emplace(named.unique_name, named.parameter);
     }
     // The generated ids must not meet a user's alias or constraint id: one that would refuses the fit.
     std::set<std::string> taken;
@@ -7645,6 +7646,16 @@ void append_shared_ties(const Project& model, crysta::Project& converted) {
             if (leader.rfind(prefix, 0) == 0) path = leader.substr(prefix.size());
         }
         if (path.empty()) {
+            continue;
+        }
+        const bool suspended = std::any_of(model.experiments.begin(), model.experiments.end(),
+                                          [&](const auto& experiment) {
+            const auto member = held.find(experiment->name + "." + path);
+            return member != held.end() && is_instrument_locked(*experiment) &&
+                   instrument_parameter_locked(*experiment, *member->second);
+        });
+        if (suspended) {
+            ++group;
             continue;
         }
         const std::string leader_alias = fresh("shared_tie_" + std::to_string(group) + "_0");
@@ -8282,6 +8293,38 @@ std::string current_edi_name(const std::string& tag, bool every_name) {
 #endif
 }
 
+bool is_numeric_dictionary_name(const std::string& tag) {
+    const auto* item = crysta::find_dictionary_item_by_edi_name(crysta::current_edi_name(tag, true));
+    return item != nullptr && (item->dtype == "float" || item->dtype == "int");
+}
+
+bool is_single_row_dictionary_name(const std::string& tag) {
+    const auto* item = crysta::find_dictionary_item_by_edi_name(crysta::current_edi_name(tag, true));
+    const auto* category = item == nullptr ? nullptr : crysta::find_dictionary_category(item->category);
+    return category != nullptr && !category->loop;
+}
+
+bool is_instrument_dictionary_tag(std::string_view tag) {
+    const auto* item = tag.size() > 1 && tag.front() == '_' ? crysta::find_dictionary_item(tag.substr(1)) : nullptr;
+    return item != nullptr && item->role == "instrument";
+}
+
+std::optional<double> fullprof_number(std::string_view token) { return crysta::fullprof_number(token); }
+std::optional<int> fullprof_integer(std::string_view token) { return crysta::fullprof_integer(token); }
+
+const char* resolution_table_problem(const ExperimentBase& experiment) {
+    const bool tof = experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    const bool table = experiment.peak.resolution_kind == "table";
+    const bool crossover = tof && experiment.instrument.calib_d_to_tof_law == "crossover";
+    return crysta::detail::resolution_table_problem(
+        tof, table, crossover, experiment.peak_table, [](const auto& row) -> const PeakTableRow& { return *row; });
+}
+
+std::vector<double> cwl_pseudo_voigt_fcj_peak(const std::vector<double>& two_theta, double centre,
+                                            double fwhm, double eta, double s_over_l, double d_over_l) {
+    return crysta::cwl_pseudo_voigt_fcj_peak(two_theta, centre, fwhm, eta, s_over_l, d_over_l);
+}
+
 std::string structure_view_refusal(const std::string& item, const std::string& value) {
     return crysta::structure_view_refusal(item, value);
 }
@@ -8817,6 +8860,97 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
     built.polarisation = crossed(crysta::TokenField::Polarisation, built, e.experiment_type.polarisation);
     built.instrument_name = e.instrument.name;
     built.facility = e.instrument.facility;
+    // ADR-0129: the instrument resolution crosses as held; crysta composes it with the sample part and checks
+    // the laws, the table and the file record against the experiment's family.
+    built.gauss_law = e.peak.gauss_law;
+    built.lorentz_law = e.peak.lorentz_law;
+    built.resolution_kind = e.peak.resolution_kind;
+    built.tof_calibration_law = e.instrument.calib_d_to_tof_law;
+    // ADR-0129: the crossover items and the corrections, by their dictionary tags in crysta's order. A correction
+    // category crosses as its family's whole list (an item the model never engaged is 0 and fixed) when it holds
+    // any; the crossover items cross under the crossover law.
+    {
+        const bool tof = e.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+        const bool crossover = tof && e.instrument.calib_d_to_tof_law == "crossover";
+        const auto tagged = [](const OptionalParameter& field, const crysta::ParameterType& type, const char* tag) {
+            Parameter zero;
+            zero.uncertainty = std::nullopt;
+            const Parameter& held = field ? *field : zero;
+            const std::string leaf = std::string(tag).substr(std::string(tag).find('.') + 1);
+            crysta::Parameter out(held.value, type, crysta::ParameterLabel(leaf, "", tag), held.free, std::nullopt,
+                                  held.uncertainty);
+            out.set_fit_start(held.start_value, held.start_uncertainty);
+            return out;
+        };
+        using Family = detail::ResolutionFamily;
+        const auto wanted = [&](Family family) {
+            switch (family) {
+            case Family::CorrectionTof: return tof;
+            case Family::CorrectionCwl: return !tof;
+            case Family::CorrectionCrossover: return crossover;
+            default: return false;
+            }
+        };
+        const auto corrections = [&](const auto& slots, const auto& owner, const crysta::ParameterType& type) {
+            std::vector<crysta::Parameter> out;
+            bool held = false;
+            for (const auto& slot : slots) {
+                if (!wanted(slot.family)) continue;
+                held = held || bool(owner.*slot.field);
+                out.push_back(tagged(owner.*slot.field, type, slot.tag));
+            }
+            if (!held) out.clear();
+            return out;
+        };
+        built.peak_correction = corrections(detail::peak_resolution_slots(), e.peak, crysta::PROFILE);
+        built.instrument_correction =
+            corrections(detail::instrument_resolution_slots(), e.instrument, crysta::CALIBRATION);
+        std::vector<crysta::Parameter> items;
+        if (crossover) {
+            for (const auto& slot : detail::instrument_resolution_slots()) {
+                if (slot.family == Family::Crossover) {
+                    items.push_back(tagged(e.instrument.*slot.field, crysta::CALIBRATION, slot.tag));
+                }
+            }
+            for (const auto& slot : detail::peak_resolution_slots()) {
+                if (slot.family == Family::Crossover) items.push_back(tagged(e.peak.*slot.field, crysta::PROFILE, slot.tag));
+            }
+        }
+        built.crossover = std::move(items);
+    }
+    {
+        std::vector<crysta::PeakTableRow> knots;
+        knots.reserve(e.peak_table.size());
+        for (const auto& row : e.peak_table) {
+            crysta::PeakTableRow& knot = knots.emplace_back();
+            knot.id = row->id.value();
+            knot.two_theta = row->two_theta.get();
+            knot.d_spacing = row->d_spacing.get();
+            knot.broad_gauss_fwhm = row->broad_gauss_fwhm.get();
+            knot.broad_gauss_variance = row->broad_gauss_variance.get();
+            knot.broad_lorentz_fwhm = row->broad_lorentz_fwhm.get();
+            knot.rise_alpha = row->rise_alpha.get();
+            knot.decay_beta = row->decay_beta.get();
+            knot.centre_shift = row->centre_shift.get();
+        }
+        built.peak_table = knots;
+    }
+    built.instrument_file_name = e.instrument_file_name;
+    built.instrument_file_format = e.instrument_file_format;
+    built.instrument_file_bank = e.instrument_file_bank;
+    built.instrument_file_note = e.instrument_file_note;
+    built.instrument_file_locked = e.instrument_file_locked;
+    {
+        std::vector<crysta::InstrumentFileItemRow> supplied;
+        supplied.reserve(e.instrument_file_items.size());
+        for (const auto& row : e.instrument_file_items) {
+            crysta::InstrumentFileItemRow& item = supplied.emplace_back();
+            item.id = row->id.value();
+            item.tag = row->tag.value();
+            item.value = row->value.value();
+        }
+        built.instrument_file_items = supplied;
+    }
     built.dataset_weight = e.dataset_weight;
     built.data_file = e.data_file;
     built.data_path = e.data_path;  // a linked data file
@@ -9128,6 +9262,9 @@ crysta::BraggPdExperiment to_crysta_cwl_experiment(const ExperimentBase& e, bool
         in_use(*e.peak.broad_lorentz_z)) {
         peak.push_back(param(*e.peak.broad_lorentz_z, crysta::PROFILE, "broad_lorentz_z"));
     }
+    // Every other slot must be the declared profile's: one it does not carry would be dropped here,
+    // from a calculation, a fit and a save alike, so it is refused instead.
+    require_peak_slots_fit_type(e);
     std::vector<crysta::Parameter> instrument;
     instrument.reserve(8);
     instrument.push_back(param(required(e.instrument.calib_twotheta_offset, "instrument.calib_twotheta_offset"), crysta::CALIBRATION,
@@ -9360,6 +9497,7 @@ crysta::BraggPdExperiment to_crysta_single_crystal(const ExperimentBase& e) {
 }
 
 crysta::BraggPdExperiment to_crysta_experiment(const ExperimentBase& e, bool for_relations) {
+    check_resolution_table(e, "experiment " + e.name.value());
     if (e.reflections) {
         return to_crysta_single_crystal(e);
     }
@@ -9446,13 +9584,41 @@ PdDataBase* live_source(const PdDataBase& object) noexcept {
     }
     return &*experiment->data;
 }
+
 }  // namespace
+
+void ExperimentBase::detach_data_source() noexcept {
+    online::clear_data_link(*this);
+}
+
+void ExperimentBase::replace_powder_data(std::optional<PdDataBase> incoming) {
+    if (incoming) {
+        if (!incoming->intensity_meas.get().empty()) {
+            calculation_only = false;
+        }
+        incoming->clear_computed();
+        incoming->epoch = detail::Epoch();
+    }
+    data = std::move(incoming);
+    refln.clear();
+    if (!reflections) {
+        detach_data_source();
+    }
+}
 
 void PdDataBase::write_column(detail::Written<std::vector<double>> PdDataBase::* column,
                               std::vector<double> values) {
     if (PdDataBase* node = live_source(*this); node != nullptr && node != this) {
+        ExperimentBase& experiment = *source.experiment();
+        const bool changed = (node->*column).get() != values;
         node->*column = values;
         node->written = detail::Epoch();
+        if (changed) {
+            experiment.detach_data_source();
+        }
+        if (column == &PdDataBase::intensity_meas && !values.empty()) {
+            experiment.calculation_only = false;
+        }
     }
     this->*column = std::move(values);
     clear_computed();
@@ -9463,8 +9629,12 @@ void PdDataBase::write_axis(
     detail::Written<std::optional<std::vector<double>>> PdDataBase::* axis,
     std::optional<std::vector<double>> values) {
     if (PdDataBase* node = live_source(*this); node != nullptr && node != this) {
+        const bool changed = (node->*axis).get() != values;
         node->*axis = values;
         node->written = detail::Epoch();
+        if (changed) {
+            source.experiment()->detach_data_source();
+        }
     }
     this->*axis = std::move(values);
     clear_computed();
@@ -10191,12 +10361,28 @@ std::string dependent_source(const crysta::Relation& relation) {
 // Every parameter's mark from crysta's graph; a dependent's free flag cleared, with crysta's warning
 // when there is a sink to give it to. From a file, a constrained dependent's bracket with a nonzero s.u.
 // is that s.u., not a free flag, so it goes without the warning.
-void mark_dependents(Project& model, const crysta::RelationGraph& relations, const WarningSink& warn,
-                     bool from_file = false) {
+void mark_dependents(Project& model, crysta::Project& converted, const crysta::RelationGraph& relations,
+                     const WarningSink& warn, bool from_file = false) {
     std::map<std::string, Parameter*> by_name;
     for (const NamedSlot& slot : named_slots(model)) {
         slot.parameter->dependence = Dependence::Independent;
         by_name.emplace(slot.unique_name, slot.parameter);
+    }
+    std::set<const Parameter*> locked;
+    for (const auto& experiment : model.experiments) {
+        if (experiment->instrument_file_locked != "all") continue;
+        for (const Parameter* parameter : experiment->parameters()) {
+            if (instrument_parameter_locked(*experiment, *parameter)) locked.insert(parameter);
+        }
+    }
+    for (const auto& [name, parameter] : by_name) {
+        if (!locked.contains(parameter)) continue;
+        // The fit mark of a suspended target still describes the saved constraint.
+        const auto& slot = crysta::resolve_unique_name(converted, name);
+        if (relations.dependence(slot) == crysta::Dependence::Constrained && relations.relation_of(slot) == nullptr) {
+            parameter->dependence = Dependence::Constrained;
+            parameter->free = false;
+        }
     }
     for (const crysta::Relation& relation : relations.relations()) {
         const auto found = by_name.find(relation.target_name);
@@ -10235,6 +10421,19 @@ std::string relation_problem(const Project& project) {
     return {};
 }
 
+std::vector<std::string> added_problems(std::vector<std::string> before, const std::vector<std::string>& after) {
+    std::vector<std::string> added;
+    for (const std::string& problem : after) {
+        const auto kept = std::find(before.begin(), before.end(), problem);
+        if (kept == before.end()) {
+            added.push_back(problem);
+        } else {
+            before.erase(kept);
+        }
+    }
+    return added;
+}
+
 std::vector<std::string> relation_problems(const Project& project) {
     if (project.structures.empty()) return {};
     std::vector<std::string> out;
@@ -10263,7 +10462,7 @@ void refresh_relations(Project& project, const WarningSink& warn, bool from_file
     if (!problems.empty()) {
         throw coded_refusal(problems);
     }
-    mark_dependents(project, crysta::compile_relations(*converted->project, false), warn, from_file);
+    mark_dependents(project, *converted->project, crysta::compile_relations(*converted->project, false), warn, from_file);
 }
 
 namespace {
@@ -10274,6 +10473,7 @@ FitBlocker fit_blocker_of(crysta::FitBlocker blocker) {
         case crysta::FitBlocker::Constraint: return FitBlocker::Constraint;
         case crysta::FitBlocker::Data: return FitBlocker::Data;
         case crysta::FitBlocker::Capability: return FitBlocker::Capability;
+        case crysta::FitBlocker::Locked: return FitBlocker::Locked;
         case crysta::FitBlocker::None: break;
     }
     return FitBlocker::None;
@@ -10299,6 +10499,7 @@ std::string fit_reason(FitBlocker blocker) {
         case FitBlocker::Constraint: return std::string(crysta::fit_reason(crysta::FitBlocker::Constraint));
         case FitBlocker::Data: return std::string(crysta::fit_reason(crysta::FitBlocker::Data));
         case FitBlocker::Capability: return std::string(crysta::fit_reason(crysta::FitBlocker::Capability));
+        case FitBlocker::Locked: return std::string(crysta::fit_reason(crysta::FitBlocker::Locked));
         case FitBlocker::None: break;
     }
     return {};
@@ -10356,7 +10557,28 @@ bool fits_intensities(Project& project) {
     }
 }
 
+namespace {
+void refresh_fittability_rule(Project& project);
+}  // namespace
+
+// crysta's rule, then the locks of the instrument files (ADR-0129), which outrank it.
 void refresh_fittability(Project& project) {
+    refresh_fittability_rule(project);
+    for (const auto& experiment : project.experiments) {
+        if (!is_instrument_locked(*experiment)) continue;
+        for (Parameter* parameter : experiment->parameters()) {
+            if (std::string refusal = lock_refusal(*experiment, *parameter); !refusal.empty()) {
+                parameter->fit_blocker = FitBlocker::Locked;
+                parameter->fit_reason = std::move(refusal);
+                parameter->fit_idle = experiment->instrument_file_locked == "all";
+                parameter->fit_method_idle = false;
+            }
+        }
+    }
+}
+
+namespace {
+void refresh_fittability_rule(Project& project) {
     // Every parameter a page or a fit names, fittable until the rule says otherwise; a descriptor by its entry alone.
     std::vector<Parameter*> parameters;
     std::set<const Parameter*> seen;
@@ -10441,6 +10663,7 @@ void refresh_fittability(Project& project) {
         }
     }
 }
+}  // namespace
 
 void restore_dependent_uncertainties(Project& project) {
     if (project.structures.empty() || !project.fit_result.held()) {
@@ -10460,7 +10683,7 @@ void complete_relations(Project& project) {
     try {
         RelationProject converted = relation_project(project);
         copy_dependents(*converted.project, project, Completion::Values);
-        mark_dependents(project, crysta::compile_relations(*converted.project, false), {});
+        mark_dependents(project, *converted.project, crysta::compile_relations(*converted.project, false), {});
         // A type IV structure's coordinate, cell and ADP edits end in crysta's one completion too (ADR-0137 B8): its
         // moment ties follow the edited values, and each site keeps the symmetry its letter states (a value is never
         // read as a new symmetry). Types I-III keep today's path.
@@ -10485,7 +10708,7 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
     std::vector<const crysta::Parameter*> seeds;
     for (const auto& slot : named_slots(model)) {
         native.emplace(slot.unique_name, slot.parameter);
-        if (slot.parameter->free.get()) {
+        if (effectively_free(*slot.parameter)) {
             native_seeds.push_back(slot.parameter);
             seeds.push_back(&crysta::resolve_unique_name(*converted.project, slot.unique_name));
         }

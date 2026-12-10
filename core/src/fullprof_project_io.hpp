@@ -14,6 +14,10 @@ double native_tof_cutoff_from_fullprof(double cutoff);
 double fullprof_tof_cutoff_from_native(double cutoff);
 double fullprof_powder_scale_in_native_units(const Structure& structure);
 
+inline std::string_view fullprof_phase_peak_key(const ParameterSpec& spec) {
+    return std::string_view(spec.category) == "peak_correction" ? spec.edi_names.front() : spec.name;
+}
+
 struct FullProfRelationDirection {
     const Parameter* target = nullptr;
     const Parameter* source = nullptr;

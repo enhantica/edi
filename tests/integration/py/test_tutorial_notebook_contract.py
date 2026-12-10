@@ -13,6 +13,8 @@ from bs4 import BeautifulSoup
 from defusedxml import ElementTree
 
 from tests.fixtures.example_catalogue.current_selection import (
+    CERIA_ROUND_ROBIN,
+    CERIA_ROUND_ROBIN_SAMPLE,
     D20_LINKED_SCAN,
     HEXAFERRITE,
     LAMN_3T2,
@@ -58,7 +60,9 @@ def canonical(title):
 
 def test_notebook_source_inventory_covers_its_declared_python_cases():
     folder = ROOT / 'docs/user/tutorials'
-    additions = {
+    authored_cases = {
+        CERIA_ROUND_ROBIN,
+        CERIA_ROUND_ROBIN_SAMPLE,
         D20_LINKED_SCAN,
         HEXAFERRITE,
         LAMN_3T2,
@@ -69,7 +73,7 @@ def test_notebook_source_inventory_covers_its_declared_python_cases():
     }
     for suffix in ['.py', '.ipynb']:
         actual = {path.stem for path in folder.glob('*' + suffix)}
-        assert {*CASES, *additions} <= actual <= {*ALL_CASES, *additions}, (
+        assert {*CASES, *authored_cases} <= actual <= {*ALL_CASES, *authored_cases}, (
             'Gate 3: every case declaring Python has its source and notebook'
         )
 

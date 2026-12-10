@@ -210,6 +210,29 @@ Project empty_project(const std::string& name, const std::string& description);
 enum class BlockKind : std::uint8_t { PROJECT, STRUCTURE, EXPERIMENT, ANALYSIS };
 std::string block_edi_text(const Project& project, BlockKind kind, const std::string& name = {});
 
+// The instrument resolution as a project's reader admits it, the same check its load runs (crysta's loader holds the
+// same rules): the CW line shifts' sum finite; the table kind exactly when there are knots, none under the crossover
+// law; knots finite and strictly ascending with a Gaussian width of at least 0; and under the crossover law the
+// polynomial quadratic and rates 0 and fixed. Throws DomainValidationError naming `where`.
+void check_instrument_readable(const ExperimentBase& experiment, const std::string& where);
+namespace detail {
+// While one lives, an experiment read leaves the resolution and TOF domain checks to its caller so an instrument
+// CIF can report all missing terms first. A resolution table column the read
+// finds missing is listed in `missing_columns` instead of refused, so the caller can name every missing item at once;
+// it never becomes a column of zeros.
+struct DeferInstrumentCheck {
+    DeferInstrumentCheck();
+    ~DeferInstrumentCheck();
+    std::vector<std::string> missing_columns;
+    static DeferInstrumentCheck* current();
+    DeferInstrumentCheck(const DeferInstrumentCheck&) = delete;
+    DeferInstrumentCheck& operator=(const DeferInstrumentCheck&) = delete;
+
+private:
+    DeferInstrumentCheck* outer_;
+};
+}  // namespace detail
+
 // ADR-0016: THE composition of an entity document's path from a datablock name — crysta's
 // `datablock_key` (an empty name is `kind`'s default) and `entity_path`, reached through the
 // adapter, so edi has no naming policy of its own. `kind` is "structure" or "experiment"; the
@@ -301,6 +324,19 @@ std::string linked_data_file(const std::string& project_root, const std::string&
 /// Whether the experiment holds its measured data now: a powder its pattern, a single crystal reflection rows (its
 /// list is there even when empty). A linked experiment that does not is waiting for its file.
 bool holds_measured_data(const BraggPdExperiment& experiment);
+// First observations can replace a calculation grid. A file or collection link already declares observations.
+bool can_load_initial_measurements(const ExperimentBase& experiment);
+
+// A type edit may reshape the grid and the instrument. A loaded measurement or calibration fixes the type.
+inline std::string experiment_type_refusal(const ExperimentBase& experiment) {
+    if (has_instrument_calibration(experiment)) {
+        return "experiment '" + experiment.name + "' has a calibrated instrument; choose a new experiment to change its type";
+    }
+    if (!experiment.calculation_only || !can_load_initial_measurements(experiment)) {
+        return "experiment '" + experiment.name + "' holds measured data, which fixes its type";
+    }
+    return {};
+}
 /// Reads the linked file at `path` into `experiment` as its measured data, its declarations kept: a powder's pattern
 /// or a single crystal's reflections. Throws IoError when it cannot be read, or holds several datasets (a FullProf
 /// file's codes), which are copied into the project as separate experiments instead. A powder grid is held to the
@@ -443,6 +479,9 @@ std::string relation_problem(const Project& project);
 // Every problem the same check reports, each as crysta renders it (a conversion failure as one): what Add compares
 // as a multiset, so a new problem behind a retained one is still seen.
 std::vector<std::string> relation_problems(const Project& project);
+// The problems of `after` that `before` does not hold, each occurrence counted: what a change adds. A problem held
+// before is the user's to repair and does not refuse the change.
+std::vector<std::string> added_problems(std::vector<std::string> before, const std::vector<std::string>& after);
 
 // Undo's half: apply_relations, then each dependent's e.s.d. back to the one it held before the
 // fit (kept in memory by the fit's write-back, or seeded by the loader from a legacy file); one in

@@ -54,6 +54,8 @@ EaElements.ParamTextField {
     readonly property string idleText: shownValue + valueBadge.glyph
 
     enabled: refinable
+    // An item of a locked instrument is shown and fixed, not typed into, until the instrument is unlocked (ADR-0129).
+    readOnly: !refinable || item !== null && item.instrumentLocked
     // The value and its uncertainty as the project file and the Text tab spell them (edi ADR-0051); a parameter the
     // dictionary does not know by the app's rule for numbers (NumberText).
     readonly property bool written: item !== null && item.fileValue !== ""
@@ -104,7 +106,8 @@ EaElements.ParamTextField {
     warned: warningText !== ""
     // The popup opens under the field, where the tooltips would cover it.
     readonly property bool popupOpen: (popupCell.item as EaComponents.ListViewParameter)?.contextMenu?.visible ?? false
-    ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? item.toolTip : ""
+    // A locked instrument item says which file or lock holds it (ADR-0129).
+    ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? (item.instrumentLocked && item.fitReason !== "" ? item.fitReason : item.toolTip) : ""
     fullText: item !== null ? NumberText.plainFull(item.value) : valueText
     shortened: !popupOpen && !activeFocus && (font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room + badgeSpace)
     // Where the tooltip level hides the base's popup, the value in full still shows, alone: it is data.

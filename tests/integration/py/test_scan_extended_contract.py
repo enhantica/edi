@@ -307,29 +307,38 @@ def test_selector_moves_to_main_tab_bar_once():
 
 
 def assert_scan_start_header(qml, header):
-    labels = re.findall(r'text:\s*qsTr\("([^\"]+)"\)', header)
-    assert labels == ['Fitted', 'Name', 'Data file', 'Start'], (
-        'The dataset list puts Fitted, Name and Data file before the scan Start column'
+    labels = []
+    declaration = 'EaComponents.ListViewLabel {'
+    for match in re.finditer(re.escape(declaration), header):
+        label = block(header[match.start() :], declaration)
+        caption = re.search(r'text:\s*qsTr\("([^\"]+)"\)', label)
+        if caption:
+            visible = (
+                property_value(label, 'visible')
+                if re.search(r'(?m)^\s*visible:', label)
+                else 'true'
+            )
+            labels.append(f'[{json.dumps(caption[1])},({visible})]')
+    assert len([label for label in labels if '"Start"' in label]) == 1, (
+        'One declared header owns the Start label'
     )
-    start_headers = [
-        header[a:b]
-        for a, b in spans(header)
-        if 'text: qsTr("Start")' in header[a:b] and header[a:b].count('text:') == 1
-    ]
-    assert len(start_headers) == 1, 'One declared header owns the Start label'
-    start_header = start_headers[0]
-    start_label = property_value(start_header, 'visible')
     start_radio = property_value(item(qml, 'datasets.start.${row.index}'), 'visible')
+    visible_labels = f'[{",".join(labels)}].filter(([,shown])=>shown).map(([label])=>label)'
     observed_start = javascript(
         'const states=[{scan:false,series:false},{scan:true,series:false},'
         '{scan:true,series:true}];console.log(JSON.stringify(states.map(group=>['
-        + start_label
+        + visible_labels
         + ','
         + start_radio
         + '])));'
     )
-    assert observed_start == [[False, False], [True, True], [False, False]], (
-        'Start headers and row radio controls appear together only for a scan template'
+    assert observed_start == [
+        [['Fitted', 'Name', 'Data file'], False],
+        [['Fitted', 'Name', 'Data file', 'Start'], True],
+        [['Fitted', 'Name', 'Data file'], False],
+    ], (
+        'Visible Datasets headers keep their order and the Start header and row radio appear '
+        'together only for a sequential scan template'
     )
 
 

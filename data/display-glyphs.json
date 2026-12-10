@@ -77,7 +77,8 @@
     "app/tutorials/lessons/5.3.json",
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/6.1.json",
-    "core/src/adapter.cpp"
+    "core/src/adapter.cpp",
+    "core/src/maud_instrument.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -90,6 +91,7 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/src/session.cpp",
     "core/src/adapter.cpp",
+    "core/src/maud_instrument.cpp",
     "crysta:src/core/magnetic_scattering.cpp",
     "crysta:src/core/model.cpp"
    ],
@@ -171,7 +173,9 @@
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.14.json",
+    "app/tutorials/lessons/3.15.json",
     "app/tutorials/lessons/3.16.json",
+    "app/tutorials/lessons/3.17.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
     "app/tutorials/lessons/3.5.json",
@@ -201,6 +205,8 @@
     "app/tutorials/tour.json",
     "core/src/display.cpp",
     "core/src/fit_sequence.cpp",
+    "core/src/fullprof_import.cpp",
+    "core/src/fullprof_irf.cpp",
     "core/src/report_html.cpp",
     "core/src/report_model.cpp",
     "core/src/safe_names.cpp"
@@ -223,6 +229,8 @@
     "app/src/project_view_model.cpp",
     "core/src/display.cpp",
     "core/src/fit_sequence.cpp",
+    "core/src/fullprof_import.cpp",
+    "core/src/fullprof_irf.cpp",
     "core/src/report.cpp",
     "core/src/report_html.cpp",
     "core/src/report_model.cpp",
@@ -286,7 +294,8 @@
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/3.9.json",
     "core/src/adapter.cpp",
-    "core/src/assistant.cpp"
+    "core/src/assistant.cpp",
+    "core/src/fullprof_irf.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -299,7 +308,8 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/src/experiment_view_model.cpp",
     "core/src/adapter.cpp",
-    "core/src/assistant.cpp"
+    "core/src/assistant.cpp",
+    "core/src/fullprof_irf.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -373,7 +383,9 @@
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.14.json",
+    "app/tutorials/lessons/3.15.json",
     "app/tutorials/lessons/3.16.json",
+    "app/tutorials/lessons/3.17.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/3.7.json",
@@ -827,7 +839,9 @@
     "app/qml/Pages/Structure/CellGroup.qml",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.14.json",
-    "app/tutorials/manifest.json"
+    "app/tutorials/manifest.json",
+    "core/src/fullprof_irf.cpp",
+    "core/src/gsas_instrument.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -837,7 +851,9 @@
    "code": "U+03B1",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "core/src/fullprof_irf.cpp",
+    "core/src/gsas_instrument.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -852,7 +868,8 @@
     "app/qml/Pages/Structure/CellGroup.qml",
     "app/src/parameter_item.cpp",
     "app/tutorials/lessons/2.4.json",
-    "app/tutorials/lessons/3.14.json"
+    "app/tutorials/lessons/3.14.json",
+    "core/src/fullprof_irf.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -863,7 +880,8 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/src/parameter_item.cpp"
+    "app/src/parameter_item.cpp",
+    "core/src/fullprof_irf.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -875,7 +893,8 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
-    "app/qml/Pages/Structure/CellGroup.qml"
+    "app/qml/Pages/Structure/CellGroup.qml",
+    "core/src/fullprof_irf.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -885,7 +904,49 @@
    "code": "U+03B3",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "core/src/fullprof_irf.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "ε",
+   "code": "U+03B5",
+   "font": "Edi Sans",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "ε",
+   "code": "U+03B5",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
     "crysta:data/dictionary/parameters.yaml"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "η",
+   "code": "U+03B7",
+   "font": "Edi Sans",
+   "sites": [
+    "core/src/maud_instrument.cpp"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "η",
+   "code": "U+03B7",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/maud_instrument.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -907,6 +968,7 @@
     "app/tutorials/lessons/2.2.json",
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.17.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
@@ -920,6 +982,9 @@
     "app/tutorials/lessons/7.3.json",
     "core/src/adapter.cpp",
     "core/src/fullprof_import.cpp",
+    "core/src/fullprof_irf.cpp",
+    "core/src/gsas_instrument.cpp",
+    "core/src/maud_instrument.cpp",
     "core/src/nexus_read.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -935,6 +1000,9 @@
     "app/src/session.cpp",
     "core/src/adapter.cpp",
     "core/src/fullprof_import.cpp",
+    "core/src/fullprof_irf.cpp",
+    "core/src/gsas_instrument.cpp",
+    "core/src/maud_instrument.cpp",
     "core/src/nexus_read.cpp",
     "crysta:src/bindings/bind_model.cpp"
    ],
@@ -1082,7 +1150,8 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
-    "app/src/project_view_model.cpp"
+    "app/src/project_view_model.cpp",
+    "core/src/fullprof_irf.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1093,7 +1162,8 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/src/project_view_model.cpp"
+    "app/src/project_view_model.cpp",
+    "core/src/fullprof_irf.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1173,7 +1243,9 @@
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.14.json",
+    "app/tutorials/lessons/3.15.json",
     "app/tutorials/lessons/3.16.json",
+    "app/tutorials/lessons/3.17.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
     "app/tutorials/lessons/3.5.json",
@@ -1201,6 +1273,7 @@
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json",
     "core/src/display.cpp",
+    "core/src/maud_instrument.cpp",
     "core/src/report_model.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -1216,7 +1289,28 @@
     "app/src/demo_driver.cpp",
     "app/src/project_view_model.cpp",
     "core/src/display.cpp",
+    "core/src/maud_instrument.cpp",
     "core/src/report_model.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "ω",
+   "code": "U+03C9",
+   "font": "Edi Sans",
+   "sites": [
+    "core/src/maud_instrument.cpp"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "ω",
+   "code": "U+03C9",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/maud_instrument.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1274,7 +1368,9 @@
     "app/tutorials/tour.json",
     "core/src/cryspy_export.cpp",
     "core/src/fullprof_export.cpp",
-    "core/src/fullprof_import.cpp"
+    "core/src/fullprof_import.cpp",
+    "core/src/gsas_instrument.cpp",
+    "core/src/maud_instrument.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1290,7 +1386,9 @@
     "app/src/fit_view_model.cpp",
     "core/src/cryspy_export.cpp",
     "core/src/fullprof_export.cpp",
-    "core/src/fullprof_import.cpp"
+    "core/src/fullprof_import.cpp",
+    "core/src/gsas_instrument.cpp",
+    "core/src/maud_instrument.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1472,6 +1570,8 @@
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.13.json",
+    "app/tutorials/lessons/3.15.json",
+    "app/tutorials/lessons/3.17.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
@@ -1488,7 +1588,8 @@
     "app/tutorials/lessons/7.2.json",
     "app/tutorials/lessons/7.3.json",
     "app/tutorials/tour-sidebar.json",
-    "app/tutorials/tour-texts.json"
+    "app/tutorials/tour-texts.json",
+    "core/src/maud_instrument.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1506,6 +1607,7 @@
     "app/src/online_search.cpp",
     "app/src/project_view_model.cpp",
     "app/src/session.cpp",
+    "core/src/maud_instrument.cpp",
     "core/src/report.cpp",
     "crysta:include/crysta/magnetic_subgroups.hpp"
    ],
@@ -1830,7 +1932,9 @@
     "app/tutorials/lessons/7.1.json",
     "app/tutorials/lessons/7.2.json",
     "app/tutorials/tour-texts.json",
-    "app/tutorials/tour.json"
+    "app/tutorials/tour.json",
+    "core/src/gsas_instrument.cpp",
+    "core/src/maud_instrument.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1841,7 +1945,9 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/src/experiment_view_model.cpp"
+    "app/src/experiment_view_model.cpp",
+    "core/src/gsas_instrument.cpp",
+    "core/src/maud_instrument.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1897,7 +2003,9 @@
     "app/tutorials/lessons/2.4.json",
     "app/tutorials/lessons/2.5.json",
     "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.15.json",
     "app/tutorials/lessons/3.16.json",
+    "app/tutorials/lessons/3.17.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/3.7.json",
     "app/tutorials/lessons/3.9.json",
@@ -2372,6 +2480,7 @@
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json",
     "core/src/fit_sequence.cpp",
+    "core/src/maud_instrument.cpp",
     "core/src/presentation.cpp",
     "core/src/report_html.cpp",
     "core/src/report_model.cpp"
@@ -2388,6 +2497,7 @@
     "app/src/demo_driver.cpp",
     "app/src/structure_view_model.cpp",
     "core/src/fit_sequence.cpp",
+    "core/src/maud_instrument.cpp",
     "core/src/presentation.cpp",
     "core/src/report_html.cpp",
     "core/src/report_model.cpp"
