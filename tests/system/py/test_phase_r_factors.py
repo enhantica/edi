@@ -64,7 +64,12 @@ def phase_vehicle(root, mode):
     experiment = root / 'experiments/bank.edi'
     header = experiment.read_text().split('loop_\n_data.')[0]
     header = header.replace('phase 0\nother 0', 'phase 0.8\nother 1.2')
-    header = replace_line(header, '_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.0025')
+    width = (
+        '_instrument_profile.broad_gauss_w'
+        if '_edi.schema_version 6\n' in header
+        else '_peak.broad_gauss_w'
+    )
+    header = replace_line(header, f'{width} 0.15', f'{width} 0.0025')
     header = header.replace('1 0 4()\n2 1 1()\n3 2 3', '1 0 10()\n2 1 0()\n3 2 0')
     header += 'loop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'
     grid = np.linspace(20, 29, 901)
@@ -495,8 +500,7 @@ def test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload(  # noq
             total = profiles[0] + profiles[1]
             share = np.sum(total[used] * multiplier[used]) / np.sum(total[used])
         expected = (abs(share - 1) / share, abs(math.sqrt(share) - 1) / math.sqrt(share))
-    if mode in {'sequential', 'independent'}:
-        expected = tuple(map(six_digits, expected))
+    expected = tuple(map(six_digits, expected))
     for destination in (saved, tmp_path / 'copied'):
         phase_rows = loop_rows(
             (destination / 'analysis/analysis.edi').read_text(), '_fit_result_phase'

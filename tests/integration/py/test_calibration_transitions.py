@@ -114,6 +114,15 @@ def test_instrument_replacement_refuses_a_live_relation_conflict(tmp_path, relat
 
     before = tmp_path / 'before'
     project.save_as(before)
+    if relation == 'shared':
+        shared = proof.native_block(before, 'bank')
+        assert shared.find_value(f'_instrument_profile.{term}') is not None, (
+            'The receiving experiment must persist the Shared value as an instrument field'
+        )
+        analysis = (before / 'analysis/analysis.edi').read_text()
+        assert f'bank.instrument_profile.{term}' in analysis.splitlines(), (
+            'The persisted Shared group must name the canonical instrument parameter'
+        )
     project = edi.Project.load(before)
     bank = project.experiments['bank']
     if effect == 'lock':
