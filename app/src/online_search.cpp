@@ -909,7 +909,13 @@ void OnlineSearch::loadJournals() {
 void OnlineSearch::fail(const QString& message, bool unreachable) {
     // A plain sentence in the popup; what exactly failed stays in `detail`, a tool tip.
     const bool web = source_id_ == web_source();
-    message_ = unreachable ? (web ? tr("The address cannot be reached") : tr("%1 cannot be reached").arg(sourceName())) : message;
+#ifdef Q_OS_WASM
+    // The browser hides why: no connection, or a site that lets no other page read its files (GitHub's release files).
+    const QString unreached = tr("This site cannot be reached or does not let web apps read it. Use the desktop app.");
+#else
+    const QString unreached = tr("The address cannot be reached");
+#endif
+    message_ = unreachable ? (web ? unreached : tr("%1 cannot be reached").arg(sourceName())) : message;
     detail_ = unreachable ? message : QString();
     unreachable_ = unreachable;
     alternative_id_.clear();

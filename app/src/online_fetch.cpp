@@ -265,6 +265,11 @@ void fetch_url(QObject* owner, QNetworkAccessManager*& manager, const QUrl& url,
                const FetchDone& done, const FetchProgress& progress) {
     const qint64 limit = bounded(limit_bytes);
     const auto longer = [limit](const QString& what) {
+#ifdef Q_OS_WASM
+        if (static_cast<std::uint64_t>(limit) == web_read_bytes)
+            return QCoreApplication::translate("OnlineSearch", "%1 is larger than the %2 MB the web app can load. Use the desktop app for it.")
+                .arg(QUrl(what).fileName()).arg(web_read_bytes / 1'000'000);
+#endif
         return QCoreApplication::translate("OnlineSearch", "%1 is longer than the %2 bytes expected").arg(what).arg(limit);
     };
     if (url.isLocalFile() || url.scheme().isEmpty()) {
