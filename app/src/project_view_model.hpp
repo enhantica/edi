@@ -755,6 +755,14 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The files grouped by name on a worker, as loadSeriesOfJointFits will group them, for the dialog to show before it
     // loads (edi ADR-0088 point 1); the answer comes as seriesGroupsPreviewed with the returned request number.
     Q_INVOKABLE int previewSeriesGroups(const QList<QUrl>& files);
+    /// How many patterns a NeXus or HDF5 file holds, read on a worker from its layout, never its data: the answer comes
+    /// as filePatternsCounted with the returned request number. 0 for a file of any other type, which holds no series.
+    Q_INVOKABLE int countFilePatterns(const QUrl& file);
+    /// Whether several files can be loaded together, one pattern each: the answer comes from a worker as filesChecked
+    /// with the returned request number, a file holding a series refused by name. 0 when no file is NeXus or HDF5.
+    Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files);
+    /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project.
+    Q_INVOKABLE bool loadFirstPattern(edi_app::ExperimentViewModel* experiment, const QUrl& file);
     /// The files' total size in bytes, for the Copy data into the project default (20 files, 50 MB).
     Q_INVOKABLE qint64 filesBytes(const QList<QUrl>& files) const;
     // Asked while `refused` is announced: the file the load making that refusal failed on, for the error popup to
@@ -1049,6 +1057,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void propagationVectorsRefused(const QString& message, qint64 snapshot);
     // A grouping previewSeriesGroups worked out: what it found, and whether the files make a series.
     void seriesGroupsPreviewed(int request, const QString& text, bool valid);
+    // countFilePatterns' answer: the patterns, 1 for a file that is no series or cannot be read (its load says why).
+    void filePatternsCounted(int request, int patterns);
+    // checkFilesTogether's answer; not accepted, the refusal has been announced.
+    void filesChecked(int request, bool accepted);
     // A message for the status bar's Messages (Session lists it): a load's account, a removal's links.
     void message(const QString& text);
     // An information entry for the Messages: why an estimate with the calculated peaks set to auto subtracted or
@@ -1861,8 +1873,15 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file);
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
+    // loadDatasets; `firstPattern` takes a series file's first pattern as one dataset instead of the series.
+    bool startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
+                       const QList<CollectionOrigin>& origins, bool firstPattern);
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
-                         const QList<CollectionOrigin>& origins);
+                         const QList<CollectionOrigin>& origins, bool firstPattern = false);
+    // The layout of the series `path` holds, from the read being published or, outside one, the file; none when it
+    // holds one pattern or cannot be read.
+    std::optional<edi::nexus::Layout> seriesLayout(const std::string& path) const;
+    void noteFirstPattern(const QString& file, std::size_t patterns, const QString& experiment);
     std::optional<PendingLoad> pending_load_;
     // The origin of the single file the load starting in this call reads (loadDataInto, loadDataIntoNewExperiment).
     CollectionOrigin load_origin_;
