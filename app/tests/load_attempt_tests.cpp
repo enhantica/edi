@@ -1170,6 +1170,112 @@ private slots:
         QCOMPARE(project->description(), QStringLiteral("LaterDescription"));
     }
 
+    void undoAfterASaveKeepsAGsasScanInTheSavedProject_data() {
+        QTest::addColumn<bool>("untitled");
+        QTest::newRow("never saved before") << true;
+        QTest::newRow("saved elsewhere before") << false;
+    }
+
+    // A GSAS scan is in the project from the start, so a save to a new place copies it there. Undo then brings back the scan
+    // before it, read from the new place, where the project stays.
+    void undoAfterASaveKeepsAGsasScanInTheSavedProject() {
+        QFETCH(bool, untitled);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto scan = [&root](const QString& name, int count) {
+            QList<QUrl> files;
+            for (int i = 1; i <= count; ++i) {
+                const QString path = root.filePath(QStringLiteral("%1_%2.gss").arg(name).arg(i));
+                if (write(path, "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+                                "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"))
+                    files.append(QUrl::fromLocalFile(path));
+            }
+            return files;
+        };
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QString first = root.filePath(QStringLiteral("first")), moved = root.filePath(QStringLiteral("moved"));
+        if (!untitled) QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(first), false, false), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        for (const int count : {2, 3}) {
+            const QList<QUrl> files = scan(QStringLiteral("run%1").arg(count), count);
+            QCOMPARE(files.size(), count);
+            QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, true, true)),
+                     qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QCOMPARE(project->datasets()->rowCount(), count);
+        }
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(moved), false, false), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        if (!untitled) QVERIFY(QDir(first).removeRecursively());
+        const auto inside = [&moved](const edi::Project& held) {
+            return QFileInfo(QString::fromStdString(edi::scan_datasets(held).directory)).canonicalFilePath().startsWith(QFileInfo(moved).canonicalFilePath() + u'/');
+        };
+        QCOMPARE(project->path(), moved);
+        QVERIFY(inside(project->project()));
+
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->path(), moved);
+        QCOMPARE(project->datasets()->rowCount(), 2);
+        QVERIFY(inside(project->project()));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QVERIFY(!QFileInfo::exists(first));
+        const edi::Project reopened = edi::load_project(moved.toStdString());
+        QVERIFY(inside(reopened));
+        const edi::ScanDatasets datasets = edi::scan_datasets(reopened);
+        QCOMPARE(datasets.files.size(), std::size_t{2});
+        // The loaded points: counts over the bins' 2 µs.
+        const edi::PdDataBase data = edi::read_scan_dataset(datasets.directory, datasets.files.back(), edi::BeamModeEnum::TIME_OF_FLIGHT);
+        QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas), (std::vector<double>{5, 10, 15}));
+
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->path(), moved);
+        QVERIFY(!project->project().sequential_fit.declared());
+    }
+
+    // A file of several banks makes an experiment of each. Undo after a save elsewhere takes them back and leaves the project
+    // there.
+    void undoOfGsasBanksKeepsTheSavedPlace() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = root.filePath(QStringLiteral("two.gsa"));
+        const QByteArray rows = "    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        QVERIFY(write(path, "title\n# Total flight path 42.0m, tth 60.0deg, DIFC 2000.0\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n" + rows +
+                                "# Total flight path 42.0m, tth 90.0deg, DIFC 3000.0\nBANK 2 3 1 CONST 1000 2 0 0 ESD\n" + rows));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        const QString first = root.filePath(QStringLiteral("first")), moved = root.filePath(QStringLiteral("moved"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(first), false, false), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(path))),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().experiments.size(), std::size_t{2});
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(moved), false, false), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(QDir(first).removeRecursively());
+
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->path(), moved);
+        QCOMPARE(project->project().experiments.size(), std::size_t{1});
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QVERIFY(!QFileInfo::exists(first));
+        QCOMPARE(edi::load_project(moved.toStdString()).experiments.size(), std::size_t{1});
+    }
+
     // Copy, the preset for a small file, works for a series too: a saved project holds the file under scans/ and
     // reads the series there.
     void seriesLoadCopiesIntoTheProject() {
