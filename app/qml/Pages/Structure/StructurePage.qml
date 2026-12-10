@@ -78,9 +78,6 @@ WorkflowPage {
                     contents: page.contents
                 }
             }
-            ModeTypesGroup {
-                structure: page.structure
-            }
         }
     }
     extrasItem: Component {

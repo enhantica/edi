@@ -41,7 +41,7 @@ Column {
     function derivedText(value, su, crystal) {
         if (typeof value !== "number" || !isFinite(value))
             return "";
-        // Outside 0.001 to 1000 the rule for numbers writes it with a power of ten, its s.u. on hover.
+        // The rule for numbers writes it, with a power of ten where that is shorter, its s.u. on hover.
         if (value !== 0 && (Math.abs(value) < 0.001 || Math.abs(value) >= 1000))
             return NumberText.parameter(value, su);
         // The value alone, rounded by its s.u.; the s.u. shows in its popup (DerivedCell; the owner, 2026-11-23).

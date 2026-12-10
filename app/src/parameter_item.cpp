@@ -176,8 +176,8 @@ void ParameterItem::refreshFileText() {
     QString value;
     QString su;
     QString edit;
-    // Very large or small numbers in scientific notation, as every parameter table writes them (owner record
-    // 2026-11-09): a value with an s.u. keeps its rounding in the value's power, one without has three digits.
+    // Each number in its shorter form, as every parameter table writes it (ADR-0017 §21): a value with an s.u. keeps its
+    // rounding, one without has three significant digits outside 0.001 to 1000.
     if (own_ != nullptr) {
         const std::string text = edi::display_text(uid_.toStdString(), value_);
         value = QString::fromStdString(edi::table_number(value_, text, true));
@@ -191,7 +191,7 @@ void ParameterItem::refreshFileText() {
         // A mode editor starts at the stored coefficient, even when its file spelling rounds to fewer digits.
         edit = QString::fromStdString(mode_amplitude ? edi::edit_text(number) : text.value);
         if (uncertainty.has_value() && *uncertainty != 0.0 && std::isfinite(*uncertainty)) {
-            const auto [shown, shown_su] = edi::table_value_su(number, text.value, text.su, true);
+            const auto [shown, shown_su] = edi::table_value_su(number, text.value, text.su, true, su_rule_);
             value = QString::fromStdString(shown);
             su = QString::fromStdString(shown_su);
         } else if (mode_amplitude) {
@@ -448,6 +448,10 @@ int ParameterItem::publish(bool formatted) {
         shared_follower_ = !shared_follower_;
         changed |= SharedField;
     }
+    if (const int count = shared_ ? editor_.parameter_share_count(*parameter_) : 0; count != share_count_) {
+        share_count_ = count;
+        changed |= SharedField;
+    }
     if (const QString reason = own_ == nullptr ? editor_.parameter_share_refusal(*parameter_) : tr("a setting");
         reason != share_reason_) {
         share_reason_ = reason;
@@ -471,6 +475,7 @@ int ParameterItem::publish(bool formatted) {
     }
     if ((changed & SharedField) != 0) {
         emit sharedChanged();
+        emit shareCountChanged();
         emit shareReasonChanged();
         emit sharedFollowerChanged();
     }

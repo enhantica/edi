@@ -34,6 +34,25 @@ CURRENT_REFERENCES = {
         'quantities': '30ab78c5fbaf1b256407b7e279371fe0a4631bbe1af9c0446fed8de19fc414be',
     },
 }
+NCAF = 'docs/user/cli/pd-neut-tof_ncaf-wish/'
+# Whole-document digests from edi 4e7b729cb. Reverse only its bank-layout annotations.
+NCAF_BANK_DOCUMENTS = {
+    NCAF + 'expected.json': (
+        'a3a886821a50d483235ca810d5f9a37c9a012eccdc874ff12ce7054927fd301a',
+        b',\n    "bank_blocks": "project/experiments/wish.edi"',
+    ),
+    NCAF + 'PROVENANCE.md': (
+        '7f3d85660e778030c3e45e386c4b7a2df5398a757f7cc2de8c23d0ab8b9da19c',
+        (
+            b'\n## Experiment and banks\n\n'
+            b'The WISH experiment is stored in `project/experiments/wish.edi`. '
+            b'Its bank blocks are\n'
+            b'`wish_1_10`, `wish_2_9`, `wish_3_8`, `wish_4_7`, `wish_5_6`. Their block IDs '
+            b'still identify the bank-specific settings\n'
+            b'and parameters in the analysis and fit results.\n'
+        ),
+    ),
+}
 
 
 def report_label(fixture, label):
@@ -50,6 +69,15 @@ def reference_binding(fixture):
     return binding
 
 
+def before_bank_layout(name, data):
+    row = NCAF_BANK_DOCUMENTS.get(name)
+    if row is not None and hashlib.sha256(data).hexdigest() == row[0]:
+        if data.count(row[1]) != 1:
+            raise ValueError('Current reference must have its exact bank-layout annotation')
+        return data.replace(row[1], b'', 1)
+    return data
+
+
 def current_references(fixture, source):
     """Authenticate complete current reference and provenance bytes before capture."""
     binding = reference_binding(fixture)
@@ -60,7 +88,7 @@ def current_references(fixture, source):
         relative = fixture['project'].removesuffix('/project') + '/' + name
         try:
             original = pin_sources.previous_bytes(
-                relative, retention.previous_bytes(relative, actual)
+                relative, retention.previous_bytes(relative, before_bank_layout(relative, actual))
             )
         except (AssertionError, ValueError) as error:
             raise ValueError(
@@ -103,7 +131,7 @@ def retained_reference_document(fixture, expected):
     if json.dumps(expected, sort_keys=True, allow_nan=False) == json.dumps(
         json.loads(live), sort_keys=True, allow_nan=False
     ):
-        return json.loads(retention.previous_bytes(name, live))
+        return json.loads(retention.previous_bytes(name, before_bank_layout(name, live)))
     return copy.deepcopy(expected)
 
 

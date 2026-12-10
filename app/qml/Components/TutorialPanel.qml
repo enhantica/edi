@@ -110,6 +110,7 @@ Popup {
     readonly property real arrowMargin: panel.cardRadius + 0.5 + panel.arrowHalfBase
     readonly property real arrowTipTolerance: 2
     property real placedWidth: 0
+    property real placedHeightLimit: Infinity
     // The header row's small text and the instruction's larger one.
     readonly property real headerSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.86)
     // The instruction at the app's own text size (the owner, 2026-12-02); only the header row is smaller.
@@ -419,6 +420,7 @@ Popup {
             "excludedRegions.append": "excludedRegions.list",
             "structures.create": "structures.list",
             "experiments.create": "experiments.list",
+            "experiments.createDialog.create": "experiments.list",
             "background.appendTerm": "background.terms",
             "linkedStructure.append": "linkedStructure.list"
         })
@@ -649,8 +651,14 @@ Popup {
             return;
         case "experiment":
             // "hrpt": a new experiment, given that name as the user types it.
-            if (project !== null && project.experiments.rowCount() === 0)
-                project.createExperiment();
+            if (project !== null && project.experiments.rowCount() === 0) {
+                // Through the Create experiment dialog when a step opened it, so it closes as a click on Create closes it.
+                const create = panel.locate("experiments.createDialog.create") as T.AbstractButton;
+                if (create !== null && create.enabled && ItemLocator.shown(create))
+                    create.click();
+                else
+                    project.createExperiment();
+            }
             if (argument !== "" && project !== null && project.currentExperiment !== null)
                 project.currentExperiment.name = argument;
             return;
@@ -1763,9 +1771,9 @@ Popup {
         // A step already done when the tutorial reaches it asks for nothing; the replay reports these.
         if (panel.step <= panel.firstStep)
             panel.doneOnArrival = [];
-        // Fixing the whole table first is a precaution: a project loaded without free marks already holds it, so it
-        // is neither reported nor taken as done ahead; it waits for Next like an explanation.
-        const precaution = panel.current && panel.current.check === "free-choice:fixed:All categories";
+        // A group may already be open, and a project may already have no free marks.
+        const check = panel.current?.check ?? "";
+        const precaution = check === "free-choice:fixed:All categories" || /^open:group\.[^;]+$/.test(check);
         if (holdsNow && panel.arrivedForward && panel.current.check && !precaution)
             panel.doneOnArrival = panel.doneOnArrival.concat([`${panel.step + 1 - panel.firstStep}\t${panel.current.check}`]);
         panel.doneAhead = holdsNow && panel.arrivedForward && !panel.followingHeld && !precaution;
@@ -1810,8 +1818,7 @@ Popup {
         if (panel.current && panel.current.check && !panel.heldAtStart && panel.holds(panel.current.check))
             panel.next();
     }
-    // Set up the page and tab named by the step before placing its card. A target that is
-    // offscreen stays offscreen until the learner scrolls to it or opens its group.
+    // Set up the page and tab named by the step before placing its card.
     function reveal() {
         const window = Overlay.overlay ? Overlay.overlay.Window.window : null;
         if (!panel.opened || !panel.current || !window)
@@ -1845,22 +1852,87 @@ Popup {
         // else that came true since the step began, during the fade, the user did, and it counts as done.
         if (/(^|;)\s*(page|open):/.test(panel.current.check))
             panel.heldAtStart = panel.holds(panel.current.check) && !panel.doneAhead;
-        const name = panel.current.target;
-        let item = panel.locate(name, false);
-        if ((!item || !panel.onCurrentTabs(item)) && panel.current.tab) {
+        const item = panel.locate(panel.current.target, false);
+        const activeTab = panel.sidebarTabs.indexOf(`sideBar.tab.${panel.current.tab}`);
+        if (panel.current.tab && (!item || !panel.onCurrentTabs(item) || ![-1, activeTab].includes(panel.sidebarTabOf(item))))
             (ItemLocator.find(window, `sideBar.tab.${panel.current.tab}`) as T.AbstractButton)?.click();
-            item = panel.locate(name, false);
-        }
         if (item && panel.current.open && ItemLocator.shown(item))
             (item as T.AbstractButton)?.click();
-        panel.revealed = item;
-        panel.revealedInPopup = item !== null && panel.popupOf(item) !== null;
         panel.revealing = false;
         // Wait for the named page or tab to settle before looking for the target again.
         settled.since = Date.now();
         settled.last = "";
         settled.start();
         panel.place();
+    }
+
+    function revealControl() {
+        const window = Overlay.overlay.Window.window;
+        const name = panel.current.target;
+        const action = panel.checkClauses(panel.current.check).includes(`open:${name}`);
+        const examplesRow = name.startsWith("examples.open.");
+        const reflection = name.startsWith("singleCrystal.reflections.fitUse:");
+        const parameter = name.startsWith("parameters.") && name.includes("@");
+        // A virtual row may not exist yet. Open the group through its list, then bring the row into that list's viewport.
+        const container = examplesRow ? "examples.list" : reflection ? "singleCrystal.reflections" : parameter ? "parameters.list" : name;
+        const visible = panel.locate(container, false);
+        const host = ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`);
+        const candidates = host?.parent ? panel.named(host.parent, container) : [];
+        const tab = panel.current.tab ? panel.sidebarTabs.indexOf(`sideBar.tab.${panel.current.tab}`) : -1;
+        const eligible = item => panel.onCurrentTabs(item) && (tab < 0 || [-1, tab].includes(panel.sidebarTabOf(item)));
+        const folded = item => panel.ancestors(item).some(ancestor => ancestor instanceof SideBarGroup && ancestor.visible && ancestor.collapsed);
+        const item = visible && eligible(visible) && visible.visible ? visible : candidates.find(candidate => eligible(candidate) && (candidate.visible || folded(candidate))) ?? null;
+        if (!item)
+            return;
+
+        const ancestors = panel.ancestors(item);
+        for (const group of ancestors) {
+            if (group instanceof SideBarGroup && group.collapsible && group.collapsed && group.visible && (group !== item || !action))
+                group.collapsed = false;
+        }
+        let target = item;
+        if (examplesRow) {
+            const table = item as DataTable;
+            const id = name.slice("examples.open.".length);
+            target = ItemLocator.findUnder(table, name);
+            if (!target || !ItemLocator.shown(target)) {
+                for (let row = 0; table && row < table.count; ++row) {
+                    if (Session.examples.text(row, "exampleId") === id) {
+                        table.revealRow(row);
+                        target = ItemLocator.findUnder(table, name);
+                        break;
+                    }
+                }
+            }
+        } else if (reflection || parameter) {
+            target = panel.locate(name, true);
+        }
+        if (!target || !target.visible)
+            return;
+
+        panel.scrollToControl(target);
+        panel.revealed = target;
+        panel.revealedInPopup = panel.popupOf(target) !== null;
+    }
+
+    function scrollToControl(item) {
+        for (let parent = item.parent; parent !== null; parent = parent.parent) {
+            const viewport = parent as Flickable;
+            if (!viewport || !panel.isWithin(item, viewport.contentItem))
+                continue;
+            const point = item.mapToItem(viewport.contentItem, 0, 0);
+            const scroll = (current, start, size, view, origin, content) => {
+                const end = start + Math.min(size, view);
+                const wanted = start < current ? start : end > current + view ? end - view : current;
+                return Math.max(origin, Math.min(origin + Math.max(0, content - view), wanted));
+            };
+            const x = scroll(viewport.contentX, point.x, item.width, viewport.width, viewport.originX, viewport.contentWidth);
+            const y = scroll(viewport.contentY, point.y, item.height, viewport.height, viewport.originY, viewport.contentHeight);
+            if (viewport.contentX !== x)
+                viewport.contentX = x;
+            if (viewport.contentY !== y)
+                viewport.contentY = y;
+        }
     }
     // What the learner still has to do when Next cannot do it for them, in one sentence: every check kind has its own,
     // naming the action (the owner, 2026-12-01; tools/docs/lesson_pages.py refuses a lesson check without one).
@@ -2398,13 +2470,12 @@ Popup {
         // scrolled out of sight. Found by the parameter itself in the rows the filters show, the table is scrolled
         // just enough to show it, and the cell then looked for again. A row the filters hide stays hidden: no header
         // or other row stands in for it.
-        const table = panel.locate("parameters.list");
+        const table = panel.locate("parameters.list") as DataTable;
         const parameter = table !== null ? panel.parameterNamed(wanted) : null;
         const shown = parameter !== null && table.sourceModel ? table.sourceModel.rowOf(parameter) : -1;
         if (shown < 0)
             return built;
-        table.positionViewAtIndex(shown, ListView.Contain);
-        table.forceLayout();
+        table.revealRow(shown);
         rows.length = 0;
         walk(host ? host.parent : window.contentItem);
         for (const row of rows) {
@@ -2516,7 +2587,7 @@ Popup {
         return null;
     }
     function visualTarget(item) {
-        if (item.objectName.startsWith("parameters.row."))
+        if (item.objectName.startsWith("parameters.row.") || item instanceof DataTable || item instanceof Grid)
             return item;
         if (item.tutorialFrame && ItemLocator.shown(item.tutorialFrame))
             return item.tutorialFrame;
@@ -2594,6 +2665,18 @@ Popup {
                     rect: ItemLocator.visibleRect(control)
                 });
         }
+        // A tab introduces its contents. A cell or field can also be read alongside the other values in its table or grid.
+        const name = item?.objectName ?? "";
+        let context = item ? panel.ancestors(item).reverse().find(ancestor => ancestor instanceof DataTable || ancestor.objectName === "correlations" || (ancestor instanceof Grid && ancestor.objectName && name.startsWith(ancestor.objectName + "."))) : null;
+        if (name.startsWith("sideBar.tab."))
+            context = ItemLocator.find(window, `workflow.${panel.current.page}.sidebarHost`);
+        else if (name.startsWith("mainArea.report.tab."))
+            context = ItemLocator.find(window, "workflow.report.mainContent");
+        if (context)
+            controls.push({
+                name: context.objectName,
+                rect: ItemLocator.visibleRect(context)
+            });
         // Protect the displayed project name. The editable metadata Title is protected when a step uses it.
         const heading = ItemLocator.find(window, "project.name") as TextInput;
         if (heading) {
@@ -2682,11 +2765,11 @@ Popup {
     }
 
     function heightAtWidth(width) {
-        if (Math.abs(width - panel.width) < 0.01 && panel.height > 0)
-            return panel.height;
+        if (Math.abs(width - panel.width) < 0.01 && cardBody.implicitHeight > 0)
+            return cardBody.implicitHeight + panel.topPadding + panel.bottomPadding;
         let height = panel.topPadding + panel.bottomPadding;
         let visibleCount = 0;
-        for (const child of panel.contentItem.children) {
+        for (const child of cardBody.children) {
             if (!child.visible)
                 continue;
             const label = child === headingInk ? title : child === waitRow ? waitLabel : child;
@@ -2704,7 +2787,7 @@ Popup {
             }
             ++visibleCount;
         }
-        return height + Math.max(0, visibleCount - 1) * panel.contentItem.spacing;
+        return height + Math.max(0, visibleCount - 1) * cardBody.spacing;
     }
 
     function edgeMidpoint(rect, side) {
@@ -2734,7 +2817,7 @@ Popup {
         }
     }
 
-    function choosePlacement(geometry, sides, protectedControls, plots, controls, cardWidth = panel.width, cardHeight = panel.height, allowFallback = true) {
+    function choosePlacement(geometry, sides, protectedControls, plots, controls, cardWidth, cardHeight) {
         const rect = geometry.rect;
         const margin = EaStyle.Sizes.fontPixelSize;
         const minX = 1;
@@ -2809,19 +2892,19 @@ Popup {
         let best = null, bestRank = [];
         const scoreCandidate = candidate => {
             const outer = Qt.rect(candidate.x, candidate.y, cardWidth, cardHeight);
-            const targetCovered = panel.intersects(rect, outer);
+            if (panel.intersects(rect, outer))
+                return;
             const covered = keepClear.filter(r => panel.intersects(r, outer)).length;
-            if (best && (targetCovered > best.targetCovered || (targetCovered === best.targetCovered && covered > best.covered)))
+            if (best && covered > best.covered)
                 return;
             const overControls = controls.filter(r => panel.intersects(r, outer)).length;
             const overPlot = plotRects.some(r => panel.intersects(r, outer));
             const overData = plots.some((plot, i) => panel.intersects(plotRects[i], outer) && plot.tutorialPlotted(outer));
             const tier = overData ? 3 : overControls > 0 ? 2 : overPlot ? 1 : 0;
             const travel = Math.abs(candidate.offset ?? candidate.travel);
-            const rank = [Number(targetCovered), covered, tier, travel > 0.5 ? 1 : 0, overControls, sides.indexOf(candidate.side), travel, candidate.shift ?? 0];
+            const rank = [covered, tier, travel > 0.5 ? 1 : 0, overControls, sides.indexOf(candidate.side), travel, candidate.shift ?? 0];
             const difference = rank.findIndex((value, i) => value !== bestRank[i]);
             if (!best || (difference >= 0 && rank[difference] < bestRank[difference])) {
-                candidate.targetCovered = targetCovered;
                 candidate.covered = covered;
                 candidate.tier = tier;
                 best = candidate;
@@ -2830,7 +2913,7 @@ Popup {
         };
         for (const candidate of candidates)
             scoreCandidate(candidate);
-        if (allowFallback && (!best || best.targetCovered || best.covered > 0)) {
+        if (!best || best.covered > 0) {
             // A fixed arrow may leave no clear position next to the target. Find room away from it and
             // leave the outline in place so the card and the named controls both remain readable.
             const columns = new Set([minX, maxX, clamp(cx - cardWidth / 2, minX, maxX)]);
@@ -2886,7 +2969,28 @@ Popup {
                 }
             }
         }
-        return allowFallback || (best && !best.targetCovered && best.covered === 0) ? best : null;
+        return best;
+    }
+
+    function fitBesideTarget(rect, width, height, wantedWidth) {
+        const areas = [Qt.rect(0, 0, width, rect.y), Qt.rect(0, rect.y + rect.height, width, height - rect.y - rect.height), Qt.rect(0, 0, rect.x, height), Qt.rect(rect.x + rect.width, 0, width - rect.x - rect.width, height)];
+        let best = null;
+        for (const area of areas) {
+            const cardWidth = Math.min(wantedWidth, area.width - 2);
+            if (cardWidth < panel.instructionSize * 12 || area.height < panel.instructionSize * 4)
+                continue;
+            const cardHeight = Math.min(area.height - 2, panel.heightAtWidth(cardWidth));
+            const score = cardWidth * cardHeight;
+            if (!best || score > best.score)
+                best = {
+                    x: area.x + (area.width - cardWidth) / 2,
+                    y: area.y + (area.height - cardHeight) / 2,
+                    width: cardWidth,
+                    height: cardHeight,
+                    score
+                };
+        }
+        return best;
     }
 
     property Item placedTarget: null
@@ -3023,7 +3127,6 @@ Popup {
         const item = target && window ? panel.anchorItem(window) : null;
         if (target && !item && panel.revealing)
             return;
-        panel.anchored = true;
         panel.placedTarget = item;
         const page = panel.current.page;
         const label = target && !item ? panel.pageLabel(window, page) : "";
@@ -3079,20 +3182,27 @@ Popup {
             });
         let cardWidth = preferredWidth;
         let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
-        if (!panel.introducing && panel.draggedStep !== panel.step && (!position || position.targetCovered || position.covered > 0 || (item && (!position.side || position.tier > 0)))) {
+        if (!panel.introducing && panel.draggedStep !== panel.step && (!position || position.covered > 0 || (item && (!position.side || position.tier > 0)))) {
             // Try a taller or shorter card before giving up the fixed arrow. Keep the original font and padding.
-            for (const candidateWidth of [32, 20, 36, 16, 12].map(size => size * em)) {
+            for (const candidateWidth of [32, 20, 36, 16].map(size => size * em)) {
                 if (Math.abs(candidateWidth - preferredWidth) < 1)
                     continue;
-                const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth), !position?.side || position.covered > 0);
+                const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth));
                 if (candidate && panel.betterPlacement(candidate, position)) {
                     position = candidate;
                     cardWidth = candidateWidth;
-                    if (!candidate.targetCovered && candidate.covered === 0 && candidate.side && candidate.tier === 0)
+                    if (candidate.covered === 0 && candidate.side && candidate.tier === 0)
                         break;
                 }
             }
         }
+        const compact = item && !position ? panel.fitBesideTarget(r, width, height, preferredWidth) : null;
+        if (compact) {
+            position = compact;
+            cardWidth = compact.width;
+        }
+        panel.placedHeightLimit = compact?.height ?? Infinity;
+        panel.anchored = !item || Boolean(position);
         panel.placedWidth = cardWidth;
         panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point(Math.max(0, (width - cardWidth) / 2), Math.max(0, (height - panel.heightAtWidth(cardWidth)) / 2));
         panel.side = position?.covered === 0 && item && r.width > 4 && r.height > 4 && !panel.cardMoved ? position.side : "";
@@ -3119,8 +3229,6 @@ Popup {
     function betterPlacement(candidate, current) {
         if (!current)
             return true;
-        if (candidate.targetCovered !== current.targetCovered)
-            return !candidate.targetCovered;
         if (candidate.covered !== current.covered)
             return candidate.covered < current.covered;
         if (Boolean(candidate.side) !== Boolean(current.side))
@@ -3143,7 +3251,7 @@ Popup {
         const margin = EaStyle.Sizes.fontPixelSize;
         const x = Math.max(margin, Math.min(Overlay.overlay.width - panel.width - margin, placed.x + panel.dragOffset.x));
         const y = Math.max(margin, Math.min(Overlay.overlay.height - panel.height - margin, placed.y + panel.dragOffset.y));
-        return Qt.point(x, y);
+        return panel.intersects(panel.placedTargetRect, Qt.rect(x, y, panel.width, panel.height)) ? placed : Qt.point(x, y);
     }
 
     objectName: "tutorial"
@@ -3158,7 +3266,7 @@ Popup {
         if (!inspectionCardHidden)
             panel.place();
     }
-    opacity: anchored && !starting && !inspectionCardHidden ? 1 : 0
+    opacity: anchored && !starting && !inspectionCardHidden && !panel.intersects(panel.placedTargetRect, Qt.rect(x, y, width, height)) ? 1 : 0
     // In the window's coordinates, as the control's rectangle is.
     parent: Overlay.overlay
     // The introduction dims the page as a dialog does and keeps it from input until Start or Close; the steps leave
@@ -3227,6 +3335,7 @@ Popup {
         panel.outlineBox?.endPulse();
         panel.draggedStep = -1;
         panel.dragOffset = Qt.point(0, 0);
+        cardScroll.contentY = 0;
     }
 
     // A window closed during a tutorial does not leave one running for the next window.
@@ -3553,11 +3662,17 @@ Popup {
         interval: 100
         repeat: true
         onTriggered: {
+            if (!panel.opened || !panel.current) {
+                stop();
+                return;
+            }
+            if (panel.stepTarget())
+                panel.revealControl();
             const item = panel.revealed;
-            const r = item ? ItemLocator.sceneRect(item) : null;
+            const r = item && ItemLocator.shown(item) ? ItemLocator.visibleRect(item) : null;
             const now = r ? `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}` : "none";
             const elapsed = Date.now() - since;
-            if ((now !== last || elapsed < 250) && elapsed < 3000) {
+            if ((now !== last || elapsed < 250 || (!r && panel.stepTarget())) && elapsed < 3000) {
                 last = now;
                 return;
             }
@@ -3723,7 +3838,19 @@ Popup {
         wrapMode: Text.WordWrap
     }
 
-    contentItem: Column {
+    contentItem: Flickable {
+        id: cardScroll
+        implicitHeight: Math.min(cardBody.implicitHeight, Math.max(0, panel.placedHeightLimit - panel.topPadding - panel.bottomPadding))
+        contentHeight: cardBody.height
+        interactive: contentHeight > height
+        boundsBehavior: Flickable.StopAtBounds
+        clip: interactive
+        ScrollBar.vertical: ScrollBar {}
+    }
+
+    readonly property Column cardBody: Column {
+        parent: cardScroll.contentItem
+        width: panel.availableWidth
         spacing: EaStyle.Sizes.fontPixelSize * 0.75
 
         // The step's title, and Step N of M at the right of the same line.
@@ -3832,7 +3959,7 @@ Popup {
             objectName: "tutorial.text"
             width: parent.width
             font.pixelSize: panel.instructionSize
-            wrapMode: Text.WordWrap
+            wrapMode: Text.Wrap
             // The steps are written in Markdown: bold controls, italics and code show as such.
             textFormat: Text.MarkdownText
             text: panel.shown ? panel.shown.text : ""

@@ -20,7 +20,13 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include "engine_setup.hpp"
 #include "session.hpp"
+#include "assistant_data.hpp"
+#include "edi/assistant.hpp"
+#include "edi/assistant_limits.hpp"
 #include "edi/duration_text.hpp"
+#include "edi/io.hpp"
+#include "edi/report.hpp"
+#include "pattern_chart_controller.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
 #include "structure_view_model.hpp"
@@ -132,6 +138,322 @@ private slots:
         QCOMPARE(fit->results()->text(1, "value"), duration + " s");
         for (const double time : runningTimes) QVERIFY(time <= duration.toDouble());
     }
+    void nativeScanCompletesAfterResultsArePublished() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential"));
+        for (const auto& relative : {"project.edi", "structures/phase.edi", "experiments/bank.edi",
+                                     "experiments/scan/01.xy", "experiments/scan/02.xy", "analysis/analysis.edi"}) {
+            const auto target = root.filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QVERIFY(QFile::copy(source.filePath(QString::fromUtf8(relative)), target));
+        }
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(root.path())), qPrintable(session->lastError()));
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 10000);
+        auto* fit = project->fit();
+        fit->setPatternUpdates(3);
+        QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
+        QSignalSpy finished(fit, &edi_app::FitViewModel::scanFinished);
+        QSignalSpy automatic(fit, &edi_app::FitViewModel::automaticResultsRequested);
+        QSignalSpy refused(fit, &edi_app::FitViewModel::refused);
+        int completions = 0;
+        fit->startNative([&](const edi::FitReport& report, bool presented) {
+            ++completions;
+            QVERIFY(report.scan);
+            QVERIFY(report.adopted());
+            QVERIFY2(presented, qPrintable(project->lastError()));
+            QCOMPARE(finished.count(), 1);
+            QVERIFY(!fit->running());
+            QCOMPARE(fit->scanCounts().files, 2);
+            QCOMPARE(fit->scanCounts().fitted, 2);
+        });
+        QVERIFY2(fit->nativeRunning(), refused.isEmpty() ? "The scan did not start" : qPrintable(refused.first().first().toString()));
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 15000);
+        QCOMPARE(automatic.count(), 0);
+        QVERIFY(QFileInfo(root.filePath("analysis/results.csv")).size() > 0);
+    }
+
+    // ADR-0017 §21: plain decimals unless the power of ten is strictly shorter, lengths counted by hand.
+    void numbersTakeTheirShorterForm_data() {
+        QTest::addColumn<double>("value");
+        QTest::addColumn<QString>("number");
+        QTest::addColumn<QString>("su");
+        QTest::addColumn<QString>("shown");
+        QTest::addColumn<QString>("shownSu");
+        QTest::newRow("tof linear") << 4677.88 << "4677.88" << "0.56" << "4677.88" << "0.56";
+        QTest::newRow("no su") << 4677.88 << "4677.88" << "" << "4680" << "";
+        QTest::newRow("ten thousand") << 10000.0 << "10000" << "" << "10000" << "";
+        QTest::newRow("small tie") << 0.00056 << "0.00056" << "" << "0.000560" << "";
+        QTest::newRow("large tie") << 12500000.0 << "12500000" << "" << "12500000" << "";
+        QTest::newRow("shorter") << 125000000.0 << "125000000" << "" << "1.25×10⁸" << "";
+        QTest::newRow("negative") << -1.87e-10 << "-0.000000000187" << "" << "-1.87×10⁻¹⁰" << "";
+        QTest::newRow("small pair") << 3.7e-6 << "0.000003700" << "0.000000008" << "3.700×10⁻⁶" << "8×10⁻⁹";
+        QTest::newRow("su alone shorter") << 3.89086 << "3.89086" << "0.00002" << "3.89086" << "2×10⁻⁵";
+        QTest::newRow("su tie") << 3.890864 << "3.890864" << "0.000018" << "3.890864" << "0.000018";
+        QTest::newRow("whole pair") << 22900000.0 << "22900000" << "100000" << "22900000" << "100000";
+        QTest::newRow("su ending in zero") << 156.0 << "156" << "80" << "156" << "80";
+        QTest::newRow("large su ending in zero") << 156000000.0 << "156000000" << "80000000" << "1.56×10⁸" << "8.0×10⁷";
+        QTest::newRow("zero") << 0.0 << "0.00000" << "0.00018" << "0.00000" << "0.00018";
+    }
+    void numbersTakeTheirShorterForm() {
+        QFETCH(double, value);
+        QFETCH(QString, number);
+        QFETCH(QString, su);
+        QFETCH(QString, shown);
+        QFETCH(QString, shownSu);
+        if (su.isEmpty()) {
+            QCOMPARE(QString::fromStdString(edi::table_number(value, number.toStdString(), true)), shown);
+            return;
+        }
+        const auto [text, suText] = edi::table_value_su(value, number.toStdString(), su.toStdString(), true);
+        QCOMPARE(QString::fromStdString(text), shown);
+        QCOMPARE(QString::fromStdString(suText), shownSu);
+    }
+    void axisTicksAndBracketsTakeTheirShorterForm() {
+        const auto labels = [](const std::vector<double>& ticks) {
+            QStringList out;
+            const auto format = edi_app::axis_labels(ticks);
+            for (const double tick : ticks) out << edi_app::axis_label(tick, format);
+            return out.join(u' ');
+        };
+        QCOMPARE(labels({0, 500, 1000, 1500}), QStringLiteral("0 500 1000 1500"));
+        QCOMPARE(labels({10000, 20000}), QStringLiteral("10000 20000"));
+        QCOMPARE(labels({0, 25000, 50000, 75000, 100000}), QStringLiteral("0 25000 50000 75000 100000"));
+        QCOMPARE(labels({0, 1e6, 2e6}), QStringLiteral("0 1×10⁶ 2×10⁶"));
+        QCOMPARE(labels({100, 1e8}), QStringLiteral("1×10² 1×10⁸"));
+        const auto kept = edi_app::axis_labels_from_text(edi_app::axis_labels_text(edi_app::axis_labels({100, 1e8})));
+        QCOMPARE(edi_app::axis_label(100, kept), QStringLiteral("1×10²"));
+        QCOMPARE(labels({1e8, 1.25e8}), QStringLiteral("1×10⁸ 1.25×10⁸"));
+        QCOMPARE(labels({0.0005, 0.001}), QStringLiteral("0.0005 0.001"));
+        QCOMPARE(QString::fromStdString(edi::table_text(4677.88, "4677.88(56)", true)), QStringLiteral("4677.88(56)"));
+        QCOMPARE(QString::fromStdString(edi::table_text(1.865e-10, "0.0000000001865(15)", true)), QStringLiteral("1.865(15)×10⁻¹⁰"));
+        QCOMPARE(QString::fromStdString(edi::display_exponents("1.23e3 %, 7.45e9 %")), QStringLiteral("1230 %, 7.45×10⁹ %"));
+        // The command line's forms are unchanged.
+        const auto [value, su] = edi::table_value_su(4677.88, "4677.88", "0.56", false);
+        QCOMPARE(QString::fromStdString(value + " " + su), QStringLiteral("4.67788e3 0.00056e3"));
+        QCOMPARE(QString::fromStdString(edi::table_number(4677.88, "4677.88", false)), QStringLiteral("4.68e3"));
+        // One s.u. digit under iucr_19.
+        const auto [oneDigit, oneDigitSu] = edi::table_value_su(1.6e8, "160000000", "80000000", true, "iucr_19");
+        QCOMPARE(QString::fromStdString(oneDigit + " " + oneDigitSu), QStringLiteral("1.6×10⁸ 8×10⁷"));
+    }
+    // Both Evolution axes write their ticks in one form, where each tick alone would choose differently, in the Analysis
+    // chart and in the report's.
+    void evolutionAxesKeepOneForm_data() {
+        QTest::addColumn<QByteArray>("source");
+        QTest::newRow("analysis") << QByteArray("project: Session.project");
+        QTest::newRow("report") << QByteArray("reportSeries: ({name: \"a\", units: \"\", x_title: \"x\", points: ["
+                                              "{x: 0.000002, y: 0.000002, su: 0, text: \"\"}, {x: 0.00001, y: 0.00001, su: 0, text: \"\"}]})");
+    }
+    void evolutionAxesKeepOneForm() {
+        QFETCH(QByteArray, source);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/tests/fixtures/report_evolution/project")), qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import edi.app; EvolutionChart { width: 800; height: 500; " + source + " }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* chart = qobject_cast<QQuickItem*>(holder.data());
+        QVERIFY(chart);
+        QQuickWindow window;
+        window.resize(800, 500);
+        chart->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTRY_VERIFY(chart->property("fitted").toBool());
+        const QList<double> zoom{0.0, 1.05e-5, 0.0, 1.05e-5};
+        QVERIFY(chart->setProperty("zoom", QVariant::fromValue(zoom)));
+        const auto labels = [chart](const QString& name) {
+            QStringList out;
+            const std::function<void(QQuickItem*)> walk = [&](QQuickItem* item) {
+                if (item->objectName() == name && item->isVisible() && !item->property("text").toString().isEmpty())
+                    out << item->childItems().constFirst()->property("text").toString();
+                for (auto* child : item->childItems()) walk(child);
+            };
+            walk(chart);
+            out.removeDuplicates();
+            return out;
+        };
+        QTRY_COMPARE(labels("evolution.xTick").join(u' '),
+                     QStringLiteral("0 1×10⁻⁶ 2×10⁻⁶ 3×10⁻⁶ 4×10⁻⁶ 5×10⁻⁶ 6×10⁻⁶ 7×10⁻⁶ 8×10⁻⁶ 9×10⁻⁶ 1×10⁻⁵"));
+        QTRY_COMPARE(labels("evolution.yTick").join(u' '), QStringLiteral("0 2×10⁻⁶ 4×10⁻⁶ 6×10⁻⁶ 8×10⁻⁶ 1×10⁻⁵"));
+    }
+    // Hovering a number drawn smaller to fit opens its tooltip with every digit at every tooltip level; help follows the
+    // level (ADR-0076).
+    void narrowNumbersShowTheirValueOnHover_data() {
+        QTest::addColumn<QByteArray>("type");
+        QTest::addColumn<QString>("level");
+        const QByteArray item = "item: Session.project.parameterNamed(\"lbco.cell.length_a\"); property string full: NumberText.plainFull(item.value);";
+        for (const auto* level : {"All", "Important", "Off"}) {
+            QTest::addRow("cell with help, %s", level) << "ParameterCell { helpToolTip: true; ToolTip.text: \"Help\"; " + item << level;
+            QTest::addRow("field, %s", level) << "ParameterField { hint: \"Help\"; " + item << level;
+            QTest::addRow("text cell, %s", level)
+                << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; ToolTip.text: \"Help\"; property string full: \"-12.34567\";") << level;
+        }
+    }
+    void narrowNumbersShowTheirValueOnHover() {
+        QFETCH(QByteArray, type);
+        QFETCH(QString, level);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")),
+                 qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import QtQuick.Controls; import EasyApplication.Gui.Globals as EaGlobals; import edi.app;"
+                          "ApplicationWindow { width: 600; height: 300; visible: true; property alias cell: made;"
+                          "function setLevel(level) { EaGlobals.Vars.toolTipLevel = level; EaGlobals.Vars.toolTipDelay = 0 }" + type +
+                          " id: made; x: 100; y: 100; width: 400; height: 24 } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window);
+        QVERIFY(QMetaObject::invokeMethod(window, "setLevel", Q_ARG(QVariant, level)));
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* cell = window->property("cell").value<QQuickItem*>();
+        QVERIFY(cell);
+        const QString full = cell->property("full").toString();
+        QVERIFY(!full.isEmpty());
+        const double content = cell->property("contentWidth").toDouble();
+        const double padding = cell->property("leftPadding").toDouble() + cell->property("rightPadding").toDouble();
+        // The tooltips the hover asked for and, of them, the texts of the open ones.
+        const auto tips = [cell](bool open) {
+            QStringList out;
+            for (auto* object : cell->findChildren<QObject*>())
+                if (object->property("requested").toBool() && (!open || object->property("opened").toBool())) out << object->property("text").toString();
+            return out;
+        };
+        const auto hover = [&] {
+            QTest::mouseMove(window, QPoint(5, 5));
+            QTRY_VERIFY(tips(false).isEmpty());
+            QTest::mouseMove(window, cell->mapToScene(QPointF(cell->width() / 2, cell->height() / 2)).toPoint());
+            QTRY_VERIFY(!tips(false).isEmpty());
+        };
+        const bool help = level != QLatin1String("Off");
+        hover();
+        QTRY_COMPARE(tips(true), help ? QStringList{"Help"} : QStringList());
+        cell->setWidth(padding + content * 0.6);
+        hover();
+        QTRY_COMPARE(tips(true), QStringList{help ? full + "\nHelp" : full});
+    }
+    // A cell too narrow for its number keeps the text and draws it smaller; at its own width it has the full size.
+    void narrowCellsKeepTheirNumber_data() {
+        QTest::addColumn<QByteArray>("cell");
+        QTest::addColumn<QString>("shown");
+        QTest::newRow("label") << QByteArray("NumberLabel { number: \"12500000\"") << "12500000";
+        QTest::newRow("numeric text") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400";
+        QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; height: 20") << "-12.34567";
+        QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"123.4567°\"; height: 20") << "123.4567°";
+        QTest::newRow("parameter") << QByteArray("ParameterCell { item: Session.project.parameterNamed(\"lbco.cell.length_a\"); height: 20") << QString();
+        QTest::newRow("field") << QByteArray("ParameterField { item: Session.project.parameterNamed(\"lbco.cell.length_a\")") << QString();
+    }
+    void narrowCellsKeepTheirNumber() {
+        QFETCH(QByteArray, cell);
+        QFETCH(QString, shown);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")),
+                 qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import edi.app; Item { property alias cell: made; " + cell + "; id: made } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* item = holder->property("cell").value<QQuickItem*>();
+        QVERIFY(item);
+        const double padding = item->property("leftPadding").toDouble() + item->property("rightPadding").toDouble();
+        item->setWidth(400);
+        QCoreApplication::processEvents();
+        const double content = item->property("contentWidth").toDouble();
+        const QString text = item->property("text").toString();
+        if (!shown.isEmpty()) QCOMPARE(text, shown);
+        QVERIFY(!text.isEmpty());
+        const int full = item->property("font").value<QFont>().pixelSize();
+        item->setWidth(padding + content * 0.6);
+        QCoreApplication::processEvents();
+        QCOMPARE(item->property("text").toString(), text);
+        QVERIFY(item->property("font").value<QFont>().pixelSize() < full);
+        QVERIFY(item->property("contentWidth").toDouble() <= item->width() - padding + 0.5);
+        item->setWidth(400);
+        QCoreApplication::processEvents();
+        QCOMPARE(item->property("font").value<QFont>().pixelSize(), full);
+    }
+    void denseFixedBackgroundDoesNotCrowdOutProjectContext() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
+        auto& anchors = project.experiment().background;
+        QCOMPARE(anchors.size(), std::size_t(3194));
+        anchors.back()->intensity.free = true;
+        edi::work::Worker worker([](edi::work::Delivery) {});
+        edi::assistant::Controller assistant(worker, {});
+        QVERIFY(assistant.attach(&project, "fcj").ok);
+
+        const auto selection = QJsonDocument::fromJson(QByteArray::fromStdString(assistant.selected_file_context())).object();
+        QVERIFY(selection.value("files").isArray());
+        QVERIFY(selection.value("files").toArray().isEmpty());
+        const QByteArray context = QByteArray::fromStdString(assistant.context());
+        const auto dataset = QJsonDocument::fromJson(context).object().value("datasets").toArray().at(0).toObject();
+        const auto background = dataset.value("background").toObject();
+        QCOMPARE(background.value("fixed_anchors_omitted").toInt(), 3193);
+        QCOMPARE(background.value("anchors").toArray().size(), 1);
+        const auto page = edi_app::assistant_data::background(project.experiment(), 3192, 2);
+        QCOMPARE(page.value("total").toInt(), 3194);
+        const auto rows = page.value("rows").toArray();
+        QCOMPARE(rows.size(), 2);
+        QCOMPARE(rows.at(0).toObject().value("position").toDouble(), anchors[3192]->position.get());
+        QCOMPARE(rows.at(1).toObject().value("intensity").toDouble(), anchors[3193]->intensity.value.get());
+        QCOMPARE(rows.at(1).toObject().value("free").toBool(), true);
+
+        for (const auto& point : anchors) point->intensity.free = true;
+        // A large scientific context is sent whole, and the selected files can still change beside it.
+        const QByteArray large = QByteArray::fromStdString(assistant.context());
+        QVERIFY(static_cast<std::uint64_t>(large.size()) > edi::assistant::Limits::context_bytes);
+        const auto complete = QJsonDocument::fromJson(large).object();
+        QVERIFY(!complete.contains("error"));
+        const auto every = complete.value("datasets").toArray().at(0).toObject().value("background").toObject();
+        QCOMPARE(every.value("anchors").toArray().size(), 3194);
+        QCOMPARE(every.value("fixed_anchors_omitted").toInt(), 0);
+        const auto files = [&] {
+            return QJsonDocument::fromJson(QByteArray::fromStdString(assistant.selected_file_context())).object().value("files").toArray();
+        };
+        const auto added = assistant.update_selected_files("files", 0, {{"note", "note.txt", {'h', 'i'}}}, {});
+        QVERIFY2(added.ok, added.value.c_str());
+        QCOMPARE(files().size(), 1);
+        const auto removed = assistant.update_selected_files("files", 1, {}, {"note"});
+        QVERIFY2(removed.ok, removed.value.c_str());
+        QVERIFY(files().isEmpty());
+    }
+
+    void jointSequenceKeepsAliasesOutsideTheCellAnchor() {
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project");
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
+        bool scale_accepted = false;
+        const auto before = project.aliases.size();
+        const auto banks = project.experiments.size();
+        edi::FitSequenceCallbacks callbacks;
+        callbacks.should_cancel = [&] { return scale_accepted; };
+        callbacks.on_stage = [&](const edi::FitSequenceStageOutcome& stage) {
+            if (stage.name != "scale") return;
+            scale_accepted = stage.status == "accepted" || stage.status == "reduced";
+            QCOMPARE(stage.residual_windows.size(), banks);
+            QVERIFY(stage.cell_anchors.empty());
+        };
+        const auto report = edi::run_fit_sequence(project, {}, callbacks);
+        QVERIFY2(scale_accepted, report.reason.c_str());
+        QCOMPARE(project.aliases.size(), before);
+    }
+
     void finalProjectionFailureSettlesScan_data() {
         QTest::addColumn<bool>("follow");
         QTest::newRow("async-dataset-read") << true;

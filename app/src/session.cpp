@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "session.hpp"
+#include "example_list_model.hpp"
 #include "online_fetch.hpp"
 #include "load_attempt.hpp"
 #include "irrep_label.hpp"
@@ -24,6 +25,11 @@
 #include <QPair>
 #include <QPointer>
 #include <QUuid>
+#if !EDI_WORKER_OWNER_THREAD
+#include <QEventLoop>
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
+#endif
 #include <algorithm>
 #include <memory>
 #include <cmath>
@@ -47,6 +53,7 @@
 #include "edi/project_archive.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/scan.hpp"
+#include "edi/scan_demand.hpp"
 #include "run_log.hpp"
 
 namespace edi_app {
@@ -494,6 +501,13 @@ bool Session::openProject(const QUrl& location) {
     return false;
 }
 
+bool Session::openProjectCopy(const QUrl& location) {
+    const QPointer<Session> self(this);
+    copy_folder_ = true;
+    const auto done = qScopeGuard([self] { if (self) self->copy_folder_ = false; });
+    return openProject(location);
+}
+
 QString Session::openedProjectLocation() const {
     return project_ != nullptr && project_generation_ == opened_location_generation_ ? opened_project_location_ : QString{};
 }
@@ -590,7 +604,7 @@ bool Session::openProjectAt(const QUrl& location, const QString& example) {
         sourceExample = QDir::cleanPath(folder.absoluteFilePath()).startsWith(examples);
     }
 #endif
-    if (folder.isDir() && (sourceExample || !folder.isWritable() || (analysis.exists() && !analysis.isWritable()))) {
+    if (folder.isDir() && (copy_folder_ || sourceExample || !folder.isWritable() || (analysis.exists() && !analysis.isWritable()))) {
         QString copyRoot;
         try { copyRoot=prepareCopyRoot("read-only"); }
         catch(const std::exception& error) { setLastError(QString::fromUtf8(error.what()));return false; }
@@ -1474,6 +1488,42 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         setLastError(tr("The project's linked data changed while the save waited: save again."));
         return false;
     }
+#if !EDI_WORKER_OWNER_THREAD
+    const auto& demand = operation.snapshot->linked_scan_demand;
+    if (operation.include && demand && demand->local_count() < demand->size()) {
+        const QPointer<Session> receiver(this);
+        const quint64 revision = project_->revision();
+        QEventLoop wait;
+        QFutureWatcher<QString> download;
+        connect(&download, &QFutureWatcher<QString>::finished, &wait, &QEventLoop::quit);
+        // The fetcher and the download counter both need the owner thread. Keep the save's project
+        // hold while waiting.
+        download.setFuture(QtConcurrent::run([snapshot = operation.snapshot] {
+            try {
+                for (const std::string& file : snapshot->linked_scan_demand->names()) {
+                    // Every file, so one at a time in the read-ahead slot, never in a view's.
+                    snapshot->linked_scan_demand->ensure(file, edi::ScanDemand::Slot::ahead);
+                }
+            } catch (const std::exception& refusal) {
+                return tr("The scan data could not be downloaded for this save: %1. Retry the "
+                          "save or keep the data linked.")
+                    .arg(QString::fromUtf8(refusal.what()));
+            }
+            return QString();
+        }));
+        wait.exec(QEventLoop::ExcludeUserInputEvents);
+        if (!receiver || !owns(operation) || !download.isFinished()) return false;
+        if (const QString refusal = download.result(); !refusal.isEmpty()) {
+            setLastError(refusal);
+            return false;
+        }
+        if (project_->revision() != revision || !sameInputs(operation)) {
+            setLastError(
+                tr("The project changed while its data was being downloaded: save again."));
+            return false;
+        }
+    }
+#endif
     // What a Save writes (round, adopt, recalculate, write), done on a copy in a folder of its own, once the project
     // may be saved at all: the open project is left as it is.
     if (const QString refusal = project_->prepareSave(admitted); !refusal.isEmpty()) {
@@ -2875,8 +2925,8 @@ bool Session::openCopy(const QString& source,const QString& target,const QString
         if (!copyTree(source, target, data)) {
             throw std::runtime_error("cannot make a temporary copy of " + source.toStdString());
         }
-        project.path = target.toStdString();
-        project.metadata.path = project.path;
+        // Data linked by a relative path outside the folder is still found from the copy.
+        edi::adopt_save_location(project, target.toStdString());
         for (const std::string& warning : edi::standing_warnings(project, false)) {
             warnings.append(QString::fromStdString(warning));
         }
@@ -3068,6 +3118,28 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
                 examples->fetchFiles(id, done);
             });
         });
+        // Read on demand: the list first, each file when it is needed (the owner, 2026-12-09).
+        project_->setScanListFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                         const QString& id,
+                                         const std::function<void(std::shared_ptr<const ScanFiles>, const QString&)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"));
+            // A folder at a web address lists only by reading it: its files come with the list.
+            if (id.startsWith(QStringLiteral("https://")) || id.startsWith(QStringLiteral("http://")))
+                return examples->fetchWebFiles(id, done);
+            examples->whenRead(id, [examples, id, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                examples->listFiles(id, done);
+            });
+        });
+        project_->setScanMemberFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                           const QString& id, const QString& name, const QString& sha256,
+                                           const std::function<void(const QByteArray&, const QString&, bool)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"), false);
+            examples->fetchMember(id, name, sha256, done);
+        });
+        // A linked scan opens with its list and its template file, the rest downloaded as it is needed.
+        project_->prepareLinkedScan();
         connect(project_, &ProjectViewModel::projectEdited, this, [this] {
             auto* source=qobject_cast<ProjectViewModel*>(sender());
             if(source!=project_ || assistantSaveNotified(source))return;
@@ -3620,6 +3692,10 @@ QString from_bridge(Call&& call, const QString& fallback = QString()) {
 
 }  // namespace
 
+QVariantMap Session::tag(const QString& family, const QString& token) const {
+    return tagChipMap(tagChip(family, token, QString()));
+}
+
 QString Session::label(const QString& uid, const QString& variant) const {
     return label_case(from_bridge([&] { return edi::shown_label(uid.toStdString(), variant.toStdString()); }));
 }
@@ -3731,7 +3807,7 @@ QString Session::valueText(const QString& uid, double value, double su) const {
     }
     const std::string rule = project_ != nullptr ? project_->suRule().toStdString() : std::string(edi::kDefaultSuRule);
     const edi::FileText text = fitted(uid, value, su, rule);
-    return QString::fromStdString(edi::table_value_su(value, text.value, text.su, true).first);
+    return QString::fromStdString(edi::table_value_su(value, text.value, text.su, true, rule).first);
 }
 
 QString Session::suText(const QString& uid, double value, double su) const {
@@ -3740,7 +3816,7 @@ QString Session::suText(const QString& uid, double value, double su) const {
     }
     const std::string rule = project_ != nullptr ? project_->suRule().toStdString() : std::string(edi::kDefaultSuRule);
     const edi::FileText text = fitted(uid, value, su, rule);
-    return QString::fromStdString(edi::table_value_su(value, text.value, text.su, true).second);
+    return QString::fromStdString(edi::table_value_su(value, text.value, text.su, true, rule).second);
 }
 
 }  // namespace edi_app

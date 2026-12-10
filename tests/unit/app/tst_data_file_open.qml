@@ -82,7 +82,7 @@ TestCase {
         Ui.click(test, Probe, app, "appBar.tab.experiment");
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, app, "group.experiments");
-        Ui.click(test, Probe, app, "experiments.loadData." + project.currentExperimentIndex);
+        Ui.click(test, Probe, app, "experiments.loadData." + project.currentExperimentGroup);
         let menu;
         tryVerify(() => {
             menu = Probe.objectsWithProperty(app, "objectName")

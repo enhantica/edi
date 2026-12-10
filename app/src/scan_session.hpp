@@ -37,6 +37,7 @@ class ScanSession : public QObject {
         bool mixed = false;        // the rows came from more than one template (a Continue after an edit)
         bool invalid = false;      // a provenance file was there but did not read as one (`error` says why)
         QString error{};
+        std::string single_file{};  // the dataset the last single fit measured
     };
     // The result files a fresh run replaces, as they were (absent: none): a series' bank rows and a Le Bail or Pawley
     // scan's intensities among them.
@@ -102,6 +103,7 @@ class ScanSession : public QObject {
     const Run& run() const { return run_; }
     bool outOfDate(const std::function<std::string()>& templateIdentity) const;
     QString writeRun(const edi::Project& project, const Run& run);
+    void rememberRun(Run run) { run_ = std::move(run); }
     // Called at open, while the model still represents the saved template.
     void migrateRunIdentity(const edi::Project& project, std::string current);
     // Results without a provenance file are taken as the template's they were opened with (kept in memory; a

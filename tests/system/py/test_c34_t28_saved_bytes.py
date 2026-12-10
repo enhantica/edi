@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures import experiment_blocks, wish_banks
 from tests.fixtures.background_estimate import manual_bytes as estimate_bytes
 from tests.fixtures.excluded_display.historical_bytes import (
     current_excluded_bytes,
@@ -124,10 +125,19 @@ def historical_input_hashes(source, *, excluded=False):
 
 
 def observe_legacy_pin(
-    source, destination, *, calculator=False, excluded=False, order_reference=None
+    source,
+    destination,
+    *,
+    calculator=False,
+    excluded=False,
+    order_reference=None,
+    grouped_wish=False,
 ):
     destination.parent.mkdir(parents=True, exist_ok=True)
-    REFERENCE.observe(source, destination, calculator=calculator)
+    REFERENCE.observe(source, destination, calculator=calculator and not grouped_wish)
+    if grouped_wish:
+        source = wish_banks.expanded_copy(source, destination.with_name('input-banks'))
+        destination = wish_banks.expanded_copy(destination, destination.with_name('saved-banks'))
     legacy = stored_id_bytes.ordinal_copy(
         source, destination, destination.with_name('ordinal-pin')
     )
@@ -357,7 +367,11 @@ def check_excluded_transition():
 def assert_saved_projection(source, tmp_path, previous, case, record_property):
     order_reference = carried_hashes(previous, case)
     ordinary = observe_legacy_pin(
-        source, tmp_path / 'saved', calculator=True, order_reference=order_reference
+        source,
+        tmp_path / 'saved',
+        calculator=True,
+        order_reference=order_reference,
+        grouped_wish=case == 'repo:' + wish_banks.PROJECT.as_posix(),
     )
     # Both historical views concern the same written bytes. A second identical
     # load/save supplies no extra witness; project those bytes through each policy.
@@ -386,6 +400,19 @@ def assert_saved_projection(source, tmp_path, previous, case, record_property):
     )
 
 
+def assert_relation_input_hashes(source, tmp_path, case, expected):
+    if case == 'repo:' + wish_banks.PROJECT.as_posix():
+        source = wish_banks.expanded_copy(source, tmp_path / 'relation-input-banks')
+    assert (
+        retained_hashes(
+            historical_input_hashes(source),
+            historical_input_hashes(source, excluded=True),
+            expected,
+        )
+        == expected
+    ), 'The current model must match the explicitly labelled post-change regression pin'
+
+
 def assert_pbso4_replacement(source, tmp_path):
     first, second = tmp_path / 'first', tmp_path / 'second'
     once = REFERENCE.observe(source, first)
@@ -404,9 +431,7 @@ def assert_pbso4_replacement(source, tmp_path):
 def reviewed_input_hashes(source, case):
     relative = case.removeprefix('repo:') + '/'
     hashes = {}
-    for path in source.rglob('*'):
-        if not path.is_file():
-            continue
+    for path in experiment_blocks.source_files(source):
         name = path.relative_to(source).as_posix()
         data = metadata_bytes.pre_catalogue_bytes(path)
         if name == 'README.md':
@@ -467,14 +492,7 @@ def test_save_matches_the_labelled_pre_move_regression_pin(tmp_path, case, recor
             'input_sha256': extension['after_input_sha256'],
             'saved_sha256': extension['after_saved_sha256'],
         }
-        assert (
-            retained_hashes(
-                historical_input_hashes(source),
-                historical_input_hashes(source, excluded=True),
-                expected['input_sha256'],
-            )
-            == expected['input_sha256']
-        ), 'the current model must match the explicitly labelled post-change regression pin'
+        assert_relation_input_hashes(source, tmp_path, case, expected['input_sha256'])
         assert_saved_projection(
             source, tmp_path, rounded_pins(expected['saved_sha256']), case, record_property
         )
@@ -594,9 +612,9 @@ def require_current_input(case, source):
         assert row['before'] == BASELINE['post_feature_fixed_points'].get(case), (
             'A current-input adaptation retains the complete historical byte witness unchanged'
         )
-    assert REFERENCE.hashes(source) == NEW_FIXED_POINTS[case]['input_sha256'], (
-        'the current fixed-point witness retains the complete independently recorded input bytes'
-    )
+    assert (
+        REFERENCE.hashes(source, historical_banks=True) == NEW_FIXED_POINTS[case]['input_sha256']
+    ), 'the current fixed-point witness retains the complete independently recorded input bytes'
 
 
 @pytest.mark.parametrize('damage', ['value', 'row-order', 'missing', 'extra', 'data'])

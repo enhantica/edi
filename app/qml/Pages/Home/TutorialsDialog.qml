@@ -114,6 +114,7 @@ AppDialog {
                 required property list<string> tagIcons
                 required property list<string> tagColors
                 required property list<string> tagDarkColors
+                required property list<string> tagOutlined
 
                 objectName: `tutorials.row.${exampleId}`
                 Accessible.description: row.detail
@@ -144,6 +145,7 @@ AppDialog {
                     tagIcons: row.tagIcons
                     tagColors: row.tagColors
                     tagDarkColors: row.tagDarkColors
+                    tagOutlined: row.tagOutlined
                     detail: row.detail
                     wrapDetail: dialog.wraps
                 }

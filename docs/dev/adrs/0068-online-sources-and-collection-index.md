@@ -48,10 +48,13 @@ no database server.
   app downloads it from the online collection when it is opened (it is not kept between sessions). Offline, opening
   it says the item is not installed with the app and
   must be downloaded, and the open project stays. The release refuses any repository archive over 95 MB before it
-  publishes (`tools/release/promote.py`). A local build reads a copy in place
-  (`EDI_LOCAL_COLLECTION`, cloned into `build/edi-data` by `tools/ci/app-build.sh` from the edi-data branch
-  `EDI_LOCAL_COLLECTION_REF`, default `main`; `EDI_LOCAL_COLLECTION=off` builds without), so it behaves as the
-  installed app. The web app, Python and the CLI have no collection copy.
+  publishes (`tools/release/promote.py`). A local build takes
+  its examples from its own checkout, so one changed with the app opens as changed before it is published:
+  `tools/ci/app-build.sh` writes them into `build/collection` with `tools/data/build_collection.py`, and that folder is
+  the built-in source's only location, since an online copy would replace every file that differs
+  (`EDI_LOCAL_COLLECTION_ONLY`). `EDI_LOCAL_COLLECTION_REF` takes a published edi-data branch instead, cloned into
+  `build/edi-data`, and `EDI_LOCAL_COLLECTION` a folder; both are read as the installed app reads its copy.
+  `EDI_LOCAL_COLLECTION=off` builds without. CI, installers and the web app do not use the checkout's examples. The web app, Python and the CLI have no collection copy.
   Small lesson projects can be built into the app from their CLI project files when a lesson needs the current
   app's version. Examples opens those archives directly. This serves simulated NiO before publication and supplies
   the shared extinction coefficients for SENJU and shared phase scales for BEER.
@@ -104,3 +107,8 @@ no database server.
   from the collection when a step needs them.
 - The collection is `enhantica/edi-data` (GitHub raw as the built-in source, `data.easydiffraction.org` as the
   mirror); `tools/data/build_collection.py populate` writes its content from the examples and the tutorial files.
+
+## Amendment, 2026-12: button names
+
+The group buttons say what they load: Load structure and Load experiment (Load where the whole label does not fit).
+The Datasets group has one Load data button; Create experiment's sections use Load data and Load resolution.

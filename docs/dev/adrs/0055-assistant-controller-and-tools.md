@@ -178,6 +178,11 @@ Existing full tool/result/history reservations apply to escaped read outcomes. N
 pre-growth transfer and actual consent are separate required host implementation/qualification work;
 this core preparation alone does not establish a functional add-files UI.
 
+Selected-file descriptors have a byte limit of their own; the scientific context has none
+(ADR-0057), and adding or removing a file does not depend on it. The default scientific context
+summarizes dense fixed line-segment backgrounds while retaining free and dependent anchors. Use
+`inspect_data` with `source=background` to read exact anchor rows in pages.
+
 ### Selected product guidance
 
 The trusted host protocol adds bounded read-only skill_catalog and idle select_skill, separate from provider tools. The selected immutable workflow is guidance only. Selection and all current scientific metadata are supplied by the same context serializer before consent/dispatch and through inspect_project. Unsupported import/create/save capabilities remain absent; the shipped FullProf/GSAS intake workflows describe those limits.

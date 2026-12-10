@@ -13,6 +13,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "crysta/expression.hpp"
@@ -671,18 +672,21 @@ std::string dependent_reason(const Project& project, const std::string& name) {
     return id.empty() ? "set by symmetry" : "set by the constraint '" + id + "'";
 }
 
+// Why a phase group cannot be shared, empty when it can.
+std::string phase_group_refusal(const Project& project, const std::vector<PhaseMember>& members) {
+    if (members.size() < 2) return "already one value for the experiment's phases";
+    for (const PhaseMember& member : members) {
+        if (member.dependent) return dependent_reason(project, member.name);
+    }
+    return {};
+}
+
 }  // namespace
 
 std::string share_refusal(const Project& project, const Parameter& parameter) {
     const std::optional<NamedParameter> entry = named_entry(project, parameter);
     if (!entry) return "only a parameter a fit can vary can be shared";
-    if (const auto members = phase_group(project, entry->unique_name)) {
-        if (members->size() < 2) return "already one value for the experiment's phases";
-        for (const PhaseMember& member : *members) {
-            if (member.dependent) return dependent_reason(project, member.name);
-        }
-        return {};
-    }
+    if (const auto members = phase_group(project, entry->unique_name)) return phase_group_refusal(project, *members);
     if (project.sequential_fit.declared()) {
         return parameter.dependence == Dependence::Independent ? std::string() : dependent_reason(project, entry->unique_name);
     }
@@ -696,6 +700,64 @@ std::string share_refusal(const Project& project, const Parameter& parameter) {
         if (other && other->path == part->path) return dependent_reason(project, dependent.unique_name);
     }
     return {};
+}
+
+std::unordered_map<const Parameter*, std::string> share_refusals(const Project& project) {
+    const std::vector<NamedParameter> parameters = named_parameters(project);
+    const std::vector<NamedParameter> dependents = named_dependents(project);
+    std::unordered_map<const Parameter*, std::string> refusals;
+    refusals.reserve(parameters.size() + dependents.size());
+    // The phase groups first, in every mode, as share_refusal reads them; the rules below leave them as they are.
+    std::unordered_map<const Parameter*, std::pair<const NamedParameter*, bool>> listed;
+    for (const auto* list : {&parameters, &dependents})
+        for (const NamedParameter& named : *list) listed.try_emplace(named.parameter, &named, list == &dependents);
+    for (const auto& experiment : project.experiments) {
+        for (Parameter SampleBroadening::*term : kIsotropicTerms) {
+            std::vector<PhaseMember> members;
+            for (const auto& row : experiment->sample_broadening) {
+                const Parameter* parameter = &((*row).*term);
+                if (const auto found = listed.find(parameter); found != listed.end())
+                    members.push_back({found->second.first->unique_name, parameter, found->second.second, false});
+            }
+            if (members.empty()) continue;
+            const std::string refusal = phase_group_refusal(project, members);
+            for (const PhaseMember& member : members) refusals.emplace(member.parameter, refusal);
+        }
+    }
+    if (project.sequential_fit.declared()) {
+        for (const auto* list : {&parameters, &dependents})
+            for (const NamedParameter& named : *list)
+                if (!refusals.contains(named.parameter))
+                    refusals.emplace(named.parameter, named.parameter->dependence == Dependence::Independent
+                                                          ? std::string()
+                                                          : dependent_reason(project, named.unique_name));
+        return refusals;
+    }
+    // The experiments holding each path, and the first dependent a constraint or symmetry sets at each path, in the
+    // order share_refusal reads them.
+    std::unordered_map<std::string, std::set<const ExperimentBase*>> holders;
+    std::unordered_map<std::string, std::string> set_at;
+    std::unordered_map<const Parameter*, std::optional<ExperimentPart>> parts;
+    for (const auto* list : {&parameters, &dependents}) {
+        for (const NamedParameter& named : *list) {
+            auto part = experiment_part(named);
+            if (part) {
+                holders[part->path].insert(part->experiment);
+                if (list == &dependents) set_at.try_emplace(part->path, named.unique_name);
+            }
+            parts.try_emplace(named.parameter, std::move(part));
+        }
+    }
+    for (const auto& [parameter, part] : parts) {
+        const std::size_t held = part ? holders[part->path].size() : 0;
+        std::string refusal;
+        if (!part || held < 2) refusal = "already one value for all experiments";
+        else if (held < project.experiments.size()) refusal = "not in every experiment";
+        else if (const auto found = set_at.find(part->path); found != set_at.end())
+            refusal = dependent_reason(project, found->second);
+        refusals.emplace(parameter, std::move(refusal));
+    }
+    return refusals;
 }
 
 bool parametric_shared(const Project& project, const Parameter& parameter) {

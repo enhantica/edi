@@ -126,9 +126,17 @@ BraggPdExperiment load_experiment_edi_file(const std::string& path);
 // A batch, checked as a whole before anything is added: every file as above, each name unique
 // against the project and within the batch, and each linked structure one the project holds. The
 // first refusal names its file.
+// ADR-0134: a file with several blocks or a declared bank dataset carries file membership.
+bool experiment_edi_is_grouped(const std::string& path);
+// Grouped blocks are loaded in file order. A caller must supply `members` to take their membership.
 std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                                                          const std::vector<std::string>& paths,
-                                                         const WarningSink& on_warning = {});
+                                                         const WarningSink& on_warning = {},
+                                                         std::vector<ExperimentDataset>* members = nullptr);
+// ADR-0134: copies of the datasets `datasets` (indices into project.experiments) with fresh names; an experiment of
+// several datasets also gets a fresh experiment name, and `members` its rows.
+std::vector<BraggPdExperiment> experiment_copies(const Project& project, const std::vector<std::size_t>& datasets,
+                                                 std::vector<ExperimentDataset>& members);
 // Add a loaded structure: refused when the project already holds one (edi persists one structure
 // per project — load_project reads one, save_project refuses more).
 void add_loaded_structure(Project& project, Structure structure);
@@ -144,6 +152,48 @@ void add_loaded_experiment(Project& project, BraggPdExperiment experiment);
 // Rename an experiment of the project, the adder's rule: refused when the new name is already in the
 // project, so a rename never makes two experiments share one name.
 void rename_experiment(Project& project, ExperimentBase& experiment, const std::string& name);
+// ADR-0134: a dataset is an independent block or several detector banks sharing a name.
+struct DatasetGroup {
+    std::string name;
+    std::vector<std::size_t> blocks;
+    bool banked = false;
+};
+
+// Indices refer to `project.experiments`; the flat list preserves the file's block order.
+struct ExperimentGroup {
+    std::string name;
+    std::vector<std::size_t> blocks;
+    std::vector<DatasetGroup> datasets;
+};
+// The project's experiments: each file of several data_ blocks one experiment (named by the file), and each other block
+// an experiment of its own. The experiments follow the order of their first datasets; a row naming no block is ignored.
+std::vector<ExperimentGroup> experiment_groups(const Project& project);
+// ADR-0134: the file a dataset block is saved in, relative to the project directory: experiments/<experiment>.edi for a
+// dataset of an experiment of several, else experiments/<block>.edi.
+std::string experiment_file(const Project& project, const std::string& block);
+// The part of an experiment file's `text` that is the block `block`: from its data_ line to the next one, data_ lines
+// inside a text field not counted, as the reader cuts it. A text of one block is that block; a text of several gives
+// nothing for a block it lacks.
+std::string block_section(const std::string& text, const std::string& block);
+// The text with the block `block`'s section replaced by `section`. A text of one block is replaced whole; a text of
+// several lacking the block gets `section` after its own blocks.
+std::string with_block_section(const std::string& text, const std::string& block, const std::string& section);
+// The names of a file's data blocks, in order (none for a text without a data_ line).
+std::vector<std::string> data_block_names(const std::string& text);
+// A file's text cut into its data blocks as the reader cuts it, anything before the first header kept with the first;
+// a text of one block or none comes back whole.
+std::vector<std::string> data_block_sections(const std::string& text);
+// ADR-0134: the membership rows made true again after blocks were removed or replaced: a row naming no block goes, and
+// an experiment left with one unlabelled block loses its row, as a reopen reads it.
+void settle_experiment_datasets(Project& project);
+// ADR-0134: refuses (IoError) a dataset of no experiment named as an experiment of several datasets: both would be
+// saved as experiments/<name>.edi.
+void require_distinct_experiment_files(const Project& project);
+// The experiment holding the block `dataset` (an index into `project.experiments`), or -1.
+int experiment_group_of(const std::vector<ExperimentGroup>& groups, std::size_t dataset);
+// Declare that `datasets` (block names) form the experiment `name`, saved as experiments/<name>.edi with their blocks,
+// replacing any earlier membership of each. A single dataset named as its experiment needs no row and gets none.
+void set_experiment_datasets(Project& project, const std::string& name, const std::vector<std::string>& datasets);
 // A copy of one of the project's experiments, for Duplicate experiment: everything it holds, its data included,
 // but no fit result, under the first name of `<name>_copy`, `<name>_copy2`, … that no experiment of the project has
 // (compared as a save compares names, without letter case). The caller adds it (Edit::create_experiment).
@@ -182,6 +232,22 @@ private:
     DeferInstrumentCheck* outer_;
 };
 }  // namespace detail
+
+// The same texts for a caller that asks for several of one project: the project is saved at the first one and read
+// from there for the rest. It is for one question about an unchanged project, never to keep.
+class BlockTexts {
+   public:
+    explicit BlockTexts(const Project& project);
+    ~BlockTexts();
+    BlockTexts(const BlockTexts&) = delete;
+    BlockTexts& operator=(const BlockTexts&) = delete;
+    std::string text(BlockKind kind, const std::string& name = {});
+
+   private:
+    class Saved;
+    const Project& project_;
+    std::unique_ptr<Saved> saved_;
+};
 
 // ADR-0016: THE composition of an entity document's path from a datablock name — crysta's
 // `datablock_key` (an empty name is `kind`'s default) and `entity_path`, reached through the
@@ -586,7 +652,7 @@ struct PlainDataRows {
     std::size_t derived = 0;
     InstrumentPreset preset;
     // A NeXus file of several TOF banks: this pattern is the first bank's, `bank` its label (bank<k> for a
-    // data_bank<k> group, else the group's name), and `banks` the others, each loaded as its own experiment named
+    // data_bank<k> group, else the group's name), and `banks` the others, each loaded as a block named
     // `<name>_<label>`. Empty otherwise.
     std::string bank{};
     std::vector<PlainDataRows> banks{};
@@ -606,12 +672,12 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     std::size_t duplicates = 0;
     std::size_t reordered = 0;
     std::size_t derived = 0;
-    // A FullProf reflection file holding several datasets (its code column): `experiment` takes the first and these
-    // the rest, one experiment each named `<name>_<code>`; empty otherwise.
+    // Further detector banks of a NeXus dataset, or further datasets of a FullProf reflection file.
     std::vector<BraggPdExperiment> more{};
     std::size_t unweighted = 0;  // FullProf reflections with an su of 0, read past
     std::vector<std::size_t> skipped_lines{};  // a plain reflection file's lines that are not reflections
     std::vector<std::int32_t> dataset_codes{};  // reflection dataset codes, in returned experiment order
+    std::optional<std::string> banked_dataset{};  // the NeXus dataset name before adding bank suffixes
 };
 /// Whether a datablock name can name its saved file (crysta's rule: ASCII letters, digits, `_` and `-`, and not
 /// a Windows reserved device name).

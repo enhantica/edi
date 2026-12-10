@@ -11,7 +11,7 @@ from tests.fixtures.tutorial_recipe.reference import recipe_action_error
     'action',
     [
         'fill:peak.broad_gauss_v=-0.1',
-        'choose-token:experimentType.sampleForm=powder',
+        'choose-token:experiments.typeDialog.type.sampleForm=powder',
         'type:a:',
     ],
 )

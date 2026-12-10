@@ -159,6 +159,7 @@ in the same change — see `AGENTS.md` §ADRs.
 | [0131](0131-one-hdf5-build-for-every-platform.md) | One HDF5 build for every platform | Accepted | 🟡 | High | HDF5 2.2.0, HighFive 3.3.0 and zlib 1.3.2 fetched by SHA-256 and built static by edi's CMake into the core on Linux, macOS, Windows and WebAssembly; no package-manager HDF5; amends ADR-0130's library source |
 | [0132](0132-text-fonts-with-built-in-fallback.md) | Text fonts with built-in fallback | Accepted | ✅ | High | Bundle PT text faces with their missing Noto glyphs and disable runtime font merging. |
 | [0133](0133-focused-native-replays.md) | Reuse dev's Linux native build for focused replays | Accepted | 🟡 | High | Focused Linux tests reuse dev's SDK and native build. Native edits rebuild incrementally with ccache. |
+| [0134](0134-experiments-hold-datasets.md) | Experiments hold datasets | Accepted | 🟡 | High | A dataset is a data_ block; an experiment is its file in experiments/, holding one block per dataset |
 
 New cross-cutting decisions that should also bind crysta are authored as **(shared)** and, once the
 Copier agent-OS template exists (ADR-0004), live in its shared-ADR range so `copier update`

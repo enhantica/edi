@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures import wish_banks
 from tests.fixtures.cwl_family.historical import original_tokens
 from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value, load_workflow
 from tests.fixtures.metadata_transition import schema_six_inputs
@@ -405,7 +406,9 @@ def test_loop_expectations_cover_fixture_bytes(source):
     if source in schema_six_inputs.rows():
         # Authenticate the whole schema-six file, including its new phase loop,
         # before comparing the archived loop topology.
-        schema_six_inputs.previous_bytes(source, path.read_bytes(), require_current=True)
+        schema_six_inputs.previous_bytes(
+            source, wish_banks.read_source(path), require_current=True
+        )
     parsed = generator['parse_loops'](contents.decode(), path)
     actual_digest = hashlib.sha256(contents).hexdigest()
     replacement = json.loads((ROOT / 'tests/fixtures/e04_t2/replacement-input.json').read_text())

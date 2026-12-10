@@ -6,6 +6,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "edi/model.hpp"
@@ -48,6 +49,9 @@ bool parametric_shared(const Project& project, const Parameter& parameter);
 /// experiments. Sharing never changes a user constraint: a parameter any of whose copies a constraint sets cannot be
 /// shared, and the reason names that constraint.
 std::string share_refusal(const Project& project, const Parameter& parameter);
+/// share_refusal for every parameter and dependent the project names, from one walk of the project: a table of many
+/// parameters asks once instead of once per parameter. A parameter it does not list is not named.
+std::unordered_map<const Parameter*, std::string> share_refusals(const Project& project);
 
 /// ADR-0116: each Shared group the project declares that it cannot keep, as "Shared '<name>': <reason>": a parameter
 /// no longer in the project, one sharing now refuses (share_refusal), or a group an instrument file locks.

@@ -25,8 +25,27 @@ function prepare(proof, root, kind) {
             throw Error("The private analytic scan input could not be written");
     }
 }
-function joint(proof, root, independent, axes = "tof") {
+function splitBeerBanks(proof, root) {
+    // The analytic chart fixtures exercise independent patterns made from the two measured banks.
     requirePrivateRoot(root);
+    const file = "experiments/beer.edi";
+    const blocks = proof.text(root, file).replace(/\r\n/g, "\n").split(/\ndata_/);
+    if (blocks.length !== 2)
+        throw Error("The analytic BEER input requires exactly two packed banks");
+    for (const [index, name] of ["expt_n2", "expt_s2"].entries()) {
+        const block = index === 0 ? blocks[index] : "data_" + blocks[index];
+        const declaration = /^_edi\.dataset_id beer\r?\n/gm;
+        if (!block.startsWith("data_" + name + "\n") || (block.match(declaration) || []).length !== 1)
+            throw Error("The packed BEER bank must retain its authored ID and one dataset declaration: " + name);
+        if (!proof.write(root, "experiments/" + name + ".edi", block.replace(declaration, "")))
+            throw Error("The analytic fixture could not write an independent pattern: " + name);
+    }
+    if (!proof.remove(root, file))
+        throw Error("The analytic fixture replaces the packed source with independent patterns");
+}
+
+function joint(proof, root, independent, axes = "tof") {
+    splitBeerBanks(proof, root);
     for (const [row, name] of [[0,"expt_n2"],[1,"expt_s2"]]) {
         const file="experiments/"+name+".edi";
         let text=proof.text(root,file);
@@ -70,6 +89,7 @@ function dense(proof, root, jointRows, count = 48, lowRows = []) {
             if(!proof.write(root,"experiments/d20_scan/row_"+String(i).padStart(3,"0")+".dat",text)) throw Error("The dense independent scan file could not be written");
         }
     } else {
+        splitBeerBanks(proof, root);
         const template=proof.text(root,"experiments/expt_n2.edi");
         for(let i=0;i<count;++i) {
             const name="row_"+String(i).padStart(3,"0");

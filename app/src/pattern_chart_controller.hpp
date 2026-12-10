@@ -26,14 +26,14 @@
 
 namespace edi_app {
 
-// How an axis writes its tick labels, by the rule for numbers (owner records 2026-11-09 and 2026-11-11, item 6): each
-// tick on its own, a decimal when 0.001 <= |x| < 1000 and otherwise a power of ten with three significant digits,
-// trailing zeros dropped. `decimals` and `digits` are the fewest that write every tick exactly, or else tell them apart;
+// How an axis writes its tick labels, by the rule for numbers (ADR-0017 §21): all its ticks in decimals, or all with a
+// power of ten when that makes the longest label shorter, trailing zeros dropped. `decimals` and `digits` are the fewest that write every tick exactly, or else tell them apart;
 // `quantum` is the size below which a tick is zero (the rounding left in a computed tick).
 struct AxisLabels {
     int decimals = 0;
     int digits = 3;
     double quantum = 0.0;
+    bool scientific = false;
 };
 AxisLabels axis_labels(const std::vector<double>& ticks);
 QString axis_label(double value, const AxisLabels& format);
@@ -237,6 +237,7 @@ class PatternChartController : public QObject {
     double barWidth() const { return bar_width_; }
     bool componentBars() const { return component_bars_; }
     bool dSpacing() const { return axis_ == edi::PatternAxis::DSpacing; }
+    Q_INVOKABLE double dOnAxis(double d) const { return edi::d_on_axis(axis_, d); }
     bool dAvailable() const { return d_available_; }
     void setDSpacing(bool on);
     bool includedOnly() const { return included_only_; }

@@ -2,6 +2,7 @@
 #ifndef EDI_APP_SESSION_HPP
 #define EDI_APP_SESSION_HPP
 
+#include <QVariantMap>
 #include <QPair>
 #include <QByteArray>
 #include <QJSValue>
@@ -273,6 +274,9 @@ class Session : public QObject {
     // The file the last reported load failure carried (loadFailed), empty when it carried none. Forgotten once asked for.
     Q_INVOKABLE QString takeFailedFile();
     Q_INVOKABLE bool openProject(const QUrl& location);
+    // openProject for a scripted capture: a folder runs in a temporary copy, as a read-only one does, so a fit never
+    // writes into it.
+    bool openProjectCopy(const QUrl& location);
     // Whether `path` lies in the system's temporary folder, where downloaded examples and working copies go: such a
     // place is never a recent project (the owner, 2026-11-16).
     Q_INVOKABLE bool isTemporaryPath(const QString& path) const;
@@ -388,6 +392,9 @@ class Session : public QObject {
     // title, and a value in the item's display format. `uid` is `category.name`; `variant` the token its label or
     // format depends on (an ADP's type). An item the dictionary lacks shows its uid, so the page still reads.
     Q_INVOKABLE QString label(const QString& uid, const QString& variant = QString()) const;
+    // An option's tag chip (app/examples/tags.json): label, glyph, light, dark and outlined; `family` a tags.json
+    // family ("sampleForm", "probe", ...) and `token` the option. The type popups show the label beside each option.
+    Q_INVOKABLE QVariantMap tag(const QString& family, const QString& token) const;
     // An irrep label as the app shows it (irrep_label.hpp).
     Q_INVOKABLE QString irrepLabel(const QString& irrep) const;
     Q_INVOKABLE QString units(const QString& uid, const QString& variant = QString()) const;
@@ -675,6 +682,7 @@ class Session : public QObject {
     void releaseTemporaryRoots(const QStringList& candidates, const QString& openedFrom = {}) noexcept;
     // The open project is a temporary copy of a folder this user may not write: Save As is its way out.
     bool read_only_copy_ = false;
+    bool copy_folder_ = false;  // during openProjectCopy
     // Copies every file under `source` to `target`, writable by the owner; those under `linked` are hard links.
     bool copyTree(const QString& source, const QString& target, const QString& linked);
 

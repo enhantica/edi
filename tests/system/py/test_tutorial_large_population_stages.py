@@ -13,8 +13,11 @@ def joint_fit_lesson():
     _, records = stages.lesson_pages.load(stages.ROOT / 'docs/user/lessons')
     record = records['6.4']
     population = stages.app_population('sc-neut-tof_taurine-senju')
-    assert len(population.project.experiments) == 6, (
-        'The independent taurine witness retains each of the six measured banks'
+    assert [experiment.name for experiment in population.project.experiments] == ['senju'], (
+        'The taurine witness opens as one named experiment'
+    )
+    assert [bank.name for bank in population.patterns] == [f'senju_{i}' for i in range(1, 7)], (
+        'The independent taurine witness retains each of the six measured banks in order'
     )
     # The App demonstrates the shared relation graph. The subsequent manual-tie
     # comparison is explicitly a Python/CLI exercise, on a separate project.

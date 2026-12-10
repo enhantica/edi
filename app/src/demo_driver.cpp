@@ -44,6 +44,7 @@
 #include <QtQuick/private/qquickrectangle_p_p.h>
 #include <QtQuick/private/qquicktext_p_p.h>
 #include <QScopeGuard>
+#include <QSet>
 #include <QThread>
 #include <QTimer>
 #include <QTextStream>
@@ -355,7 +356,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t16-08-lif", QStringList{"resize:1280x768"} + start + open_cli_project("pd-xray-cwl_lif_single")
                                          + QStringList{experiment, basic, "expand:group.experiments"}});
     steps_.push_back({"t16-08-create-experiment", {"experiments.create"}});
-    steps_.push_back({"t16-09-create-tof", {"experimentType.beamMode", "choose:time-of-flight"}});
+    steps_.push_back({"t16-09-create-tof", {"experiments.createDialog.type.beamMode", "choose:time-of-flight", "choose:Create"}});
     steps_.push_back({"t16-09-create-text", {text}});
     steps_.push_back({"t16-10-create-undone", {basic, "appBar.button.undo"}});
     steps_.push_back({"t16-11-alias-search", start + open_cli_project("pd-neut-cwl_cosio-d20_scan-3f")
@@ -459,8 +460,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                          "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
             steps_.push_back(
                 {"magnetic-multik-file-02-kind",
-                 {"magnetic.cancel", "wait-hidden:magnetic.cancel", basic, "structures.kind.1",
-                  "choose:Magnetic", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+                 {"magnetic.cancel", "wait-hidden:magnetic.cancel", basic, "structures.structure.1",
+                  "choose:Magnetic", "choose:OK", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
         }
         steps_.push_back({"magnetic-multik-nio-01-all-four-arms",
                           openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_NIO", "L (1/2, 1/2, 1/2)")
@@ -634,7 +635,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                       {"save-as:" + (sc_report.isEmpty() ? QStringLiteral("report-sc") : sc_report),
                        "sideBar.tab.tools", "expand:group.reportExport", "report.writesPdf", "report.save"}});
     steps_.push_back({"sc-07d-pr2nio4-created", {experiment, basic, "expand:group.experiments", "experiments.create"}});
-    steps_.push_back({"sc-07e-pr2nio4-created-single-crystal", {"experimentType.sampleForm", "choose:single crystal"}});
+    steps_.push_back({"sc-07e-pr2nio4-created-single-crystal", {"experiments.createDialog.type.sampleForm", "choose:single crystal", "choose:Create"}});
     steps_.push_back({"sc-07f-pr2nio4-created-loaded", {"load-reflections"}});
     steps_.push_back({"sc-08-pr2nio4-messages", {"statusBar.warnings"}});
     steps_.push_back({"sc-09-pr2nio4-hover", {"choose:OK", "hover:singleCrystal.pointer:0.003,0.997"}});
@@ -663,8 +664,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sccheck-09-created-single-crystal",
                       QStringList{"resize:1280x768"} + start + open_example("sc-neut-cwl_pr2nio4-5c2")
                           + QStringList{experiment, basic, "expand:group.experiments", "experiments.create",
-                                        "experimentType.sampleForm", "choose:single crystal"}});
-    steps_.push_back({"sccheck-09b-created-back-to-powder", {"experimentType.sampleForm", "choose:powder"}});
+                                        "experiments.createDialog.type.sampleForm", "choose:single crystal", "choose:Create"}});
+    steps_.push_back({"sccheck-09b-created-back-to-powder", {"experiments.type.1", "experiments.typeDialog.type.sampleForm", "choose:powder"}});
     // A single crystal saved in another project, loaded where its structure is missing: the message, the link in
     // red, the structure's own text, then the link pointed at the project's structure.
     steps_.push_back({"sccheck-09c-loaded-missing-link",
@@ -683,7 +684,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // The files are named by EDI_DEMO_SC_FILES, a folder holding prnio.int, tbti.dat and malformed.dat.
     const QString sc_files = qEnvironmentVariable("EDI_DEMO_SC_FILES");
     const QStringList create_sc{experiment, basic, "expand:group.experiments", "experiments.create",
-                                "experimentType.sampleForm", "choose:single crystal"};
+                                "experiments.createDialog.type.sampleForm", "choose:single crystal", "choose:Create"};
     steps_.push_back({"sccheck-10a-int-loaded", QStringList{"resize:1280x768"} + start + open_example("sc-neut-cwl_pr2nio4-5c2")
                                                     + create_sc + QStringList{"load-reflections:" + sc_files + "/prnio.int"}});
     steps_.push_back({"sccheck-10b-int-message", {"statusBar.warnings"}});
@@ -694,8 +695,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sccheck-10f-dat-loaded", QStringList{"choose:OK"} + start + open_example("sc-neut-cwl_tb2ti2o7-heidi")
                                                     + create_sc + QStringList{"load-reflections:" + sc_files + "/tbti.dat"}});
     steps_.push_back({"sccheck-10g-dat-message", {"statusBar.warnings"}});
-    steps_.push_back({"sccheck-10h-malformed", {"choose:OK", experiment, basic, "experiments.create", "experimentType.sampleForm",
-                                                "choose:single crystal", "load-reflections:" + sc_files + "/malformed.dat"}});
+    steps_.push_back({"sccheck-10h-malformed", {"choose:OK", experiment, basic, "experiments.create", "experiments.createDialog.type.sampleForm",
+                                                "choose:single crystal", "choose:Create", "load-reflections:" + sc_files + "/malformed.dat"}});
     // The extinction type selector: the Tb2Ti2O7 example's mixed type with its three fields, the type choices, and
     // type II with the domain radius alone.
     // Taurine's six datasets: every experiment on one chart on the Stacked tabs, its legend shown, and the Pattern
@@ -754,7 +755,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t16-40-created-saved-reopened",
                       QStringList{"resize:1280x768"} + start
                           + QStringList{"appBar.tab.project", "open-cli-project:pd-xray-cwl_lif_single", experiment, basic, "expand:group.experiments",
-                      "experiments.create", "save-as:created", "open-project:created", experiment, "mainArea.blocks.box",
+                      "experiments.create", "choose:Create", "save-as:created", "open-project:created", experiment, "mainArea.blocks.box",
                        "choose:experiment1 · experiment1.edi", text, "scroll-to:text.view:_data_range"}});
     // The Correlations tab: empty before a fit, the fitted matrix, a correlation level and a parameter
     // count typed into the toolbar, and a joint fit's two experiments.
@@ -829,7 +830,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t17-77-reset", {"appBar.button.reset"}});
     // 8: a created experiment's Load data… button, left-aligned under Data file.
     steps_.push_back({"t17-24-load-data", start + open_example("pd-neut-cwl_cosio-d20")
-                                              + QStringList{experiment, basic, "expand:group.experiments", "experiments.create"}});
+                                              + QStringList{experiment, basic, "expand:group.experiments", "experiments.create", "choose:Create"}});
     steps_.push_back({"t17-24b-load-data-dark", {"theme:dark"}});
     // Duplicate experiment and Duplicate structure, and the disabled Load from COD (the owner, 2026-10-11).
     steps_.push_back({"t17-60-duplicate-experiment", {"theme:light", "mainArea.blocks.up", "experiments.duplicate"}});
@@ -1248,9 +1249,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     // A scan opened from the file EDI_DEMO_SCAN_PROJECT names, its pages, then Fit and Reset, which stop the run when
     // disabled. Run only when asked (`--demo-only scan-open-`).
-    // The scale check's GUI stall probe (EDI_STALL_PROBE): a series of joint fits, EDI_DEMO_SCAN_PROJECT, opened, its
-    // Stacked and Map views shown, fitted to the end with each view in turn, then its Evolution. Run only when asked
-    // (`--demo-only stall-`).
+    // The scale check's GUI stall probe (EDI_STALL_PROBE): the scan EDI_DEMO_SCAN_PROJECT opened, then fitted with its
+    // Evolution shown, stopped after 1500 files. Run only when asked (`--demo-only stall-`).
     // The synthetic 100-point series opened from the examples list (its collection entry downloaded), then shown on the
     // Experiment page with its views. Run only when asked (`--demo-only examplecheck-`).
     // The chart-consistency review's set: every chart view of the Experiment and Analysis pages for the series
@@ -1890,7 +1890,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // holds within one mode.
     if (only == QLatin1String("e58-experimentnames")) {
         steps_.push_back({"e58-experimentnames-00-two", {"preference:loggingLevel=Info", "resize:1496x900", "open-cli-project:pd-neut-cwl_lbco-hrpt", "appBar.tab.experiment",
-                                               "wait-settled", "expand:group.experiments", "experiments.create", "wait-settled"}});
+                                               "wait-settled", "expand:group.experiments", "experiments.create", "choose:Create", "wait-settled"}});
         int n = 0;
         for (const QString& name : {QStringLiteral("experiment1"), QStringLiteral("experiment_high_temp"), QStringLiteral("experiment_high_temp_new")}) {
             steps_.push_back({QStringLiteral("e58-experimentnames-%1-name-%2").arg(++n, 2, 10, QLatin1Char('0')).arg(name.size()),
@@ -1912,7 +1912,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         for (const QString& project : projects) {
             const bool scan = !project.contains(QLatin1String("lbco"));
             QStringList open{"preference:loggingLevel=Info", "preference:sideBarWidthMode=auto", "resize:1496x900", project, "appBar.tab.experiment", "wait-settled", "expand:group.experiments"};
-            if (!scan) open << "experiments.create";
+            if (!scan) open << "experiments.create" << "choose:Create";
             steps_.push_back({QStringLiteral("e58-datablocks-%1-open").arg(++n, 2, 10, QLatin1Char('0')),
                               open + QStringList{"wait-settled", "wait-settled"}});
             steps_.push_back({QStringLiteral("e58-datablocks-%1-named").arg(++n, 2, 10, QLatin1Char('0')),
@@ -2440,12 +2440,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"stall-1-opened",
                           {"resize:1480x800", "open-project:" + qEnvironmentVariable("EDI_DEMO_SCAN_PROJECT"),
                            "appBar.tab.experiment", basic}});
-        steps_.push_back({"stall-2-stacked", {"mainArea.tab.stacked"}});
-        steps_.push_back({"stall-3-map", {"mainArea.tab.map"}});
-        steps_.push_back({"stall-4-fitting", {analysis, basic, "mainArea.tab.stacked", "statusBar.fit.button",
-                                              "wait-files:30", "capture-now"}});
-        steps_.push_back({"stall-5-fitting-map", {"mainArea.tab.map", "wait-files:65", "capture-now"}});
-        steps_.push_back({"stall-6-fitted", {"mainArea.tab.evolution", "wait-files:100", "wait-fit"}});
+        // Fitted with Evolution open, as a long scan is watched: every file's result reaches the window while the
+        // fit goes on (the owner's freeze, 2026-12-09). Stopped after 1500 files.
+        steps_.push_back({"stall-2-evolution", {analysis, "statusBar.fit.button", "wait-files:20", "mainArea.tab.evolution", "capture-now"}});
+        steps_.push_back({"stall-3-fitting", {"wait-files:1500", "capture-now"}});
+        steps_.push_back({"stall-4-stopped", {"statusBar.fit.button", "wait-fit"}});
     }
     if (only.startsWith(QLatin1String("scan-open-"))) {
         steps_.push_back({"scan-open-1-opened",
@@ -3360,7 +3359,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                 : QStringLiteral("open-project:") + prepared;
         steps_.push_back({"perf-162f", {scan, "timed-fit:162", "timed-reset"}});
         steps_.push_back({"perf-control-partial", {scan, "timed-fit:162:40"}});
-        steps_.push_back({"perf-control-refused", {scan, "remove-scan-data", "timed-fit:162"}});
+        // Always the driver's own copy: the prepared one keeps its data.
+        steps_.push_back({"perf-control-refused", {"open-cli-project:pd-neut-cwl_cosio-d20_scan-162f", "remove-scan-data",
+                                                   "timed-fit:162"}});
         // The scan views' frames on the 324-file scan, a 162-file scan's fit with every pattern drawn (the fit waiting
         // for each, or the display catching up) against the adaptive rule (edi ADR-0029), and slider steps on LBCO
         // before and after a fit (edi ADR-0041).
@@ -4508,6 +4509,11 @@ void DemoDriver::wait_joint_then(const std::function<void()>& next, int round, i
         next();
         return;
     }
+    // Linked data still downloading: the fit has not begun, and the polls count from its start.
+    if (fit != nullptr && fit->waitingForData()) {
+        QTimer::singleShot(50, this, [this, next, round] { wait_joint_then(next, round); });
+        return;
+    }
     if (left <= 0 || (fit != nullptr && !fit->running() && left < 1180)) {
         fail(QStringLiteral("step %1: the Joint fit never reached %2 while it ran")
                  .arg(steps_[current_].image, round >= 0 ? QStringLiteral("%1 points of its first round").arg(round) : QStringLiteral("its first iteration")));
@@ -5501,6 +5507,25 @@ void DemoDriver::next_action() {
             QTimer::singleShot(800 + static_cast<int>(groups->size()) * slot + 300, this, [this] { next_action(); });
             return;
         }
+        if (scripted_demo_ && action.startsWith(QLatin1String("open-example:"))) {
+            const QString id = action.mid(13);
+            auto* engine = qmlEngine(window_.contentItem());
+            auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+            if (session == nullptr) {
+                fail(QStringLiteral("cannot open '%1': no session").arg(id));
+                return;
+            }
+            const auto connected = connect(session, &Session::exampleOpenFinished, this,
+                [this, session, id](const QString&, bool opened) {
+                    if (opened) settle_then([this] { next_action(); });
+                    else fail(QStringLiteral("cannot open '%1': %2").arg(id, session->lastError()));
+                }, Qt::SingleShotConnection);
+            if (!session->openExample(id)) {
+                disconnect(connected);
+                fail(QStringLiteral("cannot open '%1': %2").arg(id, session->lastError()));
+            }
+            return;
+        }
         // The frame settles before the next action: a capture-now after it then shows an animation that starts there.
         if (action == QLatin1String("wait-settled")) {
             settle_then([this] { next_action(); });
@@ -5699,6 +5724,7 @@ void DemoDriver::next_action() {
         return;
     }
     const auto save = [this] {
+        if (scripted_demo_) print_status_messages();
         // The fast replay saves no image: the step's receipt, then the next step.
         if (replay_) {
             replay_end_step();
@@ -5892,8 +5918,8 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
             return QStringLiteral("%1: the expected successful fit result is unavailable").arg(title);
         const double pin = current.expectChi2;
         bool ok = false;
-        // "35.86 → 9.88" or "1.19×10³ → 1.06×10³": the value the fit ended at is the last. A value shown with
-        // a power of ten carries three significant digits, so it matches within half its last digit.
+        // "35.86 → 9.88", "1190 → 1060" or "1.42×10⁸": the value the fit ended at is the last. One of 1000 or more
+        // carries three significant digits, so it matches within half its third digit.
         static const QRegularExpression last(QStringLiteral(
             "([0-9]+)(?:\\.([0-9]+))?(?:\u00D710([\u207B]?)([\u2070\u00B9\u00B2\u00B3\u2074-\u2079]+))?\\D*$"));
         const auto match = last.match(fit->goodnessOfFit());
@@ -5909,6 +5935,8 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
                 if (!match.captured(3).isEmpty()) power = -power;
                 chi2 *= std::pow(10.0, power);
                 tolerance = std::max(tolerance, 0.5 * std::pow(10.0, power - static_cast<int>(decimals.size())));
+            } else if (match.captured(1).size() > 3) {
+                tolerance = std::max(tolerance, 0.5 * std::pow(10.0, static_cast<int>(match.captured(1).size()) - 3));
             }
         }
         // The values are read from two decimal strings, so 104.43 - 104.42 is a hair over 0.01.
@@ -6327,12 +6355,68 @@ void DemoDriver::wait_shown_then(const QString& object_name, const std::function
     });
 }
 
+struct DemoDriver::FitAttempt {
+    QPointer<FitViewModel> fit;
+    bool started = false;
+    bool stopped = false;  // by a later press of the button
+    QString refusal;       // why it did not start
+};
+
+void DemoDriver::watch_fit_attempt() {
+    const ProjectViewModel* project = open_project(window_);
+    FitViewModel* fit = project != nullptr ? project->fit() : nullptr;
+    // Pressed while a fit runs or downloads its data, the button stops that fit.
+    if (fit != nullptr && (fit->running() || fit->waitingForData())) {
+        if (!fit_attempt_ || fit_attempt_->fit != fit) {
+            fit_attempt_ = std::make_shared<FitAttempt>();
+            fit_attempt_->fit = fit;
+            fit_attempt_->started = fit->running();
+        }
+        fit_attempt_->stopped = true;
+        return;
+    }
+    fit_attempt_.reset();
+    if (fit == nullptr) return;
+    const auto attempt = std::make_shared<FitAttempt>();
+    attempt->fit = fit;
+    fit_attempt_ = attempt;
+    connect(fit, &FitViewModel::runningChanged, this, [attempt] {
+        if (attempt->fit && attempt->fit->running()) attempt->started = true;
+    });
+    connect(fit, &FitViewModel::refused, this, [attempt](const QString& reason) {
+        if (!attempt->started) attempt->refusal = reason;
+    });
+}
+
+bool DemoDriver::fit_not_started() {
+    if (!scripted_demo_ || !fit_attempt_ || fit_attempt_->started) return false;
+    const ProjectViewModel* project = open_project(window_);
+    if (project == nullptr || fit_attempt_->fit != project->fit()) return false;  // another project since
+    const QString why = fit_attempt_->stopped ? QStringLiteral("it was stopped while its data was downloaded") : fit_attempt_->refusal;
+    fail(QStringLiteral("step %1: the fit did not start%2")
+             .arg(steps_[current_].image, why.isEmpty() ? QString() : QStringLiteral(": ") + why));
+    return true;
+}
+
+bool DemoDriver::fit_stopped_short() {
+    if (!scripted_demo_ || !fit_attempt_ || !fit_attempt_->stopped) return false;
+    const ProjectViewModel* project = open_project(window_);
+    if (project == nullptr || fit_attempt_->fit != project->fit()) return false;  // another project since
+    fail(QStringLiteral("step %1: the fit was stopped before it got there").arg(steps_[current_].image));
+    return true;
+}
+
 void DemoDriver::wait_fit_then(const std::function<void()>& next, int waited_ms, int files) {
     QQmlEngine* engine = qmlEngine(window_.contentItem());
     auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
     const FitViewModel* fit = session != nullptr && session->project() != nullptr ? session->project()->fit() : nullptr;
+    // Linked data is downloaded before the fit runs, and an earlier run's file count stands meanwhile.
+    const bool downloading = fit != nullptr && fit->waitingForData();
     const bool running = fit != nullptr && fit->running();
-    if (!running || (files >= 0 && fit->scanFitted() >= files)) {
+    if (!downloading && fit_not_started()) return;
+    const bool reached = files >= 0 && fit != nullptr && fit->scanFitted() >= files;
+    if (!downloading && (!running || reached)) {
+        if (files >= 0 && !reached && fit_stopped_short()) return;
         next();
         return;
     }
@@ -6349,7 +6433,16 @@ void DemoDriver::wait_iteration_then(const std::function<void()>& next, int iter
     QQmlEngine* engine = qmlEngine(window_.contentItem());
     auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
     const FitViewModel* fit = session != nullptr && session->project() != nullptr ? session->project()->fit() : nullptr;
-    if (fit == nullptr || !fit->running() || fit->iterations().toInt() >= iteration) {
+    const bool downloading = fit != nullptr && fit->waitingForData();
+    if (!downloading && fit_not_started()) return;
+    const bool reached = fit != nullptr && fit->iterations().toInt() >= iteration;
+    if (!downloading && (fit == nullptr || !fit->running() || reached)) {
+        if (!reached) {
+            if (!fit_stopped_short())
+                fail(QStringLiteral("step %1: the fit ended at iteration %2, before iteration %3")
+                         .arg(steps_[current_].image).arg(fit != nullptr ? fit->iterations().toInt() : 0).arg(iteration));
+            return;
+        }
         next();
         return;
     }
@@ -6732,6 +6825,15 @@ bool DemoDriver::perform(const QString& action) {
         }
         return true;
     }
+    if (action == QLatin1String("start-fit")) {
+        const ProjectViewModel* project = open_project(window_);
+        const FitViewModel* fit = project != nullptr ? project->fit() : nullptr;
+        if (fit != nullptr && (fit->running() || fit->waitingForData())) {
+            fail(QStringLiteral("step %1: a fit is already running; wait for it first (wait-fit)").arg(steps_[current_].image));
+            return false;
+        }
+        return click(QStringLiteral("statusBar.fit.button"));
+    }
     if (action == QLatin1String("remove-scan-data")) {
         const QDir data(loaded_cli_project_ + QStringLiteral("/experiments/d20_scan"));
         if (loaded_cli_project_.isEmpty() || !QDir(data).removeRecursively()) {
@@ -6849,10 +6951,12 @@ bool DemoDriver::perform(const QString& action) {
         const bool save = action.startsWith(QLatin1String("save-as:"));
         const QString name = action.section(QLatin1Char(':'), 1);
         const QUrl directory = QUrl::fromLocalFile(QDir::isAbsolutePath(name) ? name : loaded_files_.filePath(name));
-        if (!save) {
-            loaded_cli_project_ = directory.toLocalFile();
-        }
-        if (session == nullptr || !(save ? session->saveAs(directory) : session->openProject(directory))) {
+        // Only open-cli-project's copy is the driver's to change (remove-scan-data).
+        if (!save) loaded_cli_project_.clear();
+        const bool copied = scripted_demo_ && QDir::isAbsolutePath(name);
+        if (session == nullptr || !(save     ? session->saveAs(directory)
+                                    : copied ? session->openProjectCopy(directory)
+                                             : session->openProject(directory))) {
             fail(QStringLiteral("step %1: %2 refused: %3")
                      .arg(steps_[current_].image, action, session ? session->lastError() : QStringLiteral("no session")));
             return false;
@@ -6913,6 +7017,38 @@ bool DemoDriver::perform(const QString& action) {
         send(QEvent::MouseButtonPress, Qt::LeftButton);
         send(QEvent::MouseButtonDblClick, Qt::LeftButton);
         send(QEvent::MouseButtonRelease, Qt::NoButton);
+        return true;
+    }
+    if (action.startsWith(QLatin1String("press:")) || action == QLatin1String("release")) {
+        // press:<name>:<x>,<y> holds the left button down on the item, at fractions of its size, until a later step's
+        // `release`, so a capture shows what a held press shows (a slider's value tooltip). Without fractions a slider
+        // is pressed on its handle, which leaves its value where it is.
+        const bool pressing = action != QLatin1String("release");
+        QPointF at = window_.property("demoHeldPoint").toPointF();
+        if (pressing) {
+            const QStringList parts = action.mid(6).split(QLatin1Char(':'));
+            QQuickItem* item = find(parts.value(0), true);
+            auto* handle = item != nullptr ? item->property("handle").value<QQuickItem*>() : nullptr;
+            const QStringList fractions = parts.value(1).split(QLatin1Char(','), Qt::SkipEmptyParts);
+            if (item == nullptr || (fractions.size() != 2 && !fractions.isEmpty())) {
+                fail(QStringLiteral("step %1: cannot %2").arg(steps_[current_].image, action));
+                return false;
+            }
+            at = fractions.size() == 2 ? item->mapToScene(QPointF(fractions[0].toDouble() * item->width(),
+                                                                   fractions[1].toDouble() * item->height()))
+                 : handle != nullptr  ? handle->mapToScene(QPointF(handle->width() / 2, handle->height() / 2))
+                                      : item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+            window_.setProperty("demoHeldPoint", at);
+        } else if (!window_.property("demoHeldPoint").isValid()) {
+            fail(QStringLiteral("step %1: release without a press").arg(steps_[current_].image));
+            return false;
+        } else {
+            window_.setProperty("demoHeldPoint", QVariant());
+        }
+        QMouseEvent event(pressing ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, at,
+                          window_.mapToGlobal(at), Qt::LeftButton, pressing ? Qt::LeftButton : Qt::NoButton,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(&window_, &event);
         return true;
     }
     if (action.startsWith(QLatin1String("hover:"))) {
@@ -7029,6 +7165,11 @@ bool DemoDriver::perform(const QString& action) {
     }
     if (action == QLatin1String("check-layout")) {
         check_layout(steps_[current_].image);
+        return true;
+    }
+    // `check-badges`: every shown value, its badge and its unit lie side by side, none over another.
+    if (action == QLatin1String("check-badges")) {
+        check_badges(steps_[current_].image);
         return true;
     }
     if (action == QLatin1String("check-assistant-panel")) {
@@ -7592,8 +7733,14 @@ bool DemoDriver::perform(const QString& action) {
     if (action.startsWith(QLatin1String("unfold:")) || action.startsWith(QLatin1String("fold:"))) {
         const bool open = action.startsWith(QLatin1String("unfold:"));
         // The shown one: a hidden tab may hold a group of the same name (a category's Extras part).
-        if (QQuickItem* group = find(action.section(QLatin1Char(':'), 1), true); group != nullptr && drawn_on_tab(group))
+        const auto name = action.section(QLatin1Char(':'), 1);
+        auto* group = find(name, true);
+        if (group && drawn_on_tab(group) && (!scripted_demo_ || group->isEnabled())) {
             group->setProperty("collapsed", !open);
+        } else if (scripted_demo_) {
+            fail(QStringLiteral("step %1: group '%2' is unavailable").arg(steps_[current_].image, name));
+            return false;
+        }
         return true;
     }
     if (action.startsWith(QLatin1String("expand:"))) {
@@ -7885,7 +8032,9 @@ bool DemoDriver::click(const QString& object_name) {
     QQuickItem* item = navigation ? navigation_item(object_name, false) : find(object_name, true);
     const QRectF navigation_bounds = navigation ? visibleSceneRect(item) : QRectF();
     // A partly clipped navigation button can take a press inside the exposed part of its bounds.
-    if (item == nullptr || !item->isVisible() || !item->isEnabled() ||
+    const bool disabled = item && (!item->isEnabled() ||
+        (scripted_demo_ && item->property("clickable") == QVariant(false)));
+    if (item == nullptr || !item->isVisible() || disabled ||
         (navigation ? navigation_bounds.isEmpty() : !on_screen(item))) {
         if (navigation && item && item->isVisible() && item->isEnabled()) {
             log_navigation_geometry(window_, object_name, item);
@@ -7896,10 +8045,11 @@ bool DemoDriver::click(const QString& object_name) {
                  .arg(steps_[current_].image, object_name,
                       item == nullptr         ? QStringLiteral("missing")
                       : !item->isVisible()    ? QStringLiteral("hidden")
-                      : !item->isEnabled()    ? QStringLiteral("disabled")
+                      : disabled             ? QStringLiteral("disabled")
                                               : QStringLiteral("off screen")));
         return false;
     }
+    if (object_name == QLatin1String("statusBar.fit.button")) watch_fit_attempt();
     if (navigation) return click_item(item, navigation_bounds.center());
     return click_item(item);
 }
@@ -8030,7 +8180,7 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
             next();
             return;
         }
-        const int max_attempts = documentation_ && documentation_workflow_ != "creation"
+        const int max_attempts = scripted_demo_ || (documentation_ && documentation_workflow_ != "creation")
                                      ? kSettleMaxAttempts * 10 : kSettleMaxAttempts;
         // A large scan's pages take longer to prepare than any animation runs: the bound starts when they are ready.
         if (preparing && ++preparing_attempts_ <= kSettleMaxAttempts * 20) {
@@ -8553,6 +8703,72 @@ QString contract_rule(const QString& kind, const QString& path, const QString& t
     return QString();
 }
 }  // namespace
+
+// A value's text, its badge (a shared or constrained value's) and its unit, in the window: the unit is the value
+// cell's own placeholder in a field, the row's units cell in the parameter table. Any two that overlap fail the run.
+void DemoDriver::check_badges(const QString& frame) {
+    const QRectF window(0, 0, window_.width(), window_.height());
+    QStringList overlaps;
+    int checked = 0;
+    const auto shown = [](const QQuickItem* item) {
+        for (const QQuickItem* at = item; at != nullptr; at = at->parentItem())
+            if (!at->isVisible() || at->opacity() <= 0.0) return false;
+        return true;
+    };
+    const std::function<QQuickItem*(QQuickItem*, const QString&)> named = [&named](QQuickItem* at, const QString& name) -> QQuickItem* {
+        for (QQuickItem* child : at->childItems()) {
+            if (child->objectName() == name) return child;
+            if (QQuickItem* deeper = named(child, name)) return deeper;
+        }
+        return nullptr;
+    };
+    const auto textRect = [](QQuickItem* host) {
+        QRectF first;
+        QRectF last;
+        const int length = host->property("length").toInt();
+        QMetaObject::invokeMethod(host, "positionToRectangle", Q_RETURN_ARG(QRectF, first), Q_ARG(int, 0));
+        QMetaObject::invokeMethod(host, "positionToRectangle", Q_RETURN_ARG(QRectF, last), Q_ARG(int, length));
+        return host->mapRectToScene(QRectF(first.x(), first.y(), last.x() - first.x(), first.height()));
+    };
+    const auto meets = [](const QRectF& a, const QRectF& b) {
+        const QRectF both = a.intersected(b);
+        return both.width() > 0.5 && both.height() > 0.5;
+    };
+    const std::function<void(QQuickItem*)> walk = [&](QQuickItem* at) {
+        for (QQuickItem* child : at->childItems()) {
+            walk(child);
+            if (!child->property("badgeSpace").isValid() || !child->property("length").isValid() || !shown(child)) continue;
+            if (child->property("length").toInt() == 0) continue;
+            const QRectF value = textRect(child);
+            if (!value.intersects(window)) continue;
+            std::vector<std::pair<QString, QRectF>> parts{{QStringLiteral("value"), value}};
+            for (QQuickItem* inner : child->childItems()) {
+                if (inner->objectName().startsWith(QLatin1String("valueBadge.")) && inner->isVisible())
+                    parts.emplace_back(QStringLiteral("badge"), inner->mapRectToScene(QRectF(0, 0, inner->width(), inner->height())));
+                const QString className = QString::fromLatin1(inner->metaObject()->className());
+                if (className.contains(QLatin1String("PlaceholderText")) && inner->isVisible() && !inner->property("text").toString().isEmpty()) {
+                    const double left = inner->property("leftPadding").toDouble();
+                    parts.emplace_back(QStringLiteral("unit"), inner->mapRectToScene(QRectF(left, 0, inner->property("contentWidth").toDouble(), inner->height())));
+                }
+            }
+            const QString name = child->objectName();
+            if (name.startsWith(QLatin1String("parameters.value."))) {
+                const QString units = QStringLiteral("parameters.units.") + name.mid(17);
+                if (QQuickItem* unit = child->parentItem() != nullptr ? named(child->parentItem(), units) : nullptr;
+                    unit != nullptr && shown(unit) && !unit->property("text").toString().isEmpty())
+                    parts.emplace_back(QStringLiteral("unit"), unit->mapRectToScene(QRectF(unit->property("leftPadding").toDouble(), 0, unit->property("contentWidth").toDouble(), unit->height())));
+            }
+            ++checked;
+            for (std::size_t i = 0; i < parts.size(); ++i)
+                for (std::size_t j = i + 1; j < parts.size(); ++j)
+                    if (meets(parts[i].second, parts[j].second))
+                        overlaps << QStringLiteral("%1 '%2': %3 over %4").arg(item_path(child), child->property("text").toString(), parts[i].first, parts[j].first);
+        }
+    };
+    walk(window_.contentItem());
+    qInfo().noquote() << QStringLiteral("badge check at %1: %2 value(s), %3 overlap(s)").arg(frame).arg(checked).arg(overlaps.size());
+    if (!overlaps.isEmpty()) fail(QStringLiteral("badge check at %1: %2").arg(frame, overlaps.join(QStringLiteral("; "))));
+}
 
 void DemoDriver::check_layout(const QString& frame) {
     // No summary asked for: an ordinary demo run. One asked for but not writable fails the run, so a check that wrote
@@ -9916,7 +10132,41 @@ bool DemoDriver::timed_slider(int count) {
     return true;
 }
 
+void DemoDriver::print_status_messages() {
+    auto* engine = qmlEngine(window_.contentItem());
+    auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+    if (!session || current_ >= steps_.size()) return;
+    auto* messages = session->loadWarnings();
+    const auto roles = messages->roleNames();
+    for (int row = 0; row < messages->rowCount(); ++row) {
+        const auto index = messages->index(row, 0);
+        const auto severity = messages->data(index, roles.key("severity")).toString();
+        const auto text = messages->data(index, roles.key("message")).toString();
+        std::fprintf(stderr, "status-bar [%s] %s: %s\n",
+                     qPrintable(severity), qPrintable(steps_[current_].image), qPrintable(text));
+    }
+}
+
 void DemoDriver::fail(const QString& message) {
+    if (scripted_demo_) {
+        print_status_messages();
+        if (current_ < steps_.size()) {
+            const QString path = output_dir_.filePath(steps_[current_].image + QStringLiteral("-failed.png"));
+            if (!grab().save(path)) qWarning() << "demo could not save" << path;
+        }
+        QSet<QString> controls;
+        const auto collect = [this, &controls](const auto& visit, QQuickItem* item) -> void {
+            if (!item->objectName().isEmpty() && item->isEnabled() && item->property("clickable") != QVariant(false) &&
+                drawn_on_tab(item) && on_screen(item)) {
+                controls.insert(item->objectName());
+            }
+            for (auto* child : item->childItems()) visit(visit, child);
+        };
+        collect(collect, window_.contentItem());
+        auto names = controls.values();
+        names.sort();
+        std::fprintf(stderr, "Valid controls on this screen: %s\n", qPrintable(names.join(QStringLiteral(", "))));
+    }
     if (documentation_) {
         grab().save(output_dir_.filePath("failure.png"));
         saveDocumentationManifest("failed", message);

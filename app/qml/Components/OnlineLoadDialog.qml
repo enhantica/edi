@@ -22,6 +22,9 @@ AppDialog {
     property ProjectViewModel project: null
     // The experiment measured data goes into; null creates one from the entry's radiation and technique.
     property ExperimentViewModel targetExperiment: null
+    // Whether the measured data is added to the target as datasets of it (ADR-0134): the menu's intent, held here and
+    // handed to the project only with the delivered files, so a closed or failed search leaves none behind.
+    property bool joining: false
     readonly property OnlineSearch search: Session.onlineSearch
     // The source row that reads a typed web address instead of a collection.
     readonly property bool webAddress: search.sourceId === "web"
@@ -34,9 +37,14 @@ AppDialog {
     readonly property int selectedRow: selectedRows.length === 1 ? selectedRows[0] : -1
     readonly property bool canLoad: (selectedRow >= 0 || (kind === "data" && selectedRows.length > 1)) && !search.busy && project !== null
     // Several measured data files downloaded for the page to ask how to load (Load N datasets as).
-    signal datasetsReady(var files, var experiment, var origins)
+    signal datasetsReady(var files, var experiment, var origins, bool joining)
+    // One downloaded file holding a series of `patterns`, for the page to ask whether to load them all, as From file….
+    signal seriesReady(url file, var experiment, int patterns)
     // Closed, the window's loads in flight end: they neither write nor report (edi ADR-0069 operations).
-    onClosed: dialog.search.cancelLoads()
+    onClosed: {
+        dialog.countedFile = null;
+        dialog.search.cancelLoads();
+    }
 
     objectName: "onlineLoad"
     tutorialAllowsEmptyArea: true
@@ -75,9 +83,10 @@ AppDialog {
         }
     }
 
-    function openFor(kind, experiment) {
+    function openFor(kind, experiment, joining = false) {
         dialog.kind = kind;
         dialog.targetExperiment = experiment ?? null;
+        dialog.joining = joining;
         dialog.deliveryMessage = "";
         results.clearSelection();
         search.kind = kind;
@@ -238,7 +247,7 @@ AppDialog {
                 return;
             dialog.close();
             // The entries count as loaded only when the load the recipient starts with them ends with the data in.
-            dialog.datasetsReady(files, target, origins);
+            dialog.datasetsReady(files, target, origins, dialog.joining);
         }
         function onFileReady(kind, file, entry, project, target, newTarget) {
             if (!dialog.visible || dialog.project === null)
@@ -256,25 +265,69 @@ AppDialog {
             else if (!newTarget && target === null) {
                 dialog.deliveryMessage = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
                 return;
-            } else if (!newTarget)
-                done = dialog.project.loadDataInto(target, file, entry.origin);
-            else {
+            } else if (!newTarget) {
+                const request = target.sampleForm !== ExperimentViewModel.SingleCrystal ? dialog.project.countFilePatterns(file) : 0;
+                if (request !== 0) {
+                    dialog.countedFile = {
+                        request: request,
+                        project: project,
+                        target: target,
+                        file: file,
+                        entry: entry
+                    };
+                    return;
+                }
+                dialog.loadInto(target, file, entry);
+                return;
+            } else {
                 const type = dialog.typeTokens(entry);
                 done = dialog.project.loadDataIntoNewExperiment(file, type.sampleForm, type.beamMode, type.radiationProbe, entry.origin);
             }
-            if (done) {
-                // A started data load ends later; a structure or an experiment file is loaded now.
-                const load = kind !== "structure" && kind !== "experiment" ? dialog.project.startedDataLoad() : 0;
-                if (load !== 0)
-                    dialog.pendingDataEntry = {
-                        kind: kind,
-                        id: entry.id,
-                        load: load
-                    };
-                else
-                    AppState.onlineEntryLoaded(kind, entry.id);
-                dialog.close();
+            if (done)
+                dialog.settleLoaded(kind, entry);
+        }
+    }
+    // A started data load ends later; a structure or an experiment file is loaded now.
+    function settleLoaded(kind, entry) {
+        const load = kind !== "structure" && kind !== "experiment" ? dialog.project.startedDataLoad() : 0;
+        if (load !== 0)
+            dialog.pendingDataEntry = {
+                kind: kind,
+                id: entry.id,
+                load: load
+            };
+        else
+            AppState.onlineEntryLoaded(kind, entry.id);
+        dialog.close();
+    }
+    function loadInto(target, file, entry) {
+        dialog.project.setDataJoin(dialog.joining ? target : null);
+        if (dialog.project.loadDataInto(target, file, entry.origin))
+            dialog.settleLoaded("data", entry);
+    }
+    // A downloaded NeXus or HDF5 file whose patterns a worker counts; closing the window drops it.
+    property var countedFile: null
+    Connections {
+        target: dialog.countedFile !== null ? dialog.countedFile.project : null
+        function onFilePatternsCounted(request: int, patterns: int) {
+            const counted = dialog.countedFile;
+            if (counted === null || request !== counted.request)
+                return;
+            dialog.countedFile = null;
+            if (counted.project !== dialog.project)
+                return;
+            if (counted.target === null) {
+                dialog.deliveryMessage = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
+                return;
             }
+            if (patterns < 2) {
+                dialog.loadInto(counted.target, counted.file, counted.entry);
+                return;
+            }
+            dialog.project.noteDownloaded(counted.file, counted.entry.origin);
+            dialog.project.setDataJoin(dialog.joining ? counted.target : null);
+            dialog.close();
+            dialog.seriesReady(counted.file, counted.target, patterns);
         }
     }
     // One field of the form: a text field with its title and hint inside, or, for a field with values to choose from
@@ -342,7 +395,7 @@ AppDialog {
                 model: dialog.search.sources
                 currentIndex: Math.max(0, dialog.search.sources.indexOfKey(dialog.search.sourceId))
                 // The shown name follows the chosen source, also after the kind's source list was rebuilt.
-                displayText: Session.onlineSources.nameOf(dialog.search.sourceId)
+                displayText: dialog.search.sourceName
                 onActivated: index => {
                     dialog.deliveryMessage = "";
                     dialog.search.sourceId = dialog.search.sources.keyAt(index);
@@ -429,8 +482,8 @@ AppDialog {
                     width: parent.width
                     visible: text !== "" && !alternative.visible
                     elide: Text.ElideRight
-                    color: dialog.search.message !== "" || dialog.deliveryMessage !== "" ? EaStyle.Colors.themeForegroundHighlight : EaStyle.Colors.themeForegroundMinor
-                    text: dialog.search.message !== "" ? dialog.search.message : dialog.deliveryMessage !== "" ? dialog.deliveryMessage : dialog.search.searched && dialog.search.results.count === 0 && dialog.search.total <= 0 ? qsTr("Nothing found") : ""
+                    color: dialog.search.progress === "" && (dialog.search.message !== "" || dialog.deliveryMessage !== "") ? EaStyle.Colors.themeForegroundHighlight : EaStyle.Colors.themeForegroundMinor
+                    text: dialog.search.progress !== "" ? dialog.search.progress : dialog.search.message !== "" ? dialog.search.message : dialog.deliveryMessage !== "" ? dialog.deliveryMessage : dialog.search.searched && dialog.search.results.count === 0 && dialog.search.total <= 0 ? qsTr("Nothing found") : ""
                     HoverHandler {
                         id: messageHover
                     }
@@ -462,8 +515,7 @@ AppDialog {
             text: dialog.countText()
         }
 
-        // The results, this kind only. Every column fits its content after each answer; the one named in
-        // spreadColumns takes what is left and elides (Reference for structures, Description otherwise).
+        // The result columns share the dialog's width. A direct URL supplies an ID and a file name.
         DataTable {
             id: results
             objectName: "onlineLoad.results"
@@ -477,13 +529,9 @@ AppDialog {
             sourceModel: dialog.search.results
             defaultInfoText: dialog.search.searched ? qsTr("No entries") : qsTr("Search to list entries")
             readonly property bool structures: dialog.kind === "structure"
-            // Eight columns for every kind, so header and cells pair up; structures show no Description (a column the
-            // width of nothing, as the Experiments table hides one) and give Reference what is left, the other kinds
-            // give it to Description. Never wider than the popup: a row too narrow narrows its texts.
-            columns: structures ? [numberColumnWidth, -1, -1, 0.001, -1, -1, -1, -1] : [numberColumnWidth, -1, -1, -1, -1, -1, -1, -1]
-            spreadColumns: structures ? [7] : [3]
-            // Widths from column types, not rows (ADR-0103 rule 4): an id, then texts.
-            columnTypes: ["", "short", "text", "text", "text", "text", "text", "text"]
+            columns: dialog.webAddress ? [numberColumnWidth, -1, -1, 0.001, 0.001, 0.001, 0.001, 0.001] : [numberColumnWidth, -1, -1, structures ? 0.001 : -1, -1, -1, -1, -1]
+            spreadColumns: dialog.webAddress ? [1, 2] : structures ? [1, 6, 7] : [1, 3, 6]
+            columnTypes: ["", "text", "text", "text", "text", "short", "text", structures ? "text" : "short"]
             clip: true
             // A long COD answer loads 100 at a time: the next chunk is asked for one chunk ahead of the end.
             onContentYChanged: {
@@ -585,7 +633,7 @@ AppDialog {
                 EaComponents.ListViewLabel {
                     objectName: `onlineLoad.id.${row.index}`
                     horizontalAlignment: Text.AlignLeft
-                    elide: Text.ElideRight  // A long text ends with an ellipsis, the whole in its tooltip (the owner, 2026-11-10)
+                    elide: Text.ElideMiddle
                     text: row.model.id
                     ToolTip.text: row.source
                 }
@@ -626,7 +674,7 @@ AppDialog {
                     text: results.structures ? row.referenceStyled : row.instrument
                     color: linked && referenceHover.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
                     font.underline: linked && referenceHover.hovered
-                    ToolTip.text: results.structures ? row.reference : row.instrument
+                    fullText: results.structures ? row.reference : row.instrument
                     HoverHandler {
                         id: referenceHover
                         cursorShape: referenceCell.linked ? Qt.PointingHandCursor : Qt.ArrowCursor

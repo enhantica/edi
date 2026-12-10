@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures import experiment_blocks, wish_banks
 from tests.fixtures.metadata_transition import retired_source_fields, schema_six_inputs
 from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display import metadata_bytes
@@ -65,7 +66,7 @@ def test_declared_metadata_migration_is_exact_source_only(member, prior, current
         'Every scientific, measured, calculated, residual and other unowned byte stays exact'
     )
     assert metadata_bytes.records(raw, {'_edi.schema_version'}) == {'_edi.schema_version': '2'}, (
-        'This source schema is explicitly2, not the distinct canonical saved-schema3 boundary'
+        'The independently archived descriptor-only source uses schema two'
     )
     assert (
         hashlib.sha256(metadata_bytes.pre_catalogue_bytes(ROOT / name)).hexdigest() == retained
@@ -168,7 +169,7 @@ def test_description_reversal_has_no_unnamed_path_or_metadata_wildcard():
         (ROOT / 'tests/fixtures/table_display/source-uncertainties.json').read_text()
     )
     for name, row in rows.items():
-        live = (ROOT / name).read_bytes()
+        live = wish_banks.read_source(ROOT / name)
         current = schema_six_inputs.previous_profile_bytes(name, live)
         assert hashlib.sha256(current).hexdigest() == row['after_sha256'], (
             'Every admitted uncertainty edit binds the exact current source input'
@@ -248,11 +249,19 @@ CATALOGUE_INPUTS = [
 ]
 
 
+def catalogue_source(name, data=None):
+    if data is None:
+        data = experiment_blocks.read_source(ROOT / name)
+    return retired_source_fields.previous_live_bytes(
+        name, metadata_bytes.previous_example_description(data)
+    )
+
+
 @pytest.mark.parametrize(('name', 'prior', 'current', 'instrument', 'facility'), CATALOGUE_INPUTS)
 def test_catalogue_description_pairs_preserve_whole_newer_source(
     name, prior, current, instrument, facility
 ):
-    raw = retired_source_fields.previous_live_bytes(name, (ROOT / name).read_bytes())
+    raw = catalogue_source(name)
     assert hashlib.sha256(raw).hexdigest() == current, (
         'Required: catalogue description pairs preserve whole newer source.'
     )
@@ -290,9 +299,17 @@ def test_catalogue_description_pairs_preserve_whole_newer_source(
         assert metadata_bytes.records(retained, fields) == {}, (
             'Required: catalogue description pairs preserve whole newer source.'
         )
-        assert metadata_bytes.records(retained, {'_peak.type'}) == metadata_bytes.records(
+        archived_profile = metadata_bytes.records(retained, {'_peak.type'})
+        assert archived_profile and archived_profile == metadata_bytes.records(
             raw, {'_peak.type'}
-        ), 'Catalogue creation already owned its actual CWL/TOF profile spelling'
+        ), 'The full historical source pair retains its declared CWL or TOF function'
+        live = experiment_blocks.read_source(ROOT / name)
+        assert metadata_bytes.records(live, {'_edi.schema_version'}) == {
+            '_edi.schema_version': '6'
+        }, 'The live catalogue experiment uses the declared schema-six vocabulary'
+        assert metadata_bytes.records(live, {'_peak_profile.function', '_peak.type'}) == {
+            '_peak_profile.function': archived_profile['_peak.type'].replace('-', '_')
+        }, 'The live profile selector uses the schema-six spelling of the historical function'
     assert metadata_bytes.remainder(raw, fields) == metadata_bytes.remainder(retained, fields), (
         'Required: catalogue description pairs preserve whole newer source.'
     )
@@ -307,10 +324,10 @@ def test_catalogue_whole_pair_refuses_unowned_or_malformed_changes(
     tmp_path, monkeypatch, pair, damage
 ):
     name, prior, current, instrument, _facility = pair
-    raw = (ROOT / name).read_bytes()
-    assert (
-        hashlib.sha256(retired_source_fields.previous_live_bytes(name, raw)).hexdigest() == current
-    ), 'Required: catalogue whole pair refuses unowned or malformed changes.'
+    raw = experiment_blocks.read_source(ROOT / name)
+    assert hashlib.sha256(catalogue_source(name, raw)).hexdigest() == current, (
+        'Required: catalogue whole pair refuses unowned or malformed changes.'
+    )
     path = tmp_path / name
     path.parent.mkdir(parents=True)
     path.write_bytes(raw)
@@ -348,7 +365,7 @@ def test_catalogue_reversal_refuses_cross_source_pair_and_leaves_unlisted_paths_
     name, prior, current, instrument, facility
 ):
     del prior, current, instrument, facility
-    raw = retired_source_fields.previous_live_bytes(name, (ROOT / name).read_bytes())
+    raw = catalogue_source(name)
     other = next(row[0] for row in CATALOGUE_INPUTS if row[0] != name)
     with pytest.raises(
         AssertionError,
@@ -378,10 +395,20 @@ def test_catalogue_complete_input_pin_needs_only_its_description_lineage(project
         assert_retired_source_fields_require_complete_current_and_archived_bytes()
     digest = hashlib.sha256()
     source = ROOT / project
-    for path in sorted(source.rglob('*')):
-        if path.is_file():
-            digest.update(path.relative_to(source).as_posix().encode() + b'\0')
-            digest.update(metadata_bytes.pre_catalogue_bytes(path))
+    packed = experiment_blocks.packed_experiment(source)
+    if packed is not None:
+        declaration = b'_edi.dataset_id wish\n'
+        for block in experiment_blocks.unpack(packed.read_bytes()).values():
+            for damaged in (
+                block.replace(declaration, b'', 1),
+                block.replace(declaration, b'_edi.dataset_id wrong\n', 1),
+                block.replace(declaration, declaration * 2, 1),
+            ):
+                with pytest.raises(AssertionError, match="declare dataset 'wish' exactly once"):
+                    experiment_blocks.historical_bank_bytes(damaged, 'wish')
+    for path in sorted(experiment_blocks.source_files(source)):
+        digest.update(path.relative_to(source).as_posix().encode() + b'\0')
+        digest.update(metadata_bytes.pre_catalogue_bytes(path))
     assert digest.hexdigest() == pin, (
         'No historical profile-token reversal or sampled output may enter this catalogue lineage'
     )
@@ -396,10 +423,10 @@ def test_catalogue_reversal_refuses_real_scientific_and_data_edits(
     tmp_path, monkeypatch, pair, damage
 ):
     name, prior, current, _instrument, _facility = pair
-    raw = (ROOT / name).read_bytes()
-    assert (
-        hashlib.sha256(retired_source_fields.previous_live_bytes(name, raw)).hexdigest() == current
-    ), 'Required: catalogue reversal refuses real scientific and data edits.'
+    raw = experiment_blocks.read_source(ROOT / name)
+    assert hashlib.sha256(catalogue_source(name, raw)).hexdigest() == current, (
+        'Required: catalogue reversal refuses real scientific and data edits.'
+    )
     path = tmp_path / name
     path.parent.mkdir(parents=True)
     path.write_bytes(raw)
@@ -433,7 +460,10 @@ def assert_retired_source_fields_require_complete_current_and_archived_bytes():
 
     for name, row in retired_source_fields.rows().items():
         raw = source_bytes(
-            name, schema_six_inputs.previous_profile_bytes(name, (ROOT / name).read_bytes())
+            name,
+            schema_six_inputs.previous_profile_bytes(
+                name, experiment_blocks.read_source(ROOT / name)
+            ),
         )
         before = retired_source_fields.previous_bytes(name, raw)
         assert (

@@ -66,7 +66,7 @@
         },
         {
           "title": "Judge the template fit",
-          "text": "In the **bm01** row, **Rexp**, the best Rwp the uncertainties allow, is about 4×10⁻⁴ %: the uncertainties are tiny, so the reduced χ² is huge even for a close fit. Judge the fit by **Rwp**, the weighted misfit, about 4.5 %, which one common factor on every uncertainty leaves unchanged, and by **Rp**, about 3.9 %.",
+          "text": "In the **bm01** row, **Rexp**, the best Rwp the uncertainties allow, is about 0.0004 %: the uncertainties are tiny, so the reduced χ² is huge even for a close fit. Judge the fit by **Rwp**, the weighted misfit, about 4.5 %, which one common factor on every uncertainty leaves unchanged, and by **Rp**, about 3.9 %.",
           "page": "analysis",
           "target": "fit.results.agreement"
         },

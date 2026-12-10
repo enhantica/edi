@@ -330,7 +330,7 @@ def test_native_value_iterable_collection_captures_named_banks_and_refuses_inven
         calc_status=['incl', 'excl'],
         axis=lambda: [10.5, 11.5],
     )
-    rows = {'bank-a': SimpleNamespace(data=data), 'bank-b': SimpleNamespace(data=data)}
+    rows = {name: SimpleNamespace(name=name, data=data) for name in ('bank-a', 'bank-b')}
     collection = ValueIterable(rows)
     assert all(actual is rows[name] for actual, name in zip(collection, rows, strict=True)), (
         'The native keyed collection iterates real fixture values, never dictionary keys'
@@ -352,9 +352,16 @@ def test_native_value_iterable_collection_captures_named_banks_and_refuses_inven
             assert np.array_equal(saved[name + '__calc_status'], np.array(data.calc_status)), (
                 'The captured bank must preserve its actual inclusion/exclusion statuses'
             )
+    grouped = SimpleNamespace(
+        name='wish', datasets=(SimpleNamespace(name='wish', banks=tuple(rows.values())),)
+    )
+    owner.experiments = ValueIterable({'wish': grouped})
+    assert written.capture_arrays(owner, tmp_path, banks, 'grouped.npz').keys() == wanted, (
+        'One dataset with two banks captures the original bank names and every array'
+    )
     for label, changed in [
         ('missing', {'bank-a': rows['bank-a']}),
-        ('extra', {**rows, 'bank-c': SimpleNamespace(data=data)}),
+        ('extra', {**rows, 'bank-c': SimpleNamespace(name='bank-c', data=data)}),
     ]:
         owner.experiments = ValueIterable(changed)
         target = label + '.npz'

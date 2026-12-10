@@ -15,6 +15,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <memory>
 #include <string>
@@ -71,11 +72,23 @@ qint64 bounded(std::uint64_t limit) {
 
 bool success(int status) { return status >= 200 && status < 300; }
 
+std::atomic<bool> reads_stopped{false};
+
 }  // namespace
+
+void stop_worker_reads() { reads_stopped = true; }
+bool worker_reads_stopped() { return reads_stopped; }
 
 #ifndef Q_OS_WASM
 edi::online::FileReply download_to_file(const std::string& url, const std::string& path, std::uint64_t limit) {
+    return download_watched(url, path, limit, {});
+}
+
+edi::online::FileReply download_watched(const std::string& url, const std::string& path, std::uint64_t limit,
+                                        const DownloadGoing& going) {
     edi::online::FileReply answer;
+    qint64 total = -1;
+    bool stopped = false;
     QFile out(QString::fromStdString(path));
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         answer.error = path + " could not be written";
@@ -95,7 +108,8 @@ edi::online::FileReply download_to_file(const std::string& url, const std::strin
             return false;
         }
         answer.bytes += static_cast<std::uint64_t>(piece.size());
-        return true;
+        stopped = going && !going(static_cast<qint64>(answer.bytes), total);
+        return !stopped;
     };
     if (!address.isValid() || !address.scheme().startsWith(QLatin1String("http"))) {
         QFile source(address.isLocalFile() ? address.toLocalFile() : QString::fromStdString(url));
@@ -104,6 +118,7 @@ edi::online::FileReply download_to_file(const std::string& url, const std::strin
             answer.outage = !source.exists();
             return answer;
         }
+        total = source.size();
         // At most one byte past what is left, so a file that grew since is refused without reading on.
         for (;;) {
             const std::uint64_t left = limit - answer.bytes;
@@ -137,7 +152,9 @@ edi::online::FileReply download_to_file(const std::string& url, const std::strin
                 }
                 return;
             }
-            while (reply->bytesAvailable() > 0)
+            if (const QVariant declared = reply->header(QNetworkRequest::ContentLengthHeader); declared.isValid())
+                total = declared.toLongLong();
+            while (!stopped && reply->bytesAvailable() > 0)
                 if (!take(reply->read(kChunkBytes))) {
                     reply->abort();
                     return;
@@ -146,10 +163,21 @@ edi::online::FileReply download_to_file(const std::string& url, const std::strin
         QEventLoop loop;
         QObject::connect(reply.get(), &QNetworkReply::readyRead, &loop, drain);
         QObject::connect(reply.get(), &QNetworkReply::finished, &loop, &QEventLoop::quit);
+        QTimer closing;
+        QObject::connect(&closing, &QTimer::timeout, &loop, [&reply] {
+            if (worker_reads_stopped()) reply->abort();
+        });
+        // A download nobody waits for ends also while its host sends nothing.
+        QObject::connect(&closing, &QTimer::timeout, &loop, [&] {
+            if (stopped || !going || going(static_cast<qint64>(answer.bytes), total)) return;
+            stopped = true;
+            reply->abort();
+        });
+        closing.start(100);
         if (!reply->isFinished()) loop.exec();
-        if (!too_long && !unwritten) drain();
+        if (!too_long && !unwritten && !stopped) drain();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (!too_long && !unwritten && (reply->error() != QNetworkReply::NoError || !success(status))) {
+        if (!too_long && !unwritten && !stopped && (reply->error() != QNetworkReply::NoError || !success(status))) {
             answer.error = cut ? url + " answered " + std::to_string(status) : url + ": " + reply->errorString().toStdString();
             answer.outage = cut ? status >= 500 : unreachable_error(reply->error(), status);
             return answer;
@@ -158,6 +186,8 @@ edi::online::FileReply download_to_file(const std::string& url, const std::strin
     out.close();
     if (too_long) {
         answer.error = url + " is longer than the " + std::to_string(limit) + " bytes its link records";
+    } else if (stopped) {
+        answer.error = url + " was not downloaded: the download was stopped";
     } else if (unwritten || out.error() != QFileDevice::NoError) {
         answer.error = path + " could not be written";
     } else {
@@ -235,6 +265,11 @@ void fetch_url(QObject* owner, QNetworkAccessManager*& manager, const QUrl& url,
                const FetchDone& done, const FetchProgress& progress) {
     const qint64 limit = bounded(limit_bytes);
     const auto longer = [limit](const QString& what) {
+#ifdef Q_OS_WASM
+        if (static_cast<std::uint64_t>(limit) == web_read_bytes)
+            return QCoreApplication::translate("OnlineSearch", "%1 is larger than the %2 MB the web app can load. Use the desktop app for it.")
+                .arg(QUrl(what).fileName()).arg(web_read_bytes / 1'000'000);
+#endif
         return QCoreApplication::translate("OnlineSearch", "%1 is longer than the %2 bytes expected").arg(what).arg(limit);
     };
     if (url.isLocalFile() || url.scheme().isEmpty()) {

@@ -635,8 +635,10 @@ ExperimentWorkflowSession {
     }
 
     function dataAction(project, name) {
-        const row = project.currentExperimentIndex;
-        click(pageControl("experiments.loadData." + row));
+        const row = project.currentExperimentGroup;
+        const firstLoad = !project.scan && project.currentExperiment.calculationOnly;
+        const rowAction = firstLoad ? "experiments.loadData." : "experiments.datasets.";
+        click(pageControl(rowAction + row));
         let menu;
         tryVerify(() => {
             settle();

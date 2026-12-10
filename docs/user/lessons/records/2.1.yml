@@ -574,7 +574,7 @@ steps:
   callouts:
   - title: Read the calculated pattern
     text: 'The app calculates the pattern as soon as lbco and hrpt are both in the project. The tallest peak, (1 1 1) near
-      2θ = 39°, reaches about 4.1×10³, on a grid from 10° to 160°. The example **pd-neut-cwl_lbco_simulation** of lesson 1.2
+      2θ = 39°, reaches about 4100, on a grid from 10° to 160°. The example **pd-neut-cwl_lbco_simulation** of lesson 1.2
       gives the same pattern. Lesson 2.2 compares with these numbers, so you need not keep this project. Next: lesson **2.2.
       Load from CIF and check it against the hand-built model** in **Home › Tutorials**.'
     page: experiment

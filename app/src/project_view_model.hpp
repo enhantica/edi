@@ -31,6 +31,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <unordered_map>
 #include <set>
 #include <stop_token>
 #include <string>
@@ -116,6 +117,7 @@ struct MagneticAnalysisInput {
 
 class OptionListModel;
 class RangeFetcher;
+class ScanDownloader;
 
 struct ImmutableAssistantResult;
 
@@ -164,7 +166,8 @@ class ExperimentListModel : public RowTableModel {
 
    public:
     explicit ExperimentListModel(QObject* parent);
-    void setExperiments(const QList<ExperimentViewModel*>& experiments, const edi::Project& project);
+    void setExperiments(const QList<ExperimentViewModel*>& experiments, const edi::Project& project,
+                        const QList<int>& blocks = {}, const edi::ExperimentGroup* group = nullptr);
     struct Dataset {
         QString file;
         QString outcome;
@@ -198,6 +201,37 @@ class ExperimentListModel : public RowTableModel {
     void showDatasetsOf(ExperimentViewModel* experiment);
     std::function<Dataset(int)> dataset_row_;  // set while the rows are a scan's datasets
     QPointer<ExperimentViewModel> dataset_experiment_;
+};
+
+// edi ADR-0134: the project's experiments, each a group of datasets: roles `name`, `experiment` (the first dataset's
+// ExperimentViewModel), `fitOutcome`, `datasetCount`, `typeTags` (the experiment type's chips, each a map of label, icon,
+// light, dark and outlined), `colorIndex` (its first dataset's), `fittingMode` (single, joint or sequential: how its datasets are fitted), `firstDataset`
+// (the index of its first dataset among the project's experiment blocks, or a scan's datasets) and `datasetsTag`, the
+// Datasets cell's ×N chip.
+class ExperimentGroupListModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to a project")
+
+   public:
+    explicit ExperimentGroupListModel(QObject* parent);
+    // A row's chips, for QML that measures the Type and Datasets columns: `typeTags`, or `datasetsTag` as one chip.
+    Q_INVOKABLE QVariantList tagsAt(int row, const QString& role) const;
+    struct Group {
+        QString name;
+        ExperimentViewModel* experiment = nullptr;
+        QString fit_outcome;
+        int dataset_count = 0;
+        QVariantList type_tags;
+        int color_index = 0;
+        QString fitting_mode;
+        int first_dataset = 0;
+        // How many of its datasets the last fit fitted (see dataset_fitted).
+        int fitted_count = 0;
+        int bank_count = 0;  // the single dataset's bank count, when it has several
+        bool banked = false;  // a dataset of it is a bank group, even one left with a single bank
+    };
+    void setGroups(const QList<Group>& groups);
 };
 
 // The open project. It owns the core Project and is the editor every write goes through: the core
@@ -238,6 +272,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(QString lastModified READ lastModified NOTIFY lastModifiedChanged)
     Q_PROPERTY(edi_app::StructureListModel* structures READ structures CONSTANT)
     Q_PROPERTY(edi_app::ExperimentListModel* experiments READ experiments CONSTANT)
+    // edi ADR-0134: the experiments as the Experiments table lists them, and the current one's datasets (a scan's
+    // files, else its experiment blocks; rows as `experiments`', `block` the index among those).
+    Q_PROPERTY(edi_app::ExperimentGroupListModel* experimentGroups READ experimentGroups CONSTANT)
+    Q_PROPERTY(edi_app::ExperimentListModel* datasets READ datasets CONSTANT)
+    Q_PROPERTY(int currentExperimentGroup READ currentExperimentGroup WRITE selectExperimentGroup NOTIFY currentExperimentGroupChanged)
+    Q_PROPERTY(int currentDatasetIndex READ currentDatasetIndex NOTIFY currentDatasetIndexChanged)
     Q_PROPERTY(edi_app::ParameterTableModel* parameters READ parameters CONSTANT)
     Q_PROPERTY(edi_app::AnalysisViewModel* analysis READ analysis CONSTANT)
     // Start fitting, its progress and its result.
@@ -270,9 +310,19 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(edi_app::OptionListModel* newExperimentSampleFormOptions READ newExperimentSampleFormOptions CONSTANT)
     Q_PROPERTY(edi_app::OptionListModel* newExperimentBeamModeOptions READ newExperimentBeamModeOptions CONSTANT)
     Q_PROPERTY(edi_app::OptionListModel* newExperimentRadiationProbeOptions READ newExperimentRadiationProbeOptions CONSTANT)
+    // The one dimensionality and polarisation a new experiment admits (ADR-0054), shown as the table shows them.
+    Q_PROPERTY(edi_app::OptionListModel* newExperimentDimensionalityOptions READ newExperimentDimensionalityOptions CONSTANT)
+    Q_PROPERTY(edi_app::OptionListModel* newExperimentPolarisationOptions READ newExperimentPolarisationOptions CONSTANT)
+    Q_PROPERTY(QString newExperimentDimensionalityToken READ newExperimentDimensionalityToken CONSTANT)
+    Q_PROPERTY(QString newExperimentPolarisationToken READ newExperimentPolarisationToken CONSTANT)
     Q_PROPERTY(QString newExperimentSampleFormToken READ newExperimentSampleFormToken NOTIFY newExperimentSampleFormTokenChanged)
     Q_PROPERTY(QString newExperimentBeamModeToken READ newExperimentBeamModeToken NOTIFY newExperimentBeamModeTokenChanged)
     Q_PROPERTY(QString newExperimentRadiationProbeToken READ newExperimentRadiationProbeToken NOTIFY newExperimentRadiationProbeTokenChanged)
+    Q_PROPERTY(edi_app::OptionListModel* newExperimentScatteringTypeOptions READ newExperimentScatteringTypeOptions CONSTANT)
+    // Create structure's choices (the owner, 2026-12-07): structure and calculation before the structure exists.
+    Q_PROPERTY(edi_app::OptionListModel* newStructureKindOptions READ newStructureKindOptions CONSTANT)
+    Q_PROPERTY(edi_app::OptionListModel* newStructureCalcMethodOptions READ newStructureCalcMethodOptions CONSTANT)
+    Q_PROPERTY(QString newExperimentScatteringTypeToken READ newExperimentScatteringTypeToken NOTIFY newExperimentScatteringTypeTokenChanged)
     // A scan project (sequential or independent mode over a declared scan): its experiment list is the scan's
     // datasets, and the current experiment index the shown dataset. `scanColumns`: one heading per extract
     // rule, with its unit ("temperature (K)").
@@ -302,6 +352,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(edi_app::DataLoadQuestion dataLoadQuestion READ dataLoadQuestion NOTIFY dataLoadQuestionChanged)
     Q_PROPERTY(bool askDataLoadOptions READ askDataLoadOptions WRITE setAskDataLoadOptions NOTIFY askDataLoadOptionsChanged)
     Q_PROPERTY(QString pendingCollectionData READ pendingCollectionData NOTIFY pendingCollectionDataChanged)
+    // A linked scan read on demand (the owner, 2026-12-09): how many of its datasets are local, of how many; 0 and 0
+    // without one. Told as files land, in batches.
+    Q_PROPERTY(int downloadLocal READ downloadLocal NOTIFY downloadLocalChanged)
+    Q_PROPERTY(int downloadTotal READ downloadTotal NOTIFY downloadTotalChanged)
     Q_PROPERTY(QStringList scanColumns READ scanColumns NOTIFY scanColumnsChanged)
     // The template dataset's place among the datasets (`_sequential_fit.template_file`), or -1.
     Q_PROPERTY(int templateIndex READ templateIndex NOTIFY templateIndexChanged)
@@ -426,6 +480,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString lastModified() const;
     StructureListModel* structures() const { return structure_list_; }
     ExperimentListModel* experiments() const { return experiment_list_; }
+    ExperimentGroupListModel* experimentGroups() const { return group_list_; }
+    ExperimentListModel* datasets() const { return dataset_list_; }
+    int currentExperimentGroup() const { return current_group_; }
+    int currentDatasetIndex() const;
+    // Make the experiment at `group` current: its dataset shown last, else its first.
+    Q_INVOKABLE void selectExperimentGroup(int group);
     ParameterTableModel* parameters() const { return parameters_; }
     AnalysisViewModel* analysis() const { return analysis_; }
     FitViewModel* fit() const { return fit_; }
@@ -447,9 +507,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool canCreateExperiment() const;
     bool scan() const { return scan_; }
     bool series() const;
-    int currentBank() const { return current_experiment_; }
+    int currentBank() const;
     void setCurrentBank(int bank);
     QStringList bankLabels() const;
+    Q_INVOKABLE int bankBlock(int bank) const;
     QString seriesName() const;
     QString seriesVariable() const;
     int seriesPointCount() const;
@@ -731,8 +792,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The same ordinary estimator with actual application/publication and preowned Undo.
     EditOutcome estimateBackgroundOutcome(EditOutcome* receipt = nullptr);
     Q_INVOKABLE void removeExperiment(int index);
-    // A new experiment without data (edi::simulation_experiment), selected: powder, constant wavelength,
-    // neutron, Bragg, linked to every structure. One undoable step, as a load of experiments is.
+    // edi ADR-0134: an experiment of the Experiments table removed with all its datasets, as one undoable step.
+    Q_INVOKABLE void removeExperimentGroup(int group);
+    Q_INVOKABLE void removeDataset(int row);
+    // A new experiment without data (edi::simulation_experiment), selected, of the pending new-experiment type
+    // (setNewExperimentType; powder, constant wavelength, neutron, Bragg until chosen), linked to every structure. One
+    // undoable step, as a load of experiments is.
     Q_INVOKABLE bool createExperiment();
     // Duplicate experiment: a copy of the current experiment with its data (edi::experiment_copy) named
     // `<name>_copy`, selected. Refused in a scan project, as Create experiment is. One undoable step.
@@ -776,6 +841,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // `origin`: the data collection entry or web address the file was downloaded from, so it may be linked (ADR-0130).
     Q_INVOKABLE bool loadDataInto(edi_app::ExperimentViewModel* experiment, const QUrl& file,
                                   const edi_app::CollectionOrigin& origin = {});
+    // The experiment the next data load adds datasets to (the Datasets group's Load data, ADR-0134), or null: the load
+    // replaces the chosen dataset's data as before.
+    Q_INVOKABLE void setDataJoin(edi_app::ExperimentViewModel* experiment) { data_join_ = experiment; }
+    // Whether the next load of files for `experiment` adds them to it as datasets.
+    Q_INVOKABLE bool joinsData(edi_app::ExperimentViewModel* experiment) const { return experiment != nullptr && data_join_ == experiment; }
     /// Several measured data files at once (owner, 2026-11-04), as one undoable change. `asScan` false: one new
     /// experiment per file, each a copy of `experiment`'s setup named after its file. `asScan` true: `experiment` becomes
     /// a scan's template and the files its datasets, copied into `scans/<name>` in the saved project's folder (a scan's
@@ -799,6 +869,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files);
     /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project.
     Q_INVOKABLE bool loadFirstPattern(edi_app::ExperimentViewModel* experiment, const QUrl& file);
+    /// Where a downloaded `file` came from, kept while the series question asks how to load it: loadDatasets and
+    /// loadFirstPattern of that file then link it to its address or entry instead of its temporary copy.
+    Q_INVOKABLE void noteDownloaded(const QUrl& file, const edi_app::CollectionOrigin& origin);
     /// The files' total size in bytes, for the Copy data into the project default (20 files, 50 MB).
     Q_INVOKABLE qint64 filesBytes(const QList<QUrl>& files) const;
     // Asked while `refused` is announced: the file the load making that refusal failed on, for the error popup to
@@ -889,6 +962,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The selected experiment's collection entry when its data is not here yet, else empty: the Experiment page says
     /// it is downloaded when a fit starts and offers Download.
     QString pendingCollectionData() const;
+    int downloadLocal() const;
+    int downloadTotal() const;
     /// Whether an experiment's data comes from a data collection and is not here yet (edi ADR-0069).
     bool needsCollectionData() const;
     // Whether any experiment links its data to a collection entry or a web address: a fit then prepares it first,
@@ -900,6 +975,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void fetchCollectionData(std::function<void(const QString&)> done);
     /// The Experiment page's Download for data not here yet.
     Q_INVOKABLE void downloadCollectionData();
+    // A linked scan read on demand, once its fetchers are set: its file list and its template file, so the views
+    // and Fit work at once (the owner, 2026-12-09). An HDF5 series whose file is in the cache is read from there.
+    // Nothing for any other project, or for a scan's files in the browser.
+    void prepareLinkedScan();
     /// Reads collection entry `id`'s file `member` (or a web address, with `member` empty), never more than `limit`
     /// bytes.
     using CollectionFetcher = std::function<void(const QString& id, const QString& member, std::uint64_t limit,
@@ -914,6 +993,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     using ScanFilesFetcher = std::function<void(
         const QString& id, std::function<void(std::shared_ptr<const ScanFiles>, const QString&)> done)>;
     void setScanFilesFetcher(ScanFilesFetcher fetcher) { scan_files_fetcher_ = std::move(fetcher); }
+    /// A linked scan read on demand (the owner, 2026-12-09): its entry's file list with nothing downloaded (a folder
+    /// at a web address may come with its files), then each file by its name when it is needed.
+    void setScanListFetcher(ScanFilesFetcher fetcher) { scan_list_fetcher_ = std::move(fetcher); }
+    // `sha256`: the digest the scan's own checked list records for the file.
+    using ScanMemberFetcher = std::function<void(const QString& id, const QString& name, const QString& sha256,
+                                                 std::function<void(const QByteArray&, const QString&, bool)> done)>;
+    void setScanMemberFetcher(ScanMemberFetcher fetcher) { scan_member_fetcher_ = std::move(fetcher); }
     /// Measured data into a new experiment, made only once the file has been read: the type is the pending one
     /// above unless a token is given; an impossible type or an unreadable file leaves the project untouched. One
     /// Undo entry.
@@ -926,6 +1012,15 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     OptionListModel* newExperimentSampleFormOptions() { ensureNewExperimentOptions(); return new_experiment_sample_form_options_; }
     OptionListModel* newExperimentBeamModeOptions() { ensureNewExperimentOptions(); return new_experiment_beam_mode_options_; }
     OptionListModel* newExperimentRadiationProbeOptions() { ensureNewExperimentOptions(); return new_experiment_radiation_probe_options_; }
+    OptionListModel* newExperimentDimensionalityOptions() { ensureNewExperimentOptions(); return new_experiment_dimensionality_options_; }
+    OptionListModel* newExperimentPolarisationOptions() { ensureNewExperimentOptions(); return new_experiment_polarisation_options_; }
+    QString newExperimentDimensionalityToken() const;
+    QString newExperimentPolarisationToken() const;
+    OptionListModel* newExperimentScatteringTypeOptions() { ensureNewExperimentOptions(); return new_experiment_scattering_type_options_; }
+    OptionListModel* newStructureKindOptions() { ensureNewStructureOptions(); return new_structure_kind_options_; }
+    OptionListModel* newStructureCalcMethodOptions() { ensureNewStructureOptions(); return new_structure_calc_method_options_; }
+    void ensureNewStructureOptions();
+    QString newExperimentScatteringTypeToken() const;
     QString newExperimentSampleFormToken() const;
     QString newExperimentBeamModeToken() const;
     QString newExperimentRadiationProbeToken() const;
@@ -954,6 +1049,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool parameter_shared(const edi::Parameter& parameter) const override;
     const edi::Parameter* parameter_shared_leader(const edi::Parameter& parameter) const override;
     QString parameter_share_refusal(const edi::Parameter& parameter) const override;
+    int parameter_share_count(const edi::Parameter& parameter) const override;
     QString assign_parameter_shared(edi::Parameter& parameter, bool shared) override;
     QString apply_relation_edit(const edi::Edit& change) override;
     QString apply_relation_control(const edi::Edit& change, const ProjectEditor::RelationAction& action) override;
@@ -991,6 +1087,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     const edi::Project* scanTemplate() const { return scan_template_ ? &*scan_template_ : nullptr; }
     // The place of the file's dataset in the scan, or -1 when its row could not be indexed.
     int scanFileFitted(const edi::ScanFileRecord& record);
+    // Around the rows of one delivery of fitted files: a series' views are told once, at the end.
+    void beginScanResults() { ++scan_results_batch_; }
+    void endScanResults();
     // A followed file handed over with its receipt token: FitViewModel accepts the receipt only for the token it
     // handed over last.
     void followScanFile(const std::string& file, std::uint64_t token);
@@ -1073,6 +1172,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void currentStructureIndexChanged();
     void currentStructureChanged();
     void currentExperimentIndexChanged();
+    void currentExperimentGroupChanged();
+    void currentDatasetIndexChanged();
     void currentExperimentChanged();
     void patternBraggRowsChanged();
     void canLoadStructureChanged();
@@ -1080,6 +1181,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void newExperimentSampleFormTokenChanged();
     void newExperimentBeamModeTokenChanged();
     void newExperimentRadiationProbeTokenChanged();
+    void newExperimentScatteringTypeTokenChanged();
     void experimentModelsChanged();
     void lastErrorChanged();
     void canUndoChanged();
@@ -1141,6 +1243,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void dataLoadQuestionChanged();
     void askDataLoadOptionsChanged();
     void pendingCollectionDataChanged();
+    void downloadLocalChanged();
+    void downloadTotalChanged();
     void colourSchemeChanged();
     void experimentColourPositionsChanged();
     void structureColourPositionsChanged();
@@ -1378,6 +1482,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void finishWidgetInput(const std::shared_ptr<WidgetParameterInput>& input) noexcept;
     void retire() noexcept;
     bool retired_ = false;
+    bool group_fit_refresh_pending_ = false;
+    int scan_results_batch_ = 0;
+    bool series_owed_ = false;
     unsigned publication_depth_ = 0;
     // Private stack lifetime, not a callback/API or model authority grant. Session
     // may eagerly drain only an idle old owner; active stacks unwind normally.
@@ -1448,6 +1555,18 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QList<ExperimentViewModel*> experiment_models_;
     StructureListModel* structure_list_;
     ExperimentListModel* experiment_list_;
+    // edi ADR-0134: the experiments and the current one's datasets (syncExperimentGroups).
+    ExperimentGroupListModel* group_list_;
+    ExperimentListModel* dataset_list_;
+    int current_group_ = -1;
+    std::vector<edi::ExperimentGroup> groups_;
+    QHash<QString, int> group_dataset_;  // the dataset last shown in each experiment, by its name
+    const edi::ExperimentGroup* selectedExperimentGroup() const;
+    const edi::DatasetGroup* selectedDataset() const;
+    void removeExperimentBlocks(const std::vector<std::size_t>& blocks);
+    void syncExperimentGroups();
+    void syncDatasetRows();
+    ExperimentListModel::Dataset seriesRow(int index) const;
     ParameterTableModel* parameters_;
     AnalysisViewModel* analysis_;
     FitViewModel* fit_ = nullptr;
@@ -1558,9 +1677,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::string pairs_file;
         std::map<std::string, std::shared_ptr<const edi::ScanFileResult>> results;
         std::vector<edi::FitParameterCorrelation> rows;
+        ScanSession::Run run{};
     };
     std::optional<TemplateState> fit_template_before_, fit_template_undo_;
     std::vector<UndoRecord> undo_history_;
+    QPointer<ExperimentViewModel> data_join_;
     void noteAddedExperiments(std::size_t before, bool changes_fitting_mode = false);
     /// The first free name of the form experiment1, experiment2, …
     std::string freeExperimentName() const;
@@ -1568,6 +1689,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     OptionListModel* new_experiment_sample_form_options_ = nullptr;
     OptionListModel* new_experiment_beam_mode_options_ = nullptr;
     OptionListModel* new_experiment_radiation_probe_options_ = nullptr;
+    OptionListModel* new_experiment_dimensionality_options_ = nullptr;
+    OptionListModel* new_experiment_polarisation_options_ = nullptr;
+    OptionListModel* new_experiment_scattering_type_options_ = nullptr;
+    OptionListModel* new_structure_kind_options_ = nullptr;
+    OptionListModel* new_structure_calc_method_options_ = nullptr;
     edi::ExperimentTypeTokens new_experiment_type_;
     bool can_undo_ = false;
     void syncUndo();
@@ -1716,6 +1842,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         QJsonObject trace_capture_work;
 #endif
         QString error;
+        bool waits_download = false;  // its file is not here yet: shown once it has come
     };
     // Applies a projection read for request `request`, unless a newer one was asked for since.
     void applyDatasetView(std::uint64_t request, int index, DatasetView view);
@@ -1758,6 +1885,14 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // One dataset's row in the lists (its outcome, extracted values, template tag).
     void syncDataset(int index);
     ExperimentListModel::Dataset datasetRow(int index) const;
+    // How many of the scan's `count` datasets the last fit fitted, each read as its Datasets row reads it.
+    int scanFittedCount(int count) const;
+    // A scan's fitted datasets, one flag per file, and their count: counted in full when the groups are listed, then
+    // kept one result at a time, so a fit of thousands of files never walks every file per result.
+    std::vector<char> scan_fitted_;
+    int scan_fitted_total_ = 0;
+    void recountScanFitted();
+    ExperimentGroupListModel::Group scanGroup();
     // The template, or the model when no dataset view holds one apart.
     const edi::Project& scanTemplateOrModel() const { return scan_template_ ? *scan_template_ : *project_; }
     // The results' outdated state, from their provenance against the template.
@@ -1822,6 +1957,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // An HDF5 file's layout, read by the job just before its first point, so the second phase takes the series'
         // shape and member from the read it publishes instead of opening the file again on this thread.
         std::optional<edi::nexus::Layout> layout;
+        // A downloaded series to link (DataLoadOrder::link): the link's record and the file's place in the data cache,
+        // or why it was not linked.
+        std::shared_ptr<const edi::BraggPdExperiment> linked;
+        std::string linked_file;
+        QString link_error;
     };
     struct DataLoadOrder {
         QPointer<ExperimentViewModel> target;  // null for a new experiment
@@ -1831,6 +1971,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::function<bool()> second;
         // Load datasets asked copy or link already (an HDF5 series): the popup does not ask it again.
         bool storage_chosen = false;
+        // A downloaded series linked to where it came from: the job hashes the file and keeps it in the data cache.
+        std::optional<CollectionOrigin> link;
     };
     // The copied scan or series folder a load made (edi ADR-0126): owned by the pending load from the moment no job
     // writes it until a publication takes it, and removed with its owner on every other exit, a project closing in a
@@ -1929,13 +2071,15 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool loadDataNow(int index, const QUrl& file);
     // Keep where the one file of the load starting now came from, so its storage choice may link it (ADR-0130).
     void rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file);
+    QHash<QUrl, CollectionOrigin> downloaded_;  // noteDownloaded
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
-    // loadDatasets; `firstPattern` takes a series file's first pattern as one dataset instead of the series.
+    // `joining`: the files are added to `experiment` as datasets of it (ADR-0134), decided when the request arrived;
+    // `firstPattern` takes a series file's first pattern as one dataset instead of the series.
     bool startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
-                       const QList<CollectionOrigin>& origins, bool firstPattern);
+                       const QList<CollectionOrigin>& origins, bool joining, bool firstPattern);
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
-                         const QList<CollectionOrigin>& origins, bool firstPattern = false);
+                         const QList<CollectionOrigin>& origins, bool joining, bool firstPattern = false);
     // The layout of the series `path` holds, from the read being published or, outside one, the file; none when it
     // holds one pattern or cannot be read.
     std::optional<edi::nexus::Layout> seriesLayout(const std::string& path) const;
@@ -2025,9 +2169,21 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     CollectionFetcher collection_fetcher_;
     CollectionAddresser collection_addresser_;
     ScanFilesFetcher scan_files_fetcher_;
+    ScanFilesFetcher scan_list_fetcher_;
+    ScanMemberFetcher scan_member_fetcher_;
     // A web-linked series read in blocks (ADR-0130 §5): the range reader, the request for its block table, and the
     // sparse copy being served, which stops being served when this project goes.
     RangeFetcher* range_fetcher_ = nullptr;
+    // A linked scan read on demand: its files fetched as views and the fit need them, a few ahead (the owner,
+    // 2026-12-09). The dataset whose view waits for its files, or -1.
+    ScanDownloader* scan_downloader_ = nullptr;
+    // Every parameter's share refusal while the registry publishes (publishRegistry), else none.
+    std::optional<std::unordered_map<const edi::Parameter*, std::string>> share_refusals_;
+    int view_waits_download_ = -1;
+    // The scan demand whose template file was here but could not be read: reported once, not at every arrival.
+    std::shared_ptr<edi::ScanDemand> template_refused_;
+    void watchScanDemand(const std::shared_ptr<edi::ScanDemand>& demand);
+    void scanFilesArrived();
     QNetworkAccessManager* table_network_ = nullptr;
     std::string served_series_;
     std::shared_ptr<const void> serving_;  // keeps served_series_ served (nexus::serve_blocks)

@@ -1062,6 +1062,10 @@ void write_instrument_cif(const ExperimentBase& experiment, const std::string& p
         if (parameter == nullptr || parameter->spec == nullptr || !is_instrument_item(*parameter->spec) ||
             parameter->placeholder || !std::isfinite(parameter->value.get())) continue;
         const auto tag = tag_of(*parameter);
+        // A fixed line shift of 0 is the default every experiment lists, left out as the project's writer leaves it out:
+        // a stated 0 would replace the shift of the experiment that loads this file.
+        if ((tag == "_instrument.calib_sample_displacement" || tag == "_instrument.calib_sample_transparency") &&
+            parameter->value.get() == 0. && !parameter->free.get()) continue;
         if (written.insert(tag).second) {
             text << tag << ' ' << number(parameter->value.get()) << '\n';
         }

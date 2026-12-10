@@ -19,11 +19,17 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.c34_t28_baseline.closure import require_baseline_closure
 from tests.fixtures.cwl_family.historical import current_tokens, original_tokens
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
-from tests.fixtures.metadata_transition.source_bytes import previous_content
+from tests.fixtures.metadata_transition import retired_source_fields
+from tests.fixtures.metadata_transition.shared_taurine import previous_bytes as previous_shared
+from tests.fixtures.metadata_transition.source_bytes import (
+    previous_content,
+    previous_example_description,
+)
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, prior_digest
 from tests.fixtures.report_units.iucr_reference import without_default_rule
 
@@ -58,13 +64,26 @@ def inputs(root=ROOT):
     return sources
 
 
-def hashes(directory, *, excluded=False, order_reference=None):
+def hashes(directory, *, excluded=False, order_reference=None, historical_banks=False):
     result = {}
-    for path in sorted(directory.rglob('*')):
-        if not path.is_file():
-            continue
+    packed = experiment_blocks.packed_experiment(directory) if historical_banks else None
+    files = (
+        experiment_blocks.source_files(directory)
+        if packed is not None
+        else (path for path in directory.rglob('*') if path.is_file())
+    )
+    for path in sorted(files):
         name = path.relative_to(directory).as_posix()
-        data = previous_content(path.read_bytes())
+        if packed is not None and path.parent == packed.parent and path.suffix == '.edi':
+            data = retired_source_fields.previous_bytes(
+                path.relative_to(ROOT).as_posix(),
+                previous_example_description(experiment_blocks.read_source(path)),
+            )
+        else:
+            data = path.read_bytes()
+        if packed is not None:
+            data = previous_shared(path.relative_to(ROOT).as_posix(), data)
+        data = previous_content(data)
         data = original_tokens(historical_excluded_bytes(name, data) if excluded else data)
         result[name] = (
             prior_digest(data, order_reference[name], name=name, historical_profile=True)

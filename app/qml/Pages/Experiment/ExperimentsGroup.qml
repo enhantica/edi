@@ -11,14 +11,13 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// Experiments (N) (easydiffractionbeta Pages/Experiment/SideBarBasic/Experiments.qml): the project's
-// experiments, one current, each with how the last fit ended on it (Fit) and the file its data is in; under
-// the table the selected experiment's type (ExperimentTypeGroup), then Create experiment (a new experiment without
-// data, a simulation) and Load experiment (`.edi` block files, several at once, each with its type, data and
-// parameters). Each row's Data file cell shows Load data… until it has measurements, then the filename. The Instrument file
-// cell shows the instrument file's name ▾, or None ▾ (edi ADR-0129, its state table); every row's menu has the same
-// two items, Load instrument file… and Save instrument file as…. A series of joint fits lists a row per run, "5 banks" in its
-// Data file cell; its banks are chosen with the Bank selector in the main view. Start marks the experiment a scan starts from. Create, Load and Load data are each one undoable step.
+// Experiments (N) (easydiffractionbeta Pages/Experiment/SideBarBasic/Experiments.qml; edi ADR-0134): the project's
+// experiments, one current, each a measurement setup with one or more datasets: how the last fit ended on it (Fit), its
+// type's chips, its datasets as ×N (Load… ▾ while it has no measured data) and its Instrument file (its name ▾,
+// or None ▾: edi ADR-0129, its state table). The current one's
+// datasets are listed in the Datasets group below. Under the table: Create experiment (a new experiment without data, a
+// simulation), Load experiment (`.edi` block files, each with its type, data and parameters) and Duplicate experiment.
+// The data menus here serve the Datasets group too. Create, Load and Load data are each one undoable step.
 SideBarGroup {
     id: group
     property var pickerLife: ({
@@ -26,294 +25,217 @@ SideBarGroup {
         })
 
     property ProjectViewModel project: null
-    // Its page and sidebar tab are current; open, its table is on screen and a scan's rows get their values read
-    // (ProjectViewModel.setExperimentListShown, edi ADR-0102 rule 6).
+    // Its page and sidebar tab are current (a scan's rows are read where the Datasets group shows them).
     property bool pageShown: false
-    readonly property bool listShown: pageShown && !collapsed
-    function reportListShown(): void {
-        if (project)
-            project.setExperimentListShown(group, listShown);
-    }
-    onListShownChanged: reportListShown()
     onProjectChanged: {
-        reportListShown();
         // An online batch's wait ends unannounced with the project that started its load (pendingOnlineEntries).
         if (group.pendingOnlineEntries !== null && group.pendingOnlineEntries.project !== group.project)
             group.pendingOnlineEntries = null;
     }
-    Component.onDestruction: {
-        ApplicationInfo.formPickerDestroyed();
-        if (project)
-            project.setExperimentListShown(group, false);
-    }
-    // A scan project lists its datasets: No. · Fit · Datablock · File · one column per extract rule, with no
-    // colour column and no remove button (one template experiment shows them all).
+    Component.onDestruction: ApplicationInfo.formPickerDestroyed()
+    // A scan or a series is one experiment; its datasets are listed in the Datasets group.
     readonly property bool scan: project !== null && project.scan
-    // A series of joint fits (edi ADR-0088): a row per run, as a scan's files; its banks are chosen in the main view.
     readonly property bool series: project !== null && project.series
-    // One column per extract rule, with its unit, from the table's own model. The table lays a row's cells out
-    // by their place among the header's, so the header and each row repeat over the same list.
-    readonly property var scanColumns: project ? project.experiments.columns : []
-    // The Start and Fit columns are as wide as their titles or their boxes, with a cell's margin on both sides (T1).
-    readonly property real startColumnWidth: Math.ceil(startTitle.advanceWidth) + AppSizes.tableCellMargin * 2
-    // Its header or its check box, whichever is wider (the check box replaced the outcome icon, the owner, 2026-11-17).
-    readonly property real fitColumnWidth: Math.ceil(Math.max(fitTitle.advanceWidth, EaStyle.Sizes.fontPixelSize * 1.7)) + AppSizes.tableCellMargin * 2
+    // Wide enough for the title, and for the half circle and "fitted/total" of the experiment with the most datasets.
+    readonly property int mostDatasets: {
+        const rows = project ? project.experimentGroups : null;
+        let most = 0;
+        for (let row = 0; rows && row < rows.count && project.datasets.count >= 0; ++row)
+            most = Math.max(most, Number(rows.text(row, "datasetCount")));
+        return most;
+    }
+    readonly property real fitColumnWidth: Math.ceil(Math.max(fitTitle.advanceWidth, mostDatasets > 1 ? fitCount.advanceWidth + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.5 : 0)) + AppSizes.tableCellMargin * 2
 
     objectName: "group.experiments"
-    title: qsTr("Experiments (%1)").arg(project ? project.experiments.count : 0)
+    title: qsTr("Experiments (%1)").arg(project ? project.experimentGroups.count : 0)
     icon: "ed:experiment"
     last: SideBarGroups.isLast(group)
     // Open at the start, unlike the category groups (owner, 2026-10-05; edi ADR-0017 §3).
     collapsed: false
 
     TextMetrics {
-        id: startTitle
-        font.family: EaStyle.Fonts.fontFamily
-        font.pixelSize: EaStyle.Sizes.fontPixelSize
-        text: qsTr("Start")
-    }
-    TextMetrics {
         id: fitTitle
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
-        text: qsTr("Fit")
+        text: qsTr("Fitted")
+    }
+    TextMetrics {
+        id: fitCount
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        text: `${group.mostDatasets}/${group.mostDatasets}`
     }
 
     Column {
         spacing: AppSizes.groupContentSpacing
 
+        // One row per experiment (edi ADR-0134): No. · colour · Fit · Name · Type · Datasets · Instrument file · remove. The
+        // current experiment's datasets are listed in the Datasets group below it.
         DataTable {
             id: table
             objectName: "experiments.list"
             defaultInfoText: qsTr("No experiments yet")
-            sourceModel: group.project ? group.project.experiments : null
+            sourceModel: group.project ? group.project.experimentGroups : null
             marksCurrentRow: true
-            currentRow: group.project ? group.project.currentExperimentIndex : -1
-            onRowActivated: row => ApplicationInfo.activateFormBlock(row, false)
+            currentRow: group.project ? group.project.currentExperimentGroup : -1
+            onRowActivated: row => group.project.selectExperimentGroup(row)
 
-            // A rename or loaded data measures the names again; a scan's other changes, hundreds of them, do not.
-            property var rowTexts: []
-            function readRow(row: int): string {
-                const rows = group.project.experiments;
-                return rows.text(row, "name") + "\n" + rows.text(row, "file") + (table.empty(row) ? "\n" : "");
-            }
-            onCountChanged: rowTexts = group.project ? Array.from({
-                length: count
-            }, (_, row) => readRow(row)) : []
+            // Advances on every change to the rows, so the widths follow a load that replaces a row or changes it in place.
+            property int rowsRevision: 0
             Connections {
-                target: group.project ? group.project.experiments : null
-                function onDataChanged(topLeft, bottomRight) {
-                    let changed = false;
-                    for (let row = topLeft.row; row <= bottomRight.row; ++row) {
-                        const text = table.readRow(row);
-                        changed = changed || table.rowTexts[row] !== text;
-                        table.rowTexts[row] = text;
+                target: group.project ? group.project.experimentGroups : null
+                function onDataChanged() {
+                    table.rowsRevision++;
+                }
+                function onRowsInserted() {
+                    table.rowsRevision++;
+                }
+                function onRowsRemoved() {
+                    table.rowsRevision++;
+                }
+            }
+            // The chips' widths, as TagChip draws them: icon, gap, label, margins; fieldSpacing / 2 between chips.
+            function chipsWidth(tags: var): real {
+                let width = 0;
+                for (const tag of tags ?? [])
+                    width += Math.ceil(chipFont.advanceWidth(tag.label) + (tag.glyph ? EaStyle.Sizes.smallIconPixelSize + AppSizes.fieldSpacing / 2 : 0) + 2 * AppSizes.fieldSpacing) + AppSizes.fieldSpacing / 2;
+                return width;
+            }
+            // The Instrument file cell's text at its narrowest: the file's name cut in its middle, or None; nothing for an
+            // experiment without an instrument resolution (a single crystal), nor in a scan.
+            function instrumentText(experiment: ExperimentViewModel): string {
+                if (group.scan || experiment === null || !experiment.holdsInstrument)
+                    return "";
+                const file = experiment.instrumentFile;
+                return file === "" ? qsTr("None") : file.length > 13 ? file.slice(0, 6) + "…" + file.slice(-6) : file;
+            }
+            // A Load… button's or a loaded file's text with its ▾, as LoadCellButton draws them.
+            function loadWidth(text: string): real {
+                return advance(text) + EaStyle.Sizes.fontPixelSize * 1.6;
+            }
+            // `cut`: a name at its narrowest, half a dozen characters at each end and the ellipsis, as TextCell cuts it.
+            function widestRole(role: string, title: string, extra: real, cut = false): real {
+                let widest = advance(title);
+                const rows = group.project ? group.project.experimentGroups : null;
+                for (let row = 0; rows && rowsRevision >= 0 && modelRevision >= 0 && row < rows.count; ++row) {
+                    const text = role === "name" ? rows.text(row, role) : role === "instrument" ? instrumentText(rows.item(row, "experiment") as ExperimentViewModel) : "";
+                    widest = Math.max(widest, role === "name" ? (cut && text.length > 12 ? Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) : advance(text)) : role === "instrument" ? (text !== "" ? loadWidth(text) : 0) : role === "datasetsTag" && table.loadsData(row) ? loadWidth(qsTr("Load…")) : chipsWidth(rows.tagsAt(row, role)) + extra);
+                }
+                return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
+            }
+            readonly property real typeWidth: widestRole("typeTags", qsTr("Type"), caretWidth)
+            readonly property real datasetsWidth: widestRole("datasetsTag", qsTr("Datasets"), caretWidth)
+            readonly property real instrumentWidth: widestRole("instrument", qsTr("Instrument file"), 0)
+            // The Type column's width: its chips', or, when even the cut name leaves too little room, what is left; its
+            // rows then show the chips that fit and "+N" (the owner, 2026-12-09).
+            readonly property real typeColumnWidth: {
+                const others = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, widestRole("name", qsTr("Name"), 0, true), datasetsWidth, instrumentWidth, controlColumnWidth];
+                const room = width - 2 * rowPadding - others.reduce((sum, column) => sum + column, 0) - others.length * EaStyle.Sizes.tableColumnSpacing;
+                const least = chipsWidth([
+                    {
+                        "label": "+0"
                     }
-                    if (changed)
-                        table.remeasure();
+                ]) + caretWidth + 2 * AppSizes.tableCellMargin;
+                return Math.min(typeWidth, Math.max(least, Math.floor(room)));
+            }
+            // How many of a row's chips fit the Type column with a "+N" chip after them; -1 when all fit.
+            function typeChipsShown(tags: var, column: real): int {
+                const all = tags ?? [];
+                const fits = shown => chipsWidth(shown) + caretWidth + 2 * AppSizes.tableCellMargin <= column + 0.5;
+                if (fits(all))
+                    return -1;
+                for (let n = all.length - 1; n > 0; --n) {
+                    if (fits(all.slice(0, n).concat([
+                        {
+                            "label": `+${all.length - n}`
+                        }
+                    ])))
+                        return n;
                 }
+                return 0;
             }
-            // The row's room beside the columns of one width: what the name, the data file and the scan values share.
-            readonly property real sharedRoom: {
-                const own = [numberColumnWidth, group.scan && !group.series ? group.startColumnWidth : 0, AppSizes.tableControlWidth, group.fitColumnWidth, instrumentColumnWidth, group.scan ? 0 : controlColumnWidth].filter(column => column > 0);
-                const columns = own.length + 2 + (group.scanColumns.length > 0 ? 1 : 0);
-                return width - 2 * rowPadding - own.reduce((sum, column) => sum + column, 0) - (columns - 1) * EaStyle.Sizes.tableColumnSpacing;
+            // The columns fit the sidebar at any width (the owner, 2026-12-09): the name gives way first, down to its cut
+            // form, then the Type chips; every other column keeps its content's width, so the Datasets chip is
+            // never cut; an instrument file's name is cut in its middle.
+            readonly property real nameWidth: {
+                const others = [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, typeColumnWidth, datasetsWidth, instrumentWidth, controlColumnWidth];
+                const room = width - 2 * rowPadding - others.reduce((sum, column) => sum + column, 0) - others.length * EaStyle.Sizes.tableColumnSpacing;
+                return Math.max(widestRole("name", qsTr("Name"), 0, true), Math.min(widestRole("name", qsTr("Name"), 0), Math.floor(room)));
             }
-            // Whether a row shows the Load data button rather than its file.
-            function empty(row: int): bool {
-                const experiment = group.project && !group.scan ? group.project.experiments.item(row, "experiment") as ExperimentViewModel : null;
-                return experiment !== null && experiment.calculationOnly;
+            // An experiment without measured data loads them from its Datasets cell.
+            function loadsData(row: int): bool {
+                const experiment = group.project ? group.project.experimentGroups.item(row, "experiment") as ExperimentViewModel : null;
+                return !group.scan && experiment !== null && experiment.calculationOnly;
             }
-            // The widest of the first rows' names or files, each cut in its middle to ten characters (T10), half a dozen at
-            // each end and the ellipsis, or whole.
-            function widestText(role: string, title: string, cut: bool): real {
-                let widest = modelRevision >= 0 ? advance(title) : 0;
-                for (let row = 0; row < Math.min(count, measuredAtOnce); ++row) {
-                    const text = group.project ? group.project.experiments.text(row, role) : "";
-                    const whole = advance(text);
-                    const shown = cut && text.length > 12 ? Math.min(whole, advance(text.slice(0, 6) + "…" + text.slice(-6))) : whole;
-                    // A file's More button after it, less the gap round its box, or the button that loads one.
-                    const tail = role === "name" || group.scan ? 0 : EaStyle.Sizes.fontPixelSize * 0.5 + EaStyle.Sizes.tableRowHeight - 2;
-                    widest = Math.max(widest, role === "file" && table.empty(row) ? advance(qsTr("Load data…")) + EaStyle.Sizes.fontPixelSize * 1.2 : shown + tail);
-                }
-                return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
-            }
-            readonly property real nameLeast: widestText("name", qsTr("Datablock"), true)
-            // The Instrument file column (none in a scan): its title, None with its caret, or a file's name cut as the
-            // data files' are, with its caret.
-            readonly property real instrumentColumnWidth: {
-                if (group.scan)
-                    return 0;
-                let widest = modelRevision >= 0 ? advance(qsTr("Instrument file")) : 0;
-                for (let row = 0; row < Math.min(count, measuredAtOnce); ++row) {
-                    const experiment = group.project ? group.project.experiments.item(row, "experiment") as ExperimentViewModel : null;
-                    if (experiment === null || !experiment.holdsInstrument)
-                        continue;
-                    const text = experiment.instrumentFile;
-                    const shown = text === "" ? advance(qsTr("None")) + EaStyle.Sizes.fontPixelSize * 1.2 : Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) + EaStyle.Sizes.fontPixelSize * 0.5 + EaStyle.Sizes.smallIconPixelSize;
-                    widest = Math.max(widest, shown);
-                }
-                return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
-            }
-            // The data file column at its narrowest, and with every file's name whole (T5), a scan's Start word after it too.
-            readonly property real fileLeast: widestText("file", qsTr("Data file"), true)
-            readonly property real fileNatural: widestText("file", qsTr("Data file"), false) + (group.scan ? Math.ceil(EaStyle.Sizes.fontPixelSize * 0.5 + advance(qsTr("Start"))) : 0)
-            // The row's room as the names, the data files and the scan values take it, the values one em apart (T1). Where it
-            // does not hold them all, the values narrow first, their numbers with fewer digits, then the files and then the
-            // names give way down to ten characters (T10). A row narrower than that closes the gaps between the values,
-            // then shortens the files and the names further, since a number is never cut (T8); nothing passes the edge.
-            readonly property var shares: {
-                const values = group.scanColumns.length;
-                let gap = contentGap;
-                const room = () => sharedRoom - (values > 0 ? 2 * AppSizes.tableCellMargin + (values - 1) * gap : 0);
-                const most = Math.ceil(Math.max(...group.scanColumns.concat("0000.000 K").map(text => advance(text))));
-                const names = naturalTextColumnWidth("name", qsTr("Datablock"));
-                let value = values > 0 ? Math.min(most, Math.max(Math.ceil(advance("000 K")), Math.floor((room() - names - fileNatural) / values))) : 0;
-                let file = Math.max(fileLeast, Math.min(fileNatural, room() - values * value - names));
-                let name = Math.max(nameLeast, Math.min(names, room() - values * value - file));
-                const over = () => Math.max(0, name + file + values * value - room());
-                if (values > 1)
-                    gap = Math.max(EaStyle.Sizes.tableColumnSpacing, gap - Math.ceil(over() / (values - 1)));
-                const shortest = EaStyle.Sizes.fontPixelSize * 3;
-                file = Math.max(Math.min(file, shortest), file - over());
-                name = Math.max(Math.min(name, shortest), name - over());
-                if (values > 0)
-                    value = Math.max(0, value - Math.ceil(over() / values));
-                file = Math.max(0, file - over());
-                return {
-                    "name": name,
-                    "file": file,
-                    "value": value,
-                    "gap": gap,
-                    "values": values > 0 ? values * value + (values - 1) * gap + 2 * AppSizes.tableCellMargin : 0
-                };
-            }
-            onSharesChanged: Qt.callLater(combineWidths)
-            readonly property real nameColumnWidth: shares.name
-            readonly property real fileColumnWidth: shares.file
-            readonly property real valueWidth: shares.value
-            readonly property real valuesWidth: shares.values
+            readonly property real caretWidth: EaStyle.Sizes.fontPixelSize * 1.2
             insetButtons: true
-            // The columns above are whole, their margins included.
             autoColumnPadding: 0
-            // Datablock as wide as its widest name (ADR-0103 T5): a narrow row cuts the data file, never the datablock, and
-            // the room goes to the data file and the scan values.
-            columns: [numberColumnWidth, group.scan && !group.series ? group.startColumnWidth : 0.001, AppSizes.tableControlWidth, group.fitColumnWidth, nameColumnWidth, group.scan ? 0.001 : instrumentColumnWidth, group.scanColumns.length ? fileColumnWidth : -1, group.scanColumns.length ? -1 : 0.001, group.scan ? 0.001 : controlColumnWidth]
-            // No column is measured from its rows, so a scan's rows changing one by one never measure rows again (ADR-0103
-            // rule 4); the data file's long paths elide.
-            columnTypes: ["", "", "", "", "", "", "", "", ""]
+            columns: [numberColumnWidth, AppSizes.tableControlWidth, group.fitColumnWidth, nameWidth, typeColumnWidth, datasetsWidth, -1, controlColumnWidth]
+            columnTypes: ["", "", "", "", "", "", "", ""]
+
+            FontMetrics {
+                id: chipFont
+                font.family: EaStyle.Fonts.fontFamily
+                font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
+            }
 
             header: EaComponents.ListViewHeader {
                 EaComponents.ListViewLabel {
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignHCenter
-                }
-                // Shown with its cells and hidden with them where there is no Start, so neither row places a spacing
-                // for a column of no width (the owner, 2026-11-17).
-                EaComponents.ListViewLabel {
-                    visible: group.scan && !group.series
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignLeft
-                    text: qsTr("Start")
-                }
-                EaComponents.ListViewLabel {
-                    elide: Text.ElideRight
                     horizontalAlignment: Text.AlignHCenter
                 }
                 EaComponents.ListViewLabel {
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignLeft
-                    text: qsTr("Fit")
+                    horizontalAlignment: Text.AlignHCenter
                 }
                 EaComponents.ListViewLabel {
+                    objectName: "experiments.header.fitted"
+                    readonly property bool keepsAlignment: true
                     elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignLeft
-                    text: qsTr("Datablock")
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("Fitted")
                 }
                 EaComponents.ListViewLabel {
-                    readonly property real reservedWidth: table.instrumentColumnWidth
-                    visible: !group.scan
+                    objectName: "experiments.header.name"
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignLeft
+                    text: qsTr("Name")
+                }
+                EaComponents.ListViewLabel {
+                    objectName: "experiments.header.type"
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignLeft
+                    text: qsTr("Type")
+                }
+                EaComponents.ListViewLabel {
+                    objectName: "experiments.header.datasets"
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignLeft
+                    text: qsTr("Datasets")
+                }
+                EaComponents.ListViewLabel {
+                    objectName: "experiments.header.instrument"
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
                     text: qsTr("Instrument file")
                 }
                 EaComponents.ListViewLabel {
-                    readonly property real reservedWidth: table.fileColumnWidth
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignLeft
-                    text: qsTr("Data file")
-                }
-                // Keep the scan's repeated cells in one width-controlled column (ADR-0029).
-                Item {
-                    readonly property real reservedWidth: table.valuesWidth
-                    property int horizontalAlignment: Text.AlignHCenter
-                    visible: group.scanColumns.length > 0
-                    height: parent.height
-                    Row {
-                        x: AppSizes.tableCellMargin
-                        height: parent.height
-                        spacing: table.shares.gap
-                        Repeater {
-                            property int horizontalAlignment: Text.AlignHCenter
-                            model: group.scanColumns
-                            delegate: Item {
-                                id: column
-                                required property string modelData
-                                property int horizontalAlignment: Text.AlignHCenter
-                                width: table.valueWidth
-                                height: EaStyle.Sizes.tableRowHeight
-                                // A scan value fitted to its column, in full on hover (NumberLabel).
-                                NumberLabel {
-                                    anchors.fill: parent
-                                    horizontalAlignment: column.horizontalAlignment
-                                    number: column.modelData
-                                }
-                            }
-                        }
-                    }
-                }
-                EaComponents.ListViewLabel {
-                    elide: Text.ElideRight
                     horizontalAlignment: Text.AlignHCenter
-                    visible: !group.scan
                 }
             }
 
             delegate: TableRow {
                 id: row
 
-                // A row in the table's visible part has its scan values read while the group shows
-                // (watchExperimentRow, rule 6), under its index now, released with the project it was registered with.
-                readonly property ListView ownList: ListView.view
-                readonly property bool inView: ownList !== null && y + height > ownList.contentY && y < ownList.contentY + ownList.height
-                property int watching: -1
-                property var watchedProject: null
-                function rewatch(): void {
-                    if (watchedProject && watching >= 0)
-                        watchedProject.watchExperimentRow(group, watching, false);
-                    watchedProject = inView ? group.project : null;
-                    watching = watchedProject ? row.index : -1;
-                    if (watchedProject)
-                        watchedProject.watchExperimentRow(group, watching, true);
-                }
-                onIndexChanged: rewatch()
-                onInViewChanged: rewatch()
-                Connections {
-                    target: group
-                    function onProjectChanged() {
-                        row.rewatch();
-                    }
-                }
-                Component.onCompleted: rewatch()
-                Component.onDestruction: if (watchedProject && watching >= 0)
-                    watchedProject.watchExperimentRow(group, watching, false)
-
                 required property string name
                 required property ExperimentViewModel experiment
                 required property string fitOutcome
-                required property string file
-                required property var extracted
-                required property bool isTemplate
+                required property int datasetCount
+                required property int bankCount
+                required property bool banked
+                required property var typeTags
+                required property var datasetsTag
+                required property int firstDataset
+                required property int fittedCount
+                readonly property bool loadsData: !group.scan && row.experiment !== null && row.experiment.calculationOnly
 
                 objectName: `experiments.row.${index}`
                 EaComponents.ListViewLabel {
@@ -322,237 +244,127 @@ SideBarGroup {
                     marksCurrentRow: true
                     text: row.index + 1
                 }
-                // The experiment a scan starts from (replaces Use as template; the owner, 2026-11-16): a scan's
-                // template dataset; a series starts from its experiments' own values, its one row always marked.
-                // Left-aligned under its header (the owner, 2026-11-17).
-                Item {
-                    property int horizontalAlignment: Text.AlignLeft
-                    visible: group.scan && !group.series
-                    height: parent ? parent.height : 0
-                    EaElements.RadioButton {
-                        id: startButton
-                        objectName: `experiments.start.${row.index}`
-                        anchors.left: parent.left
-                        anchors.leftMargin: AppSizes.tableCellMargin
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: group.scan && !group.series
-                        checked: row.isTemplate
-                        EaElements.ToolTip {
-                            text: qsTr("The sequential fit starts from this dataset's fitted values")
-                            requested: startButton.hovered
-                        }
-                        onClicked: {
-                            if (!row.isTemplate)
-                                group.project.useAsTemplate(row.index);
-                            checked = Qt.binding(() => row.isTemplate);
-                        }
-                    }
-                }
-                // The block's icon in its colour (easydiffractionbeta's colour column; ADR-0017 §8).
                 IconCell {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `experiments.color.${row.index}`
-                    // A scan's or a series' rows too, each in its colour as the selectors show it (the owner, 2026-11-17).
                     icon: "ed:experiment"
-                    iconColor: AppColors.experiment(row.index)
-                    toolTip: qsTr("Measured pattern color")
+                    iconColor: String(AppColors.experimentFlask(Math.max(row.datasetCount, row.bankCount), row.firstDataset, group.project))
+                    toolTip: qsTr("Experiment")
                 }
-                // How the project's last fit ended on this experiment: the app's check box, ticked in the outcome's colour
-                // (green converged, orange a warning, red failed) and empty when it took no part (the owner, 2026-11-17).
-                // Nobody sets it: it takes no focus, no hover highlight, and its clicks go nowhere, but it keeps its
-                // colour, which a disabled check box would draw grey. An experiment without measured data cannot be
-                // fitted, so its box is drawn disabled and says why (the owner, 2026-11-17).
-                Item {
-                    property int horizontalAlignment: Text.AlignLeft
-                    height: parent ? parent.height : 0
-
-                    EaElements.CheckBox {
-                        id: fitBox
-                        objectName: `experiments.fit.${row.index}`
-                        anchors.left: parent.left
-                        anchors.leftMargin: AppSizes.tableCellMargin
-                        anchors.verticalCenter: parent.verticalCenter
-                        padding: 0
-                        focusPolicy: Qt.NoFocus
-                        hoverEnabled: false
-                        enabled: !fileCell.empty
-                        checked: row.fitOutcome !== "" && !FitOutcomes.ring(row.fitOutcome)
-                        color: FitOutcomes.color(row.fitOutcome)
-                        ToolTip.text: enabled ? FitOutcomes.word(row.fitOutcome) : qsTr("Load data to include this experiment in the fit")
+                // Fitted: a status, never a control. One dataset, or all or none of several fitted: the round mark its
+                // datasets show. Some of several: a half circle and "fitted/total" (the owner, 2026-12-08).
+                IconCell {
+                    objectName: `experiments.fit.${row.index}`
+                    segments: {
+                        const marks = FitOutcomes.experimentMark(row.fittedCount, row.datasetCount);
+                        return partial && countMetrics.advanceWidth + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.5 > width - 2 * AppSizes.tableCellMargin ? marks.slice(0, 1) : marks;
                     }
-                    // The outcome is read-only even when there are measured data.
-                    MouseArea {
-                        anchors.fill: fitBox
-                        acceptedButtons: Qt.AllButtons
+                    TextMetrics {
+                        id: countMetrics
+                        font.family: EaStyle.Fonts.fontFamily
+                        font.pixelSize: EaStyle.Sizes.fontPixelSize
+                        text: `${row.fittedCount}/${row.datasetCount}`
                     }
+                    readonly property bool partial: row.fittedCount > 0 && row.fittedCount < row.datasetCount
+                    copyText: partial ? `${row.fittedCount}/${row.datasetCount}` : FitOutcomes.word(row.fitOutcome)
+                    toolTip: row.loadsData ? qsTr("Load data to include this experiment in the fit") : partial ? qsTr("%1 of %2 datasets fitted").arg(row.fittedCount).arg(row.datasetCount) : FitOutcomes.word(row.fitOutcome)
                 }
-                // The datablock name, editable: a refused rename returns the cell to the stored name and shows why.
-                // Editing a name also makes its row current, as a click on the row does.
+                // The experiment's name; one dataset's is its block's, and renaming it renames the block. A banked
+                // dataset's name is its file group's, which no bank rename changes, so it is locked as in Datasets.
                 TextCell {
                     editMember: row
-                    editModel: group.project ? group.project.experiments : null
+                    editModel: group.project ? group.project.experimentGroups : null
                     editIndex: row.index
                     objectName: `experiments.name.${row.index}`
                     horizontalAlignment: Text.AlignLeft
                     value: row.name
-                    readOnly: group.series
+                    // Not renamed here, but in the normal ink, as a structure's name (the owner, 2026-12-08).
+                    locked: group.scan || row.datasetCount > 1 || row.banked
                     onActiveFocusChanged: ApplicationInfo.finishUiEvent(12, undefined)
                     onCommitted: text => row.experiment.name = text
                 }
-                // The instrument resolution's file (edi ADR-0129): its name as a selector once there is one, otherwise
-                // None, each opening the instrument menu; nothing for an experiment without an instrument resolution (a
-                // single crystal).
+                // The experiment type's chips; a click opens Type of <experiment> (the owner, 2026-12-07).
+                TypeTagsCell {
+                    objectName: `experiments.type.${row.index}`
+                    tags: row.typeTags
+                    shownCount: table.typeChipsShown(row.typeTags, table.typeColumnWidth)
+                    toolTip: qsTr("Change type")
+                    onClicked: group.openType(row.index, row.experiment)
+                }
+                // ×N in the fitting mode's chip, or Load… ▾ while the experiment has no measured data.
+                Item {
+                    property int horizontalAlignment: Text.AlignLeft
+                    height: parent ? parent.height : 0
+                    // The chip and its ▾ load more data, or replace the data of an experiment with one dataset, which has
+                    // no Datasets group (the owner, 2026-12-08).
+                    TypeTagsCell {
+                        id: datasetsCell
+                        objectName: `experiments.datasets.${row.index}`
+                        anchors.fill: parent
+                        visible: !row.loadsData
+                        tags: [row.datasetsTag]
+                        editable: row.experiment !== null && row.experiment.canLoadData
+                        toolTip: row.datasetCount === 1 && !group.scan ? qsTr("Replace the measured data") : qsTr("Load more measured data")
+                        onClicked: {
+                            let experiment = row.experiment;
+                            if (row.bankCount > 1) {
+                                group.project.selectExperimentGroup(row.index);
+                                experiment = group.project.currentExperiment;
+                            }
+                            group.openDataMenu(experiment, datasetsCell, row.datasetCount === 1 && !group.scan, row.datasetCount > 1 && !group.scan);
+                        }
+                    }
+                    LoadCellButton {
+                        id: loadDataButton
+                        objectName: `experiments.loadData.${row.index}`
+                        anchors.fill: parent
+                        visible: row.loadsData
+                        enabled: row.experiment !== null && row.experiment.canLoadData
+                        toolTip: qsTr("Load measured data into %1 from a file, a folder of a series or the web").arg(row.name)
+                        onClicked: anchor => group.openDataMenu(row.experiment, anchor, false)
+                    }
+                }
+                // The instrument file (edi ADR-0129): its name as a selector once there is one, otherwise None, each opening
+                // the instrument menu; nothing for an experiment without an instrument resolution (a single crystal). A
+                // row of several datasets or banks shows and changes the one it has selected, as its type does.
                 Item {
                     id: instrumentCell
 
                     property int horizontalAlignment: Text.AlignLeft
-                    readonly property bool holds: !group.scan && row.experiment !== null && row.experiment.holdsInstrument
-                    visible: !group.scan
+                    readonly property ExperimentViewModel shown: group.project && group.project.currentExperimentGroup === row.index && group.project.currentExperiment ? group.project.currentExperiment : row.experiment
+                    readonly property bool holds: !group.scan && shown !== null && shown.holdsInstrument
                     height: parent ? parent.height : 0
+                    function openMenu(anchor: Item): void {
+                        group.project.selectExperimentGroup(row.index);
+                        group.openInstrumentMenu(instrumentCell.shown, anchor);
+                    }
 
                     TableFileSelector {
                         id: instrumentSelector
                         objectName: `experiments.instrument.${row.index}`
-                        visible: instrumentCell.holds && row.experiment.instrumentFile !== ""
+                        visible: instrumentCell.holds && instrumentCell.shown.instrumentFile !== ""
                         x: AppSizes.tableCellMargin
                         height: parent.height
                         maxWidth: instrumentCell.width - 2 * AppSizes.tableCellMargin
-                        file: row.experiment ? row.experiment.instrumentFile : ""
-                        onClicked: group.openInstrumentMenu(row.experiment, instrumentSelector)
+                        file: instrumentCell.shown ? instrumentCell.shown.instrumentFile : ""
+                        onClicked: instrumentCell.openMenu(instrumentSelector)
                     }
-                    // None ▾, as Load data… ▾ is drawn.
-                    EaElements.Button {
-                        id: loadInstrumentButton
+                    LoadCellButton {
                         objectName: `experiments.loadInstrument.${row.index}`
-                        visible: instrumentCell.holds && row.experiment.instrumentFile === ""
-                        x: AppSizes.tableCellMargin
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: parent.height * 0.85
+                        anchors.fill: parent
+                        visible: instrumentCell.holds && instrumentCell.shown.instrumentFile === ""
                         text: qsTr("None")
-                        rightPadding: loadInstrumentCaret.width + EaStyle.Sizes.fontPixelSize * 1.25
-                        EaElements.Label {
-                            id: loadInstrumentCaret
-                            anchors.right: parent.right
-                            anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
-                            anchors.verticalCenter: parent.verticalCenter
-                            readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
-                            font.family: resolvedIcon.family
-                            font.styleName: resolvedIcon.style
-                            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
-                            color: loadInstrumentButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                            text: resolvedIcon.text
-                        }
-                        ToolTip.text: qsTr("Instrument file options for %1").arg(row.name)
-                        onClicked: group.openInstrumentMenu(row.experiment, loadInstrumentButton)
+                        toolTip: qsTr("Instrument file options for %1").arg(instrumentCell.shown ? instrumentCell.shown.name : row.name)
+                        onClicked: anchor => instrumentCell.openMenu(anchor)
                     }
                 }
-                // Load data for a new experiment or replace the data in a measured row.
-                Item {
-                    id: fileCell
-
-                    property int horizontalAlignment: Text.AlignLeft
-                    readonly property bool empty: !group.scan && row.experiment !== null && row.experiment.calculationOnly
-                    height: parent ? parent.height : 0
-
-                    Row {
-                        x: AppSizes.tableCellMargin
-                        height: parent.height
-                        spacing: EaStyle.Sizes.fontPixelSize * 0.5
-                        visible: !fileCell.empty
-
-                        EaComponents.ListViewLabel {
-                            objectName: `experiments.file.${row.index}`
-                            width: Math.min(implicitWidth, fileCell.width - 2 * AppSizes.tableCellMargin - (templateTag.visible ? templateTag.width + parent.spacing : 0) - (moreButton.visible ? moreButton.width + parent.spacing : 0))
-                            height: parent.height
-                            horizontalAlignment: Text.AlignLeft
-                            // A long file name keeps its distinguishing end, its number and extension (the owner, 2026-11-17).
-                            elide: Text.ElideMiddle
-                            text: row.file
-                            ToolTip.text: row.file
-                        }
-                        EaComponents.ListViewLabel {
-                            id: templateTag
-                            objectName: `experiments.template.${row.index}`
-                            visible: group.scan && !group.series && row.isTemplate
-                            width: implicitWidth
-                            height: parent.height
-                            elide: Text.ElideRight
-                            // In the accent, as the run selectors show it (the owner, 2026-11-17).
-                            color: EaStyle.Colors.themeAccent
-                            text: qsTr("Start")
-                        }
-                        // ⋯: replace the data with another file, folder or collection entry.
-                        EaComponents.ListViewButton {
-                            id: moreButton
-                            objectName: `experiments.dataMore.${row.index}`
-                            visible: !group.scan && row.experiment !== null && row.experiment.canLoadData
-                            fontIcon: "ed:more-actions"
-                            ToolTip.text: qsTr("Replace the measured data")
-                            onClicked: group.openDataMenu(row.experiment, moreButton, true)
-                        }
-                    }
-                    // Load data… ▾ in an empty experiment's cell (the owner, 2026-11-16).
-                    EaElements.Button {
-                        id: loadDataButton
-                        objectName: `experiments.loadData.${row.index}`
-                        visible: fileCell.empty
-                        x: AppSizes.tableCellMargin
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: parent.height * 0.85
-                        enabled: row.experiment !== null && row.experiment.canLoadData
-                        text: qsTr("Load data…")
-                        rightPadding: loadDataCaret.width + EaStyle.Sizes.fontPixelSize * 1.25
-                        // The app's caret, as the Load button below draws it (the owner, 2026-11-16).
-                        EaElements.Label {
-                            id: loadDataCaret
-                            anchors.right: parent.right
-                            anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
-                            anchors.verticalCenter: parent.verticalCenter
-                            readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
-                            font.family: resolvedIcon.family
-                            font.styleName: resolvedIcon.style
-                            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
-                            color: loadDataButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                            text: resolvedIcon.text
-                        }
-                        ToolTip.text: qsTr("Load measured data into %1 from a file, a folder of a series or the web").arg(row.name)
-                        onClicked: group.openDataMenu(row.experiment, loadDataButton, false)
-                    }
-                }
-                // What the scan's extract rules take from the dataset, with their units.
-                Item {
-                    property int horizontalAlignment: Text.AlignHCenter
-                    visible: group.scanColumns.length > 0
-                    height: parent.height
-                    Row {
-                        x: AppSizes.tableCellMargin
-                        height: parent.height
-                        spacing: table.shares.gap
-                        Repeater {
-                            property int horizontalAlignment: Text.AlignHCenter
-                            model: group.scanColumns.length
-                            delegate: Item {
-                                id: value
-                                required property int index
-                                property int horizontalAlignment: Text.AlignHCenter
-                                width: table.valueWidth
-                                height: EaStyle.Sizes.tableRowHeight
-                                NumberLabel {
-                                    anchors.fill: parent
-                                    horizontalAlignment: value.horizontalAlignment
-                                    number: row.extracted && row.extracted.length > value.index ? row.extracted[value.index] : ""
-                                }
-                            }
-                        }
-                    }
-                }
-                EaComponents.ListViewButton {
+                RowButtonCell {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `experiments.remove.${row.index}`
                     visible: !group.scan
                     fontIcon: "ed:fit-skipped-or-superseded"
-                    ToolTip.text: qsTr("Remove this experiment")
-                    onClicked: group.project.removeExperiment(row.index)
+                    toolTip: row.datasetCount > 1 ? qsTr("Remove this experiment and its datasets") : qsTr("Remove this experiment")
+                    onClicked: group.project.removeExperimentGroup(row.index)
                 }
             }
         }
@@ -562,12 +374,6 @@ SideBarGroup {
             project: group.project
         }
 
-        ExperimentTypeGroup {
-            visible: group.project !== null && group.project.currentExperiment !== null
-            project: group.project
-            experiment: group.project ? group.project.currentExperiment : null
-            experimentIndex: group.project ? group.project.currentExperimentIndex : -1
-        }
         // Create, Load ▾ and Duplicate side by side at equal widths, Create first (the owner, 2026-10-11, 2026-11-03,
         // 2026-11-14). Load brings a full experiment from a file or from the web; measured data goes in through each
         // row's Data file cell.
@@ -588,13 +394,14 @@ SideBarGroup {
             spacing: EaStyle.Sizes.fontPixelSize
 
             EaElements.SideBarButton {
+                id: createButton
                 objectName: "experiments.create"
                 width: buttons.buttonWidth
                 enabled: group.project !== null && group.project.canCreateExperiment
                 fontIcon: "ed:add-an-item"
                 text: buttons.wholeLabels ? qsTr("Create experiment") : qsTr("Create")
                 ToolTip.text: enabled ? qsTr("Add an experiment without data, to calculate its pattern or load data into") : qsTr("A scan project fits its one template experiment")
-                onClicked: group.project.createExperiment()
+                onClicked: typeDialog.openCreate()
             }
             EaElements.SideBarButton {
                 id: loadButton
@@ -602,7 +409,7 @@ SideBarGroup {
                 width: buttons.buttonWidth
                 enabled: group.project !== null
                 fontIcon: "ed:upload"
-                text: qsTr("Load")
+                text: buttons.wholeLabels ? qsTr("Load experiment") : qsTr("Load")
 
                 // The menu's caret, from the icon font: the text fonts have no such character.
                 EaElements.Label {
@@ -819,9 +626,30 @@ SideBarGroup {
     }
 
     // One Load data menu for every row (the owner, 2026-11-16): the same choices as before, into the row's experiment.
-    function openDataMenu(experiment, anchor, replacing) {
+    // A Type cell's click: the experiment made current, then Type of <experiment>. The dialog shows, locks and writes
+    // the one dataset the row selects, never the row's first.
+    function openType(row: int, experiment: ExperimentViewModel): void {
+        project.selectExperimentGroup(row);
+        typeDialog.openType(project.currentExperiment ?? experiment, project.currentExperimentIndex);
+    }
+    ExperimentTypeDialog {
+        id: typeDialog
+        parent: Overlay.overlay
+        project: group.project
+        // The menu opens under Create experiment, the dialog having closed.
+        onLoadDataRequested: group.openDataMenu(group.project.currentExperiment, createButton, false)
+        onLoadInstrumentRequested: group.openInstrumentMenu(group.project.currentExperiment, createButton)
+    }
+    // Added datasets join the experiment; any other route replaces the dataset's data. The intent is the menu's, and
+    // goes to the project only when an item starts a load of files or a download: a menu, picker or dialog closed
+    // without a choice leaves none behind, and a folder or series is always its own route.
+    function openDataMenu(experiment: ExperimentViewModel, anchor: Item, replacing: bool, adding = false): void {
+        if (group.project)
+            group.project.setDataJoin(null);
+        group.seriesWanted = false;
         dataMenu.target = experiment;
         dataMenu.replacing = replacing;
+        dataMenu.adding = adding;
         dataMenu.popup(anchor, 0, anchor.height);
     }
     EaElements.Menu {
@@ -829,6 +657,12 @@ SideBarGroup {
         objectName: "experiments.load.dataMenu"
         property ExperimentViewModel target: null
         property bool replacing: false
+        property bool adding: false
+        // The menu's intent for the load an item starts.
+        function join(target: ExperimentViewModel): void {
+            if (group.project)
+                group.project.setDataJoin(adding ? target : null);
+        }
         bottomPadding: 0
         // As wide as its widest item, never the row's cell: every label and hint shows whole (LoadMenuItem's
         // implicitWidth; a Menu's own does not follow its items').
@@ -862,7 +696,10 @@ SideBarGroup {
             toolTip: qsTr("One file, or several: several ask whether they are separate experiments, a scan or a series")
             onTriggered: {
                 const target = dataMenu.target;
-                group.confirmScanReplacement(() => group.chooseData(target));
+                group.confirmScanReplacement(() => {
+                    dataMenu.join(target);
+                    group.chooseData(target);
+                });
             }
         }
         // Several files, asked as a series of joint fits first (the owner, 2026-11-16).
@@ -875,8 +712,11 @@ SideBarGroup {
             toolTip: qsTr("Choose the files of every point: they are grouped by name, one experiment for each name pattern")
             onTriggered: {
                 const target = dataMenu.target;
-                group.seriesWanted = true;
-                group.confirmScanReplacement(() => group.chooseData(target));
+                // Asked as a series only once the scan replacement is confirmed: a declined one leaves no intent.
+                group.confirmScanReplacement(() => {
+                    group.seriesWanted = true;
+                    group.chooseData(target);
+                });
             }
         }
         LoadMenuItem {
@@ -901,7 +741,8 @@ SideBarGroup {
             toolTip: qsTr("Search EasyDiffraction's collection for measured data")
             onTriggered: {
                 const target = dataMenu.target;
-                group.confirmScanReplacement(() => onlineLoad.openFor("data", target));
+                const adding = dataMenu.adding;
+                group.confirmScanReplacement(() => onlineLoad.openFor("data", target, adding));
             }
         }
     }
@@ -945,10 +786,14 @@ SideBarGroup {
     OnlineLoadDialog {
         id: onlineLoad
         project: group.project
-        onDatasetsReady: (files, experiment, origins) => {
-            if (experiment !== null && group.project !== null)
-                group.askDatasets(experiment, files, origins);
+        onDatasetsReady: (files, experiment, origins, joining) => {
+            if (experiment === null || group.project === null)
+                return;
+            group.seriesWanted = false;
+            group.project.setDataJoin(joining ? experiment : null);
+            group.askDatasets(experiment, files, origins);
         }
+        onSeriesReady: (file, experiment, patterns) => group.askFileSeries(experiment, file, patterns)
     }
 
     // Measured data goes into the selected experiment (the owner, 2026-11-04); the menu offers it only then.
@@ -983,12 +828,12 @@ SideBarGroup {
 
     // Load data… for `experiment`: the file dialog, or in the browser the page's file chooser. The answer goes to
     // that experiment wherever its row is by then, and is refused if it has gone.
-    // The file types From file… takes, the one list its hint and its choosers read. The browser's chooser is one for
+    // The file types From file… takes, for its hint and its choosers; From web… takes the same lists. The browser's chooser is one for
     // every experiment and lists the text formats only; the desktop's adds NeXus and HDF5 for a powder pattern.
-    readonly property string dataFilter: ".xye,.xy,.dat,.txt,.csv,.int,.hkl"
+    readonly property string dataFilter: ApplicationInfo.textDataTypes.join(",")
     readonly property var webTypes: group.dataFilter.split(",")
     readonly property var reflectionTypes: [".int", ".hkl", ".dat", ".txt"]
-    readonly property var patternTypes: group.webTypes.filter(type => type !== ".int" && type !== ".hkl").concat([".nxs", ".nx5", ".h5", ".hdf5"])
+    readonly property var patternTypes: group.webTypes.filter(type => type !== ".int" && type !== ".hkl").concat(ApplicationInfo.hdf5DataTypes)
     function dataTypes(experiment): var {
         if (WebFiles.available)
             return group.webTypes;
@@ -1025,11 +870,15 @@ SideBarGroup {
             if (request === group.instrumentRequest)
                 group.instrumentRequest = 0;
             ApplicationInfo.formFilesCancelled(request, true);
+            group.project?.setDataJoin(null);
+            group.seriesWanted = false;
         }
         function onCancelled(request) {
             if (request === group.instrumentRequest)
                 group.instrumentRequest = 0;
             ApplicationInfo.formFilesCancelled(request, true);
+            group.project?.setDataJoin(null);
+            group.seriesWanted = false;
         }
     }
 
@@ -1070,7 +919,11 @@ SideBarGroup {
             group.seriesWanted = false;  // one file is no series
             ApplicationInfo.acceptExperimentDataFile();
         }
-        onRejected: ApplicationInfo.rejectExperimentDataFile()
+        onRejected: {
+            ApplicationInfo.rejectExperimentDataFile();
+            group.project?.setDataJoin(null);
+            group.seriesWanted = false;
+        }
     }
 
     // One chosen file into `experiment`: a file holding a series asks first whether to load all its patterns. The
@@ -1179,7 +1032,8 @@ SideBarGroup {
             experiment: experiment,
             files: files,
             origins: origins,
-            asScan: !series && files.length > 5,
+            joining: !series && group.project.joinsData(experiment),
+            asScan: !series && !group.project.joinsData(experiment) && files.length > 5,
             asSeries: series,
             copy: files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024
         }) as AppDialog;
@@ -1284,6 +1138,8 @@ SideBarGroup {
             objectName: "datasets.choice"
             property var files: []
             property ExperimentViewModel experiment: null
+            // Added to an experiment as its datasets: the files are datasets of it, never experiments or a scan.
+            property bool joining: false
             property bool asScan: false
             // A series of joint fits (edi ADR-0088 point 1): the files grouped by name into one experiment each, fitted
             // point by point; its folder is linked.
@@ -1336,6 +1192,7 @@ SideBarGroup {
             contentWidth: AppSizes.messagesDialogContentWidth
             contentHeight: datasetsColumn.implicitHeight
             onClosed: destroy()
+            onRejected: group.project?.setDataJoin(null)
             onAccepted: {
                 if (group.project === null || datasetsChoice.experiment === null)
                     return;
@@ -1354,7 +1211,7 @@ SideBarGroup {
                     objectName: "datasets.separate"
                     width: datasetsColumn.width
                     // Named by the fit each choice is for (the owner, 2026-11-04).
-                    text: qsTr("Joint fit: one experiment per file, fitted together")
+                    text: datasetsChoice.joining ? qsTr("Datasets of this experiment: one per file, fitted together") : qsTr("Joint fit: one experiment per file, fitted together")
                     checked: !datasetsChoice.asScan && !datasetsChoice.asSeries
                     onClicked: {
                         datasetsChoice.asScan = false;
@@ -1363,6 +1220,7 @@ SideBarGroup {
                 }
                 ChoiceRadioButton {
                     objectName: "datasets.scan"
+                    visible: !datasetsChoice.joining
                     width: datasetsColumn.width
                     text: qsTr("Sequential fit: one experiment for all datasets")
                     checked: datasetsChoice.asScan && !datasetsChoice.asSeries
@@ -1373,6 +1231,7 @@ SideBarGroup {
                 }
                 ChoiceRadioButton {
                     objectName: "datasets.series"
+                    visible: !datasetsChoice.joining
                     width: datasetsColumn.width
                     text: qsTr("Series of joint fits: one experiment per file name pattern, each point fitted jointly")
                     checked: datasetsChoice.asSeries

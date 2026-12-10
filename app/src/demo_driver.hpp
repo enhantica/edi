@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <vector>
@@ -26,6 +27,8 @@
 #include "edi/presentation.hpp"
 #include "series_view_observer.hpp"
 
+class QJSEngine;
+class QJSValue;
 class QQuickItem;
 class QQuickWindow;
 
@@ -50,8 +53,8 @@ class DemoDriver : public QObject {
     DemoDriver(QQuickWindow& window, const QString& output_dir, const QString& only = QString(),
                QObject* parent = nullptr);
     void start();
-    /// Load a documentation walkthrough; see ADR-0060. Refuses invalid scripts or fixture inputs.
-    bool loadDocumentationScript(const QString& path, QString* error);
+    /// Load a local demo script or a documentation walkthrough (ADR-0060).
+    bool loadScript(const QString& path, bool documentation, QString* error);
     /// The fast replay of a documentation walkthrough (ADR-0060): every action with real input, no image, no frame
     /// comparison and no animation, and a receipt per step (replay.json) for the lesson timing model.
     void setReplay(bool on);
@@ -74,21 +77,26 @@ class DemoDriver : public QObject {
     //                               reproducible
     //   scroll-to:<view>:<text>     scroll the text view's Flickable so the first line holding <text> is
     //                               its top line, as a user scrolls to it
-    //   wait-fit                    wait until the open project's fit has ended (at most kFitWaitMs)
+    //   wait-fit                    wait until the open project's fit has ended (at most kFitWaitMs), its linked data's
+    //                               download included; a scripted demo fails when the fit it asked for never started
+    //   start-fit                   press the Fit button to start a fit; fails while one runs or downloads its data,
+    //                               where the button is Stop
     //   capture-now                 capture this step's image a fixed time after its actions, unsettled: a
     //                               running fit's moving bar never settles
     //   resize:<width>x<height>     the window's logical size
     //   type:<text>                 type the text into the focused field
     //   expand:<group>              unfold a group, whether or not it is folded
     //   save-as:<name>              save the open project into a directory of that name in the run's
-    //                               scratch directory (or at an absolute path); open-project:<name> opens one
+    //                               scratch directory (or at an absolute path); open-project:<name> opens one, and
+    //                               a scripted demo opens a folder at an absolute path as a temporary copy
     //   timed-fit:<files>[:<stop>]  start the open scan and time it on a monotonic clock until its end is
     //                               published and nothing is calculating; then check its work (every one of
     //                               <files> datasets fitted and converged, no refusal) or fail; with <stop>,
     //                               cancel after that many files (a control that must fail)
     //   timed-reset                 time Reset fits the same way, then check the scan holds no results, the
     //                               model its pre-fit values, and Undo is available
-    //   remove-scan-data            delete the open scan copy's data directory (a control whose start must fail)
+    //   remove-scan-data            delete the data directory of the scan open-cli-project copied (a control whose start
+    //                               must fail); refused for any other project
     // Each timed interval is a line of timings.tsv in the output directory. EDI_DEMO_DELAY_MS, when set, adds that
     // delay at the scan's end and inside the reset, so a control can show both intervals contain it.
     // EDI_DEMO_PERF_PROJECT, when set, is the prepared scan copy the timing steps open in place.
@@ -130,7 +138,7 @@ class DemoDriver : public QObject {
     // A running Joint fit of a scan: until its first round has `round` points (round >= 0), or until its first Joint
     // iteration (round < 0), polled every 50 ms for at most `left` polls; the step is captured with the fit running.
     void wait_joint_then(const std::function<void()>& next, int round, int left = 1200);
-    // A running fit reaching iteration `iteration` (or ending): the step is captured while it runs.
+    // A fit reaching iteration `iteration`; fails when it ends before it.
     void wait_iteration_then(const std::function<void()>& next, int iteration, int waited_ms = 0);
     // Presses only the status bar's Next until the running tutorial's last step; fails on a step Next cannot leave.
     void tutorial_next_then(const std::function<void()>& next, int step = -1, int waited_ms = 0, int clicked_ms = -1);
@@ -144,6 +152,8 @@ class DemoDriver : public QObject {
     QString layout_checked_, layout_problem_;
     bool fit_seen_running_ = false;
     void fail(const QString& message);
+    void print_status_messages();
+    bool prepareDocumentationInputs(const QJSValue& declaration, QJSValue& context, QJSEngine& engine, QString* error);
     void timed_fit_then(const std::function<void()>& next, int files, int stop_after);
     bool timed_reset();
     // Polls every few milliseconds until nothing is calculating, then calls `next`.
@@ -156,6 +166,7 @@ class DemoDriver : public QObject {
     void wait_scan_then(const std::function<void()>& next, const QString& mode, int waited_ms = 0);
     // The frame's layout faults to the sweep summary (check-layout).
     void check_layout(const QString& frame);
+    void check_badges(const QString& frame);
     bool scan_read_once_ = false;  // a scan wait saw everything read once
     QHash<QString, double> sidebar_widths_;  // note-sidebar's widths, by key
     QHash<QString, QString> column_widths_;
@@ -343,6 +354,14 @@ class DemoDriver : public QObject {
     QElapsedTimer timer_;
     std::vector<double> pre_fit_values_;
     QString loaded_cli_project_;
+    bool scripted_demo_ = false;
+    struct FitAttempt;
+    std::shared_ptr<FitAttempt> fit_attempt_;  // the fit the last press of the Fit button asked for
+    void watch_fit_attempt();
+    // Fails the step when that fit never ran; true when it did so.
+    bool fit_not_started();
+    // Fails a scripted step that waits for progress of a fit a press stopped before it; true when it did so.
+    bool fit_stopped_short();
     bool documentation_ = false;
     bool documentation_skip_ = false;
     // A simulation's tutorial: calculated without measured data, so its Analysis and Report show no fit.

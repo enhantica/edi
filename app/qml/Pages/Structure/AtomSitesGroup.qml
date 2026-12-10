@@ -244,6 +244,7 @@ Column {
                 objectName: `atomSite.remove.${row.index}`
                 enabled: !group.hasModeRows
                 fontIcon: "ed:fit-skipped-or-superseded"
+                background: Item {}
                 ToolTip.text: qsTr("Remove this atom site")
                 onClicked: group.sites.remove(row.index)
             }

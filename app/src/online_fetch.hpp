@@ -47,7 +47,17 @@ void fetch_from(QObject* owner, QNetworkAccessManager*& manager, const QStringLi
 /// The file at `url` written to `path` as it arrives, at most `limit` bytes (edi::online::FileTransport). Blocks; for
 /// a worker thread, never the GUI thread. The browser has none: it reads a whole file in memory, within its bound.
 edi::online::FileReply download_to_file(const std::string& url, const std::string& path, std::uint64_t limit);
+/// The same, telling `going` the bytes received and the expected size (negative when unknown) as they arrive, on this
+/// thread; once it answers false the download ends as not loaded.
+using DownloadGoing = std::function<bool(qint64 received, qint64 total)>;
+edi::online::FileReply download_watched(const std::string& url, const std::string& path, std::uint64_t limit,
+                                        const DownloadGoing& going);
 #endif
+
+/// The app is closing: a worker's read that waits for the network, or for the GUI thread to ask it, ends as
+/// unreachable, so the exit does not wait for a download. Set once, after the event loop has ended.
+void stop_worker_reads();
+bool worker_reads_stopped();
 
 /// Why `bytes` is not the file the index describes: a size other than `expected_bytes` (when not negative) or a
 /// SHA-256 other than `sha256` (when given). Empty when the content agrees or the index states neither.

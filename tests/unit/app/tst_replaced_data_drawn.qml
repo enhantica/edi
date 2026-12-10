@@ -104,8 +104,8 @@ TestCase {
         let load;
         tryVerify(() => {
             const table = findChild(group, "experiments.list");
-            load = Ui.find(group, "experiments.loadData." + index, true);
-            return table && table.count > index && table.roomColumn && table.roomColumn.height > 0 &&
+            load = Ui.find(group, "experiments.loadData." + project.currentExperimentGroup, true);
+            return table && table.count > project.currentExperimentGroup && table.roomColumn && table.roomColumn.height > 0 &&
                    load && load.enabled;
         }, 3000, "The laid-out Experiments table exposes the new row's first-load action");
         Ui.scrollIntoView(load);

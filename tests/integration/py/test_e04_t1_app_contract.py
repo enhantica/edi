@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.e04_t1.project_actor import ORACLE, REGISTRY, is_verification
 from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
 from tests.fixtures.metadata_transition import d20_background, schema_six_inputs
@@ -1150,7 +1151,7 @@ def oracle_input_bytes(path):
         'pd-neut-tof_ferrite-austenite-beer',
         'pd-neut-tof_ho2bacuo5-wish',
     }:
-        data = path.read_bytes()
+        data = experiment_blocks.read_source(path)
         if name.as_posix() in schema_six_inputs.rows():
             return schema_six_inputs.previous_bytes(name, data, require_current=True)
         return data

@@ -174,6 +174,7 @@ qt_add_qml_module(edi_app_module
         src/measured_layer.hpp src/measured_layer.cpp
         src/evolution_view_model.hpp src/evolution_view_model.cpp
         src/scan_view_model.hpp src/scan_view_model.cpp
+        src/scan_downloader.hpp src/scan_downloader.cpp
         src/scan_draw_rows.hpp
         src/scan_layer.hpp src/scan_layer.cpp
         src/range_animation.hpp src/range_animation.cpp
@@ -194,6 +195,7 @@ qt_add_qml_module(edi_app_module
         src/load_attempt.hpp src/load_attempt.cpp
         src/online_sources.hpp src/online_sources.cpp
         src/collection_origin.hpp
+        src/data_file_types.hpp
         src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
         src/online_values.hpp
@@ -231,6 +233,11 @@ qt_add_qml_module(edi_app_module
         qml/Components/DiagnosticsDialog.qml
         qml/Components/InfoDialog.qml
         qml/Components/TagChip.qml
+        qml/Components/TypeTagsCell.qml
+        qml/Components/ChipMenuCell.qml
+        qml/Components/LoadCellButton.qml
+        qml/Components/EnableToggle.qml
+        qml/Components/RowButtonCell.qml
         qml/Components/TagRowsWidth.qml
         qml/Components/DataLoadOptionsDialog.qml
         qml/Components/FeedbackDialog.qml
@@ -264,6 +271,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/ModeTable.qml
         qml/Components/ParameterCell.qml
         qml/Components/ParameterField.qml
+        qml/Components/ValueBadge.qml
         qml/Components/ParameterGrid.qml
         qml/Components/PaletteStrip.qml
         qml/Components/KVectorPopup.qml
@@ -354,7 +362,9 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/MagneticParentDialog.qml
         qml/Pages/Experiment/ExperimentPage.qml
         qml/Pages/Experiment/ExperimentTypeGroup.qml
+        qml/Pages/Experiment/DatasetsGroup.qml
         qml/Pages/Experiment/ExperimentsGroup.qml
+        qml/Pages/Experiment/ExperimentTypeDialog.qml
         qml/Pages/Experiment/InstrumentGroup.qml
         qml/Pages/Experiment/LinkedStructureGroup.qml
         qml/Pages/Experiment/PhaseRatiosGroup.qml
@@ -402,7 +412,6 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/PolyhedraGroup.qml
         qml/Pages/Structure/PropagationVectorsGroup.qml
         qml/Pages/Structure/DistortionModesGroup.qml
-        qml/Pages/Structure/ModeTypesGroup.qml
         qml/Pages/Structure/RotationalModesGroup.qml
         qml/Pages/Structure/SymmetryModesGroup.qml
         qml/Pages/Structure/AtomSitesGroup.qml
@@ -413,6 +422,7 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/SpaceGroupGroup.qml
         qml/Pages/Structure/StructurePage.qml
         qml/Pages/Structure/StructuresGroup.qml
+        qml/Pages/Structure/StructureTypeDialog.qml
         qml/Style/AppColors.qml
         qml/Style/AppSizes.qml
     RESOURCES
@@ -832,15 +842,19 @@ if(EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
     set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS
                  "EDI_APP_BUNDLED_COLLECTION=\"${edi_collection_from_binary}\"")
 endif()
-# A local build reads a copy of the collection where it is, so it opens examples as the installed app does
-# (tools/ci/app-build.sh sets it; the owner, 2026-11-17).
+# A local build reads a copy of the collection where it is (tools/ci/app-build.sh sets it; the owner, 2026-11-17). With
+# EDI_LOCAL_COLLECTION_ONLY, for the copy made from this checkout, no online copy replaces its files.
 set(EDI_LOCAL_COLLECTION "" CACHE PATH "A copy of the edi-data collection the app in the build tree reads in place")
+option(EDI_LOCAL_COLLECTION_ONLY "Read the EasyDiffraction collection from EDI_LOCAL_COLLECTION alone" OFF)
 if(EDI_LOCAL_COLLECTION AND NOT EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
     if(NOT EXISTS "${EDI_LOCAL_COLLECTION}/index.json")
         message(FATAL_ERROR "EDI_LOCAL_COLLECTION ${EDI_LOCAL_COLLECTION} has no index.json")
     endif()
     set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS
                  "EDI_APP_BUNDLED_COLLECTION=\"${EDI_LOCAL_COLLECTION}\"")
+    if(EDI_LOCAL_COLLECTION_ONLY)
+        set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS EDI_APP_LOCAL_COLLECTION_ONLY)
+    endif()
 endif()
 
 if(TARGET edi_assistant_native AND EDI_APP_ASSISTANT)

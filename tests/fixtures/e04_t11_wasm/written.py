@@ -20,6 +20,7 @@ import edi
 import gemmi
 import numpy as np
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.e04_t11_wasm import iteration_domains, solver_vehicles
 from tests.fixtures.e04_t11_wasm.generate_catalogue import CASES
 from tests.fixtures.e04_t11_wasm.reopen import archive_files
@@ -29,7 +30,7 @@ from tests.fixtures.web_parallel import numeric
 from tests.fixtures.web_parallel import science_identity as identity
 from tests.fixtures.web_parallel.numeric import (
     compare_scientific,
-    scientific,
+    scientific_rows,
 )
 
 EXTRA = {'_instrument', '_linked_structure', '_absorption'}
@@ -65,7 +66,10 @@ def files(root):
 
 
 def document(path, name):
-    text = path.read_text()
+    return parse_document(experiment_blocks.read_source(path).decode(), name)
+
+
+def parse_document(text, name):
     return gemmi.cif.read_string(
         'data_written_observer\n' + text
         if name in {'project.edi', 'analysis/analysis.edi'}
@@ -94,10 +98,9 @@ def inputs(root, case):
     if source != root / fixture['project']:
         raise ValueError('written reference case cannot retarget the frozen input owner')
     digest = hashlib.sha256()
-    for path in sorted(source.rglob('*')):
-        if path.is_file():
-            digest.update(path.relative_to(source).as_posix().encode() + b'\0')
-            digest.update(pre_catalogue_bytes(path))
+    for path in sorted(experiment_blocks.source_files(source, root=root)):
+        digest.update(path.relative_to(source).as_posix().encode() + b'\0')
+        digest.update(pre_catalogue_bytes(path))
     if digest.hexdigest() != fixture['project_sha256']:
         raise ValueError('written reference requires the exact authenticated catalogue input')
     fixture['_iteration_domain'] = iteration_domains.historical(root, case, fixture, raw)
@@ -429,12 +432,46 @@ def qualify_terminal(old, raw, report):
         raise ValueError('written reference requires a genuinely completed converged native fit')
 
 
-def extra_records(root):
-    """All fields of the three named missing categories, with exact owned loop rows."""
-    records, order = {}, {}
+def saved_documents(root):
+    """Keep the saved file and block identity for each scientific document."""
+    documents = {}
     for path in sorted(root.rglob('*.edi')):
         name = path.relative_to(root).as_posix()
-        block = document(path, name)
+        if name.startswith('experiments/'):
+            data = path.read_bytes()
+            banks = experiment_blocks.unpack(data)
+            if len(banks) > 1:
+                for bank, block in banks.items():
+                    experiment_blocks.historical_bank_bytes(block, path.stem)
+                    bank_name = path.with_name(f'{bank}.edi').relative_to(root).as_posix()
+                    if bank_name in documents:
+                        raise ValueError('Saved bank document paths must be unique')
+                    documents[bank_name] = block.decode()
+                continue
+        if name in documents:
+            raise ValueError('Saved bank document paths must be unique')
+        documents[name] = path.read_text()
+    return documents
+
+
+def saved_science(documents):
+    return {name: rows for name, text in documents.items() if (rows := scientific_rows(text))}
+
+
+def saved_blocks(documents, names):
+    return {
+        name: '' if name == 'analysis/analysis.edi' else parse_document(documents[name], name).name
+        for name in names
+    }
+
+
+def extra_records(root, *, documents=None):
+    """All fields of the three named missing categories, with exact owned loop rows."""
+    records, order = {}, {}
+    if documents is None:
+        documents = saved_documents(root)
+    for name, text in documents.items():
+        block = parse_document(text, name)
         for item in block:
             if item.pair is not None:
                 tag, value = item.pair
@@ -474,18 +511,21 @@ def extra_loop(loop, name, block_name, records, order):
 
 
 def compare_written(actual_root, reference_root, fixture):
-    actual, expected = scientific(actual_root), scientific(reference_root)
+    actual_documents = saved_documents(actual_root)
+    expected_documents = saved_documents(reference_root)
+    actual = saved_science(actual_documents)
+    expected = saved_science(expected_documents)
     aligned = identity.align_to_frozen(
         actual,
         expected,
-        actual_blocks=blocks(actual_root, actual),
-        frozen_blocks=blocks(reference_root, expected),
+        actual_blocks=saved_blocks(actual_documents, actual),
+        frozen_blocks=saved_blocks(expected_documents, expected),
     )
     compare_scientific(
         aligned, expected, fixture['relative_tolerance'], fixture['absolute_tolerance']
     )
-    actual_extra, actual_order = extra_records(actual_root)
-    expected_extra, expected_order = extra_records(reference_root)
+    actual_extra, actual_order = extra_records(actual_root, documents=actual_documents)
+    expected_extra, expected_order = extra_records(reference_root, documents=expected_documents)
     if (
         not expected_extra
         or actual_extra.keys() != expected_extra.keys()
@@ -685,9 +725,13 @@ def validate_arrays(reference, banks, fixture):
 
 def capture_arrays(owner, output, banks, name):
     data = {}
-    if set(owner.experiments.keys()) != {block for block, _ in banks.values()}:
+    patterns = experiment_blocks.patterns(owner)
+    if len(patterns) != len(banks) or {pattern.name for pattern in patterns} != {
+        block for block, _ in banks.values()
+    }:
         raise ValueError('live native arrays changed experiment bank inventory')
-    for bank, experiment in owner.experiments.items():
+    for experiment in patterns:
+        bank = experiment.name
         for field in ARRAY_FIELDS:
             data[bank + '__' + field] = np.asarray(getattr(experiment.data, field)).copy()
         data[bank + '__axis'] = np.asarray(experiment.data.axis()).copy()
@@ -926,7 +970,7 @@ def main():
                     target.write_bytes(data)
                 compare_written(actual, args.reference / 'project', fixture)
                 if args.output is not None:
-                    args.output.write_text(json.dumps(scientific(actual)))
+                    args.output.write_text(json.dumps(saved_science(saved_documents(actual))))
     print(
         'OFFLINE scientific relationships only; historical producer custody remains missing'
         if args.operation == 'offline'

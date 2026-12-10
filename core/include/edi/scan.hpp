@@ -52,6 +52,8 @@ struct ScanDatasets {
 /// The datasets of `project`'s declared scan (crysta::sequential_scan_files). Throws with the driver's message on
 /// an undeclared scan, a project with no directory, a missing directory or no matching file.
 ScanDatasets scan_datasets(const Project& project);
+/// The datasets of `project`'s scan as `demand`'s file list names them, before the project reads from it.
+ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand);
 
 /// Finishes or undoes a parametric fit's publication of `directory`'s results that a crash interrupted;
 /// nothing when none was. Throws when the folder cannot be changed.
@@ -375,6 +377,10 @@ const BraggPdExperiment* hdf5_series_experiment(const Project& project);
 /// data cache. Throws std::invalid_argument when the file is missing or not yet downloaded, or does not hold the
 /// member as a series on the experiment's axis.
 std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& project);
+/// A linked scan read on demand, for its fit: its listing from the file list, each file (or each point's files) made
+/// local just before the fit reads it (the owner, 2026-12-09). Null for any other scan.
+std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& project,
+                                                             const std::function<bool()>& cancelled = {});
 
 /// Makes an opened HDF5 series' template hold its template point (the saved key, else the first point), once the
 /// project is whole; nothing for a project without a series, a template that holds data, or a linked series whose file
@@ -396,8 +402,17 @@ SequentialFitConfig scan_runtime_config(const Project& project);
 /// through `online::prepare_files` with the members `members` lists and `fetch` reads. Then every file must be
 /// selected by exactly one of the saved patterns. Sets `Project::linked_scan_folder` and answers it. Throws
 /// online::Unreachable when the files cannot be reached, std::invalid_argument naming the file or field otherwise.
+/// A scan read on demand is given to `listed` once its file list is checked, before any of its files is read.
+/// The demand a project's scan was read through before, with the hold on its folder: a new preparation of the same
+/// checked list carries it on, so the requests already out in its slots are the ones it waits for.
+struct PreviousScanDemand {
+    std::shared_ptr<ScanDemand> demand;
+    std::shared_ptr<const void> hold;
+};
 std::string prepare_scan(Project& project, const std::function<std::vector<online::ListedFile>()>& members,
-                         const online::MemberFetch& fetch);
+                         const online::MemberFetch& fetch,
+                         const std::function<void(const std::shared_ptr<ScanDemand>&)>& listed = {},
+                         const PreviousScanDemand& previous = {});
 
 /// Makes `file` the template dataset: the template experiment's data becomes that file's, read as the driver reads
 /// it, and `_sequential_fit.template_file` names it. No parameter changes; a refusal changes nothing.

@@ -22,6 +22,7 @@ TestCase {
         id: application
         Main {}
     }
+    Component { id: widthOverride; Binding { restoreMode: Binding.RestoreBindingOrValue } }
     TextMetrics {
         id: metrics
     }
@@ -59,7 +60,7 @@ TestCase {
             const text = SettingsProof.text(location, file);
             const pattern = new RegExp("^_peak\\." + ref.name + "\\s+\\S+", "m");
             verify(pattern.test(text), "The constructed value seam addresses an existing saved asymmetry parameter");
-            verify(SettingsProof.write(location, file, text.replace(pattern, "_peak." + ref.name + " " + expected.narrow_value.token)), "The disposable project receives a decimal whose scientific spelling is shorter");
+            verify(SettingsProof.write(location, file, text.replace(pattern, "_peak." + ref.name + " " + expected.narrow_value.token)), "The disposable project receives the authored small decimal for the narrow-column comparison");
             expected.rules[rule][0] = Object.assign({}, ref, expected.narrow_value);
         }
         verify(Session.openProject(location), "The saved NCAF five-bank project opens through the actual application loader");
@@ -105,7 +106,7 @@ TestCase {
         const row = table.itemAtIndex(index);
         const cells = Render.cells(row);
         verify(cells.length >= 8, "The actual parameter delegate retains its eight scientific columns");
-        const cell = cells[column === "value" ? 2 : 4];
+        const cell = Ui.find(row, "parameters." + column + "." + index, true);
         verify(cell !== null && typeof cell.text === "string", "The requested value or uncertainty column is an actual rendered numeric cell");
         return cell;
     }
@@ -118,13 +119,18 @@ TestCase {
         metrics.text = text;
         return metrics.advanceWidth;
     }
+    function chosen(ref, column) {
+        if (column === "value" && ref.su === null && ref.value !== 0 &&
+            (Math.abs(ref.value) < 0.001 || Math.abs(ref.value) >= 1000))
+            return Ui.shorterThreeDigitNumber(ref.value);
+        return Ui.shorterRoundedNumber(ref[column + "_text"], ref[column + "_scientific"]);
+    }
     function widths(kind) {
-        const values = table.columnWidths.slice();
-        // The original saved values can have longer scientific forms. This constructed
-        // decimal fits in scientific notation here without sacrificing any digits.
-        values[2] = kind === "wide" ? 130 : 4.5 * Style.Sizes.fontPixelSize;
-        values[4] = kind === "wide" ? 100 : 42;
-        table.columnWidths = values;
+        const values = table.columns.slice();
+        values[3] = kind === "wide" ? 130 : 44;
+        values[5] = kind === "wide" ? 100 : 35;
+        table.columns = values;
+        table.forceLayout();
         verify(waitForPolish(table), "A real live column-width edit finishes the table layout");
     }
     function checkCells(rule, column, requireOverflow) {
@@ -134,15 +140,16 @@ TestCase {
         rows.forEach((row, index) => {
             const ref = reference(row.parameter, rule);
             const cell = cellAt(index, column);
-            const plain = ref[column + "_text"];
-            const exceeds = ordinaryWidth(cell, plain) > room(cell) + 0.5;
+            const wanted = chosen(ref, column);
+            const exceeds = ordinaryWidth(cell, wanted) > room(cell) + 0.5;
             if (exceeds)
                 overflow++;
-            else if (plain !== "")
+            else if (wanted !== "")
                 fitting++;
-            const wanted = exceeds ? ref[column + "_scientific"] : plain;
-            if (String(cell.text).replace(/e\+/, "e") !== wanted)
+            if (cell.text !== wanted)
                 failures.push(ref.block + "/" + ref.name + ": " + cell.text + " expected " + wanted);
+            if (exceeds && cell.font.pixelSize >= Style.Sizes.fontPixelSize)
+                failures.push(ref.block + "/" + ref.name + ": the narrow token did not scale");
             if (cell.truncated === true || /…|\.\./.test(cell.text) || cell.contentWidth > room(cell) + 0.5)
                 failures.push(ref.block + "/" + ref.name + ": numeric glyphs exceed their actual column");
         });
@@ -189,9 +196,10 @@ TestCase {
         const capture = PatternProof.capture(appWindow, "uncertainty-" + data.tag);
         verify(capture.openGL && capture.saved, "Numeric-column witnesses retain actual OpenGL captures");
     }
-    function tooltipShows(cell, texts) {
-        // Inherited QML tooltips are owned by the cell, outside the window's QObject tree.
-        return Probe.objectsWithProperty(cell, "enterAnimationDuration").some(tip => tip.parent === cell && tip.visible && tip.opened && tip.opacity >= 0.99 && tip.contentItem.visible && Render.texts(tip.contentItem).some(label => texts.includes(label.text)));
+    function tooltipShows(cell, text) {
+        return SettingsProof.tooltipObjects(cell).some(tip =>
+            SettingsProof.tooltipOwnedBy(tip, cell) && tip.visible && tip.opened && tip.opacity >= 0.99 &&
+            tip.contentItem?.visible && Render.texts(tip.contentItem).some(label => label.text.split("\n").includes(text)));
     }
     function test_full_hover_data() {
         const cases = [];
@@ -212,7 +220,8 @@ TestCase {
         for (let index = 0; index < rows.length; ++index) {
             const candidate = reference(rows[index].parameter, data.rule);
             const rendered = cellAt(index, data.column);
-            if (candidate[data.column + "_text"] !== "" && ordinaryWidth(rendered, candidate[data.column + "_text"]) > room(rendered)) {
+            const token = chosen(candidate, data.column);
+            if (token !== "" && ordinaryWidth(rendered, token) > room(rendered)) {
                 cell = rendered;
                 ref = candidate;
                 break;
@@ -223,25 +232,39 @@ TestCase {
         verify(waitForPolish(appWindow.contentItem), "The scrolled numeric hover target completes its actual layout");
         appWindow.update();
         verify(waitForRendering(appWindow.contentItem), "The numeric hover target reaches a settled rendered frame");
+        compare(cell.text, chosen(ref, data.column), "The narrow NCAF cell keeps its independently rounded token");
+        verify(cell.font.pixelSize < Style.Sizes.fontPixelSize, "The NCAF hover control draws its token at a reduced font size");
         const point = Ui.clickPoint(cell);
         verify(point !== null, "The actual narrow numeric cell exposes a real hover target");
         mouseMove(cell, point.x, point.y);
         tryCompare(cell, "hovered", true, 2000, "Real pointer input reaches the numeric cell before observing its tooltip");
-        const whole = ref[data.column + "_text"];
         const raw = String(data.column === "value" ? ref.value : ref.su);
-        tryVerify(() => tooltipShows(cell, [whole, raw]), 3000, "Hovering a compact numeric cell actually shows its complete plain value or standard uncertainty");
+        tryVerify(() => tooltipShows(cell, raw), 3000, "Hovering a compact numeric cell actually shows its complete plain value or standard uncertainty");
         mouseMove(appWindow.contentItem, 1, 1);
-        tryVerify(() => !tooltipShows(cell, [whole, raw]), 2000, "Leaving the numeric cell removes its rendered full-value tooltip");
+        tryVerify(() => !tooltipShows(cell, raw), 2000, "Leaving the numeric cell removes its rendered full-value tooltip");
     }
-    function reportTexts(rule) {
-        const actual = Session.project.report.model.parameters;
-        verify(actual !== undefined && actual.length > 0, "The actual Report model exposes its scientific parameter text");
+    function reportTexts() {
+        Ui.click(test, Probe, appWindow, "appBar.tab.report");
+        tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1,
+                  3000, "Report reaches the real viewport before inspecting its preview");
+        const preview = Ui.find(Ui.page(appWindow), "report.preview", true);
+        verify(preview !== null, "The Report page has its live preview");
+        tryVerify(() => preview.model.parameters?.length > 0, 15000,
+                  "The live preview builds its parameter model");
+        const actual = preview.model.parameters;
         const texts = [];
-        for (const ref of expected.rules[rule]) {
+        // The Report always uses IUCr 19. Project Save follows the selected project rule.
+        for (const ref of expected.rules.iucr_19) {
             const found = actual.filter(row => row.unique_name.includes(ref.block) && row.unique_name.endsWith("peak." + ref.name));
             compare(found.length, 1, "Each independent bank and asymmetry identity addresses exactly one Report parameter");
-            compare(found[0].text, ref.saved, "The Report retains the independent standard-uncertainty rule text without column-dependent notation");
-            texts.push(found[0].text);
+            const row = found[0];
+            const bracket = ref.saved.slice(ref.value_text.length);
+            const exponentForm = ref.value_scientific.replace("e", bracket + "e");
+            compare(row.text, Ui.shorterRoundedNumber(ref.saved, exponentForm),
+                    "The Report keeps the independently rounded bracketed text in its shorter form");
+            compare(row.value_cell, chosen(ref, "value"), "The Report shows the independently rounded value in its shorter form");
+            compare(row.su_cell, chosen(ref, "su"), "The Report shows the independently rounded uncertainty in its own shorter form");
+            texts.push([row.text, row.value_cell, row.su_cell]);
         }
         return texts;
     }
@@ -263,25 +286,29 @@ TestCase {
         open(data.rule);
         verify(Session.save(), "The ordinary NCAF project saves through the actual application writer");
         savedTexts(data.rule);
-        const before = reportTexts(data.rule);
+        const before = reportTexts();
+        showAnalysis();
+        tryCompare(table, "count", expected.rules[data.rule].length, 2000, "Returning to Analysis keeps the selected asymmetry rows");
+        compare(table.sourceModel.categoryFilter, "@peakAsymmetry", "Returning to Analysis preserves the real category filter");
         const parameters = JSON.stringify(Probe.rows(table.sourceModel).map(row => [row.parameter.value, row.parameter.uncertainty, row.parameter.free]));
         widths("narrow");
         cellAt(table.count - 1, "su");
         compare(JSON.stringify(Probe.rows(table.sourceModel).map(row => [row.parameter.value, row.parameter.uncertainty, row.parameter.free])), parameters, "Narrowing display columns preserves every stored value, uncertainty and free flag");
         compare(Session.project.modified, false, "A display-only column-width edit does not dirty the saved scientific project");
-        compare(reportTexts(data.rule), before, "The Report retains identical rule text after a live numeric-column resize");
+        compare(reportTexts(), before, "The Report retains identical rule text after a live numeric-column resize");
         verify(Session.save(), "A project with narrow numeric columns remains saveable through the real application writer");
         savedTexts(data.rule);
     }
     function openLatp(rule) {
         location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-xray-cwl_latp_scan-4f/project"));
-        let text = SettingsProof.text(location, "experiments/latp.edi");
+        const experimentFile = "experiments/bm01.edi";
+        let text = SettingsProof.text(location, experimentFile);
         for (const ref of expected.latp[rule]) {
-            const pattern = new RegExp("^" + ref.phase + " (\\S+)$", "m");
+            const pattern = new RegExp("^(" + ref.phase + "[ \\t]+)\\S+([ \\t]+\\S+)$", "m");
             verify(pattern.test(text), "The actual LATP scan declares each of the three linked-structure scales");
-            text = text.replace(pattern, ref.phase + " " + ref.token);
+            text = text.replace(pattern, (_, prefix, fraction) => prefix + ref.token + fraction);
         }
-        verify(SettingsProof.write(location, "experiments/latp.edi", text), "The LATP scan receives the owner's three value magnitudes and independently authored uncertainty seams");
+        verify(SettingsProof.write(location, experimentFile, text), "The LATP scan receives the owner's three value magnitudes and independently authored uncertainty seams");
         verify(Session.openProject(location), "The actual LATP scan with authored scale uncertainties loads through Session");
         Session.project.suRule = rule;
         tryCompare(Session.project, "calculating", false, 15000, "The LATP scan finishes its real initial calculation");
@@ -297,6 +324,14 @@ TestCase {
         fuzzyCompare(parameter.uncertainty, found.su, found.su * 1e-12, "The LATP uncertainty is the authored rounding seam rather than a fitted-output pin");
         return found;
     }
+    function narrowLatpCell(cell, text) {
+        const narrowRoom = Math.floor(ordinaryWidth(cell, text) * 0.6);
+        const width = narrowRoom + cell.leftPadding + cell.rightPadding;
+        const binding = createTemporaryObject(widthOverride, cell, {target: cell, property: "width", value: width});
+        verify(binding !== null, "The real LATP uncertainty delegate accepts a narrower width");
+        tryCompare(cell, "width", width, 2000, "The LATP uncertainty reaches its narrower live layout");
+        return binding;
+    }
     function test_latp_own_exponent_data() {
         const cases = [];
         for (const rule of ["iucr_19", "iucr_99"])
@@ -310,33 +345,32 @@ TestCase {
     }
     function test_latp_own_exponent(data) {
         openLatp(data.rule);
-        if (data.layout === "narrow") {
-            const columns = table.columnWidths.slice();
-            columns[4] = 42;
-            table.columnWidths = columns;
-            verify(waitForPolish(table), "The actual LATP uncertainty column finishes its narrower live layout");
-        }
         const rows = Probe.rows(table.sourceModel), failures = [];
-        let compact = 0;
+        let overflow = 0;
         rows.forEach((row, index) => {
             const ref = latpReference(row.parameter, data.rule);
-            const cell = cellAt(index, "su");
-            const exceeds = ordinaryWidth(cell, ref.legacy_su) > room(cell) + 0.5;
-            if (exceeds)
-                compact++;
-            const wanted = exceeds ? ref.su_scientific : ref.legacy_su;
-            if (String(cell.text).replace(/e\+/, "e") !== wanted)
-                failures.push(ref.phase + ": " + cell.text + " expected " + wanted);
             const value = cellAt(index, "value");
-            if (value.text !== ref.value_display)
-                failures.push(ref.phase + ": value lost its retained four-digit magnitude notation");
+            const cell = cellAt(index, "su");
+            const wanted = chosen(ref, "su");
+            const binding = data.layout === "narrow" ? narrowLatpCell(cell, wanted) : null;
+            const exceeds = ordinaryWidth(cell, wanted) > room(cell) + 0.5;
+            if (exceeds)
+                overflow++;
+            if (cell.text !== wanted)
+                failures.push(ref.phase + ": " + cell.text + " expected " + wanted);
+            if (exceeds && cell.font.pixelSize >= Style.Sizes.fontPixelSize)
+                failures.push(ref.phase + ": the narrow uncertainty did not scale");
+            if (value.text !== chosen(ref, "value"))
+                failures.push(ref.phase + ": value lost its independently rounded token");
             for (const number of [cell, value])
                 if (number.truncated === true || /…|\.\./.test(number.text) || number.contentWidth > room(number) + 0.5)
                     failures.push(ref.phase + ": LATP numeric glyphs exceed their actual column");
+            if (binding !== null)
+                binding.when = false;
         });
         if (data.layout === "narrow")
-            verify(compact > 0, "The forced-narrow LATP witness reaches shared-exponent overflow rather than an identity layout");
-        compare(failures.length, 0, "Every overflowing LATP uncertainty uses its own shortest exponent with the rule's independent significant digits and no elision: " + failures.join("; "));
+            verify(overflow > 0, "The forced-narrow LATP column has less room than a full-size selected token needs");
+        compare(failures.length, 0, "Each LATP uncertainty keeps its independent shorter form and digits as the column narrows: " + failures.join("; "));
     }
     function test_latp_full_hover_data() {
         return ["iucr_19", "iucr_99"].map(rule => ({
@@ -350,6 +384,10 @@ TestCase {
         for (let index = 0; index < rows.length; ++index) {
             const ref = latpReference(rows[index].parameter, data.rule);
             const cell = cellAt(index, "su");
+            const wanted = chosen(ref, "su");
+            const binding = narrowLatpCell(cell, wanted);
+            compare(cell.text, wanted, "The narrow LATP cell keeps its independently rounded uncertainty token");
+            verify(cell.font.pixelSize < Style.Sizes.fontPixelSize, "The LATP hover control displays the complete token at a reduced font size");
             Ui.scrollIntoView(cell);
             verify(waitForPolish(appWindow.contentItem), "The scrolled LATP uncertainty target completes its actual layout");
             appWindow.update();
@@ -358,9 +396,10 @@ TestCase {
             verify(point !== null, "Every actual LATP uncertainty exposes a real hover target");
             mouseMove(cell, point.x, point.y);
             tryCompare(cell, "hovered", true, 2000, "Real pointer input reaches each LATP cell before inspecting its own tooltip");
-            tryVerify(() => tooltipShows(cell, [ref.full_su, String(ref.su)]), 3000, "Hovering compact LATP uncertainties exposes their full authored values beyond the rule-rounded mantissa");
+            tryVerify(() => tooltipShows(cell, ref.full_su), 3000, "Hovering compact LATP uncertainties exposes their full authored values beyond the rule-rounded mantissa");
             mouseMove(appWindow.contentItem, 1, 1);
-            tryVerify(() => !tooltipShows(cell, [ref.full_su, String(ref.su)]), 2000, "Leaving each LATP cell removes its own rendered full-uncertainty tooltip");
+            tryVerify(() => !tooltipShows(cell, ref.full_su), 2000, "Leaving each LATP cell removes its own rendered full-uncertainty tooltip");
+            binding.when = false;
         }
     }
     function sidebarContainer() {

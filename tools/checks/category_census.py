@@ -167,6 +167,9 @@ NOT_MODEL = {
     'PeakRetirement': 'a peak parameter an Undo retires (ADR-0012)',
     'AbsorptionRetirement': 'an absorption parameter an Undo retires (ADR-0012)',
     'ExtinctionRetirement': 'an extinction parameter an Undo retires (ADR-0012)',
+    'ExperimentDataset': (
+        'associates a block with its experiment file and shared dataset (ADR-0134)'
+    ),
 }
 # Members of a model class that are not model storage, each with its reason.
 NOT_STORAGE = {
@@ -181,6 +184,9 @@ NOT_STORAGE = {
     'ExperimentBase::description_chosen': 'whether the user may choose its description (ADR-0054)',
     'ExperimentBase::pending_axis': "a NeXus axis held until the load's answers convert it",
     'Project::edits_': "the project's editor record",
+    'Project::experiment_datasets': (
+        'which experiment file holds each dataset block, saved as the file layout (ADR-0134)'
+    ),
     'Project::tail_': "the project's last member, which links its collections to its record",
     'Project::linked_series_serving': (
         'the registration its series read in blocks is served by, in memory only: never saved'
@@ -190,6 +196,9 @@ NOT_STORAGE = {
     ),
     'Project::linked_scan_folder_hold': (
         "what keeps the scan folder's checked view while a project copy reads it: never saved"
+    ),
+    'Project::linked_scan_demand': (
+        "the linked scan's files fetched as views and fits need them, in memory only: never saved"
     ),
     'Project::linked_series_file_hold': (
         "what keeps the series file's checked view while a project copy reads it: never saved"

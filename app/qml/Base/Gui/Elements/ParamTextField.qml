@@ -93,7 +93,8 @@ EaElements.TextField {
         rightPadding: EaStyle.Sizes.fontPixelSize * 0.75
 
         font.family: control.font.family
-        font.pixelSize: control.font.pixelSize
+        // The full size: the value is drawn smaller to fit the room the units leave.
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
         font.bold: false
         color: control.placeholderTextColor
 

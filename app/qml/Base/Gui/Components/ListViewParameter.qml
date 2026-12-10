@@ -88,8 +88,11 @@ EaElements.TextInput {
         return width + Math.max(0, shown - 1) * spacing;
     }
     readonly property real menuNumberRoom: menuNumberWidth - 2 * (EaStyle.Sizes.fontPixelSize * 0.5 + 1)
-    function menuNumber(text: string): string {
-        return text === "" ? "" : NumberText.fitted(text, menuNumberRoom, numberMetrics);
+    // The value and its s.u. half as wide again as the range, room for the value, its badge and its units (the owner,
+    // 2026-12-08).
+    readonly property real menuWideWidth: Math.ceil(menuNumberWidth * 1.5)
+    function menuNumberSize(text: string, room: real): real {
+        return NumberText.fittedPixelSize(text, room, numberMetrics);
     }
     FontMetrics {
         id: numberMetrics
@@ -281,6 +284,7 @@ EaElements.TextInput {
                     height: visible ? implicitHeight : 0
 
                     readonly property real fieldHeight: suField.height
+                    readonly property real checkCellWidth: Math.max(fitBox.implicitWidth, freeTitleMetrics.advanceWidth + FieldTitles.inset) + EaStyle.Sizes.fontPixelSize
 
                     leftPadding: 1.25 * EaStyle.Sizes.fontPixelSize
                     rightPadding: 1.25 * EaStyle.Sizes.fontPixelSize
@@ -299,7 +303,7 @@ EaElements.TextInput {
                         }
                     }
 
-                    // The full parameter path on a line of its own, then its docs link (owner, 2026-12-06).
+                    // The full parameter path on a line of its own, then its docs link (the owner, 2026-12-08).
                     Flow {
                         id: pathRow
                         spacing: 0.5 * EaStyle.Sizes.fontPixelSize
@@ -311,10 +315,6 @@ EaElements.TextInput {
                             elide: Text.ElideMiddle
                             color: EaStyle.Colors.themeForegroundMinor
                             text: control.fullName !== '' ? control.fullName : `${control.category}.${control.name}`
-                        }
-                        EaElements.Label {
-                            color: EaStyle.Colors.themeForegroundMinor
-                            text: "·"
                         }
                         // The parameter's reference (ADR-0061), a link.
                         Row {
@@ -359,11 +359,11 @@ EaElements.TextInput {
                             Loader {
                                 id: editorLoader
                                 active: control.editorComponent !== null
-                                // At least seven characters, wider when the value is: a focused field scrolls to its
+                                // Half as wide again as seven characters, wider when the value is: a focused field scrolls to its
                                 // cursor, which would hide the value's start (a minus sign), and a number is never
                                 // cropped (owner records 2026-11-23).
                                 readonly property EaElements.TextField editor: item as EaElements.TextField
-                                width: Math.max(7 * EaStyle.Sizes.fontPixelSize, editor === null ? 0 : Math.ceil(editor.contentWidth + editor.leftPadding + editor.rightPadding + editor.cursorRectangle.width + 1))
+                                width: Math.max(Math.ceil(7 * EaStyle.Sizes.fontPixelSize * 1.5), editor === null ? 0 : Math.ceil(editor.contentWidth + editor.leftPadding + editor.rightPadding + editor.cursorRectangle.width + 1))
                                 sourceComponent: control.editorComponent
                             }
                         }
@@ -379,11 +379,12 @@ EaElements.TextInput {
                                 id: suField
                                 objectName: control.objectName + ".popup.su"
                                 enabled: false
-                                width: control.menuNumberWidth
+                                width: control.menuWideWidth
                                 horizontalAlignment: Text.AlignRight
-                                text: control.menuNumber(control.error)
+                                text: control.error
+                                font.pixelSize: control.menuNumberSize(text, control.menuWideWidth - (control.menuNumberWidth - control.menuNumberRoom))
                                 fullText: control.error
-                                shortened: text !== fullText
+                                shortened: font.pixelSize < EaStyle.Sizes.fontPixelSize
                             }
                         }
                         Column {
@@ -396,9 +397,10 @@ EaElements.TextInput {
                                 enabled: false
                                 width: control.menuNumberWidth
                                 horizontalAlignment: Text.AlignRight
-                                text: control.menuNumber(control.minimumText)
+                                text: control.minimumText
+                                font.pixelSize: control.menuNumberSize(text, control.menuNumberRoom)
                                 fullText: control.minimumText
-                                shortened: text !== fullText
+                                shortened: font.pixelSize < EaStyle.Sizes.fontPixelSize
                             }
                         }
                         Column {
@@ -411,36 +413,13 @@ EaElements.TextInput {
                                 enabled: false
                                 width: control.menuNumberWidth
                                 horizontalAlignment: Text.AlignRight
-                                text: control.menuNumber(control.maximumText)
+                                text: control.maximumText
+                                font.pixelSize: control.menuNumberSize(text, control.menuNumberRoom)
                                 fullText: control.maximumText
-                                shortened: text !== fullText
+                                shortened: font.pixelSize < EaStyle.Sizes.fontPixelSize
                             }
                         }
-                        Column {
-                            visible: control.fittable
-                            EaElements.Label {
-                                leftPadding: FieldTitles.inset
-                                color: EaStyle.Colors.themeForeground
-                                text: control.fitTitle
-                            }
-                            Rectangle {
-                                // Sized to the checkbox, as much room beside it as above and below (owner, 2026-12-06).
-                                width: fitBox.implicitWidth + Math.max(0, editLayout.fieldHeight - fitBox.implicitHeight)
-                                height: editLayout.fieldHeight
-                                color: EaStyle.Colors.appBarComboBoxBackground
-                                border.color: EaStyle.Colors.appBarComboBoxBorder
-                                EaElements.CheckBox {
-                                    id: fitBox
-                                    objectName: control.objectName + ".popup.free"
-                                    anchors.centerIn: parent
-                                    padding: 0
-                                    checked: control.fit
-                                    onToggled: control.fitToggled(checked)
-                                    Component.onCompleted: if (control.editorComponent !== null)
-                                        control.fitCheckBox = fitBox
-                                }
-                            }
-                        }
+                        // Shared, then Free, as the parameter table orders them, in cells of one narrow size.
                         Column {
                             visible: control.sharedShown
                             EaElements.Label {
@@ -449,8 +428,7 @@ EaElements.TextInput {
                                 text: qsTr("Shared")
                             }
                             Rectangle {
-                                // Sized to the checkbox, as much room beside it as above and below (owner, 2026-12-06).
-                                width: sharedBox.implicitWidth + Math.max(0, editLayout.fieldHeight - sharedBox.implicitHeight)
+                                width: editLayout.checkCellWidth
                                 height: editLayout.fieldHeight
                                 color: EaStyle.Colors.appBarComboBoxBackground
                                 border.color: EaStyle.Colors.appBarComboBoxBorder
@@ -466,6 +444,30 @@ EaElements.TextInput {
                                         checked = Qt.binding(() => control.sharedChecked);
                                     }
                                     ToolTip.text: control.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(control.shareReason) : ""
+                                }
+                            }
+                        }
+                        Column {
+                            visible: control.fittable
+                            EaElements.Label {
+                                leftPadding: FieldTitles.inset
+                                color: EaStyle.Colors.themeForeground
+                                text: control.fitTitle
+                            }
+                            Rectangle {
+                                width: editLayout.checkCellWidth
+                                height: editLayout.fieldHeight
+                                color: EaStyle.Colors.appBarComboBoxBackground
+                                border.color: EaStyle.Colors.appBarComboBoxBorder
+                                EaElements.CheckBox {
+                                    id: fitBox
+                                    objectName: control.objectName + ".popup.free"
+                                    anchors.centerIn: parent
+                                    padding: 0
+                                    checked: control.fit
+                                    onToggled: control.fitToggled(checked)
+                                    Component.onCompleted: if (control.editorComponent !== null)
+                                        control.fitCheckBox = fitBox
                                 }
                             }
                         }
