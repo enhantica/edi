@@ -6192,7 +6192,12 @@ void DemoDriver::wait_iteration_then(const std::function<void()>& next, int iter
     if (!downloading && fit_not_started()) return;
     const bool reached = fit != nullptr && fit->iterations().toInt() >= iteration;
     if (!downloading && (fit == nullptr || !fit->running() || reached)) {
-        if (!reached && fit_stopped_short()) return;
+        if (!reached) {
+            if (!fit_stopped_short())
+                fail(QStringLiteral("step %1: the fit ended at iteration %2, before iteration %3")
+                         .arg(steps_[current_].image).arg(fit != nullptr ? fit->iterations().toInt() : 0).arg(iteration));
+            return;
+        }
         next();
         return;
     }

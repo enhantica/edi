@@ -13,6 +13,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# A step that waits for a running fit's progress is captured at once: the moving bar never settles.
+RUNNING_WAITS = ('wait-files:', 'wait-iteration:', 'wait-joint-')
 INFO_LOG = re.compile(r'^\d\d:\d\d:\d\d\.\d{3}\s+\+\s*\S+\s+(?:DEBUG|INFO)\s+')
 
 
@@ -34,7 +36,7 @@ def _workflow(args: argparse.Namespace, actions: list[str], open_action: str):
         opening.append(f'sideBar.tab.{args.tab.removeprefix("sideBar.tab.")}')
     add('opened', *opening)
     for action in actions:
-        if action in {'statusBar.fit.button', 'start-fit'} or action.startswith('wait-files:'):
+        if action in {'statusBar.fit.button', 'start-fit'} or action.startswith(RUNNING_WAITS):
             add('step', action, 'capture-now')
         else:
             add('step', action)

@@ -135,7 +135,7 @@ class DemoDriver : public QObject {
     // A running Joint fit of a scan: until its first round has `round` points (round >= 0), or until its first Joint
     // iteration (round < 0), polled every 50 ms for at most `left` polls; the step is captured with the fit running.
     void wait_joint_then(const std::function<void()>& next, int round, int left = 1200);
-    // A running fit reaching iteration `iteration` (or ending): the step is captured while it runs.
+    // A fit reaching iteration `iteration`; fails when it ends before it.
     void wait_iteration_then(const std::function<void()>& next, int iteration, int waited_ms = 0);
     // Presses only the status bar's Next until the running tutorial's last step; fails on a step Next cannot leave.
     void tutorial_next_then(const std::function<void()>& next, int step = -1, int waited_ms = 0, int clicked_ms = -1);

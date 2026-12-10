@@ -23,11 +23,13 @@ captures use the same action names as [documentation captures](adrs/0060-scripte
 Pass actions in order. Quote an action containing spaces inside the step list,
 for example `--steps 'parameters.nameFilter "type:unit cell"'`. An unavailable
 control stops the run and lists the controls available on the current screen.
-Use `--fit` to fit after the supplied steps. It fails if one of them left a fit running:
-end them with `wait-fit choose:OK`, which also closes the results. `--wait-files N` captures the scan
-after N fitted datasets or when the fit ends. Use it with `--fit` or after a step
-that starts a fit. Both wait for linked data to download first, and the command fails
-with the reason if the fit does not start.
+Use `--fit` to fit after the supplied steps. It fails if one of them left a fit
+running: end them with `wait-fit choose:OK`, which also closes the results.
+`--wait-files N` captures the scan after N fitted datasets or when the fit ends. Use
+it with `--fit` or after a step that starts a fit. The step `wait-iteration:N`
+captures a running fit at iteration N and fails if the fit ends before it. All of
+these wait for linked data to download first, and the command fails with the reason
+if the fit does not start.
 
 `--cold-cache` gives the app a fresh download cache for this run. Linux uses the
 same headless OpenGL setup as documentation capture. To choose another build, set
