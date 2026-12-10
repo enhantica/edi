@@ -67,7 +67,7 @@ TAB_NAMES = {
 }
 # A control off the Main and Extra tabs that the first tour still points at, after a page's tabs:
 # the report's Save report button, on its Tools tab.
-CONTROLS = {'report': [('report.save', 'tools')]}
+CONTROLS = {'report': [('report.save', 'basic')]}
 # The status bar's items, left to right after the project, that its card names.
 STATUS_ITEMS = [
     'statusBar.warnings',
