@@ -10,11 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T00:52:16Z
+# measured_utc = 2026-12-10T03:46:52Z
 #
-# Recorded from: ceria-runtime.txt (4 scoped Ceria cases failed on product inputs)
-# Collected tests: 289459; with a reported duration: 104713
-# Module-scoped fixture costs recorded: 249
+# Merged existing E04-T77 and edi dev 5cbbb1d43 runtime banks by identity and merge base.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +27,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 289413
+# inventory_python = 289423
 # inventory_cpp = 46
-# inventory_measured = 208243
-# inventory_unmeasured = 81216
+# inventory_measured = 208250
+# inventory_unmeasured = 81219
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 98865
+# inventory_pr_python = 98875
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -554,6 +552,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.360	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[batch]
 0.424	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[file]
 0.630	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[prepared]
+0.500	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[replace]
 0.310	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[web]
 0.370	tests/integration/app/test_measured_data_options.py::test_checked_scale_keeps_the_declined_empty_manual_background
 0.410	tests/integration/app/test_measured_data_options.py::test_copied_series_publication_keeps_files_during_an_unrelated_refusal[missing-target]
@@ -586,6 +585,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.470	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[batch]
 0.600	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[file]
 0.600	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[prepared]
+0.560	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[replace]
 0.500	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[web]
 0.660	tests/integration/app/test_measured_data_options.py::test_sidebar_estimate_adds_detected_regions_in_one_undo
 0.940	tests/integration/app/test_measured_data_options.py::test_sidebar_tof_estimate_undo_removes_both_ends
@@ -602,6 +602,10 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.480	tests/integration/app/test_measured_data_options.py::test_wish_load_offers_measured_tof_ends
 0.270	tests/integration/app/test_measured_data_options.py::test_xray_load_revalidates_both_fields_and_checks_main_tab_writes[ratio-first]
 0.310	tests/integration/app/test_measured_data_options.py::test_xray_load_revalidates_both_fields_and_checks_main_tab_writes[wavelength-first]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_from_file.py::test_from_file_hint_includes_the_dialog_formats
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[first]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[series]
+0.640	tests/integration/app/test_nexus_from_file.py::test_from_file_loads_the_requested_nexus_patterns[single]
 0.031	tests/integration/app/test_nexus_project_archive.py::test_native_hdf5_save_has_lossless_project
 0.020	tests/integration/app/test_nexus_project_archive.py::test_native_hdf5_save_has_plottable_data
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_capture.py::test_native_capture_is_accepted_by_the_preview_consumer
@@ -195419,6 +195423,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_npr_
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_npr_shapes_match_absolute_normalized_closed_forms[cwl-pseudo-voigt-2.37]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_retired_tokens_are_named_unknown_profile_errors[retired-beba]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_retired_tokens_are_named_unknown_profile_errors[retired-fcj]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_cwl_family.py::test_supported_cw_inventory_contains_exactly_the_six_profiles
 0.010	tests/integration/py/test_cwl_family.py::test_supported_cw_inventory_matches_the_declared_profiles
 0.000	tests/integration/py/test_cwl_rename_bytes.py::test_c22_t26_dispatch_pin_adaptation_retains_native_identity_and_value_bound[bound]
 0.000	tests/integration/py/test_cwl_rename_bytes.py::test_c22_t26_dispatch_pin_adaptation_retains_native_identity_and_value_bound[bytes]
@@ -197595,6 +197600,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.010	tests/integration/py/test_fullprof_project_import.py::test_fullprof_single_fcj_parameter_maps_to_two_physical_apertures
 0.490	tests/integration/py/test_fullprof_project_import.py::test_fullprof_tof_reflection_dataset_scales
 0.050	tests/integration/py/test_fullprof_project_import.py::test_fullprof_tof_size_direction_keeps_the_instrument_width
+0.030	tests/integration/py/test_fullprof_project_import.py::test_fullprof_tof_size_direction_offsets_the_base_width
 0.040	tests/integration/py/test_fullprof_project_import.py::test_fullprof_twin_layout_with_independent_reflections
 0.040	tests/integration/py/test_fullprof_public_logs.py::test_authoring_capture_scrubs_paths_and_preserves_program_evidence
 0.030	tests/integration/py/test_fullprof_public_logs.py::test_every_committed_fullprof_log_is_scrubbed_and_its_receipt_matches
@@ -200523,37 +200529,37 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_phase_scan_class_boundar
 0.810	tests/integration/py/test_plain_data_picker.py::test_availability_observer_rejects_retired_or_overbroad_rules[always-enabled]
 0.820	tests/integration/py/test_plain_data_picker.py::test_availability_observer_rejects_retired_or_overbroad_rules[simulation-only]
 0.510	tests/integration/py/test_plain_data_picker.py::test_load_data_availability_uses_ownership_after_first_load
-0.620	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-accepted]
-0.460	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-closed-project]
-0.470	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-create-target]
-0.450	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-foreign-project]
-0.470	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-reindexed]
-0.480	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-retargeted-row]
-0.470	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-accepted]
-0.460	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-cancelled]
-0.440	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-closed-project]
-0.460	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-create-target]
-0.470	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-empty-cancelled]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-empty-failed]
-0.470	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-failed]
-0.460	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-foreign-cancel]
-0.470	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-foreign-failure]
-0.480	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-foreign-project]
-0.470	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-foreign-request]
-0.450	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-reindexed]
-0.480	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-retargeted-row]
-0.484	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[disconnected-click]
-0.490	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[disconnected-desktop-accept]
-0.470	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[disconnected-desktop-open]
-0.490	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[early-browser-return]
-0.470	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[foreign-project]
-0.470	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[foreign-request]
-0.490	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[wrong-browser-row]
-0.460	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[wrong-chosen-row]
-0.470	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[wrong-desktop-row]
-0.460	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[wrong-multiplicity]
-0.470	tests/integration/py/test_plain_data_picker.py::test_single_crystal_picker_retains_int_admission_and_owner_routing[False]
-0.470	tests/integration/py/test_plain_data_picker.py::test_single_crystal_picker_retains_int_admission_and_owner_routing[True]
+0.790	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-accepted]
+0.640	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-closed-project]
+0.770	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-create-target]
+0.840	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-foreign-project]
+0.690	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-reindexed]
+0.640	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[False-retargeted-row]
+0.660	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-accepted]
+0.730	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-cancelled]
+0.670	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-closed-project]
+0.820	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-create-target]
+0.860	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-empty-cancelled]
+0.830	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-empty-failed]
+0.710	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-failed]
+0.710	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-foreign-cancel]
+0.690	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-foreign-failure]
+0.660	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-foreign-project]
+0.730	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-foreign-request]
+0.770	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-reindexed]
+0.930	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-retargeted-row]
+0.855	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[disconnected-click]
+0.720	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[disconnected-desktop-accept]
+0.850	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[disconnected-desktop-open]
+0.840	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[early-browser-return]
+0.730	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[foreign-project]
+0.750	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[foreign-request]
+0.880	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[wrong-browser-row]
+0.700	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[wrong-chosen-row]
+0.740	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[wrong-desktop-row]
+0.670	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[wrong-multiplicity]
+0.790	tests/integration/py/test_plain_data_picker.py::test_single_crystal_picker_retains_int_admission_and_owner_routing[False]
+0.650	tests/integration/py/test_plain_data_picker.py::test_single_crystal_picker_retains_int_admission_and_owner_routing[True]
 0.060	tests/integration/py/test_platform_fixture_runtime.py::test_authored_python_spy_reaches_declared_and_refused_argv_without_an_ambient_tool
 0.000	tests/integration/py/test_platform_fixture_runtime.py::test_windows_manifest_keys_retain_the_entire_reviewed_pin_and_reject_byte_changes[path]
 0.000	tests/integration/py/test_platform_fixture_runtime.py::test_windows_manifest_keys_retain_the_entire_reviewed_pin_and_reject_byte_changes[string]
@@ -204590,6 +204596,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisat
 0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:powder]
 0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:single]
 0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[b_first_load_recalculates_on_the_measured_grid]
+0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[b_replacement_recalculates_on_the_new_grid]
 UNMEASURED:failed-in-this-run	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[c_replacement_retires_old_quality_and_status]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_assistant_create_draft.py::test_shown_create_leaves_previous_project_draft_behind
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-cover]
@@ -287449,6 +287456,7 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_catalogue_agreement_factors.py:
 0.000	tests/unit/py/test_constraint_app_structure.py::test_analysis_groups_read_core_rows_without_preview_data[alias-AliasesGroup-aliases]
 0.000	tests/unit/py/test_constraint_app_structure.py::test_analysis_groups_read_core_rows_without_preview_data[constraint-ConstraintsGroup-constraints]
 0.000	tests/unit/py/test_constraint_app_structure.py::test_analysis_text_uses_the_saved_core_block_and_invalidates_after_edits
+0.000	tests/unit/py/test_constraint_app_structure.py::test_cwl_width_row_combines_uvw_xy_and_keeps_tof_lorentzian_separate
 0.020	tests/unit/py/test_constraint_app_structure.py::test_cwl_width_row_combines_uvw_xyz_and_keeps_mixing_and_tof_separate
 0.000	tests/unit/py/test_constraint_app_structure.py::test_excluded_regions_are_in_the_basic_category_tier
 0.000	tests/unit/py/test_constraint_app_structure.py::test_linked_structures_are_explicitly_moved_to_the_end_of_presentation_order
@@ -289525,6 +289533,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 10.317	tests/integration/app/test_legend_marks.py
 # module-cost: 9.753	tests/integration/app/test_magnetic_preview.py
 # module-cost: 2.087	tests/integration/app/test_measured_data_options.py
+# module-cost: 1.318	tests/integration/app/test_nexus_from_file.py
 # module-cost: 8.449	tests/integration/app/test_nexus_project_archive.py
 # module-cost: 0.959	tests/integration/app/test_online_copy_choice.py
 # module-cost: 0.982	tests/integration/app/test_online_custom_addresses.py
@@ -289555,7 +289564,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 30.446	tests/integration/py/test_loaded_correlation_cache.py
 # module-cost: 0.191	tests/integration/py/test_native_serialized_source_admission.py
 # module-cost: 14.337	tests/integration/py/test_parameter_table_notation.py
-# module-cost: 0.956	tests/integration/py/test_plain_data_picker.py
+# module-cost: 1.525	tests/integration/py/test_plain_data_picker.py
 # module-cost: 0.546	tests/integration/py/test_preferences_and_survey.py
 # module-cost: 0.069	tests/integration/py/test_report_palette_cardinality.py
 # module-cost: 9.776	tests/integration/py/test_scan_app_contract.py

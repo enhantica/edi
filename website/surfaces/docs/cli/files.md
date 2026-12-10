@@ -4,7 +4,7 @@ The same complete project is used by the application, Python and Command line. C
 
 ## Accepted project inputs
 
-`fit` and `calc` accept:
+The standalone executable has `fit`; the Python package has `fit` and `calc`. They accept:
 
 === "Standalone executable"
 
@@ -12,6 +12,8 @@ The same complete project is used by the application, Python and Command line. C
     edi fit path/to/project
     edi fit path/to/project/project.edi
     edi fit project.zip --output fitted-project
+    edi fit project.h5 --output fitted-project
+    edi fit input.pcr --output fitted-project
     ```
 
 === "Python package"
@@ -20,9 +22,12 @@ The same complete project is used by the application, Python and Command line. C
     python -m edi fit path/to/project
     python -m edi fit path/to/project/project.edi
     python -m edi fit project.zip --output fitted-project
+    python -m edi fit project.h5 --output fitted-project
+    python -m edi fit input.pcr --output fitted-project
+    python -m edi calc project.h5 --dry
     ```
 
-A folder holds `project.edi`, `structures/`, `experiments/`, `analysis/` and `reports/`. Its entry file opens that complete folder. A zip packages the project files together.
+A folder holds `project.edi`, `structures/`, `experiments/`, `analysis/` and `reports/`. Its entry file opens that complete folder. A zip packages the project files together, and a `.h5` file holds the whole project as one NeXus (HDF5) file, as the apps and Python save it. Give a `.h5` project `--output DIR` or `--dry`: the standalone `edi fit` then runs dry when neither is given, as for a zip, but `python -m edi fit` saves a successful fit back into the `.h5` file itself, and `python -m edi calc` of a powder project needs one of the two options. A cryspy `.rcif`, FullProf `.pcr` or GSAS-II `.gpx` file is imported first, as the desktop app's import does, into a project that is not saved anywhere yet; give it `--output DIR` to keep the result. The standalone `edi fit` also takes `--dry` for a trial, and runs dry when neither option is given. `python -m edi` needs `--output DIR`: for a dry run, convert the file once with `--output` and run `--dry` on that folder. See [projects from other programs](../user-guide/data-formats.md#other-programs).
 
 `structures/` and `experiments/` can hold CIF files as well as `.edi` ones. When both `lbco.edi` and `lbco.cif` are there, the `.edi` file is read and the `.cif` one is named in a warning on stderr. Items a CIF gives that EasyDiffraction does not read are reported the same way. Writing results back saves every member as `.edi`. See [CIF files](../user-guide/data-formats.md#cif-files).
 
@@ -34,11 +39,13 @@ A folder holds `project.edi`, `structures/`, `experiments/`, `analysis/` and `re
 | `--output DIR` | Works from an output folder and keeps its results there. |
 | `--dry` | Runs the computation without writing project changes. |
 | Zip, no `--output` | Keeps the archive unchanged; warns that results are not written back. |
-| Zip with `--output DIR` | Keeps the input archive unchanged and retains results in the folder. |
+| `.h5`, no `--output` or `--dry` | Standalone `edi fit`: runs dry and warns. `python -m edi fit`: saves a successful fit back into the `.h5`. `python -m edi calc`: a powder project needs `--output DIR` or `--dry`; a single-crystal-only project is calculated and saved back into the `.h5`. |
+| Zip or `.h5` with `--output DIR` | Keeps the input file unchanged and retains results in the folder. |
+| `.rcif`, `.pcr` or `.gpx`, no `--output` or `--dry` | Standalone `edi fit`: runs dry and warns. `python -m edi`: has nowhere to save the imported project, so give `--output DIR`; its `--dry` also needs a saved project. |
 
-`--dry` takes precedence over writing an output folder. For scans it also prevents retaining progress files.
+The standalone `edi fit` refuses `--dry` together with `--output`; `python -m edi` accepts both and runs dry, writing nothing. For scans `--dry` also prevents retaining progress files.
 
-The zip rule differs from Python: `Project.save()` can rewrite an archive opened in Python, whereas these two commands do not overwrite their input archive.
+The zip rule differs from Python: `Project.save()` can rewrite an archive opened in Python, whereas the commands do not overwrite an input `.zip`. A `.h5` input is overwritten by a successful `python -m edi fit`, and by `python -m edi calc` of a single-crystal-only project, when neither `--output` nor `--dry` is given; give one of them to keep the file as it was.
 
 ## Export a project archive
 

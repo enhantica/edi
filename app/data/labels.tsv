@@ -291,6 +291,8 @@ data_source.member	Data member
 data_source.path	Data path		
 data_source.url	Data address		
 datasets.copy	Copy data into the project		
+datasets.fileSeries.copy	Copy data into the project		
+datasets.fileSeries.first	First pattern only		
 datasets.replaceScan	Replace the scan		
 datasets.scan	Sequential fit: one experiment for all datasets		
 datasets.separate	Joint fit: one experiment per file, fitted together		

@@ -390,6 +390,21 @@
           "proof": null,
           "overloads": 1
         },
+        "countFilePatterns": {
+          "domain": "dataset-admission",
+          "proof": "tests/integration/app/test_nexus_from_file.py",
+          "overloads": 1
+        },
+        "checkFilesTogether": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "loadFirstPattern": {
+          "domain": "dataset-admission",
+          "proof": "tests/integration/app/test_nexus_from_file.py",
+          "overloads": 1
+        },
         "filesBytes": {
           "domain": "read-only query",
           "proof": null,

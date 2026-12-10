@@ -109,8 +109,8 @@ rows:
   Open and save a complete project: all
   Import/export a project archive: all
   Import TOPAS projects: [pd]
-  Import FullProf projects: all
-  Import GSAS-II projects: all
+  Import FullProf projects: [pd, sc]
+  Import GSAS-II projects: [pd]
   Atoms and symmetry copies: all
   Atom labels: all
   Bonds: all
