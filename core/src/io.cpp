@@ -7749,15 +7749,9 @@ void require_saved_parameters(const Project& project, const std::string& directo
     // writer, ADR-0129), so its row's parameters are not written either.
     for (const auto& experiment : project.experiments) {
         for (const auto& row : experiment->sample_broadening) {
-            const std::array<const Parameter*, 4> terms{&row->broad_gauss_size, &row->broad_lorentz_size,
-                                                        &row->broad_gauss_strain, &row->broad_lorentz_strain};
-            if (row->size_model.value() != "none" || row->strain_model.value() != "none" ||
-                std::any_of(terms.begin(), terms.end(),
-                            [](const Parameter* term) { return in_use(*term); }))
-                continue;
-            for (const Parameter* parameter : std::array<const Parameter*, 6>{&row->size_mixing, &row->strain_mixing,
-                                                                              terms[0], terms[1], terms[2], terms[3]})
-                unwritten.insert(parameter);
+            if (row_written(*row)) continue;
+            unwritten.insert({&row->size_mixing, &row->strain_mixing});
+            for (const auto term : kIsotropicTerms) unwritten.insert(&((*row).*term));
         }
     }
     auto current = parameter_slots(project);

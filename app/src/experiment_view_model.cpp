@@ -137,9 +137,8 @@ void set_description_options(OptionListModel* options, std::vector<std::string> 
     }
     options->setOptions(tokens, "", labels);
 }
-// A kind's isotropic terms set beside the model none read as its Isotropic model (ADR-0129).
 QString shown_model(const std::string& model, const edi::Parameter& gauss, const edi::Parameter& lorentz) {
-    return QString::fromStdString(model == "none" && (in_use(gauss) || in_use(lorentz)) ? "isotropic" : model);
+    return QString::fromStdString(edi::reads_as_isotropic(model, gauss, lorentz) ? "isotropic" : model);
 }
 
 // The size model shown: None for a phase with no size, else its model (Isotropic when only the terms are set).

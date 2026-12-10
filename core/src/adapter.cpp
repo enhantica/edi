@@ -11679,9 +11679,7 @@ void settle_isotropic_models(ExperimentBase& experiment) {
 void drop_unused_microstructure_rows(ExperimentBase& experiment) {
     for (std::size_t i = experiment.sample_broadening.size(); i-- > 0;) {
         const SampleBroadening& row = *experiment.sample_broadening[i];
-        if (row.size_model.value() == "none" && row.strain_model.value() == "none" && !in_use(row.broad_gauss_size) &&
-            !in_use(row.broad_lorentz_size) && !in_use(row.broad_gauss_strain) && !in_use(row.broad_lorentz_strain) &&
-            !row.size_mixing.free.get() && !row.strain_mixing.free.get()) {
+        if (!row_written(row) && !row.size_mixing.free.get() && !row.strain_mixing.free.get()) {
             experiment.sample_broadening.erase_at(i);
         }
     }
