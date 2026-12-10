@@ -74,7 +74,13 @@ describes the equivalent manual construction through normal project actions.
    declared by its matching nuclear sites. The parent record, its setting transform and the
    ordered propagation rows travel in comments and use the native reader's admission rules.
    Preserve difference-pattern phases with zero nuclear scattering and export them with the FullProf
-   `mag_only` phase qualifier.
+   `mag_only` phase qualifier. In a file of several patterns, a magnetic phase of its own (`Jbt=±1`,
+   `Isy=-1`) with zero propagation vectors becomes a structure in P 1 with the phase's
+   `SYMM`/`MSYM` operators, its moments and no nuclear scattering, as another phase of the same
+   patterns; its codewords keep the cell, the scales and the moments that share them tied. FullProf
+   uses the phase's space-group symbol only to generate its reflections. Its d-spacing limits (`DLIM`) are
+   named and not read. A pattern switched off in `NPATT` is named and not read, with everything the
+   phases give for it.
 7. Report unsupported source terms and missing data before adopting the project. Verification uses
    FullProf's fixed-input calculated intensities on matched observations, with excluded rows
    removed from the metric. An active maximum-likelihood or unit-weight objective requires a

@@ -166,6 +166,10 @@ magnetic structures. FullProf codewords become free parameters and constraints.
   single-pattern layout (not the multi-pattern layout, even with one dataset) reads `Jbt=6` with `Isy=0` as the
   displacive modes of a nuclear phase in its own space group. A mode phase in a cell that is not orthogonal is
   refused. See [Mode types](../application/structure/mode-types.md).
+- **Patterns switched off in `NPATT`** are not read; a message names each one.
+- **A separate magnetic phase (`Jbt=1` or `-1`, `Isy=-1`)** in a file of several patterns becomes a magnetic structure
+  with the phase's `SYMM` and `MSYM` operators, when its propagation vectors are zero. A d-spacing limit (`DLIM`) in its
+  title is not read; a message says so.
 - **Peak widths per phase.** Each powder phase keeps its own fixed peak coefficients when they differ from the other
   phases of its pattern. Phases of one pattern with different peak profile families, or one coefficient refined
   separately in several phases, are refused, and need converting by hand.

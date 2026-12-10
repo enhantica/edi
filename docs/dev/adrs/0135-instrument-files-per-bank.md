@@ -25,6 +25,7 @@ picking a bank from a menu, once per bank. The numbers do not help: Bank 1 of th
    bank alone. Several banks, in the file or the experiment, are shown first: a row per bank, the file's bank proposed
    for it, each to be changed or left out. Nothing changes before OK. All of them load or none does, as one Undo step.
    One bank into one experiment loads at once, as before, and is one Undo step too.
+   In a series the files go to the template too, so the next fit starts from them; a series' bank shows its file of the run shown.
 3. **Matching.** A file's bank is proposed for a bank of the dataset when their detector angles are **within 1°** and
    neither has another that near. Angles of one bank differ little between files: most are rounded, some to a whole
    degree (up to 0.5° off), and a calibration may give the mean angle of slightly different detectors. Banks of one

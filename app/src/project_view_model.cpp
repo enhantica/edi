@@ -8214,18 +8214,24 @@ QString angle_text(std::optional<double> angle) {
 void ProjectViewModel::syncBanks() {
     QList<BankListModel::Bank> banks;
     const int count = static_cast<int>(bankLabels().size());
-    const auto* group = selectedExperimentGroup();
+    // A series' bank shows its own file of the run shown.
+    const std::vector<std::string>* files = nullptr;
+    if (series() && scan_session_ != nullptr) {
+        const auto& points = scan_session_->datasets().point_files;
+        if (current_dataset_ >= 0 && current_dataset_ < static_cast<int>(points.size()))
+            files = &points[static_cast<std::size_t>(current_dataset_)];
+    }
     for (int bank = 0; count > 1 && bank < count; ++bank) {
         const int block = bankBlock(bank);
         ExperimentViewModel* experiment = experiment_models_.value(block);
         if (experiment == nullptr) continue;
-        // Data held in the project are in the experiment's own file; a series' bank reads its files by pattern.
         QString file = experiment->dataFile();
-        if (file.isEmpty() && group != nullptr) file = QString::fromStdString(group->name) + QStringLiteral(".edi");
-        if (series()) {
-            const std::string name = project_->experiments[static_cast<std::size_t>(block)]->name.value();
-            for (const auto& member : project_->sequential_fit.experiments)
-                if (member->experiment_id.value() == name) file = QString::fromStdString(member->file_pattern.value());
+        if (files != nullptr && block < static_cast<int>(files->size())) {
+            file = QFileInfo(QString::fromStdString((*files)[static_cast<std::size_t>(block)])).fileName();
+        } else if (file.isEmpty()) {
+            // Data held in the project are in the experiment's own file.
+            const auto& held = project_->experiments[static_cast<std::size_t>(block)];
+            file = QFileInfo(QString::fromStdString(edi::experiment_file(*project_, held->name))).fileName();
         }
         banks.append({experiment->name(), experiment, block,
                       angle_text(edi::detector_angle(*project_->experiments[static_cast<std::size_t>(block)])), file});
@@ -8342,17 +8348,27 @@ bool ProjectViewModel::loadInstrumentBanks(const QString& path, const QList<int>
         planned_instrument_path_ == path ? std::exchange(planned_instrument_, nullptr) : nullptr;
     if (file == nullptr || blocks.isEmpty() || blocks.size() != banks.size()) return false;
     std::vector<edi::InstrumentBankLoad> loads;
+    std::vector<std::pair<std::string, std::string>> names;  // each experiment's name and its bank of the file
     QStringList notes;
     for (qsizetype i = 0; i < blocks.size(); ++i) {
         if (blocks[i] < 0 || blocks[i] >= static_cast<int>(project_->experiments.size())) return false;
         loads.push_back({project_->experiments[static_cast<std::size_t>(blocks[i])].get(), banks[i].toStdString()});
+        names.emplace_back(loads.back().experiment->name.value(), loads.back().bank);
         for (const edi::InstrumentBank& bank : file->banks) {
             const QString note = QString::fromStdString(bank.note);
             if (bank.name == loads.back().bank && !note.isEmpty() && !notes.contains(note)) notes.append(note);
         }
     }
     const QPointer<ProjectViewModel> self(this);
-    const QString refusal = apply_undoable(edi::Edit::instrument_banks(std::move(loads), file));
+    const auto to_template = [names = std::move(names), file](edi::Project& project) {
+        std::vector<edi::InstrumentBankLoad> own;
+        for (const auto& [name, bank] : names) {
+            const auto row = std::ranges::find_if(project.experiments, [&](const auto& held) { return held->name.value() == name; });
+            if (row != project.experiments.end()) own.push_back({row->get(), bank});
+        }
+        edi::load_instrument_banks(own, *file);
+    };
+    const QString refusal = apply_undoable(edi::Edit::instrument_banks(std::move(loads), file), to_template);
     if (!refusal.isEmpty() || !self) return refusal.isEmpty();
     if (!notes.isEmpty()) emit information(notes.join(QLatin1Char('\n')));
     return true;
@@ -9704,6 +9720,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     }
     projected_dataset_ = index;
     syncDataset(index);
+    if (series()) syncBanks();
     publishCurrent();
     if (fit_ && fit_->scan_ending_) {
         // Keep the last drawn pattern until the preview publishes the final dataset and its calculation together.
@@ -9777,6 +9794,7 @@ void ProjectViewModel::promoteShownToTemplate() {
         promoted.experiments[at]->data = scan_template_->experiments[at]->data;
         promoted.experiments[at]->calculation_only = scan_template_->experiments[at]->calculation_only;
     }
+    if (template_change_) template_change_(promoted);
     scan_template_ = std::move(promoted);
 }
 
@@ -10937,12 +10955,18 @@ QString ProjectViewModel::apply(const edi::Edit& change, bool structural) {
     return result.applied ? QString{} : result.message;
 }
 
-QString ProjectViewModel::apply_undoable(const edi::Edit& change) {
+QString ProjectViewModel::apply_undoable(const edi::Edit& change, const std::function<void(edi::Project&)>& to_template) {
     const QPointer<ProjectViewModel> self(this);
     auto before = std::make_shared<const edi::Project>(*project_);
+    std::shared_ptr<const edi::Project> scan_template;
+    if (to_template && scan_template_) scan_template = std::make_shared<const edi::Project>(*scan_template_);
+    template_change_ = to_template;
+    const auto changed = qScopeGuard([self] {
+        if (self) self->template_change_ = nullptr;
+    });
     const QString error = apply(change, true);
     if (!self || retired_ || !error.isEmpty()) return error;
-    undo_history_.emplace_back(AppliedText{std::move(before), {}});
+    undo_history_.emplace_back(AppliedText{std::move(before), {}, std::move(scan_template)});
     syncUndo();
     return {};
 }
@@ -11799,7 +11823,19 @@ void ProjectViewModel::undo() {
                 if (project_->metadata.*field == (*text->applied).*field) before.metadata.*field = text->before->metadata.*field;
             }
         }
+        std::shared_ptr<edi::Project> scan_template;
+        if (text->scan_template) {
+            scan_template = std::make_shared<edi::Project>(*text->scan_template);
+            keepSavedPlace(*scan_template);
+            scan_template->report_files = project_->report_files;
+            template_change_ = [scan_template](edi::Project& project) { project = *scan_template; };
+        }
         undone = apply(edi::Edit::replace_project(*project_, std::move(before)), true).isEmpty();
+        if (!self) return;
+        template_change_ = nullptr;
+        // The project put back shows the run of the change; the chosen one's view is made again.
+        if (undone && scan_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+        if (!self || retired_) return;
     } else if (const auto* report = std::get_if<edi::ReportSettingsState>(&undo_history_.back())) {
         undone = write_report_settings(edi::Edit::report_settings(*project_, *report)).isEmpty();
     } else if (const auto* rules = std::get_if<ExtractRules>(&undo_history_.back())) {

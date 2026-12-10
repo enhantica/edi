@@ -40,17 +40,27 @@ TestCase {
                "The receiver opens in the real session");
         const project = Session.project;
         tryCompare(project, "calculating", false, 5000, "The original calculation settles");
-        const experiment = project.currentExperiment;
-        const offered = Array.from(experiment.instrumentFileBanks(row.path));
-        const accepted = experiment.loadInstrumentFile(row.path, row.bank);
-        const error = experiment.lastError;
+        const blocks = project.instrumentBlocks(project.currentExperimentGroup);
+        compare(blocks.length, 1, "The receiver owns one detector bank");
+        let plan = project.planInstrumentLoad(row.path, blocks);
+        const offered = Array.from(plan.sources ?? [], source => source.bank);
+        const notes = Array.from(plan.notes ?? []);
+        let rejectedSibling = null;
+        if (!plan.error && row.refusedSibling) {
+            const applied = project.loadInstrumentBanks(row.path, blocks, [row.refusedSibling]);
+            rejectedSibling = {applied, error: project.lastError, canUndo: project.canUndo};
+            plan = project.planInstrumentLoad(row.path, blocks);
+        }
+        const accepted = !plan.error && project.loadInstrumentBanks(row.path, blocks, [row.bank]);
+        const error = plan.error ?? project.lastError;
         const valid = !(accepted && row.mustRefuse);
         if (valid)
             tryCompare(project, "calculating", false, 5000, "The instrument calculation settles");
         const saved = valid && Session.saveAs(Probe.referenceUrl(row.tag + "/after"));
         Session.closeProject();
         verify(Probe.appendNotes(Probe.referenceUrl(row.tag + "/actual.json"), JSON.stringify({
-                   offered, accepted, error, saved})), "The actual menu and import are recorded");
+                   offered, notes, rejectedSibling, accepted, error, saved})),
+               "Record the Banks import");
     }
 }
 """
@@ -71,6 +81,8 @@ def run_desktop_sources(tmp_path_factory, cases, tables=()):
             'bank': case.bank,
             'mustRefuse': bool(case.diagnostic),
         })
+        if not case.diagnostic and (preview := partial_preview(case)) is not None:
+            rows[-1]['refusedSibling'] = preview[1].removeprefix('Bank ')
         (case_root / 'actual.json').touch()
     for table in tables:
         case_root = root / table.name
@@ -122,6 +134,85 @@ def test_desktop_decodes_instrument_source(desktop_sources, case):
     assert_admission(desktop_sources, case)
 
 
+# These corruptions are explicit in the authored source cases. An invalid bank has
+# a note in the preview and cannot be selected in place of a usable sibling.
+PARTIAL_PREVIEWS = (
+    (
+        (
+            'cif-select-invalid-number',
+            'cif-valid-sibling-after-invalid-number',
+            'cif-valid-sibling-after-invalid-calibration',
+        ),
+        ('second',),
+        'first',
+    ),
+    (('decode-cif-duplicate-bank',), ('first',), 'second'),
+    (
+        (
+            'gsas.prm-invalid-bank',
+            'gsas.prm-valid-sibling-after-invalid-bank',
+            'decode-prm-required-width-',
+        ),
+        ('2', '3'),
+        'Bank 1',
+    ),
+    (
+        (
+            'gsas.iparm-invalid-bank',
+            'gsas.iparm-valid-sibling-after-invalid-bank',
+            'decode-iparm-required-width-',
+        ),
+        ('1', '3'),
+        'Bank 2',
+    ),
+    (
+        (
+            'irf-valid-sibling-after-invalid-bank',
+            'instprm-valid-sibling-after-invalid-bank',
+            'decode-instprm-sibling-',
+            'decode-irf-sibling-',
+            'decode-maud-par-changed-sibling',
+            'decode-maud-mdb-changed-sibling',
+            'decode-maud-cif-changed-sibling',
+        ),
+        ('2',),
+        'Bank 1',
+    ),
+    (
+        (
+            'instprm-invalid-bank',
+            'decode-instprm-duplicate-bank',
+            'decode-instprm-required-width-',
+            'decode-instprm-optional-zero-',
+            *(
+                f'maud.{suffix}-{case}'
+                for suffix in ('par', 'mdb', 'cif')
+                for case in ('invalid-device', 'valid-sibling-after-invalid-bank')
+            ),
+            *(
+                f'decode-maud-{suffix}-{case}'
+                for suffix in ('par', 'mdb', 'cif')
+                for case in (
+                    'required-width-unknown',
+                    'required-width-inapplicable',
+                    'required-width-quoted',
+                    'optional-zero-quoted-null',
+                )
+            ),
+        ),
+        ('1',),
+        'Bank 2',
+    ),
+)
+
+
+def partial_preview(case):
+    for names, usable, refused in PARTIAL_PREVIEWS:
+        if case.name.startswith(names):
+            return usable, refused
+    return None
+
+
 def assert_admission(desktop_sources, case):
     root, disk = desktop_sources
     case_root = root / case.name
@@ -135,7 +226,21 @@ def assert_admission(desktop_sources, case):
         assert len(result['offered']) == len(set(result['offered'])), (
             'The desktop cannot present duplicate labels as distinct selectable banks.'
         )
-    if not case.diagnostic or 'ambiguous' in case.name or case.name.endswith('bank-unknown'):
+    preview = partial_preview(case)
+    if preview is not None:
+        usable, refused = preview
+        assert tuple(result['offered']) == usable, (
+            f'{case.name} must offer every usable sibling and exclude the refused {refused}.'
+        )
+        assert any(note.startswith(refused + ' cannot be read: ') for note in result['notes']), (
+            f'{case.name} must name the refused {refused} in the Banks preview.'
+        )
+        if not case.diagnostic:
+            sibling = result['rejectedSibling']
+            assert not sibling['applied'] and sibling['error'] and not sibling['canUndo'], (
+                f'{case.name} must refuse the bad sibling before loading the usable bank.'
+            )
+    elif not case.diagnostic or 'ambiguous' in case.name or case.name.endswith('bank-unknown'):
         offered = tuple(result['offered'])
         assert offered == case.banks, (
             f'{case.name} must offer only the real banks, found {offered!r}.'

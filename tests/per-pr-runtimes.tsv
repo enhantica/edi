@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T18:19:22Z
+# measured_utc = 2026-12-10T18:45:49Z
 #
 # Recorded from: final.log (20 scoped catalogue fixed-point nodes; previous bank retained)
 # Recorded from: edi-timings.txt at f5d62ac7b (26 scoped nodes; prior bank retained)
@@ -60,6 +60,7 @@
 # Recorded from: focused ADR-0134 grouped WISH calculator round-trip at Edi f165758f4.
 # Recorded from: six scoped Edi CLI cases on a535553ac using the 6f60fd0b9 extension; five expected-red rows await green measurements.
 # Recorded from: Review 5 measured-data options collection
+# Three focused instrument Banks App gates failed on the pre-fix route and remain unmeasured.
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -74,12 +75,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315872
+# inventory_python = 315875
 # inventory_cpp = 68
 # inventory_measured = 222265
-# inventory_unmeasured = 93675
+# inventory_unmeasured = 93678
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119804
+# inventory_pr_python = 119807
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -210903,6 +210904,9 @@ UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_python_copies_gsas_and_refuses_a_saved_scan_reference[2-gss]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_python_explains_packed_gsas_holds_powder_patterns[dat]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_python_explains_packed_gsas_holds_powder_patterns[h5]
+UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_banks_workflow_app.py::test_data_file_column_follows_the_selected_series_run
+UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_banks_workflow_app.py::test_processed_wish_series_load_reaches_the_template
+UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_banks_workflow_app.py::test_single_block_irf_chooser_reads_the_file_once
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-setup-and-widths]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-table-widths]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-table]
