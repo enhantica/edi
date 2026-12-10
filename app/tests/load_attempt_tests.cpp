@@ -1276,6 +1276,101 @@ private slots:
         QCOMPARE(edi::load_project(moved.toStdString()).experiments.size(), std::size_t{1});
     }
 
+    // An instrument file loaded into a series changes the scan's template too. Undo after a save elsewhere gives the shown run
+    // and the template their old calibration, both in the new place and each with its own data.
+    void undoOfASeriesInstrumentKeepsTheSavedPlace() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* type : {"gss", "gsa"}) {
+            const bool first = qstrcmp(type, "gss") == 0;
+            for (const int run : {1, 2}) {
+                const QString path = root.filePath(QStringLiteral("run_%1.%2").arg(run).arg(QLatin1String(type)));
+                QVERIFY(write(path, QByteArray("title\n# Total flight path 42.0m, tth ") + (first ? "60.0deg, DIFC 2000.0" : "90.0deg, DIFC 3000.0") +
+                                        "\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n" +
+                                        (run == 1 ? "    10.0     1.0    20.0     2.0    30.0     3.0\n" : "    20.0     1.0    40.0     2.0    60.0     3.0\n")));
+                files.append(QUrl::fromLocalFile(path));
+            }
+        }
+        const QString instrument = root.filePath(QStringLiteral("bank.instprm"));
+        QVERIFY(write(instrument, "#GSAS-II instrument parameter file; do not add/delete items!\nType:PNT\nBank:1.0\nfltPath:45.0\n2-theta:154.0\n"
+                                  "difC:16000.0\ndifA:0.0\ndifB:0.0\nZero:0.0\nalpha:0.09\nbeta-0:0.025\nbeta-1:0.03\nbeta-q:0.0\n"
+                                  "sig-0:16.0\nsig-1:24.0\nsig-2:1.25\nsig-q:0.0\nX:1.2\nY:2.5\nZ:0.0\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        const QString first = root.filePath(QStringLiteral("first")), moved = root.filePath(QStringLiteral("moved"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(first), false, false), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, true)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(project->series());
+        // The template holds the first run, and the second is shown.
+        project->setCurrentExperimentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && project->templateSnapshot() != nullptr, 15000);
+
+        const auto calibration = [](const edi::Project& held) {
+            QStringList all;
+            for (const auto& each : held.experiments)
+                all.append(QStringLiteral("%1 %2 %3").arg(each->instrument.setup_twotheta_bank.value.get()).arg(each->instrument.calib_d_to_tof_linear.value.get())
+                               .arg(QString::fromStdString(each->instrument_file_name)));
+            return all;
+        };
+        const auto intensities = [](const edi::Project& held) {
+            std::vector<std::vector<double>> all;
+            for (const auto& each : held.experiments)
+                all.push_back(each->data ? static_cast<const std::vector<double>&>(each->data->intensity_meas) : std::vector<double>{});
+            return all;
+        };
+        const auto inside = [&moved](const edi::Project& held) {
+            return QString::fromStdString(held.path) == moved &&
+                   QFileInfo(QString::fromStdString(edi::scan_datasets(held).directory)).canonicalFilePath().startsWith(QFileInfo(moved).canonicalFilePath() + u'/');
+        };
+        // Counts over the bins' 2 µs.
+        const std::vector<std::vector<double>> run1(2, {5, 10, 15}), run2(2, {10, 20, 30});
+        const QStringList old = calibration(project->project());
+        const QStringList loaded(2, QStringLiteral("154 16000 bank.instprm"));
+        QCOMPARE(old.size(), 2);
+        QVERIFY(old[0] != old[1]);
+        QCOMPARE(calibration(*project->templateSnapshot()), old);
+        QCOMPARE(intensities(project->project()), run2);
+        QCOMPARE(intensities(*project->templateSnapshot()), run1);
+
+        const QVariantMap plan = project->planInstrumentLoad(instrument, {0, 1});
+        const QVariantList sources = plan.value(QStringLiteral("sources")).toList();
+        QVERIFY2(sources.size() == 1, qPrintable(plan.value(QStringLiteral("error")).toString()));
+        const QString bank = sources.constFirst().toMap().value(QStringLiteral("bank")).toString();
+        QVERIFY2(project->loadInstrumentBanks(instrument, {0, 1}, {bank, bank}), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(calibration(project->project()), loaded);
+        QCOMPARE(calibration(*project->templateSnapshot()), loaded);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(moved), false, false), qPrintable(session.lastError()));
+        QCOMPARE(session.project(), project);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(QDir(first).removeRecursively());
+
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->currentExperimentIndex(), 1);
+        QVERIFY(project->templateSnapshot() != nullptr);
+        QCOMPARE(calibration(project->project()), old);
+        QCOMPARE(calibration(*project->templateSnapshot()), old);
+        QCOMPARE(intensities(project->project()), run2);
+        QCOMPARE(intensities(*project->templateSnapshot()), run1);
+        QVERIFY(inside(project->project()));
+        QVERIFY(inside(*project->templateSnapshot()));
+        // A save writes the template.
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QVERIFY(!QFileInfo::exists(first));
+        const edi::Project reopened = edi::load_project(moved.toStdString());
+        QCOMPARE(calibration(reopened), old);
+        QVERIFY(inside(reopened));
+    }
+
     // Copy, the preset for a small file, works for a series too: a saved project holds the file under scans/ and
     // reads the series there.
     void seriesLoadCopiesIntoTheProject() {
