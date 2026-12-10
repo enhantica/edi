@@ -129,7 +129,7 @@
         },
         {
           "title": "Find the La/Ba correlation",
-          "text": "Find the cell whose axes name La B iso and Ba B iso. It reads **−1.00** to the displayed precision. Raise one and lower the other and the calculated pattern changes too little for these data to separate the two.",
+          "text": "Find the cell where the La B iso row or column meets the Ba B iso one. It reads **−1.00** to the displayed precision. Raise one and lower the other and the calculated pattern changes too little for these data to separate the two.",
           "page": "analysis",
           "target": "correlations.cell@La.adp_iso|Ba.adp_iso"
         },
