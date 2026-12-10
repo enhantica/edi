@@ -302,3 +302,24 @@ def test_a_child_scatters_like_its_parent(tmp_path: Path, name: str) -> None:
         if np.abs(pattern - parent).max() > 1e-9 * parent.max():
             wrong.append((child_name, 'pattern', float(np.abs(pattern - parent).max())))
     assert not wrong, f'{len(wrong)} differences: {wrong[:12]}'
+
+
+def _rows(project: edi.Project) -> dict[str, edi.Microstructure]:
+    return {row.structure_id: row for row in project.experiments['scan'].microstructure}
+
+
+def test_a_child_has_the_size_broadening_of_its_parent(tmp_path: Path) -> None:
+    project = edi.Project.load(str(_write(tmp_path / 'nio', 'nio')))
+    _rows(project)['nio'].size_lorentz.free = True
+    graph = edi.magnetic_candidate_graph(project, 'nio', '0,0,0')
+    maximal = [i for i, node in enumerate(graph.nodes) if node['level'] == 1 and node['bns']]
+    added = edi.add_magnetic_candidates(project, 'nio', graph, maximal, start_moments=True)[
+        'added'
+    ]
+    project.save_as(str(tmp_path / 'saved'))
+    for held in (project, edi.Project.load(str(tmp_path / 'saved'))):
+        rows = _rows(held)
+        assert list(rows) == ['nio', *added]
+        assert all(row.size_lorentz.value == 0.1 for row in rows.values())
+        # As for texture, the children are free and the parent, which leaves the fit, is fixed.
+        assert [row.size_lorentz.free for row in rows.values()] == [False] + [True] * len(added)
