@@ -1465,7 +1465,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     if (only.startsWith(QLatin1String("examplecheck-"))) {
         steps_.push_back({"examplecheck-1-opened",
                           QStringList{"resize:1480x800", "home.start", "expand:group.examples"} +
-                              open_example("pd-neut-tof_ncaf-wish-5bank_synthetic-100p")});
+                              open_example("pd-neut-tof_y2cugamn4o12-wish_scan-32p")});
         steps_.push_back({"examplecheck-2-experiment", {"appBar.tab.experiment", basic}});
         steps_.push_back({"examplecheck-3-stacked", {"mainArea.tab.stacked"}});
     }
