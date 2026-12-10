@@ -119,6 +119,8 @@ class OnlineSearch : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     /// How far the running download of a file is, empty when none runs.
     Q_PROPERTY(QString progress READ progress NOTIFY progressChanged)
+    /// The share of that file downloaded, from 0 to 1; -1 when no file is downloading or its size is not known.
+    Q_PROPERTY(double progressShare READ progressShare NOTIFY progressShareChanged)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
     Q_PROPERTY(QString detail READ detail NOTIFY detailChanged)
     Q_PROPERTY(bool unreachable READ unreachable NOTIFY unreachableChanged)
@@ -143,6 +145,7 @@ public:
     void setSourceId(const QString& id);
     QString sourceName() const;
     QString progress() const { return progress_; }
+    double progressShare() const { return progress_share_; }
     /// The search fields of the current source, ID first; the popup names each key.
     OnlineChoiceModel* fields() const { return fields_model_; }
     OnlineResultsModel* results() const { return results_; }
@@ -199,6 +202,7 @@ signals:
     void sourceIdChanged();
     void sourceNameChanged();
     void progressChanged();
+    void progressShareChanged();
     void fieldsChanged();
     void busyChanged();
     void messageChanged();
@@ -229,6 +233,8 @@ private:
                    std::uint64_t limit = edi::online::kMetadataBytes, const std::function<void(qint64, qint64)>& progress = {});
     /// The progress line for `received` of `total` bytes of `name`, for the request `generation` started.
     void showProgress(int generation, const QString& name, qint64 received, qint64 total);
+    /// File `index` (from 1) of the `count` one download takes starts: named at once, before any byte has come.
+    void startFile(int generation, const QString& name, int index, int count);
     void fetchChecked(const QStringList& bases, const QString& path, long long bytes, const QString& digest, const QString& name, const Bytes& done);
     // A measured file into its own folder under `folder`, for both Load and Load N: on the desktop a web address's file
     // is streamed to disk and checked there; otherwise read within its size, checked and written. `done` gets the
@@ -277,6 +283,8 @@ private:
     QString source_id_, message_, detail_, alternative_id_;
     QPointer<QObject> address_project_, address_target_;  // loadAddress
     QString progress_;
+    double progress_share_ = -1;
+    int progress_file_ = 0, progress_files_ = 0;
     bool busy_ = false, unreachable_ = false, searched_ = false;
     int generation_ = 0;
     QHash<QString, std::shared_ptr<edi::online::Index>> indexes_;
