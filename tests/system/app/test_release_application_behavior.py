@@ -10,6 +10,14 @@ import pytest
 from tests.fixtures.ui_responsiveness.tab_inventory import declared_tabs
 
 ROOT = Path(__file__).resolve().parents[3]
+LOAD_DIALOG_CASES = (
+    'test_pattern_choice_layout',
+    'test_dataset_choice_layout',
+    'test_refused_series_keeps_the_reason',
+    'test_one_pattern_asks_about_copy_in_measured_data',
+    'test_first_pattern_copied_into_project',
+    'test_first_pattern_linked_to_external_file',
+)
 EMPTY_SIDEBARS = {
     'project': {'tools'},
     'analysis': {'tools'},
@@ -37,7 +45,7 @@ CASES = (
         'VisibleGroupCounts',
         'test_titles_follow_rows_hidden_by_the_structure_link',
     ),
-)
+) + tuple(('load_dialog_choices', 'LoadDialogChoices', case) for case in LOAD_DIALOG_CASES)
 
 
 def write_inventory(directory):

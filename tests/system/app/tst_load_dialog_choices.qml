@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import QtQuick
+import QtQuick.Controls
+import QtTest
+import edi.app
+import EdiAcceptance 1.0
+import ReportAcceptance 1.0
+import EasyApplication.Gui.Style as Style
+import "../../unit/app/RenderedTable.js" as Render
+import "../../unit/app/UiInteraction.js" as Ui
+
+TestCase {
+    id: test
+    name: "LoadDialogChoices"
+    when: windowShown
+    property var app
+    property url location
+    property bool oldAsk
+    readonly property url series: Probe.repoUrl("tests/fixtures/online_links/series.h5")
+
+    Component {
+        id: application
+        Main { width: 1440; height: 900; visible: true }
+    }
+
+    function init() {
+        oldAsk = Preferences.askDataLoadOptions;
+        Preferences.askDataLoadOptions = true;
+        location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/table_display"));
+        verify(Session.openProject(location), "The input is a private calibrated powder project");
+        app = application.createObject(null);
+        verify(app !== null, "The dialogs belong to the production application window");
+        tryVerify(() => app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted, 10000,
+                  "All pages finish their initial layout");
+        Ui.click(test, Probe, app, "appBar.tab.experiment");
+        Ui.click(test, Probe, app, "sideBar.tab.basic");
+    }
+
+    function cleanup() {
+        Session.closeProject();
+        if (app) {
+            app.close();
+            app.destroy();
+        }
+        Preferences.askDataLoadOptions = oldAsk;
+    }
+
+    function openDialog(name) {
+        return Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === name && item.opened);
+    }
+
+    function dialog(name) {
+        let popup;
+        tryVerify(() => (popup = openDialog(name)) !== undefined, 6000, "The real load route shows " + name);
+        verify(waitForPolish(popup.contentItem), "The production dialog has finished laying out its choices");
+        return popup;
+    }
+
+    function experiments() {
+        const group = Ui.find(Ui.page(app), "group.experiments", true);
+        verify(group !== null, "The Experiment sidebar provides its production load entry point");
+        return group;
+    }
+
+    function click(item) {
+        verify(item !== null && item.visible && item.enabled && item.width > 0 && item.height > 0,
+               "The visible dialog control accepts pointer input");
+        mouseClick(item, item.width / 2, item.height / 2);
+    }
+
+    function patternChoices() {
+        experiments().loadDataFile(Session.project.currentExperiment, series);
+        return dialog("datasets.fileSeries");
+    }
+
+    function datasetChoices(names) {
+        for (const name of names)
+            verify(SettingsProof.write(location, name, "20 10 1\n40 12 1\n60 11 1\n"),
+                   "The multi-file dialog receives a real one-pattern input: " + name);
+        experiments().askDatasets(Session.project.currentExperiment,
+                                  names.map(name => SettingsProof.childUrl(location, name)));
+        return dialog("datasets.choice");
+    }
+
+    function origin(item, root) {
+        return item.mapToItem(root, item.leftPadding ?? 0, 0);
+    }
+
+    function layout(popup, count, ids, notes, copyName) {
+        const root = popup.contentItem;
+        const buttons = ids.map(id => findChild(root, id));
+        verify(buttons.every(button => button !== null), "The dialog exposes every approved choice");
+        const copy = findChild(root, copyName);
+        verify(copy !== null, "The dialog reserves one shared copy checkbox for its choices");
+        const assertNotes = selected => {
+            verify(copy.visible && copy.text === "Copy data into the project",
+                   "The shared copy question stays visible for " + selected);
+            const items = Render.descendants(root);
+            const names = buttons.map(button => button.text);
+            const repeatedCount = new RegExp("\\b" + count + "\\s+(?:patterns|datasets|files)\\b", "i");
+            verify(names.every(label => !repeatedCount.test(label)),
+                   "The requested file or pattern count appears only in the dialog title");
+            for (const [index, prefix] of notes) {
+                const note = items.find(item => typeof item.text === "string" && item.text.startsWith(prefix));
+                verify(note !== undefined && note.visible && note.width > 0 && note.height > 0,
+                       "Every approved description stays visible while selecting " + selected + ": " + prefix);
+                compare(String(note.color), String(Style.Colors.themeForegroundDisabled),
+                        "The description uses the subdued label colour");
+                const choice = buttons[index];
+                const choiceText = origin(choice.contentItem, root);
+                const noteText = origin(note, root);
+                const choiceBottom = choice.mapToItem(root, 0, choice.height).y;
+                const next = index + 1 < buttons.length ? buttons[index + 1] : copy;
+                const nextTop = next.mapToItem(root, 0, 0).y;
+                verify(Math.abs(choiceText.x - noteText.x) <= 1,
+                       "The description starts at the same horizontal position as its own choice label");
+                verify(noteText.y >= choiceBottom - 1 && noteText.y + note.height <= nextTop + 1,
+                       "The description sits directly under its own choice and before the next control");
+                verify(!repeatedCount.test(note.text), "The description does not repeat the title's count");
+            }
+        };
+        const before = popup.height;
+        for (const choice of buttons) {
+            click(choice);
+            tryCompare(choice, "checked", true, 2000, "Pointer input selects the intended load choice");
+            verify(waitForPolish(root), "The selected choice and its descriptions are laid out");
+            assertNotes(choice.text);
+            compare(popup.height, before, "Changing the choice preserves the actual dialog height");
+        }
+    }
+
+    function test_pattern_choice_layout() {
+        const popup = patternChoices();
+        compare(popup.title, "Load 43802 patterns as", "The title holds the pattern count from the authored NeXus shape");
+        const all = findChild(popup.contentItem, "datasets.fileSeries.all");
+        compare(all.text, "Sequential fit: one experiment for all patterns",
+                "The approved first choice does not repeat the number from the title");
+        layout(popup, 43802, ["datasets.fileSeries.all", "datasets.fileSeries.first"],
+               [[0, "First fit the first pattern in Single mode."]], "datasets.fileSeries.copy");
+        popup.reject();
+    }
+
+    function test_dataset_choice_layout() {
+        const popup = datasetChoices(["run01_bank1.xye", "run01_bank2.xye", "run02_bank1.xye", "run02_bank2.xye"]);
+        compare(popup.title, "Load 4 datasets as", "The title names the four independently supplied files");
+        layout(popup, 4, ["datasets.separate", "datasets.scan", "datasets.series"],
+               [[1, "First fit the template dataset in Single mode."],
+                [2, "Each experiment shows its first point."]], "datasets.copy");
+        popup.reject();
+    }
+
+    function test_refused_series_keeps_the_reason() {
+        const popup = datasetChoices(["point01.xye", "point02.xye"]);
+        click(findChild(popup.contentItem, "datasets.series"));
+        tryVerify(() => Render.descendants(popup.contentItem).some(item => item.visible &&
+                  typeof item.text === "string" && /do not split into one pattern per experiment/.test(item.text)),
+                  4000, "The refusal explains that these files form only one name pattern");
+        verify(!popup.standardButton(Dialog.Ok).enabled, "The invalid series cannot be accepted");
+        popup.reject();
+    }
+
+    function test_one_pattern_asks_about_copy_in_measured_data() {
+        const file = Probe.repoUrl("tests/fixtures/online_sources/three_points.xye");
+        experiments().loadDataFile(Session.project.currentExperiment, file);
+        const options = dialog("dataLoad.options");
+        verify(openDialog("datasets.fileSeries") === undefined, "A one-pattern file needs no earlier patterns dialog");
+        const copy = findChild(options.contentItem, "dataLoad.copy");
+        verify(copy !== null && copy.visible && copy.enabled,
+               "The single-pattern Load measured data dialog still asks where to store the data");
+        options.reject();
+    }
+
+    function measured() {
+        return Probe.rows(Session.project.currentExperiment.pattern)
+                    .map(row => [row.x, row.intensityMeas, row.intensityMeasSu]);
+    }
+
+    function firstPattern(copyData) {
+        const popup = patternChoices();
+        click(findChild(popup.contentItem, "datasets.fileSeries.first"));
+        const copy = findChild(popup.contentItem, "datasets.fileSeries.copy");
+        verify(copy !== null && copy.visible && copy.enabled,
+               "First pattern only offers the shared storage question before accepting");
+        if (copy.checked !== copyData)
+            click(copy);
+        compare(copy.checked, copyData, "The first-pattern route takes the selected storage policy");
+        click(popup.standardButton(Dialog.Ok));
+        const options = dialog("dataLoad.options");
+        const repeated = findChild(options.contentItem, "dataLoad.copy");
+        verify(repeated === null || !repeated.visible, "Load measured data does not ask the same storage question again");
+        click(options.standardButton(Dialog.Ok));
+        tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project) &&
+                  measured().length === 2000, 10000, "Exactly the authored first NeXus pattern finishes loading");
+        const rows = measured();
+        compare(rows[0][0], 10, "The first pattern starts at the authored lower two-theta bound");
+        compare(rows[rows.length - 1][0], 140, "The first pattern ends at the authored upper two-theta bound");
+        const model = "experiments/" + Session.project.currentExperiment.name + ".edi";
+        verify(Session.save(), "The real project save accepts the chosen first-pattern storage mode: " + Session.lastError);
+        const saved = SettingsProof.text(location, model);
+        verify(saved.length > 0, "Save produced the addressed experiment document");
+        return {rows, saved};
+    }
+
+    function reopen(result) {
+        Session.closeProject();
+        verify(Session.openProject(location), "The stored first-pattern project reopens");
+        tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project) &&
+                  measured().length === result.rows.length, 10000,
+                  "Reopen publishes the same number of observations from the first pattern");
+        compare(measured(), result.rows, "Save and reopen preserve the exact first-pattern observations");
+    }
+
+    function test_first_pattern_copied_into_project() {
+        const result = firstPattern(true);
+        const path = result.saved.match(/^_data_source\.path\s+([^\n]+)$/m);
+        const internal = path === null ? "" : path[1].trim().replace(/^['"]|['"]$/g, "");
+        const embedded = path === null && result.saved.includes("_data.intensity_meas");
+        const copied = internal !== "" && !internal.startsWith("/") && !internal.includes("..") &&
+                       !internal.includes(":") && SettingsProof.fileObservation(location, internal).exists;
+        verify(embedded || copied, "The saved experiment keeps its observations within the project");
+        reopen(result);
+    }
+
+    function test_first_pattern_linked_to_external_file() {
+        const result = firstPattern(false);
+        const path = result.saved.match(/^_data_source\.path\s+([^\n]+)$/m);
+        verify(path !== null && path[1].includes("tests/fixtures/online_links/series.h5"),
+               "The saved experiment links to the original external NeXus file");
+        verify(!result.saved.includes("_data.intensity_meas"),
+               "A linked first pattern does not also save duplicated measured observations");
+        reopen(result);
+    }
+}
