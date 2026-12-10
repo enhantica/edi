@@ -8222,6 +8222,13 @@ void require_saved_parameters(const Project& project, const std::string& directo
             const auto& read = (*found)->peak.*member;
             if (read && !(experiment->peak.*member)) defaulted.insert(&*read);
         }
+        // The line shifts too: reading the file gives an absent one at 0, fixed.
+        for (const auto member : {&InstrumentBase::calib_sample_displacement, &InstrumentBase::calib_sample_transparency}) {
+            const auto& read = (*found)->instrument.*member;
+            if (read && !(experiment->instrument.*member) && !read->free.get() && read->value.get() == 0.0) {
+                defaulted.insert(&*read);
+            }
+        }
     }
     std::map<std::string, const Parameter*> written;
     for (const auto& slot : parameter_slots(saved)) {
