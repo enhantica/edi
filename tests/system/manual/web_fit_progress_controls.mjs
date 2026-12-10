@@ -22,12 +22,15 @@ for (const [states,final] of [[iterations([4,1]),8],[iterations([9]),8],
     'Fast-fit sampling still refuses reversed, out-of-range, absent, hidden and completed counters');count++;
 }
 const unnumbered = {...live,text:'Preparing'};
-assert(observesShortFitProgress([idle,unnumbered,{...idle,text:'Iteration 4'}],4),
+const preIteration = {...live,text:'Fitting'};
+assert.equal(fittingObservationKind(preIteration.text),'stage',
+  'The pre-iteration Fitting caption is a stage without a numbered iteration');count++;
+assert(observesShortFitProgress([idle,unnumbered,preIteration,{...idle,text:'Iteration 4'}],4),
   'A short fit can show its actual running bar and finish its numbered updates between frames');count++;
 for (const [states,final] of [
   [[idle,{...idle,text:'Iteration 4'}],4], [[{...unnumbered,visible:false}],4],
   [[unnumbered,...iterations([4,2])],4], [[unnumbered,...iterations([5])],4],
-  [[unnumbered,{...live,text:'Success'}],4], [[unnumbered],0],
+  [[unnumbered,{...live,text:'Success'}],4], [[unnumbered],0], [[unnumbered],4],
 ]) {
   assert(!observesShortFitProgress(states,final),
     'Inactive, hidden, terminal, disordered or out-of-range samples cannot stand in for short-fit progress');count++;
@@ -60,12 +63,14 @@ for(const state of [idle,{...live,running:false},{...live,visible:false},
 }
 const staged = (...captions) => captions.map(text => ({...live,text}));
 const jointProgress = staged('Preparing · Background 0/5', 'Preparing',
-  'Joint iteration 1 · Derivatives 2/5', 'Joint iteration 1 · Trying a step',
+  'Fitting', 'Joint iteration 1 · Derivatives 2/5', 'Joint iteration 1 · Trying a step',
   'Joint iteration 2', 'Joint iteration 5', 'Finishing · Uncertainties');
 assert(advancesLiveFitProgress(jointProgress,5),
   'The new joint stages expose distinct ordered intermediate iterations on the real running bar');count++;
 for (const samples of [
   staged('Preparing', 'Iteration 1', 'Preparing', 'Iteration 2'),
+  staged('Preparing', 'Iteration 1', 'Fitting', 'Iteration 2'),
+  staged('Fitting', 'Preparing', 'Iteration 1', 'Iteration 2'),
   staged('Preparing', 'Iteration 1', 'Finishing', 'Iteration 2'),
   staged('Preparing', 'Iteration 1', 'Iteration 2', 'Iteration 6'),
   staged('Preparing', 'Iteration 1 · Derivatives 1/', 'Iteration 2'),
@@ -75,7 +80,7 @@ for (const samples of [
   assert(!observesOrderedFitProgress(samples,5) && !advancesLiveFitProgress(samples,5),
     'A repeated main phase, malformed suffix, retired caption or impossible count invalidates the whole live trace');count++;
 }
-for (const state of staged('Fitting', 'fitting · it 2', 'it 2 · Jacobian 2/5', 'Iteration 2 · 2 s',
+for (const state of staged('fitting · it 2', 'it 2 · Jacobian 2/5', 'Iteration 2 · 2 s',
   'Iteration 2 · Trying a step · Success', 'Success · it 2', 'Scanning · 2/5', 'Own parameters · 2/5')) {
   assert(!isLiveFitProgress(state) && fittingObservationKind(state.text) === null,
     'The frame and accessibility observers both refuse retired, terminal, malformed and scan-only captions');count++;

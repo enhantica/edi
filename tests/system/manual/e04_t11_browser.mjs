@@ -861,7 +861,7 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
     !hasRunningProgress([ownedStop, 'Success', 'Iterations 20']) &&
     !hasRunningProgress(['Fit', 'Iteration 2']),
     'settings, completed results and either running observation alone cannot impersonate live fitting progress');
-  const stagedProgress = ['Preparing', 'Iteration 1 · Derivatives 2/5', 'Iteration 3 · Trying a step', 'Finishing'].map(text => ({running:true,visible:true,text}));
+  const stagedProgress = ['Preparing', 'Fitting', 'Iteration 1 · Derivatives 2/5', 'Iteration 3 · Trying a step', 'Finishing'].map(text => ({running:true,visible:true,text}));
   assert(runningJointProgress([ownedStop],stagedProgress,5),
     'The shipped running control and staged live counters must satisfy the joint progress witness');
   assert(!runningJointProgress([ownedStop],stagedProgress.map(state => ({...state,running:false})),5) &&

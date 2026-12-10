@@ -1,6 +1,6 @@
 // Item 20's main stages, optionally followed by the name and count of slow inner work.
 export const FIT_STEP =
-  /^(Preparing|(?:Iteration|Joint iteration) ([1-9]\d*)|Finishing)(?: · (?:Background|Trying settings|Derivatives|Trying a step|Final scaling|Uncertainties)(?: (?:0|[1-9]\d*)\/[1-9]\d*)?)?$/;
+  /^(Preparing|Fitting|(?:Iteration|Joint iteration) ([1-9]\d*)|Finishing)(?: · (?:Background|Trying settings|Derivatives|Trying a step|Final scaling|Uncertainties)(?: (?:0|[1-9]\d*)\/[1-9]\d*)?)?$/;
 
 // The running control and live status-bar grammar, independent of fit results.
 export function fittingObservationKind(value) {

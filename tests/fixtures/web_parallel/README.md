@@ -160,8 +160,9 @@ The sampler begins before the real Start fitting action, polls the live hook on
 animation frames while the fit runs and stops at the successful results popup.
 At least one threaded-fit sample must have `running: true`, `visible: true` and
 `text` matching `Iteration N` or `Joint iteration N`, with a positive iteration
-and an optional slow-stage suffix, alongside the actual
-running control. Samples are retained with the before/after states; a completed
+and an optional slow-stage suffix, alongside the actual running control. Bare Fitting
+is valid before the first positive iteration. A short fit must reach the fitting phase
+even when browser frames miss its numbered updates. Samples are retained with the before/after states; a completed
 or hidden bar, or stale text with `running: false`, cannot satisfy the witness.
 
 Both numerical cases and the pending-upload replacement control open through

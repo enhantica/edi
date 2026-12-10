@@ -27,7 +27,8 @@ function orderedIterations(states, finalIteration) {
     const stage = match[1] === 'Preparing' ? 0 : match[1] === 'Finishing' ? 2 : 1;
     if (stage < previousStage) return null;
     previousStage = stage;
-    if (stage !== 1) continue;
+    if (match[1] === 'Fitting' && previousIteration > 0) return null;
+    if (match[2] === undefined) continue;
     const iteration = Number(match[2]);
     if (!Number.isSafeInteger(iteration) || iteration > finalIteration || iteration < previousIteration) return null;
     iterations.push(iteration);
@@ -44,7 +45,7 @@ export function observesShortFitProgress(states, finalIteration) {
   // A short fit can finish all numbered updates between two browser frames.
   const iterations = orderedIterations(states, finalIteration);
   return iterations !== null && (iterations.length > 0 ||
-    states.some(state => live(state) && stepOf(state)?.[1] === 'Preparing'));
+    states.some(state => live(state) && stepOf(state)?.[1] === 'Fitting'));
 }
 
 export function advancesLiveFitProgress(states, finalIteration) {
