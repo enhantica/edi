@@ -298,6 +298,15 @@ function focusParameter(test, editor) {
     test.tryCompare(editor, "activeFocus", true, 2000, "Pointer input focuses the full value editor");
 }
 
+function shorterThreeDigitNumber(number) {
+    const [mantissa, exponent] = number.toExponential(2).split("e");
+    const power = Number(exponent);
+    const decimal = Number(mantissa + "e" + exponent).toFixed(Math.max(0, 2 - power));
+    const superscript = Array.from(String(power), digit => digit === "-" ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)]).join("");
+    const scientific = mantissa + "×10" + superscript;
+    return scientific.length < decimal.length ? scientific : decimal;
+}
+
 function numericText(text) {
     const digits = "⁰¹²³⁴⁵⁶⁷⁸⁹";
     const plain = String(text).trim().replace(/−/g, "-").replace(/\(\d+\)/, "");

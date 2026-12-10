@@ -1052,7 +1052,8 @@ Item {
             });
             verify(input !== null && waitForPolish(input), "Both actual parameter consumers complete the narrow layout");
             input.focus = false;
-            ink.font = input.font;
+            const isCell = data.tag === "table-cell";
+            ink.font = isCell ? input.fullMetrics.font : input.font;
             const widthOf = text => {
                 ink.text = text;
                 return ink.advanceWidth;
@@ -1060,7 +1061,6 @@ Item {
             const plain = "22900000";
             const scientific = ["2.290×10⁷", "2.29×10⁷", "2.3×10⁷"];
             const box = widthOf(scientific[1]) + 0.5;
-            const isCell = data.tag === "table-cell";
             input.width = (isCell ? box : Math.ceil(widthOf(plain) / 2)) + input.leftPadding + input.rightPadding;
             verify(waitForPolish(input), "The production narrow number finishes real layout");
             compare(Ui.numericText(input.item.fileValue), 22900000, "The supplied IUCr99 pair retains its canonical written value");

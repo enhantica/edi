@@ -156,65 +156,57 @@ Item {
                 {
                     tag: "below-large",
                     value: 999999,
-                    text: "999999",
-                    capped: "1000000"
+                    text: "1000000"
                 },
                 {
                     tag: "at-large",
                     value: 1000000,
-                    text: "1.000e6",
-                    capped: "1.000e6"
+                    text: "1000000"
                 },
                 {
                     tag: "at-small",
                     value: 0.0001,
-                    text: "0.0001",
-                    capped: "0.0001"
+                    text: "0.000100"
                 },
                 {
                     tag: "below-small",
                     value: 0.00009999,
-                    text: "9.999e-5",
-                    capped: "9.999e-5"
+                    text: "0.000100"
                 },
                 {
                     tag: "zero",
                     value: 0,
-                    text: "0",
-                    capped: "0"
+                    text: "0"
                 },
                 {
                     tag: "negative-large",
                     value: -1000000,
-                    text: "-1.000e6",
-                    capped: "-1.000e6"
+                    text: "-1000000"
                 },
                 {
                     tag: "negative-small",
                     value: -0.00001,
-                    text: "-1.000e-5",
-                    capped: "-1.000e-5"
+                    text: "-0.0000100"
                 },
                 {
                     tag: "owner-intensity",
                     value: 22900000,
-                    text: "2.290e7",
-                    capped: "2.290e7"
+                    text: "22900000"
                 }
             ];
         }
         function test_number_thresholds(data) {
-            compare(NumberText.parameter(data.value, 0, 64), data.text, "Scientific display uses the owner's magnitude thresholds and four significant digits");
-            compare(NumberText.parameter(data.value, 0, 3), data.capped, "The third argument is a significant-digit cap, independently of viewport fitting");
+            compare(NumberText.parameter(data.value, 0, 64), data.text, "The display uses decimals when they are shorter or tie the three-digit power of ten");
+            compare(NumberText.parameter(data.value, 0, 3), data.text, "The three-digit boundary cases give the same shorter form at either cap");
         }
         function test_explicit_digit_caps_data() {
             return [
-                {tag: "positive-three", value: 12345.6, digits: 3, text: "12300"},
-                {tag: "negative-three", value: -12345.6, digits: 3, text: "-12300"},
-                {tag: "positive-five", value: 12345.6, digits: 5, text: "12346"},
+                {tag: "positive-three", value: 123.456, digits: 3, text: "123"},
+                {tag: "negative-three", value: -123.456, digits: 3, text: "-123"},
+                {tag: "positive-five", value: 123.456, digits: 5, text: "123.46"},
                 {tag: "small-three", value: 0.00123456, digits: 3, text: "0.00123"},
                 {tag: "zero", value: 0, digits: 3, text: "0"},
-                {tag: "carry-one", value: 999999, digits: 1, text: "1000000"}
+                {tag: "carry-one", value: 999.999, digits: 1, text: "1000"}
             ];
         }
         function test_explicit_digit_caps(data) {

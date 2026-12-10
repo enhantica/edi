@@ -1206,11 +1206,13 @@ TestCase {
             compare(JSON.stringify(row.slice(0, 3).map(Number)), JSON.stringify([reflection.h, reflection.k, reflection.l]), "The report table must retain the signed reflection identity and input order");
             const numbers = [reflection.intensityMeas, reflection.intensityMeasSu, reflection.intensityCalc];
             for (let j = 0; j < numbers.length; ++j) {
-                const magnitude = Math.abs(numbers[j]);
-                const scientific = magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1000);
-                const format = scientific ? /^[−-]?[1-9]\.\d{2}×10[⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+$/ : /^[−-]?\d+\.\d{3}$/;
-                verify(format.test(row[j + 3]) && matchesDisplayed(row[j + 3], numbers[j]),
-                       "ADR-0051: report reflection values must use three decimals or the table's three-digit exponent format at row " + i + ", column " + (j + 3) + ": " + row[j + 3]);
+                const number = numbers[j];
+                const magnitude = Math.abs(number);
+                const shown = row[j + 3];
+                if (magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1000))
+                    compare(shown, Ui.shorterThreeDigitNumber(number), "Reflection values keep three significant digits in the shorter spelling at row " + i + ", column " + (j + 3));
+                else
+                    verify(/^[−-]?\d+\.\d{3}$/.test(shown) && matchesDisplayed(shown, number), "Reflection values retain three decimal places at row " + i + ", column " + (j + 3));
             }
             compare(row[6], ((reflection.intensityMeas - reflection.intensityCalc) / reflection.intensityMeasSu).toFixed(2), "The report's normalised residual must use an independent measured-minus-calculated-over-uncertainty formula");
         }
