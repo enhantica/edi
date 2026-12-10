@@ -127,6 +127,8 @@ def convert(text: str, *, analysis: bool) -> str:
     text = EXPONENT.sub(
         lambda m: np.format_float_positional(float(m[0]), unique=True, trim='-'), text
     )
+    # edi names its own engine; diffraction-lib takes the one its profile needs, or its default.
+    text = re.sub(r'(?m)^_calculator\.type crysta\n', '', text)
     for peak, calculator in CALCULATOR.items():
         if f'_peak.type {peak}\n' in text and '_calculator.type' not in text:
             text = text.replace(
