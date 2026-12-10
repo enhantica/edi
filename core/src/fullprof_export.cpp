@@ -508,7 +508,7 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     if (broadening == nullptr) return out;
     const std::string where = "structure '" + structure.name.value() + "'";
     const std::string& model = broadening->size_model.value();
-    if (model == "none" || model == "isotropic") return out;  // the isotropic terms go with the profile
+    if (!crysta::microstructure::has_own_model(model)) return out;  // the isotropic terms go with the profile
     // FullProf has a Uniaxial's platelet and needle; a spheroid is GSAS-II's. An Ellipsoid on FullProf's law is its
     // quadratic size, as the import reads it.
     const bool axial = model == "uniaxial" && broadening->axial_form.value() != "spheroid";
@@ -676,8 +676,7 @@ struct StrainLines {
 StrainLines strain_lines(const Bank& bank, const Structure& structure, const SampleBroadening* broadening,
                          Codes& codes) {
     StrainLines out;
-    if (broadening == nullptr || broadening->strain_model.value() == "none" ||
-        broadening->strain_model.value() == "isotropic") {
+    if (broadening == nullptr || !crysta::microstructure::has_own_model(broadening->strain_model.value())) {
         return out;  // the isotropic terms go with the profile
     }
     const std::string where = "structure '" + structure.name.value() + "'";

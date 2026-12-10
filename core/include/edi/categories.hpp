@@ -345,8 +345,8 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
                                   reads_isotropic_size(*row);
             const bool strain_iso =
                 isotropic(strain_model, in_use(row->broad_gauss_strain) || in_use(row->broad_lorentz_strain));
-            const bool size = size_model != "none" && size_model != "isotropic" && size_model != "shape";
-            const bool strain = strain_model != "none" && strain_model != "isotropic";
+            const bool size = crysta::microstructure::has_own_model(size_model) && size_model != "shape";
+            const bool strain = crysta::microstructure::has_own_model(strain_model);
             const std::pair<const char*, Parameter*> fields[6] = {
                 {"size_mixing", &row->size_mixing},
                 {"size_gauss", &row->broad_gauss_size},

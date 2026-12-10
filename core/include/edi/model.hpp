@@ -34,6 +34,7 @@
 #include "crysta/anchors.hpp"
 #include "crysta/column.hpp"
 #include "crysta/magnetic_types.hpp"
+#include "crysta/microstructure_names.hpp"
 #include "crysta/schema.hpp"
 #include "crysta/stamped.hpp"
 

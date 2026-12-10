@@ -11586,7 +11586,7 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase
             const auto row = row_of(link->structure_id.value());
             if (row == nullptr) continue;
             const std::string& model = ((*row).*kind.model).value();
-            const bool reads = model == "none" || model == "isotropic" ||
+            const bool reads = !crysta::microstructure::has_own_model(model) ||
                                (std::string(kind.kind) == "size" && reads_isotropic_size(*row));
             if (!reads) {
                 const std::string message =
@@ -15979,9 +15979,9 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     // not carried (ADR-0129).
     for (const auto& experiment : project.experiments) {
         for (const auto& row : experiment->sample_broadening) {
-            const auto anisotropic = [](const std::string& model) { return model != "none" && model != "isotropic"; };
             if (names_structure(project, row->structure_id.value(), parent_name) &&
-                (anisotropic(row->size_model.value()) || anisotropic(row->strain_model.value()))) {
+                (crysta::microstructure::has_own_model(row->size_model.value()) ||
+                 crysta::microstructure::has_own_model(row->strain_model.value()))) {
                 throw std::invalid_argument("'" + parent_name + "' has a size or strain model in experiment '" +
                                             experiment->name.value() +
                                             "'; set both models to none before finding its magnetic structure");

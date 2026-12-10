@@ -175,8 +175,8 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
     }
     if (!experiment.preferred_orientation.empty()) refuse("cryspy's powder experiment has no preferred orientation");
     for (const auto& row : experiment.sample_broadening) {
-        const auto anisotropic = [](const std::string& model) { return model != "none" && model != "isotropic"; };
-        if (anisotropic(row->size_model.value()) || anisotropic(row->strain_model.value())) {
+        if (crysta::microstructure::has_own_model(row->size_model.value()) ||
+            crysta::microstructure::has_own_model(row->strain_model.value())) {
             refuse("cryspy has no per-phase size or strain model");
         }
         if (!zero(row->broad_gauss_size) || !zero(row->broad_gauss_strain)) {
