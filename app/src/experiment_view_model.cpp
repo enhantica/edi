@@ -861,10 +861,8 @@ void ExperimentViewModel::sync() {
            &ExperimentViewModel::instrumentLockChanged);
     update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::resolutionTableChanged);
     update(can_load_instrument_, edi::can_load_instrument_file(experiment_), &ExperimentViewModel::canLoadInstrumentChanged);
-    update(holds_instrument_,
-           experiment_.experiment_type.effective_sample_form() == edi::SampleFormEnum::POWDER &&
-               experiment_.experiment_type.effective_scattering_type() == edi::ScatteringTypeEnum::BRAGG,
-           &ExperimentViewModel::holdsInstrumentChanged);
+    // One predicate for the cell and the load it offers: an experiment holding an instrument resolution takes a file.
+    update(holds_instrument_, edi::can_load_instrument_file(experiment_), &ExperimentViewModel::holdsInstrumentChanged);
     update(extinction_type_, QString::fromStdString(experiment_.extinction.type.value_or("none")),
            &ExperimentViewModel::extinctionTypeChanged);
     update(mosaic_distribution_, QString::fromStdString(experiment_.extinction.mosaic_distribution.value_or("")),

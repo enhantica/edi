@@ -1431,10 +1431,102 @@ bool can_load_instrument_file(const ExperimentBase& experiment) {
            experiment.experiment_type.effective_scattering_type() == ScatteringTypeEnum::BRAGG;
 }
 
+namespace {
+
+// What a project's relations and Shared groups refuse, each problem once per occurrence: crysta's relation check
+// (relation_problems) and the Shared check (shared_group_problems).
+std::vector<std::string> relation_and_sharing_problems(const Project& project) {
+    std::vector<std::string> problems = relation_problems(project);
+    for (std::string& problem : shared_group_problems(project)) problems.push_back(std::move(problem));
+    return problems;
+}
+
+// The parameters a project names, its dependents included, by unique name.
+std::map<std::string, const Parameter*> held_parameters(const Project& project) {
+    std::map<std::string, const Parameter*> held;
+    for (const NamedParameter& each : named_parameters(project)) held.emplace(each.unique_name, each.parameter);
+    for (const NamedParameter& each : named_dependents(project)) held.emplace(each.unique_name, each.parameter);
+    return held;
+}
+
+// Whether `name` is in the project and not locked by an instrument file or lock.
+bool usable(const Project& project, const std::map<std::string, const Parameter*>& held, const std::string& name) {
+    const auto found = held.find(name);
+    if (found == held.end()) return false;
+    // An experiment's parameter is named "<experiment>.<category>.<item>".
+    const auto owner = std::find_if(project.experiments.begin(), project.experiments.end(),
+                                    [&](const auto& row) { return name.starts_with(row->name.value() + "."); });
+    return owner == project.experiments.end() || !instrument_parameter_locked(**owner, *found->second);
+}
+
+// The enabled constraints of `project` that name an alias of a term the load locks or removes in `candidate`.
+std::vector<std::string> constraints_on_changed_terms(const Project& project, const Project& candidate) {
+    const auto before = held_parameters(project), after = held_parameters(candidate);
+    std::map<std::string, std::string> changed;  // alias id -> the term's unique name
+    for (const auto& alias : project.aliases) {
+        const std::string& name = alias->parameter_unique_name.value();
+        if (usable(project, before, name) && !usable(candidate, after, name)) changed.emplace(alias->id.value(), name);
+    }
+    std::vector<std::string> named;
+    for (const auto& constraint : project.constraints) {
+        if (!constraint->enabled.get()) continue;
+        const std::string& text = constraint->expression.value();
+        std::string word;
+        std::vector<std::string> terms;
+        for (std::size_t i = 0; i <= text.size(); ++i) {
+            const bool part = i < text.size() && (std::isalnum(static_cast<unsigned char>(text[i])) != 0 || text[i] == '_');
+            if (part) {
+                word += text[i];
+                continue;
+            }
+            const auto found = changed.find(word);
+            if (found != changed.end() && std::find(terms.begin(), terms.end(), found->second) == terms.end()) {
+                terms.push_back(found->second);
+            }
+            word.clear();
+        }
+        for (const std::string& term : terms) {
+            named.push_back("constraint '" + constraint->id.value() + "' (" + text + ") uses " + term);
+        }
+    }
+    return named;
+}
+
+}  // namespace
+
 void load_initial_instrument(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank) {
     if (!can_load_instrument_file(experiment)) {
         throw std::invalid_argument("experiment '" + experiment.name +
                                     "' has no instrument resolution to load a file into");
+    }
+    // In a project the file is first loaded into a copy: a term it locks or removes that a constraint or a Shared
+    // group still uses would leave the project unable to calculate or fit, so the load is refused and nothing changes.
+    const auto* membership = experiment.peak.row.record();
+    const Project* project = membership && membership->owner ? membership->owner->host() : nullptr;
+    if (project != nullptr) {
+        Project candidate = *project;
+        const auto found = std::find_if(candidate.experiments.begin(), candidate.experiments.end(),
+                                        [&](const auto& row) { return row->name.value() == experiment.name.value(); });
+        if (found != candidate.experiments.end()) {
+            apply_instrument_file(**found, file, bank);
+            std::vector<std::string> before = relation_and_sharing_problems(*project);
+            std::vector<std::string> added;
+            for (std::string& problem : relation_and_sharing_problems(candidate)) {
+                const auto kept = std::find(before.begin(), before.end(), problem);
+                if (kept != before.end()) {
+                    before.erase(kept);
+                } else {
+                    added.push_back(std::move(problem));
+                }
+            }
+            const std::vector<std::string> constraints = constraints_on_changed_terms(*project, candidate);
+            if (!constraints.empty() || !added.empty()) {
+                std::string message = "loading " + file.name + " would lock or remove a term the project's relations use";
+                for (const std::string& constraint : constraints) message += "; " + constraint;
+                for (const std::string& problem : added) message += "; " + problem;
+                throw std::invalid_argument(message + "; nothing was loaded");
+            }
+        }
     }
     apply_instrument_file(experiment, file, bank);
 }

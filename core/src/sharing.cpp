@@ -515,6 +515,27 @@ std::vector<Parameter*> group_members(Project& project, const std::string& key) 
 
 }  // namespace
 
+std::vector<std::string> shared_group_problems(const Project& project) {
+    std::vector<std::string> problems;
+    const std::vector<NamedParameter> named = named_parameters(project);
+    for (const auto& row : project.sequential_fit.shared) {
+        const std::string& name = row->parameter_unique_name.value();
+        const auto listed = std::find_if(named.begin(), named.end(),
+                                         [&](const NamedParameter& each) { return each.unique_name == name; });
+        std::string reason;
+        if (listed == named.end()) {
+            reason = "it is not in the project";
+        } else if (!project.sequential_fit.declared()) {
+            reason = share_refusal(project, *listed->parameter);
+        }
+        if (reason.empty() && suspended_shared_group(project, named, group_key(project, named, name))) {
+            reason = "an instrument file locks it";
+        }
+        if (!reason.empty()) problems.push_back("Shared '" + name + "': " + reason);
+    }
+    return problems;
+}
+
 namespace {
 
 // A parameter's unique name, a dependent's included.
