@@ -16,6 +16,14 @@ CASE = ROOT / 'docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof'
 BANKS = ('wish_5_6', 'wish_4_7', 'wish_3_8', 'wish_2_9', 'wish_1_10')
 
 MAX_POINTS = 100
+# The example keeps its five banks as one grouped dataset, one block each in this file.
+GROUPED = 'experiments/wish.edi'
+
+
+def bank_file(destination, bank):
+    """The file holding a bank's block: its own, or the grouped dataset's."""
+    single = destination / f'experiments/{bank}.edi'
+    return single if single.exists() else destination / GROUPED
 
 
 def prepare(destination, *, points, descent, small=False):
@@ -26,8 +34,7 @@ def prepare(destination, *, points, descent, small=False):
     if small:
         reduced_template(destination, banks)
     for bank in banks:
-        text = (destination / f'experiments/{bank}.edi').read_text()
-        block = gemmi.cif.read_string(text).sole_block()
+        block = gemmi.cif.read_string(bank_file(destination, bank).read_text()).find_block(bank)
         table = block.find([
             '_data.time_of_flight',
             '_data.intensity_meas',
@@ -113,9 +120,10 @@ def linear_scales(project, prepared_profiles=None):
     }
 
 
-def sparse_observations(file):
+def sparse_observations(file, bank=None):
     # The PR witness keeps real WISH bins; the slow entry retains every bin.
-    block = gemmi.cif.read_string(file.read_text()).sole_block()
+    document = gemmi.cif.read_string(file.read_text())
+    block = document.sole_block() if bank is None else document.find_block(bank)
     loop = block.find_loop('_data.time_of_flight').get_loop()
     width = loop.width()
     rows = range(0, loop.length(), 8)
@@ -123,7 +131,7 @@ def sparse_observations(file):
     loop.set_all_values([
         [values[row * width + column] for row in rows] for column in range(width)
     ])
-    file.write_text(block.as_string())
+    file.write_text(block.as_string() if bank is None else document.as_string())
 
 
 def linear_profiles(project):
@@ -149,8 +157,15 @@ def linear_profiles(project):
 
 
 def reduced_template(destination, banks):
+    grouped = destination / GROUPED
+    if grouped.exists():
+        document = gemmi.cif.read_string(grouped.read_text())
+        for index in reversed(range(len(document))):
+            if document[index].name not in banks:
+                del document[index]
+        grouped.write_text(document.as_string())
     for file in (destination / 'experiments').glob('*.edi'):
-        if file.stem not in banks:
+        if file != grouped and file.stem not in banks:
             file.unlink()
         else:
             file.write_text(clear_free_flags(file.read_text()))
@@ -161,4 +176,5 @@ def reduced_template(destination, banks):
     for file in (destination / 'experiments').glob('*.edi'):
         file.write_text(re.sub(r'(?m)^(ncaf\s+[-+0-9.eE]+)$', r'\1()', file.read_text()))
     for bank in banks:
-        sparse_observations(destination / f'experiments/{bank}.edi')
+        file = bank_file(destination, bank)
+        sparse_observations(file, None if file.stem == bank else bank)
