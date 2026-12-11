@@ -794,7 +794,7 @@ void MagneticReflectionListModel::sync() {
         const QString id = QString::fromStdString(link->structure_id.value());
         std::optional<double> d = edi::magnetic_d_min_in_use(*link);
         const bool limited = d.has_value();
-        if (!d) d = edi::measured_d_min(*link);  // nothing left out: the measured range's smallest d
+        if (!d) d = edi::measured_d_min(*link);  // Full, or Auto deriving no d: the smallest d of the measured axis
         const std::optional<edi::MagneticReflectionCount> count = edi::magnetic_reflection_count(*link);
         // A Le Bail or Pawley structure's stored intensities are never cut, whatever the d.
         bool extracted = false;

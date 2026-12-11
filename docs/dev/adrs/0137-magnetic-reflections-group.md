@@ -42,9 +42,10 @@ change it.
    A disabled structure counts 0, as it is not calculated. Its tooltip gives the count with no limit. It is counted from
    the current model whenever the group refreshes, after each change and each calculation, and never saved. Python
    reads it as `LinkedStructure.magnetic_reflections`.
-6. **The d shown.** Full, and Auto when it cuts nothing, show the measured range's smallest d: Bragg's law at the highest
-   measured angle, or the time-of-flight calibration at the measured end. Manual starts a little lower, from the
-   calculation's own span, so switching to it does not change the pattern.
+6. **The d shown.** Full, and Auto when it derives no d, show the measured axis's smallest d, as the chart's d axis
+   shows it: Bragg's law on the highest raw measured angle (no zero offset), or the time-of-flight calibration. Auto
+   with a derived d shows that d, also when it lies below the measured range and so cuts nothing there. Manual starts a
+   little lower, from the calculation's own span, so switching to it does not change the pattern.
 
 ## Consequences
 

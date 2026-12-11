@@ -111,7 +111,10 @@ TestCase {
         compare(rows().count, 1);
         compare(rows().text(0, "mode"), "auto");
         const measured = rows().text(0, "minD");
-        verify(parseFloat(measured) > 0, "with nothing derived, Auto shows the smallest measured d");
+        // As the chart's d axis converts the highest raw angle of d20.edi, 150.6953°, at 1.87 Å; its
+        // 0.29433° zero offset is not subtracted (that would give 0.9671 Å).
+        fuzzyCompare(parseFloat(measured), 1.87 / (2 * Math.sin(150.6953 / 2 * Math.PI / 180)), 1e-4, "with nothing derived, Auto shows the measured axis's smallest d");
+        compare(Number(measured).toFixed(4), "0.9664");
         verify(rows().setMode(0, "manual"), "Manual is reachable with nothing derived");
         settled();
         compare(rows().text(0, "mode"), "manual");

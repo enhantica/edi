@@ -530,3 +530,31 @@ def test_a_special_row_centred_outside_the_range_counts_where_it_paints(tmp_path
     # Its broad Lorentzian reaches far: 20 ms before the centre it still paints and counts.
     experiment.excluded_regions = [(0.0, 12000.0), (centre - 20000.0, 300000.0)]
     assert _one_line(project, link, 5.60, 5.70) == (True, rows)
+
+
+def test_a_time_of_flight_window_wholly_excluded_is_not_counted(tmp_path):
+    # wish_2_9 with 30000-90000 us excluded keeps data on both sides. The time-of-flight plan
+    # still generates peaks on the raw grid, but nothing in this window is calculated.
+    project = edi.Project.load(_example(tmp_path, 'pd-neut-tof_ho2bacuo5-wish'))
+    experiment = project.experiments['wish_2_9']
+    link = experiment.linked_structures['Ho2BaCuO5']
+    lines = {
+        'the (0 1 0) special row, centred near 59283 us': (5.60, 5.70),
+        'an ordinary row, centred near 63300 us': (6.06, 6.10),
+    }
+    rows = {name: _rows_between(project, link, *between) for name, between in lines.items()}
+    for name, between in lines.items():
+        assert rows[name] > 0, name
+        assert _one_line(project, link, *between) == (True, rows[name]), name
+    experiment.excluded_regions = [(0.0, 12000.0), (30000.0, 90000.0), (133000.0, 300000.0)]
+    for name, between in lines.items():
+        assert _one_line(project, link, *between) == (False, 0), name
+
+
+def test_a_phase_with_zero_scale_counts_no_reflections(tmp_path):
+    project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_nio-d20_synthetic'))
+    link = project.experiments[0].linked_structures['nio']
+    link.magnetic_d_min_mode = 'full'
+    assert link.magnetic_reflections > 0
+    link.scale.value = 0.0
+    assert link.magnetic_reflections == 0
