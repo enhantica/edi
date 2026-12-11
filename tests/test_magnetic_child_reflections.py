@@ -429,3 +429,29 @@ def test_a_fit_keeps_the_ties_of_a_childs_cell(tmp_path: Path) -> None:
     project.analysis.fit()
     assert cell.length_a.value == pytest.approx(4.15, abs=1e-3)
     assert cell.length_b.value == cell.length_a.value
+
+
+def test_a_group_in_an_equivalent_setting_keeps_the_table(tmp_path: Path) -> None:
+    # The analysis writes 137.513 in -a,-b,c. Its operators are the table's, so positions fit.
+    group = 'P 42/n m c'
+    cell = (7.33, 7.33, 7.66, 90, 90, 90)
+    sites = {
+        'Mn': ('Mn', (0, 0, 0), 'e', 1),
+        'O1': ('O', (0.25, 0.07, 0.96), 'g', 1),
+        'O3': ('O', (0.44, -0.44, 0.25), 'f', 1),
+    }
+    PARENTS['p42nmc'] = ((group, '2', cell), sites, [], 'Mn')
+    try:
+        project = edi.Project.load(str(_write(tmp_path / 'p42nmc', 'p42nmc')))
+    finally:
+        del PARENTS['p42nmc']
+    graph = edi.magnetic_candidate_graph(project, 'p42nmc', '0,0,0')
+    node = [i for i, node in enumerate(graph.nodes) if node['bns'] == '137.513']
+    (name,) = edi.add_magnetic_candidates(project, 'p42nmc', graph, node)['added']
+    project.save_as(str(tmp_path / 'saved'))
+    for held in (project, edi.Project.load(str(tmp_path / 'saved'))):
+        child = held.structures[name]
+        assert (child.space_group.name_h_m, child.space_group.coord_system_code) == (group, '2')
+        sites = child.atom_sites
+        sites['O1'].fract_y.free = sites['O3'].fract_x.free = True
+        assert 'fract_y' in [parameter.name for parameter in held.free_parameters]
