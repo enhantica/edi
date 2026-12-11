@@ -133,7 +133,8 @@
           "text": "Click **Save report**. On desktop, edi writes the files to the project's `reports` folder. In the browser, it downloads a ZIP with the three files.",
           "page": "report",
           "target": "report.save",
-          "tab": "basic"
+          "tab": "basic",
+          "check": "report-saved"
         },
         {
           "title": "Check the exported files",
