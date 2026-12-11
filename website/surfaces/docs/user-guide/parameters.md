@@ -788,6 +788,8 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Structure](../physics/parameters.md#linked-structure-structure-id) | structure |
     | [Enabled](../physics/parameters.md#linked-structure-enabled) | enabled |
     | [Phase mass fraction](../physics/parameters.md#linked-structure-weight-fraction) | weight fraction |
+    | [Mode](../physics/parameters.md#linked-structure-magnetic-d-min-mode) | mode |
+    | [Min d](../physics/parameters.md#linked-structure-magnetic-d-min) | min d |
 
     <span class="ed-reference-anchor" id="names-absorption">**[<span class="ed-reference-icon" data-reference-category="absorption" aria-hidden="true">&#61507;</span> Absorption](../physics/parameters.md#absorption)**</span>
 
@@ -1102,6 +1104,8 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Structure](../physics/parameters.md#linked-structure-structure-id) | <code>_linked_structure.structure_id</code> |
     | [Enabled](../physics/parameters.md#linked-structure-enabled) | <code>_linked_structure.enabled</code> |
     | [Phase mass fraction](../physics/parameters.md#linked-structure-weight-fraction) | <code>_linked_structure.weight_fraction</code> |
+    | [Mode](../physics/parameters.md#linked-structure-magnetic-d-min-mode) | <code>_linked_structure.magnetic_d_min_mode</code> |
+    | [Min d](../physics/parameters.md#linked-structure-magnetic-d-min) | <code>_linked_structure.magnetic_d_min</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="absorption" aria-hidden="true">&#61507;</span> Absorption](../physics/parameters.md#absorption)**
 
@@ -1416,6 +1420,8 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Structure](../physics/parameters.md#linked-structure-structure-id) | <code>project.experiments[0].linked_structures[0].structure_id</code> |
     | [Enabled](../physics/parameters.md#linked-structure-enabled) | <code>project.experiments[0].linked_structures[0].enabled</code> |
     | [Phase mass fraction](../physics/parameters.md#linked-structure-weight-fraction) | — |
+    | [Mode](../physics/parameters.md#linked-structure-magnetic-d-min-mode) | <code>project.experiments[0].linked_structures[0].magnetic_d_min_mode</code> |
+    | [Min d](../physics/parameters.md#linked-structure-magnetic-d-min) | <code>project.experiments[0].linked_structures[0].magnetic_d_min</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="absorption" aria-hidden="true">&#61507;</span> Absorption](../physics/parameters.md#absorption)**
 
@@ -1730,6 +1736,8 @@ Compare names used in the app, saved Edi projects, Python and CIF. Select a para
     | [Structure](../physics/parameters.md#linked-structure-structure-id) | <code>_pd_phase_block.id</code><details><summary>Accepted aliases</summary><code>_pd_phase_block_id</code><br><code>_easydiffraction_sc_crystal_block.id</code><br><code>_sc_crystal_block.id</code></details> |
     | [Enabled](../physics/parameters.md#linked-structure-enabled) | <code>_edi_linked_structure.enabled</code> |
     | [Phase mass fraction](../physics/parameters.md#linked-structure-weight-fraction) | <code>_edi_linked_structure.weight_fraction</code> |
+    | [Mode](../physics/parameters.md#linked-structure-magnetic-d-min-mode) | <code>_edi_linked_structure.magnetic_d_min_mode</code> |
+    | [Min d](../physics/parameters.md#linked-structure-magnetic-d-min) | <code>_edi_linked_structure.magnetic_d_min</code> |
 
     **[<span class="ed-reference-icon" data-reference-category="absorption" aria-hidden="true">&#61507;</span> Absorption](../physics/parameters.md#absorption)**
 

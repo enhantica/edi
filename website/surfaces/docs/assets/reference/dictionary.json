@@ -6099,6 +6099,51 @@
             "variants": []
         },
         {
+            "category": "linked_structure",
+            "cif_names": [
+                "_edi_linked_structure.magnetic_d_min_mode"
+            ],
+            "description": "How the lowest d of the structure's magnetic reflections in this experiment is set.",
+            "dtype": "enum",
+            "edi_aliases": [],
+            "edi_tag": "_linked_structure.magnetic_d_min_mode",
+            "label": "mode",
+            "name": "magnetic_d_min_mode",
+            "options": [
+                {
+                    "description": "From the magnetic form factors: below it the magnetic scattering is under the counting noise.",
+                    "label": "Auto",
+                    "token": "auto"
+                },
+                {
+                    "description": "The d typed in Min d, as FullProf's DLIM.",
+                    "label": "Manual",
+                    "token": "manual"
+                }
+            ],
+            "parameter": false,
+            "uid": "linked_structure.magnetic_d_min_mode",
+            "units": "",
+            "variants": []
+        },
+        {
+            "category": "linked_structure",
+            "cif_names": [
+                "_edi_linked_structure.magnetic_d_min"
+            ],
+            "description": "The lowest d of the structure's magnetic reflections in this experiment when its mode is manual.",
+            "dtype": "float",
+            "edi_aliases": [],
+            "edi_tag": "_linked_structure.magnetic_d_min",
+            "label": "min d",
+            "name": "magnetic_d_min",
+            "options": [],
+            "parameter": false,
+            "uid": "linked_structure.magnetic_d_min",
+            "units": "\u00c5",
+            "variants": []
+        },
+        {
             "category": "preferred_orientation",
             "cif_names": [
                 "_pd_pref_orient_March_Dollase.phase_id",
