@@ -166,6 +166,9 @@ magnetic structures. FullProf codewords become free parameters and constraints.
   single-pattern layout (not the multi-pattern layout, even with one dataset) reads `Jbt=6` with `Isy=0` as the
   displacive modes of a nuclear phase in its own space group. A mode phase in a cell that is not orthogonal is
   refused. See [Mode types](../application/structure/mode-types.md).
+- **A series on several detector banks.** After importing and fitting one point, load the GSAS files of all the points
+  together. Each goes to the experiment at its detector angle; files of a bank you did not import are named and left out.
+  Then choose the sequential fit.
 - **Patterns switched off in `NPATT`** are not read; a message names each one.
 - **A separate magnetic phase (`Jbt=1` or `-1`, `Isy=-1`)** in a file of several patterns becomes a magnetic structure
   with the phase's `SYMM` and `MSYM` operators, when its propagation vectors are zero. A d-spacing limit (`DLIM`) in its

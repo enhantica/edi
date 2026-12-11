@@ -50,8 +50,6 @@ class ParameterItem : public QObject {
     // True for an auto-mode background's point intensity or term coefficient (ADR-0040): the estimate owns the value,
     // so a page shows it locked and a value write refuses; it can still be freed or fixed.
     Q_PROPERTY(bool estimated READ isEstimated NOTIFY estimatedChanged)
-    // An item of a locked instrument (ADR-0129): fixed, and shown locked until the instrument is unlocked.
-    Q_PROPERTY(bool instrumentLocked READ isInstrumentLocked NOTIFY instrumentLockedChanged)
     // A start value nobody set yet (Parameter::placeholder, edi ADR-0126): the editor writes the shown spelling too.
     Q_PROPERTY(bool placeholder READ isPlaceholder NOTIFY placeholderChanged)
     // Why the value is non-physical though in range (an anisotropic tensor with a negative eigenvalue); empty if not.
@@ -92,6 +90,9 @@ class ParameterItem : public QObject {
     Q_PROPERTY(QString fileSu READ fileSu NOTIFY fileSuChanged)
     // The file's value as typed into a field to edit it: plain digits, never a power of ten written as ×10.
     Q_PROPERTY(QString fileEditValue READ fileEditValue NOTIFY fileEditValueChanged)
+    // The value as the parameter popup shows it (the owner, 2026-12-10): with an s.u., rounded as the .edi writes it,
+    // without the bracket; without one, every digit as loaded or typed. Plain digits, never ×10.
+    Q_PROPERTY(QString fileSavedValue READ fileSavedValue NOTIFY fileEditValueChanged)
     // The value before the last fit and how far the fit moved it, as the report's fit table writes them (start and
     // change, owner record 2026-11-10); both empty before a fit.
     Q_PROPERTY(QString startText READ startText NOTIFY startTextChanged)
@@ -125,7 +126,7 @@ class ParameterItem : public QObject {
     void setValue(double value);
     double uncertainty() const { return uncertainty_.value_or(0.0); }
     bool hasUncertainty() const { return uncertainty_.has_value(); }
-    bool isFree() const { return free_ && !instrument_locked_; }
+    bool isFree() const { return free_; }
     void setFree(bool free);
     bool isShared() const { return shared_; }
     bool isSharedFollower() const { return shared_follower_; }
@@ -149,8 +150,6 @@ class ParameterItem : public QObject {
     bool isHidden() const { return hidden_; }
     void setHidden(bool hidden) { hidden_ = hidden; }
     bool isEstimated() const { return estimated_; }
-    bool isInstrumentLocked() const { return instrument_locked_; }
-    void setInstrumentLocked(bool locked);
     bool isPlaceholder() const { return placeholder_; }
     // Set by the registry at each publish, as the mode changes while the parameter stays shown.
     void setEstimated(bool estimated);
@@ -216,6 +215,7 @@ class ParameterItem : public QObject {
     QString fileValue() const { return file_value_; }
     QString fileSu() const { return file_su_; }
     QString fileEditValue() const { return file_edit_value_; }
+    QString fileSavedValue() const { return file_saved_value_; }
     QString startText() const { return start_text_; }
     QString changeText() const { return change_text_; }
     int changeDirection() const { return change_direction_; }
@@ -262,7 +262,6 @@ class ParameterItem : public QObject {
     void fitReasonChanged();
     void fitGroupChanged();
     void estimatedChanged();
-    void instrumentLockedChanged();
     void placeholderChanged();
     void domainWarningChanged();
     void lastErrorChanged();
@@ -307,12 +306,11 @@ class ParameterItem : public QObject {
     QString fit_reason_;
     int fit_group_ = NoGroup;
     bool estimated_ = false;
-    bool instrument_locked_ = false;
     bool placeholder_ = false;
     QString domain_warning_;
     QString last_error_;
     QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, mode_label_, name_, coefficient_label_, display_name_, display_units_,
-        short_name_, category_icon_, element_symbol_, variant_, file_value_, file_su_, file_edit_value_,
+        short_name_, category_icon_, element_symbol_, variant_, file_value_, file_su_, file_edit_value_, file_saved_value_,
         start_text_, change_text_, su_reason_;
     std::string su_rule_;
     bool exact_ = false;

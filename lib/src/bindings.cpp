@@ -474,12 +474,8 @@ static std::optional<double> incoming_value(const std::optional<ParameterOrNumbe
     return std::get<double>(*incoming);
 }
 
-static void check_instrument_slot_write(const edi::ExperimentBase& experiment, const edi::Parameter& field,
-                                        bool clearing = false) {
-    if (const std::string refusal = edi::lock_refusal(experiment, field); !refusal.empty()) {
-        throw std::invalid_argument(refusal);
-    }
-    if (clearing && field.spec && !field.spec->edi_names.empty() &&
+static void check_instrument_slot_clear(const edi::ExperimentBase& experiment, const edi::Parameter& field) {
+    if (field.spec && !field.spec->edi_names.empty() &&
         !edi::is_zero_offset_tag(field.spec->edi_names.front()) && edi::is_instrument_item(*field.spec) &&
         edi::has_instrument_calibration(experiment)) {
         throw std::invalid_argument("experiment '" + experiment.name + "': choose a new experiment to clear " +
@@ -663,9 +659,6 @@ static void def_view_parameter_field(nb::class_<View, Extra...>& cls, const char
         },
         [member, name](View& self, const ParameterOrNumber& incoming) {
             refuse_detached(self.storage().row.detached(), name);
-            if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View> || std::is_base_of_v<edi::views::PeakNode, View>) {
-                check_instrument_slot_write(*self.experiment, self.storage().*member);
-            }
             if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View>)
                 check_calibration_write(self.experiment, &(self.storage().*member), incoming_value(incoming));
             assign_parameter_slot(self.storage().*member, incoming, name);
@@ -692,9 +685,7 @@ static void def_view_optional_parameter_field(nb::class_<View, Extra...>& cls, c
             refuse_detached(self.storage().row.detached(), name);
             if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View> || std::is_base_of_v<edi::views::PeakNode, View>) {
                 const auto& field = self.storage().*member;
-                edi::Parameter slot;
-                slot.spec = &spec;
-                check_instrument_slot_write(*self.experiment, field ? *field : slot, !incoming && field.has_value());
+                if (!incoming && field) check_instrument_slot_clear(*self.experiment, *field);
             }
             if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View>)
                 check_calibration_write(self.experiment, &(self.storage().*member), incoming_value(incoming));
@@ -3372,7 +3363,6 @@ NB_MODULE(_edi, m) {
             [](edi::Parameter& p, std::optional<double> uncertainty) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
-                if (const auto* experiment = p.category.experiment()) check_instrument_slot_write(*experiment, p);
                 p.uncertainty = uncertainty;
             })
         // The persisted pre-fit snapshot (diffraction-lib spelling); None = disengaged,
@@ -3382,7 +3372,6 @@ NB_MODULE(_edi, m) {
             [](edi::Parameter& p, std::optional<double> start_value) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
-                if (const auto* experiment = p.category.experiment()) check_instrument_slot_write(*experiment, p);
                 p.start_value = start_value;
             })
         .def_prop_rw(
@@ -3390,18 +3379,12 @@ NB_MODULE(_edi, m) {
             [](edi::Parameter& p, std::optional<double> start_uncertainty) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
-                if (const auto* experiment = p.category.experiment()) check_instrument_slot_write(*experiment, p);
                 p.start_uncertainty = start_uncertainty;
             })
         .def_prop_rw(
-            "free", [](const edi::Parameter& p) { return edi::effectively_free(p); },
+            "free", [](const edi::Parameter& p) { return p.free.get(); },
             [](edi::Parameter& p, bool free) {
                 refuse_detached(p);
-                if (const auto* experiment = p.category.experiment()) {
-                    if (const auto refusal = edi::lock_refusal(*experiment, p); !refusal.empty()) {
-                        throw std::invalid_argument(refusal);
-                    }
-                }
                 (void)dependence_now(p);  // the marks as the relations are now
                 fittability_now(p);       // and as the fit rule is now (ADR-0053)
                 if (const std::string refusal = edi::free_refusal(p); free && !refusal.empty()) {
@@ -3470,7 +3453,7 @@ NB_MODULE(_edi, m) {
             if (!shown.units.empty()) {
                 text += " " + shown.units;
             }
-            return text + (edi::effectively_free(p) ? " (free=True)>" : " (free=False)>");
+            return text + (p.free.get() ? " (free=True)>" : " (free=False)>");
         });
 
     nb::class_<edi::AtomSite> atom_site(m, "AtomSite", nb::is_weak_referenceable());
@@ -4478,8 +4461,8 @@ NB_MODULE(_edi, m) {
                 // and the loader refuses a contradiction.
                 edi::PeakBase& peak = self.experiment->peak;
                 const bool fixed_mode = self.experiment->experiment_type.beam_mode.has_value();
-                // A locked instrument keeps its profile, whichever path names the new one (ADR-0129).
-                if (std::string refusal = edi::profile_lock_refusal(*self.experiment); !refusal.empty()) {
+                // A calibrated instrument keeps its profile, whichever path names the new one (ADR-0129).
+                if (std::string refusal = edi::profile_change_refusal(*self.experiment); !refusal.empty()) {
                     const std::string current = edi::effective_peak_type(*self.experiment);
                     const bool same = value && !value.is_none() &&
                                       (nb::isinstance<nb::str>(value)
@@ -5336,17 +5319,6 @@ NB_MODULE(_edi, m) {
                 return self.instrument_file_note;
             },
             "What reading the instrument file converted (a MAUD asymmetry to S/L, D/L), or None.")
-        .def_prop_rw(
-            "instrument_locked",
-            [](const edi::ExperimentBase& self) { return edi::is_instrument_locked(self); },
-            [](edi::ExperimentBase& self, bool locked) {
-                if (locked) {
-                    edi::lock_instrument(self);
-                } else {
-                    edi::unlock_instrument_file(self);
-                }
-            },
-            "Whether the instrument parameters are locked: fixed and not editable until unlocked.")
         .def("_detected_regions", [](const edi::ExperimentBase& self) {
             nb::list out;
             for (const edi::DetectedRegion& found : edi::detect_excluded_regions(self))

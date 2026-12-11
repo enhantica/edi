@@ -1,0 +1,192 @@
+data_magnetic
+
+_space_group_magn.number_BNS 1.1
+_space_group_magn.name_BNS P1
+_space_group_magn.name_UNI P1.1
+_space_group_magn.number_OG 1.1.1
+_space_group_magn.name_OG P1
+_space_group_magn.point_group_name_UNI 1.1
+
+loop_
+_space_group_magn_transforms.id
+_space_group_magn_transforms.Pp_abc
+_space_group_magn_transforms.source
+1 a,b,c;0,0,0 BNS
+
+_cell.length_a 7.329217(29)
+_cell.length_b 7.329217(29)
+_cell.length_c 7.655012(47)
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.wyckoff_letter
+_atom_site.multiplicity
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Cu11 Cu 0.75 0.25 0.75 a 1 1 0.5 Biso
+Cu12 Cu -0.75 0.75 -0.75 a 1 1 0.5 Biso
+Ga21 Mn2+ 0.75 0.25 0.25 a 1 1 0.5 Biso
+Ga22 Mn2+ -0.75 0.75 -0.25 a 1 1 0.5 Biso
+Mn1 Mn3+ 0 0 0 a 1 1 0.5 Biso
+Mn2 Mn3+ 0.5 0.5 0 a 1 1 0.5 Biso
+MN3 Mn3+ 0 0.5 0 a 1 1 0.5 Biso
+MN4 Mn3+ 0.5 1 0 a 1 1 0.5 Biso
+MN5 Mn3+ 0.5 0.5 0.5 a 1 1 0.5 Biso
+MN6 Mn3+ 0 1 0.5 a 1 1 0.5 Biso
+MN7 Mn3+ 0 0.5 0.5 a 1 1 0.5 Biso
+Mn8 Mn3+ 0.5 0 0.5 a 1 1 0.5 Biso
+
+loop_
+_scattering_length.type_symbol
+_scattering_length.length_fm
+Cu 0
+Mn2+ 0
+Mn3+ 0
+
+loop_
+_atom_site_moment.label
+_atom_site_moment.crystalaxis_x
+_atom_site_moment.crystalaxis_y
+_atom_site_moment.crystalaxis_z
+_atom_site_moment.symmform
+_atom_site_moment.spherical_modulus
+_atom_site_moment.spherical_polar
+_atom_site_moment.spherical_azimuthal
+Cu11 0 0 -0.825(17) Mx,My,Mz 0.825(0.0170000000004888498) 180(0) 0
+Cu12 0 0 -0.825(17) Mx,My,Mz 0.825(0.0170000000004888498) 180(0) 0
+Ga21 0 0 -0.061(19) Mx,My,Mz 0.061(0.0190000000000190017) 180(0) 0
+Ga22 0 0 -0.061(19) Mx,My,Mz 0.061(0.0190000000000190017) 180(0) 0
+Mn1 0 0 2.1800(61) Mx,My,Mz 2.18(0.00610000000020647672) 0(0) 0
+Mn2 0 0 2.1800(61) Mx,My,Mz 2.18(0.00610000000020647672) 0(0) 0
+MN3 0 0 2.1800(61) Mx,My,Mz 2.18(0.00610000000020647672) 0(0) 0
+MN4 0 0 2.1800(61) Mx,My,Mz 2.18(0.00610000000020647672) 0(0) 0
+MN5 0 0 2.1800(61) Mx,My,Mz 2.18(0.00610000000020647672) 0(0) 0
+MN6 0 0 2.1800(61) Mx,My,Mz 2.18(0.00610000000020647672) 0(0) 0
+MN7 0 0 2.1800(61) Mx,My,Mz 2.18(0.00610000000020647672) 0(0) 0
+Mn8 0 0 2.1800(61) Mx,My,Mz 2.18(0.00610000000020647672) 0(0) 0
+
+loop_
+_magnetic_form_factor.type_symbol
+_magnetic_form_factor.ion
+Cu Cu2+
+Mn2+ Mn2+
+Mn3+ Mn3+
+
+_edi.schema_version 4
+
+loop_
+_space_group_symop.id
+_space_group_symop.operation_xyz
+1 x,y,z
+
+loop_
+_expanded_atom_site.id
+_expanded_atom_site.atom_site_id
+_expanded_atom_site.site_symmetry
+_expanded_atom_site.fract_x
+_expanded_atom_site.fract_y
+_expanded_atom_site.fract_z
+_expanded_atom_site.cartn_x
+_expanded_atom_site.cartn_y
+_expanded_atom_site.cartn_z
+_expanded_atom_site.occupancy
+_expanded_atom_site.u_iso
+_expanded_atom_site.cluster_id
+1 Cu11 1_555 0.75 0.25 0.75 5.49691 1.8323 5.74126 1 0.00633257 1
+2 Cu12 1_656 0.25 0.75 0.25 1.8323 5.49691 1.91375 1 0.00633257 2
+3 Ga21 1_555 0.75 0.25 0.25 5.49691 1.8323 1.91375 1 0.00633257 3
+4 Ga22 1_656 0.25 0.75 0.75 1.8323 5.49691 5.74126 1 0.00633257 4
+5 Mn1 1_555 0 0 0 0 0 0 1 0.00633257 5
+6 Mn1 1_556 0 0 1 0.000000000000000468734 0.000000000000000468734 7.65501 1 0.00633257 6
+7 Mn1 1_565 0 1 0 0.000000000000000448785 7.32922 0 1 0.00633257 7
+8 Mn1 1_566 0 1 1 0.000000000000000917519 7.32922 7.65501 1 0.00633257 8
+9 Mn1 1_655 1 0 0 7.32922 0 0 1 0.00633257 9
+10 Mn1 1_656 1 0 1 7.32922 0.000000000000000468734 7.65501 1 0.00633257 10
+11 Mn1 1_665 1 1 0 7.32922 7.32922 0 1 0.00633257 11
+12 Mn1 1_666 1 1 1 7.32922 7.32922 7.65501 1 0.00633257 12
+13 Mn2 1_555 0.5 0.5 0 3.66461 3.66461 0 1 0.00633257 13
+14 Mn2 1_556 0.5 0.5 1 3.66461 3.66461 7.65501 1 0.00633257 14
+15 MN3 1_555 0 0.5 0 0.000000000000000224393 3.66461 0 1 0.00633257 15
+16 MN3 1_556 0 0.5 1 0.000000000000000693127 3.66461 7.65501 1 0.00633257 16
+17 MN3 1_655 1 0.5 0 7.32922 3.66461 0 1 0.00633257 17
+18 MN3 1_656 1 0.5 1 7.32922 3.66461 7.65501 1 0.00633257 18
+19 MN4 1_545 0.5 0 0 3.66461 0 0 1 0.00633257 19
+20 MN4 1_546 0.5 0 1 3.66461 0.000000000000000468734 7.65501 1 0.00633257 20
+21 MN4 1_555 0.5 1 0 3.66461 7.32922 0 1 0.00633257 21
+22 MN4 1_556 0.5 1 1 3.66461 7.32922 7.65501 1 0.00633257 22
+23 MN5 1_555 0.5 0.5 0.5 3.66461 3.66461 3.82751 1 0.00633257 23
+24 MN6 1_545 0 0 0.5 0.000000000000000234367 0.000000000000000234367 3.82751 1 0.00633257 24
+25 MN6 1_555 0 1 0.5 0.000000000000000683152 7.32922 3.82751 1 0.00633257 25
+26 MN6 1_645 1 0 0.5 7.32922 0.000000000000000234367 3.82751 1 0.00633257 26
+27 MN6 1_655 1 1 0.5 7.32922 7.32922 3.82751 1 0.00633257 27
+28 MN7 1_555 0 0.5 0.5 0.00000000000000045876 3.66461 3.82751 1 0.00633257 28
+29 MN7 1_655 1 0.5 0.5 7.32922 3.66461 3.82751 1 0.00633257 29
+30 Mn8 1_555 0.5 0 0.5 3.66461 0.000000000000000234367 3.82751 1 0.00633257 30
+31 Mn8 1_565 0.5 1 0.5 3.66461 7.32922 3.82751 1 0.00633257 31
+
+_atom_sites_cartn_transform.mat_11 7.32922
+_atom_sites_cartn_transform.mat_12 0.000000000000000448785
+_atom_sites_cartn_transform.mat_13 0.000000000000000468734
+_atom_sites_cartn_transform.mat_21 0
+_atom_sites_cartn_transform.mat_22 7.32922
+_atom_sites_cartn_transform.mat_23 0.000000000000000468734
+_atom_sites_cartn_transform.mat_31 0
+_atom_sites_cartn_transform.mat_32 0
+_atom_sites_cartn_transform.mat_33 7.65501
+_atom_sites_cartn_transform.axes "a along x; b in the xy plane"
+
+loop_
+_space_group_symop_magn_operation.id
+_space_group_symop_magn_operation.xyz
+1 x,y,z,+1
+
+loop_
+_space_group_symop_magn_centering.id
+_space_group_symop_magn_centering.xyz
+1 x,y,z,+1
+
+loop_
+_expanded_atom_site_moment.atom_site_id
+_expanded_atom_site_moment.site_symmetry
+_expanded_atom_site_moment.crystalaxis_x
+_expanded_atom_site_moment.crystalaxis_y
+_expanded_atom_site_moment.crystalaxis_z
+Cu11 1_555 0 0 -0.825
+Cu12 1_656 0 0 -0.825
+Ga21 1_555 0 0 -0.061
+Ga22 1_656 0 0 -0.061
+Mn1 1_555 0 0 2.18
+Mn1 1_556 0 0 2.18
+Mn1 1_565 0 0 2.18
+Mn1 1_566 0 0 2.18
+Mn1 1_655 0 0 2.18
+Mn1 1_656 0 0 2.18
+Mn1 1_665 0 0 2.18
+Mn1 1_666 0 0 2.18
+Mn2 1_555 0 0 2.18
+Mn2 1_556 0 0 2.18
+MN3 1_555 0 0 2.18
+MN3 1_556 0 0 2.18
+MN3 1_655 0 0 2.18
+MN3 1_656 0 0 2.18
+MN4 1_545 0 0 2.18
+MN4 1_546 0 0 2.18
+MN4 1_555 0 0 2.18
+MN4 1_556 0 0 2.18
+MN5 1_555 0 0 2.18
+MN6 1_545 0 0 2.18
+MN6 1_555 0 0 2.18
+MN6 1_645 0 0 2.18
+MN6 1_655 0 0 2.18
+MN7 1_555 0 0 2.18
+MN7 1_655 0 0 2.18
+Mn8 1_555 0 0 2.18
+Mn8 1_565 0 0 2.18

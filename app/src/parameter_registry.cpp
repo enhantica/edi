@@ -300,8 +300,7 @@ void ParameterRegistry::refreshFittability(edi::Project& project) {
                 case edi::FitBlocker::Capability: return ParameterItem::NotMeasured;
                 case edi::FitBlocker::Symmetry: return ParameterItem::BySymmetry;
                 case edi::FitBlocker::Constraint: return ParameterItem::ByConstraint;
-                case edi::FitBlocker::Descriptor:
-                case edi::FitBlocker::Locked: return ParameterItem::FixedSetting;
+                case edi::FitBlocker::Descriptor: return ParameterItem::FixedSetting;
                 case edi::FitBlocker::None: break;
             }
             return ParameterItem::NoGroup;
@@ -321,17 +320,8 @@ void ParameterRegistry::refreshEstimated(const edi::Project& project) {
             estimated.insert(parameter);
         }
     }
-    // The items a locked instrument holds (ADR-0129), which the lock and unlock edits change in the same way.
-    std::unordered_set<const edi::Parameter*> locked;
-    for (const auto& experiment : project.experiments) {
-        if (!edi::is_instrument_locked(*experiment)) continue;
-        for (const edi::Parameter* parameter : const_cast<edi::BraggPdExperiment&>(*experiment).parameters()) {
-            if (edi::instrument_parameter_locked(*experiment, *parameter)) locked.insert(parameter);
-        }
-    }
     for (ParameterItem* item : items_) {
         item->setEstimated(estimated.contains(item->parameter()));
-        item->setInstrumentLocked(locked.contains(item->parameter()));
     }
 }
 

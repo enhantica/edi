@@ -380,7 +380,14 @@ crysta::CellFreedom structure_freedom(const Structure& s, const crysta::SpaceGro
         }
         if (crysta::operator_defined_symmetry(s.magnetic->operations, s.magnetic->centerings,
                                               space_group)) {
-            return {};
+            // A verified BNS group in moved axes still has its ties; crysta decides it on a structure.
+            return crysta::cell_freedom(crysta::Structure(
+                detail::to_crysta_cell(s.cell), space_group, {}, [&s](crysta::Structure& built) {
+                    built.magnetic_group = s.magnetic->group;
+                    built.magnetic_transforms = s.magnetic->transforms;
+                    built.magnetic_operations = s.magnetic->operations;
+                    built.magnetic_centerings = s.magnetic->centerings;
+                }));
         }
     }
     return crysta::cell_freedom(space_group);
@@ -1104,6 +1111,22 @@ std::optional<std::string> check_mode_family(Structure& structure) {
 // The fields crysta's completion owns (coordinates, letters, moments and their forms, tensors), copied from a completed
 // crysta structure: the one route by which a completion reaches the host after an edit.
 void adopt_completed_structure(Structure& structure, const crysta::Structure& engine);
+namespace {
+// A fit publishes the same fitted values twice, on a trial copy and then on the host. The crysta project the trial
+// calculated is kept, and the host's publication takes its result when every bank's inputs and relations are the
+// same, instead of calculating the same model again.
+struct CalculatedEngine {
+    std::vector<std::string> inputs;  // per bank: its calculation inputs, then its relations
+    std::unique_ptr<crysta::Project> engine;
+};
+thread_local CalculatedEngine* kept_engine = nullptr;
+}  // namespace
+
+std::atomic<long long>& engine_calculations() {
+    static std::atomic<long long> count{0};
+    return count;
+}
+
 // One fit's publication as a transaction: `publish` (the values, the dependents, the refreshed pattern) and `measure`
 // (the fit's quality and correlations, which can refuse) run first on a copy of the host, with `restage` resolving the
 // fit's values in that copy; only when all of it succeeds does `publish` run on the host itself. A refusal leaves the
@@ -1116,6 +1139,13 @@ auto publish_fit_transaction(Project& host, std::vector<detail::RefinedValue>& r
     // proves the host's publication; the quality is then measured on a copy of that fitted engine with every pattern
     // the fit read attached, supplied or embedded, and refuses as a calculation does. Both precede the live write, so
     // a fit on supplied patterns is proven strictly on its solved state (reviews 24 and 25).
+    CalculatedEngine kept;
+    struct Keep {
+        explicit Keep(CalculatedEngine* engine) noexcept { kept_engine = engine; }
+        ~Keep() { kept_engine = nullptr; }
+        Keep(const Keep&) = delete;
+        Keep& operator=(const Keep&) = delete;
+    } keep(&kept);
     {
         Project trial(host);
         std::vector<detail::RefinedValue> staged = restage(trial);
@@ -8428,16 +8458,6 @@ void append_shared_ties(const Project& model, crysta::Project& converted) {
         if (path.empty()) {
             continue;
         }
-        const bool suspended = std::any_of(model.experiments.begin(), model.experiments.end(),
-                                          [&](const auto& experiment) {
-            const auto member = held.find(experiment->name + "." + path);
-            return member != held.end() && is_instrument_locked(*experiment) &&
-                   instrument_parameter_locked(*experiment, *member->second);
-        });
-        if (suspended) {
-            ++group;
-            continue;
-        }
         const std::string leader_alias = fresh("shared_tie_" + std::to_string(group) + "_0");
         converted.aliases.push_back({leader_alias, leader});
         std::size_t member = 1;
@@ -9715,7 +9735,6 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
     built.instrument_file_format = e.instrument_file_format;
     built.instrument_file_bank = e.instrument_file_bank;
     built.instrument_file_note = e.instrument_file_note;
-    built.instrument_file_locked = e.instrument_file_locked;
     {
         std::vector<crysta::InstrumentFileItemRow> supplied;
         supplied.reserve(e.instrument_file_items.size());
@@ -11157,7 +11176,7 @@ std::string dependent_source(const crysta::Relation& relation) {
 // Every parameter's mark from crysta's graph; a dependent's free flag cleared, with crysta's warning
 // when there is a sink to give it to. From a file, a constrained dependent's bracket with a nonzero s.u.
 // is that s.u., not a free flag, so it goes without the warning.
-void mark_dependents(Project& model, crysta::Project& converted, const crysta::RelationGraph& relations,
+void mark_dependents(Project& model, const crysta::RelationGraph& relations,
                      const WarningSink& warn, bool from_file = false, const SetAside& aside = {}) {
     std::set<const Parameter*> left;  // a structure left out keeps its marks
     for (std::size_t at = 0; at < model.structures.size(); ++at) {
@@ -11169,22 +11188,6 @@ void mark_dependents(Project& model, crysta::Project& converted, const crysta::R
         if (left.contains(slot.parameter)) continue;
         slot.parameter->dependence = Dependence::Independent;
         by_name.emplace(slot.unique_name, slot.parameter);
-    }
-    std::set<const Parameter*> locked;
-    for (const auto& experiment : model.experiments) {
-        if (experiment->instrument_file_locked != "all") continue;
-        for (const Parameter* parameter : experiment->parameters()) {
-            if (instrument_parameter_locked(*experiment, *parameter)) locked.insert(parameter);
-        }
-    }
-    for (const auto& [name, parameter] : by_name) {
-        if (!locked.contains(parameter)) continue;
-        // The fit mark of a suspended target still describes the saved constraint.
-        const auto& slot = crysta::resolve_unique_name(converted, name);
-        if (relations.dependence(slot) == crysta::Dependence::Constrained && relations.relation_of(slot) == nullptr) {
-            parameter->dependence = Dependence::Constrained;
-            parameter->free = false;
-        }
     }
     for (const crysta::Relation& relation : relations.relations()) {
         const auto found = by_name.find(relation.target_name);
@@ -11267,7 +11270,7 @@ std::optional<RelationProject> checked_relations(Project& project, const Warning
     if (!problems.empty()) {
         throw coded_refusal(problems);
     }
-    mark_dependents(project, *converted->project, crysta::compile_relations(*converted->project, false), warn, from_file,
+    mark_dependents(project, crysta::compile_relations(*converted->project, false), warn, from_file,
                     aside);
     return converted;
 }
@@ -11285,7 +11288,7 @@ FitBlocker fit_blocker_of(crysta::FitBlocker blocker) {
         case crysta::FitBlocker::Constraint: return FitBlocker::Constraint;
         case crysta::FitBlocker::Data: return FitBlocker::Data;
         case crysta::FitBlocker::Capability: return FitBlocker::Capability;
-        case crysta::FitBlocker::Locked: return FitBlocker::Locked;
+        case crysta::FitBlocker::Locked:  // edi gives crysta no lock (ADR-0129)
         case crysta::FitBlocker::None: break;
     }
     return FitBlocker::None;
@@ -11311,7 +11314,6 @@ std::string fit_reason(FitBlocker blocker) {
         case FitBlocker::Constraint: return std::string(crysta::fit_reason(crysta::FitBlocker::Constraint));
         case FitBlocker::Data: return std::string(crysta::fit_reason(crysta::FitBlocker::Data));
         case FitBlocker::Capability: return std::string(crysta::fit_reason(crysta::FitBlocker::Capability));
-        case FitBlocker::Locked: return std::string(crysta::fit_reason(crysta::FitBlocker::Locked));
         case FitBlocker::None: break;
     }
     return {};
@@ -11369,28 +11371,7 @@ bool fits_intensities(Project& project) {
     }
 }
 
-namespace {
-void refresh_fittability_rule(Project& project);
-}  // namespace
-
-// crysta's rule, then the locks of the instrument files (ADR-0129), which outrank it.
 void refresh_fittability(Project& project) {
-    refresh_fittability_rule(project);
-    for (const auto& experiment : project.experiments) {
-        if (!is_instrument_locked(*experiment)) continue;
-        for (Parameter* parameter : experiment->parameters()) {
-            if (std::string refusal = lock_refusal(*experiment, *parameter); !refusal.empty()) {
-                parameter->fit_blocker = FitBlocker::Locked;
-                parameter->fit_reason = std::move(refusal);
-                parameter->fit_idle = experiment->instrument_file_locked == "all";
-                parameter->fit_method_idle = false;
-            }
-        }
-    }
-}
-
-namespace {
-void refresh_fittability_rule(Project& project) {
     // Every parameter a page or a fit names, fittable until the rule says otherwise; a descriptor by its entry alone.
     std::vector<Parameter*> parameters;
     std::set<const Parameter*> seen;
@@ -11475,7 +11456,6 @@ void refresh_fittability_rule(Project& project) {
         }
     }
 }
-}  // namespace
 
 void restore_dependent_uncertainties(Project& project) {
     if (project.structures.empty() || !project.fit_result.held()) {
@@ -11490,7 +11470,7 @@ namespace {
 // `converted` is `project` as relation_project gives it.
 void complete_relations(Project& project, RelationProject& converted, const SetAside& aside = {}) {
     copy_dependents(*converted.project, project, Completion::Values, false, aside);
-    mark_dependents(project, *converted.project, crysta::compile_relations(*converted.project, false), {}, false, aside);
+    mark_dependents(project, crysta::compile_relations(*converted.project, false), {}, false, aside);
     // A type IV structure's coordinate, cell and ADP edits end in crysta's one completion too (ADR-0137 B8): its
     // moment ties follow the edited values, and each site keeps the symmetry its letter states (a value is never
     // read as a new symmetry). Types I-III keep today's path.
@@ -11528,7 +11508,7 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
     std::vector<const crysta::Parameter*> seeds;
     for (const auto& slot : named_slots(model)) {
         native.emplace(slot.unique_name, slot.parameter);
-        if (effectively_free(*slot.parameter)) {
+        if (slot.parameter->free.get()) {
             native_seeds.push_back(slot.parameter);
             seeds.push_back(&crysta::resolve_unique_name(*converted.project, slot.unique_name));
         }
@@ -13030,8 +13010,22 @@ void Project::publish_calculation(DueEstimates due) {
             constraints.record(), detail::relation_inputs(aliases, constraints)}));
     }
     const SetAside aside = set_aside(*this);
-    crysta::Project engine(to_crysta_structures(*this, true, aside), experiment_list(banks));
-    fill_crysta_relations(*this, engine, aside);
+    // Within a fit's last publication (kept_engine) the engine its trial calculated is reused when this project has
+    // the same values: the trial is a copy, so every write identity differs and only the values can be compared.
+    std::vector<std::string> inputs;
+    if (kept_engine != nullptr) {
+        inputs.reserve(experiments.size() + 1);
+        for (const auto& bank_item : experiments) inputs.push_back(detail::calculation_values(structures, *bank_item));
+        inputs.push_back(detail::relation_values(aliases, constraints));
+    }
+    std::unique_ptr<crysta::Project> built;
+    const bool reuse = kept_engine != nullptr && kept_engine->engine && kept_engine->inputs == inputs;
+    if (!reuse) {
+        built = std::make_unique<crysta::Project>(to_crysta_structures(*this, true, aside), experiment_list(banks));
+        fill_crysta_relations(*this, *built, aside);
+        ++engine_calculations();
+    }
+    crysta::Project& engine = reuse ? *kept_engine->engine : *built;
 
     std::vector<PdDataBase> data;
     std::vector<PowderReflnDataBase> reflections;
@@ -13126,6 +13120,10 @@ void Project::publish_calculation(DueEstimates due) {
     }
     for (auto& bank : experiments) {
         bank->carried_calculation = false;
+    }
+    if (kept_engine != nullptr && !kept_engine->engine && built) {
+        kept_engine->inputs = std::move(inputs);
+        kept_engine->engine = std::move(built);
     }
 }
 // --- (edi ADR-0020 §1): the publication transaction -------------------------------

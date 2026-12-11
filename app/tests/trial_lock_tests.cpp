@@ -200,9 +200,10 @@ private slots:
             const edi::ExperimentBase& loaded = *live.experiments[0];
             QVERIFY(std::abs(peakRatioOf(live) - 1.0) < 1e-6);
             QVERIFY(std::abs(loaded.linked_structures[0]->scale.value.get() - 1.0) > 0.01);
-            // The background estimated for the loaded data, in auto mode; peaks that line up raise no warning.
+            // The background estimated once for the loaded data and then left manual (the owner, 2026-12-10: the load's
+            // estimate never switches to Auto; this asserted auto before); peaks that line up raise no warning.
             QVERIFY(loaded.background.size() >= std::size_t(2));
-            QCOMPARE(edi::background_estimate_mode(loaded), std::string("auto"));
+            QCOMPARE(edi::background_estimate_mode(loaded), std::string("manual"));
         }
         bool warned = false;
         for (const auto& note : notes) warned = warned || note.at(0).toString().contains("do not line up");
@@ -237,11 +238,11 @@ private slots:
         QCOMPARE(experiment.background.size(), std::size_t(0));
         QCOMPARE(experiment.linked_structures.size(), std::size_t(1));
         const auto observations = project.assistantProject()->experiments[0]->data->intensity_meas.get();
-        QVERIFY2(!project.loadData(0, data), "A measured row must refuse another load");
-        QVERIFY2(project.lastError().contains("new experiment"),
-                 "The repeat load must explain how to load new observations");
+        // A measured experiment takes another load again (edi 2fe3637f6, 8 Dec 2026); this asserted a refusal before.
+        // The same file loaded again leaves the same observations and the level.
+        QVERIFY(wait_for_load_answered(project, project.loadData(0, data)));
         QVERIFY2(project.assistantProject()->experiments[0]->data->intensity_meas.get() == observations,
-                 "The refused repeat must preserve the measured values");
+                 "The same file loaded again must give the same measured values");
         QVERIFY(std::abs(peakRatioOf(*project.assistantProject()) - 1.0) < 1e-6);
     }
     // A new project declares no minimizer settings and shows the defaults the owner chose (2026-11-17): 50 iterations,
@@ -404,6 +405,29 @@ private slots:
         project.undo();
         QCOMPARE(messages.keys(WarningListModel::fileKey(QStringLiteral("text-apply:"), relative, {})).size(), 1);
     }
+    // After its last iteration a fit calculates its fitted model once, on the trial copy it proves; the project's own
+    // publication takes that result instead of calculating the same model again.
+    void fitCalculatesItsFittedModelOnce() {
+        // A copy: a fit writes its results next to the project.
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
+                                     QStringLiteral("experiments")}) {
+            QVERIFY(QDir(dir.path()).mkpath(folder));
+            for (const QString& name : QDir(source.filePath(folder)).entryList({QStringLiteral("*.edi")}, QDir::Files))
+                QVERIFY(QFile::copy(source.filePath(folder + "/" + name), dir.filePath(folder + "/" + name)));
+        }
+        edi::Project project = edi::load_project(dir.filePath(QStringLiteral("project.edi")).toStdString());
+        project.minimizer_max_iterations = 1;
+        long long at_last_iteration = -1;
+        const edi::FitResultBase result = project.fit(
+            [&at_last_iteration](const edi::IterationRecord&) { at_last_iteration = edi::engine_calculations().load(); });
+        QCOMPARE(result.iterations, 1);
+        QVERIFY(at_last_iteration >= 0);
+        QCOMPARE(edi::engine_calculations().load() - at_last_iteration, 1LL);
+        QVERIFY(project.experiment().computed_current());
+    }
     // A change that stops the calculation goes back, its reason in the message window and no step left in Undo; a
     // project that opens unable to calculate keeps the text over its chart (the owner, 2026-12-10).
     void changeThatStopsTheCalculationIsUndone() {
@@ -417,17 +441,19 @@ private slots:
         QVERIFY(model);
         QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
         edi::BraggPdExperiment& experiment = *project.project().experiments[0];
-        QVERIFY(experiment.instrument.setup_wavelength);
-        const double wavelength = experiment.instrument.setup_wavelength->value.get();
+        QVERIFY(experiment.peak.broad_gauss_w);
+        const double width = experiment.peak.broad_gauss_w->value.get();
         const std::size_t steps = project.undo_history_.size();
         QSignalSpy refused(&project, &ProjectViewModel::refused);
-        // 0 is inside the field's range, so the edit is made; the calculation then refuses it.
-        QVERIFY(project.assign_parameter_value(*experiment.instrument.setup_wavelength, 0.0).isEmpty());
+        // A negative Caglioti W is inside the field's range, so the edit is made; the calculation then refuses the
+        // negative Gaussian variance it gives.
+        const QString typed = project.assign_parameter_value(*experiment.peak.broad_gauss_w, -10.0);
+        QVERIFY2(typed.isEmpty(), qPrintable(typed));
         QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
-        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("wavelength")),
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("Gaussian width")),
                  qPrintable(refused.at(0).at(0).toString()));
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
-        QCOMPARE(project.project().experiments[0]->instrument.setup_wavelength->value.get(), wavelength);
+        QCOMPARE(project.project().experiments[0]->peak.broad_gauss_w->value.get(), width);
         QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
         QCOMPARE(project.undo_history_.size(), steps);
         QCOMPARE(refused.size(), 1);
@@ -446,9 +472,9 @@ private slots:
         QVERIFY(file.open(QIODevice::ReadOnly));
         QString text = QString::fromUtf8(file.readAll());
         file.close();
-        const QString line = QStringLiteral("_instrument.setup_wavelength 1.494");
+        const QString line = QStringLiteral("_instrument_profile.broad_gauss_w 0.1()");
         QVERIFY(text.contains(line));
-        text.replace(line, QStringLiteral("_instrument.setup_wavelength 0"));
+        text.replace(line, QStringLiteral("_instrument_profile.broad_gauss_w -10()"));
         QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
         file.write(text.toUtf8());
         file.close();
@@ -459,10 +485,10 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         ExperimentViewModel* model = project.experimentModels().value(0);
         QVERIFY(model);
-        QTRY_VERIFY_WITH_TIMEOUT(model->pattern()->calculationError().contains(QStringLiteral("wavelength")), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(model->pattern()->calculationError().contains(QStringLiteral("Gaussian width")), 10000);
         QCoreApplication::processEvents();
         QCOMPARE(refused.size(), 0);
-        QCOMPARE(project.project().experiments[0]->instrument.setup_wavelength->value.get(), 0.0);
+        QCOMPARE(project.project().experiments[0]->peak.broad_gauss_w->value.get(), -10.0);
     }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
     // ADR-0126's defaults), and one Undo takes all of it back.
@@ -492,7 +518,8 @@ private slots:
             alone.experiments.assign(std::move(held));
             alone.adopt_experiments();
             QVERIFY(alone.experiments[0]->background.size() >= std::size_t(2));
-            QCOMPARE(edi::background_estimate_mode(*alone.experiments[0]), std::string("auto"));
+            // Estimated once at the load, then manual (the owner, 2026-12-10; this asserted auto before).
+            QCOMPARE(edi::background_estimate_mode(*alone.experiments[0]), std::string("manual"));
             QVERIFY(std::abs(peakRatioOf(alone) - 1.0) < 1e-6);
         }
         // The one Undo takes the batch, the joint mode and the shown experiment back (edi ADR-0126).

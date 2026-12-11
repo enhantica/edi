@@ -10,7 +10,7 @@ The lessons have two parts, one experiment at a time. ``pd-xray-cwl_ceo2-round-r
 first: the standard alone, its cell fixed at an assumed reference value and the instrument's terms
 free (zero, sample displacement, U, V, W, X, Y and the FCJ asymmetry) with its scale and
 background. ``pd-xray-cwl_ceo2-round-robin_sample`` is the end of the second: the sample with
-``lemans.irf``, the standard's fitted instrument, loaded and locked, and only its own terms free.
+``lemans.irf``, the standard's fitted instrument, loaded and fixed, and only its own terms free.
 The builder also writes that ``lemans.irf`` to the sample case's ``data`` folder, published with
 the case's entries, the file a user is given to start the second part without the first.
 

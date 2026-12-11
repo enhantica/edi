@@ -5,7 +5,7 @@
     python -m edi calc <project-dir> [--dry] [--verbosity ...] [--report machine|human]
     python -m edi undo <project-dir> [--dry] [--verbosity ...] [--report machine|human]
     python -m edi magnetic {peaks,find-k,groups,add} ...
-    python -m edi instrument {load,save,lock,unlock} <project-dir> <experiment> [FILE] [--bank N]
+    python -m edi instrument {load,save} <project-dir> <experiment> [FILE] [--bank N]
     python -m edi report <project-dir> [--check] [--output PATH] [--offline|--online]
                          [--x-axis ...] [--correlation-threshold X]
                          [--exclude KEY ... | --include-all]
@@ -371,14 +371,12 @@ def build_parser() -> argparse.ArgumentParser:
         "byte-comparable with `crysta undo`; 'human' is the readable view",
     )
     instrument = subcommands.add_parser(
-        'instrument', help="load, save, lock or unlock an experiment's instrument (edi ADR-0129)"
+        'instrument', help="load or save an experiment's instrument (edi ADR-0129)"
     )
     actions = instrument.add_subparsers(dest='action', required=True, metavar='ACTION')
     for name, text in (
-        ('load', "load and lock a new experiment's instrument before its first observations"),
+        ('load', "load an experiment's instrument and save the project"),
         ('save', "write the experiment's instrument as an IRF, INSTPRM or CIF"),
-        ('lock', "lock the experiment's own instrument and save the project"),
-        ('unlock', "unlock the experiment's instrument and save the project"),
     ):
         action = actions.add_parser(name, help=text)
         action.add_argument('project', help='project directory')
@@ -903,7 +901,7 @@ def run_export(args: argparse.Namespace) -> int:
 
 
 def run_instrument(args: argparse.Namespace) -> int:
-    """The instrument file and lock of one experiment, as the native `edi instrument` command."""
+    """The instrument file of one experiment, as the native `edi instrument` command."""
     if args.action != 'save' and Path(args.project).suffix.lower() == '.zip':
         raise ValueError(f'instrument {args.action} needs a project folder, not an archive')
     project = edi.Project.load(args.project)
@@ -913,10 +911,7 @@ def run_instrument(args: argparse.Namespace) -> int:
     if args.action == 'save':
         experiment.save_instrument_file(args.file)
         return 0
-    if args.action == 'load':
-        experiment.load_instrument_file(args.file, args.bank)
-    else:
-        experiment.instrument_locked = args.action == 'lock'
+    experiment.load_instrument_file(args.file, args.bank)
     project.save()
     return 0
 

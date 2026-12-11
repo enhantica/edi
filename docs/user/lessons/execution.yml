@@ -702,20 +702,20 @@
   python:
     result:
       step-06:
-        - '^p000 [0-9.]+ True$'
-        - '^p005 [0-9.]+ True$'
-        - '^p000 5 bank rows$'
-        - '^p005 5 bank rows$'
+        - '^45350 [0-9.]+ True$'
+        - '^45352 [0-9.]+ True$'
+        - '^45350 4 bank rows$'
+        - '^45352 4 bank rows$'
       step-08:
         - '^shared parameters: 0$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
     result:
       step-06:
-        - '^p000,[^,]+,True$'
-        - '^p005,[^,]+,True$'
-        - '^\s*5 p000$'
-        - '^\s*5 p005$'
+        - '^45350,[^,]+,True$'
+        - '^45352,[^,]+,True$'
+        - '^\s*4 45350$'
+        - '^\s*4 45352$'
       step-08:
         - '^shared-parameter rows: 0$'
 

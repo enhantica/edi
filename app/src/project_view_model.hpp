@@ -679,8 +679,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// with the same content counts as loaded. Returned: why each refused one was not,
     /// beginning with its name, for the window that asked to show.
     Q_INVOKABLE QStringList loadStructures(const QList<QUrl>& files);
-    // The named experiment's instrument terms, by tag: {value, locked} (edi::instrument_terms). Empty when the project
-    // holds no such experiment.
     Q_INVOKABLE bool loadExperiments(const QList<QUrl>& files);
     /// A full experiment from the web with the structures it links (ADR-0068): each structure file whose name the
     /// project does not hold yet is added, then the experiment, as one undoable change; `label` names the entry in a
@@ -2197,6 +2195,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The options the experiment made from `pattern` takes: the popup's choices while there are any, else the defaults.
     static edi::DataLoadOptions optionsFor(const std::optional<LoadChoices>& choices, PatternKey pattern,
                                            const edi::ExperimentBase& loaded);
+    // The banks a series' files go to by detector angle; none unless every experiment is one, of two or more.
+    std::vector<edi::SeriesBank> seriesBanks() const;
     bool startDataLoad(DataLoadOrder order);
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);
     // After the reads (edi ADR-0126): the popup when the previews ask for it, else straight on.

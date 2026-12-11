@@ -107,19 +107,8 @@ void check_regions(const DataLoadOptions& options) {
 
 std::vector<EssentialValue> essential_values(const ExperimentBase& experiment) {
     std::vector<EssentialValue> values;
-    // A value a locked instrument file supplied names the file (ADR-0129), so the popup shows it filled, for an OK.
-    // Once unlocked the value is the user's to change, whatever the file said, so it is asked like any other.
-    const auto source = [&experiment](const char* item) {
-        if (experiment.instrument_file_name.empty() || !is_instrument_locked(experiment)) return std::string();
-        const std::string tag = edi_name(item);
-        for (const auto& row : experiment.instrument_file_items) {
-            if (row->tag.value() == tag) return experiment.instrument_file_name;
-        }
-        return std::string();
-    };
-    const auto add = [&values, &source](const char* item, double value, bool known, bool present = true,
-                                        bool optional = false) {
-        values.push_back({item, label(item), units_label(item), value, known, present, optional, source(item)});
+    const auto add = [&values](const char* item, double value, bool known, bool present = true, bool optional = false) {
+        values.push_back({item, label(item), units_label(item), value, known, present, optional});
     };
     const InstrumentBase& instrument = experiment.instrument;
     if (carries_wavelength(experiment)) {
@@ -216,21 +205,6 @@ std::vector<std::pair<std::string, std::string>> calibration_refusals(const Expe
 }
 
 std::string value_write_refusal(const Project* project, const ValueWrites& writes) {
-    // ADR-0129: an item a locked instrument file supplied is not edited until the file is unlocked.
-    for (const auto& [parameter, value] : writes) {
-        if (parameter == nullptr) continue;
-        if (const ExperimentBase* reached = parameter->category.experiment(); reached != nullptr) {
-            if (std::string refusal = lock_refusal(*reached, *parameter); !refusal.empty()) return refusal;
-        }
-        if (project == nullptr) continue;
-        for (const auto& experiment : project->experiments) {
-            if (!is_instrument_locked(*experiment)) continue;
-            auto& held = const_cast<std::remove_cvref_t<decltype(*experiment)>&>(*experiment);
-            const std::vector<Parameter*> owned = held.parameters();
-            if (std::find(owned.begin(), owned.end(), parameter) == owned.end()) continue;
-            if (std::string refusal = lock_refusal(*experiment, *parameter); !refusal.empty()) return refusal;
-        }
-    }
     std::vector<std::pair<const ExperimentBase*, CalibrationWrites>> held;
     for (const auto& [parameter, value] : writes) {
         if (parameter == nullptr) continue;

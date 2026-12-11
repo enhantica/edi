@@ -444,15 +444,6 @@ bool active(const Project& project) {
     return project.fitting_mode == "joint";
 }
 
-bool suspended_shared_group(const std::vector<NamedParameter>& named, const std::string& key) {
-    const auto part = experiment_part(named, key);
-    if (!part) return false;
-    return std::any_of(named.begin(), named.end(), [&](const NamedParameter& member) {
-        const auto copy = experiment_part(member);
-        return copy && copy->path == part->path && instrument_parameter_locked(*copy->experiment, *member.parameter);
-    });
-}
-
 // ADR-0129: a phase's isotropic TOF term (`<experiment>.microstructure.<phase>.<term>`) is shared across
 // the phases of its experiment, in every fit. Each member, with whether a relation sets it and whether its link takes
 // part.
@@ -616,7 +607,6 @@ std::vector<std::string> shared_group_problems(const Project& project) {
         const std::string& name = row->parameter_unique_name.value();
         const SharedAdmission admission = admit_shared(project, named, name);
         std::string reason = admission.held ? admission.refusal : "it is not in the project or is set by a relation";
-        if (reason.empty() && suspended_shared_group(named, admission.key)) reason = "an instrument file locks it";
         if (!reason.empty()) problems.push_back("Shared '" + name + "': " + reason);
     }
     return problems;
@@ -778,7 +768,7 @@ std::vector<Parameter*> shared_group(Project& project, Parameter& parameter) {
     for (const NamedParameter& each : named) {
         if (each.parameter == &parameter) {
             const std::string key = group_key(project, named, each.unique_name);
-            if (takes_effect(project, key) && shared_row(project, key) && !suspended_shared_group(named, key)) {
+            if (takes_effect(project, key) && shared_row(project, key)) {
                 return group_members(project, key);
             }
         }
@@ -794,7 +784,7 @@ const Parameter* shared_leader(const Project& project, const Parameter& paramete
     for (const NamedParameter& each : named) {
         if (each.parameter != &parameter) continue;
         const std::string key = group_key(project, named, each.unique_name);
-        if (!shared_row(project, key) || !takes_effect(project, key) || suspended_shared_group(named, key)) return nullptr;
+        if (!shared_row(project, key) || !takes_effect(project, key)) return nullptr;
         for (const NamedParameter& other : named) {
             if (other.unique_name == key) return other.parameter;
         }
@@ -1101,8 +1091,7 @@ std::vector<std::string> settle_parametric_shared(Project& project) {
                 if (member == each.parameter) listed = member;
             }
         }
-        const bool takes_value = takes_effect(project, key) && members.size() > 1 && listed != nullptr &&
-                                 !suspended_shared_group(named, key);
+        const bool takes_value = takes_effect(project, key) && members.size() > 1 && listed != nullptr;
         admitted.push_back({takes_value ? listed : nullptr, key, members});
     }
     for (std::string refusal = assignment_refusal(project, group_writes(admitted)); !refusal.empty();

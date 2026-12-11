@@ -421,6 +421,98 @@ private slots:
         hover();
         QTRY_COMPARE(tips(true), QStringList{help ? full + "\nHelp" : full});
     }
+    // The owner's digits table (2026-12-10 23:41), each row a case: the popup's text, then what a field row shows where
+    // the field is wide, fits four digits, and fits two. Each width is the expected text's own at the field's font, so
+    // the row shows the most digits that width holds; the font itself is checked after a fit below.
+    void fieldRowsFollowTheDigitsTable_data() {
+        QTest::addColumn<double>("stored");
+        QTest::addColumn<QString>("popup");
+        QTest::addColumn<QStringList>("rows");
+        const QString small = QStringLiteral("5.1×10⁻⁶");
+        QTest::newRow("fitted, small") << 0.014262465 << "0.0143" << QStringList{"0.0143", "0.0143", "0.014"};
+        QTest::newRow("fitted, negative") << -0.52803 << "-0.528" << QStringList{"-0.528", "-0.528", "-0.53"};
+        QTest::newRow("fitted, precise") << 10.314271 << "10.31427" << QStringList{"10.31427", "10.31", "10"};
+        QTest::newRow("fitted, hundreds") << 563.38 << "563.4" << QStringList{"563.4", "563.4", "563"};
+        QTest::newRow("fitted, very small") << 0.00000510678 << "0.0000051" << QStringList{small, small, small};
+        QTest::newRow("fitted, scale") << 1.32804 << "1.328" << QStringList{"1.328", "1.328", "1.3"};
+        QTest::newRow("fixed, short") << 0.1 << "0.1" << QStringList{"0.1", "0.1", "0.1"};
+        QTest::newRow("fixed, long") << 0.123456789 << "0.123456789" << QStringList{"0.12346", "0.1235", "0.12"};
+        QTest::newRow("fixed, zero") << 0.0 << "0" << QStringList{"0", "0", "0"};
+        QTest::newRow("fixed, whole") << 160.0 << "160" << QStringList{"160", "160", "160"};
+        QTest::newRow("setting") << 8.0 << "8" << QStringList{"8", "8", "8"};
+    }
+    void fieldRowsFollowTheDigitsTable() {
+        QFETCH(double, stored);
+        QFETCH(QString, popup);
+        QFETCH(QStringList, rows);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import EasyApplication.Gui.Style as EaStyle; import edi.app; QtObject {"
+                          "property FontMetrics metrics: FontMetrics { font.family: EaStyle.Fonts.fontFamily; "
+                          "font.pixelSize: EaStyle.Sizes.fontPixelSize }"
+                          "function row(value, popup, shown) { return NumberText.rowValue({value: value}, popup, "
+                          "NumberText.renderedWidth(shown, metrics) + 0.5, metrics) } }", QUrl());
+        const std::unique_ptr<QObject> made(component.create());
+        QVERIFY2(made, qPrintable(component.errorString()));
+        for (const QString& expected : rows) {
+            QVariant shown;
+            QVERIFY(QMetaObject::invokeMethod(made.get(), "row", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, stored),
+                                              Q_ARG(QVariant, popup), Q_ARG(QVariant, expected)));
+            QCOMPARE(shown.toString(), expected);
+        }
+    }
+    // After a fit a field row keeps its font, and the popup's editor shows the value as the .edi writes it, rounded by
+    // its s.u.; opening and leaving it writes nothing, so the stored value keeps every digit (the owner, 2026-12-10).
+    void fittedFieldsKeepTheirFontAndThePopupItsRounding() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")),
+                 qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import edi.app; Item { width: 600; height: 100; property alias field: page; "
+                          "property alias editor: popup; property var item: Session.project.parameterNamed(\"lbco.cell.length_a\");"
+                          "ParameterField { id: page; width: 400; item: parent.item }"
+                          "ParameterField { id: popup; y: 40; width: 400; opensPopup: false; item: parent.item } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* field = holder->property("field").value<QQuickItem*>();
+        auto* editor = holder->property("editor").value<QQuickItem*>();
+        auto* item = holder->property("item").value<QObject*>();
+        QVERIFY(field && editor && item);
+        const int full = field->property("font").value<QFont>().pixelSize();
+        auto* fit = session->project()->fit();
+        QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
+        QSignalSpy done(fit, &edi_app::FitViewModel::finished);
+        fit->start();
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 120000);
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QCoreApplication::processEvents();
+        QVERIFY(item->property("hasUncertainty").toBool());
+        const QString saved = item->property("fileSavedValue").toString();
+        QVERIFY2(saved.contains(u'.') && !saved.contains(u'('), qPrintable(saved));
+        QCOMPARE(editor->property("text").toString(), saved);
+        QCOMPARE(field->property("font").value<QFont>().pixelSize(), full);
+        // Narrower than the popup's text: fewer digits, same font, the digits before the point kept.
+        const double padding = field->property("leftPadding").toDouble() + field->property("rightPadding").toDouble();
+        field->setWidth(padding + field->property("contentWidth").toDouble() * 0.6);
+        QCoreApplication::processEvents();
+        const QString narrow = field->property("text").toString();
+        QVERIFY2(narrow.size() < saved.size() && narrow.startsWith(saved.section(u'.', 0, 0)), qPrintable(narrow));
+        QCOMPARE(field->property("font").value<QFont>().pixelSize(), full);
+        // Into the popup's editor and out again: no write, the stored value unchanged.
+        const double stored = item->property("value").toDouble();
+        editor->forceActiveFocus();
+        QCoreApplication::processEvents();
+        QCOMPARE(editor->property("text").toString(), saved);
+        field->forceActiveFocus();
+        QCoreApplication::processEvents();
+        QCOMPARE(item->property("value").toDouble(), stored);
+        QVERIFY(saved.toDouble() != stored);
+    }
     // A cell too narrow for its number keeps the text and draws it smaller; at its own width it has the full size.
     void narrowCellsKeepTheirNumber_data() {
         QTest::addColumn<QByteArray>("cell");
@@ -430,7 +522,6 @@ private slots:
         QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; height: 20") << "-12.34567";
         QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"123.4567°\"; height: 20") << "123.4567°";
         QTest::newRow("parameter") << QByteArray("ParameterCell { item: Session.project.parameterNamed(\"lbco.cell.length_a\"); height: 20") << QString();
-        QTest::newRow("field") << QByteArray("ParameterField { item: Session.project.parameterNamed(\"lbco.cell.length_a\")") << QString();
     }
     void narrowCellsKeepTheirNumber() {
         QFETCH(QByteArray, cell);

@@ -394,3 +394,38 @@ def test_a_textured_parent_gives_each_child_its_rows(tmp_path: Path) -> None:
             assert scan.preferred_orientation[child].march_r.value == pytest.approx(0.9)
             assert _rows(held)[child].size_gauss.value == pytest.approx(0.15)
         assert scan.preferred_orientation['nio'].march_r.value == pytest.approx(0.8)
+
+
+def test_a_fit_keeps_the_ties_of_a_childs_cell(tmp_path: Path) -> None:
+    # A hexagonal child's b follows its a, when a is set and when a fit moves it.
+    project = edi.Project.load(str(_write(tmp_path / 'mnte', 'mnte')))
+    graph = edi.magnetic_candidate_graph(project, 'mnte', '0,0,0')
+    hexagonal = [
+        i
+        for i, node in enumerate(graph.nodes)
+        if node['level'] == 1 and 143 <= int((node['bns'] or '0').split('.')[0]) <= 194
+    ]
+    added = edi.add_magnetic_candidates(project, 'mnte', graph, hexagonal, start_moments=True)
+    (name, *_) = added['added']
+    cell = project.structures[name].cell
+    cell.length_a.value = 4.15
+    _only(project, name)
+    calculated = project.experiments['scan'].data
+    rows = zip(calculated.two_theta, calculated.intensity_calc, strict=True)
+    measured = ''.join(f'{x} {y} {max(y, 1) ** 0.5}\n' for x, y in rows)
+
+    folder = tmp_path / 'measured'
+    project.save_as(str(folder))
+    scan = folder / 'experiments/scan.edi'
+    scan.write_text(
+        re.sub(r'(?m)^_data_range.*\n', '', scan.read_text())
+        + '\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'
+        + measured
+    )
+    project = edi.Project.load(str(folder))
+    cell = project.structures[name].cell
+    cell.length_a.value = 4.148
+    cell.length_a.free = True
+    project.analysis.fit()
+    assert cell.length_a.value == pytest.approx(4.15, abs=1e-3)
+    assert cell.length_b.value == cell.length_a.value

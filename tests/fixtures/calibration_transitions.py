@@ -39,7 +39,7 @@ def assert_cw_observations(bank):
 
 def assert_replacement_instrument(bank, source):
     assert bank.instrument_file == source.name, 'The replacement must record the new source file'
-    assert bank.instrument_locked, 'The new instrument values must arrive locked'
+    assert not bank.instrument.setup_wavelength.free, 'The new instrument values must arrive fixed'
     assert bank.instrument.setup_wavelength.value == pytest.approx(
         CW_REPLACEMENT[native.WAVELENGTH]
     ), 'The instrument wavelength must come from the incoming IRF'

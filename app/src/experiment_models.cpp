@@ -1055,7 +1055,8 @@ OptionListModel* ScatteringSourceViewModel::optionsFor(const QString& name) cons
 
 MicrostructureTableModel::MicrostructureTableModel(std::function<std::vector<Line>()> source,
                                                    ParameterRegistry& registry, QObject* parent)
-    : RowTableModel({"structureId", "colorIndex", "choices", "cells"}, parent), source_(std::move(source)), registry_(registry) {
+    : RowTableModel({"structureId", "colorIndex", "choices", "cells", "linkEnabled"}, parent),
+      source_(std::move(source)), registry_(registry) {
     sync();
 }
 
@@ -1069,7 +1070,8 @@ void MicrostructureTableModel::sync() {
         }
         for (const QString& name : line.choices.keys()) {
             if (!name.endsWith(QLatin1String("_options")) && !name.endsWith(QLatin1String("_readonly")) &&
-                !name.endsWith(QLatin1String("_item")) && !name.endsWith(QLatin1String("_typed")) &&
+                !name.endsWith(QLatin1String("_item")) && !name.endsWith(QLatin1String("_hint")) &&
+                !name.endsWith(QLatin1String("_typed")) &&
                 !choice_columns.contains(name))
                 choice_columns.append(name);
         }
@@ -1094,7 +1096,7 @@ void MicrostructureTableModel::sync() {
             }
             cells.append(cell);
         }
-        rows.append({line.key, {line.phase, line.color, line.choices, cells}});
+        rows.append({line.key, {line.phase, line.color, line.choices, cells, line.enabled}});
     }
     // The columns change before the rows, so a row never reads a cell its header lacks.
     const bool columns_changed = columns != columns_;

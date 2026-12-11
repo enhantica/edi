@@ -1043,15 +1043,6 @@
      "reason": "C",
      "verdict": "public"
     },
-    "instrument_locked": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "instrument_profile": {
      "need": {
       "by": "counterpart",
@@ -4771,15 +4762,6 @@
      "verdict": "public"
     },
     "instrument_file_note": {
-     "need": {
-      "by": "deviation",
-      "ref": "D107",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "instrument_locked": {
      "need": {
       "by": "deviation",
       "ref": "D107",
@@ -9323,7 +9305,6 @@
     "instrument",
     "instrument_file",
     "instrument_file_note",
-    "instrument_locked",
     "instrument_profile",
     "linked_structure",
     "linked_structures",
@@ -9981,7 +9962,6 @@
     "extracted_intensities",
     "instrument_file",
     "instrument_file_note",
-    "instrument_locked",
     "instrument_profile",
     "linked_structure",
     "linked_structures",

@@ -15,8 +15,6 @@ struct DataLoadEssential {
     Q_PROPERTY(double value MEMBER value CONSTANT)
     Q_PROPERTY(bool present MEMBER present CONSTANT)
     Q_PROPERTY(bool optional MEMBER optional CONSTANT)
-    // The instrument file that supplied it (edi ADR-0129): shown filled and read-only, for an OK, never answered.
-    Q_PROPERTY(QString source MEMBER source CONSTANT)
     // The value asked for, and the detector bank it is for when every bank has its own, with the bank's file when the load
     // has several. `item` is the key of the answer, one for each field.
     Q_PROPERTY(QString name MEMBER name CONSTANT)
@@ -28,7 +26,6 @@ struct DataLoadEssential {
     double value = 0;
     bool present = false;
     bool optional = false;
-    QString source;
     QString name;
     QString bank;
     QString file;

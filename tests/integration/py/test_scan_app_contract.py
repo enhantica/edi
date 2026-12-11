@@ -1039,8 +1039,8 @@ statusBarIconForeground:'neutral'}};"""
         'fitArea.items.slice(1).filter(item=>item.shown).map(item=>item.valueText).join(" ")',
         state,
     )
-    assert re.search(r'7.*2.*TIME.*ETA.*CHI', shown), (
-        'Status bar wiring: the live-value consumer displays ok, fail, time, ETA and chi in order'
+    assert re.match(r'^CHI.*7.*2.*TIME.*ETA', shown), (
+        'Status bar wiring: reduced chi-square comes first, then ok, fail, time and ETA in order'
     )
     # ADR-0017 §17 gives the shared Fit/Stop control this lifecycle. The
     # independent assistant Cancel consumer elsewhere in the bar is unrelated.

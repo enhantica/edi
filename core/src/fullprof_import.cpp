@@ -282,7 +282,7 @@ struct Pattern {
     int format = 0;
     int scattering_count = 0;
     int resolution_format = 0;
-    // The resolution file (Res), one bank: its part is the instrument resolution, locked (ADR-0129).
+    // The resolution file (Res), one bank: its part is the instrument resolution (ADR-0129).
     std::optional<InstrumentFile> resolution;
     std::map<std::string, double> neutron_lengths;
     int absorption = 0;
@@ -1410,7 +1410,7 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
         }
         if (const InstrumentBank* file = pattern.resolution_bank()) {
             // FullProf adds the pcr's calibration to the file's. The zero is never the instrument's, so the two zeros
-            // add; the file's Dtt1 and Dtt2 stay locked and the pcr's are the correction (ADR-0129).
+            // add; the file's Dtt1 and Dtt2 stay as they are and the pcr's are the correction (ADR-0129).
             refine.set(instrument.calib_d_to_tof_offset,
                        {zero[0] + file->experiment.instrument.calib_d_to_tof_offset.value.get(), zero[1]});
             // FullProf 8.50 ignores a Res=6 file's epithermal Dtt1 (measured with fp2k), so Npr 10's pcr Dtt1 is the
@@ -1495,7 +1495,7 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
     }
 }
 
-// The resolution file's part becomes the experiment's instrument resolution, locked and named (ADR-0129). FullProf
+// The resolution file's part becomes the experiment's instrument resolution, fixed and named (ADR-0129). FullProf
 // refining a term the file supplies has nothing to refine in EDI: the file's term is fixed and the pcr's is the
 // correction, so a code on the file's own item is refused.
 void apply_resolution(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp, Refinement& refine) {
@@ -1522,10 +1522,10 @@ void apply_resolution(const PCR& pcr, const Pattern& pattern, BraggPdExperiment&
     } catch (const std::invalid_argument& error) {
         pcr.fail(error.what());
     }
-    std::set<std::string> locked;
-    for (const auto& row : exp.instrument_file_items) locked.insert(row->tag.value());
+    std::set<std::string> supplied;
+    for (const auto& row : exp.instrument_file_items) supplied.insert(row->tag.value());
     for (const auto& [parameter, coded] : refine.codes) {
-        if (parameter->spec != nullptr && locked.contains(parameter->spec->edi_names[0])) {
+        if (parameter->spec != nullptr && supplied.contains(parameter->spec->edi_names[0])) {
             pcr.fail("FullProf refines " + std::string(parameter->spec->edi_names[0]) + ", which the resolution file " +
                      pattern.resolution->name + " supplies");
         }
@@ -1669,7 +1669,7 @@ void tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
     pcr.zero(sigma.codes, 3, 4, "TOF Sigma-Q code");
     // FullProf adds each isotropic size and strain column to the width row on the same power of d (fp2k 8.50: Iso-GStrain
     // 12 draws as Sigma-1 + 12, likewise Iso-GSize, Iso-LorStrain and Iso-LorSize), so the rows are the instrument's and
-    // the columns the sample's. Beside a resolution file the file's terms are locked and the pcr's rows are the
+    // the columns the sample's. Beside a resolution file the file's terms are fixed and the pcr's rows are the
     // corrections, never added to them (ADR-0129).
     const InstrumentBank* file = pattern.resolution_bank();
     if (file != nullptr) apply_resolution(pcr, pattern, exp, refine);

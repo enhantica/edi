@@ -613,7 +613,6 @@ instrument_correction.calib_d_to_tof_thermal_reciprocal	ΔTOF thermal reciprocal
 instrument_file	Instrument file		file-import
 instrument_file.bank	Bank		
 instrument_file.format	File format		
-instrument_file.locked	Locked		
 instrument_file.name	Instrument file		
 instrument_file.note	Note		
 instrument_file_item	Instrument file items		list
