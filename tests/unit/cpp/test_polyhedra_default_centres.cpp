@@ -1,0 +1,112 @@
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <set>
+#include <string>
+
+#include "edi/io.hpp"
+#include "edi/structure_scene.hpp"
+
+namespace {
+const std::filesystem::path kRoot = std::filesystem::path(__FILE__).parent_path() / "../../..";
+
+edi::Structure load(const std::filesystem::path& path) {
+    std::ifstream input(path);
+    REQUIRE_MESSAGE(input.good(),
+                    "The published structure fixture must be readable: " << path.string());
+    const std::string text{std::istreambuf_iterator<char>(input), {}};
+    auto structure = edi::structure_from_edi_text(text);
+    structure.current_geometry();
+    return structure;
+}
+
+edi::Structure fixture(const std::string& name) {
+    return load(kRoot / "tests/fixtures/polyhedra_defaults" / name);
+}
+
+edi::Structure ho2banio5() {
+    return load(kRoot /
+                "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2BaNiO5.edi");
+}
+
+// Each drawn polyhedron's centre element, with every corner count seen for it.
+std::map<std::string, std::set<std::size_t>> centres(const edi::Structure& structure,
+                                                     edi::SceneOptions options) {
+    const auto source = edi::capture_scene(structure);
+    REQUIRE_MESSAGE(source.current, "The scene reads the structure's current geometry");
+    options.polyhedra = true;
+    options.polyhedra_complete = true;
+    const auto scene = edi::present_structure(source, options);
+    std::map<std::string, std::set<std::size_t>> out;
+    for (const auto& polyhedron : scene.polyhedra) {
+        const auto& atom = scene.atoms.at(polyhedron.atom);
+        out[atom.parts.at(atom.major).element].insert(polyhedron.corners.size());
+    }
+    return out;
+}
+
+std::set<std::string> elements(const std::map<std::string, std::set<std::size_t>>& drawn) {
+    std::set<std::string> out;
+    for (const auto& [element, corners] : drawn) out.insert(element);
+    return out;
+}
+}  // namespace
+
+TEST_CASE("Ho2BaNiO5 draws only the NiO6 octahedra by default") {
+    const auto drawn = centres(ho2banio5(), {});
+    CHECK_MESSAGE(drawn.count("Ho") == 0,
+                  "Seven-coordinated Ho is drawn as a sphere, not a polyhedron centre");
+    CHECK_MESSAGE(drawn.count("Ba") == 0, "Ba is drawn as a sphere, not a polyhedron centre");
+    CHECK_MESSAGE(elements(drawn) == std::set<std::string>{"Ni"},
+                  "The published Ho2BaNiO5 figures draw NiO6 octahedra and nothing else");
+    if (drawn.count("Ni")) {
+        CHECK_MESSAGE(drawn.at("Ni") == std::set<std::size_t>{6},
+                      "Every Ni polyhedron is an octahedron of six O");
+    }
+}
+
+TEST_CASE("Zircon draws the SiO4 tetrahedra by default") {
+    const auto drawn = centres(fixture("zircon.edi"), {});
+    CHECK_MESSAGE(elements(drawn) == std::set<std::string>{"Si"},
+                  "A silicate's default polyhedra are its SiO4 tetrahedra");
+    if (drawn.count("Si")) {
+        CHECK_MESSAGE(drawn.at("Si") == std::set<std::size_t>{4},
+                      "Every Si polyhedron is a tetrahedron of four O");
+    }
+}
+
+TEST_CASE("A cubic perovskite draws BO6 octahedra and leaves the A site as spheres") {
+    const auto drawn = centres(fixture("srtio3.edi"), {});
+    CHECK_MESSAGE(drawn.count("Sr") == 0, "The perovskite A site is drawn as spheres");
+    CHECK_MESSAGE(elements(drawn) == std::set<std::string>{"Ti"},
+                  "The perovskite B site is the only centre");
+    if (drawn.count("Ti")) {
+        CHECK_MESSAGE(drawn.at("Ti") == std::set<std::size_t>{6},
+                      "Every TiO6 polyhedron has six O corners");
+    }
+}
+
+TEST_CASE("With no four- to six-coordinated cation the lowest-coordinated cation is the centre") {
+    const auto drawn = centres(fixture("caf2.edi"), {});
+    CHECK_MESSAGE(elements(drawn) == std::set<std::string>{"Ca"},
+                  "Fluorite has only eight-coordinated Ca, so the fallback picks Ca");
+    if (drawn.count("Ca")) {
+        CHECK_MESSAGE(drawn.at("Ca") == std::set<std::size_t>{8},
+                      "Every Ca polyhedron is a cube of eight F");
+    }
+}
+
+TEST_CASE("Centre atoms set by the user override the default centres") {
+    edi::SceneOptions options;
+    options.polyhedra_centres = {"Ho"};
+    const auto drawn = centres(ho2banio5(), options);
+    CHECK_MESSAGE(elements(drawn) == std::set<std::string>{"Ho"},
+                  "An explicit centre list replaces the automatic choice");
+    if (drawn.count("Ho")) {
+        CHECK_MESSAGE(drawn.at("Ho") == std::set<std::size_t>{7},
+                      "Each Ho polyhedron has the seven O the default bond rule bonds to it");
+    }
+}
