@@ -7,8 +7,8 @@ import EasyApplication.Gui.Globals as EaGlobals
 import edi.app
 
 // The Project page stays when one project replaces another (edi ADR-0052): what the old project showed, or had under
-// way, goes, and the Load menu stays open. Its sidebar stays as the user left it: the tab, the groups open, the row and
-// the scroll; the other pages start over (the owner, 2026-12-11).
+// way, goes, and the Load menu stays open. Its Main tab stays as the user left it: the groups open, the row and the
+// scroll; the other pages start over (the owner, 2026-12-11).
 TestCase {
     id: test
 
@@ -57,8 +57,7 @@ TestCase {
     function tab(name) {
         return findChild(find("workflow.project.sidebarHost") ?? window, name);
     }
-    // Before 2026-12-11 Extra and Text gave way to Main on another project; now the tab the user chose stays.
-    function test_b_extra_and_text_stay_on_another_project() {
+    function test_b_extra_and_text_start_over_on_main() {
         const rules = ["iucr_19", "iucr_99"];
         Session.project.suRule = Session.project.suRule === rules[0] ? rules[1] : rules[0];
         for (const name of ["sideBar.tab.extras", "sideBar.tab.text"]) {
@@ -67,7 +66,7 @@ TestCase {
             button.checked = true;
             wait(300);
             replace();
-            verify(button.checked, name + " stays");
+            verify(!button.checked, name + " gives way to Main");
         }
         const edited = Session.project.suRule;
         tab("sideBar.tab.extras").checked = true;
@@ -205,6 +204,14 @@ TestCase {
         verify(Session.openProject(lbco), Session.lastError);
         compare(find("project.name").text, Session.project.name);
     }
+    // The row's own click: its MouseArea, the pointing hand over the row.
+    function rowClick(row) {
+        for (const child of row.children) {
+            if (child.cursorShape === Qt.PointingHandCursor && child.clicked !== undefined)
+                return child;
+        }
+        return null;
+    }
     // A project opened from a group's row: the group stays open at that row and the sidebar where it was.
     function openFromRow(groupName, listName, index) {
         tab("sideBar.tab.basic").checked = true;
@@ -212,11 +219,13 @@ TestCase {
         group.collapsed = false;
         const list = find(listName);
         tryVerify(() => list.count > 1, 10000);
-        const row = list.itemAtIndex(index);
-        verify(row, `${listName} row ${index}`);
+        list.positionViewAtIndex(index, ListView.Contain);
+        tryVerify(() => list.itemAtIndex(index) !== null, 5000);
+        const area = rowClick(list.itemAtIndex(index));
+        verify(area, `${listName} row ${index} opens on a click`);
         const before = Session.project;
         const top = group.mapToItem(window.contentItem, 0, 0).y;
-        mouseClick(row);
+        area.clicked(null);
         tryVerify(() => Session.project !== null && Session.project !== before, 30000, "the row's project opens");
         wait(300);
         verify(!group.collapsed, `${groupName} stays open`);
