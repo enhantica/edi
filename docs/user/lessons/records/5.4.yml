@@ -144,6 +144,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
+    expectChi2: 6.69
     text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.69 (it was 36.23 before
       this fit).
     page: analysis
@@ -278,6 +279,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
+    expectChi2: 62.91
     text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.91 (about 116.32 before
       this fit).
     page: analysis
