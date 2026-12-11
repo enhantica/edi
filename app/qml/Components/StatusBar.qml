@@ -337,7 +337,8 @@ EaElements.StatusBar {
         readonly property list<FitStatusItem> items: [statusItem, chiItem, filesItem, okItem, failedItem, iterationsItem, timeItem, etaItem]
         // Each fit that starts gives the values their own widths again; while it runs and after, they only widen.
         property int runs: 0
-        onRunningChanged: if (running) ++runs
+        onRunningChanged: if (running)
+            ++runs
         // The area's width with every key shown and with none: what the bar measures, whatever it shows now.
         readonly property real labelledWidth: ApplicationInfo.statusMeasuredWidth(false)
         readonly property real compactWidth: ApplicationInfo.statusMeasuredWidth(true)
