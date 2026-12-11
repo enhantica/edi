@@ -301,6 +301,7 @@ steps:
     page: report
     target: report.save
     tab: basic
+    check: report-saved
   - title: Check the exported files
     text: Wait for the file names beside **HTML**, **PDF** and **CIF** under **Export**. Check that all three files are in
       the `reports` folder or the downloaded ZIP before going on.
