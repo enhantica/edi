@@ -4046,7 +4046,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                                                              declared.toStdString(), groups, "series");
                 } else {
                     edi::declare_series_on_banks(*next, declared.toStdString(), groups);
-                    for (const auto& experiment : next->experiments) made.push_back(experiment->name.value());
+                    for (const auto& bank : next->experiments) made.push_back(bank->name.value());
                 }
                 // Each experiment shows its first point's pattern; the fit reads every point from the folder.
                 std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
