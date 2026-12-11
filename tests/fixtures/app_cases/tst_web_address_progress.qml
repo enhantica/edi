@@ -164,10 +164,11 @@ TestCase {
         verify(server.serveFile("/s/lbco.cif", structure));
         server.hold("/slow/first.cif");
         heldDownload("structure", "/slow/first.cif");
+        const dropped = server.dropped;
         cancel().clicked();
         address().text = server.url("/s/lbco.cif");
         ok().clicked();
-        tryCompare(server, "dropped", 1, 5000, "Cancel closes the first download's connection");
+        tryVerify(() => server.dropped === dropped + 1, 5000, "Cancel closes the first download's connection");
         compare(server.held, 0);
         tryVerify(() => !dialog.visible, 10000, "the second address loads");
         compare(Session.project.structures.count, 1);
@@ -179,8 +180,9 @@ TestCase {
         start("structure", "/quiet/");
         tryCompare(server, "stalled", 1, 10000);
         verify(dialog.working);
+        const dropped = server.dropped;
         cancel().clicked();
-        tryCompare(server, "dropped", 1, 5000, "Cancel closes the lookup's connection");
+        tryVerify(() => server.dropped === dropped + 1, 5000, "Cancel closes the lookup's connection");
         verify(!dialog.working);
         verify(dialog.visible);
         verify(!address().readOnly);
@@ -246,9 +248,15 @@ TestCase {
         cancelReading("structure", "/f/");
     }
 
+    // Experiments that would load: the structure they link is in the project first.
     function test_cancel_while_a_folder_of_experiments_is_read() {
-        server.serveText("/e/one.edi", madeUpExperiment("one", "one"));
-        server.serveText("/e/two.edi", madeUpExperiment("two", "one"));
+        server.serveText("/held/held.cif", madeUpStructure("held", 4.1));
+        dialog.openFor("structure", null);
+        address().text = server.url("/held/held.cif");
+        ok().clicked();
+        tryVerify(() => !dialog.visible, 10000, "the linked structure loads");
+        server.serveText("/e/one.edi", madeUpExperiment("one", "held"));
+        server.serveText("/e/two.edi", madeUpExperiment("two", "held"));
         cancelReading("experiment", "/e/");
     }
 
