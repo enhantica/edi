@@ -319,6 +319,9 @@ class DemoDriver : public QObject {
         QString kind;
         QJsonObject accepted;
         QString publication;
+        // The content and source last sampled, and when they last changed: a view still reading changes them.
+        QJsonObject sampled;
+        double sampled_ms = 0;
     };
     QHash<QString, ContentVisit> content_visits_;  // current native content for each area, on the GUI thread
     QHash<QQuickItem*, QString> trace_items_;

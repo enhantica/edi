@@ -102,6 +102,8 @@ constexpr int kIdlePollMs = 5;
 constexpr int kUnsettledCaptureMs = 150;
 // A timed change whose frame has not been swapped within this counts as none.
 constexpr int kFrameWaitMs = 5000;
+// A view still reading its rows (a scan map of hundreds of datasets) is waited for while it changes, up to this.
+constexpr int kContentWaitCapMs = 120000;
 
 // The layout contract's numbers (ADR-0103), stated in the 14 px app font; a run in another font logs them unjudged.
 constexpr double kContractFontPx = 14.0;
@@ -3692,9 +3694,18 @@ std::optional<DemoDriver::ContentSelection> DemoDriver::trace_content_selection(
         const bool current = !sample.binding.isEmpty() &&
                              sample.binding.value("data") == sample.source.value("data") &&
                              sample.binding.value("generation") == sample.source.value("generation");
+        const QJsonObject sampled{{"payload", sample.payload}, {"source", sample.source}};
+        const double now = ui_trace_ms();
+        if (sampled != visit->sampled) {
+            visit->sampled = sampled;
+            visit->sampled_ms = now;
+        }
         if (!available || !current || !settled_tab_render(observation) ||
             !same_tab_payload(observation, accepted)) {
-            if (ui_trace_ms() - pending.issued_ms < kFrameWaitMs) return false;
+            // Waited for while it settles: kFrameWaitMs from the action, and as long as its content keeps
+            // changing, so a long read is not captured half done with its work still running.
+            const bool changing = now - visit->sampled_ms < kFrameWaitMs && now - pending.issued_ms < kContentWaitCapMs;
+            if (now - pending.issued_ms < kFrameWaitMs || changing) return false;
             // Leave the actual observation in the trace and allow the replay to diagnose this incomplete view.
             EDI_UI_TRACE("content-not-settled", {{"request", pending.request}, {"area", area}, {"kind", visit->kind},
                                                  {"observation", observation}, {"source", sample.source},
