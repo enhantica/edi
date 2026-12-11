@@ -30,7 +30,8 @@ The zero shift, the sample displacement, U, V, W, X, Y, the asymmetry S/L and th
 D/L is tied to S/L: the Finger-Cox-Jephcoat profile is the same with the two exchanged, so a fit that starts them equal
 cannot tell them apart and gives neither an uncertainty. The scale is fixed, since it and the extracted intensities are
 one and the same. With the wavelengths known and the cell fixed, the zero and the displacement carry the angle
-calibration against that assumed cell. The builder fits a copy of this project and saves its instrument as `lemans.irf`
+calibration against that assumed cell. They and the background start from a fit of those three alone, the tutorial's first stage:
+a Le Bail fit's end depends on its start, and from a zero start it ends at reduced χ² 4.793. The builder fits a copy of this project and saves its instrument as `lemans.irf`
 (the sample case's `data/lemans.irf`, published as `pd-xray-cwl_ceo2-round-robin_sample-lemans`), the file
 [the sample case](../pd-xray-cwl_ceo2-round-robin_sample/PROVENANCE.md) loads.
 
@@ -40,6 +41,6 @@ calibration against that assumed cell. The builder fits a copy of this project a
 | --- | --- | --- | --- |
 | `n_points_fitted` | reference | 13001 | the points of `lebailsh.xy` |
 | `n_free` | reference | 14 | this project's declaration |
-| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 6, 4.792754076, 0.09368644185 | edi `python -m edi fit --dry --report machine`, measured 2026-12-11 |
+| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 3, 4.766674895, 0.09343120255 | edi `python -m edi fit --dry --report machine`, measured 2026-12-11 |
 
 The pins gate drift only.

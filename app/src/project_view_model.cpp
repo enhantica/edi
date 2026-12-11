@@ -2781,6 +2781,12 @@ void ProjectViewModel::pointAtIncluded(const edi::Project& written) {
             held->sequential_fit.data_dir = declared_folder(held->path, copies).toStdString();
             held->scan_data_root.clear();
         }
+        if (edi::linked_scan_experiment(*held) != nullptr && edi::linked_scan_experiment(written) == nullptr) {
+            // Its files are the project's now, no longer the data cache's.
+            held->linked_scan_folder.clear();
+            held->linked_scan_folder_hold.reset();
+            held->linked_scan_demand.reset();
+        }
         for (std::size_t i = 0; i < held->experiments.size() && i < written.experiments.size(); ++i) {
             const edi::BraggPdExperiment& saved = *written.experiments[i];
             // A series the save copied in reads its copy, the member kept.
@@ -2816,26 +2822,40 @@ void ProjectViewModel::adoptIncludedData(const edi::Project& linkedState, const 
     const std::string& old_base = linkedState.scan_data_root.empty() ? linkedState.path : linkedState.scan_data_root;
     bool changed = false;
     for (std::size_t i = 0; i < before->experiments.size() && i < linkedState.experiments.size(); ++i) {
-        const edi::BraggPdExperiment& linked = *linkedState.experiments[i];
-        if (!linked.collection_id.empty() && before->experiments[i]->collection_id.empty()) {
-            before->experiments[i]->collection_id = linked.collection_id;
-            before->experiments[i]->data_digest = linked.data_digest;
-            changed = true;
+        // The whole link as it was: a file outside the project by its place seen from the saved folder, one inside it
+        // where the save carried it.
+        edi::BraggPdExperiment linked(*linkedState.experiments[i]);
+        edi::BraggPdExperiment& now = *before->experiments[i];
+        if (!linked.data_path.empty()) {
+            const QString file = QString::fromStdString(edi::linked_data_file(old_base, linked.data_path));
+            if (outside_project(old_base, file)) linked.data_path = declared_folder(project_->path, file).toStdString();
+            // The same file, however its place is written.
+            if (!now.data_path.empty() && edi::linked_data_file(project_->path, linked.data_path) ==
+                                              edi::linked_data_file(project_->path, now.data_path))
+                linked.data_path = now.data_path;
         }
-        const std::string& was = linked.data_path;
-        if (was.empty()) continue;
-        const QString file = QString::fromStdString(edi::linked_data_file(old_base, was));
-        // A series' file was copied in, so its experiment has a path either way: the one outside is put back.
-        const bool copiedSeries = !linked.data_member.empty() && outside_project(old_base, file);
-        if (!copiedSeries && !before->experiments[i]->data_path.empty()) continue;
-        if (copiedSeries) before->experiments[i]->data_digest = linked.data_digest;
-        before->experiments[i]->data_path = declared_folder(project_->path, file).toStdString();
-        changed = true;
+        std::apply(
+            [&](const auto&... field) {
+                if (((now.*field == linked.*field) && ...)) return;
+                ((now.*field = linked.*field), ...);
+                changed = true;
+            },
+            edi::DataSourceCategory::columns);
     }
-    if (!linkedScan.isEmpty()) {
+    if (edi::linked_scan_experiment(linkedState) != nullptr && edi::linked_scan_experiment(*project_) == nullptr) {
+        before->sequential_fit.data_dir = linkedState.sequential_fit.data_dir;  // keepSavedPlace finds it a free name
+        changed = true;
+    } else if (!linkedScan.isEmpty()) {
         before->sequential_fit.data_dir = declared_folder(project_->path, linkedScan).toStdString();
         changed = true;
     }
+    // The downloaded files the links read, which the open project let go of for its copies.
+    before->linked_scan_folder = linkedState.linked_scan_folder;
+    before->linked_scan_folder_hold = linkedState.linked_scan_folder_hold;
+    before->linked_scan_demand = linkedState.linked_scan_demand;
+    before->linked_series_file = linkedState.linked_series_file;
+    before->linked_series_file_hold = linkedState.linked_series_file_hold;
+    before->linked_series_serving = linkedState.linked_series_serving;
     const bool seriesMoved = seriesFile(*project_) != seriesFile(linkedState);
     if (!changed && !seriesMoved) return;
     if (changed) {
@@ -4046,7 +4066,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                                                              declared.toStdString(), groups, "series");
                 } else {
                     edi::declare_series_on_banks(*next, declared.toStdString(), groups);
-                    for (const auto& experiment : next->experiments) made.push_back(experiment->name.value());
+                    for (const auto& loaded : next->experiments) made.push_back(loaded->name.value());
                 }
                 // Each experiment shows its first point's pattern; the fit reads every point from the folder.
                 std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
@@ -5483,7 +5503,8 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
         } else {
             const edi::BraggPdExperiment& target = *live.experiments[static_cast<std::size_t>(index)];
             LoadedData record{&target, std::make_shared<const edi::BraggPdExperiment>(target),
-                              live.fit_result.result_kind.empty() ? nullptr : std::make_shared<const edi::Project>(live)};
+                              live.fit_result.result_kind.empty() ? nullptr : std::make_shared<const edi::Project>(live),
+                              live.path.empty() ? live.scan_data_root : live.path};
             // Own the original experiment snapshot/history node before core publication.
             // experimentReplaced updates this same record with the actual new member.
             undo_history_.reserve(undo_history_.size() + 1);
@@ -11745,8 +11766,13 @@ void ProjectViewModel::undo() {
             setLastError(tr("undo: the loaded experiment is no longer in the project"));
         } else {
             const LoadedData record = *loaded;
-            const QString error = replaceData(static_cast<int>(found - project_->experiments.begin()),
-                                              edi::BraggPdExperiment(*record.before), true);
+            edi::BraggPdExperiment earlier(*record.before);
+            // Saved elsewhere since: the same linked file, seen from the folder the project is in now.
+            if (!earlier.data_path.empty() && !project_->path.empty() && record.root != project_->path) {
+                const QString file = QString::fromStdString(edi::linked_data_file(record.root, earlier.data_path));
+                if (outside_project(record.root, file)) earlier.data_path = declared_folder(project_->path, file).toStdString();
+            }
+            const QString error = replaceData(static_cast<int>(found - project_->experiments.begin()), std::move(earlier), true);
             undone = error.isEmpty();
             // The fit result the load cleared comes back with the data it described.
             if (undone) {
@@ -11777,10 +11803,25 @@ void ProjectViewModel::undo() {
         undone = restore(edi::Edit::restore_structures(*project_, *structures), true);
     } else if (const auto* text = std::get_if<AppliedText>(&undo_history_.back())) {
         edited = text->file;
-        const std::shared_ptr<const edi::Project> held = text->before;
-        const std::shared_ptr<const edi::Project> scan_template = text->scan_template;
-        if (scan_template) template_change_ = [scan_template](edi::Project& project) { project = *scan_template; };
-        undone = apply(edi::Edit::replace_project(*project_, edi::Project(*held)), true).isEmpty();
+        edi::Project before(*text->before);
+        keepSavedPlace(before);
+        // The reports saved since are still in the project.
+        if (edited != QLatin1String("reports/report.edi")) before.report_files = project_->report_files;
+        if (text->applied) {
+            // What the text changed in the project's own record goes back, unless it was changed again since.
+            for (const auto field : {&edi::ProjectMetadata::name, &edi::ProjectMetadata::title,
+                                     &edi::ProjectMetadata::description, &edi::ProjectMetadata::authors}) {
+                if (project_->metadata.*field == (*text->applied).*field) before.metadata.*field = text->before->metadata.*field;
+            }
+        }
+        std::shared_ptr<edi::Project> scan_template;
+        if (text->scan_template) {
+            scan_template = std::make_shared<edi::Project>(*text->scan_template);
+            keepSavedPlace(*scan_template);
+            scan_template->report_files = project_->report_files;
+            template_change_ = [scan_template](edi::Project& project) { project = *scan_template; };
+        }
+        undone = apply(edi::Edit::replace_project(*project_, std::move(before)), true).isEmpty();
         if (!self) return;
         template_change_ = nullptr;
         // The project put back shows the run of the change; the chosen one's view is made again.
@@ -11898,12 +11939,9 @@ void ProjectViewModel::undo() {
                 rows.push_back(std::make_shared<edi::FitParameterCorrelation>(row));
             }
             project_->fit_result.correlations.assign(std::move(rows));
-            // What was saved since the fit is not the fit's to undo: the project's folder, metadata and data root, and
-            // the saved reports' rows, stay the open project's.
+            // What was saved since the fit is not the fit's to undo, the saved reports' rows included.
             if (std::optional<edi::Project>& stash = fit_template_undo_->stash) {
-                stash->path = project_->path;
-                stash->metadata = project_->metadata;
-                stash->scan_data_root = project_->scan_data_root;
+                keepSavedPlace(*stash);
                 stash->report_files = project_->report_files;
             }
             scan_template_ = std::move(fit_template_undo_->stash);
@@ -12075,6 +12113,7 @@ QString ProjectViewModel::applyText(const QString& file, const QString& text) {
         return error;
     }
     undo_history_.emplace_back(AppliedText{std::move(before), file});
+    if (file == QLatin1String("project.edi")) std::get<AppliedText>(undo_history_.back()).applied = project_->metadata;
     syncUndo();
     if (retired_) return {};
     // Messages follow the state the project took, never a refused one.
@@ -12109,16 +12148,30 @@ void ProjectViewModel::reportFileWarnings(const QString& file) {
     emit fileWarnings(file, files, texts);
 }
 
+void ProjectViewModel::keepSavedPlace(edi::Project& earlier) const {
+    if (!project_->path.empty()) {
+        // Saved since: what it links is found from the folder the last save wrote, what it holds is in that folder.
+        if (earlier.path != project_->path || (!earlier.scan_data_root.empty() && project_->scan_data_root.empty()))
+            edi::adopt_save_location(earlier, project_->path);
+        // A scan linked online names a folder of the project that is not there (check_linked_scan_declaration), and a
+        // save can have put copies in the one it named.
+        if (edi::linked_scan_experiment(earlier) != nullptr) {
+            const std::string named = earlier.sequential_fit.data_dir;
+            const QDir root(QString::fromStdString(project_->path));
+            for (int n = 2; root.exists(QString::fromStdString(earlier.sequential_fit.data_dir)); ++n)
+                earlier.sequential_fit.data_dir = named + "_" + std::to_string(n);
+        }
+    }
+    earlier.metadata = project_->metadata;
+}
+
 QString ProjectViewModel::restoreProject(const edi::Project& accepted) {
     const PublicationScope publication(*this);
     // Automatic rollback must leave a failed publication for Undo to recover.
     if (const QString pending = editReadinessRefusal(false, true); !pending.isEmpty()) return pending;
     auto before = std::make_shared<const edi::Project>(*project_);
-    // Where the project is saved, and what its last Save recorded, stay as they are: a restore is scientific state.
     edi::Project restored(accepted);
-    restored.path = project_->path;
-    restored.metadata = project_->metadata;
-    restored.scan_data_root = project_->scan_data_root;
+    keepSavedPlace(restored);
     const auto result = applyEdit(edi::Edit::replace_project(*project_, std::move(restored)), true, true);
     QString error = result.applied ? QString{} : result.message;
     if (!error.isEmpty()) return error;
