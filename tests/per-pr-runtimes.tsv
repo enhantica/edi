@@ -10,8 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-11T15:17:42Z
+# measured_utc = 2026-12-11T18:48:47Z
 #
+# Recorded from: candidate-green.log on edi 4dbcba8ba (14 scoped calc output nodes)
+# Collected tests: 315911; with a reported duration: 117005
+# Module-scoped fixture costs recorded: 252
 # Recorded from: picker-durations.log on edi a8a833f0e (one new scoped picker node)
 # Recorded from: final.log (20 scoped catalogue fixed-point nodes; previous bank retained)
 # Recorded from: edi-timings.txt at f5d62ac7b (26 scoped nodes; prior bank retained)
@@ -76,12 +79,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315897
+# inventory_python = 315911
 # inventory_cpp = 68
-# inventory_measured = 222310
-# inventory_unmeasured = 93655
+# inventory_measured = 222323
+# inventory_unmeasured = 93656
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119829
+# inventory_pr_python = 119843
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -214667,6 +214670,20 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_ca
 UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[indented-first-header]
 UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[single-with-authored-suffix]
 UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[uppercase-second-header]
+0.610	tests/system/py/test_calc_output_snapshot.py::test_calc_output_keeps_external_measurements_at_final_depth
+0.010	tests/system/py/test_calc_output_snapshot.py::test_calc_output_refuses_unsafe_targets[archive-hardlink]
+0.010	tests/system/py/test_calc_output_snapshot.py::test_calc_output_refuses_unsafe_targets[archive-symlink]
+0.010	tests/system/py/test_calc_output_snapshot.py::test_calc_output_refuses_unsafe_targets[existing-archive]
+0.010	tests/system/py/test_calc_output_snapshot.py::test_calc_output_refuses_unsafe_targets[existing-file]
+0.010	tests/system/py/test_calc_output_snapshot.py::test_calc_output_refuses_unsafe_targets[folder-symlink]
+0.010	tests/system/py/test_calc_output_snapshot.py::test_calc_output_refuses_unsafe_targets[lexical-alias]
+0.010	tests/system/py/test_calc_output_snapshot.py::test_calc_output_refuses_unsafe_targets[parent-symlink]
+0.020	tests/system/py/test_calc_output_snapshot.py::test_calc_output_refuses_unsafe_targets[project-file-input]
+0.020	tests/system/py/test_calc_output_snapshot.py::test_calc_output_refuses_unsafe_targets[same-archive]
+0.970	tests/system/py/test_calc_output_snapshot.py::test_calc_output_refuses_unsafe_targets[same-folder]
+0.030	tests/system/py/test_calc_output_snapshot.py::test_calc_output_reuses_existing_folder_from_one_snapshot
+0.060	tests/system/py/test_calc_output_snapshot.py::test_calc_output_rolls_back_existing_folder_on_publication_failure
+UNMEASURED:failed-in-this-run	tests/system/py/test_calc_output_snapshot.py::test_calc_output_uses_and_retains_authored_fixed_precision
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[case-only]
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[collection-extras]
 0.000	tests/system/py/test_case_examples.py::test_case_record_cannot_relabel_provenance_as_a_curated_facet[facilities]

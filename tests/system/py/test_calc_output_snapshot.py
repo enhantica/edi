@@ -1,0 +1,277 @@
+"""Calc output keeps its inputs intact and publishes the completed calculation."""
+
+import errno
+import os
+import re
+import shlex
+import shutil
+from pathlib import Path
+from zipfile import ZipFile
+
+import edi
+import pytest
+from edi import __main__ as cli
+
+from tests.fixtures.fit_quality.joint_fit_record_repro import _write_project  # noqa: PLC2701
+
+OBSERVED = (8, 12, 17, 23)
+GRID = tuple(range(5001, 5005))
+BANK = Path('experiments/east.edi')
+CELL = Path('structures/crystal.edi')
+
+
+def _powder(root, *, cell='3', background='5', banks=('east',)):
+    root.mkdir()
+    _write_project(root, dict.fromkeys(banks, OBSERVED))
+    for name in banks:
+        bank = root / 'experiments' / f'{name}.edi'
+        bank.write_text(bank.read_text().replace('c0 0 5()', f'c0 0 {background}'))
+    structure = root / CELL
+    structure.write_text(
+        structure.read_text().replace('_cell.length_a 3', f'_cell.length_a {cell}')
+    )
+    return root
+
+
+def _snapshot(path):
+    if path.is_symlink():
+        return path.readlink()
+    if path.is_dir():
+        return {p.relative_to(path): _snapshot(p) for p in path.iterdir()}
+    return path.read_bytes() if path.is_file() else None
+
+
+def _calc(source, output=None):
+    args = ['calc', str(source), '--threads', '2']
+    if output is not None:
+        args += ['--output', str(output)]
+    return cli.main(args)
+
+
+def _zip(project, archive):
+    with ZipFile(archive, 'w') as package:
+        for path in sorted(project.rglob('*.edi')):
+            package.write(path, path.relative_to(project))
+    return archive
+
+
+def _symlink(target, name):
+    try:
+        name.symlink_to(target, target_is_directory=target.is_dir())
+    except OSError:
+        pytest.skip('This platform cannot create the alias fixture')
+    return name
+
+
+@pytest.mark.parametrize(
+    'case',
+    [
+        'same-folder',
+        'project-file-input',
+        'folder-symlink',
+        'lexical-alias',
+        'parent-symlink',
+        'same-archive',
+        'archive-hardlink',
+        'archive-symlink',
+        'existing-file',
+        'existing-archive',
+    ],
+)
+def test_calc_output_refuses_unsafe_targets(tmp_path, case):
+    project = source = _powder(tmp_path / 'source')
+    parent_alias = None
+    if case == 'same-folder':
+        output = source
+    elif case == 'project-file-input':
+        source, output = project / 'project.edi', project
+    elif case == 'folder-symlink':
+        output = _symlink(source, tmp_path / 'alias')
+    elif case == 'lexical-alias':
+        output = source / '..' / source.name
+    elif case == 'parent-symlink':
+        parent_alias = _symlink(tmp_path, tmp_path / 'alias')
+        output = parent_alias / source.name
+    elif case in {'same-archive', 'archive-hardlink', 'archive-symlink'}:
+        source = _zip(project, tmp_path / 'source.zip')
+        measured = edi.Project.load(source).experiments['east'].data.intensity_meas
+        assert tuple(measured) == OBSERVED, 'The source archive must be a valid powder project'
+        output = source
+        if case == 'archive-symlink':
+            output = _symlink(source, tmp_path / 'alias.zip')
+        if case == 'archive-hardlink':
+            output = tmp_path / 'alias.zip'
+            os.link(source, output)
+    elif case == 'existing-archive':
+        output = _zip(project, tmp_path / 'prior.zip')
+    else:
+        output = tmp_path / 'prior.txt'
+        output.write_bytes(b'Previous result\n')
+
+    before_source, before_output = _snapshot(source), _snapshot(output)
+    before_project = _snapshot(project)
+    result = _calc(source, output)
+    assert _snapshot(source) == before_source, 'Refusal must preserve the input path and content'
+    assert _snapshot(output) == before_output, (
+        'Refusal must preserve the destination type and bytes'
+    )
+    assert _snapshot(project) == before_project, 'Refusal must preserve the entire source project'
+    if case == 'archive-hardlink':
+        assert source.samefile(output), 'Refusal must preserve the archive hard link'
+    if parent_alias is not None:
+        assert parent_alias.readlink() == tmp_path, 'Refusal must preserve an aliased parent'
+    assert result != 0, 'A source alias or an existing file cannot be a calc output folder'
+
+
+def _series(path):
+    header = '_data_calc.intensity_calc\n'
+    document = path.read_text()
+    assert document.count(header) == 1, 'Calc must write one series for the authored bank'
+    rows = document.split(header)[1].strip().splitlines()
+    return [tuple(map(float, row.split())) for row in rows]
+
+
+def _cell_a(project):
+    match = re.search(r'^_cell\.length_a\s+(\S+)', (project / CELL).read_text(), re.MULTILINE)
+    assert match, 'The output must include the authored cell length'
+    return float(match[1])
+
+
+def test_calc_output_keeps_external_measurements_at_final_depth(tmp_path):
+    source = _powder(tmp_path / 'source')
+    data = tmp_path / 'measurements' / 'east.xye'
+    data.parent.mkdir()
+    data.write_text(''.join(f'{x} {y} 1\n' for x, y in zip(GRID, OBSERVED, strict=True)))
+    bank = source / BANK
+    body = bank.read_text().split('loop_\n_data.time_of_flight\n', 1)[0]
+    bank.write_text(body + '_data_source.path ../measurements/east.xye\n')
+    before = _snapshot(source), data.read_bytes()
+    output = tmp_path / 'runs' / 'today' / 'kept'
+
+    assert _calc(source, output) == 0, 'Calc must accept new parent directories for its output'
+    assert (_snapshot(source), data.read_bytes()) == before, (
+        'Copying to a new depth must leave the original links and measurements intact'
+    )
+    declarations = [
+        line
+        for line in (output / BANK).read_text().splitlines()
+        if line.startswith('_data_source.path ')
+    ]
+    assert len(declarations) == 1, 'The output must retain one measured-data link'
+    linked = output / shlex.split(declarations[0])[1]
+    assert linked.resolve() == data.resolve(), (
+        'The retained link must resolve from the published folder to the original measurement'
+    )
+    reopened = edi.Project.load(output).experiments['east'].data
+    assert (tuple(reopened.axis()), tuple(reopened.intensity_meas)) == (GRID, OBSERVED), (
+        'Reopening calc output must recover the authored measured grid and observations'
+    )
+
+
+def test_calc_output_uses_and_retains_authored_fixed_precision(tmp_path):
+    cell, intercept, slope = '3.123456789', '1.23457', '-1543.2098625'
+    origin = 5000
+    source = _powder(tmp_path / 'source', cell=cell, background=intercept)
+    bank = source / BANK
+    bank.write_text(
+        bank
+        .read_text()
+        .replace('_background.origin 5001', f'_background.origin {origin}')
+        .replace(f'c0 0 {intercept}\n', f'c0 0 {intercept}\nc1 1 {slope}\n')
+    )
+    in_place = shutil.copytree(source, tmp_path / 'in-place')
+    before = _snapshot(source)
+    output = tmp_path / 'output'
+
+    assert _calc(in_place) == 0, 'The authored fixed model must calculate in place'
+    assert _calc(source, output) == 0, 'The same fixed model must calculate with an output folder'
+    # d = TOF / 1000 exceeds the largest spacing. At the final point the linear background
+    # nearly cancels. Its abscissa is x / origin - 1 (Crysta ADR-0077).
+    reference, copied = _series(in_place / BANK), _series(output / BANK)
+    assert [row[:2] for row in reference] == list(enumerate(GRID, 1)), (
+        'The in-place series must cover the authored point IDs and grid'
+    )
+    expected = [float(intercept) + float(slope) * (x / origin - 1) for x in GRID]
+    assert [row[2] for row in reference] == pytest.approx(expected, rel=5e-6, abs=1e-10), (
+        'The in-place intensities must follow the authored linear background'
+    )
+    assert copied == reference, 'Both calc modes must return the same calculated series'
+    assert _cell_a(output) == float(cell), 'The copy must retain the authored fixed cell precision'
+    assert _calc(output) == 0, 'The published fixed model must reopen and calculate'
+    assert _series(output / BANK) == reference, (
+        'Reopening the copy must recover the same precise background'
+    )
+    assert _snapshot(source) == before, 'Calculating a copy must preserve the authored input files'
+
+
+def test_calc_output_reuses_existing_folder_from_one_snapshot(tmp_path, monkeypatch):
+    source = _powder(tmp_path / 'source', cell='3.1', background='7')
+    output = _powder(tmp_path / 'output', cell='3.2', background='8')
+    calculate = edi.Analysis.calculate
+    later_cell = '5.002'
+    edits = []
+
+    def edit_source_after_calculation(analysis):
+        calculate(analysis)
+        structure = source / CELL
+        structure.write_text(
+            structure.read_text().replace('_cell.length_a 3.1', f'_cell.length_a {later_cell}')
+        )
+        edits.append(_cell_a(source))
+
+    monkeypatch.setattr(edi.Analysis, 'calculate', edit_source_after_calculation)
+    assert _calc(source, output) == 0, 'Calc must replace an existing project output folder'
+    assert edits == [float(later_cell)], 'The source edit must reach disk after the calculation'
+    assert _series(output / BANK) == [(i, x, 7) for i, x in enumerate(GRID, 1)], (
+        'The replacement must contain the series from the loaded model'
+    )
+    assert _cell_a(output) == 3.1, 'The published model must come from the same source snapshot'
+    assert _cell_a(source) == float(later_cell), 'Publishing must preserve the later source edit'
+
+
+def test_calc_output_rolls_back_existing_folder_on_publication_failure(tmp_path, monkeypatch):
+    banks = ('east', 'west')
+    source = _powder(tmp_path / 'source', cell='3.1', background='7', banks=banks)
+    output = _powder(tmp_path / 'output', cell='3.2', background='8', banks=banks)
+    assert _calc(output) == 0, 'The prior destination must contain a complete calculated snapshot'
+    before_source, before_output = _snapshot(source), _snapshot(output)
+    bank_paths = {output / 'experiments' / f'{name}.edi' for name in banks}
+    published_banks = set()
+    refused = []
+
+    def reject_output_move(move):
+        def guarded(origin, target, *args, **kwargs):
+            destination = Path(target)
+            # A folder publish can fail as a whole. A bank-by-bank writer can fail after
+            # its first file is already visible.
+            if not refused and (
+                destination == output or (published_banks and destination in bank_paths)
+            ):
+                failure = PermissionError(errno.EACCES, 'publication refused', target)
+                refused.append(failure)
+                raise failure
+            result = move(origin, target, *args, **kwargs)
+            if destination in bank_paths:
+                published_banks.add(destination)
+            return result
+
+        return guarded
+
+    monkeypatch.setattr(os, 'rename', reject_output_move(os.rename))
+    monkeypatch.setattr(os, 'replace', reject_output_move(os.replace))
+
+    try:
+        result = _calc(source, output)
+    except PermissionError as failure:
+        if not refused or failure is not refused[0]:
+            raise
+        result = 1
+    assert refused, 'The injected failure must reach a rename into the existing destination'
+    assert result != 0, 'Calc must report the publication failure'
+    assert _snapshot(output) == before_output, (
+        'A failed publish must preserve the previous snapshot'
+    )
+    assert _snapshot(source) == before_source, 'A failed publish must preserve the source'
+    assert {path.name for path in tmp_path.iterdir()} == {'source', 'output'}, (
+        'A failed publish must remove its private staging and backup folders'
+    )
