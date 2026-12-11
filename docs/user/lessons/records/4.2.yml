@@ -314,7 +314,7 @@ steps:
     check: tick:experiment.extinction.domain_radius
     tab: basic
   - title: Free the mosaic spread
-    text: Tick **Free** for **Mosaic spread**.
+    text: 'Tick **Free** for **Mosaic spread**. It is in rad⁻¹: a larger value means the blocks are tilted less.'
     page: analysis
     target: parameters.free@experiment.extinction.mosaic_spread
     check: tick:experiment.extinction.mosaic_spread

@@ -256,7 +256,7 @@
         },
         {
           "title": "Free all displacements",
-          "text": "Choose **Free · all**. **Ba** stays fixed: the constraint sets its B iso equal to that of La.",
+          "text": "Choose **Free · all**. **Ba** is not listed: the constraint sets its B iso equal to that of La.",
           "page": "analysis",
           "target": "parameters.freeHeader.free",
           "check": "free-choice:free:Atomic displacement",

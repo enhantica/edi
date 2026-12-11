@@ -229,8 +229,8 @@ steps:
   - title: Read the fit result
     expectChi2: 2.54
     text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.54, down from
-      2.87 at the start of this fit, but above the 2.48 of the model the project opened with. In the table, **Lₑ** comes out
-      negative, about -0.019°: one strain for every direction does not describe this sample.'
+      2.87 at the start of this fit. In the table, **Lₑ** comes out negative, about -0.019°: one strain for every direction
+      does not describe this sample.'
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -435,7 +435,7 @@ steps:
     tab: basic
   - title: Choose a crystallite shape
     text: 'Choose **Crystallite shape** in **Size model**. The **Form** column shows **Ellipsoid**, with its three lengths
-      along a, b and c at **∞**: with no size to take over, the shape starts too large to broaden, so the pattern stays
+      along a, b and c very large: with no size to take over, the shape starts too large to broaden, so the pattern stays
       as it was.'
     page: experiment
     target: microstructure.size_model.0
