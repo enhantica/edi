@@ -74,12 +74,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315687
+# inventory_python = 315690
 # inventory_cpp = 64
-# inventory_measured = 222261
-# inventory_unmeasured = 93490
+# inventory_measured = 222277
+# inventory_unmeasured = 93477
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119619
+# inventory_pr_python = 119622
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1528,7 +1528,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py
 0.392	tests/integration/cpp/test_ceb6_child_settings.cpp::CeB6 57.387 loads in its quarter-entry magnetic setting
 0.379	tests/integration/cpp/test_ceb6_child_settings.cpp::CeB6 62.450 loads in its quarter-entry magnetic setting
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::A loaded instrument supplies the data-load wavelength after reopen
-UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::Locked instrument identities govern native profile and data-load edits
+UNMEASURED:scoped-native-replay-without-per-case-timing	tests/integration/cpp/test_ceria_instrument_transfer.cpp::Legacy instrument provenance protects the profile and permits calibration edits
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The Birmingham ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ILL ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ISIS ceria calibration transfers to the broadened measurement
@@ -3514,18 +3514,18 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_c34_t27_structure_geomet
 0.060	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[cif-python]
 0.060	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[irf-cli]
 0.040	tests/integration/py/test_calibration_transitions.py::test_crossover_export_keeps_or_names_thermal_offset[irf-python]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_instrument_lock_follows_the_constraint_terms_experiment[constrained-dotted-name]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_instrument_lock_follows_the_constraint_terms_experiment[unrelated-short-name]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[lock-constraint-source]
-0.060	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[lock-constraint-target]
-0.050	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[lock-shared]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[remove-constraint-source]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[remove-constraint-target]
-0.040	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_refuses_a_live_relation_conflict[remove-shared]
+0.060	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_checks_live_relations[remove-constraint-source]
+0.100	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_checks_live_relations[remove-constraint-target]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_checks_live_relations[remove-shared]
+0.080	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_checks_live_relations[retain-constraint-source]
+0.100	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_checks_live_relations[retain-constraint-target]
+0.110	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_checks_live_relations[retain-shared]
+0.030	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_checks_the_exact_constraint_owner[constrained-dotted-name]
+0.030	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_checks_the_exact_constraint_owner[unrelated-short-name]
 0.390	tests/integration/py/test_calibration_transitions.py::test_python_initial_and_replaced_observations_roundtrip
 0.030	tests/integration/py/test_calibration_transitions.py::test_python_native_experiment_import_does_not_transfer_project_calibration_links
-0.150	tests/integration/py/test_calibration_transitions.py::test_second_instrument_load_replaces_an_unlocked_file[cli]
-0.030	tests/integration/py/test_calibration_transitions.py::test_second_instrument_load_replaces_an_unlocked_file[python]
+0.180	tests/integration/py/test_calibration_transitions.py::test_second_instrument_load_replaces_the_first_file[cli]
+0.030	tests/integration/py/test_calibration_transitions.py::test_second_instrument_load_replaces_the_first_file[python]
 0.140	tests/integration/py/test_case_pin_contract_controls.py::test_a_changed_start_fails_until_re_pinned_with_a_reason
 0.440	tests/integration/py/test_case_pin_contract_controls.py::test_changing_a_pin_cannot_reuse_old_source_provenance[tol_abs-committed]
 0.300	tests/integration/py/test_case_pin_contract_controls.py::test_changing_a_pin_cannot_reuse_old_source_provenance[tol_abs-later-metadata-edit]
@@ -203468,18 +203468,18 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_installer_identity.py::t
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[StartMenuDir-EasyDiffraction]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[TargetDir-@ApplicationsDirUser@/EasyDiffraction]
 0.030	tests/integration/py/test_instrument_admission_regressions.py::test_instrument_replacement_clears_the_previous_width_correction
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_locked_resolution_rejects_profile_replacement[None]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_locked_resolution_rejects_profile_replacement[PeakProfileTypeEnum.CWL_GAUSSIAN]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_locked_resolution_rejects_profile_replacement[cwl-gaussian]
+0.000	tests/integration/py/test_instrument_admission_regressions.py::test_legacy_locked_profile_can_be_replaced[None]
+0.000	tests/integration/py/test_instrument_admission_regressions.py::test_legacy_locked_profile_can_be_replaced[PeakProfileTypeEnum.CWL_GAUSSIAN]
+0.000	tests/integration/py/test_instrument_admission_regressions.py::test_legacy_locked_profile_can_be_replaced[cwl-gaussian]
+0.000	tests/integration/py/test_instrument_admission_regressions.py::test_legacy_source_refuses_ineligible_provenance[cw-zero]
+0.000	tests/integration/py/test_instrument_admission_regressions.py::test_legacy_source_refuses_ineligible_provenance[sample-width]
+0.000	tests/integration/py/test_instrument_admission_regressions.py::test_legacy_source_refuses_ineligible_provenance[tof-thermal-zero]
+0.000	tests/integration/py/test_instrument_admission_regressions.py::test_legacy_source_refuses_ineligible_provenance[tof-zero]
+0.000	tests/integration/py/test_instrument_admission_regressions.py::test_legacy_source_refuses_ineligible_provenance[unknown]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_refuses_unusable_conversion_without_hanging[high-only]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_refuses_unusable_conversion_without_hanging[no-valid-width]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_refuses_unusable_conversion_without_hanging[rounded-zero]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_refuses_unusable_conversion_without_hanging[very-fine]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_native_lock_admission_refuses_ineligible_provenance[cw-zero]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_native_lock_admission_refuses_ineligible_provenance[sample-width]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_native_lock_admission_refuses_ineligible_provenance[tof-thermal-zero]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_native_lock_admission_refuses_ineligible_provenance[tof-zero]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_native_lock_admission_refuses_ineligible_provenance[unknown]
 0.010	tests/integration/py/test_instrument_admission_regressions.py::test_pdcif_calibration_loop_transfers_supplied_powers
 0.280	tests/integration/py/test_instrument_admission_regressions.py::test_schema_three_instrument_load_writes_schema_six
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_standalone_export_refuses_to_drop_effective_calibration[cw-displacement-.instprm-(?i)displacement]
@@ -203936,7 +203936,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_instrument_round_trip_keeps_the_tof_crossover_law
 0.790	tests/integration/py/test_instrument_resolution.py::test_native_instrument_round_trip_preserves_every_table_knot[cw-table]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_instrument_round_trip_preserves_every_table_knot[tof-table]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock
+0.050	tests/integration/py/test_instrument_resolution.py::test_native_reopen_keeps_loaded_calibration_fixed_and_editable
 0.010	tests/integration/py/test_instrument_resolution.py::test_raw_gsas_profile_defect_regression_pin[hb2a-fcj-quadrature]
 0.020	tests/integration/py/test_instrument_resolution.py::test_raw_gsas_profile_defect_regression_pin[hrpd1-tof-rise-sign]
 0.030	tests/integration/py/test_instrument_resolution.py::test_raw_gsas_profile_defect_regression_pin[hrpd2-tof-rise-sign-and-edge]
@@ -205559,26 +205559,26 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_
 0.310	tests/integration/py/test_measured_experiment_protection.py::test_cli_experiment_command_inventory[python]
 0.060	tests/integration/py/test_measured_experiment_protection.py::test_cli_measured_experiment_accepts_instrument_replacement[native]
 0.250	tests/integration/py/test_measured_experiment_protection.py::test_cli_measured_experiment_accepts_instrument_replacement[python]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[instrument-free-explicit-lock]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[instrument-free-file-locked]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[instrument-slot-explicit-lock]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[instrument-slot-file-locked]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[instrument-slot-file-unlocked]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[instrument-value-explicit-lock]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[instrument-value-file-locked]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[peak-free-explicit-lock]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[peak-free-file-locked]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[peak-slot-explicit-lock]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[peak-slot-file-locked]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[peak-slot-file-unlocked]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[peak-value-explicit-lock]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[peak-value-file-locked]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[type-leaf-explicit-lock]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[type-leaf-file-locked]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[type-leaf-file-unlocked]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[type-slot-explicit-lock]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[type-slot-file-locked]
-0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_cannot_clear_calibration[type-slot-file-unlocked]
+0.010	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[instrument-free-file-fixed]
+0.050	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[instrument-free-legacy-lock]
+0.010	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[instrument-slot-file-fixed]
+0.010	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[instrument-slot-file-free]
+0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[instrument-slot-legacy-lock]
+0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[instrument-value-file-fixed]
+0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[instrument-value-legacy-lock]
+0.010	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[peak-free-file-fixed]
+0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[peak-free-legacy-lock]
+0.010	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[peak-slot-file-fixed]
+0.010	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[peak-slot-file-free]
+0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[peak-slot-legacy-lock]
+0.010	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[peak-value-file-fixed]
+0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[peak-value-legacy-lock]
+0.010	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[type-leaf-file-fixed]
+0.010	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[type-leaf-file-free]
+0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[type-leaf-legacy-lock]
+0.010	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[type-slot-file-fixed]
+0.010	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[type-slot-file-free]
+0.040	tests/integration/py/test_measured_experiment_protection.py::test_public_python_calibration_preserves_other_terms[type-slot-legacy-lock]
 0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_admission[add]
 0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_admission[add_from_cif_path]
 0.000	tests/integration/py/test_measured_experiment_protection.py::test_public_python_existing_experiment_admission[add_from_cif_str]
@@ -210775,6 +210775,9 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_claude_account_journey.py::t
 0.790	tests/system/app/test_claude_account_journey.py::test_refused_conversation_open_keeps_the_account_connected
 0.005	tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_feedback_attachment_typing.py::test_typing_with_a_real_attachment_stays_responsive
+1.120	tests/system/app/test_instrument_banks_workflow_app.py::test_data_file_column_follows_the_selected_series_run
+2.620	tests/system/app/test_instrument_banks_workflow_app.py::test_processed_wish_series_load_reaches_the_template
+2.870	tests/system/app/test_instrument_banks_workflow_app.py::test_single_block_irf_chooser_reads_the_file_once
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-setup-and-widths]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-table-widths]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-table]
@@ -211148,15 +211151,15 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_measured_experiment_protecti
 UNMEASURED:failed-in-this-run	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_actions_preserve_measured_experiment[text-counts]
 UNMEASURED:failed-in-this-run	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_actions_preserve_measured_experiment[text-drop-observations]
 UNMEASURED:failed-in-this-run	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_actions_preserve_measured_experiment[text-sigma]
-1.990	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[beamMode-explicit-lock]
+0.830	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[beamMode-legacy-lock]
 2.700	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[beamMode-loaded-instrument]
-2.200	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[peak-profile-explicit-lock]
+0.960	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[peak-profile-legacy-lock]
 1.010	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[peak-profile-loaded-instrument]
-3.090	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[radiationProbe-explicit-lock]
+2.220	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[radiationProbe-legacy-lock]
 2.660	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[radiationProbe-loaded-instrument]
-2.160	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[sampleForm-explicit-lock]
+1.030	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[sampleForm-legacy-lock]
 1.200	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[sampleForm-loaded-instrument]
-UNMEASURED:failed-in-this-run	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[text-clear-calibration-explicit-lock]
+UNMEASURED:failed-in-this-run	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[text-clear-calibration-legacy-lock]
 UNMEASURED:failed-in-this-run	tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[text-clear-calibration-loaded-instrument]
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_groups_follow_the_info_and_extra_order
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_has_the_tabulated_and_operator_derived_symbols
@@ -312202,15 +312205,14 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.070	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_files
 0.080	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_title
 0.020	tests/test_experiment_cif_blocks.py::test_the_blocks_around_the_measurement_are_passed_over
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-yes]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-all]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-no]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-yes]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_a_new_experiment_saves_with_a_loaded_instrument
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-all]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-no]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_a_new_experiment_saves_with_a_loaded_instrument
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[lock]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[unlock]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-yes]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-all]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-no]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-yes]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_calibrated_standard_cannot_be_overwritten
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_calibrated_type_and_parameter_slots
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_existing_experiment_accepts_measured_data[constant wavelength-two_theta-PdCwlData-points0]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_existing_experiment_accepts_measured_data[time-of-flight-time_of_flight-PdTofData-points1]
@@ -312262,10 +312264,11 @@ UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_experiment_edit_surface[TofReflnData]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_instrument_cli_lists_only_the_kept_operations
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_linked_observations_remain_linked_on_save
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_calibrated_standard_cannot_be_overwritten
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_native_text_import_keeps_the_held_experiments_source[add_from_cif_path]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_native_text_import_keeps_the_held_experiments_source[add_from_cif_str]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_native_text_import_keeps_the_held_experiments_source[add_from_edi_path]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[lock]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[unlock]
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_cif_fcj_table_distinguishes_omitted_apertures_from_zero[False]
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_cif_fcj_table_distinguishes_omitted_apertures_from_zero[True]
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_cif_fcj_table_requires_both_apertures[.-asym_fcj_1]

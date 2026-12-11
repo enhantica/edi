@@ -997,7 +997,6 @@ sample_broadening_summary	other-public
 # Instrument-file provenance and free-mixing FCJ instrument routes.
 BraggPdExperiment.instrument_file	other-public
 BraggPdExperiment.instrument_file_note	other-public
-BraggPdExperiment.instrument_locked	other-public
 BraggPdExperiment.load_instrument_file	other-public
 BraggPdExperiment.save_instrument_file	other-public
 CwlPseudoVoigtFcj	other-public
@@ -1009,7 +1008,6 @@ CwlPseudoVoigtFcj.broad_gauss_w	other-public
 CwlPseudoVoigtFcj.parameters	other-public
 PdExperimentBase.instrument_file	other-public
 PdExperimentBase.instrument_file_note	other-public
-PdExperimentBase.instrument_locked	other-public
 PdExperimentBase.load_instrument_file	other-public
 PdExperimentBase.save_instrument_file	other-public
 PeakProfileTypeEnum.CWL_PSEUDO_VOIGT_FCJ	other-public

@@ -135,7 +135,7 @@ UVWXYZ 0.275264 -0.393932 0.216173 0.00317 0.01240 0.00419
             ), f'The FullProf reader must recover the independent {field} on both reads.'
 
 
-def test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock(tmp_path):
+def test_native_reopen_keeps_loaded_calibration_fixed_and_editable(tmp_path):
     project = edi.Project(name='resolution')
     project.experiments.clear()
     project.structures.clear()
@@ -151,28 +151,34 @@ def test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock(tmp_path)
     )
     target = tmp_path / 'native'
     project.save_as(target)
+    saved = target / 'experiments/bank.edi'
+    text = saved.read_text()
+    assert '_instrument_file.locked' not in text, 'The writer must omit the retired lock tag.'
+    document = gemmi.cif.read_string(text)
+    document.sole_block().set_pair('_instrument_file.locked', 'yes')
+    document.write_file(str(saved))
     reopened = edi.Project.load(target)
     experiment = reopened.experiments['bank']
 
     assert experiment.instrument_file == 'gsas2_hb2a.instprm', (
         'The native project must retain the loaded instrument basename after reopening.'
     )
-    assert experiment.instrument_locked is True, (
-        'The saved instrument must reopen in the locked state.'
+    width = experiment.instrument_profile.broad_gauss_w
+    assert width.value == pytest.approx(original.instrument_profile.broad_gauss_w.value), (
+        'An older saved lock must leave the imported Gaussian width intact.'
     )
-    with pytest.raises((ValueError, RuntimeError), match=r'(?i)lock'):
-        experiment.instrument_profile.broad_gauss_w.free = True
-    assert experiment.instrument_profile.broad_gauss_w.free is False, (
-        'A refused fit edit must leave the file Gaussian width fixed.'
-    )
+    assert width.free is False, 'The file Gaussian width must reopen fixed.'
+    for column in ('two_theta', 'intensity_meas', 'intensity_meas_su'):
+        assert np.array_equal(getattr(experiment.data, column), getattr(original.data, column)), (
+            f'An older saved lock must preserve the measured {column}.'
+        )
     experiment.instrument.calib_twotheta_offset.free = True
     assert experiment.instrument.calib_twotheta_offset.free is True, (
-        'The zero offset must remain editable while the instrument file is locked.'
+        'The receiving zero offset must remain editable.'
     )
-    experiment.instrument_locked = False
     experiment.instrument_profile.broad_gauss_w.free = True
     assert experiment.instrument_profile.broad_gauss_w.free is True, (
-        'Explicit unlock must permit the loaded Gaussian width to enter a fit.'
+        'A legacy project must let the loaded Gaussian width enter a fit directly.'
     )
 
 
@@ -447,8 +453,8 @@ def test_native_instrument_round_trip_preserves_every_table_knot(tmp_path, tof):
     assert receiver.microstructure['phase'].size_gauss.value == 0.375, (
         'The foreign CIF instrument selector must leave the receiving sample width intact.'
     )
-    assert receiver.instrument_file == cif.name and receiver.instrument_locked, (
-        'A CIF instrument block must act as a named, locked foreign source.'
+    assert receiver.instrument_file == cif.name, (
+        'A CIF instrument block must retain its foreign source basename.'
     )
     check_table(_save_experiment_block(receiver, tmp_path / 'foreign'))
 
@@ -637,7 +643,7 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
     command = [sys.executable, '-m', 'edi', 'fit']
     with pytest.raises(FitPolicyViolation, match='does not resolve to a corpus case'):
         subprocess.run([*command, str(standard_path)], timeout=30, check=False)
-    _check_cli_locked_ceria_fit(tmp_path, command)
+    _check_cli_ceria_fit(tmp_path, command)
 
     sample = _analytic_gaussian_project('sample', 0.3)
     measured = sample.experiments['bank'].data
@@ -669,32 +675,26 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
     )
     parameters = instrument_parameters(target)
     for parameter in parameters:
-        parameter.free = True
+        parameter.free = False
     offset = target.instrument.calib_twotheta_offset
     offset.free = True
-    target.instrument_locked = True
-    assert target.instrument_locked and all(not parameter.free for parameter in parameters), (
-        'Explicit Lock must fix the native instrument wavelength and widths.'
+    assert all(not parameter.free for parameter in parameters), (
+        'The native instrument wavelength and widths can be fixed individually.'
     )
     assert offset.free is True and offset.value == fitted[0], (
         'I7 keeps the measurement zero offset fittable at its transported value.'
     )
     assert target.instrument_file is None, (
-        'Locking the native experiment must require no instrument file.'
+        'Fixing the native calibration must require no instrument file.'
     )
-    for owned in parameters:
-        with pytest.raises((ValueError, RuntimeError), match=r'(?i)lock'):
-            owned.free = True
-    target.instrument_locked = False
-    parameters = instrument_parameters(target)
     for parameter in parameters:
         parameter.free = True
     assert all(parameter.free for parameter in parameters), (
-        'Unlock must restore each calibrated parameter to the fit selection.'
+        'Each fixed calibration parameter can return directly to the fit selection.'
     )
 
 
-def _check_cli_locked_ceria_fit(tmp_path, command):
+def _check_cli_ceria_fit(tmp_path, command):
     case = tmp_path / 'lemans'
     shutil.copytree(
         FIXTURES.parents[2] / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project',
@@ -703,7 +703,7 @@ def _check_cli_locked_ceria_fit(tmp_path, command):
     before = edi.Project.load(case)
     template = before.experiments['sample']
 
-    def locked_values(bank):
+    def calibration(bank):
         return (
             bank.instrument.setup_wavelength.value,
             bank.instrument_profile.broad_gauss_u.value,
@@ -723,13 +723,35 @@ def _check_cli_locked_ceria_fit(tmp_path, command):
         env={**os.environ, 'OMP_NUM_THREADS': '1'},
     )
     assert completed.returncode == 0, (
-        f'The locked sample must fit through the CLI: {completed.stderr}'
+        f'The sample with fixed calibration must fit through the CLI: {completed.stderr}'
     )
     replayed = edi.Project.load(case)
     finished = replayed.experiments['sample']
-    assert finished.instrument_locked and locked_values(finished) == locked_values(template), (
-        'The persisted Le Mans sample fit must keep the standard widths and wavelength locked.'
+    assert calibration(finished) == calibration(template), (
+        'The persisted Le Mans sample fit must keep the standard widths and wavelength.'
     )
+    assert (
+        all(
+            not getattr(finished.instrument_profile, term).free
+            for term in (
+                'broad_gauss_u',
+                'broad_gauss_v',
+                'broad_gauss_w',
+                'broad_lorentz_x',
+                'broad_lorentz_y',
+                'broad_lorentz_z',
+            )
+            if getattr(finished.instrument_profile, term) is not None
+        )
+        and not finished.instrument.setup_wavelength.free
+    ), 'The persisted sample fit must keep the imported standard parameters fixed.'
+    assert finished.instrument_file == template.instrument_file, (
+        'The sample fit must preserve the imported standard provenance.'
+    )
+    for column in ('two_theta', 'intensity_meas', 'intensity_meas_su'):
+        assert np.array_equal(getattr(finished.data, column), getattr(template.data, column)), (
+            f'The sample fit must preserve the measured {column}.'
+        )
     # Balzar et al. (2004), Eq. 18 and Table 4 give 224 Å for Le Mans with standard strain.
     lorentz = math.pi / 2 * finished.microstructure['broadened'].size_lorentz.value
     gauss = (
@@ -741,5 +763,5 @@ def _check_cli_locked_ceria_fit(tmp_path, command):
     breadth = gauss * math.exp(-(ratio**2)) / math.erfc(ratio)
     size = finished.instrument.setup_wavelength.value / math.radians(breadth)
     assert size == pytest.approx(224, rel=0.05), (
-        'The locked Le Mans sample must recover the published volume-weighted size.'
+        'The fixed-calibration Le Mans fit must recover the published volume-weighted size.'
     )

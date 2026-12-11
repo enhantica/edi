@@ -198,19 +198,46 @@ def assert_instrument_file_column(experiments):
     )
     instrument = object_id(experiments, 'instrumentCell')
     holds = property_value(instrument, 'holds')
+    file_cell = text('Pages/Experiment/InstrumentFileCell.qml')
+    selector = block(file_cell, 'TableFileSelector {')
+    load = block(file_cell, 'LoadCellButton {')
     scopes = """
-const cases=[[false,{holdsInstrument:true}],[false,{holdsInstrument:false}],
-             [true,{holdsInstrument:true}],[false,null]];
-return cases.map(([scan,shown])=>{ const group={scan}; return Boolean(HOLDS); });
-""".replace('HOLDS', holds)
+const cases=[[false,false,{holdsInstrument:true,instrumentFile:''}],
+             [false,false,{holdsInstrument:true,instrumentFile:'lab.irf'}],
+             [false,false,{holdsInstrument:false,instrumentFile:''}],
+             [true,false,{holdsInstrument:true,instrumentFile:'lab.irf'}],
+             [true,true,{holdsInstrument:true,instrumentFile:'lab.irf'}],
+             [false,false,null]];
+return cases.map(([scan,series,experiment])=>{
+    function holdsInstrument(experiment) HOLDS_FUNCTION
+    const group={holdsInstrument};
+    const cell={holds:(HOLDS),experiment};
+    return [Boolean(LOAD),Boolean(SELECTOR)];
+});
+"""
+    for token, binding in (
+        ('HOLDS_FUNCTION', function_body(experiments, 'holdsInstrument')),
+        ('HOLDS', holds),
+        ('LOAD', property_value(load, 'visible')),
+        ('SELECTOR', property_value(selector, 'visible')),
+    ):
+        scopes = scopes.replace(token, binding)
     result = run_javascript('process.stdout.write(JSON.stringify((()=>{' + scopes + '})()));')
-    assert result.returncode == 0 and json.loads(result.stdout) == [True, False, False, False], (
-        'The instrument field is offered for a powder experiment, and absent for single crystal '
-        'or scan rows and when no experiment is selected'
+    assert result.returncode == 0 and json.loads(result.stdout) == [
+        [True, False],
+        [False, True],
+        [False, False],
+        [False, False],
+        [False, True],
+        [False, False],
+    ], (
+        'Eligible powder and series rows offer either Load or their filename. Single-crystal '
+        'rows, ordinary scan rows, and missing experiments show neither control.'
     )
 
     measurements = """
-const group={scan:false,project:{experimentGroups:{count:1,item:()=>experiment}}};
+const group={scan:false,holdsInstrument:row=>row.holdsInstrument,
+             project:{experimentGroups:{count:1,item:()=>experiment}}};
 const experiment={holdsInstrument:true,instrumentFile:'lab.irf'};
 const advance=text=>8*text.length, qsTr=text=>text;
 const EaStyle={Sizes:{fontPixelSize:14}}, AppSizes={tableCellMargin:5};
@@ -375,15 +402,15 @@ return observed;
         [False, 'other.edi', 'full file name', 'datasets.file.2', [['row', True, True, False]]],
         [
             True,
-            'Load data…',
-            'Load measured data into shown name from a file, a folder of a series or the web',
+            'Load',
+            'Without data, edi calculates a pattern',
             '',
             [['row', True, False, False]],
         ],
         [False, '.dat', 'full file name', 'datasets.file.2', [['scan', True, False, False]]],
     ], (
         'A populated file or extension retains the full filename in its tooltip and opens the '
-        'row replacement menu or the scan load menu. Empty simulation rows offer Load data.'
+        'row replacement menu or the scan load menu. Empty simulation rows offer Load.'
     )
     assert observations[2] == [
         [[20, 25, 35, 300, -1, 0.001, 0.001, 25], 4, 0, 0],
