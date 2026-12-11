@@ -39,6 +39,20 @@ TestCase {
         compare(rows().text(0, "mode"), "auto");
         verify(parseFloat(rows().text(0, "minD")) > 0, "Auto shows the derived d");
     }
+    function test_the_row_shows_its_colour_and_reflection_count() {
+        compare(rows().text(0, "colorIndex"), "0", "the structure's colour, as on Main");
+        const all = parseInt(rows().text(0, "reflectionsAll"));
+        const auto = parseInt(rows().text(0, "reflections"));
+        verify(auto > 0 && auto <= all, "Auto keeps some of the magnetic reflections");
+        verify(rows().setMode(0, "manual"));
+        verify(rows().setMinD(0, 1.5));
+        settled();
+        verify(parseInt(rows().text(0, "reflections")) < auto, "a larger d keeps fewer");
+        compare(parseInt(rows().text(0, "reflectionsAll")), all, "the count with no limit stays");
+        verify(rows().setMode(0, "full"));
+        settled();
+        compare(parseInt(rows().text(0, "reflections")), all, "Full keeps every one");
+    }
     function test_a_typed_d_is_refused_on_auto() {
         verify(!rows().setMinD(0, 1.5));
         compare(rows().text(0, "mode"), "auto");
