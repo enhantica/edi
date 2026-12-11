@@ -45,6 +45,21 @@ private slots:
         const auto overlay = edi_app::stacked_draw_rows(std::vector<double>(20, 0), 1, 0, 1, 36, 10, {});
         QVERIFY(overlay.size() <= 4);
         QVERIFY(std::find(overlay.begin(), overlay.end(), 10) != overlay.end());
+
+        std::vector<double> dense_rows(4000);
+        std::iota(dense_rows.begin(), dense_rows.end(), 0.0);
+        auto screen = edi_app::stacked_draw_rows(dense_rows, 0.5, 0, 4000, 400, 42, {});
+        QCOMPARE(screen.size(), std::size_t{34});
+        QCOMPARE(std::erase(screen, std::size_t{42}), std::size_t{1});
+        QCOMPARE(screen.front(), std::size_t{3999});
+        QCOMPARE(screen.back(), std::size_t{0});
+        for (std::size_t i = 1; i < screen.size(); ++i) {
+            const auto gap = screen[i - 1] - screen[i];
+            QVERIFY2(gap == 124 || gap == 125, "The 33 screen slots spread evenly between the end rows");
+        }
+        QCOMPARE(edi_app::stacked_draw_rows(dense_rows, 0.5, 0, 4000, 6, -1, {}).size(), std::size_t{2});
+        QCOMPARE(edi_app::stacked_draw_rows(dense_rows, 0.5, 0, 4000, 4800, -1, {}).size(), std::size_t{256});
+
         QVERIFY(edi_app::stacked_draw_rows(rows, 1, 0, 1, 0, 1, {}).empty());
         const double nan = std::numeric_limits<double>::quiet_NaN();
         QCOMPARE(edi_app::stacked_draw_rows(std::vector<double>{nan, 0, 1}, 1, 0, 1, 600, 0, {}),

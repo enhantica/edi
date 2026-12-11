@@ -73,14 +73,29 @@ def consumed_payload(trace, selected, rendered, spec):
         'the selected subtree is actually visible and all of its lazy/data work has settled',
     )
     if selected['key'] in {'stacked', 'map'}:
-        patterns = unique(trace, 'input').get('patterns')
+        observed_input = unique(trace, 'input')
+        patterns = observed_input.get('patterns')
         need(
-            type(patterns) is int
-            and patterns > 0
-            and published.get('loaded') == published.get('covered') == patterns
-            and consumed.get('loaded') == consumed.get('covered') == patterns
+            type(patterns) is int and patterns > 0 and patterns == observed_input.get('points'),
+            'the scan input lists every fixture dataset',
+        )
+        demanded = published.get('demanded')
+        # The receipt measures the chart rectangle, which bounds the inner plot.
+        if selected['key'] == 'stacked':
+            screen_limit = min(256, max(2, math.floor(geometry[3] / 12))) + 1
+        else:
+            screen_limit = math.ceil(geometry[3])
+        need(
+            type(demanded) is int
+            and 2 <= demanded <= min(patterns - 1, screen_limit)
+            and consumed.get('demanded') == demanded,
+            'the scan visit accepts and renders the same screen-limited viewport demand',
+        )
+        need(
+            published.get('loaded') == published.get('covered') == published['count'] == demanded
+            and consumed.get('loaded') == consumed.get('covered') == consumed['count'] == demanded
             and published.get('failed') == consumed.get('failed') == 0,
-            'scan completion covers every supplied dataset rather than a partly read/drawn view',
+            'scan completion loads and renders every demanded dataset without a failed read',
         )
     return published, consumed
 

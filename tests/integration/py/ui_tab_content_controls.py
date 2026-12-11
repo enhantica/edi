@@ -66,10 +66,12 @@ def activate(trace, state, expectations, active, publications):
                 'digest': hashlib.sha256(root.encode()).hexdigest(),
                 'reason': spec.get('reason', ''),
                 'thread': 'gui',
-                'loaded': 4000,
-                'covered': 4000,
-                'failed': 0,
             }
+            if spec['kind'] == 'ScanViewChart':
+                demanded = 3 if key[2] == 'stacked' else 4
+                publications[root].update(
+                    count=demanded, demanded=demanded, loaded=demanded, covered=demanded, failed=0
+                )
             trace.append(publications[root])
 
 
@@ -121,9 +123,11 @@ def populate_frame(trace, state, target, inventory, expectations, active, public
             'loading': 0,
             'pending': 0,
             'visual_count': 1,
-            'loaded': 4000,
-            'covered': 4000,
-            'failed': 0,
+            **{
+                field: published[field]
+                for field in ('demanded', 'loaded', 'covered', 'failed')
+                if field in published
+            },
             'witness': 'native-render-consumer',
         })
     publication = next(
@@ -137,7 +141,7 @@ def populate_frame(trace, state, target, inventory, expectations, active, public
 def with_content(trace, inventory):
     expectations = content_expectations(inventory)
     targets = tab_targets(inventory)
-    next(r for r in trace if r['event'] == 'input')['patterns'] = 4000
+    next(r for r in trace if r['event'] == 'input').update(points=4000, patterns=4000)
     active, publications = {}, {}
     for state in [r for r in trace if r['event'] == 'state']:
         activate(trace, state, expectations, active, publications)

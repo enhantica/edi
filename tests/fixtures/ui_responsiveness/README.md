@@ -108,8 +108,9 @@ experiment and scan results, preserving the loaded scan's scale.
 These are real app calculations, not injected readiness booleans or fabricated
 result records. A full scan fit is not required as preparation. Sidebar Text
 requires the selected block's text; other declared sidebar components require
-their populated controls. An absent sidebar component instead requires its
-actual invitation note. A new content type requires an explicit independent
+their populated controls. An absent sidebar component requires its invitation
+note, as does Report Info because this scan has no saved reports (ADR-0118).
+A new content type requires an explicit independent
 classification and otherwise refuses preparation. Home has static content.
 
 The producer passes this contract in `EDI_UI_TAB_CONTENT_EXPECTATIONS` and stores
@@ -141,8 +142,8 @@ Native observations must establish the following additional joins:
 * `content-publication` records one GUI-accepted immutable content model with
   `id`, `root`, `source`, `kind`, `mode`, `unit`, `count`, `digest`, `reason`, and
   `thread`. `digest` hashes that actual accepted payload, not request metadata.
-  For Stacked/Map it also records the accepted snapshot's `loaded`, `covered`
-  dataset count and `failed` count. Cached accepted publications may predate the
+  For Stacked/Map it also records the accepted snapshot's `demanded`, `loaded`,
+  `covered` and `failed` dataset counts. Cached accepted publications may predate the
   measured action. Work may finish asynchronously; there is no new worker-model
   or global-frame restriction.
 * Every real `render.contents` lists its actual selected content consumers. Each
@@ -153,8 +154,10 @@ Native observations must establish the following additional joins:
   copying the latest publication into a frame without observing its consumer is
   invalid. Aggregate `loading` and `pending` cover all work/descendant lazy
   loaders of that selected subtree and must be zero. Stacked/Map also report
-  actual applied `loaded`/`covered`/`failed`: the complete supplied dataset set
-  must be covered, including when the representation is downsampled.
+  actual applied demand and coverage. Every demanded row must be read and
+  drawn without failure, within the chart's screen limit (ADR-0041 and
+  ADR-0102 rule 6). The native scan-line fixture checks the exact Stacked
+  budget against plot height and the spread of the chosen rows.
 
 The request's `transition-publication.content_publications` includes all accepted
 models needed by that visit. Its completion frame consumes those exact native

@@ -69,7 +69,8 @@ def content_expectations(inventory, root=ROOT):
             component = re.search(r'\b' + prop + r'\s*:\s*Component\s*\{', text)
             if present and not component:
                 raise ValueError('A custom sidebar binding needs a content expectation adapter')
-            if component:
+            # The staged scan has no saved reports for Info to show (ADR-0118).
+            if component and (page, tab['key']) != ('report', 'info'):
                 expectation = {
                     'kind': 'TextTab' if tab['key'] == 'text' else 'SideBarColumn',
                     'mode': 'data',
