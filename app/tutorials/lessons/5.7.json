@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Begin on the Project page",
-          "text": "This lesson follows lessons 5.1 and 6.3. Click **Start** to begin on the Project page.",
+          "text": "This lesson follows lesson 5.1. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
