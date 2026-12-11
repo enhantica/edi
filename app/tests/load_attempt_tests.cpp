@@ -1489,6 +1489,40 @@ private slots:
             QCOMPARE(copiedRows(copies.filePath(QString::fromLatin1(name))).size(), 3);
     }
 
+    // A series of GSAS files says once that their counts were divided by the bin widths, given to detector banks or to
+    // one template.
+    void aGsasSeriesSaysOnceHowItTookTheIntensities() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const auto& [bank, tth] : {std::pair{"north", 60.0}, std::pair{"south", 90.0}})
+            for (const int run : {1, 2}) {
+                const QString path = root.filePath(QStringLiteral("%1_%2.gss").arg(QLatin1String(bank)).arg(run));
+                QVERIFY(writeGsasPoint(path, tth, "    10.0     1.0    20.0     2.0    30.0     3.0"));
+                files.append(QUrl::fromLocalFile(path));
+            }
+        for (const bool banks : {true, false}) {
+            Session session(nullptr);
+            ProjectViewModel* project = nullptr;
+            if (banks) {
+                project = twoBankProject(session, root.filePath(QStringLiteral("project")));
+            } else if ((project = freshProject(session))) {
+                QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+                QVERIFY(project->createExperiment());
+            }
+            QVERIFY2(project, qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QSignalSpy information(project, &ProjectViewModel::information);
+            QVERIFY2(wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, false)),
+                     qPrintable(project->lastError()));
+            QVERIFY(project->series());
+            QCOMPARE(std::ranges::count_if(information, [](const QList<QVariant>& one) {
+                         return one.front().toString().contains(QStringLiteral("divided by the bin widths"));
+                     }),
+                     1);
+        }
+    }
+
     // Copy, the preset for a small file, works for a series too: a saved project holds the file under scans/ and
     // reads the series there.
     void seriesLoadCopiesIntoTheProject() {

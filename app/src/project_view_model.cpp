@@ -4074,8 +4074,9 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                                 return;
                             }
                             try {
-                                file = edi::copy_gsas_point(QDir(from).filePath(QString::fromStdString(file)).toStdString(),
-                                                            target.toStdString(), whole_names);
+                                const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
+                                file = edi::copy_gsas_point(path, target.toStdString(), whole_names);
+                                gsas.bin_counts = gsas.bin_counts || divides_bin_counts(path, edi::BeamModeEnum::TIME_OF_FLIGHT);
                             } catch (const std::exception& problem) {
                                 error = QString::fromUtf8(problem.what());
                                 return;
@@ -4112,6 +4113,8 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                                 const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
                                 names.push_back(edi::copy_scan_file(path, target.toStdString(), beam_mode, extensions.size() > 1, spelled));
                                 chosen[names.back()] = path;
+                                // Every copy, not only each group's first, which the template is read from.
+                                gsas.bin_counts = gsas.bin_counts || divides_bin_counts(path, beam_mode);
                             } catch (const std::exception& problem) {
                                 error = QString::fromUtf8(problem.what());
                                 return;
