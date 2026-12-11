@@ -28,14 +28,14 @@ def notebook(case, root=ROOT):
 
 def section(record):
     tags = record['tags']
-    values = {(tag['facet'], tag['label']) for tag in tags}
+    values = {(tag['facet'], tag['value']) for tag in tags}
     if record['structure_from'] == 'hand':
         return 'Getting started'
-    if ('purpose', 'Simulation') in values:
+    if ('purpose', 'simulation') in values:
         return 'Simulation'
-    if any(('fittingMode', name) in values for name in ['Joint', 'Sequential', 'Independent']):
+    if any(('fittingMode', name) in values for name in ('joint', 'sequential', 'independent')):
         return 'Multiple datasets'
-    return 'Single crystal' if ('sampleForm', 'sc') in values else 'Powder'
+    return 'Single crystal' if ('sampleForm', 'single crystal') in values else 'Powder'
 
 
 def title_parts(record):

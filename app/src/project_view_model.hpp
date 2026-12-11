@@ -21,6 +21,7 @@
 #include "collection_origin.hpp"
 #include "scan_files.hpp"
 #include "data_load_values.hpp"
+#include "instrument_load_values.hpp"
 #include "web_data_cache.hpp"
 #include "magnetic_values.hpp"
 #include "edi/io.hpp"
@@ -511,10 +512,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // its one selected dataset's block when it has none.
     Q_INVOKABLE QList<int> instrumentBlocks(int group) const;
     // Reads an instrument file for `blocks` and proposes which of its banks each takes, by detector angle (edi
-    // ADR-0135). `error` when it cannot be read; else `direct` when there is nothing to choose, `sources` (its banks:
-    // `bank`, `label`), `banks` (one per block: `block`, `name`, `angle`, `source`, an index or -1, and `unclear`) and
-    // `notes`. Nothing changes until loadInstrumentBanks, which loads the named bank into each block as one undo step.
-    Q_INVOKABLE QVariantMap planInstrumentLoad(const QString& path, const QList<int>& blocks);
+    // ADR-0135). `error` when it cannot be read; else `direct` when there is nothing to choose, `sources` (its banks),
+    // `banks` (one per block) and `notes`. Nothing changes until loadInstrumentBanks, which loads the named bank into each block as one undo step.
+    Q_INVOKABLE edi_app::InstrumentLoadPlan planInstrumentLoad(const QString& path, const QList<int>& blocks);
     Q_INVOKABLE bool loadInstrumentBanks(const QString& path, const QList<int>& blocks, const QStringList& banks);
     int currentExperimentGroup() const { return current_group_; }
     int currentDatasetIndex() const;
@@ -1846,11 +1846,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool load = false;             // the change loaded data
         // The folder a copying load made: removed when the refusal takes the load back, the project's otherwise.
         std::shared_ptr<HeldCopy> copy;
+        // The loads whose edit this is: each ends with this calculation, loaded unless the refusal takes it back.
+        std::vector<int> loads;
     };
     std::optional<EditCalculation> edit_calculation_;
+    // A change whose calculation refused, until its queued reversal runs or the user's Undo takes it back first.
+    std::optional<EditCalculation> refused_edit_;
+    std::uint64_t refused_serial_ = 0;
     std::size_t action_undo_base_ = 0;
     bool calculation_refused_ = false;
     void undoRefusedEdit(const EditCalculation& edit, const QString& reason);
+    void settleLoads(const std::vector<int>& loads, bool loaded);
     BlockText* metadata_text_;
     CategoryListModel* categories_ = nullptr;
     CategoryListModel* report_categories_ = nullptr;
@@ -2333,6 +2339,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         if (settling.copy.owned && edit_calculation_ && edit_calculation_->load && !edit_calculation_->copy)
             edit_calculation_->copy = std::make_shared<HeldCopy>(std::move(settling.copy));
         settling.copy.transfer();
+        // Its first calculation decides whether it stays, so the load ends with that calculation.
+        if (edit_calculation_ && edit_calculation_->load && std::ranges::find(edit_calculation_->loads, load) == edit_calculation_->loads.end())
+            edit_calculation_->loads.push_back(load);
     }
     void releaseLoadCopy(int load) {
         if (const auto found = settling_loads_.find(load); found != settling_loads_.end()) found->second.copy.release();

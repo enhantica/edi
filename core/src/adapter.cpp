@@ -54,6 +54,7 @@
 #include "canonical_encoding.hpp"
 #include "assistant_project_io.hpp"  // edi-only logic: core/src-private, never installed
 #include "fullprof_project_io.hpp"
+#include "gsas_records.hpp"
 #include "crysta/broadening_bases.hpp"
 #include "crysta/normal_system.hpp"
 #include "import_symmetry.hpp"
@@ -6005,26 +6006,8 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
         throw IoError(name + " has an uncertainty below 0.0001 at x = " +
                       std::to_string(rows.x[static_cast<std::size_t>(small - rows.sigma.begin())]) +
                       ", which a scan cannot read. Load the files as separate experiments.");
-    std::ostringstream text;
-    text.imbue(std::locale::classic());
-    text.precision(std::numeric_limits<double>::max_digits10);
-    text << "# " << header.title << '\n';
-    for (const std::string& comment : comments) text << comment << '\n';
-    // In one form whatever the source's. The temperature's is the one a new extraction rule of a scan looks for; the scan's
-    // reader passes over a line with a word in it.
-    const auto plain = [&text](const char* label, std::optional<double> value) {
-        if (!value) return;
-        const auto digits = text.precision(10);
-        text << label << *value << '\n';
-        text.precision(digits);
-    };
-    plain("TEMP ", header.temperature);
-    plain("# detector_twotheta=", header.banks.front().twotheta);
-    for (std::size_t i = 0; i < rows.x.size(); ++i) text << rows.x[i] << ' ' << rows.y[i] << ' ' << rows.sigma[i] << '\n';
-    std::ofstream out(target, std::ios::binary);
-    out << text.str();
-    out.close();
-    if (!out) throw IoError(name + " could not be copied into the project");
+    // Written in series_files.cpp: this file reads a fit's results.csv, which only crysta writes.
+    detail::write_plain_copy(target.string(), header, comments, rows.x, rows.y, rows.sigma, name);
     return copied;
 }
 

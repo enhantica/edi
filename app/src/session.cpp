@@ -3710,8 +3710,8 @@ QString from_bridge(Call&& call, const QString& fallback = QString()) {
 
 }  // namespace
 
-QVariantMap Session::tag(const QString& family, const QString& token) const {
-    return tagChipMap(tagChip(family, token, QString()));
+TagChip Session::tag(const QString& family, const QString& token) const {
+    return tagChip(family, token, QString());
 }
 
 QString Session::label(const QString& uid, const QString& variant) const {

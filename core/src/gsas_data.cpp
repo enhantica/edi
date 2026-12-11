@@ -47,7 +47,7 @@ double number(std::string_view text, const std::string& where) {
 }
 
 std::string in_bank(const std::string& where, const GsasBankRecords& bank) {
-    return where + ": bank " + std::to_string(bank.number);
+    return where + ": GSAS bank " + std::to_string(bank.number);
 }
 
 // The line as a BANK record, or false for any other line. A comment or a sentence with the word in it is not one: the
