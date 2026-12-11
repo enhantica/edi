@@ -43,7 +43,6 @@ def public_case_ids():
     result = [row['id'] for row in current_cases()]
     insert = result.index('pd-neut-cwl_cosio-d20_2k') + 1
     result[insert:insert] = [NIO_TYPE_IV, *NEW_PROJECTS, LAMN_3T2]
-    result.insert(result.index('pd-neut-tof_si-sepd') + 1, SEPD_IKEDA_CARPENTER)
     result.insert(result.index('pd-neut-tof_ncaf-wish') + 1, WISH_MODE_FIT)
     # The split in 2d1e12f78 gives the calibration and sample consecutive public cases.
     ceria_start = result.index('pd-xray-cwl_pbso4-lab') + 1
