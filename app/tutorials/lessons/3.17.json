@@ -347,8 +347,8 @@
         },
         {
           "title": "Read the sample's result",
-          "expectChi2": 8.49,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.49.",
+          "expectChi2": 8.54,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.54.",
           "page": "analysis",
           "target": "fit.results.list"
         },

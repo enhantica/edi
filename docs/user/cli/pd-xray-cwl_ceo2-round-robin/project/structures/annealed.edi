@@ -4,6 +4,8 @@ _space_group.name_h_m "F m -3 m"
 _space_group.coord_system_code 1
 _space_group.it_number 225
 
+_structure.calc_method le_bail
+
 _cell.length_a 5.41153
 _cell.length_b 5.41153
 _cell.length_c 5.41153

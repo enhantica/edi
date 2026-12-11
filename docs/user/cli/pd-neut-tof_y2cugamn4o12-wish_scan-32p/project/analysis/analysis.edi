@@ -5,62 +5,21 @@ _fitting_mode.type sequential
 loop_
 _alias.id
 _alias.parameter_unique_name
-fp1_0 wish_2_9.linked_structure.y2cugamn4o12.scale
-fp1_1 wish_2_9.linked_structure.magnetic.scale
-fp2_0 wish_3_8.linked_structure.y2cugamn4o12.scale
-fp2_1 wish_3_8.linked_structure.magnetic.scale
-fp3_0 wish_4_7.linked_structure.y2cugamn4o12.scale
-fp3_1 wish_4_7.linked_structure.magnetic.scale
-fp4_0 wish_5_6.linked_structure.y2cugamn4o12.scale
-fp4_1 wish_5_6.linked_structure.magnetic.scale
-fp104_0 y2cugamn4o12.cell.length_a
-fp104_1 magnetic.cell.length_a
-fp104_2 magnetic.cell.length_b
-fp105_0 y2cugamn4o12.cell.length_c
-fp105_1 magnetic.cell.length_c
-fp106_0 magnetic.atom_site_moment.Mn1.crystalaxis_z
-fp106_1 magnetic.atom_site_moment.Mn2.crystalaxis_z
-fp106_2 magnetic.atom_site_moment.MN3.crystalaxis_z
-fp106_3 magnetic.atom_site_moment.MN4.crystalaxis_z
-fp106_4 magnetic.atom_site_moment.MN5.crystalaxis_z
-fp106_5 magnetic.atom_site_moment.MN6.crystalaxis_z
-fp106_6 magnetic.atom_site_moment.MN7.crystalaxis_z
-fp106_7 magnetic.atom_site_moment.Mn8.crystalaxis_z
-fp110_0 magnetic.atom_site_moment.Ga21.crystalaxis_z
-fp110_1 magnetic.atom_site_moment.Ga22.crystalaxis_z
-fp111_0 magnetic.atom_site_moment.Cu11.crystalaxis_z
-fp111_1 magnetic.atom_site_moment.Cu12.crystalaxis_z
-fp121_0 y2cugamn4o12.atom_site.Mn3O.adp_iso
-fp121_1 y2cugamn4o12.atom_site.Ga3O.adp_iso
-fp121_2 y2cugamn4o12.atom_site.Cu3O.adp_iso
-fp122_0 y2cugamn4o12.atom_site.Ga2T.adp_iso
-fp122_1 y2cugamn4o12.atom_site.Mn2T.adp_iso
-fp123_0 y2cugamn4o12.atom_site.Cu1.adp_iso
-fp123_1 y2cugamn4o12.atom_site.Cu2.adp_iso
+b_mn3o y2cugamn4o12_137_513.atom_site.Mn3O.adp_iso
+b_ga3o y2cugamn4o12_137_513.atom_site.Ga3O.adp_iso
+b_cu3o y2cugamn4o12_137_513.atom_site.Cu3O.adp_iso
+b_ga2t y2cugamn4o12_137_513.atom_site.Ga2T.adp_iso
+b_mn2t y2cugamn4o12_137_513.atom_site.Mn2T.adp_iso
+b_cu1 y2cugamn4o12_137_513.atom_site.Cu1.adp_iso
+b_cu2 y2cugamn4o12_137_513.atom_site.Cu2.adp_iso
 
 loop_
 _constraint.id
 _constraint.expression
-fp1_1 "fp1_1 = 106.8108 + 1 * (fp1_0 - (106.8108))"
-fp2_1 "fp2_1 = 116.4967 + 1 * (fp2_0 - (116.4967))"
-fp3_1 "fp3_1 = 119.34610000000001 + 1 * (fp3_0 - (119.34610000000001))"
-fp4_1 "fp4_1 = 135.55520000000001 + 1 * (fp4_0 - (135.55520000000001))"
-fp104_1 "fp104_1 = 7.3292159999999997 + 1 * (fp104_0 - (7.3292159999999997))"
-fp104_2 "fp104_2 = 7.3292159999999997 + 1 * (fp104_0 - (7.3292159999999997))"
-fp105_1 "fp105_1 = 7.6550029999999998 + 1 * (fp105_0 - (7.6550029999999998))"
-fp106_1 "fp106_1 = 2.181 + 1 * (fp106_0 - (2.181))"
-fp106_2 "fp106_2 = 2.181 + 1 * (fp106_0 - (2.181))"
-fp106_3 "fp106_3 = 2.181 + 1 * (fp106_0 - (2.181))"
-fp106_4 "fp106_4 = 2.181 + 1 * (fp106_0 - (2.181))"
-fp106_5 "fp106_5 = 2.181 + 1 * (fp106_0 - (2.181))"
-fp106_6 "fp106_6 = 2.181 + 1 * (fp106_0 - (2.181))"
-fp106_7 "fp106_7 = 2.181 + 1 * (fp106_0 - (2.181))"
-fp110_1 "fp110_1 = -0.058000000000000003 + 1 * (fp110_0 - (-0.058000000000000003))"
-fp111_1 "fp111_1 = -0.82399999999999995 + 1 * (fp111_0 - (-0.82399999999999995))"
-fp121_1 "fp121_1 = 1.4457 + 1 * (fp121_0 - (1.4457))"
-fp121_2 "fp121_2 = 1.4457 + 1 * (fp121_0 - (1.4457))"
-fp122_1 "fp122_1 = 1.7306299999999999 + 1 * (fp122_0 - (1.7306299999999999))"
-fp123_1 "fp123_1 = 1.00729 + 1 * (fp123_0 - (1.00729))"
+ga3o "b_ga3o = b_mn3o"
+cu3o "b_cu3o = b_mn3o"
+mn2t "b_mn2t = b_ga2t"
+cu2 "b_cu2 = b_cu1"
 
 _sequential_fit.data_dir data
 _sequential_fit.reverse false

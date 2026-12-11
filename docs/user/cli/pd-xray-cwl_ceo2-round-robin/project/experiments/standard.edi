@@ -32,7 +32,10 @@ loop_
 _linked_structure.structure_id
 _linked_structure.scale
 _linked_structure.weight_fraction
-annealed 1() 1.0
+annealed 1 1.0
+
+_peak_profile.cutoff_widths 30
+_peak_profile.function cwl_tch_pseudo_voigt_fcj
 
 _instrument_profile.broad_gauss_u 0.004()
 _instrument_profile.broad_gauss_v -0.002()
@@ -40,9 +43,7 @@ _instrument_profile.broad_gauss_w 0.002()
 _instrument_profile.broad_lorentz_x 0.01()
 _instrument_profile.broad_lorentz_y 0.02()
 _instrument_profile.asym_fcj_sl 0.02()
-_instrument_profile.asym_fcj_dl 0.02()
-_peak_profile.cutoff_widths 30
-_peak_profile.function cwl_tch_pseudo_voigt_fcj
+_instrument_profile.asym_fcj_dl 0.02
 
 _absorption.type none
 
