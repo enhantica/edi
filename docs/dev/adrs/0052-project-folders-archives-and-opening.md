@@ -96,8 +96,8 @@ not the project being read (measured with the app's software renderer, as on the
    Create project and Replace dialogs and the export's folder dialog close. A project the assistant makes itself is put
    in place in one step, without this: the description then shows the next project directly, and the Create form is
    already closing. With the next project the page shows no create under way and an empty Create form, whose folder for new
-   projects is remembered; its sidebar stays as the user left it, the tab, the groups open, the row and the scroll (the
-   owner, 2026-12-11, replacing a page that started on Main, scrolled to its top, with the Project group open). The Load menu and the window's own dialogs are left as they are. Opening another project meanwhile drops the
+   projects is remembered; it shows Main as the user left it, the groups open, the row and the scroll (the owner,
+   2026-12-11, replacing a Main scrolled to its top with the Project group open). The Load menu and the window's own dialogs are left as they are. Opening another project meanwhile drops the
    pages being built, and the replaced project's
    worker is gone with it, so nothing of the first reaches the second. Quitting stops the pages being built and starts
    none: closing the window during a tutorial brings the user's project back just before the quit, and its pages were

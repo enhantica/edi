@@ -28,10 +28,9 @@ WorkflowPage {
         function onProjectChanged() {
             page.letGo = false;
             page.textDirty = false;
-            // The sidebar stays as the user left it: the group an example or a recent project was opened from stays
-            // open at its row and scroll (the owner, 2026-12-11). Untitled work has no Extra or Text tab.
-            if (!page.created)
-                page.showSidebarTab(false);
+            page.showSidebarTab(false);
+            // Main stays as the user left it: the group an example or a recent project was opened from stays open at
+            // its row and scroll (the owner, 2026-12-11).
         }
     }
 
