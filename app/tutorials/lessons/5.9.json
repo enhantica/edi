@@ -68,11 +68,10 @@
           "check": "page:analysis"
         },
         {
-          "title": "Show Pattern",
-          "text": "Select **Pattern** in Analysis to see the calculated curve and residual.",
+          "title": "See the pattern",
+          "text": "The **Pattern** view in Analysis shows the calculated curve and the residual.",
           "page": "analysis",
-          "target": "mainArea.tab.pattern",
-          "check": "open:mainArea.tab.pattern"
+          "target": "mainArea.tab.pattern"
         },
         {
           "title": "Fit the two arms",
@@ -131,10 +130,9 @@
         },
         {
           "title": "Keep the Pattern view open",
-          "text": "Select **Pattern** to compare the new fit with the same observations.",
+          "text": "The **Pattern** view shows the new curve over the same observations.",
           "page": "analysis",
-          "target": "mainArea.tab.pattern",
-          "check": "open:mainArea.tab.pattern"
+          "target": "mainArea.tab.pattern"
         },
         {
           "title": "Refit with one arm",
