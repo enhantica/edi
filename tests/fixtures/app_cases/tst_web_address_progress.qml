@@ -157,6 +157,34 @@ TestCase {
         compare(Session.project.structures.count, 1);
     }
 
+    // Cancel closes the first connection itself, while the second address loads; the first answer never ends.
+    function test_cancel_closes_a_slow_download_while_the_next_loads() {
+        server.serveText("/slow/first.cif", "data_first\n" + "# made-up filler\n".repeat(4000));
+        verify(server.serveFile("/s/lbco.cif", structure));
+        server.hold("/slow/first.cif");
+        heldDownload("structure", "/slow/first.cif");
+        cancel().clicked();
+        address().text = server.url("/s/lbco.cif");
+        ok().clicked();
+        tryCompare(server, "dropped", 1, 5000, "Cancel closes the first download's connection");
+        compare(server.held, 0);
+        tryVerify(() => !dialog.visible, 10000, "the second address loads");
+        compare(Session.project.structures.count, 1);
+    }
+
+    // An address that gets no answer at all is left on Cancel at once, not after the request's own time limit.
+    function test_cancel_stops_a_lookup_that_gets_no_answer() {
+        server.stall("/quiet/");
+        start("structure", "/quiet/");
+        tryCompare(server, "stalled", 1, 10000);
+        verify(dialog.working);
+        cancel().clicked();
+        tryCompare(server, "dropped", 1, 5000, "Cancel closes the lookup's connection");
+        verify(!dialog.working);
+        verify(dialog.visible);
+        verify(!address().readOnly);
+    }
+
     function test_cancel_stops_the_reading() {
         verify(server.serveFile("/data/series.h5", series));
         cancelWhenReading = true;
