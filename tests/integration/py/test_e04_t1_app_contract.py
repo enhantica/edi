@@ -23,7 +23,10 @@ from tests.fixtures import experiment_blocks
 from tests.fixtures.e04_t1.project_actor import ORACLE, REGISTRY, is_verification
 from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
 from tests.fixtures.metadata_transition import d20_background, schema_six_inputs
-from tests.fixtures.metadata_transition.source_bytes import read_previous
+from tests.fixtures.metadata_transition.source_bytes import (
+    previous_example_description,
+    read_previous,
+)
 from tests.fixtures.online_links.hdf5 import archive_members
 from tests.fixtures.stop_defaults import example_inputs
 from tests.integration.py.ci_runner_contract import self_hosted_runners
@@ -1153,8 +1156,8 @@ def oracle_input_bytes(path):
     }:
         data = experiment_blocks.read_source(path)
         if name.as_posix() in schema_six_inputs.rows():
-            return schema_six_inputs.previous_bytes(name, data, require_current=True)
-        return data
+            data = schema_six_inputs.previous_bytes(name, data, require_current=True)
+        return previous_example_description(data)
     if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
         'pd-neut-cwl_cosio-d20_2k',
         'pd-neut-cwl_cosio-d20_scan-213f',
@@ -1254,13 +1257,14 @@ def assert_nio_catalogue_input(nio, case):
 
 def registry_order_with_additions(oracle):
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
-        APP_ONLY_IDS,
         CEB6,
         D20_LINKED_SCAN,
         HO_NI,
         LAMN_3T2,
         LBCO_WEB,
         NIO_TYPE_IV,
+        SYNTHETIC_WISH_SERIES,
+        WISH_SERIES,
     )
 
     expected_ids = [project['id'] for project in oracle['projects']]
@@ -1274,7 +1278,7 @@ def registry_order_with_additions(oracle):
         (LBCO_WEB, 'pd-neut-cwl_lbco-hrpt_nexus'),
         ('pd-neut-cwl_lbco-hrpt_nexus', 'pd-neut-cwl_lbco-hrpt_h5'),
         ('pd-neut-cwl_cosio-d20_scan-213f', D20_LINKED_SCAN),
-        APP_ONLY_IDS,
+        (SYNTHETIC_WISH_SERIES, WISH_SERIES),
     ]:
         expected_ids.insert(expected_ids.index(predecessor) + 1, addition)
     return expected_ids
@@ -1325,7 +1329,7 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     ]
     app_only_ids = list(APP_ONLY_IDS)
     assert oracle['app_only_ids'] == app_only_ids, (
-        'The two declared large series are the app-only examples beside the shared catalogue'
+        'The measured WISH series is the sole app-only example beside the shared catalogue'
     )
     assert [row['id'] for row in registry['projects'] if row.get('app-only')] == app_only_ids, (
         'The registry must refuse every app-only entry outside the declared list'

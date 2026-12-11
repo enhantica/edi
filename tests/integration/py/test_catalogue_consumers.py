@@ -3,6 +3,7 @@
 import re
 from pathlib import Path
 
+from tests.fixtures.example_catalogue.current_selection import SYNTHETIC_WISH_SERIES
 from tests.integration.py.test_example_catalogue import app_cases
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -56,7 +57,10 @@ def test_live_actors_request_only_bundled_example_ids():
             'Catalogue precondition: literal and indirect QML, native, Python and browser '
             'requests for a removed example must fail before their behavioural assertions'
         )
-    assert not requests(f'Examples.fixture(Session, "{removed}")'), (
+    assert SYNTHETIC_WISH_SERIES in (
+        requests(f'Session.openExample("{SYNTHETIC_WISH_SERIES}")') - bundled
+    ), 'Catalogue precondition: requesting the synthetic WISH fixture by example ID must fail'
+    assert not requests(f'Examples.fixture(Session, "{SYNTHETIC_WISH_SERIES}")'), (
         'Catalogue precondition: a retained fixture uses the file-project boundary'
     )
     assert not requests(f'const rows = [{{example: "{removed}", fixture: true}}]'), (
