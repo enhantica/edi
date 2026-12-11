@@ -2484,7 +2484,8 @@ Popup {
                 found.push({
                     name: item.objectName || qsTr("a dialog control"),
                     rect: label && !occupied ? panel.labelInkRect(label) : ItemLocator.visibleRect(item),
-                    popup
+                    popup,
+                    yieldsLast: !occupied
                 });
                 return;
             }
