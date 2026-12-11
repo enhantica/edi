@@ -8,6 +8,7 @@ import zipfile
 from decimal import Decimal
 from pathlib import Path
 
+from tests.fixtures.experiment_blocks import historical_pin_bytes
 from tests.fixtures.path_keys import repository_key
 
 HERE = Path(__file__).parent
@@ -43,6 +44,17 @@ JOINT_WEIGHT_PINS = {
 }
 
 
+# The exact pre-grouping documents at 7ea4f0330^ and 3ebb00f78^.
+BEER_PRE_GROUPING = {
+    'pd-neut-tof_ferrite-austenite-beer': (
+        '8c46d1b83e990157b52c4e41a7b089e55ac1248bca34e94ad998aeedff96ce6f'
+    ),
+    'pd-neut-tof_ferrite-austenite-beer_joint': (
+        '9aad1bc1e560c1521fe1ab12a30ad9052bff00bb83b6583304ad09763ba30731'
+    ),
+}
+
+
 def before_joint_weight_normalization(name, data):
     """Undo only the exact metric changes authorized by Crysta ADR-0150."""
     path = Path(repository_key(name))
@@ -60,7 +72,12 @@ def before_joint_weight_normalization(name, data):
         if prior.count(current) != 1:
             return data
         prior = prior.replace(current, f'"value": {old},'.encode(), 1)
-    assert hashlib.sha256(prior).hexdigest() == digest, (
+    prior_digest = hashlib.sha256(prior).hexdigest()
+    pre_grouping = BEER_PRE_GROUPING.get(path.parent.name)
+    if pre_grouping is not None and prior_digest == digest:
+        prior = historical_pin_bytes(path, prior)
+        prior_digest = hashlib.sha256(prior).hexdigest()
+    assert prior_digest == (pre_grouping or digest), (
         'The weight-normalization projection must recover every committed source byte'
     )
     return prior

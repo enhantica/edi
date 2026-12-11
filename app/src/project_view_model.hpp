@@ -21,6 +21,7 @@
 #include "collection_origin.hpp"
 #include "scan_files.hpp"
 #include "data_load_values.hpp"
+#include "instrument_load_values.hpp"
 #include "web_data_cache.hpp"
 #include "magnetic_values.hpp"
 #include "edi/io.hpp"
@@ -511,10 +512,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // its one selected dataset's block when it has none.
     Q_INVOKABLE QList<int> instrumentBlocks(int group) const;
     // Reads an instrument file for `blocks` and proposes which of its banks each takes, by detector angle (edi
-    // ADR-0135). `error` when it cannot be read; else `direct` when there is nothing to choose, `sources` (its banks:
-    // `bank`, `label`), `banks` (one per block: `block`, `name`, `angle`, `source`, an index or -1, and `unclear`) and
-    // `notes`. Nothing changes until loadInstrumentBanks, which loads the named bank into each block as one undo step.
-    Q_INVOKABLE QVariantMap planInstrumentLoad(const QString& path, const QList<int>& blocks);
+    // ADR-0135). `error` when it cannot be read; else `direct` when there is nothing to choose, `sources` (its banks),
+    // `banks` (one per block) and `notes`. Nothing changes until loadInstrumentBanks, which loads the named bank into each block as one undo step.
+    Q_INVOKABLE edi_app::InstrumentLoadPlan planInstrumentLoad(const QString& path, const QList<int>& blocks);
     Q_INVOKABLE bool loadInstrumentBanks(const QString& path, const QList<int>& blocks, const QStringList& banks);
     int currentExperimentGroup() const { return current_group_; }
     int currentDatasetIndex() const;
