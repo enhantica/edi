@@ -50,8 +50,6 @@ class ParameterItem : public QObject {
     // True for an auto-mode background's point intensity or term coefficient (ADR-0040): the estimate owns the value,
     // so a page shows it locked and a value write refuses; it can still be freed or fixed.
     Q_PROPERTY(bool estimated READ isEstimated NOTIFY estimatedChanged)
-    // An item of a locked instrument (ADR-0129): fixed, and shown locked until the instrument is unlocked.
-    Q_PROPERTY(bool instrumentLocked READ isInstrumentLocked NOTIFY instrumentLockedChanged)
     // A start value nobody set yet (Parameter::placeholder, edi ADR-0126): the editor writes the shown spelling too.
     Q_PROPERTY(bool placeholder READ isPlaceholder NOTIFY placeholderChanged)
     // Why the value is non-physical though in range (an anisotropic tensor with a negative eigenvalue); empty if not.
@@ -128,7 +126,7 @@ class ParameterItem : public QObject {
     void setValue(double value);
     double uncertainty() const { return uncertainty_.value_or(0.0); }
     bool hasUncertainty() const { return uncertainty_.has_value(); }
-    bool isFree() const { return free_ && !instrument_locked_; }
+    bool isFree() const { return free_; }
     void setFree(bool free);
     bool isShared() const { return shared_; }
     bool isSharedFollower() const { return shared_follower_; }
@@ -152,8 +150,6 @@ class ParameterItem : public QObject {
     bool isHidden() const { return hidden_; }
     void setHidden(bool hidden) { hidden_ = hidden; }
     bool isEstimated() const { return estimated_; }
-    bool isInstrumentLocked() const { return instrument_locked_; }
-    void setInstrumentLocked(bool locked);
     bool isPlaceholder() const { return placeholder_; }
     // Set by the registry at each publish, as the mode changes while the parameter stays shown.
     void setEstimated(bool estimated);
@@ -266,7 +262,6 @@ class ParameterItem : public QObject {
     void fitReasonChanged();
     void fitGroupChanged();
     void estimatedChanged();
-    void instrumentLockedChanged();
     void placeholderChanged();
     void domainWarningChanged();
     void lastErrorChanged();
@@ -311,7 +306,6 @@ class ParameterItem : public QObject {
     QString fit_reason_;
     int fit_group_ = NoGroup;
     bool estimated_ = false;
-    bool instrument_locked_ = false;
     bool placeholder_ = false;
     QString domain_warning_;
     QString last_error_;

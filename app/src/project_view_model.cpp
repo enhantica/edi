@@ -6336,15 +6336,7 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
             const QString item = QString::fromStdString(value.item);
             if (seen.contains(item)) continue;
             seen.insert(item);
-            question.essentials.append(DataLoadEssential{item, value.value, value.present, value.optional, {}});
-        }
-        // The values an instrument file supplied, shown filled for an OK (edi ADR-0129).
-        for (const edi::EssentialValue& value : edi::essential_values(*preview.experiment)) {
-            const QString item = QString::fromStdString(value.item);
-            if (value.source.empty() || seen.contains(item)) continue;
-            seen.insert(item);
-            question.essentials.append(DataLoadEssential{item, value.value, value.present, value.optional,
-                                                         QString::fromStdString(value.source)});
+            question.essentials.append(DataLoadEssential{item, value.value, value.present, value.optional});
         }
         const edi::BraggPdExperiment& experiment = *preview.experiment;
         const bool powder = experiment.experiment_type.effective_sample_form() == edi::SampleFormEnum::POWDER;

@@ -2805,7 +2805,7 @@ QList<SavedInstrumentTerm> Session::savedInstrumentTerms(const QString& folder) 
         for (const auto& experiment : saved.experiments) {
             const QString name = QString::fromStdString(experiment->name);
             for (const edi::InstrumentTerm& term : edi::instrument_terms(*experiment)) {
-                out.append({name, QString::fromStdString(term.tag), term.value, term.locked});
+                out.append({name, QString::fromStdString(term.tag), term.value});
             }
         }
     } catch (const std::exception&) {

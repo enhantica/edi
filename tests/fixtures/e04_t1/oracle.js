@@ -288288,7 +288288,6 @@ var frozen = {
         },
         "_instrument_file.name": "lemans.irf",
         "_instrument_file.format": "fullprof-irf",
-        "_instrument_file.locked": "yes",
         "_background.type": "chebyshev",
         "_background.x_min": {
           "value": 20.0,

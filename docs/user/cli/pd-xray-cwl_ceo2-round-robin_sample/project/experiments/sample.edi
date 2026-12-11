@@ -14,7 +14,6 @@ _instrument.setup_wavelength_2_to_1_ratio 0.5
 
 _instrument_file.name lemans.irf
 _instrument_file.format fullprof-irf
-_instrument_file.locked yes
 
 loop_
 _instrument_file_item.tag

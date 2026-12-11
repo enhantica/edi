@@ -41,9 +41,9 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("iso_rotationalmode"), {T::Basic}},
         {QStringLiteral("atom_site_moment"), {T::Basic}},
         {QStringLiteral("data_range"), {T::Basic}},       {QStringLiteral("instrument"), {T::Basic}},
-        // Peak profile: the profile and its cutoff, the instrument's part and each phase's microstructure in one group
-        // (owner, 2026-12-06).
-        {QStringLiteral("peak_profile"), {T::Basic}},
+        // Peak profile: the profile, the instrument's part and each phase's microstructure in one group (owner,
+        // 2026-12-06). Its Extra part: the cutoff (owner, 2026-12-10).
+        {QStringLiteral("peak_profile"), {T::Basic, true}},
         {QStringLiteral("background"), {T::Basic}},
         // The estimate's settings, of use only with measured data (the owner, 2026-10-27).
         {QStringLiteral("background_estimate"), {T::Extras, false, true}},

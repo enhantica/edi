@@ -3046,13 +3046,6 @@
           "items": [
             "note"
           ]
-        },
-        {
-          "member": "ExperimentBase::instrument_file_locked",
-          "type": "std::string",
-          "items": [
-            "locked"
-          ]
         }
       ],
       "owner": "ExperimentBase"
@@ -7655,11 +7648,6 @@
     },
     {
       "member": "ExperimentBase::instrument_file_note",
-      "type": "std::string",
-      "category": "_instrument_file"
-    },
-    {
-      "member": "ExperimentBase::instrument_file_locked",
       "type": "std::string",
       "category": "_instrument_file"
     },

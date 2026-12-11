@@ -312202,6 +312202,15 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.070	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_files
 0.080	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_title
 0.020	tests/test_experiment_cif_blocks.py::test_the_blocks_around_the_measurement_are_passed_over
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-yes]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-all]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-no]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-yes]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-all]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-no]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_a_new_experiment_saves_with_a_loaded_instrument
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[lock]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[unlock]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_calibrated_type_and_parameter_slots
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_existing_experiment_accepts_measured_data[constant wavelength-two_theta-PdCwlData-points0]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_existing_experiment_accepts_measured_data[time-of-flight-time_of_flight-PdTofData-points1]
@@ -312253,8 +312262,7 @@ UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_experiment_edit_surface[TofReflnData]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_instrument_cli_lists_only_the_kept_operations
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_linked_observations_remain_linked_on_save
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_locked_standard_cannot_be_overwritten
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_locked_tof_values_refuse_whole_parameter_assignment
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_calibrated_standard_cannot_be_overwritten
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_native_text_import_keeps_the_held_experiments_source[add_from_cif_path]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_native_text_import_keeps_the_held_experiments_source[add_from_cif_str]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_native_text_import_keeps_the_held_experiments_source[add_from_edi_path]
@@ -312293,18 +312301,8 @@ UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_f
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_fullprof_table_shared_column_keeps_refinement[sample-Y-broad_lorentz_y-broad_lorentz_size-4]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_assigning_measured_data_replaces_a_calculation_range[False]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_assigning_measured_data_replaces_a_calculation_range[True]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_calculated_shared_group_save_holds_both_calibrations[0]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_calculated_shared_group_save_holds_both_calibrations[1]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_cw_standalone_names_a_correction_on_a_different_basis[table]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_cw_standalone_names_a_correction_on_a_different_basis[two-theta]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_explicit_lock_keeps_calibration_selection_for_unlock[False-1]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_explicit_lock_keeps_calibration_selection_for_unlock[False-2]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_explicit_lock_keeps_calibration_selection_for_unlock[False-3]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_explicit_lock_keeps_calibration_selection_for_unlock[False-4]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_explicit_lock_keeps_calibration_selection_for_unlock[True-1]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_explicit_lock_keeps_calibration_selection_for_unlock[True-2]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_explicit_lock_keeps_calibration_selection_for_unlock[True-3]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_explicit_lock_keeps_calibration_selection_for_unlock[True-4]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_fullprof_int_wavelength_uses_fortran_decimals[False-+.124D1 0 0-1 0 0 100 1 1-True]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_fullprof_int_wavelength_uses_fortran_decimals[False-0x1.4p0 0 0-1 0 0 100 1 1-False]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_fullprof_int_wavelength_uses_fortran_decimals[True-0 0 0-+1 0 0 +1.D2 +1.d0 +1D0 +.124D1 2D1-True]
@@ -312317,7 +312315,6 @@ UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_fullprof_pcr_and_irf_use_the_same_decimal_notation[1.24Q0-False]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_fullprof_refuses_a_free_z_without_publishing
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_fullprof_refuses_equal_active_wavelengths_on_export
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_instrument_file_setup_is_available_once_on_a_new_experiment
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_invalid_wave_triplet_is_refused_before_application[-1-1.35-0-1]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_invalid_wave_triplet_is_refused_before_application[-1-1.35-0-2]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_invalid_wave_triplet_is_refused_before_application[-1-1.35-0-3]
@@ -312342,8 +312339,6 @@ UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_invalid_wave_triplet_is_refused_before_application[1.24-1.35--0.5-2]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_invalid_wave_triplet_is_refused_before_application[1.24-1.35--0.5-3]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_invalid_wave_triplet_is_refused_before_application[1.24-1.35--0.5-4]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_joint_fit_keeps_the_locked_shared_follower_and_its_group
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_manual_lock_suspends_fitted_corrections_without_changing_provenance
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_native_cw_fullprof_export_preserves_active_width_law[False-tan-tan-0-0]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_native_cw_fullprof_export_preserves_active_width_law[False-tan-tan-0.1-1]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_native_cw_fullprof_export_preserves_active_width_law[False-tan-two_theta-0-2]
@@ -312371,7 +312366,6 @@ UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_paired_neutron_wavelength_refinement_stays_pcr_owned[True-4]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_pcr_checks_wavelength_values_before_file_overrides[calibration]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_pcr_checks_wavelength_values_before_file_overrides[ratio]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_pcr_linked_v_and_w_can_be_locked_saved_and_used_for_a_sample_fit
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_pcr_refinement_count_uses_emitted_ordinals[adds-False-0-broad_gauss_u-broad_gauss_strain]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_pcr_refinement_count_uses_emitted_ordinals[adds-False-3-broad_lorentz_x-broad_lorentz_strain]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_pcr_refinement_count_uses_emitted_ordinals[adds-False-4-broad_lorentz_y-broad_lorentz_size]
@@ -312390,11 +312384,11 @@ UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_pcr_refinement_count_uses_emitted_ordinals[survives_elsewhere-True-0-broad_gauss_u-broad_gauss_strain]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_pcr_refinement_count_uses_emitted_ordinals[survives_elsewhere-True-3-broad_lorentz_x-broad_lorentz_strain]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_pcr_refinement_count_uses_emitted_ordinals[survives_elsewhere-True-4-broad_lorentz_y-broad_lorentz_size]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_sources_keep_angular_widths_and_hold_incoming_relations[cif]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_sources_keep_angular_widths_and_hold_incoming_relations[instprm]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_sources_keep_angular_widths_and_hold_incoming_relations[irf]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_sources_keep_angular_widths_and_hold_incoming_relations[maud]
-UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_sources_keep_angular_widths_and_hold_incoming_relations[prm]
+UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_sources_keep_angular_widths_and_take_relations[cif]
+UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_sources_keep_angular_widths_and_take_relations[instprm]
+UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_sources_keep_angular_widths_and_take_relations[irf]
+UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_sources_keep_angular_widths_and_take_relations[maud]
+UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_sources_keep_angular_widths_and_take_relations[prm]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_standalone_crossover_exports_thermal_calibration_corrections
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_standalone_cw_table_carries_a_wavelength_without_irf_provenance[cif]
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange.py::test_standalone_cw_table_carries_a_wavelength_without_irf_provenance[native]

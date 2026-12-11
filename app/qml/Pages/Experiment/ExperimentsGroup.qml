@@ -507,7 +507,7 @@ SideBarGroup {
             fontIcon: "ed:settings-file"
             text: qsTr("Load instrument file…")
             hint: ".irf .prm .instprm .par .cif"
-            toolTip: qsTr("Replace the instrument resolution with one from FullProf, GSAS, GSAS-II, MAUD or a CIF with an instrument block, locked")
+            toolTip: qsTr("Replace the instrument resolution with one from FullProf, GSAS, GSAS-II, MAUD or a CIF with an instrument block")
             onTriggered: {
                 instrumentDialog.experiment = instrumentMenu.target;
                 instrumentDialog.blocks = instrumentMenu.blocks;

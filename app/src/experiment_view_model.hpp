@@ -233,12 +233,9 @@ class ExperimentViewModel : public QObject {
     // Load data… reads the experiment's measured data. `dataFile` names the plain-data file, where one exists.
     Q_PROPERTY(bool canLoadData READ canLoadData NOTIFY canLoadDataChanged)
     Q_PROPERTY(QString dataFile READ dataFile CONSTANT)
-    // ADR-0129: the instrument file the resolution came from (empty without one), whether the instrument parameters are
-    // locked ("locked" or "unlocked"), and whether this experiment holds an instrument resolution at all (a powder
-    // pattern's). Lock works whatever the source: a file or the experiment's own terms.
+    // ADR-0129: the instrument file the resolution came from (empty without one), and whether this experiment holds an
+    // instrument resolution at all (a powder pattern's).
     Q_PROPERTY(QString instrumentFile READ instrumentFile NOTIFY instrumentFileChanged)
-    Q_PROPERTY(QString instrumentLock READ instrumentLock WRITE setInstrumentLock NOTIFY instrumentLockChanged)
-    Q_PROPERTY(edi_app::OptionListModel* instrumentLockOptions READ instrumentLockOptions CONSTANT)
     Q_PROPERTY(bool holdsInstrument READ holdsInstrument NOTIFY holdsInstrumentChanged)
     Q_PROPERTY(bool canLoadInstrument READ canLoadInstrument NOTIFY canLoadInstrumentChanged)
     // The Load and Export dialogs' name filters, one per format of the registry (instrument_formats), the readable ones
@@ -431,16 +428,13 @@ class ExperimentViewModel : public QObject {
     bool canLoadData() const { return can_load_data_; }
     QString dataFile() const { return QString::fromStdString(experiment_.data_file); }
     QString instrumentFile() const { return instrument_file_; }
-    QString instrumentLock() const { return instrument_lock_; }
-    void setInstrumentLock(const QString& token);
-    OptionListModel* instrumentLockOptions() const { return instrument_lock_options_; }
     bool holdsInstrument() const { return holds_instrument_; }
     bool canLoadInstrument() const { return can_load_instrument_; }
     static QStringList instrumentFileFilters();
     bool resolutionTable() const { return resolution_table_; }
     PeakTableListModel* peakTableRows() const { return peak_table_rows_; }
     static QStringList instrumentExportFilters();
-    // Load takes one bank of an instrument file (empty for a one-bank file), locked, as one undoable step; Export writes
+    // Load takes one bank of an instrument file (empty for a one-bank file), as one undoable step; Export writes
     // the instrument part in the format of the path's suffix. Each answers whether it did, else lastError says why.
     Q_INVOKABLE bool loadInstrumentFile(const QString& path, const QString& bank);
     Q_INVOKABLE bool exportInstrument(const QString& path);
@@ -575,7 +569,6 @@ class ExperimentViewModel : public QObject {
    signals:
     void calculationOnlyChanged();
     void instrumentFileChanged();
-    void instrumentLockChanged();
     void holdsInstrumentChanged();
     void canLoadInstrumentChanged();
     void resolutionTableChanged();
@@ -673,12 +666,10 @@ class ExperimentViewModel : public QObject {
     ProjectEditor& editor_;
     bool can_load_data_ = false;
     QString instrument_file_;
-    QString instrument_lock_;
     bool holds_instrument_ = false;
     bool can_load_instrument_ = false;
     bool resolution_table_ = false;
     PeakTableListModel* peak_table_rows_;
-    OptionListModel* instrument_lock_options_ = nullptr;
     ParameterRegistry& registry_;
     QString name_, peak_type_, absorption_type_, background_type_, linked_structure_id_, last_error_, fit_outcome_;
     double background_origin_ = qQNaN(), background_x_min_ = qQNaN(), background_x_max_ = qQNaN();

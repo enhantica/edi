@@ -171,7 +171,7 @@ Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
         // A term the format has no place for, or the file leaves out, is held at zero and never counted as given.
         bank.item("_instrument.calib_d_to_tof_quadratic", value("difA", 0.), given("difA"));
         bank.item("_instrument.calib_d_to_tof_reciprocal", 0., false);
-        // The zero is the instrument's in GSAS-II: taken on load, never locked (I7).
+        // The zero is the instrument's in GSAS-II: taken on load (I7).
         if (given("Zero")) bank.item("_instrument.calib_d_to_tof_offset", value("Zero"));
         // GSAS-II's α is α₁/d alone (GSASIIpwd); edi's α₀ is then 0.
         bank.item("_instrument_profile.rise_alpha_0", 0., false);
