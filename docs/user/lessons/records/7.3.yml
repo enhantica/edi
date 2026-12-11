@@ -693,14 +693,18 @@ steps:
     ):
         near(f'peak {name}', actual.value, expected.value, tolerance)
     # TCH X and Y are the Lorentzian strain and size
-    def lorentz(experiment, term, width):
-        """The profile's Lorentzian term with the structure's own, where the project holds it apart."""
-        rows = experiment.microstructure
-        own = [getattr(row, width).value or 0 for row in rows.values()]
-        return getattr(experiment.instrument_profile, term).value + sum(own)
+    def strain(experiment):
+        """The profile's Lorentzian strain with the structure's own, where the project holds it apart."""
+        own = [row.strain_lorentz.value or 0 for row in experiment.microstructure.values()]
+        return experiment.instrument_profile.broad_lorentz_x.value + sum(own)
 
-    near('Lorentzian strain', lorentz(e, 'broad_lorentz_x', 'strain_lorentz'), lorentz(f, 'broad_lorentz_x', 'strain_lorentz'), 0)
-    near('Lorentzian size', lorentz(e, 'broad_lorentz_y', 'size_lorentz'), lorentz(f, 'broad_lorentz_y', 'size_lorentz'), 0.002)
+    def size(experiment):
+        """The profile's Lorentzian size with the structure's own, where the project holds it apart."""
+        own = [row.size_lorentz.value or 0 for row in experiment.microstructure.values()]
+        return experiment.instrument_profile.broad_lorentz_y.value + sum(own)
+
+    near('Lorentzian strain', strain(e), strain(f), 0)
+    near('Lorentzian size', size(e), size(f), 0.002)
     check('linked structures and whether they are enabled',
           [(link.structure_id, link.enabled) for link in e.linked_structures]
           == [(link.structure_id, link.enabled) for link in f.linked_structures])
