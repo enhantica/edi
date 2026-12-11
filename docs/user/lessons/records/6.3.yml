@@ -203,8 +203,8 @@ steps:
   explain: Rwp of all the banks together is about 7.69 %. Each pair of banks has its own Rwp, between about 4.65 % and 8.28
     %.
   python: "# Keep each pair's TOF linear before the fit, to compare at the next step\nbefore = {e.name: e.instrument.calib_d_to_tof_linear.value\
-    \ for e in project.experiments}\n# and each pair's own scale of ncaf, 40 for every pair at the start\nbefore_scale = {e.name:\
-    \ e.linked_structures['ncaf'].scale.value for e in project.experiments}\nresult = project.analysis.fit()\n# The results\
+    \ for e in wish.banks}\n# and each pair's own scale of ncaf, 40 for every pair at the start\nbefore_scale = {e.name:\
+    \ e.linked_structures['ncaf'].scale.value for e in wish.banks}\nresult = project.analysis.fit()\n# The results\
     \ view is HTML that loads a library from the internet. Open the notebook\n# in Jupyter or VS Code with an internet connection\
     \ to see it.\nproject.display.fit.results()\n# Rwp of each pair of banks, then of all the banks together\nfor bank in\
     \ result.banks:\n    print(bank.name, bank.n_points, 'points, Rwp', round(bank.rwp * 100, 2), '%')\nprint('all banks:\
