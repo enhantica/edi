@@ -1169,6 +1169,14 @@ Popup {
                     adps.setType(row, argument);
                 return;
             }
+        case "report-saved":
+            {
+                // Pressed once: a save under way disables the button.
+                const button = panel.locate("report.save");
+                if (button !== null && button.enabled)
+                    panel.press(button);
+                return;
+            }
         case "open":
             {
                 const item = panel.locate(argument);
@@ -1588,6 +1596,12 @@ Popup {
                 }
                 return true;
             }
+        case "report-saved":
+            // Every ticked format's file is written and holds the project as it is.
+            return ["html", "pdf", "cif"].every(format => {
+                const path = panel.locate(`report.path.${format}`);
+                return path !== null && (!path.box.checked || (path.shown && path.saved.state === "current"));
+            });
         case "open":
             {
                 // A group unfolded, or a tab chosen.
@@ -2078,6 +2092,8 @@ Popup {
             return qsTr("Enter %1 as the scale first.").arg(value);
         case "adp-iso":
             return qsTr("Enter %1 as every site's displacement first.").arg(argument);
+        case "report-saved":
+            return qsTr("Click Save report first.");
         case "adp-type":
             return qsTr("Choose %1 as every site's displacement type first.").arg(argument);
         case "sites":
