@@ -26,10 +26,13 @@ target_include_directories(edi_core
         ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 # miniz is vendored code: a system header, so edi's warning set does not reach it.
-target_include_directories(edi_core SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniz)
+target_include_directories(edi_core SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniz
+                                                     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/pugixml)
 # miniz (core/third_party/miniz, edi ADR-0052) reads and writes project archives; without zlib's names it cannot
 # clash with the zlib Qt links.
 target_compile_definitions(edi_core PRIVATE MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
+# pugixml (core/third_party/pugixml, ADR-0137) reads the XML inside Bruker .brml files; edi uses no XPath.
+target_compile_definitions(edi_core PRIVATE PUGIXML_NO_XPATH)
 # crysta's public headers use C++20 (e.g. <numbers>), so the core (which consumes them through the
 # adapter) compiles as C++20; the edi model surface itself stays plain value types.
 target_compile_features(edi_core PUBLIC cxx_std_20)
