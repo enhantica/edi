@@ -42,8 +42,8 @@ start:
     - data/{45350..45381}-{2_9,3_8,4_7,5_6}raw.xye (128 files across all point and bank combinations)
     - experiments/wish.edi
     - project.edi
-    - structures/magnetic.edi
     - structures/y2cugamn4o12.edi
+    - structures/y2cugamn4o12_137_513.edi
 steps:
 - id: step-01
   action: Open the supplied WISH scan template.
@@ -127,17 +127,17 @@ steps:
     # Point 45350: one file for each of its four banks
     print(sorted(f.name for f in Path(project.location, 'data').glob('45350-*')))
     # One structure with one cell length a for all four banks...
-    print(project.structures['y2cugamn4o12'].cell.length_a)
+    print(project.structures['y2cugamn4o12_137_513'].cell.length_a)
     # ...while each bank has its own scale
     for bank in project.experiments['wish'].datasets[0].banks:
-        print(bank.name, 'scale', bank.linked_structures['y2cugamn4o12'].scale.value)
+        print(bank.name, 'scale', bank.linked_structures['y2cugamn4o12_137_513'].scale.value)
   cli: |-
     # point 45350: one file for each of its four banks
     ls wishscan/data/45350-*
     # one structure with one cell length a for all four banks...
-    grep '_cell.length_a' wishscan/structures/y2cugamn4o12.edi
+    grep '^_cell.length_a' wishscan/structures/y2cugamn4o12_137_513.edi
     # ...while each bank has its own scale
-    awk '/^data_/ {bank = $0} /^y2cugamn4o12 / {print bank, $0}' wishscan/experiments/wish.edi
+    awk '/^data_/ {bank = $0} /^y2cugamn4o12_137_513 / {print bank, $0}' wishscan/experiments/wish.edi
   interfaces:
   - app
   - python
@@ -155,8 +155,9 @@ steps:
 - id: step-04
   action: Inspect the bank ties within that point.
   explain: 'The evidence for one structure within a point: the four banks are fitted together, and the structure file holds
-    one set of cell and atom values for all of them. A second structure, `magnetic`, holds the moments; constraints tie its
-    cell and its scales to the first one.'
+    one set of cell and atom values for all of them. That structure, `y2cugamn4o12_137_513`, has the magnetic space
+    group P4₂/nm′c′ and holds the moments too. The crystal structure `y2cugamn4o12` stays in the project but takes no
+    part in the fit.'
   python: |-
     # Within a point the four banks are fitted together, against one structure
     for bank in project.experiments['wish'].datasets[0].banks:
@@ -180,8 +181,8 @@ steps:
     target: appBar.tab.analysis
     check: page:analysis
   - title: Read the shared structure
-    text: The structure, with its cell length **a**, is one set for the four banks of a point. Each bank keeps its own scale,
-      calibration and background.
+    text: The magnetic structure, in P4₂/nm′c′, with its cell length **a**, is one set for the four banks of a point. Each
+      bank keeps its own scale, calibration and background.
     page: analysis
     target: parameters.name@structure.cell.length_a
     tab: basic
@@ -277,19 +278,19 @@ steps:
 - id: step-07
   action: Inspect one value at several points.
   python: |-
-    # The moment of Mn1 along c and its uncertainty, point by point
-    name = 'magnetic.atom_site_moment.Mn1.crystalaxis_z'
+    # The moment of Mn3O along c and its uncertainty, point by point
+    name = 'y2cugamn4o12_137_513.atom_site_moment.Mn3O.crystalaxis_z'
     for row in rows:
         print(row['diffrn.ambient_temperature'], 'K', row[name], row[f'{name}.uncertainty'])
     # The chart is HTML that loads its plotting library from the internet. Open the notebook
     # in Jupyter or VS Code with an internet connection to see it.
     project.display.fit.series()
   cli: |-
-    # the temperature, and the moment of Mn1 along c with its uncertainty, point by point
+    # the temperature, and the moment of Mn3O along c with its uncertainty, point by point
     python - <<'PY'
     import csv
 
-    name = 'magnetic.atom_site_moment.Mn1.crystalaxis_z'
+    name = 'y2cugamn4o12_137_513.atom_site_moment.Mn3O.crystalaxis_z'
     for row in csv.DictReader(open('wishscan/analysis/results.csv', encoding='utf-8')):
         print(row['diffrn.ambient_temperature'], 'K', row[name], row[f'{name}.uncertainty'])
     PY
@@ -341,7 +342,7 @@ results:
 - In the App, the counts are those of the points fitted before **Stop**, four bank rows for each.
 - 'Within a point the four banks share one structure through the joint fit. Across points nothing is shared: the analysis
   has 0 shared-parameter rows, and each point starts from the values of the one before.'
-- Over the whole series the moment of Mn1 along c falls from 2.2 μB at 1 K to 1.0 μB at 110 K, just below the ordering temperature.
+- At 1 K the moment of Mn3O along c is about 2.5 μB.
 - Next, see a magnetic structure followed over temperature in lesson 6.7.
 data:
 - Catalogue project `pd-neut-tof_y2cugamn4o12-wish_scan-32p` → `projects/pd-neut-tof_y2cugamn4o12-wish_scan-32p.zip`. [Published
