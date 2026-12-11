@@ -697,6 +697,58 @@ private slots:
         QVERIFY(project.project().experiments[0]->calculation_only);
         QTRY_COMPARE_WITH_TIMEOUT(filesUnder(dir.path()), before, 10000);
     }
+    // The user's Undo pressed once the first calculation refused the load, before the queued reversal runs: the load
+    // ends once, not loaded, and the reversal does not report it loaded afterwards.
+    void undoBeforeTheRefusalIsTakenBackEndsTheLoad_data() {
+        QTest::addColumn<int>("kind");
+        QTest::newRow("data") << 0;
+        QTest::newRow("separate experiments") << 1;
+        QTest::newRow("copied files") << 2;
+    }
+    void undoBeforeTheRefusalIsTakenBackEndsTheLoad() {
+        QFETCH(int, kind);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        if (const QString failed = refusingSimulationCopy(dir.path()); !failed.isEmpty()) QFAIL(qPrintable(failed));
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const QString pattern = QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye";
+        QVERIFY(QFile::copy(pattern, data.filePath(QStringLiteral("a.xye"))));
+        QVERIFY(QFile::copy(pattern, data.filePath(QStringLiteral("b.xye"))));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        const QStringList before = filesUnder(dir.path());
+        const std::size_t steps = project.undo_history_.size();
+        QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
+        bool pressed = false;
+        // Queued from the refused calculation's own publication, so it runs before the reversal queued after it.
+        const QMetaObject::Connection undo = QObject::connect(&project, &ProjectViewModel::recalculated, &project, [&] {
+            if (pressed || project.undo_history_.size() != steps + 1) return;
+            bool refusedNow = false;
+            for (ExperimentViewModel* model : project.experimentModels())
+                refusedNow = refusedNow || !model->pattern()->calculationError().isEmpty();
+            if (!refusedNow) return;
+            pressed = true;
+            QMetaObject::invokeMethod(&project, [&project] { project.undo(); }, Qt::QueuedConnection);
+        });
+        const QList<QUrl> files{QUrl::fromLocalFile(data.filePath(QStringLiteral("a.xye"))),
+                                QUrl::fromLocalFile(data.filePath(QStringLiteral("b.xye")))};
+        const bool started = kind == 0 ? project.loadData(0, QUrl::fromLocalFile(pattern))
+                                       : project.loadDatasets(project.experimentModels().value(0), files, kind == 2, kind == 2, {});
+        QVERIFY(!wait_for_load_answered(project, started));
+        QObject::disconnect(undo);
+        QVERIFY(pressed);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCoreApplication::processEvents();
+        QCOMPARE(settled.size(), 1);
+        QCOMPARE(settled.at(0).at(1).toBool(), false);
+        QCOMPARE(project.undo_history_.size(), steps);
+        QCOMPARE(project.project().experiments.size(), std::size_t(1));
+        QVERIFY(project.project().experiments[0]->calculation_only);
+        QTRY_COMPARE_WITH_TIMEOUT(filesUnder(dir.path()), before, 10000);
+    }
     // A structure view switched while a fit publishes without the structure's geometry draws that structure's last
     // frame, shown as not current, and the next publication makes it current (before, the switch showed an empty view
     // that stayed empty after switching back).
