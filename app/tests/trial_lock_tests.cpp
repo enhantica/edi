@@ -200,9 +200,10 @@ private slots:
             const edi::ExperimentBase& loaded = *live.experiments[0];
             QVERIFY(std::abs(peakRatioOf(live) - 1.0) < 1e-6);
             QVERIFY(std::abs(loaded.linked_structures[0]->scale.value.get() - 1.0) > 0.01);
-            // The background estimated for the loaded data, in auto mode; peaks that line up raise no warning.
+            // The background estimated once for the loaded data and then left manual (the owner, 2026-12-10: the load's
+            // estimate never switches to Auto; this asserted auto before); peaks that line up raise no warning.
             QVERIFY(loaded.background.size() >= std::size_t(2));
-            QCOMPARE(edi::background_estimate_mode(loaded), std::string("auto"));
+            QCOMPARE(edi::background_estimate_mode(loaded), std::string("manual"));
         }
         bool warned = false;
         for (const auto& note : notes) warned = warned || note.at(0).toString().contains("do not line up");
@@ -237,11 +238,11 @@ private slots:
         QCOMPARE(experiment.background.size(), std::size_t(0));
         QCOMPARE(experiment.linked_structures.size(), std::size_t(1));
         const auto observations = project.assistantProject()->experiments[0]->data->intensity_meas.get();
-        QVERIFY2(!project.loadData(0, data), "A measured row must refuse another load");
-        QVERIFY2(project.lastError().contains("new experiment"),
-                 "The repeat load must explain how to load new observations");
+        // A measured experiment takes another load again (edi 2fe3637f6, 8 Dec 2026); this asserted a refusal before.
+        // The same file loaded again leaves the same observations and the level.
+        QVERIFY(wait_for_load_answered(project, project.loadData(0, data)));
         QVERIFY2(project.assistantProject()->experiments[0]->data->intensity_meas.get() == observations,
-                 "The refused repeat must preserve the measured values");
+                 "The same file loaded again must give the same measured values");
         QVERIFY(std::abs(peakRatioOf(*project.assistantProject()) - 1.0) < 1e-6);
     }
     // A new project declares no minimizer settings and shows the defaults the owner chose (2026-11-17): 50 iterations,
@@ -407,8 +408,17 @@ private slots:
     // After its last iteration a fit calculates its fitted model once, on the trial copy it proves; the project's own
     // publication takes that result instead of calculating the same model again.
     void fitCalculatesItsFittedModelOnce() {
-        edi::Project project = edi::load_project(
-            (QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/project.edi").toStdString());
+        // A copy: a fit writes its results next to the project.
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
+                                     QStringLiteral("experiments")}) {
+            QVERIFY(QDir(dir.path()).mkpath(folder));
+            for (const QString& name : QDir(source.filePath(folder)).entryList({QStringLiteral("*.edi")}, QDir::Files))
+                QVERIFY(QFile::copy(source.filePath(folder + "/" + name), dir.filePath(folder + "/" + name)));
+        }
+        edi::Project project = edi::load_project(dir.filePath(QStringLiteral("project.edi")).toStdString());
         project.minimizer_max_iterations = 1;
         long long at_last_iteration = -1;
         const edi::FitResultBase result = project.fit(
@@ -508,7 +518,8 @@ private slots:
             alone.experiments.assign(std::move(held));
             alone.adopt_experiments();
             QVERIFY(alone.experiments[0]->background.size() >= std::size_t(2));
-            QCOMPARE(edi::background_estimate_mode(*alone.experiments[0]), std::string("auto"));
+            // Estimated once at the load, then manual (the owner, 2026-12-10; this asserted auto before).
+            QCOMPARE(edi::background_estimate_mode(*alone.experiments[0]), std::string("manual"));
             QVERIFY(std::abs(peakRatioOf(alone) - 1.0) < 1e-6);
         }
         // The one Undo takes the batch, the joint mode and the shown experiment back (edi ADR-0126).
