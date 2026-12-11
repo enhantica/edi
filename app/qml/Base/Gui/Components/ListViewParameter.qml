@@ -103,6 +103,8 @@ EaElements.TextInput {
     // The popup that edits (ADR-0061): its top line's coloured short name, and the Shared toggle, shown in a joint fit.
     property var nameSegments: []
     property bool sharedShown: false
+    // While a fit runs the menu still opens and shows the value, but nothing in it edits (the owner, 2026-12-11).
+    property bool editsLocked: false
     property bool sharedChecked: false
     property string shareReason: ""
     signal sharedToggled(bool checked)
@@ -431,7 +433,7 @@ EaElements.TextInput {
                                     objectName: control.objectName + ".popup.shared"
                                     anchors.centerIn: parent
                                     padding: 0
-                                    enabled: control.shareReason === "" || control.sharedChecked
+                                    enabled: !control.editsLocked && (control.shareReason === "" || control.sharedChecked)
                                     checked: control.sharedChecked
                                     onToggled: {
                                         control.sharedToggled(checked);

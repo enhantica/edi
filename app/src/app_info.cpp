@@ -8619,7 +8619,7 @@ QJSValue ApplicationInfo::statusKeysFit() const {
         if (panelUsageTruth(panelUsageRead(f, item, "shown"))) { width = panelUsageAdd(f, width, panelUsageRead(f, item, "labelledWidth")); ++shown; }
         return panelUsageReady(f);
     });
-    const auto spacing = viewArithmetic(f, controlStylePixel(f), QJSValue(1.2), 1); QJSValue fitWidth(0);
+    const auto spacing = assistantContextField(f, "fitArea", "spacing"); QJSValue fitWidth(0);
     if (panelUsageTruth(assistantContextField(f, "fitArea", "visible"))) fitWidth = panelUsageAdd(f, assistantContextField(f, "fitArea", "labelledWidth"), spacing);
     else if (panelUsageTruth(assistantContextField(f, "openingProgress", "visible"))) fitWidth = panelUsageAdd(f, assistantContextField(f, "openingProgress", "width"), spacing);
     const auto spaces = viewArithmetic(f, controlMath(f, "max", {QJSValue(0), QJSValue(shown - 1)}), spacing, 1);
@@ -8632,7 +8632,7 @@ QJSValue ApplicationInfo::statusKeysFit() const {
     return QJSValue(assistantRelation(f, total, viewArithmetic(f, barWidth, margin, 0), 3));
 }
 QJSValue ApplicationInfo::statusRoomFor() const {
-    const auto f = panelUsageEngine(this); const auto spacing = viewArithmetic(f, controlStylePixel(f), QJSValue(1.2), 1);
+    const auto f = panelUsageEngine(this); const auto spacing = assistantContextField(f, "fitArea", "spacing");
     const auto barWidth = assistantContextField(f, "bar", "width");
     const auto margin = viewArithmetic(f, QJSValue(2), controlStylePixel(f), 1); auto available = viewArithmetic(f, barWidth, margin, 0);
     QJSValue assistantWidth(0);
