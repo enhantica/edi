@@ -1012,3 +1012,9 @@ PdExperimentBase.load_instrument_file	other-public
 PdExperimentBase.save_instrument_file	other-public
 PeakProfileTypeEnum.CWL_PSEUDO_VOIGT_FCJ	other-public
 instrument_formats	other-public
+
+# Stored per-link cutoff settings are project inputs.
+LinkedStructure.magnetic_d_min	other-public
+LinkedStructure.magnetic_d_min_mode	other-public
+# The reflection count is a read-only calculation result.
+LinkedStructure.magnetic_reflections	other-public
