@@ -192,9 +192,9 @@ def test_native_fixture_is_bound_to_the_committed_nontrivial_project():
     for case, record in catalogue.items():
         project = ROOT / record['project']
         digest = hashlib.sha256()
-        for path in sorted(experiment_blocks.source_files(project)):
+        for path in sorted(experiment_blocks.source_files(project, root=ROOT)):
             digest.update(path.relative_to(project).as_posix().encode() + b'\0')
-            digest.update(read_previous(path))
+            digest.update(read_previous(path, root=ROOT))
         assert digest.hexdigest() == record['project_sha256'], (
             'Browser catalogue parity: every native regression pin binds its current input bytes'
         )

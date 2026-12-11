@@ -33,6 +33,7 @@ SELECTED = [case for case in public_case_ids() if case not in {NIO_TYPE_IV, WISH
 REFERENCE_SELECTED = json.loads((FIXTURE / 'catalogue-selection.json').read_text())[
     'fullprof_cases'
 ]
+APP_ONLY_SERIES = 'pd-neut-tof_y2cugamn4o12-wish_scan-32p'
 RETAINED = json.loads((FIXTURE / 'retained-projects.json').read_text())['projects']
 
 
@@ -46,7 +47,7 @@ def selected(root=ROOT):
 
 def app_cases(root=ROOT):
     declared = [row['id'] for row in registry(root) if 'app-only' in row]
-    assert declared == ['pd-neut-tof_ncaf-wish-5bank_synthetic-100p'], (
+    assert declared == [APP_ONLY_SERIES], (
         'Only the declared large-series GUI example may omit tutorial forms'
     )
     actual = selected(root)
@@ -259,6 +260,7 @@ def test_magnetic_structure_tag_registry_defines_labels_icons_and_tones(value, l
 def test_magnetic_structure_membership_and_filter_counts_have_independent_expectations():
     examples = json.loads((ROOT / 'app/examples/metadata.json').read_text())['examples']
     known = {
+        APP_ONLY_SERIES,
         NIO_TYPE_IV,
         'pd-neut-cwl_cosio-d20_2k',
         'pd-neut-cwl_cosio-d20_scan-213f',
