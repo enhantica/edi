@@ -28,8 +28,8 @@ structure starts at a = 5.41 Å, its displacements and the radiation as the stan
 | --- | --- | --- | --- |
 | `n_points_fitted` | reference | 13001 | the points of `lebailbr.xy` |
 | `n_free` | reference | 11 | this project's declaration |
-| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 3, 8.53529368, 0.1234837158 | edi `python -m edi fit --dry --report machine`, measured 2026-12-11 |
-| `param.microstructure.size_lorentz.value`, `param.microstructure.size_gauss.value` | regression pin | 0.151220175°, 0.04141182829°² | the same run |
+| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 3, 8.478740431, 0.123073946 | edi `python -m edi fit --dry --report machine`, measured 2026-12-11 |
+| `param.microstructure.size_lorentz.value`, `param.microstructure.size_gauss.value` | regression pin | 0.1504720977°, 0.04155327972°² | the same run |
 
 **The strain stays the standard's.** Freed on these data, the Lorentzian strain ends at −0.153 and the Gaussian at
 0.085 (reduced χ² 7.91); the Gaussian alone ends at −0.011 (8.47). A negative width term has no physical meaning, so

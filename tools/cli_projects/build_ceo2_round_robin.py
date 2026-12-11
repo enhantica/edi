@@ -186,6 +186,31 @@ def build_standard(data: edi.PdCwlData) -> edi.Project:
     return standard
 
 
+def start_calibration(standard: edi.Project, first: edi.Project) -> None:
+    """Start the standard from the tutorial's first stage, its background and angle calibration.
+
+    A Le Bail fit's end depends on its start, so this gives the one-fit example and the tutorial's
+    two stages the same result.
+    """
+    fitted = first.experiments['standard']
+    for parameter in first.free_parameters:
+        parameter.free = False
+    stage = _first_stage(fitted)
+    for parameter in stage:
+        parameter.free = True
+    first.analysis.fit()
+    for target, source in zip(_first_stage(standard.experiments['standard']), stage, strict=True):
+        target.value = source.value
+
+
+def _first_stage(fitted: edi.ExperimentBase) -> list[edi.Parameter]:
+    return [
+        fitted.instrument.calib_twotheta_offset,
+        fitted.instrument.calib_sample_displacement,
+        *[term.coef for term in fitted.background_terms],
+    ]
+
+
 def build_sample(irf: Path, data: edi.PdCwlData) -> edi.Project:
     """The second part's end: the sample with the instrument file, only its own terms free."""
     sample = project(
@@ -238,7 +263,9 @@ def main(argv: list[str]) -> int:
     standard_data = read_pattern(source / 'lebailsh.xy')
     sample_data = read_pattern(source / 'lebailbr.xy')
 
-    build_standard(standard_data).save_as(str(targets[CASE_ID]))
+    standard = build_standard(standard_data)
+    start_calibration(standard, build_standard(standard_data))
+    standard.save_as(str(targets[CASE_ID]))
     # The reference fit of the first part, on a copy so the example keeps its start, and the
     # instrument file it exports.
     irf = cli / SAMPLE_ID / 'data' / 'lemans.irf'

@@ -19,14 +19,14 @@ _instrument_file.locked yes
 loop_
 _instrument_file_item.tag
 _instrument_file_item.value
-"_instrument_profile.broad_gauss_u" 4.341276989015858e-05
-"_instrument_profile.broad_gauss_v" -0.0005019686303768313
-"_instrument_profile.broad_gauss_w" 0.0014558683748550946
-"_instrument_profile.broad_lorentz_x" 0.042569096860410154
-"_instrument_profile.broad_lorentz_y" 0.0095656938588558
+"_instrument_profile.broad_gauss_u" -5.121806731284702e-05
+"_instrument_profile.broad_gauss_v" 0.00017382000015595114
+"_instrument_profile.broad_gauss_w" 0.0011069829941246546
+"_instrument_profile.broad_lorentz_x" 0.03734517163167821
+"_instrument_profile.broad_lorentz_y" 0.012364227727448733
 "_instrument_profile.broad_lorentz_z" 0.
-"_instrument_profile.asym_fcj_sl" 0.019406702764454904
-"_instrument_profile.asym_fcj_dl" 0.019406702764454904
+"_instrument_profile.asym_fcj_sl" 0.01925495499849843
+"_instrument_profile.asym_fcj_dl" 0.01925495499849843
 "_instrument.setup_wavelength" 1.54056
 "_instrument.setup_polarization_coefficient" 0.5
 "_instrument.setup_monochromator_twotheta" 26.569999999999997
@@ -57,13 +57,13 @@ broadened 1() 1.0
 _peak_profile.cutoff_widths 30
 _peak_profile.function cwl_tch_pseudo_voigt_fcj
 
-_instrument_profile.broad_gauss_u 0.0000434128
-_instrument_profile.broad_gauss_v -0.000501969
-_instrument_profile.broad_gauss_w 0.00145587
-_instrument_profile.broad_lorentz_x 0.0425691
-_instrument_profile.broad_lorentz_y 0.00956569
-_instrument_profile.asym_fcj_sl 0.0194067
-_instrument_profile.asym_fcj_dl 0.0194067
+_instrument_profile.broad_gauss_u -0.0000512181
+_instrument_profile.broad_gauss_v 0.00017382
+_instrument_profile.broad_gauss_w 0.00110698
+_instrument_profile.broad_lorentz_x 0.0373452
+_instrument_profile.broad_lorentz_y 0.0123642
+_instrument_profile.asym_fcj_sl 0.019255
+_instrument_profile.asym_fcj_dl 0.019255
 
 loop_
 _microstructure.structure_id

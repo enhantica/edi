@@ -24,19 +24,19 @@
       "tol_rel": null
     },
     "iterations": {
-      "value": 6.0,
+      "value": 3.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 4.792754076,
+      "value": 4.766674895,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.09368644185,
+      "value": 0.09343120255,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
       "tol_rel": null
