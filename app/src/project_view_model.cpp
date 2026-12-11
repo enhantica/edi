@@ -147,6 +147,14 @@ edi::ExperimentDataset loaded_member(const std::string& block, const std::string
     return member;
 }
 
+// A series member's copy is named with its group pattern's extension, so the fit, which folds case only on a copy's
+// last extension, finds every member: run_2.GSS of run_*.gss is copied as run_2.gss.
+std::string spelled_as_pattern(const std::string& file, const std::string& pattern) {
+    const std::string extension = std::filesystem::path(pattern).extension().string();
+    if (extension.find('*') != std::string::npos) return file;
+    return std::filesystem::path(file).replace_extension().string() + extension;
+}
+
 // Whether copying the file at `path` into a project divides its counts by the bin widths (edi ADR-0136).
 bool divides_bin_counts(const std::string& path, edi::BeamModeEnum beam_mode) {
     return beam_mode == edi::BeamModeEnum::TIME_OF_FLIGHT && edi::is_gsas_data_file(path);
@@ -4075,7 +4083,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                             }
                             try {
                                 const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
-                                file = edi::copy_gsas_point(path, target.toStdString(), whole_names);
+                                file = edi::copy_gsas_point(path, target.toStdString(), whole_names, spelled_as_pattern(file, group.pattern));
                                 gsas.bin_counts = gsas.bin_counts || divides_bin_counts(path, edi::BeamModeEnum::TIME_OF_FLIGHT);
                             } catch (const std::exception& problem) {
                                 error = QString::fromUtf8(problem.what());
@@ -4102,13 +4110,12 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     names.clear();
                     for (const edi::SeriesGroup& group : groups) {
                         // The copies of one experiment take the extension of its pattern, as a Joint fit finds its files by it.
-                        const std::string extension = std::filesystem::path(group.pattern).extension().string();
                         for (const std::string& file : group.files) {
                             if (cancelled->load()) {  // dropped: the result is only cleaned up
                                 error = tr("The series was cancelled");
                                 return;
                             }
-                            const std::string spelled = extension.find('*') != std::string::npos ? file : file.substr(0, file.size() - extension.size()) + extension;
+                            const std::string spelled = spelled_as_pattern(file, group.pattern);
                             try {
                                 const std::string path = QDir(from).filePath(QString::fromStdString(file)).toStdString();
                                 names.push_back(edi::copy_scan_file(path, target.toStdString(), beam_mode, extensions.size() > 1, spelled));

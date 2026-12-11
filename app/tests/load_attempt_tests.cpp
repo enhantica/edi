@@ -1457,14 +1457,16 @@ private slots:
         QCOMPARE(project->project().experiments.size(), std::size_t{2});
     }
 
-    // Two banks whose files only their extensions tell apart: the copies keep the extensions, and each bank reads its own.
+    // Two banks whose files only their extensions tell apart, one later file's extension in capitals: the copies keep the
+    // extensions, spelled as their group's pattern, and every run has one file of each bank.
     void aBankSeriesKeepsTheExtensionsThatTellGroupsApart() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
         QList<QUrl> files;
         for (const auto& [type, tth] : {std::pair{"gss", 60.0}, std::pair{"fxye", 90.0}})
             for (const int run : {1, 2}) {
-                const QString path = root.filePath(QStringLiteral("run_%1.%2").arg(run).arg(QLatin1String(type)));
+                const QString extension = run == 2 && tth < 70 ? QStringLiteral("GSS") : QString::fromLatin1(type);
+                const QString path = root.filePath(QStringLiteral("run_%1.%2").arg(run).arg(extension));
                 QVERIFY(writeGsasPoint(path, tth, tth < 70 ? "    10.0     1.0    20.0     2.0    30.0     3.0"
                                                            : "    40.0     1.0    80.0     2.0   120.0     3.0"));
                 files.append(QUrl::fromLocalFile(path));
@@ -1484,9 +1486,13 @@ private slots:
         QCOMPARE(static_cast<const std::vector<double>&>(experiments[1]->data->intensity_meas), (std::vector<double>{20, 40, 60}));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         const edi::Project reopened = edi::load_project(folder.toStdString());
-        const QDir copies(QString::fromStdString(edi::scan_datasets(reopened).directory));
+        const edi::ScanDatasets listed = edi::scan_datasets(reopened);
+        const QDir copies(QString::fromStdString(listed.directory));
         for (const char* name : {"run_1.gss.xye", "run_2.gss.xye", "run_1.fxye.xye", "run_2.fxye.xye"})
             QCOMPARE(copiedRows(copies.filePath(QString::fromLatin1(name))).size(), 3);
+        // As the fit lists them: both runs, each with its pair.
+        QVERIFY(listed.incomplete.empty());
+        QCOMPARE(listed.point_files, (std::vector<std::vector<std::string>>{{"run_1.gss.xye", "run_1.fxye.xye"}, {"run_2.gss.xye", "run_2.fxye.xye"}}));
     }
 
     // A series of GSAS files says once that their counts were divided by the bin widths, given to detector banks or to

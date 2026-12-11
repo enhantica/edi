@@ -307,8 +307,10 @@ void declare_series_on_banks(Project& project, const std::string& data_dir, cons
 
 /// Writes the one bank of the GSAS file `from` into `directory` as `<stem>.xye` with copy_scan_file, its rows and
 /// uncertainties checked as a scan's, and returns that name: the fit of a series reads plain columns. `whole_name`
-/// keeps the extension, `<name>.xye`, for groups that only their extensions tell apart.
-std::string copy_gsas_point(const std::string& from, const std::string& directory, bool whole_name = false);
+/// keeps the extension, `<name>.xye`, for groups that only their extensions tell apart; `as`, when given, is the name
+/// to write instead of the source's, as in copy_scan_file.
+std::string copy_gsas_point(const std::string& from, const std::string& directory, bool whole_name = false,
+                            const std::string& as = {});
 
 /// The rule that reads each point's temperature from the `TEMP <K>` line of its file, which may be absent.
 SequentialExtractRule temperature_rule(const std::string& id);
