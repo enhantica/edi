@@ -2421,7 +2421,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 // Ten presses on a 100 ms schedule (run_step), each without a capture or a wait.
                 for (int i = 0; i < 10; ++i) {
                     steps_.push_back({QStringLiteral("e58-pattern-%1-%2-%3-%4").arg(++n, 2, 10, QLatin1Char('0')).arg(page, direction).arg(i),
-                                      {next ? "mainArea.blocks.down" : "mainArea.blocks.up"}});
+                                      {next ? "mainArea.datasets.down" : "mainArea.datasets.up"}});
                     steps_.back().capture = false;
                     steps_.back().page = page;
                     named(QStringLiteral("%1-%2-%3").arg(page, direction).arg(i), next ? 1 : -1);
@@ -3862,7 +3862,8 @@ void DemoDriver::trace_issue(const QString& action) {
         // The button on screen now, the one the press reaches: Structure's and Analysis' tab bars both have a
         // mainArea.tab.structure, and a later lookup by name found the hidden page's, which never became checked.
         pending.button = find(action, true);
-    } else if (action.startsWith(QLatin1String("mainArea.blocks."))) {
+    } else if (action.startsWith(QLatin1String("mainArea.blocks.")) || action.startsWith(QLatin1String("mainArea.datasets."))) {
+        // An experiment's datasets step as its blocks did (edi ADR-0134): a scan's selection is its dataset.
         pending.before = now.value(QStringLiteral("selection")).toInt();
         if (step.navigation != 0) {
             pending.direction = step.navigation > 0 ? QStringLiteral("next") : QStringLiteral("previous");
@@ -5736,6 +5737,7 @@ void DemoDriver::next_action() {
                                 action.startsWith(QLatin1String("sideBar.tab."));
         const bool issues = !step.trace.isEmpty() && (action.startsWith(QLatin1String("appBar.tab.")) ||
                                                       action.startsWith(QLatin1String("mainArea.blocks.")) ||
+                                                      action.startsWith(QLatin1String("mainArea.datasets.")) ||
                                                       action == QLatin1String("statusBar.fit.button") || tab_button ||
                                                       action.startsWith(QLatin1String("unfold:")));
         if (issues) trace_issue(action);
