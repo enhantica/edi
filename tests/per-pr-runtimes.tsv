@@ -312178,6 +312178,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.540	tests/test_calc_and_fit_records.py::test_calc_keeps_what_follows_the_series[# my comment\n]
 0.820	tests/test_calc_and_fit_records.py::test_calc_keeps_what_follows_the_series[_my.note kept\n]
 0.480	tests/test_calc_and_fit_records.py::test_calc_keeps_what_follows_the_series[loop_\n_my.id\n_my.value\n1 2.5\n]
+0.240	tests/test_calc_and_fit_records.py::test_calc_leaves_a_single_crystal_file_alone
+0.480	tests/test_calc_and_fit_records.py::test_calc_with_an_estimate_due_writes_only_the_series[grouped]
+0.490	tests/test_calc_and_fit_records.py::test_calc_with_an_estimate_due_writes_only_the_series[single]
 1.080	tests/test_calc_and_fit_records.py::test_calc_writes_each_bank_into_its_own_block
 0.340	tests/test_calc_and_fit_records.py::test_independent_fits_leave_no_record_of_one_of_them
 0.490	tests/test_calc_and_fit_records.py::test_the_checksum_skips_excluded_rows

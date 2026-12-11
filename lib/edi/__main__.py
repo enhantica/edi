@@ -1017,6 +1017,13 @@ def _calc_target(directory: str, project, experiment) -> Path:
     return path
 
 
+def _calc_written(args: argparse.Namespace, documents: dict) -> str:
+    """What calc's human line says it wrote. A single crystal's intensities are never written."""
+    if args.dry:
+        return 'the _data_calc series was left unwritten (--dry)'
+    return 'the _data_calc series was written back' if documents else 'nothing was written'
+
+
 def run_calc(args: argparse.Namespace) -> int:
     # The forward-calculation path, through the SAME analysis facade every edi surface uses.
     # The record's numbers are read back from where the facade left the results (each
@@ -1029,8 +1036,8 @@ def run_calc(args: argparse.Namespace) -> int:
     # Every experiment's target is resolved (and refused by name when its name cannot be
     # persisted) BEFORE anything is calculated or written, so a refusal leaves the project
     # tree -- and any path outside it -- unchanged.
-    # A single crystal's calculated intensities are written with its reflections by the save
-    # below, never as a _data_calc block.
+    # A single crystal has no _data_calc series: its calculated intensities are reported, not
+    # written.
     targets = (
         []
         if args.dry
@@ -1042,14 +1049,10 @@ def run_calc(args: argparse.Namespace) -> int:
         ]
     )
     # ADR-0040: an experiment in auto background mode estimates its points or terms first when
-    # its data or settings changed; the estimate, with what it came from, is saved with the
-    # project unless --dry, as crysta's calc saves it.
-    estimating = project._background_estimates_due()
+    # its data or settings changed. The estimate is used in memory only, as crysta's calc does:
+    # calc writes nothing but the calculated series, so authored text in the experiment files
+    # stays as it was, and a calc refused later has written nothing.
     project.analysis.calculate()
-    if not args.dry and estimating:
-        project.save()
-    elif not args.dry and any(experiment.data is None for experiment in blocks):
-        project._save_silent()
     total_points = 0
     checksum = 0.0
     series: dict[Path, dict[str, tuple]] = {}
@@ -1084,11 +1087,10 @@ def run_calc(args: argparse.Namespace) -> int:
     if getattr(args, 'report', 'machine') == 'human':
         # The human channel, mirroring undo's shape: a readable line, silent at off.
         if verbosity != edi.VerbosityEnum.OFF:
-            written = 'left unwritten (--dry)' if args.dry else 'written back'
             sys.stdout.write(
                 f'Calculated {total_points} point(s) over '
-                f'{len(project.experiments)} experiment(s); the _data_calc series was '
-                f'{written}.\n'
+                f'{len(project.experiments)} experiment(s); '
+                f'{_calc_written(args, documents)}.\n'
             )
         return 0
     # The engine's own emitter (edi core -> crysta format_fit_report); empty at verbosity off.
