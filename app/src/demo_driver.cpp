@@ -1493,7 +1493,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     // The GUI watchdog's scenarios (ADR-0102), run only when asked, each traced with EDI_UI_TRACE=1 for
     // tools/ci/gui_watchdog.py: `e58-pages` shows every page with the scan EDI_DEMO_SCAN_PROJECT open; `e58-banks` steps
-    // through a copy of the five-bank NCAF set's experiments on Experiment and on Analysis; `e58-pattern` presses the
+    // through a copy of the five-bank NCAF set's banks on Experiment and on Analysis; `e58-pattern` presses the
     // scan's next and previous dataset ten times each on both pages' Pattern, at the driver's 100 ms pace; `e58-series`
     // fits the series EDI_DEMO_SCAN_PROJECT to its end. A step's trace name is the measured step's; the steps before
     // the first named one only set the scenario up and are not measured.
@@ -2400,8 +2400,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 if (page == QLatin1String("analysis") && direction == QLatin1String("next"))
                     steps_.push_back({QStringLiteral("e58-banks-%1-to-analysis").arg(++n, 2, 10, QLatin1Char('0')), {"appBar.tab.analysis"}});
                 for (int i = 0; i < 4; ++i) {
+                    // The example keeps its banks in one measured dataset, so the bank selector steps them.
                     steps_.push_back({QStringLiteral("e58-banks-%1-%2-%3-%4").arg(++n, 2, 10, QLatin1Char('0')).arg(page, direction).arg(i),
-                                      {direction == QLatin1String("next") ? "mainArea.blocks.down" : "mainArea.blocks.up"}});
+                                      {direction == QLatin1String("next") ? "mainArea.series.bank.down" : "mainArea.series.bank.up"}});
                     named(QStringLiteral("%1-%2-%3").arg(page, direction).arg(i));
                 }
             }
