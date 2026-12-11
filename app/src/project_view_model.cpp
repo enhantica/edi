@@ -8217,7 +8217,8 @@ void ProjectViewModel::loadScan() {
         const ParameterItem* item = find_column(column, bank);
         if (item == nullptr) return QString();
         const QString row = item->rowLabel().isEmpty() ? QString() : item->rowLabel() + QLatin1Char(' ');
-        return row + item->shortName() + QStringLiteral(" · ") + item->fullName();
+        const QString units = item->displayUnits().isEmpty() ? QString() : QStringLiteral(" (%1)").arg(item->displayUnits());
+        return row + item->shortName() + units + QStringLiteral(" · ") + item->fullName();
     });
     scan_views_ = new ScanViewModel(this);
     // A series' charts follow the chosen point and bank (the owner, 2026-11-16).
