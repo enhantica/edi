@@ -3964,6 +3964,8 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
         if (info.absolutePath() != folder) return refuse(tr("The files of a series of joint fits come from one folder"));
         names.push_back(info.fileName().toStdString());
     }
+    // A linked series would hand the fit a GSAS file's raw records, so its files are converted into the project (ADR-0136).
+    if (std::ranges::any_of(paths, [](const QString& path) { return edi::is_gsas_data_file(path.toStdString()); })) copy = true;
     // Grouping, copying every file and reading each experiment's first pattern take as long as the series is large:
     // they run on a worker over a copy of the project, and the result is applied here if nothing changed meanwhile
     // (edi ADR-0089 point 7). Load stays disabled until then.

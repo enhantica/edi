@@ -253,6 +253,41 @@ class LoadAttemptTests : public QObject {
         return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
     }
 
+    // A project of two time-of-flight banks at 60° and 90°, saved in `folder` and opened: a series given to it takes its
+    // files by detector angle (edi ADR-0135).
+    static ProjectViewModel* twoBankProject(Session& session, const QString& folder) {
+        edi::Project held;
+        for (const auto& [name, angle] : {std::pair{"north", 60.0}, std::pair{"south", 90.0}}) {
+            edi::BraggPdExperiment experiment =
+                edi::simulation_experiment(name, {"powder", "time-of-flight", "neutron", "bragg"}, std::vector<std::string>{});
+            experiment.instrument.setup_twotheta_bank.value = angle;
+            experiment.instrument.calib_d_to_tof_linear.value = angle * 50;
+            held.experiments.push_back(experiment);
+        }
+        edi::save_project(held, folder.toStdString());
+        return session.openProject(QUrl::fromLocalFile(folder)) ? session.project() : nullptr;
+    }
+
+    // One GSAS point at the detector angle `tth`: three bins 2 µs wide whose ESD records are `rows`.
+    static bool writeGsasPoint(const QString& path, double tth, const QByteArray& rows) {
+        return write(path, "title\n# Total flight path 42.0m, tth " + QByteArray::number(tth, 'f', 1) +
+                               "deg, DIFC 15000.0\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n" + rows + '\n');
+    }
+
+    // The x of each data row of a copied point, as the fit of a series reads it.
+    static QList<double> copiedRows(const QString& path) {
+        QFile copy(path);
+        QList<double> x;
+        if (!copy.open(QIODevice::ReadOnly)) return x;
+        for (const QByteArray& line : copy.readAll().split('\n')) {
+            const QList<QByteArray> words = line.simplified().split(' ');
+            bool number = false;
+            const double value = words.front().toDouble(&number);
+            if (words.size() == 3 && number) x.append(value);
+        }
+        return x;
+    }
+
     // The index.json of a folder whose one entry holds `files`.
     static QByteArray folderIndex(const QMap<QString, QByteArray>& files) {
         QJsonArray listed;
@@ -1370,6 +1405,56 @@ private slots:
         const edi::Project reopened = edi::load_project(moved.toStdString());
         QCOMPARE(calibration(reopened), old);
         QVERIFY(inside(reopened));
+    }
+
+    // A series given to detector banks writes its points as a scan's: a zero-count row stays out of the fit as it stays
+    // out of the plot, also after a save and reopening, and an uncertainty a scan cannot read refuses the whole load.
+    void aBankSeriesAdmitsTheRowsAScanDoes() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto points = [&root](const QString& folder, const QByteArray& later) {
+            QList<QUrl> files;
+            QDir().mkpath(root.filePath(folder));
+            for (const auto& [bank, tth] : {std::pair{"north", 60.0}, std::pair{"south", 90.0}})
+                for (const int run : {1, 2}) {
+                    const QString path = root.filePath(QStringLiteral("%1/%2_%3.gss").arg(folder, QLatin1String(bank)).arg(run));
+                    if (writeGsasPoint(path, tth, run == 1 ? "    10.0     1.0    20.0     2.0    30.0     3.0" : later))
+                        files.append(QUrl::fromLocalFile(path));
+                }
+            return files;
+        };
+        const QList<QUrl> files = points(QStringLiteral("zero"), "     0.0     0.0    40.0     2.0    60.0     3.0");
+        QCOMPARE(files.size(), 4);
+        Session session(nullptr);
+        const QString folder = root.filePath(QStringLiteral("project"));
+        ProjectViewModel* project = twoBankProject(session, folder);
+        QVERIFY2(project, qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, false)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(project->series());
+        for (const auto& experiment : project->project().experiments) {
+            QVERIFY(experiment->data);
+            QCOMPARE(static_cast<const std::vector<double>&>(experiment->data->intensity_meas), (std::vector<double>{5, 10, 15}));
+        }
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        const edi::Project reopened = edi::load_project(folder.toStdString());
+        const QDir copies(QString::fromStdString(edi::scan_datasets(reopened).directory));
+        for (const char* bank : {"north", "south"}) {
+            QCOMPARE(copiedRows(copies.filePath(QStringLiteral("%1_1.xye").arg(QLatin1String(bank)))).size(), 3);
+            QCOMPARE(copiedRows(copies.filePath(QStringLiteral("%1_2.xye").arg(QLatin1String(bank)))).size(), 2);
+        }
+
+        // 0.0001 over a bin 2 µs wide is below what a scan's reader takes as an uncertainty.
+        const QList<QUrl> tiny = points(QStringLiteral("tiny"), "    10.0  0.0001    20.0     2.0    30.0     3.0");
+        QCOMPARE(tiny.size(), 4);
+        const QString before = QString::fromStdString(edi::scan_datasets(project->project()).directory);
+        QVERIFY(!wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), tiny, false)));
+        QVERIFY2(project->lastError().contains(QStringLiteral("below 0.0001")), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(QString::fromStdString(edi::scan_datasets(project->project()).directory), before);
+        QCOMPARE(project->project().experiments.size(), std::size_t{2});
     }
 
     // Copy, the preset for a small file, works for a series too: a saved project holds the file under scans/ and

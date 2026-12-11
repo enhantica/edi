@@ -305,8 +305,8 @@ BankSeries group_series_by_bank(const std::vector<SeriesBank>& banks, const std:
 /// group's file pattern. No data file is read.
 void declare_series_on_banks(Project& project, const std::string& data_dir, const std::vector<SeriesGroup>& groups);
 
-/// Writes the one bank of the GSAS file `from` into `directory` as `<stem>.xye`, per µs at the bin centres, with its
-/// temperature (`TEMP <K>`), and returns that name: the fit of a series reads plain columns.
+/// Writes the one bank of the GSAS file `from` into `directory` as `<stem>.xye` with copy_scan_file, its rows and
+/// uncertainties checked as a scan's, and returns that name: the fit of a series reads plain columns.
 std::string copy_gsas_point(const std::string& from, const std::string& directory);
 
 /// The rule that reads each point's temperature from the `TEMP <K>` line of its file, which may be absent.
