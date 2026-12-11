@@ -7,14 +7,13 @@ import re
 import zipfile
 from pathlib import Path
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.c06_t8.variant_name_projection import restore_variant_name
 from tests.fixtures.path_keys import repository_key
 from tests.fixtures.stop_defaults import example_inputs, retention
 
 HERE = Path(__file__).parent
 ROOT = HERE.parents[2]
-
-BANK_BLOCKS = b',\n    "bank_blocks": "project/experiments/wish.edi"'
 
 
 @functools.cache
@@ -35,10 +34,7 @@ def previous_bytes(name, data):
         'A seed update first authenticates every current scientific and metadata byte'
     )
     if grouped:
-        assert data.count(BANK_BLOCKS) == 1, (
-            'The grouped WISH pin declares its packed bank file exactly once'
-        )
-        data = data.replace(BANK_BLOCKS, b'', 1)
+        data = experiment_blocks.historical_pin_bytes(name, data)
         assert hashlib.sha256(data).hexdigest() == row['current_sha256'], (
             'Removing only the bank-file declaration recovers the complete pre-grouping pin'
         )

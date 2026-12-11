@@ -150,7 +150,7 @@ def test_old_projects_keep_their_files_pins_and_execution(record):
     for name, path in paths.items():
         relative = path.relative_to(ROOT)
         live = experiment_blocks.read_source(path)
-        raw = retained_bytes(relative, experiment_blocks.historical_pin_bytes(relative, live))
+        raw = retained_bytes(relative, live)
         digest = hashlib.sha256(raw).hexdigest()
         if digest != record['sha256'][name]:
             raw = historical_excluded_bytes(name.removeprefix('project/'), raw)

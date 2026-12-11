@@ -8,7 +8,7 @@ import subprocess
 import zipfile
 from pathlib import Path
 
-from tests.fixtures.c06_t8.seed_updates import BANK_BLOCKS
+from tests.fixtures import experiment_blocks
 from tests.fixtures.c06_t8.variant_name_projection import restore_variant_name
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -29,7 +29,7 @@ def grouped_wish_entry(name, commit, seed):
     assert (ROOT / name).read_bytes() == after, (
         'The live WISH pin matches the complete committed grouping change'
     )
-    assert after.count(BANK_BLOCKS) == 1 and after.replace(BANK_BLOCKS, b'', 1) == before, (
+    assert experiment_blocks.historical_pin_bytes(name, after) == before, (
         'Grouping adds only the packed bank file declaration to the WISH pin'
     )
     assert hashlib.sha256(before).hexdigest() == seed['current_sha256'], (
@@ -117,7 +117,7 @@ def seed_entry(name, historical):
     current = restore_variant_name(name, (ROOT / name).read_bytes())
     grouping_commit = GROUPED_WISH.get(name)
     if grouping_commit:
-        current = current.replace(BANK_BLOCKS, b'', 1)
+        current = experiment_blocks.historical_pin_bytes(name, current)
     old = historical.encode()
     if current != old:
         left, right = json.loads(old), json.loads(current)
