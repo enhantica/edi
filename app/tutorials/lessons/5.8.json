@@ -36,7 +36,7 @@
           "text": "In **Structures**, select **ceb6_55_360**.",
           "page": "structure",
           "target": "structures.row.1",
-          "check": "magnetic-group:55.360",
+          "check": "current:structures.list=1;magnetic-group:55.360",
           "tab": "basic"
         },
         {
