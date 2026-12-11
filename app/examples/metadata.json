@@ -1509,7 +1509,7 @@
     },
     "pd-neut-tof_y2cugamn4o12-wish_scan-32p": {
       "samples": [
-        "Y₂CuGaMn₄O₁₂ [P4₂/nmc]"
+        "Y₂CuGaMn₄O₁₂ [P4₂/nm′c′]"
       ],
       "origin": "WISH @ ISIS",
       "detail": "Magnetic oxide · 32 temperatures × 4 banks · Joint fits",
@@ -1551,14 +1551,13 @@
       },
       "searchAliases": [
         "pd-neut-tof_y2cugamn4o12-wish_scan-32p",
-        "Y₂CuGaMn₄O₁₂ [P4₂/nmc] · WISH @ ISIS",
+        "Y₂CuGaMn₄O₁₂ [P4₂/nm′c′] · WISH @ ISIS",
         "Magnetic oxide · 32 temperatures × 4 banks · Joint fits"
       ],
       "sources": [
         "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project/project.edi",
         "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project/analysis/analysis.edi",
         "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project/experiments/wish.edi",
-        "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project/structures/y2cugamn4o12.edi",
         "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project/structures/y2cugamn4o12_137_513.edi"
       ]
     },
