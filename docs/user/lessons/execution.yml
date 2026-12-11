@@ -368,7 +368,7 @@
   python:
     result:
       step-01:
-        - '^lemans\.irf True$'
+        - '^lemans\.irf$'
       step-04:
         - '^volume-weighted size: 228 Å$'
   cli:
