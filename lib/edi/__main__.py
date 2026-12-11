@@ -1127,6 +1127,10 @@ def run_calc(args: argparse.Namespace) -> int:
     # experiment's data.intensity_calc), never computed alongside, so the record and the
     # written series can only describe what the facade actually did.
     started = time.perf_counter()
+    if getattr(args, 'output', None) and not args.dry:
+        # Before anything is read, and alike whether or not there is a pattern to keep: a single
+        # crystal writes nothing, but an --output it could not use is still refused.
+        _check_output(str(args.output), args.project)
     state = _source_state(args.project) if getattr(args, 'output', None) and not args.dry else ()
     project = _open(args, save_output=False)
     output = None if args.dry else getattr(args, 'output', None)
@@ -1156,8 +1160,6 @@ def run_calc(args: argparse.Namespace) -> int:
     made: list[Path] = []
     published = False
     copying = bool(output) and any(experiment.data is not None for experiment in blocks)
-    if copying:
-        _check_output(output, args.project)
     try:
         if copying:
             # The copy holds the project as loaded, saved from a second read of the source: a save

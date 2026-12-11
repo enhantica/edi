@@ -470,3 +470,41 @@ def test_calc_refuses_a_source_changed_between_its_reads(
     monkeypatch.setattr(edi.Project, 'load', staticmethod(load))
     assert cli.main(['calc', str(source), '--output', str(tmp_path / 'kept')]) != 0
     assert sorted(path.name for path in tmp_path.iterdir()) == ['one']
+
+
+@pytest.mark.parametrize('command', ['calc', 'fit'])
+@pytest.mark.parametrize('form', ['single', 'mixed', 'archive'])
+@pytest.mark.parametrize('kind', ['file', 'folder', 'empty', 'symlink'])
+def test_every_output_that_exists_is_refused_alike(
+    tmp_path: Path, command: str, form: str, kind: str
+) -> None:
+    # The same refusal and exit code whatever the project holds: a single crystal has no pattern
+    # to keep, but an --output it could not use is still an error.
+    source = shutil.copytree(SINGLE if form == 'single' else MIXED, tmp_path / 'source')
+    if form == 'archive':
+        archive = tmp_path / 'source.zip'
+        cli.main(['export', str(source), '-o', str(archive)])
+        source = archive
+    output = tmp_path / 'kept'
+    if kind == 'file':
+        output.write_text('kept\n')
+    elif kind == 'folder':
+        output.mkdir()
+        (output / 'notes.txt').write_text('kept\n')
+    elif kind == 'empty':
+        output.mkdir()
+    else:
+        output.symlink_to(tmp_path / 'elsewhere')
+    before = {path: _state(path) for path in (source, output)}
+    result = subprocess.run(
+        [sys.executable, '-m', 'edi', command, str(source), '--output', str(output)],
+        env={**os.environ, 'OMP_NUM_THREADS': '2'},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode != 0
+    assert f'--output {output} already exists: give a new folder' in result.stderr
+    assert {path: _state(path) for path in before} == before
+    assert output.is_symlink() == (kind == 'symlink')
