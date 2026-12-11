@@ -2041,7 +2041,6 @@
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.6.json",
     "app/tutorials/lessons/6.7.json",
-    "app/tutorials/lessons/6.8.json",
     "app/tutorials/manifest.json"
    ],
    "drawn_by": "Edi Sans",
@@ -2126,8 +2125,7 @@
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.5.json",
     "app/tutorials/lessons/6.6.json",
-    "app/tutorials/lessons/6.7.json",
-    "app/tutorials/lessons/6.8.json"
+    "app/tutorials/lessons/6.7.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
