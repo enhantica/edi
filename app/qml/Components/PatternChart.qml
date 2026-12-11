@@ -1099,26 +1099,13 @@ Item {
             visible: braggView.visible
             height: AppSizes.legendRowHeight
             textColor: ink
-            // A name longer than 20 characters is cut in its middle to about as many, as the legend's, and the full name
-            // shows on hover (C1); the panes' left edge (alignPanes) follows the label.
-            readonly property string named: modelData.text
-            maximumWidth: named.length > 20 ? otherWidth + Math.ceil(braggMetrics.advanceWidth(named.slice(0, 10) + "…" + named.slice(-9))) : 0
-            FontMetrics {
-                id: braggMetrics
-                font.family: EaStyle.Fonts.fontFamily
-                font.pixelSize: EaStyle.Sizes.fontPixelSize
-            }
-            elide: Text.ElideMiddle
+            // The coloured icon alone identifies the structure, as in the Analysis parameters table (the owner,
+            // 2026-12-11): the magnet on a magnetic structure's magnetic row, the gem on the others (edi ADR-0084 §7).
+            // The legend keeps the names; the full name shows on hover. The panes' left edge (alignPanes) follows it.
             segments: [
                 {
-                    // The magnet on a magnetic structure's magnetic row, the gem on the others (edi ADR-0084 §7).
                     "icon": modelData.icon,
                     "color": ink
-                },
-                {
-                    // The name alone; the magnet icon marks the magnetic row (owner, 2026-11-27).
-                    "text": modelData.text,
-                    "elides": true
                 }
             ]
             HoverHandler {
@@ -1126,7 +1113,7 @@ Item {
             }
             EaElements.ToolTip {
                 text: braggLabel.modelData.text
-                visible: braggLabelHover.hovered && braggLabel.fullWidth > braggLabel.width + 0.5
+                visible: braggLabelHover.hovered
             }
             x: Math.max(0, braggView.x + braggView.plotArea.x - width - chart.braggLabelGap)
             y: braggView.y + braggView.plotArea.y + (1 - modelData.centre / Math.max(1, controller.braggRows)) * braggView.plotArea.height - height / 2

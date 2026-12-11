@@ -463,11 +463,20 @@ void StructureViewController::refresh() {
 }
 
 void StructureViewController::sourceChanged() {
-    const edi::SceneSource next = structure_ != nullptr ? structure_->sceneSource() : edi::SceneSource{};
-    // A publication that carries no geometry (a refused calculation) keeps the structure's last published frame,
-    // not current; any other source replaces it. `source_` is what the frame is drawn from, and its own `current`
-    // only says that its geometry was current when it was captured: the view's `current` is the latest request's
-    // (latestCurrent), so no later presentation of the kept frame reports it current (ADR-0022 §1).
+    edi::SceneSource next = structure_ != nullptr ? structure_->sceneSource() : edi::SceneSource{};
+    // A publication that carries no geometry (a running fit's, a refused calculation's) keeps the structure's last
+    // published frame, not current; any other source replaces it. `source_` is what the frame is drawn from, and its
+    // own `current` only says that its geometry was current when it was captured: the view's `current` is the latest
+    // request's (latestCurrent), so no later presentation of the kept frame reports it current (ADR-0022 §1). The
+    // frame is the structure's own, so a view switched to another structure during a fit draws that one's.
+    if (!next.current && structure_ != nullptr && structure_->drawnScene().current) {
+        const edi::SceneSource& drawn = structure_->drawnScene();
+        if (source_.current && source_.structure_id == drawn.structure_id && source_.atom_site_id == drawn.atom_site_id) {
+            setCurrent(false);
+            return;
+        }
+        next = drawn;
+    }
     if (!next.current && source_.current) {
         setCurrent(false);
         return;

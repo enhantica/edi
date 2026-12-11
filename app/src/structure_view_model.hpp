@@ -594,6 +594,8 @@ class StructureViewModel : public QObject {
     // view-model is created and in the publication hook, and nowhere else. Between an admitted edit that
     // stales the geometry and its publication, the source is marked not current.
     const edi::SceneSource& sceneSource() const { return scene_source_; }
+    // The last capture that had this structure's geometry: what a view shown during a fit draws (ADR-0022 §1).
+    const edi::SceneSource& drawnScene() const { return drawn_scene_; }
 #if EDI_UI_INSTRUMENTATION
     qint64 traceSceneRevision() const { return trace_scene_revision_; }
 #endif
@@ -631,6 +633,7 @@ class StructureViewModel : public QObject {
     std::shared_ptr<edi::Structure> held_;
     edi::Structure& structure_;
     edi::SceneSource scene_source_;
+    edi::SceneSource drawn_scene_;
 #if EDI_UI_INSTRUMENTATION
     qint64 trace_scene_revision_ = 0;
 #endif

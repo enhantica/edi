@@ -218,12 +218,15 @@ void ParameterItem::refreshFileText() {
         }
     }
     if (saved.isEmpty()) saved = edit;
-    if (value != file_value_ || edit != file_edit_value_ || saved != file_saved_value_) {
+    if (value != file_value_ || edit != file_edit_value_) {
         file_value_ = value;
         file_edit_value_ = edit;
-        file_saved_value_ = saved;
         emit fileValueChanged();
         emit fileEditValueChanged();
+    }
+    if (saved != file_saved_value_) {
+        file_saved_value_ = saved;
+        emit fileSavedValueChanged();
     }
     if (su != file_su_) {
         file_su_ = su;
