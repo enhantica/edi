@@ -8,7 +8,7 @@ import EasyApplication.Gui.Components as EaComponents
 import edi.app
 
 // The Project page (easydiffractionbeta Pages/Project): the project's description in the main area;
-// Get started, Examples and Recent projects in the sidebar; how standard uncertainties are written in Extra;
+// Project, Examples and Recent projects in the sidebar; how standard uncertainties are written in Extra;
 // the project block's `.edi` in Text.
 WorkflowPage {
     id: page
@@ -28,12 +28,12 @@ WorkflowPage {
         function onProjectChanged() {
             page.letGo = false;
             page.textDirty = false;
-            page.showSidebarTab(false);
-            page.startedOver();
+            // The sidebar stays as the user left it: the group an example or a recent project was opened from stays
+            // open at its row and scroll (the owner, 2026-12-11). Untitled work has no Extra or Text tab.
+            if (!page.created)
+                page.showSidebarTab(false);
         }
     }
-    // Another project is shown: what a page made for it would start with.
-    signal startedOver
 
     pageName: "project"
     defaultInfo: created ? "" : qsTr("No project yet")
@@ -54,26 +54,9 @@ WorkflowPage {
     extrasEnabled: created
     basicItem: Component {
         EaComponents.SideBarColumn {
-            id: basicColumn
-
-            GetStartedGroup {
-                id: getStarted
-            }
-            ExamplesGroup {
-                id: examples
-            }
-            RecentProjectsGroup {
-                id: recentProjects
-            }
-            Connections {
-                target: page
-                function onStartedOver() {
-                    getStarted.rest(false);
-                    examples.rest(true);
-                    recentProjects.rest(true);
-                    basicColumn.contentY = 0;
-                }
-            }
+            GetStartedGroup {}
+            ExamplesGroup {}
+            RecentProjectsGroup {}
         }
     }
     extrasItem: Component {
