@@ -1012,6 +1012,11 @@ computes no geometry: it draws what `edi::present_structure` and `edi::scene_dra
   `SelectorField` and the base's `ParamTextField`). The elements whose radius was substituted are listed under
   them. The options are view state
   of the open project, shared by every structure's view, and not saved in the project file.
+  **No copies of the toolbar (the owner, 2026-11-16 and 2026-12-11):** a setting the structure view's toolbar
+  controls (the atom view, labels, bonds, polyhedra, moments, axes) has no control in the sidebar, so the atom view
+  is the toolbar's alone; Appearance keeps the atom scale (or the ADP probability), the cell switch the toolbar lacks,
+  the moment view and the moment scale, and the Polyhedra group shows while the toolbar draws polyhedra.
+  `tools/checks/structure_controls.py` refuses a sidebar control bound to a setting a view toolbar sets.
 - **Refresh and freshness.** The view is prepared only while it is shown, by the pattern chart's rule above
   (`StructureView.shown`, bound to `WorkflowPage.current` and the page's selected tab): a view not shown presents
   nothing, draws nothing and places no camera — a publication, another structure, an option, a theme or a size — and
