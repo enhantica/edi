@@ -23,5 +23,5 @@ examples list. From the command line:
 python -m edi fit docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project --dry
 ```
 
-Fitting all 32 points takes about half an hour. Every point refines the moments, so above 115 K the moments left
+Fitting all 32 points takes about six minutes. Every point refines the moments, so above 115 K the moments left
 are what the fit finds without magnetic order.
