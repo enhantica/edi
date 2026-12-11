@@ -6087,18 +6087,27 @@ TutorialLayout tutorial_layout(QQuickWindow& window, const QObject& panel) {
     const auto* content = panel.property("contentItem").value<QQuickItem*>();
     const auto* popup = content ? content->parentItem() : nullptr;
     const auto* outline = panel.property("outlineBox").value<QQuickItem*>();
+    const QRectF page(0, 0, window.width(), window.height());
     TutorialLayout layout;
     const auto visit = [&](auto&& recurse, QQuickItem* item) -> void {
         if (item == popup || item == outline || !item->isVisible()) return;
-        if (item->width() > 0 && item->height() > 0) {
+        // The pages beside the one shown are laid out too, outside the window.
+        if (const QRectF rect = item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); rect.intersects(page)) {
             QString name = item->objectName();
             if (name.isEmpty()) name = QString::fromLatin1(item->metaObject()->className());
-            layout.insert(item, {name, item->mapRectToScene(QRectF(0, 0, item->width(), item->height()))});
+            layout.insert(item, {name, rect});
         }
         for (auto* child : item->childItems()) recurse(recurse, child);
     };
     visit(visit, window.contentItem());
     return layout;
+}
+
+size_t tutorial_layout_hash(const TutorialLayout& layout) {
+    size_t hash = 0;
+    for (auto it = layout.cbegin(); it != layout.cend(); ++it)
+        hash ^= qHashMulti(0, it.key(), it->rect.x(), it->rect.y(), it->rect.width(), it->rect.height());
+    return hash;
 }
 
 QString tutorial_layout_difference(const TutorialLayout& hidden, const TutorialLayout& shown) {
@@ -6207,6 +6216,15 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
                 return;
             }
             const auto without_card = tutorial_layout(window_, *panel);
+            // A page or column can still be sliding in; its own motion is not the card's.
+            const QString settled = card + u'/' + QString::number(tutorial_layout_hash(without_card));
+            if (settled != layout_settled_ && waited_ms < 10000) {
+                layout_settled_ = settled;
+                QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
+                    tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
+                });
+                return;
+            }
             panel->setProperty("inspectionCardHidden", false);
             QTimer::singleShot(kSettleIntervalMs, this, [this, next, step, waited_ms, clicked_ms, id, first, card,
                                                        without_card, guard = QPointer<QObject>(panel)] {
@@ -6349,8 +6367,11 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             }
             std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(text));
         }
-        if (check_results)
+        if (check_results) {
+            // What the status bar's Messages count stands for.
+            print_status_messages();
             std::fprintf(stderr, "edi_app --demo: tutorial-complete %s %d\n", qPrintable(id), count);
+        }
         qInfo().noquote() << QStringLiteral("edi_app --demo: tutorial %1: reached step %2 of %3 by Next alone")
                                  .arg(id).arg(now + 1 - first).arg(count);
         next();

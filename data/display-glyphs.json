@@ -1615,6 +1615,7 @@
    "code": "U+2032",
    "font": "Edi Sans",
    "sites": [
+    "app/examples/metadata.json",
     "app/tutorials/lessons/6.6.json"
    ],
    "drawn_by": "Edi Sans",

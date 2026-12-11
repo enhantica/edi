@@ -119,8 +119,7 @@ steps:
   callouts:
   - title: Inspect the residual
     text: 'The lower panel of the **Pattern** view shows the residual, measured minus calculated. It stays flat across the
-      whole range, with no wave at the peaks that a wrong zero, width or asymmetry would leave. The line above the chart
-      reads Rwp about 9.3 % and reduced χ² about 4.77.'
+      whole range, with no wave at the peaks that a wrong zero, width or asymmetry would leave.'
     page: analysis
     target: chart.view.residual
   explain: Export the instrument only from a fit this good. A residual that rises and falls at each peak means a width,
