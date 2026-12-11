@@ -141,9 +141,8 @@ TEST_CASE("GSAS new detector banks discard imported FullProf resolution and corr
     const auto& without_header = replaced.more[1];
     CHECK_MESSAGE(!edi::experiment_calibration(without_header).d_to_tof_linear,
                   "An unmatched bank without geometry has no supplied calibration");
-    CHECK_MESSAGE(without_header.instrument.setup_twotheta_bank.value.get() ==
-                      edi::BraggPdExperiment{}.instrument.setup_twotheta_bank.value.get(),
-                  "The detector angle without a header stays at its fresh experiment value");
+    CHECK_MESSAGE(without_header.instrument.setup_twotheta_bank.value.get() == 90.0,
+                  "A TOF detector without a header angle starts at 90 degrees (ADR-0136)");
     for (const auto* fresh : {&with_header, &without_header}) {
         CHECK_MESSAGE((!fresh->instrument.correction_calib_d_to_tof_linear &&
                        !fresh->instrument.correction_calib_d_to_tof_quadratic),
@@ -168,8 +167,8 @@ TEST_CASE("GSAS unmatched banks reset detector inputs and retain the constant wa
         for (const auto* detector : {&loaded.experiment, &loaded.more[0], &loaded.more[1]}) {
             CHECK_MESSAGE(!edi::experiment_calibration(*detector).d_to_tof_linear,
                           "No detector has a positive supplied DIFC without matching calibration");
-            CHECK_MESSAGE(detector->instrument.setup_twotheta_bank.value.get() == 152.827,
-                          "The default bank angle is independent of the selected experiment");
+            CHECK_MESSAGE(detector->instrument.setup_twotheta_bank.value.get() == 90.0,
+                          "A TOF detector without a header angle starts at 90 degrees (ADR-0136)");
             CHECK_MESSAGE(detector->instrument.calib_d_to_tof_offset.value.get() == 0,
                           "The time of flight zero starts from its fresh value");
             CHECK_MESSAGE(!detector->instrument.correction_calib_d_to_tof_quadratic,
