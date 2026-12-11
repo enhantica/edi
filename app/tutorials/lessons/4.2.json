@@ -19,7 +19,7 @@
         },
         {
           "title": "Open the HEiDi fitting example",
-          "text": "Click **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** (the **Fitting** one). This copy uses all 220 reflections. The exclusions from lesson 4.1 stay in that exercise.",
+          "text": "Click **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** (the **fitting** one). This copy uses all 220 reflections. The exclusions from lesson 4.1 stay in that exercise.",
           "page": "project",
           "target": "examples.open.sc-neut-cwl_tb2ti2o7-heidi",
           "check": "example:sc-neut-cwl_tb2ti2o7-heidi"

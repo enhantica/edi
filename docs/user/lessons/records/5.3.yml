@@ -252,8 +252,8 @@ steps:
   - cli
   callouts:
   - title: Show every subgroup
-    text: 'Choose **levels: All**. The graph then shows every magnetic subgroup of Pnma for this k, each box linked to the
-      groups above it.'
+    text: 'Choose **levels: All**. The graph then shows every magnetic subgroup of Pnma for this k,
+      level by level.'
     page: structure
     target: magnetic.levels
     check: pick:magnetic.levels=All

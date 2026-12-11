@@ -87,7 +87,7 @@ steps:
     target: examples.search
     check: examples-search:pd-neut-cwl_lbco_simulation
   - title: Open the LBCO calculation example
-    text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Simulation** to open it: the LBCO structure with
+    text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **simulation** to open it: the LBCO structure with
       a calculated HRPT pattern and no measured data.'
     page: project
     target: examples.open.pd-neut-cwl_lbco_simulation
