@@ -512,6 +512,8 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     FitResultBase combined;
     combined.status = FitStatus::DONE;
     FitResultRecord record;
+    // Collected here and assigned once: each push_back re-checks every row before it.
+    std::vector<std::shared_ptr<FitParameterCorrelation>> correlations;
     double chi_square = 0.0;
     double weight = 0.0;
     bool pooled_rwp = true;
@@ -604,15 +606,16 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         record.covariance_available = (first || record.covariance_available) && own.covariance_available;
         first = false;
         for (const auto& row : own.correlations) {
-            FitParameterCorrelation copy = *row;
-            copy.id = std::to_string(record.correlations.size() + 1);
-            record.correlations.push_back(copy);
+            auto copy = std::make_shared<FitParameterCorrelation>(*row);
+            copy->id = std::to_string(correlations.size() + 1);
+            correlations.push_back(std::move(copy));
         }
         message += (message.empty() ? "" : "; ") + fitted.name.value() + ": " + own.exit_reason +
                    ", reduced chi-square " +
                    (own.reduced_chi_square ? four_digits(*own.reduced_chi_square) : std::string("undefined"));
         record.descent = own.descent;
     }
+    record.correlations.assign(std::move(correlations));
     combined.converged = combined.status == FitStatus::DONE;
     combined.mode = "independent";
     combined.rwp = pooled_rwp && weight > 0.0 ? std::sqrt(chi_square / weight) : 0.0;
