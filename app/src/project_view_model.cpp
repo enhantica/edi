@@ -1766,7 +1766,7 @@ bool ProjectViewModel::loadStructure(const QUrl& file) {
             return true;
         }
         result.message = input ? original_input_error(refusal.what())
-                               : refusal_in_place(QString::fromUtf8(refusal.what()), file.toLocalFile(), LoadPlace::Structures);
+                               : refusal_in_place(QString::fromUtf8(refusal.what()), file.toLocalFile(), LoadPlace::Structures, readKind(file.toLocalFile()));
     }
     if (input) input->outcome = result;
     if (!self || retired_) return result.applied;
@@ -1803,7 +1803,8 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
         const QFileInfo failed(QString::fromStdString(edi::detail::failed_file()));
         for (const QUrl& file : files) {
             if (files.size() > 1 && QFileInfo(file.toLocalFile()) != failed) continue;
-            if (const QString text = wrong_place(file.toLocalFile(), LoadPlace::Experiments, FileAt::Disk).text; !text.isEmpty())
+            if (const QString text = wrong_place(file.toLocalFile(), LoadPlace::Experiments, FileAt::Disk, readKind(file.toLocalFile())).text;
+                !text.isEmpty())
                 error = text;
             break;
         }
@@ -1933,7 +1934,7 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
         // The structures added before the refusal go again: nothing of the entry stays.
         if (project.structures.size() > structuresBefore) applyEdit(edi::Edit::restore_structures(project, record.structures), true, true);
         if (!self || retired_) return false;
-        const QString elsewhere = wrong_place(file.toLocalFile(), LoadPlace::Experiments, FileAt::Disk).text;
+        const QString elsewhere = wrong_place(file.toLocalFile(), LoadPlace::Experiments, FileAt::Disk, readKind(file.toLocalFile())).text;
         return refuse(elsewhere.isEmpty() ? tr("%1 could not be loaded: %2").arg(entry, plain(error, file.toLocalFile())) : elsewhere);
     }
     for (std::size_t i = experimentsBefore; i < project.experiments.size(); ++i) record.experiments.push_back(project.experiments[i].get());
@@ -2020,6 +2021,14 @@ int ProjectViewModel::readDownloads(const QString& kind, const QList<QUrl>& file
             if (!wanted->load()) return;
             read->experiments.emplace(paths, std::move(batch));
         }
+        // What each .edi file holds, read here once, for a refusal's wording.
+        for (const std::vector<std::string>* list : {&paths, &linked})
+            for (const std::string& path : *list) {
+                if (!wanted->load()) return;
+                const QString file = QString::fromStdString(path);
+                if (QFileInfo(file).suffix().compare(QLatin1String("edi"), Qt::CaseInsensitive) == 0)
+                    read->kinds.emplace(path, edi_file_kind(file));
+            }
         if (!wanted->load()) return;
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, read] {
             if (!self || self->retired_ || request != self->read_downloads_request_) return;
@@ -2034,6 +2043,12 @@ void ProjectViewModel::forgetReadDownloads() {
     *read_wanted_ = false;
     ++read_downloads_request_;
     read_downloads_ = {};
+}
+
+std::optional<edi::EdiTextKind> ProjectViewModel::readKind(const QString& file) const {
+    const auto found = read_downloads_.kinds.find(file.toStdString());
+    if (found == read_downloads_.kinds.end()) return std::nullopt;
+    return found->second;
 }
 
 edi::Structure ProjectViewModel::readStructure(const std::string& path, const edi::WarningSink& show) {

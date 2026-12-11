@@ -1484,7 +1484,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct ReadDownloads {
         std::map<std::string, ReadStructure> structures;
         std::map<std::vector<std::string>, ReadExperiments> experiments;
+        // What each .edi file holds, for the wording of a refusal (wrong_place) without opening it again.
+        std::map<std::string, edi::EdiTextKind> kinds;
     };
+    /// What the downloaded .edi file at `file` holds, when readDownloads found it.
+    std::optional<edi::EdiTextKind> readKind(const QString& file) const;
     ReadDownloads read_downloads_;
     int read_downloads_request_ = 0;
     // Whether the read under way is still wanted: the worker asks before each file.
