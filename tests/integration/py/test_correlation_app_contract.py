@@ -199,18 +199,29 @@ def assert_instrument_file_column(experiments):
     instrument = object_id(experiments, 'instrumentCell')
     holds = property_value(instrument, 'holds')
     scopes = """
-const cases=[[false,{holdsInstrument:true}],[false,{holdsInstrument:false}],
-             [true,{holdsInstrument:true}],[false,null]];
-return cases.map(([scan,shown])=>{ const group={scan}; return Boolean(HOLDS); });
-""".replace('HOLDS', holds)
+const powder={holdsInstrument:true}, crystal={holdsInstrument:false};
+const cases=[
+    [false,false,powder], [false,false,crystal], [true,false,powder],
+    [true,true,powder], [true,true,crystal], [false,false,null],
+];
+return cases.map(([scan,series,experiment])=>{
+    const group={holdsInstrument:function(experiment) HOLDS_INSTRUMENT};
+    return Boolean(HOLDS);
+});
+""".replace('HOLDS_INSTRUMENT', function_body(experiments, 'holdsInstrument')).replace(
+        'HOLDS', holds
+    )
     result = run_javascript('process.stdout.write(JSON.stringify((()=>{' + scopes + '})()));')
-    assert result.returncode == 0 and json.loads(result.stdout) == [True, False, False, False], (
-        'The instrument field is offered for a powder experiment, and absent for single crystal '
-        'or scan rows and when no experiment is selected'
+    assert result.returncode == 0, 'The Instrument file row binding executes: ' + result.stderr
+    assert json.loads(result.stdout) == [True, False, False, True, False, False], (
+        'ADR-0135 offers Instrument file for ordinary and series powder rows and leaves '
+        'single-crystal, plain scan and missing rows without the control'
     )
 
     measurements = """
-const group={scan:false,project:{experimentGroups:{count:1,item:()=>experiment}}};
+const scan=false, series=false;
+const group={project:{experimentGroups:{count:1,item:()=>experiment}},
+    holdsInstrument:function(experiment) HOLDS_INSTRUMENT};
 const experiment={holdsInstrument:true,instrumentFile:'lab.irf'};
 const advance=text=>8*text.length, qsTr=text=>text;
 const EaStyle={Sizes:{fontPixelSize:14}}, AppSizes={tableCellMargin:5};
@@ -225,6 +236,7 @@ const wider=widestRole('instrument','Instrument file',0);
 return [ordinary,longName,wider];
 """
     for placeholder, name in (
+        ('HOLDS_INSTRUMENT', 'holdsInstrument'),
         ('INSTRUMENT_TEXT', 'instrumentText'),
         ('LOAD_WIDTH', 'loadWidth'),
         ('WIDEST_ROLE', 'widestRole'),
@@ -258,7 +270,7 @@ def test_experiment_data_header_and_link_are_declared():
     assert_instrument_file_column(experiments)
     menu_action = item(experiments, 'experiments.load.dataFile')
     menu_check = """
-const observed={file:[],web:[],series:[]};
+const observed={file:[],web:[],address:[],series:[]};
 for (const [accepted,adding] of [[false,true],[true,false],[true,true]]) {
     for (const route of Object.keys(observed)) {
         const calls=[];
@@ -271,20 +283,29 @@ for (const [accepted,adding] of [[false,true],[true,false],[true,true]]) {
             },
             chooseData:chosen=>calls.push(['choose',chosen.id]),
             set seriesWanted(value){calls.push(['series',value])}};
-        const onlineLoad={openFor:(kind,target,joins)=>calls.push([kind,target.id,joins])};
+        const onlineLoad={
+            openFor:(kind,target,joins)=>calls.push(['database',kind,target.id,joins])};
+        const webAddress={
+            openFor:(kind,target,joins)=>calls.push(['address',kind,target.id,joins])};
         dataMenu.join=function(target) { const {adding}=dataMenu; JOIN }
-        const handlers={file:()=>FILE,web:()=>WEB,series:()=>SERIES};
+        const handlers={file:()=>FILE,web:()=>WEB,address:()=>ADDRESS,series:()=>SERIES};
         handlers[route]();
         observed[route].push(calls);
     }
 }
 return observed;
 """.replace('JOIN', function_body(object_id(experiments, 'dataMenu'), 'join'))
-    for route in ('file', 'web', 'series'):
+    for route in ('file', 'web', 'address', 'series'):
         control = item(experiments, 'experiments.load.data' + route.capitalize())
         menu_check = menu_check.replace(route.upper(), property_value(control, 'onTriggered'))
     assert 'several' in property_value(menu_action, 'toolTip').lower(), (
         'The file action explains that several files invoke the grouping choice'
+    )
+    assert [
+        property_value(item(experiments, 'experiments.load.data' + route), 'text')
+        for route in ('Web', 'Address')
+    ] == ['qsTr("From online database…")', 'qsTr("From web address…")'], (
+        'The measured-data menu labels the database search and direct address separately'
     )
 
     empty_check = (
@@ -359,8 +380,13 @@ return observed;
         ],
         'web': [
             [['confirm']],
-            [['confirm'], ['data', 'original', False]],
-            [['confirm'], ['data', 'original', True]],
+            [['confirm'], ['database', 'data', 'original', False]],
+            [['confirm'], ['database', 'data', 'original', True]],
+        ],
+        'address': [
+            [['confirm']],
+            [['confirm'], ['address', 'data', 'original', False]],
+            [['confirm'], ['address', 'data', 'original', True]],
         ],
         'series': [
             [['confirm']],
@@ -369,21 +395,22 @@ return observed;
         ],
     }, (
         'Each measured-data action waits for confirmation, retains the initiating row and '
-        'publishes only its own file, web or series intent'
+        'publishes only its own file, database, address or series intent'
     )
     assert observations[1] == [
         [False, 'other.edi', 'full file name', 'datasets.file.2', [['row', True, True, False]]],
         [
             True,
-            'Load data…',
-            'Load measured data into shown name from a file, a folder of a series or the web',
+            'Load',
+            'Without data, edi calculates a pattern',
             '',
             [['row', True, False, False]],
         ],
         [False, '.dat', 'full file name', 'datasets.file.2', [['scan', True, False, False]]],
     ], (
         'A populated file or extension retains the full filename in its tooltip and opens the '
-        'row replacement menu or the scan load menu. Empty simulation rows offer Load data.'
+        'row replacement menu or the scan load menu. Empty simulation rows offer Load and '
+        'explain that edi calculates a pattern without data.'
     )
     assert observations[2] == [
         [[20, 25, 35, 300, -1, 0.001, 0.001, 25], 4, 0, 0],
