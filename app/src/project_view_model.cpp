@@ -13145,15 +13145,14 @@ void ProjectViewModel::makeTextsLater() {
                         for (const auto& held : self->project_->structures) {
                             if (!held->geometry_source || std::filesystem::path(edi::entity_path("", "structure", held->name)).generic_string() != name) continue;
                             const void* source = held->geometry_source.get();
-                            auto& kept = self->structure_texts_[name];
-                            if (kept.first != source) {
-                                try {
-                                    kept = {source, edi::block_edi_text(*self->project_, edi::BlockKind::STRUCTURE, held->name)};
-                                } catch (const std::exception&) {
-                                    kept = {source, text};
-                                }
+                            const auto kept = self->structure_texts_.find(name);
+                            if (kept != self->structure_texts_.end() && kept->second.first == source) {
+                                text = kept->second.second;
+                            } else {
+                                // Saving the project to write one block calculates every pattern (8.5 s on a 32-point
+                                // series), so it runs on a copy in the background; the copy's text shows until then.
+                                self->makeStructureTextLater(name, held->name.value(), source);
                             }
-                            text = kept.second;
                         }
                     }
                     self->saved_files_ = std::move(files);
@@ -13168,6 +13167,44 @@ void ProjectViewModel::makeTextsLater() {
             Qt::QueuedConnection);
         } catch (...) {
         }
+    });
+}
+
+void ProjectViewModel::makeStructureTextLater(const std::string& file, const std::string& structure, const void* source) {
+    if (const auto pending = structure_text_pending_.find(file); pending != structure_text_pending_.end() && pending->second == source)
+        return;
+    structure_text_pending_[file] = source;
+    const auto copy = std::make_shared<const edi::Project>(*project_);
+    const QPointer<ProjectViewModel> self(this);
+    run_in_background([self, copy, file, structure, source] {
+        std::string text;
+        bool made = false;
+        const bool off_gui = QThread::currentThread() != QCoreApplication::instance()->thread();
+        try {
+            text = edi::block_edi_text(*copy, edi::BlockKind::STRUCTURE, structure);
+            made = true;
+        } catch (...) {
+        }
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, file, source, made, off_gui, text = std::move(text)]() mutable {
+                if (self.isNull() || self->retired_) return;
+                const auto pending = self->structure_text_pending_.find(file);
+                if (pending == self->structure_text_pending_.end() || pending->second != source) return;
+                self->structure_text_pending_.erase(pending);
+                // Taken only while the structure still has the geometry it was written from; the texts are made again
+                // with it, as a newer publication would.
+                for (const auto& held : self->project_->structures) {
+                    if (held->geometry_source.get() != source) continue;
+                    if (made) {
+                        self->structure_texts_made_off_gui_ += off_gui ? 1 : 0;
+                        self->structure_texts_[file] = {source, std::move(text)};
+                        self->makeTextsLater();
+                    }
+                    return;
+                }
+            },
+            Qt::QueuedConnection);
     });
 }
 
