@@ -97,7 +97,8 @@ Column {
                 objectName: `magneticReflections.minD.${row.index}`
                 uid: "linked_structure.magnetic_d_min"
                 accepts: "number"
-                value: row.minD === undefined || row.minD === null ? "" : row.minD
+                // A derived d to the dictionary's four places; a typed one as typed.
+                value: row.minD === undefined || row.minD === null ? "" : row.mode === "manual" ? row.minD : Number(row.minD).toFixed(4)
                 // Auto shows the derived d, read-only; Manual takes a typed one.
                 locked: row.mode !== "manual"
                 ToolTip.text: row.mode === "manual" ? qsTr("The lowest d calculated for this structure's magnetic reflections, in Å") : row.minD === undefined || row.minD === null ? qsTr("Every reflection is calculated: a form factor with a higher term in use falls too slowly to cut") : qsTr("Derived from the magnetic form factors: below it the magnetic scattering is under the counting noise. Choose Manual to type a d")

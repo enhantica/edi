@@ -15,7 +15,7 @@ change it.
 
 ## Decision
 
-1. **A group of its own on Extra**, "Magnetic reflections", after Linked structures, shown only while the experiment
+1. **A group of its own on Extra**, "Magnetic reflections", last in the tab, shown only while the experiment
    links a structure with magnetic moments. One row per such structure: its name, a Mode selector with **Auto |
    Manual** (the words of Background's estimation mode) and **Min d** in Å. The values are columns of the linked
    structure, so the group is a view of `_linked_structure`, listed as the pseudo-category `magnetic_reflections`, the

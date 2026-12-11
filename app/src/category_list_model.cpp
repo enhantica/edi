@@ -117,11 +117,6 @@ std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
     const auto* found = std::find(std::begin(kAfterCrystal), std::end(kAfterCrystal), id);
     if (found != std::end(kAfterCrystal))
         return {1, static_cast<int>(found - std::begin(kAfterCrystal)), 0};
-    // Magnetic reflections follow the linked structures they belong to.
-    if (id == "magnetic_reflections") {
-        const auto [order, declared] = edi::category_order("linked_structure");
-        return {0, order, declared + 1};
-    }
     const auto [order, declared] = edi::category_order(id);
     return {0, order, declared};
 }
