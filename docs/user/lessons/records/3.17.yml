@@ -334,17 +334,17 @@ steps:
     target: parameters.category
     check: pick:parameters.category=All categories
     tab: basic
-  - title: Start Lₛ
-    text: Set **broadened Lₛ** to **0.1**.
-    page: analysis
-    target: parameters.value@experiment.microstructure.broadened.size_lorentz
-    check: field:parameters.value@experiment.microstructure.broadened.size_lorentz=0.1
-    tab: basic
   - title: Start Gₛ
     text: Set **broadened Gₛ** to **0.03**.
     page: analysis
     target: parameters.value@experiment.microstructure.broadened.size_gauss
     check: field:parameters.value@experiment.microstructure.broadened.size_gauss=0.03
+    tab: basic
+  - title: Start Lₛ
+    text: Set **broadened Lₛ** to **0.1**.
+    page: analysis
+    target: parameters.value@experiment.microstructure.broadened.size_lorentz
+    check: field:parameters.value@experiment.microstructure.broadened.size_lorentz=0.1
     tab: basic
   - title: Free Lₛ
     text: Tick **Free** for **broadened Lₛ**, the Lorentzian width the crystallite size adds.
