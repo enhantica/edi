@@ -31,15 +31,26 @@ TestCase {
         window.destroy();
     }
 
-    // The groups under an item, by the column holding them; a group's own contents are not searched.
-    function columns(item, found) {
-        for (const child of item.children) {
+    // The groups under an item, by the column holding them; a group's own contents are not searched. A Flickable or a
+    // control holds its content under its contentItem, which its children do not list.
+    function columns(item, found, seen) {
+        seen = seen ?? new Set();
+        if (!item || seen.has(item))
+            return found;
+        seen.add(item);
+        const children = Array.from(item.children ?? []);
+        if (item.contentItem)
+            children.push(item.contentItem);
+        for (const child of children) {
             if (child.collapsible !== undefined) {
+                if (seen.has(child))
+                    continue;
+                seen.add(child);
                 const list = found.get(child.parent) ?? [];
                 list.push(child);
                 found.set(child.parent, list);
             } else {
-                columns(child, found);
+                columns(child, found, seen);
             }
         }
         return found;
@@ -55,9 +66,11 @@ TestCase {
         button.click();
         tryVerify(() => button.checked, 3000, `${page} ${key} opens`);
         const content = findChild(sidebar, `sideBar.content.${key}`);
-        if (!content || !content.item)
+        if (!content)
             return 0;
-        wait(50);
+        // A tab's content loads in the background once the tab is first shown.
+        tryVerify(() => content.status === Loader.Ready && content.item !== null, 20000, `${page} ${key} loads`);
+        wait(200);
         let checked = 0;
         for (const groups of columns(content.item, new Map()).values()) {
             const shown = groups.filter(group => group.visible && group.listed !== false);
