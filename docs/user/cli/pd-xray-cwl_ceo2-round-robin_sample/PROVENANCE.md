@@ -8,7 +8,7 @@ the instrument file it fits on the standard.
 | file | what | sha256 |
 | --- | --- | --- |
 | `lebailbr.xy` | the broadened sample measured in Le Mans: 13 001 points, 20° to 150° in steps of 0.01° | `60f6d32786d79b27600699619b2f98e80596a679bcdfab1bdf6c399d71b4b3e3` |
-| `data/lemans.irf` | the instrument the builder fits on the standard and saves, which the tutorial loads | `6db45e353bc1e4f7fb60b82c32789e550c551fa8e3d5dbcd3cf7a7b29478ec37` |
+| `data/lemans.irf` | the instrument the builder fits on the standard and saves, which the tutorial loads | `f3bac7b33960c67828f257a6c67a3aa0943db7b8c78341c072f6a4fc4d3a62cb` |
 
 The file is one of the round robin's "representative" patterns, published with D. Balzar et al., J. Appl. Cryst. 37,
 911 (2004). Each uncertainty is the square root of its count.
