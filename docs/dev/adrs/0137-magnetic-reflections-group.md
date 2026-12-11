@@ -16,19 +16,24 @@ change it.
 ## Decision
 
 1. **A group of its own on Extra**, "Magnetic reflections", last in the tab, shown only while the experiment
-   links a structure with magnetic moments. One row per such structure: its name, a Mode selector with **Auto |
+   links a structure with magnetic moments to a powder pattern; a single crystal lists its measured reflections, so it
+   takes no limit and shows no group. One row per such structure: its name, a Mode selector with **Auto |
    Manual | Full** (Auto and Manual are the words of Background's estimation mode) and **Min d** in Å. The values are columns of the linked
    structure, so the group is a view of `_linked_structure`, listed as the pseudo-category `magnetic_reflections`, the
    way the magnetic group symbols are on a structure's Extra.
 2. **Min d always shows the d in use.** With Auto it is the d crysta derives, read-only. With Full, which calculates
    every magnetic reflection as edi did before, and with Auto when nothing is left out (an ion with ⟨j2⟩ in use is not
-   cut), it is the smallest d of the measured range, read-only (the owner, 2026-12-11). Choosing Manual starts from the
-   derived d in the same undo step, so coming from Auto the pattern does not change until a d is typed.
-3. **`.pcr` import and export.** A magnetic phase's `DLIM <pattern> <d>` sets that pattern's link to Manual with the d;
-   the export writes `DLIM` back for each manual link. A malformed `DLIM` refuses the file.
+   cut, nor a Le Bail or Pawley structure), it is the smallest d of the measured range, read-only (the owner,
+   2026-12-11). Choosing Manual starts from the derived d in the same undo step, so coming from Auto the pattern does
+   not change until a d is typed; with nothing derived it starts from the smallest measured d, so Manual is always
+   reachable.
+3. **`.pcr` import and export.** A magnetic phase's `DLIM <pattern> <d>`, on its name line or in its `COMMANDS` block,
+   sets that powder pattern's link to Manual with the d, also for a magnetic phase overlaid on a nuclear one; the
+   export writes `DLIM` back for each manual link. A malformed `DLIM` refuses the file.
 4. **Python** reads and sets `LinkedStructure.magnetic_d_min_mode` and `magnetic_d_min`, which reads the d in use and
-   makes the link manual when set; `None` returns it to Auto, and the mode `full` sets no limit. The command line uses
-   the project's columns as saved.
+   makes the link manual when set; `None` returns it to Auto, and the mode `full` sets no limit. Manual with no d starts
+   as the group does. A single-crystal link refuses any mode but Auto, in Python and when a project is read. The command
+   line uses the project's columns as saved.
 
 ## Consequences
 

@@ -4799,24 +4799,32 @@ NB_MODULE(_edi, m) {
                     throw nb::value_error(
                         ("magnetic_d_min_mode is '" + mode + "', expected auto, manual or full").c_str());
                 }
+                if (mode != "auto") {
+                    if (const auto why = edi::magnetic_d_limit_refusal(self)) throw nb::value_error(why->c_str());
+                }
                 if (mode == "manual" && !self.magnetic_d_min.get()) {
-                    const std::optional<double> derived = edi::derived_magnetic_d_min(self);
-                    if (!derived) {
+                    // Start from the derived d, else the smallest measured d.
+                    const std::optional<double> start = edi::manual_start_d(self);
+                    if (!start) {
                         throw nb::value_error("magnetic_d_min_mode 'manual' needs magnetic_d_min: nothing is derived "
-                                              "to start from");
+                                              "and no pattern is measured to start from");
                     }
-                    self.magnetic_d_min = derived;  // start from the derived d
+                    self.magnetic_d_min = start;
                 }
                 self.magnetic_d_min_mode = mode;
             },
             "How the lower d of the phase's magnetic reflections is set: 'auto' derives it from the "
             "magnetic form factors, 'manual' takes magnetic_d_min, as FullProf's DLIM, 'full' calculates every "
-            "magnetic reflection.")
+            "magnetic reflection. Manual starts from the derived d, or the smallest measured d when nothing is "
+            "derived. Powder patterns only: a single crystal refuses any mode but 'auto'.")
         .def_prop_rw(
             "magnetic_d_min", [](const edi::LinkedStructure& self) { return edi::magnetic_d_min_in_use(self); },
             [](edi::LinkedStructure& self, std::optional<double> d) {
                 if (d && (!std::isfinite(*d) || *d <= 0.0)) {
                     throw nb::value_error("magnetic_d_min must be a positive d in Å");
+                }
+                if (d) {
+                    if (const auto why = edi::magnetic_d_limit_refusal(self)) throw nb::value_error(why->c_str());
                 }
                 self.magnetic_d_min = d;
                 self.magnetic_d_min_mode = std::string(d ? "manual" : "auto");

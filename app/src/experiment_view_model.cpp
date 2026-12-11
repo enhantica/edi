@@ -1425,9 +1425,10 @@ void ExperimentViewModel::syncCategories() {
             category.rows = static_cast<std::size_t>(measured_range_->points());
         }
     }
-    // The Extra group Magnetic reflections, while a structure with moments is linked (the owner, 2026-12-10).
+    // The Extra group Magnetic reflections, while a structure with moments is linked to a powder pattern (the owner,
+    // 2026-12-10); a single crystal lists its measured reflections.
     if (std::any_of(experiment_.linked_structures.begin(), experiment_.linked_structures.end(),
-                    [](const auto& link) { return edi::links_magnetic_structure(*link); })) {
+                    [](const auto& link) { return edi::takes_magnetic_d_limit(*link); })) {
         categories.push_back({"magnetic_reflections"});
     }
     categories_->setCategories(categories, [this] { return text_->discoveryText().toStdString(); },

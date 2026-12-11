@@ -3199,6 +3199,13 @@ BraggPdExperiment single_crystal_from_block(const Block& block, const std::strin
     } catch (const std::invalid_argument& error) {
         fail_domain(where, "duplicate-id", error.what());
     }
+    // The magnetic d limit is a powder pattern's: a single crystal lists its measured reflections.
+    for (const auto& link : experiment.linked_structures) {
+        if (link->magnetic_d_min_mode.value() != "auto") {
+            fail_schema(where, "invalid-magnetic-d-min-mode",
+                        "_linked_structure.magnetic_d_min_mode applies to powder patterns, not to a single crystal");
+        }
+    }
     // A single crystal without reflection rows (no `_refln` loop, or one without rows) is data-free, as a powder
     // one that declares no measured column is; loading its reflections makes it measured. A data-free
     // constant-wavelength single crystal may declare its resolution limit; it then calculates the reflections

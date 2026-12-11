@@ -14,6 +14,9 @@ TestCase {
     when: windowShown
 
     readonly property url example: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project")
+    // Co2+ with a free dipole coefficient: Auto derives no d.
+    readonly property url dipole: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_2k/project")
+    readonly property url singleCrystal: Qt.resolvedUrl("../../../docs/user/cli/sc-neut-cwl_cosio-heidi/project")
 
     function init() {
         verify(Session.openProject(example), Session.lastError);
@@ -75,5 +78,30 @@ TestCase {
         settled();
         compare(rows().text(0, "mode"), "auto");
         compare(rows().text(0, "minD"), derived);
+    }
+    function reopen(url) {
+        Session.closeProject();
+        verify(Session.openProject(url), Session.lastError);
+        settled();
+    }
+    function test_manual_with_nothing_derived_starts_from_the_measured_range() {
+        reopen(dipole);
+        compare(rows().count, 1);
+        compare(rows().text(0, "mode"), "auto");
+        const measured = rows().text(0, "minD");
+        verify(parseFloat(measured) > 0, "with nothing derived, Auto shows the smallest measured d");
+        verify(rows().setMode(0, "manual"), "Manual is reachable with nothing derived");
+        settled();
+        compare(rows().text(0, "mode"), "manual");
+        compare(rows().text(0, "minD"), measured, "it starts from the smallest measured d");
+        verify(rows().setMinD(0, 1.2));
+        settled();
+        compare(parseFloat(rows().text(0, "minD")), 1.2);
+    }
+    function test_a_single_crystal_offers_no_group() {
+        reopen(singleCrystal);
+        verify(!Session.project.currentExperiment.categories.contains("magnetic_reflections"),
+               "a single crystal lists its measured reflections: no magnetic d limit");
+        compare(rows().count, 0);
     }
 }

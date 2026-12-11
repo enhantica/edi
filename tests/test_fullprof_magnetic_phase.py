@@ -4,10 +4,14 @@
 The control file is made up. Every expected value is one of the numbers written into it.
 """
 
+import math
 import re
+import shutil
+from pathlib import Path
 
 import edi
 import pytest
+from test_fullprof_mode_import import _one_phase  # noqa: PLC2701 - the same one-phase cut
 
 _CELL = '4.000000   4.000000   4.000000  90.000000  90.000000  90.000000'
 _OFF_CELL = '4.100000   4.100000   4.100000  90.000000  90.000000  90.000000'
@@ -272,3 +276,128 @@ def test_the_d_limit_is_written_back_to_fullprof(tmp_path):
     project._export_project('FullProf', tmp_path / 'out')
     text = (tmp_path / 'out' / 'project.pcr').read_text(encoding='utf-8')
     assert re.search(r'(?m)^magnetic\b.* DLIM 1 1\.3$', text)
+
+
+_WISH = (
+    Path(__file__).resolve().parents[1]
+    / 'docs'
+    / 'user'
+    / 'cli'
+    / 'pd-neut-tof_ho2bacuo5-wish'
+    / 'fullprof'
+)
+
+
+def _wish(folder, *, keep_limits=True):
+    # The magnetic phase alone, as the mode-import test opens it: the whole two-phase file is
+    # refused on a separate count (its phases vary one peak coefficient independently).
+    source = folder / 'source.pcr'
+    lines = (_WISH / 'Ho2BaCuO5_1p5K_modes.pcr').read_text(encoding='utf-8').splitlines()
+    if not keep_limits:
+        lines = [line for line in lines if not line.startswith('DLIM ')]
+    source.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    return edi.Project.load(str(_one_phase(source, folder)))
+
+
+def test_dlim_in_a_commands_block_limits_each_pattern(tmp_path):
+    # The shipped file's magnetic phase: COMMANDS ... DLIM 1 0.6 DLIM 2 0.64 DLIM 3 0.7 DLIM 4 0.8.
+    project = _wish(tmp_path)
+    links = [experiment.linked_structures['Ho2BaCuO5'] for experiment in project.experiments]
+    assert [link.magnetic_d_min_mode for link in links] == ['manual'] * 4
+    assert [link.magnetic_d_min for link in links] == pytest.approx([0.6, 0.64, 0.7, 0.8])
+
+
+def test_a_phase_without_dlim_stays_auto(tmp_path):
+    project = _wish(tmp_path, keep_limits=False)
+    for experiment in project.experiments:
+        for link in experiment.linked_structures:
+            assert link.magnetic_d_min_mode == 'auto'
+
+
+_CLI = Path(__file__).resolve().parents[1] / 'docs' / 'user' / 'cli'
+
+
+def _example(folder, name):
+    shutil.copytree(_CLI / name / 'project', folder / name)
+    return folder / name
+
+
+def test_a_single_crystal_takes_no_d_limit(tmp_path):
+    folder = _example(tmp_path, 'sc-neut-cwl_cosio-heidi')
+    project = edi.Project.load(folder)  # held: a link left by its project has no experiment
+    link = project.experiments['heidi_2k5'].linked_structures['cosio_2k5']
+    assert link.magnetic_d_min is None  # its measured reflections are what it calculates
+    for mode in ('manual', 'full'):
+        with pytest.raises(ValueError, match='powder patterns'):
+            link.magnetic_d_min_mode = mode
+    with pytest.raises(ValueError, match='powder patterns'):
+        link.magnetic_d_min = 1.0
+    assert link.magnetic_d_min_mode == 'auto'
+    # A file saying otherwise is refused, not reopened as Auto.
+    path = folder / 'experiments' / 'heidi_2k5.edi'
+    text = path.read_text(encoding='utf-8')
+    old = '_linked_structure.scale\ncosio_2k5 10()\n'
+    assert old in text
+    path.write_text(
+        text.replace(
+            old,
+            '_linked_structure.scale\n_linked_structure.magnetic_d_min_mode\n'
+            '_linked_structure.magnetic_d_min\ncosio_2k5 10() full .\n',
+        ),
+        encoding='utf-8',
+    )
+    with pytest.raises(edi.IoError, match='powder patterns'):
+        edi.Project.load(folder)
+
+
+def test_manual_with_nothing_derived_starts_from_the_measured_range(tmp_path):
+    # Co2+ with a free dipole coefficient: Auto derives no d and leaves nothing out.
+    project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_cosio-d20_2k'))
+    experiment = project.experiments[0]
+    link = experiment.linked_structures['cosio']
+    assert (link.magnetic_d_min_mode, link.magnetic_d_min) == ('auto', None)
+    link.magnetic_d_min_mode = 'manual'
+    # The smallest d of the measured range: lambda / (2 sin theta) at the largest 2theta.
+    largest = max(experiment.data.two_theta)
+    expected = 1.87 / (2 * math.sin(math.radians(largest / 2)))
+    assert link.magnetic_d_min == pytest.approx(expected, rel=2e-3)
+    assert link.magnetic_d_min_mode == 'manual'
+
+
+def _magnetic_rows(project):
+    project.analysis.calculate()
+    (experiment,) = project.experiments
+    return sum(1 for value in experiment.refln.f_m_perp_squared_calc if value > 0)
+
+
+def _state(link, state):
+    mode, d = state
+    if mode == 'manual':
+        link.magnetic_d_min = d
+    else:
+        link.magnetic_d_min_mode = mode
+
+
+def test_every_mode_change_reaches_the_reflection_list(tmp_path):
+    folder = _example(tmp_path, 'pd-neut-cwl_nio-d20_synthetic')
+    states = [
+        ('auto', None),
+        ('manual', 1.2),
+        ('manual', 1.5),
+        ('full', None),
+        ('manual', 1.2),
+        ('auto', None),
+        ('full', None),
+        ('auto', None),
+    ]
+    expected = {}
+    for state in set(states):
+        fresh = edi.Project.load(folder)
+        _state(fresh.experiments[0].linked_structures['nio'], state)
+        expected[state] = _magnetic_rows(fresh)
+    assert expected['manual', 1.5] < expected['manual', 1.2] < expected['full', None]
+    project = edi.Project.load(folder)
+    link = project.experiments[0].linked_structures['nio']
+    for state in states:
+        _state(link, state)
+        assert _magnetic_rows(project) == expected[state], state

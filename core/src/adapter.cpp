@@ -10924,7 +10924,76 @@ bool links_magnetic_structure(const LinkedStructure& link) {
     return structure != nullptr && structure->atom_site_moment.size() != 0;
 }
 
+namespace {
+// The experiment holding `link`, or null when no project holds it.
+const ExperimentBase* experiment_of(const LinkedStructure& link) {
+    const detail::Membership* membership = link.row.record();
+    const detail::KeyedBase* owner = membership != nullptr ? membership->owner : nullptr;
+    const Project* model = owner != nullptr ? owner->host() : nullptr;
+    if (model == nullptr) {
+        return nullptr;
+    }
+    for (const auto& item : model->experiments) {
+        if (static_cast<const detail::KeyedBase*>(&item->linked_structures) == owner) {
+            return item.get();
+        }
+    }
+    return nullptr;
+}
+
+bool single_crystal(const ExperimentBase& experiment) {
+    return experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER;
+}
+}  // namespace
+
+std::optional<std::string> magnetic_d_limit_refusal(const LinkedStructure& link) {
+    const ExperimentBase* experiment = experiment_of(link);
+    if (experiment != nullptr && single_crystal(*experiment)) {
+        return "the magnetic d limit applies to powder patterns, not to a single crystal";
+    }
+    return std::nullopt;
+}
+
+bool takes_magnetic_d_limit(const LinkedStructure& link) {
+    const ExperimentBase* experiment = experiment_of(link);
+    return experiment != nullptr && !single_crystal(*experiment) && links_magnetic_structure(link);
+}
+
+std::optional<double> smallest_measured_d(const LinkedStructure& link) {
+    const ExperimentBase* experiment = experiment_of(link);
+    if (experiment == nullptr || single_crystal(*experiment) || !experiment->data) {
+        return std::nullopt;
+    }
+    // The last calculation's d of each point, else the measured axis converted by crysta.
+    std::optional<double> smallest;
+    for (const double d : experiment->data->d_spacing) {
+        if (std::isfinite(d) && d > 0.0 && (!smallest || d < *smallest)) smallest = d;
+    }
+    if (smallest || !links_magnetic_structure(link)) {
+        return smallest;
+    }
+    try {
+        crysta::BraggPdExperiment converted = detail::to_crysta_experiment(*experiment, false);
+        converted.data = crysta::PdDataBase(experiment->data->axis(), experiment->data->intensity_meas.get(),
+                                            experiment->data->intensity_meas_su.get());
+        return crysta::smallest_measured_d(to_crysta_structure(*linked_structure_of(link)), converted);
+    } catch (const std::exception&) {  // an experiment crysta refuses has no range
+        return std::nullopt;
+    }
+}
+
+std::optional<double> manual_start_d(const LinkedStructure& link) {
+    if (const std::optional<double> derived = derived_magnetic_d_min(link)) {
+        return derived;
+    }
+    return smallest_measured_d(link);
+}
+
 std::optional<double> magnetic_d_min_in_use(const LinkedStructure& link) {
+    // A single crystal lists its measured reflections: no limit applies.
+    if (const ExperimentBase* experiment = experiment_of(link); experiment != nullptr && single_crystal(*experiment)) {
+        return std::nullopt;
+    }
     // A typed d is the link's own, so it reads also when the link is no longer held by its project.
     if (link.magnetic_d_min_mode.value() == "manual") {
         return link.magnetic_d_min.get();

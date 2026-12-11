@@ -784,28 +784,16 @@ MagneticReflectionListModel::MagneticReflectionListModel(edi::Project& project, 
     sync();
 }
 
-namespace {
-// The smallest d of the measured range, from the last calculation: the limit when nothing is left out.
-std::optional<double> smallest_measured_d(const edi::ExperimentBase& experiment) {
-    if (!experiment.data) return std::nullopt;
-    std::optional<double> smallest;
-    for (const double d : experiment.data->d_spacing) {
-        if (std::isfinite(d) && d > 0.0 && (!smallest || d < *smallest)) smallest = d;
-    }
-    return smallest;
-}
-}  // namespace
-
 void MagneticReflectionListModel::sync() {
     const QStringList names = structure_keys(project_);
-    const std::optional<double> measured = smallest_measured_d(experiment_);
     QList<Row> rows;
     for (const auto& link : experiment_.linked_structures) {
-        if (!edi::links_magnetic_structure(*link)) continue;
+        // A powder pattern's links only: a single crystal lists its measured reflections.
+        if (!edi::takes_magnetic_d_limit(*link)) continue;
         const QString id = QString::fromStdString(link->structure_id.value());
         std::optional<double> d = edi::magnetic_d_min_in_use(*link);
         const bool limited = d.has_value();
-        if (!d) d = measured;
+        if (!d) d = edi::smallest_measured_d(*link);  // nothing left out: the smallest measured d
         rows.append({link.get(),
                      {id, static_cast<int>(names.indexOf(id)), QString::fromStdString(link->magnetic_d_min_mode.value()),
                       d ? QVariant(*d) : QVariant(), limited}});
@@ -827,13 +815,12 @@ bool MagneticReflectionListModel::setMode(int row, const QString& mode) {
         return false;
     if (mode.toStdString() == link->magnetic_d_min_mode.value()) return true;
     edi::Edit change = edi::Edit::assign(link->magnetic_d_min_mode, mode.toStdString());
-    // Manual starts from the derived d, so coming from Auto the pattern does not change until a d is typed.
+    // Manual starts from the derived d, so coming from Auto the pattern does not change until a d is typed;
+    // with nothing derived it starts from the smallest measured d, where nothing is left out yet.
     if (mode == QLatin1String("manual") && !link->magnetic_d_min.get()) {
-        if (const std::optional<double> derived = edi::derived_magnetic_d_min(*link)) {
-            change = edi::Edit::then(edi::Edit::assign(link->magnetic_d_min, derived), std::move(change));
-        } else {
-            return false;  // nothing derived to start from: a d has to be typed in Manual first
-        }
+        const std::optional<double> start = edi::manual_start_d(*link);
+        if (!start) return false;  // no pattern measured: there is no range to start in
+        change = edi::Edit::then(edi::Edit::assign(link->magnetic_d_min, start), std::move(change));
     }
     return editor_.apply_undoable(change).isEmpty();
 }

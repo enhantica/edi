@@ -3264,6 +3264,35 @@ void zero_propagation_vectors(const PCR& pcr, std::size_t phase, std::size_t end
     }
 }
 
+// A magnetic phase's DLIM <pattern> <d> pairs, on its name line or in its COMMANDS block: the lower d
+// of its reflections in that pattern.
+std::map<std::size_t, double> phase_d_limits(const PCR& pcr, std::size_t start, std::size_t phase) {
+    std::map<std::size_t, double> limits;
+    for (std::size_t i = start + 1; i < phase; ++i) {
+        const auto fields = words(pcr.lines[i].text);
+        for (std::size_t k = 0; k < fields.size(); ++k) {
+            if (lower(fields[k]) != "dlim") continue;
+            double pattern_number = 0.;
+            double d = 0.;
+            try {
+                if (k + 2 < fields.size()) {
+                    pattern_number = number(std::string(fields[k + 1]), pcr.path.string());
+                    d = number(std::string(fields[k + 2]), pcr.path.string());
+                }
+            } catch (const IoError&) {
+                d = 0.;
+            }
+            if (pattern_number < 1. || pattern_number != std::floor(pattern_number) || !(d > 0.) ||
+                !std::isfinite(d)) {
+                pcr.fail("FullProf DLIM needs a pattern number and a positive d", i);
+            }
+            limits[static_cast<std::size_t>(pattern_number)] = d;
+            k += 2;
+        }
+    }
+    return limits;
+}
+
 void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
                      Refinement& refine, std::size_t start, std::size_t end, bool multi,
                      std::size_t ordinal, std::vector<ReflectionList>& lists) {
@@ -3325,29 +3354,10 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         (str != 0. && str != 1. && str != 2. && str != -1.) || (options[nvk] != 0. && !classic_magnetic)) {
         pcr.fail("Unsupported FullProf phase type, symmetry operators or propagation vectors", phase);
     }
-    // A magnetic phase's DLIM <pattern> <d> pairs: the lower d of its reflections in that pattern.
-    std::map<std::size_t, double> d_limits;
     if (classic_magnetic) {
         zero_propagation_vectors(pcr, phase, end, integer(std::abs(options[nvk]), pcr.path.string()));
     }
-    for (std::size_t k = 0; magnetic && k < labels.size(); ++k) {
-        if (lower(labels[k]) != "dlim") continue;
-        double pattern_number = 0.;
-        double d = 0.;
-        try {
-            if (k + 2 < labels.size()) {
-                pattern_number = number(std::string(labels[k + 1]), pcr.path.string());
-                d = number(std::string(labels[k + 2]), pcr.path.string());
-            }
-        } catch (const IoError&) {
-            d = 0.;
-        }
-        if (pattern_number < 1. || pattern_number != std::floor(pattern_number) || !(d > 0.) || !std::isfinite(d)) {
-            pcr.fail("FullProf DLIM needs a pattern number and a positive d", phase);
-        }
-        d_limits[static_cast<std::size_t>(pattern_number)] = d;
-        k += 2;
-    }
+    const auto d_limits = magnetic ? phase_d_limits(pcr, start, phase) : std::map<std::size_t, double>{};
     // Str=1 or -1: the phase's strain is Stephens' quartic form (S_HKL); Str=2 or -1: its size is the quadratic form
     // (SZ1-SZ6). Both are read per pattern below.
     const bool stephens = str == 1. || str == -1.;
@@ -3796,7 +3806,8 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         }
         auto link = std::make_shared<LinkedStructure>();
         link->structure_id = structure->name.value();
-        if (const auto limit_d = d_limits.find(i + 1); limit_d != d_limits.end()) {
+        // The limit is a powder pattern's: a single crystal lists its measured reflections.
+        if (const auto limit_d = d_limits.find(i + 1); limit_d != d_limits.end() && !pattern.single_crystal()) {
             link->magnetic_d_min_mode = std::string("manual");
             link->magnetic_d_min = limit_d->second;
         }
@@ -4119,7 +4130,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
 }
 
 void classic_magnetic_overlay(const PCR& pcr, Project& project, Pattern& pattern, Refinement& refine,
-                              std::size_t phase, std::size_t end, const Row& options) {
+                              std::size_t start, std::size_t phase, std::size_t end, const Row& options) {
     if (pattern.tof() || pattern.xray() || pattern.single_crystal() || options[7] != 0. ||
         options[8] != -1. || options[9] != 0. || options[12] != 0. ||
         options[1] != 0. || options[2] != 0.) {
@@ -4170,6 +4181,19 @@ void classic_magnetic_overlay(const PCR& pcr, Project& project, Pattern& pattern
         pcr.fail("FullProf magnetic overlay has no nuclear phase with matching scale, cell and overall B", phase);
     }
     auto& structure = *matched;
+    // The overlay's DLIM for its one pattern limits the nuclear phase it joins there.
+    if (const auto limits = phase_d_limits(pcr, start, phase); !limits.empty()) {
+        const auto d = limits.find(1);
+        if (d == limits.end() || limits.size() != 1) {
+            pcr.fail("FullProf DLIM of a single-pattern magnetic overlay names a pattern other than 1", phase);
+        }
+        for (const auto& link : pattern.model->linked_structures) {
+            if (link->structure_id.value() == structure.name.value()) {
+                link->magnetic_d_min_mode = std::string("manual");
+                link->magnetic_d_min = d->second;
+            }
+        }
+    }
     const auto nuclear_profile = pattern.cw_source_profiles.find(structure.name.value());
     if (nuclear_profile == pattern.cw_source_profiles.end() ||
         nuclear_profile->second != classic_cw_source_signature(pcr, profile, end, width, shape, scale, options[9])) {
@@ -4866,7 +4890,7 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
         for (const auto i : overlays) {
             const auto end = i + 1 < phases.size() ? phases[i + 1] : pcr.lines.size();
             const auto flags_line = pcr.require("nat ", phases[i] + 1, end);
-            classic_magnetic_overlay(pcr, project, patterns.front(), refine, flags_line, end,
+            classic_magnetic_overlay(pcr, project, patterns.front(), refine, phases[i], flags_line, end,
                                      pcr.after(flags_line, end, 15));
         }
         for (auto& pattern : patterns) {
