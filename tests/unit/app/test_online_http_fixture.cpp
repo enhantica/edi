@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Replace only the per-search transport in the Qt test binary. All requests,
-// callbacks and model updates still use the shipped OnlineSearch implementation.
+// Replay discovery in the Qt test binary and route pinned payloads to loopback.
+// The app still handles discovery, selection, downloading and importing.
 #include "online_search.hpp"
 #include "online_sources.hpp"
 #include "session.hpp"
 #include "collection_examples.hpp"
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QDirIterator>
@@ -15,6 +16,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSet>
 #include <QQueue>
 #include <QUrlQuery>
 #include <QVariantMap>
@@ -23,6 +25,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 namespace {
 struct NetworkSlot {
@@ -122,10 +125,55 @@ protected:
     }
 };
 
+// Record each concrete completion object's lifetime. A continuation may copy the callback, but
+// it must call a live copy. The expired path checks the address before reading any member.
+class ObservedWebCompletion {
+public:
+    using Done = edi_app::CollectionExamples::FilesDone;
+    explicit ObservedWebCompletion(Done done) : done_(std::move(done)) { live_.insert(this); }
+    ObservedWebCompletion(const ObservedWebCompletion& other) : done_(other.done_) { live_.insert(this); }
+    ~ObservedWebCompletion() { live_.remove(this); }
+
+    void operator()(std::shared_ptr<const edi_app::ScanFiles> files, const QString& error) const {
+        if (!live_.contains(this)) {
+            ++expired_calls_;
+            return;
+        }
+        done_(std::move(files), error);
+    }
+
+    static int expiredCalls() { return expired_calls_; }
+
+private:
+    inline static QSet<const ObservedWebCompletion*> live_;
+    inline static int expired_calls_ = 0;
+    Done done_;
+};
+
 class OnlineHttpFixture final : public QObject {
     Q_OBJECT
 public:
     using QObject::QObject;
+
+    Q_INVOKABLE void fetchWebFolder(edi_app::Session* session, const QString& address) {
+        auto* examples = session->*sessionExamples(SessionSlot{});
+        const QPointer<OnlineHttpFixture> self(this);
+        examples->fetchWebFiles(address, ObservedWebCompletion([self, address](
+            const std::shared_ptr<const edi_app::ScanFiles>& files, const QString& error) {
+            if (!self) return;
+            QVariantMap bodies;
+            if (files) {
+                for (const auto& [name, bytes] : files->bytes)
+                    bodies.insert(QString::fromStdString(name), QString::fromStdString(bytes));
+            }
+            self->web_folder_results_.append(QVariantMap{
+                {QStringLiteral("address"), address}, {QStringLiteral("error"), error},
+                {QStringLiteral("files"), bodies}});
+        }));
+    }
+
+    Q_INVOKABLE QVariantList webFolderResults() const { return web_folder_results_; }
+    Q_INVOKABLE int expiredWebCallbacks() const { return ObservedWebCompletion::expiredCalls(); }
 
     Q_INVOKABLE bool attach(edi_app::OnlineSearch* search) {
         if (!search || search->busy()) return false;
@@ -133,6 +181,25 @@ public:
         if (transport) return transport == network_;
         network_ = new ScriptedNetwork(search);
         transport = network_;
+        return true;
+    }
+
+    // Keep the resolved GitHub path (including the commit) on the wire, and
+    // substitute only the origin so the worker can reach the fixture server.
+    Q_INVOKABLE bool routeGitHubPayload(edi_app::OnlineSearch* search, int row, const QUrl& expected,
+                                        const QUrl& loopback) {
+        if (!search || search->busy() || loopback.scheme() != QStringLiteral("http") ||
+            loopback.host() != QStringLiteral("127.0.0.1") || loopback.port() < 1)
+            return false;
+        auto* results = search->results();
+        const auto* entry = results->at(row);
+        if (!entry || entry->files.size() != 1 || QUrl(QString::fromStdString(entry->files.front().path)) != expected)
+            return false;
+        auto entries = results->entries();
+        QUrl routed = loopback;
+        routed.setPath(expected.path(QUrl::FullyEncoded), QUrl::StrictMode);
+        entries.at(static_cast<std::size_t>(row)).files.front().path = routed.toString(QUrl::FullyEncoded).toStdString();
+        results->assign(std::move(entries));
         return true;
     }
 
@@ -146,13 +213,18 @@ public:
         transport = example_network_;
         return true;
     }
-    // Startup stays on local files until both transports are injected. Restoring
-    // the configured default locations then exercises real discovery without sockets.
-    Q_INVOKABLE void useDefaultLocations(edi_app::Session* session) {
+    // A checkout build may have only a file: collection by design. These fixtures
+    // need the ordered release endpoints to exercise response and retry behavior.
+    Q_INVOKABLE void useReleaseCollectionLocations(edi_app::Session* session) {
         auto* model = session->onlineSources();
         auto& sources = const_cast<QList<edi_app::OnlineSourcesModel::Source>&>(model->sources());
-        for (auto& source : sources)
+        for (auto& source : sources) {
             if (source.id != QStringLiteral("cod")) source.override.clear();
+            if (source.id == QStringLiteral("easydiffraction") && QUrl(source.url).isLocalFile()) {
+                source.url = QStringLiteral("https://raw.githubusercontent.com/enhantica/edi-data/main");
+                source.mirrors = {QStringLiteral("https://data.easydiffraction.org")};
+            }
+        }
         emit model->sourcesChanged();
     }
     Q_INVOKABLE void exampleLocations(edi_app::Session* session, const QUrl& bundled) {
@@ -199,6 +271,9 @@ public:
 
     Q_INVOKABLE qint64 fileBytes(const QUrl& url) const {
         return QFileInfo(url.toLocalFile()).size();
+    }
+    Q_INVOKABLE QStringList stagingDirectories(const QUrl& root) const {
+        return QDir(root.toLocalFile()).entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot);
     }
     Q_INVOKABLE bool writableWorkingFiles(edi_app::Session* session) const {
         if (!session || !session->project()) return false;
@@ -253,6 +328,7 @@ public:
 private:
     QPointer<ScriptedNetwork> network_;
     QPointer<ScriptedNetwork> example_network_;
+    QVariantList web_folder_results_;
 };
 }
 

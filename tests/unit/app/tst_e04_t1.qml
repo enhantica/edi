@@ -258,7 +258,7 @@ TestCase {
         compare(absorption.maximum, Infinity, "seam 4: absorption has no upper bound");
         project = example(1);
         compare(project.currentStructure.cell.lengthA.uncertainty, 0.001, "seam 2: decimal uncertainty expansion");
-        compare(findParameter(project, "experiment.peak.decay_beta_0").uncertainty, 0.01, "seam 2: nonidentity decimal uncertainty expansion");
+        compare(findParameter(project, "experiment.instrument_profile.decay_beta_0").uncertainty, 0.01, "seam 2: nonidentity decimal uncertainty expansion");
         compare(findParameter(project, "experiment.instrument.calib_d_to_tof_linear").value, 7476.91, "seam 1: TOF calibration retains stored units");
     }
     function test_invalid_write_is_silent_and_state_preserving() {
@@ -275,7 +275,7 @@ TestCase {
     function test_one_value_notifies_only_its_dependents() {
         const project = example(0);
         const parameterRows = rows(project.parameters);
-        const targetRow = parameterRows.findIndex(r => r.path === "experiment.peak.broad_gauss_u");
+        const targetRow = parameterRows.findIndex(r => r.path === "experiment.instrument_profile.broad_gauss_u");
         verify(targetRow >= 0, "I4: tested parameter exists");
         const target = parameterRows[targetRow].parameter;
         unrelatedParameter = project.currentStructure.cell.lengthA;
@@ -321,7 +321,7 @@ TestCase {
     function test_table_write_shares_parameter_identity() {
         const project = example(0);
         const table = rows(project.parameters);
-        const row = table.findIndex(r => r.path === "experiment.peak.broad_gauss_u");
+        const row = table.findIndex(r => r.path === "experiment.instrument_profile.broad_gauss_u");
         const parameter = table[row].parameter;
         const handle = Probe.watch(parameter);
         verify(Probe.writeRole(project.parameters, row, "value", 0.247), "I6: Analysis table supports value edits");
@@ -334,26 +334,30 @@ TestCase {
         const originalText = exp.text.text;
         const originalProfile = exp.peakType;
         const before = rows(exp.peak).map(r => [r.parameter.name, r.parameter.value, r.parameter.free]);
-        exp.peakType = "cwl-tch-pseudo-voigt-fcj";
-        ordered(fieldNames(exp.peakAsymmetry), ["asym_fcj_1", "asym_fcj_2"], "I17: FCJ fields engage");
+        exp.peakType = "cwl_tch_pseudo_voigt_fcj";
+        ordered(fieldNames(exp.peakAsymmetry), ["asym_fcj_sl", "asym_fcj_dl"], "I17: FCJ fields engage");
         rows(exp.peakAsymmetry).forEach(r => {
             compare(r.parameter.value, 0, "I17: new FCJ field uses loader default");
             verify(!r.parameter.free, "I17: new FCJ field starts fixed");
         });
+        const fcjTags = ["_instrument_profile.asym_fcj_sl", "_instrument_profile.asym_fcj_dl"];
+        fcjTags.forEach(tag => verify(exp.text.text.includes(tag + " "), "I17: the active FCJ field is persisted"));
         exp.peakType = originalProfile;
         ordered(rows(exp.peak).map(r => [r.parameter.name, r.parameter.value, r.parameter.free]), before, "I17: the TCH and FCJ round trip retains every shared value and free flag");
         tryVerify(() => exp.text.text.includes("_data.intensity_calc"), 5000, "I17: returning to TCH republishes its calculated writer text");
         compare(exp.text.text, originalText, "I17: the TCH and FCJ round trip restores Experiment Text byte for byte");
-        exp.peakType = "cwl-pseudo-voigt-berar-baldinozzi";
+        exp.peakType = "cwl_pseudo_voigt_berar_baldinozzi";
         ordered(fieldNames(exp.peakAsymmetry), Oracle.frozen.profiles[exp.peakType].slice(5), "I17: BeBa replaces FCJ");
         compare(rows(exp.peakAsymmetry)[4].parameter.value, 180, "I17: BeBa limit loader default");
-        verify(!exp.text.text.includes("_peak.asym_fcj_"), "I17: disengaged fields disappear from persisted Text");
+        fcjTags.forEach(tag => verify(!exp.text.text.includes(tag + " "), "I17: the disengaged FCJ field disappears from Text"));
+        const mixingTags = ["_peak_profile.mixing_eta_0", "_peak_profile.mixing_eta_1"];
+        mixingTags.forEach(tag => verify(exp.text.text.includes(tag + " "), "I17: the active BeBa mixing field is persisted"));
         // Crysta ADR-0080 section 4 reshapes each family to its owned slots.
         // BeBa shares Caglioti U/V/W; TCH X/Y are removed and newly defaulted.
         exp.peakType = originalProfile;
         ordered(rows(exp.peak).slice(0, 3).map(r => [r.parameter.name, r.parameter.value, r.parameter.free]), before.slice(0, 3), "I17 D-j: BeBa and TCH retain their shared Caglioti values and free flags");
         ordered(fieldNames(exp.peak), Oracle.frozen.profiles[originalProfile], "I17: returning to TCH restores exactly its own parameter slots");
-        verify(!exp.text.text.includes("_peak.mixing_eta_"), "I17: returning to TCH removes the pseudo-Voigt-only mixing slots");
+        mixingTags.forEach(tag => verify(!exp.text.text.includes(tag + " "), "I17: returning to TCH removes the mixing field"));
         verify(!exp.text.text.includes("_data.intensity_calc"), "I17: the returned profile is stale until its queued recalculation publishes");
         tryVerify(() => exp.text.text.includes("_data.intensity_calc"), 5000, "I17: the queued recalculation republishes the computed experiment text");
         ["none", "cylinder-lobanov", "cylinder-hewat"].forEach(token => {
@@ -369,10 +373,10 @@ TestCase {
         ordered(rows(project.analysis.jointWeights).map(r => [r.experiment, r.weight]), [["hrpt", 1]], "Inactive joint weights remain in the model while their category and scan categories are hidden");
         project = example(1);
         exp = project.currentExperiment;
-        exp.peakType = "tof-jorgensen";
+        exp.peakType = "tof_jorgensen";
         const unused = rows(exp.peak).filter(r => !r.usedByProfile);
         ordered(unused.map(r => r.parameter.name), ["broad_lorentz_gamma_1"], "I15: free Lorentzian survives Jorgensen switch");
-        exp.peakType = "tof-pseudo-voigt";
+        exp.peakType = "tof_pseudo_voigt";
         ordered(rows(exp.peak).filter(r => !r.usedByProfile).map(r => r.parameter.name).sort(), ["decay_beta_0", "decay_beta_1"], "I15: free decay fields survive pseudo-Voigt switch");
         exp.absorptionType = "cylinder";
         ordered(fieldNames(exp.absorption), ["abscor1"], "I17/ADR-0123: TOF cylinder exposes exactly the live ABSCOR1 field");
@@ -501,26 +505,35 @@ TestCase {
         verify(!project.loadStructure(Probe.repoUrl(base + "structures/lbco.edi")), "Structure loading: a duplicate structure identity is refused without replacement");
         compare(rows(project.structures).length, 1, "D12: refused second structure preserves the first");
     }
+    function openWishImportTarget() {
+        const project = open("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project");
+        const structure = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/structures/ncaf.edi");
+        verify(project.loadStructure(structure), "The import target holds the structure linked by the WISH banks: " + Session.lastError);
+        return project;
+    }
     function test_edi_batch_refusals_are_atomic() {
-        const project = open("docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project");
+        const project = openWishImportTarget();
         const before = rows(project.experiments).map(r => r.name);
+        const groups = project.experimentGroups.count;
         const current = project.currentExperiment;
-        const third = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish_2_9.edi");
+        const wish = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi");
+        const banks = ["wish_2_9", "wish_4_7", "wish_5_6"];
         ["d20.cif", "d20.edi"].forEach(file => {
             const watch = Probe.watch(project.experiments);
-            verify(!project.loadExperiments([third, Probe.referenceUrl(file)]), "I18: wrong extension or classic CIF content refuses the entire .edi batch");
-            verify(Session.lastError.includes(file), "I18: refusal identifies its offending input");
+            verify(!project.loadExperiments([wish, Probe.referenceUrl(file)]), "I18: wrong extension or classic CIF content refuses the entire .edi batch");
+            verify(Session.lastError.includes(file), "I18: refusal identifies its offending input: " + Session.lastError);
             ordered(rows(project.experiments).map(r => r.name), before, "I18: failed batch inserts no earlier valid file");
             compare(project.currentExperiment, current, "I18: failed batch preserves current experiment identity");
             onlyEvents(watch, [], "I18: a refused batch emits no model update");
         });
-        verify(!project.loadExperiments([third, third]), "I18: duplicates within a new batch refuse atomically");
+        verify(!project.loadExperiments([wish, wish]), "I18: duplicates within a new batch refuse atomically");
         ordered(rows(project.experiments).map(r => r.name), before, "I18: batch-local duplicate inserts nothing");
         const sessionWatch = Probe.watch(Session);
         const modelWatch = Probe.watch(project.experiments);
-        verify(project.loadExperiments([third]), "I18: valid NCAF third bank loads through the GUI view-model");
-        compare(rows(project.experiments).length, 3, "seam 19: successful add produces three experiments");
-        compare(project.currentExperiment.name, "wish_2_9", "seam 19: added third bank is current");
+        verify(project.loadExperiments([wish]), "I18: the valid grouped NCAF file loads through the GUI view-model: " + Session.lastError);
+        ordered(rows(project.experiments).map(r => r.name), before.concat(banks), "Seam 19: all three imported WISH bank IDs follow the existing BEER banks");
+        compare(project.experimentGroups.count, groups + 1, "The single WISH file adds one experiment group");
+        verify(banks.includes(project.currentExperiment.name), "A bank from the imported WISH experiment becomes current");
         compare(project.currentExperiment.beamModeToken, "time-of-flight", "I18: loaded type is unchanged");
         const signals = Probe.events(modelWatch);
         verify(signals.modelReset === undefined && signals.layoutChanged === undefined, "I5/I18: block addition extends models without a reset");
@@ -529,10 +542,11 @@ TestCase {
         verify(rows(project.parameters).some(r => r.path === "experiments[wish_2_9].instrument.calib_d_to_tof_linear"), "seam 5/I18: added bank extends canonical parameter identities");
     }
     function test_add_requires_explicit_complete_experiment_type() {
-        const project = open("docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project");
+        const project = openWishImportTarget();
         const before = rows(project.experiments).map(r => r.name);
+        const groups = project.experimentGroups.count;
         const current = project.currentExperiment;
-        const complete = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish_2_9.edi");
+        const complete = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi");
         const dream = Probe.repoUrl("docs/user/cli/pd-neut-tof_diamond-dream_basic/project/experiments/dream.edi");
         const incomplete = [dream].concat(["sample_form", "beam_mode", "radiation_probe", "scattering_type"].map(axis => Probe.referenceUrl("missing-" + axis + ".edi")));
         incomplete.forEach(file => {
@@ -545,8 +559,9 @@ TestCase {
                 onlyEvents(watch, [], "I18: missing declaration never emits an insertion or reset");
             });
         });
-        verify(project.loadExperiments([complete]), "I18: the fully declared NCAF block is the positive control");
-        compare(rows(project.experiments).length, 3, "I18: valid declared type appends exactly one row");
+        verify(project.loadExperiments([complete]), "I18: the fully declared NCAF file is the positive control: " + Session.lastError);
+        compare(project.experimentGroups.count, groups + 1, "I18: the valid declared file appends exactly one experiment group");
+        ordered(rows(project.experiments).map(r => r.name), before.concat(["wish_2_9", "wish_4_7", "wish_5_6"]), "I18: the complete type preserves all three imported bank IDs");
         const legacy = open("docs/user/cli/pd-neut-tof_diamond-dream_basic/project");
         compare(legacy.currentExperiment.beamModeToken, "time-of-flight", "I18 boundary: whole-project loading retains prior loader-derived type behavior");
     }
@@ -572,13 +587,15 @@ TestCase {
             click("appBar.tab.experiment");
             click("sideBar.tab.basic");
             Ui.expandGroup(test, Probe, appWindow, "group.experiments");
+            const type = Ui.openExperimentType(test, Probe, appWindow);
             ["sampleForm", "beamMode", "radiationProbe", "scatteringType"].forEach(axis => {
-                tryVerify(() => visibleControl("experimentType." + axis) !== null, 2000, "owner seq 2: each immutable axis is exposed in the Experiments explorer: " + axis);
-                const control = visibleControl("experimentType." + axis);
+                const control = Ui.experimentTypeField(test, type, axis);
                 verify(control !== null, "owner seq 2: experiment axis is a visible combo box: " + axis);
                 verify(!control.enabled, "owner seq 2: loaded experiment type cannot be edited: " + axis);
                 verify(control.currentIndex !== undefined && control.model !== undefined, "owner seq 2: read-only axes retain the combo-box presentation");
             });
+            type.close();
+            tryCompare(type, "visible", false, 2000, "The Type popup releases input before the next project");
         });
         compare(appWindow.title, ApplicationInfo.name, "I12: window identity comes from ApplicationInfo");
         compare(ApplicationInfo.name, "EasyDiffraction", "I12: no base fallback brand");

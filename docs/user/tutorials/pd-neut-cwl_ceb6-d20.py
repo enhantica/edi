@@ -33,8 +33,8 @@ project = edi.Project(name='pd-neut-cwl_ceb6-d20')
 #
 # Load the magnetic structure from EasyDiffraction's collection. Its file gives the magnetic
 # space group with its operations, the 4a x 4b x 2c cell, the two free mode amplitudes,
-# and the Ce³⁺ magnetic form factor. `python -m edi magnetic add` wrote it from the cubic parent
-# Pm-3m and the two propagation vectors.
+# and the Ce³⁺ magnetic form factor. `python -m edi magnetic add --parameters modes` wrote it
+# from the cubic parent Pm-3m and the two propagation vectors.
 
 # %%
 path = edi.download_data('pd-neut-cwl_ceb6-d20-ceb6_55_360', destination='data')
@@ -78,18 +78,18 @@ experiment.instrument.name = 'D20'
 experiment.instrument.facility = 'ILL'
 experiment.instrument.setup_wavelength = 2.4209
 experiment.instrument.calib_twotheta_offset = 0.24656
-experiment.peak.type = 'cwl-pseudo-voigt-berar-baldinozzi'
-experiment.peak.cutoff_fwhm = 6
-experiment.peak.broad_gauss_u = 6.598657
-experiment.peak.broad_gauss_v = -4.804136
-experiment.peak.broad_gauss_w = 1.017206
-experiment.peak.mixing_eta_0 = 0.3
-experiment.peak.mixing_eta_1 = 0
-experiment.peak.asym_beba_a0 = -0.20425
-experiment.peak.asym_beba_b0 = -0.02564
-experiment.peak.asym_beba_a1 = 0
-experiment.peak.asym_beba_b1 = 0
-experiment.peak.asym_beba_limit = 80
+experiment.peak_profile.function = 'cwl_pseudo_voigt_berar_baldinozzi'
+experiment.peak_profile.cutoff_widths = 6
+experiment.instrument_profile.broad_gauss_u = 6.598657
+experiment.instrument_profile.broad_gauss_v = -4.804136
+experiment.instrument_profile.broad_gauss_w = 1.017206
+experiment.peak_profile.mixing_eta_0 = 0.3
+experiment.peak_profile.mixing_eta_1 = 0
+experiment.instrument_profile.asym_bb_a0 = -0.20425
+experiment.instrument_profile.asym_bb_b0 = -0.02564
+experiment.instrument_profile.asym_bb_a1 = 0
+experiment.instrument_profile.asym_bb_b1 = 0
+experiment.instrument_profile.asym_bb_limit = 80
 experiment.absorption.type = 'cylinder-lobanov'
 experiment.absorption.mu_r = 0.581
 
@@ -161,7 +161,7 @@ project.display.pattern('d20')
 # Free the pseudo-Voigt mixing η and refine it alongside the two amplitudes.
 
 # %%
-experiment.peak.mixing_eta_0.free = True
+experiment.peak_profile.mixing_eta_0.free = True
 
 # %%
 project.display.parameters.free()

@@ -36,10 +36,7 @@ start:
   - case: pd-neut-tof_ho2bacuo5-wish
     files:
     - analysis/analysis.edi
-    - experiments/wish_2_9.edi
-    - experiments/wish_3_8.edi
-    - experiments/wish_4_7.edi
-    - experiments/wish_5_6.edi
+    - experiments/wish.edi
     - project.edi
     - structures/Ho2BaCuO5.edi
     - structures/Ho2O3.edi
@@ -68,17 +65,19 @@ steps:
 
     print(project.structures.names)
 
-    print(project.experiments.names)'
+    print([bank.name for bank in project.experiments[''wish''].banks])'
   cli: '# In a new empty folder, as in lesson 1.1.
 
     python -m edi download-data pd-neut-tof_ho2bacuo5-wish -d downloads && mv downloads/*/pd-neut-tof_ho2bacuo5-wish hbco
 
     ls hbco/structures hbco/experiments
 
+    grep ''^data_'' hbco/experiments/wish.edi
+
     '
   callouts:
   - title: Begin on the Project page
-    text: This lesson follows lessons 5.1 and 6.3. Click **Start** to begin on the Project page.
+    text: This lesson follows lesson 5.1. Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
@@ -88,8 +87,8 @@ steps:
     target: examples.search
     check: examples-search:pd-neut-tof_ho2bacuo5-wish
   - title: Open the Ho₂BaCuO₅ example
-    text: 'Click **Ho₂BaCuO₅ [P2₁''/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS** to open it: two structures and four experiments,
-      one for each pair of WISH detector banks.'
+    text: 'Click **Ho₂BaCuO₅ [P2₁''/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS** to open it: two structures and one WISH
+      experiment with four bank-pair datasets.'
     page: project
     target: examples.open.pd-neut-tof_ho2bacuo5-wish
     check: example:pd-neut-tof_ho2bacuo5-wish
@@ -98,7 +97,7 @@ steps:
     page: project
     target: appBar.tab.structure
     check: page:structure
-  explain: 'The project holds two structures, Ho2BaCuO5 and the small impurity phase Ho2O3, and four experiments: wish_5_6,
+  explain: 'The project holds two structures, Ho2BaCuO5 and the small impurity phase Ho2O3, and one WISH experiment with four bank datasets: wish_5_6,
     wish_4_7, wish_3_8 and wish_2_9, one for each pair of detector banks.'
 - id: step-02
   action: Inspect the magnetic symmetry modes.
@@ -119,7 +118,7 @@ steps:
 
     '
   callouts:
-  - title: Read the symmetry modes
+  - title: Read the magnetic modes
     text: '**Magnetic modes** lists the modes of the parent group Pnma. Find **m2(a)** beside
       **mY1 (a)**. Its **Amplitude** starts at 14.21 μB. The **mΓ3⁻ (a)** amplitudes stay at zero.'
     page: structure
@@ -185,14 +184,13 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
-    expectChi2: 5.73
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.73. Then close the results
+    expectChi2: 22.93
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 22.93. Then close the results
       with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
-  explain: The four patterns are fitted together with 248 free parameters. The fit starts at FullProf's values, so it ends
-    after 1 iteration with reduced χ² about 5.73 and Rwp about 3.16 %.
+  explain: The four patterns are fitted together with 248 free parameters. The fit starts at FullProf's values and stops after 1 iteration with reduced χ² about 22.93 and Rwp about 3.16 %.
 - id: step-05
   action: Compare a fitted amplitude with FullProf's.
   interfaces:
@@ -223,7 +221,7 @@ steps:
     lists all of them.'
 results:
 - 'The fit uses 13,426 points of four patterns and 248 free parameters. It ends after 1 iteration with reduced χ² about
-  5.73 and Rwp about 3.16 %.'
+  22.93 and Rwp about 3.16 %.'
 - The amplitude of magnetic mode 2 is about 14.23 μB, against FullProf's 14.21 μB with an s.u. of 0.85 μB.
 - On the command line, `hbco/structures/Ho2BaCuO5.edi` holds the mode amplitudes; `hbco/analysis/analysis.edi` holds `_fit_result.reduced_chi_square`.
 - Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within

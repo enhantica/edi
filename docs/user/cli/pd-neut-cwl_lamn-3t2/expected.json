@@ -1,0 +1,135 @@
+{
+  "schema": 1,
+  "source": {
+    "pins": {
+      "commit": "0c3f2cdc404c5984ca72fe5bf7a0343c0ef0fbd6",
+      "reason": "The check run in PROVENANCE.md: python -m edi fit --dry --report machine linked against crysta f9f073cee.",
+      "kind": "measured"
+    },
+    "engine": "FullProf 8.50 (references); edi (regression pins)",
+    "artifact": "fullprof/lamn_str.sum",
+    "provenance": "PROVENANCE.md"
+  },
+  "quantities": {
+    "n_free": {
+      "value": 27.0,
+      "kind": "reference",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "rwp": {
+      "value": 0.0625,
+      "kind": "reference",
+      "tol_abs": null,
+      "tol_rel": 0.02
+    },
+    "iterations": {
+      "value": 1.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "n_points_fitted": {
+      "value": 2279.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "reduced_chi_square": {
+      "value": 2.475587971,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    },
+    "param.cell_length_a.value": {
+      "value": 5.53586,
+      "kind": "reference",
+      "tol_abs": 8e-05,
+      "tol_rel": null
+    },
+    "param.cell_length_b.value": {
+      "value": 5.74638,
+      "kind": "reference",
+      "tol_abs": 0.0001,
+      "tol_rel": null
+    },
+    "param.cell_length_c.value": {
+      "value": 7.69168,
+      "kind": "reference",
+      "tol_abs": 0.00012,
+      "tol_rel": null
+    },
+    "param.La.fract_x.value": {
+      "value": -0.00778,
+      "kind": "reference",
+      "tol_abs": 0.0002,
+      "tol_rel": null
+    },
+    "param.La.fract_y.value": {
+      "value": 0.04921,
+      "kind": "reference",
+      "tol_abs": 0.00018,
+      "tol_rel": null
+    },
+    "param.La.adp_iso.value": {
+      "value": 0.337,
+      "kind": "reference",
+      "tol_abs": 0.017,
+      "tol_rel": null
+    },
+    "param.Mn.adp_iso.value": {
+      "value": 0.204,
+      "kind": "reference",
+      "tol_abs": 0.031,
+      "tol_rel": null
+    },
+    "param.O1.fract_x.value": {
+      "value": 0.07444,
+      "kind": "reference",
+      "tol_abs": 0.00024,
+      "tol_rel": null
+    },
+    "param.O1.fract_y.value": {
+      "value": 0.48721,
+      "kind": "reference",
+      "tol_abs": 0.00024,
+      "tol_rel": null
+    },
+    "param.O1.adp_iso.value": {
+      "value": 0.485,
+      "kind": "reference",
+      "tol_abs": 0.026,
+      "tol_rel": null
+    },
+    "param.O2.fract_x.value": {
+      "value": 0.72568,
+      "kind": "reference",
+      "tol_abs": 0.00018,
+      "tol_rel": null
+    },
+    "param.O2.fract_y.value": {
+      "value": 0.3065,
+      "kind": "reference",
+      "tol_abs": 0.00018,
+      "tol_rel": null
+    },
+    "param.O2.fract_z.value": {
+      "value": 0.0385,
+      "kind": "reference",
+      "tol_abs": 0.00013,
+      "tol_rel": null
+    },
+    "param.O2.adp_iso.value": {
+      "value": 0.411,
+      "kind": "reference",
+      "tol_abs": 0.018,
+      "tol_rel": null
+    },
+    "param.microstructure_strain_coefficient.S040.value": {
+      "value": 1633.9,
+      "kind": "reference",
+      "tol_abs": 211.7,
+      "tol_rel": null
+    }
+  }
+}

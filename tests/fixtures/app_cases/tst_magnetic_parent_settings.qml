@@ -27,8 +27,9 @@ Item {
         }
         function test_symbol_only_parent_resolves_its_own_setting() {
             const text = Session.project.structureAt(0).text.text.replace(/^_parent_space_group\.(?:IT_number|transform_Pp_abc)\s+.*\n/gim, "");
+            verify(!/^_parent_space_group\.IT_number\b/im.test(text), "The input declares the cubic parent by its symbol alone");
             const structure = replaceStructure(text);
-            compare(structure.parentGroup.it_number, "");
+            compare(structure.parentGroup.it_number, "225", "ADR-0078 uses the resolved number of the F m -3 m parent");
             compare(structure.parentGroup.transform_pp_abc, "");
             verify(structure.parentGroup.standard, "The cubic parent symbol identifies its standard setting");
         }

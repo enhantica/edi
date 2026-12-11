@@ -13,6 +13,7 @@
 namespace edi {
 class Project;
 struct BraggPdExperiment;
+class ScanDemand;
 }
 
 /// Reading a project's linked measured data before a fit, once for every interface (ADR-0130): the app, the command
@@ -51,6 +52,8 @@ struct CollectionReader {
     /// table, so any of them serves). Empty when there are none. Throws std::invalid_argument when no index that
     /// answered lists it, Unreachable when none could be read.
     std::function<std::vector<std::string>(const std::string& id, const std::string& name)> address;
+    /// Told of a scan read on demand once its file list is checked, before any of its files is read.
+    std::function<void(const std::shared_ptr<edi::ScanDemand>&)> listed;
 };
 /// The reader of the collections at `sources` (an index, then each entry's files), through `transport`.
 CollectionReader collection_reader(const std::vector<std::string>& sources, const Transport& transport);
@@ -68,10 +71,15 @@ struct PreparedData {
     // What keeps the checked views scan_folder and series_file (a series read whole) name; copy them to every project
     // that reads those paths.
     std::shared_ptr<const void> scan_folder_hold;
+    // A scan prepared on demand: its file list and what is local so far (Project::linked_scan_demand).
+    std::shared_ptr<edi::ScanDemand> scan_demand;
     std::shared_ptr<const void> series_file_hold;
     // What the user should hear though nothing failed: a damaged cache copy deleted while the experiment kept the
     // data it already held.
     std::vector<std::string> warnings;
+    // The links whose file came and is not read (linked_data_refusal), each with its experiment and the reason, also in
+    // `warnings`. `files` is empty there.
+    std::vector<std::string> refused;
 };
 
 /// The one way linked data reaches a fit, a view, a load or a copy (ADR-0130), whatever the interface: every call

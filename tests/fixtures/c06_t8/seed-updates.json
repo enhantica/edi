@@ -240,7 +240,11 @@
       "source_commits": [
         "7a9e8c7d79223107f2d22b78e2f2bc01069a52de",
         "19a125cdd54f45d018c8f8610cbe75c4bbac0010"
-      ]
+      ],
+      "grouped": {
+        "source_commit": "6eaa91d6a678ffb3cda5c4e279da615078e1e554",
+        "sha256": "c36a94c1be4d08c33dafe5bf8ad40fb46107012b1232727ccf43baea70cac82e"
+      }
     },
     "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/analysis/analysis.edi": {
       "kind": "default-stop-rule-set",
@@ -280,7 +284,11 @@
         "48af9b4184793b701a04fcb787bde3d06aca6d75",
         "2ffd7d782c50b62ddd1300269c904cd88755c125",
         "19a125cdd54f45d018c8f8610cbe75c4bbac0010"
-      ]
+      ],
+      "grouped": {
+        "source_commit": "bae2d64e088ae0db5ffd987a50b40d3f0c10a436",
+        "sha256": "7e2583133594c65417cb28d61de3a3734b8836be2359b0e9700ece42770240be"
+      }
     },
     "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish_5_6.edi": {
       "kind": "removed-zero-absorption-scalar",

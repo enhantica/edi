@@ -29,7 +29,7 @@ def test_five_cubic_patterns_recover_shared_profile_and_local_parameters(tmp_pat
             'phase.cell.length_a': truth['cell'][index],
             'phase.atom_site.A.adp_iso': truth['biso'][index],
             'zeta.linked_structure.phase.scale': truth['scale'][index],
-            **{'zeta.peak.' + key: value for key, value in truth['profile'].items()},
+            **{'zeta.instrument_profile.' + key: value for key, value in truth['profile'].items()},
         }
         for name, expected in values.items():
             assert float(row[name]) == pytest.approx(expected, rel=1e-6), (
@@ -65,21 +65,17 @@ def stage_scan_cubic(root, mode, pattern='p?.xy', *, shared_w=None):
     analysis = root / 'analysis/analysis.edi'
     text = analysis.read_text().split('loop_', 1)[0]
     analysis.write_text(
-        text.replace('_fitting_mode.type joint', '_fitting_mode.type ' + mode).replace(
-            'p?.xy', pattern
+        cases.replace_line(
+            cases.replace_line(text, '_fitting_mode.type joint', '_fitting_mode.type ' + mode),
+            '_sequential_fit.file_pattern p?.xy',
+            '_sequential_fit.file_pattern ' + pattern,
         )
     )
     experiment = root / 'experiments/0_zeta.edi'
     w = '0.15' if shared_w is None else f'{shared_w}()'
-    experiment.write_text(
-        experiment
-        .read_text()
-        .replace('_peak.broad_gauss_u 0.1()', '_peak.broad_gauss_u 0.12')
-        .replace('_peak.broad_gauss_v -0.02()', '_peak.broad_gauss_v -0.03')
-        .replace('_peak.broad_gauss_w 0.17()', f'_peak.broad_gauss_w {w}')
-    )
+    cases.set_cubic_widths(experiment, w)
     if shared_w is not None:
-        cases.append_shared(root, ['zeta.peak.broad_gauss_w'])
+        cases.append_shared(root, ['zeta.instrument_profile.broad_gauss_w'])
     poor_point = root / 'scan/p1.xy'
     lines = poor_point.read_text().splitlines()
     x, intensity, uncertainty = lines[8].split()
@@ -205,7 +201,7 @@ def test_parametric_refit_uses_the_common_value_and_each_points_row(tmp_path):
     project = stage_scan_cubic(root, 'joint', shared_w='0.15')
     project.analysis.fit()
     first = point_results(root)
-    shared_name = 'zeta.peak.broad_gauss_w'
+    shared_name = 'zeta.instrument_profile.broad_gauss_w'
     assert tuple(first) == POINT_FILES, 'The initial fit produces a row for each scanned point'
     common = first[POINT_FILES[0]][shared_name]
     assert {row[shared_name] for row in first.values()} == {common}, (
@@ -315,27 +311,19 @@ def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
     default_cli = FIXTURE.parents[2] / 'build/ci/cli/easydiffraction'
     native = Path(os.environ.get('EDI_CLI_EXECUTABLE', default_cli))
     assert native.is_file(), 'The stored batch needs a real native Edi CLI'
-    observed = []
-    native_command = [str(native.resolve())]
-    for label, command, threads, batch in (
-        ('one', native_command, '1', 2),
-        ('four', native_command, '4', 2),
-        ('python', [sys.executable, '-m', 'edi'], '4', 2),
-        ('chain', native_command, '4', 1),
-    ):
-        if batch == 1:
-            reopened.analysis.sequential_fit.parallel_fits = 1
-            reopened.save()
-        target = tmp_path / label
+    hosts = {'native': [str(native.resolve())], 'python': [sys.executable, '-m', 'edi']}
+
+    def fit_saved_batch(host, threads, batch):
+        target = tmp_path / f'{host}-{threads}-batch-{batch}'
         run = subprocess.run(
             [
-                *command,
+                *hosts[host],
                 'fit',
                 str(root),
                 '--output',
                 str(target),
                 '--threads',
-                threads,
+                str(threads),
                 '--verbosity',
                 'off',
             ],
@@ -348,16 +336,46 @@ def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
             'The real CLI must fit the stored Sequential scan: ' + run.stderr
         )
         assert engine.Project.load(target).analysis.sequential_fit.parallel_fits == batch, (
-            'Every CLI Save output must reopen with the original persisted batch size'
+            'Every CLI Save keeps the saved batch even when the run uses fewer cores'
         )
         rows = parallel_fit_rows(target)
         assert [row['file_path'] for row in rows] == list(POINT_FILES), (
             'Sequential results contain all five ordered points, including the final batch'
         )
-        observed.append(rows)
-    assert observed[0] == observed[1] == observed[2], (
-        'The stored batch produces identical scientific rows on both CLI hosts and thread counts'
+        return rows
+
+    # Exercise every budget through the number of scan points, including odd budgets.
+    batch_two = {
+        (host, threads): fit_saved_batch(host, threads, batch=2)
+        for host in hosts
+        for threads in range(1, len(POINT_FILES) + 1)
+    }
+    analysis = root / 'analysis/analysis.edi'
+    analysis.write_text(
+        cases.replace_line(
+            analysis.read_text(),
+            '_sequential_fit.parallel_fits 2',
+            '_sequential_fit.parallel_fits 1',
+        )
     )
-    assert [row['fit_result.iterations'] for row in observed[0]] != [
-        row['fit_result.iterations'] for row in observed[3]
+    assert engine.Project.load(root).analysis.sequential_fit.parallel_fits == 1, (
+        'The explicit batch-one control reopens as a pure chain'
+    )
+
+    batch_one = {host: fit_saved_batch(host, 1, batch=1) for host in hosts}
+    chain_at_four = fit_saved_batch('native', 4, batch=1)
+    assert batch_one['native'] == batch_one['python'], (
+        'The explicit one-core chain produces identical rows on both CLI hosts'
+    )
+    for host in hosts:
+        assert batch_two[host, 1] == batch_one[host], (
+            f'{host} clamps to one core and matches every row of the explicit chain'
+        )
+    for (host, threads), rows in batch_two.items():
+        if threads >= 2:
+            assert rows == batch_two['native', 2], (
+                f'{host} with {threads} cores must match every row for the saved batch of two'
+            )
+    assert [row['fit_result.iterations'] for row in batch_two['native', 4]] != [
+        row['fit_result.iterations'] for row in chain_at_four
     ], 'Changing only the saved batch size must change the CLI witness relative to a pure chain'

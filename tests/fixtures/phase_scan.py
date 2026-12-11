@@ -153,7 +153,7 @@ def category_scan(root, mode, background='line-segment', *, texture_only=False):
             expected.add('pattern.background.1.coef')
         exp.write_text(text)
         expected.update({
-            'pattern.peak.broad_gauss_w',
+            'pattern.instrument_profile.broad_gauss_w',
             'pattern.instrument.twotheta_offset',
             'pattern.instrument.wavelength',
             'pattern.absorption.mu_r',

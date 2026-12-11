@@ -3,7 +3,13 @@
 import ast
 import re
 
-from tests.fixtures.example_catalogue.current_selection import CEB6, HEXAFERRITE
+from tests.fixtures import experiment_blocks
+from tests.fixtures.example_catalogue.current_selection import (
+    CEB6,
+    CERIA_ROUND_ROBIN,
+    CERIA_ROUND_ROBIN_SAMPLE,
+    HEXAFERRITE,
+)
 from tests.fixtures.example_catalogue.tutorial_assets import assets
 from tests.fixtures.tutorial_cases.install_cell import python_syntax
 
@@ -85,9 +91,61 @@ def _download_path(tree, load, argument):
     return '../cli/' + value.args[0].value + '/project'
 
 
+def _assert_ceria_downloads(stem, code):
+    tree = ast.parse(python_syntax(code))
+    statements = [ast.unparse(node) for node in tree.body]
+    if stem == CERIA_ROUND_ROBIN:
+        workflow = (
+            f"""path = edi.download_data('{stem}-annealed', destination='data')
+project.structures.add_from_edi_path(path)""",
+            f"""path = edi.download_data('{stem}-standard', destination='data')
+project.experiments.add_from_edi_path(path)""",
+            "standard.save_instrument_file('lemans.irf')",
+        )
+    else:
+        workflow = (
+            f"""irf = shutil.copy(
+    edi.download_data('{stem}-lemans', destination='data'), 'lemans.irf'
+)""",
+            f"""path = edi.download_data('{stem}-broadened', destination='data')
+project.structures.add_from_edi_path(path)""",
+            f"""sample.load_instrument_file(irf)
+path = edi.download_data('{stem}-sample-data', destination='data')
+sample.data = edi.ExperimentFactory.from_data_path(
+    name='observations', data_path=path, beam_mode='constant wavelength', radiation_probe='xray'
+).data""",
+            'project.experiments.add(sample)',
+        )
+
+    def downloads(tree):
+        return [
+            ast.unparse(node)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and ast.unparse(node.func) == 'edi.download_data'
+        ]
+
+    expected = [ast.parse(block) for block in workflow]
+    assert sorted(downloads(tree)) == sorted(
+        call for block in expected for call in downloads(block)
+    ), f'{stem} downloads exactly the authored measurement, structure and instrument inputs'
+    cursor = 0
+    for block in expected:
+        steps = [ast.unparse(node) for node in block.body]
+        assert steps[0] in statements[cursor:], f'{stem} retains the declared workflow order'
+        start = statements.index(steps[0], cursor)
+        cursor = start + len(steps)
+        assert statements[start:cursor] == steps, (
+            f'{stem} consumes each download before replacing its path or admitting observations'
+        )
+
+
 def assert_case_downloads(stem, code, root):
     """Require the case project or every declared asset to reach its model consumer."""
     paths = load_paths(code)
+    if stem in {CERIA_ROUND_ROBIN, CERIA_ROUND_ROBIN_SAMPLE}:
+        assert not paths, 'Each Ceria tutorial builds its project from the declared inputs'
+        _assert_ceria_downloads(stem, code)
+        return
     if stem == HEXAFERRITE:
         assert paths == ['hexaferrite_superhrpd'], (
             'The prepared lesson loads the project folder named in the released archive'
@@ -98,14 +156,16 @@ def assert_case_downloads(stem, code, root):
         return
     project = root / 'docs/user/cli' / stem / 'project'
     assert project.is_dir(), 'A model-building tutorial must identify a real declared case'
-    required = {
-        stem + '-' + path.stem + '-data'
-        for path in (project / 'experiments').glob('*.edi')
-        if any(
-            field in path.read_text()
-            for field in ('_data.intensity_meas', '_refln.intensity_meas')
+    required = set()
+    packed = experiment_blocks.packed_experiment(project, root=root)
+    for path in (project / 'experiments').glob('*.edi'):
+        data = path.read_bytes()
+        blocks = experiment_blocks.unpack(data) if path == packed else {path.stem: data}
+        required.update(
+            f'{stem}-{name}-data'
+            for name, block in blocks.items()
+            if b'_data.intensity_meas' in block or b'_refln.intensity_meas' in block
         )
-    }
     if stem == CEB6:
         # The difference pattern fits the magnetic child. The CLI project also houses its parent.
         required.add(CEB6 + '-ceb6_55_360')

@@ -6,7 +6,9 @@ import "UiInteraction.js" as Ui
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import TooltipAcceptance 1.0
 import EasyApplication.Gui.Style as Style
+import "TooltipSettings.js" as Tooltips
 
 Item {
     id: surface
@@ -69,6 +71,10 @@ Item {
                 rows.push({tag: rule + "-six-digit-save", rule, token: "12345678.9()",
                     value: 12345678.9, su: 0, hasSu: false, free: true,
                     written: 12345700, scientific: "1.23457e7"});
+                for (const token of ["2401", "14123.7", "0.000123", "0.00012345678"])
+                    rows.push({tag: rule + "-input-" + token, rule, token: token + "()",
+                        value: Number(token), su: 0, hasSu: false, free: true,
+                        written: Number(Number(token).toPrecision(6))});
                 rows.push({tag: rule + "-zero", rule, token: "0(0)",
                     value: 0, su: 0, hasSu: true, free: true,
                     written: 0, scientific: "0"});
@@ -77,6 +83,17 @@ Item {
                     hasSu: true, free: false, written: 22900000, scientific: "2.29e7"});
             }
             return rows;
+        }
+        function chosen(ref) {
+            if (ref.su > 0) {
+                const [mantissa, power] = ref.scientific.split("e");
+                const decimals = (mantissa.split(".")[1] || "").length;
+                const plain = ref.written.toFixed(Math.max(0, decimals - Number(power)));
+                return Ui.shorterRoundedNumber(plain, ref.scientific);
+            }
+            const magnitude = Math.abs(ref.value);
+            return magnitude !== 0 && (magnitude < 0.001 || magnitude >= 1000)
+                ? Ui.shorterThreeDigitNumber(ref.value) : String(ref.written);
         }
         function open(ref) {
             const directory = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/table_display"));
@@ -96,7 +113,9 @@ Item {
             compare(parameter.hasUncertainty, ref.hasSu, "Optional uncertainty presence is distinct from numerical zero");
             compare(parameter.free, ref.free, "The normal parser retains the supplied free flag");
             verify(parameter.fileValue !== "", "The tested item has a genuine canonical written spelling");
-            compare(Ui.numericText(parameter.fileValue), ref.written, "The published file spelling has the independent Decimal/save meaning");
+            verify(Ui.numericText(parameter.fileEditValue) === ref.value,
+                   "The editing spelling round-trips the independently supplied stored value");
+            compare(parameter.fileValue, chosen(ref), "The published display token follows the independent rounding and length rule");
             if (ref.su > 0) {
                 verify(parameter.fileSu !== "", "A positive supplied SU retains its canonical written uncertainty");
                 compare(Ui.numericText(parameter.fileSu), ref.su, "The written uncertainty retains the independently supplied rounded meaning");
@@ -120,13 +139,21 @@ Item {
                               createTemporaryObject(fieldFactory, surface, {item})];
             for (const control of controls) {
                 verify(control !== null && control.item === item, "Both supported consumers hold the same original typed parameter");
+                verify(waitForPolish(control), "The actual consumer reaches its wide layout");
+                const sixDigitField = control === controls[1] && ref.su === 0;
+                const sixDigits = Number(ref.value.toPrecision(6));
+                if (sixDigitField)
+                    tryVerify(() => Ui.numericText(control.text) === sixDigits, 2000,
+                              "A wide field shows the stored value rounded to six significant digits");
+                const token = sixDigitField ? control.text : chosen(ref);
+                const wideSize = control.font.pixelSize;
                 for (const width of [360, 1, 360, 1, 360]) {
                     const narrow = width === 1;
                     control.width = narrow ? control.leftPadding + control.rightPadding + 1 : width;
                     verify(waitForPolish(control), "Each real width transition completes the existing layout gate");
                     const room = control.width - control.leftPadding - control.rightPadding;
-                    ink.font = control.font;
-                    ink.text = item.fileValue;
+                    ink.font = control.fullMetrics.font;
+                    ink.text = token;
                     const fullInk = ink.advanceWidth;
                     console.log("WRITTEN_PRECISION " + JSON.stringify({tag: ref.tag,
                         consumer: control === controls[0] ? "cell" : "field",
@@ -141,24 +168,66 @@ Item {
                     } else {
                         verify(room >= fullInk, "The original wide viewport genuinely fits the complete canonical token");
                     }
-                    if (narrow) {
-                        const shown = Ui.numericText(control.text);
-                        // This allocation stress has less room than even the ordinary two-digit fallback.
-                        const rounded = [1, 2, 3, 4, 5, 6, 7, 8].map(digits => Number(ref.written.toPrecision(digits)));
-                        verify(rounded.includes(shown), "A constrained value is a readable rounding of the full independently authored number");
-                    } else {
-                        tryVerify(() => Ui.numericText(control.text) === ref.written, 2000,
-                                  "A roomy input retains every significant digit of the independent written value");
+                    tryCompare(control, "text", token, 2000, "Resizing keeps the field or table's own approved token");
+                    if (sixDigitField) {
+                        const mantissa = control.text.split(/[eE×]/)[0].replace(/^[-+−]/, "");
+                        let digits = mantissa.replace(".", "").replace(/^0+/, "");
+                        if (!mantissa.includes(".") && mantissa === control.text.replace(/^[-+−]/, ""))
+                            digits = digits.replace(/0+$/, "");
+                        verify(Ui.numericText(control.text) === sixDigits && digits.length <= 6,
+                               "The field retains up to six significant digits at every width");
                     }
+                    if (narrow)
+                        verify(control.font.pixelSize < wideSize, "The narrow allocation scales the text instead of changing it");
+                    else
+                        compare(control.font.pixelSize, wideSize, "The wide allocation restores the ordinary font");
                     verify(!String(control.text).includes("…"), "Numeric display never substitutes an ellipsis");
-                    compare(control.editText, item.fileEditValue, "The full canonical editing token survives every display-only resize");
+                    verify(Ui.numericText(control.editText) === ref.value,
+                           "Both controls retain the exact stored editing value at any width");
                     compare(state(item), before, "Narrow display never mutates the real scientific value, SU, free flag or file pair");
                     compare(control.item, item, "Resizing cannot substitute another parameter owner");
                 }
             }
-            compare(controls[0].text, controls[1].text, "Cell and standalone field agree again at the same wide size");
+            if (ref.su > 0)
+                compare(controls[0].text, controls[1].text, "Both controls retain the same uncertainty-rounded value");
             compare(SettingsProof.text(loaded.directory, loaded.file), loaded.source, "Display-only transitions never rewrite the source file");
             compare(Session.project.modified, false, "Display-only precision conversion cannot make the project dirty");
+        }
+        function test_rounded_value_is_visible_on_hover_with_help_off_data() {
+            return [
+                {tag: "table-padding", component: cellFactory, full: "2401", shown: 2400},
+                {tag: "field-six-digits", component: fieldFactory, full: "14123.74567", shown: 14123.7}
+            ];
+        }
+        function test_rounded_value_is_visible_on_hover_with_help_off(data) {
+            const value = Number(data.full);
+            const loaded = open({token: data.full + "()", value, su: 0, hasSu: false, free: true,
+                                 rule: "iucr_99", written: Number(value.toPrecision(6))});
+            const level = Tooltips.level(Preferences);
+            const delay = Preferences.toolTipDelay;
+            try {
+                Tooltips.setLevel(Preferences, "Off");
+                Preferences.toolTipDelay = 0;
+                const control = createTemporaryObject(data.component, surface, {item: loaded.item});
+                verify(control && waitForPolish(control), "The real value control is laid out for hover");
+                tryVerify(() => Ui.numericText(control.text) === data.shown, 2000,
+                          "The field and the table use their independent rounding rules");
+                if (data.tag === "table-padding")
+                    compare(control.text, "2400", "The table uses the ordinary integer spelling with padding zeros");
+                verify(control.fullMetrics.advanceWidth(control.text) < control.room &&
+                       control.font.pixelSize === control.fullMetrics.font.pixelSize,
+                       "The rounded token fits without reducing the font");
+                compare(Tooltips.level(Preferences), "Off", "Help tooltips are disabled");
+                verify(TooltipClock.movePointer(surface, 10, 10), "Hover starts away from the rounded value");
+                verify(TooltipClock.movePointer(control, control.width / 2, control.height / 2),
+                       "The real pointer moves over the rounded value");
+                tryVerify(() => SettingsProof.tooltipObjects(control).some(tip => TooltipClock.isTooltip(tip) &&
+                          tip.visible && SettingsProof.tooltipOwnedBy(tip, control) && tip.text.includes(data.full)),
+                          3000, "Hover shows the exact stored number even when the visible token fits");
+            } finally {
+                Tooltips.setLevel(Preferences, level);
+                Preferences.toolTipDelay = delay;
+            }
         }
         function test_nonpositive_room_keeps_canonical_then_recovers_data() {
             return [{tag: "cell", component: cellFactory}, {tag: "field", component: fieldFactory}];
@@ -186,11 +255,11 @@ Item {
                 if (requestedRoom <= 0) {
                     tryCompare(control, "text", item.fileValue, 2000, "Nonpositive allocation preserves the canonical text");
                 } else {
-                    const rounded = [2e7, 2.3e7, 22900000];
-                    tryVerify(() => rounded.includes(Ui.numericText(control.text)), 2000,
-                              "Positive room recovers a whole number with the supplied value's sign and scale");
+                    tryCompare(control, "text", chosen(ref), 2000, "Positive room preserves the entire selected token");
+                    verify(control.font.pixelSize < control.fullMetrics.font.pixelSize, "Positive narrow room scales the displayed token");
                 }
-                compare(control.editText, item.fileEditValue, "Allocation guards preserve the complete canonical editing token");
+                verify(Ui.numericText(control.editText) === ref.value,
+                       "Allocation guards preserve the exact stored editing value");
                 compare(state(item), before, "Allocation transitions cannot mutate the original value, SU presence or free flag");
                 compare(control.item, item, "Allocation transitions retain the original typed owner");
                 verify(!String(control.text).includes("…"), "Unallocated and narrow text never substitute an ellipsis");
@@ -206,12 +275,12 @@ Item {
             compare(SettingsProof.text(loaded.directory, loaded.file), loaded.source, "Allocation guards cannot rewrite the original source file");
             compare(Session.project.modified, false, "Allocation guards cannot make the original project dirty");
         }
-        function test_fit_digits_preserves_full_token() {
+        function test_font_fitting_preserves_full_token() {
             const ref = cases().find(row => row.tag === "iucr_99-120000(2.0)");
-            verify(ref !== undefined, "The fitDigits witness uses an independently specified seven-digit written integer");
+            verify(ref !== undefined, "The font-fitting witness uses an independently specified seven-digit written integer");
             const loaded = open(ref), item = loaded.item, before = state(item);
-            const cell = createTemporaryObject(cellFactory, surface, {item, fitDigits: true});
-            verify(cell !== null && waitForPolish(cell), "The real fitDigits consumer completes wide layout");
+            const cell = createTemporaryObject(cellFactory, surface, {item});
+            verify(cell !== null && waitForPolish(cell), "The real parameter cell completes wide layout");
             ink.font = cell.font;
             ink.text = item.fileValue;
             const narrowWidth = Math.ceil(ink.advanceWidth / 2) + cell.leftPadding + cell.rightPadding;
@@ -219,8 +288,8 @@ Item {
             const wideSize = cell.font.pixelSize;
             cell.width = narrowWidth;
             verify(waitForPolish(cell), "The existing font-fitting layout completes at the narrower size");
-            compare(cell.text, item.fileValue, "fitDigits keeps the entire canonical token rather than retargeting its precision");
-            verify(cell.font.pixelSize < wideSize, "fitDigits actually reduces the live font when the supplied full token needs it");
+            compare(cell.text, chosen(ref), "The real parameter cell keeps the entire chosen token at the narrower size");
+            verify(cell.font.pixelSize < wideSize, "The cell reduces its live font when the complete token needs it");
             verify(cell.contentWidth <= cell.width - cell.leftPadding - cell.rightPadding + 1, "The complete live text fits the independently chosen available room");
             cell.width = 360;
             verify(waitForPolish(cell), "Returning to the wide cell completes the ordinary layout gate");
@@ -228,10 +297,15 @@ Item {
             compare(state(item), before, "Font fitting preserves the original scientific and canonical state");
         }
         function test_noop_and_manual_draft_data() {
-            return [{tag: "cell", component: cellFactory}, {tag: "field", component: fieldFactory}];
+            const consumers = [{tag: "cell", component: cellFactory}, {tag: "field", component: fieldFactory}];
+            return ["signed-owner-1", "six-digit-save"].flatMap(witness => consumers.map(consumer => ({
+                tag: consumer.tag + "-" + witness,
+                component: consumer.component,
+                witness
+            })));
         }
         function test_noop_and_manual_draft(data) {
-            const ref = cases().find(row => row.tag === "iucr_99-signed-owner-1");
+            const ref = cases().find(row => row.tag === "iucr_99-" + data.witness);
             const loaded = open(ref), item = loaded.item, before = state(item);
             const control = createTemporaryObject(data.component, surface, {item});
             verify(control !== null && waitForPolish(control), "The actual editable consumer lays out before pointer and keyboard input");
@@ -242,7 +316,7 @@ Item {
                 return {editor, popup};
             };
             let input = openEditor();
-            tryCompare(input.editor, "text", item.fileEditValue, 2000, "Editing exposes every canonical digit");
+            tryVerify(() => Ui.numericText(input.editor.text) === ref.value, 2000, "The popup exposes the exact authored editing value");
             verify(SettingsProof.key(input.editor, Qt.Key_Return), "No-op editing commits through an actual window key event");
             compare(state(item), before, "Accepting an untouched full token writes no scientific value or uncertainty");
             compare(Session.project.modified, false, "No-op acceptance cannot dirty the original project");

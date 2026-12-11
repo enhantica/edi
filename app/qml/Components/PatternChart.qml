@@ -40,15 +40,15 @@ Item {
         markClick.stop();
         pointer.lastClickAt = 0;
     }
-    // The marks stay drawn and listed when marking stops, for the experiment they were made on (owner, 2026-11-27):
-    // marking is a mode over them, and only Clear empties them.
-    readonly property bool marksShown: chart.findKPage && chart.axisProject !== null && kState.experiment === chart.axisProject.currentExperimentIndex
-    readonly property var peakCandidates: marksShown ? kState.candidates : []
-    readonly property var peakMarks: marksShown ? kState.marks : []
+    // The table keeps the current experiment's marks when marking stops.
+    readonly property bool marksForExperiment: chart.findKPage && chart.axisProject !== null && kState.experiment === chart.axisProject.currentExperimentIndex
+    readonly property var peakCandidates: marksForExperiment ? kState.candidates : []
+    readonly property var peakMarks: marksForExperiment ? kState.marks : []
     readonly property string peakNote: peakMode ? kState.note : ""
     // Each marked peak's role under the best-ranked k of the last search on these marks, by candidate index.
     // A role per mark (peakMarks' order) once the k dialog selects a row; empty before a search.
-    readonly property var peakRoles: marksShown ? kState.roles : []
+    readonly property var peakRoles: marksForExperiment ? kState.roles : []
+    property int selectedMark: -1
     // The marked peak under the pointer or under its table row in the k search group, by candidate index, else -1: its
     // line and pin turn grey, and its row is highlighted (owner, 2026-11-27).
     property int hoveredMark: -1
@@ -61,7 +61,7 @@ Item {
     onViewStartChanged: chart.hoveredMark = -1
     // The mark under the pointer, decided where a click's removal is (kMarkAt), so hover and click agree.
     function markAt(x) {
-        return chart.marksShown && chart.axisProject ? chart.axisProject.kMarkAt(x, chart.markReach) : -1;
+        return chart.marksForExperiment ? chart.axisProject.kMarkAt(x, chart.markReach) : -1;
     }
     // The Experiment page's chart is the one the sidebar's k search group edits.
     Binding {
@@ -73,6 +73,20 @@ Item {
     }
     readonly property Component kVector: kVectorComponent
     readonly property Component analysis: analysisComponent
+    // The open Find k dialog, also while it still searches; it destroys itself on closing.
+    property KVectorPopup kVectorPopup: null
+
+    readonly property bool wholeAxisShown: controller.viewRanges.every(end => isNaN(end))
+    // Shows the axis from `low` to `high` as a box drawn over them would, or the whole pattern for NaN.
+    function showAxisRange(low: real, high: real) {
+        if (isNaN(low)) {
+            controller.reset();
+            return;
+        }
+        const area = mainView.plotArea;
+        const pixel = value => (value - controller.xMin) / (controller.xMax - controller.xMin) * area.width;
+        controller.zoomTo(pixel(low), pixel(high), 0, area.height);
+    }
 
     function setPeakMode(on) {
         // Marks are placed and drawn on the pattern's own axis: marking shows it, and the axis box waits until
@@ -90,7 +104,7 @@ Item {
     // project; the k dialog, the analysis and Add receive its identity and Add refuses it once anything in it
     // changed.
     function openKVectors() {
-        if (ItemLocator.find(chart.Window.window, "chart.kVectors"))
+        if (chart.kVectorPopup)
             return;
         // Find k ends the plot gesture and includes its last tap in the snapshot.
         markClick.commitPending();
@@ -103,6 +117,7 @@ Item {
             snapshot: snapshot
         }) as KVectorPopup;
         popup.chosen.connect((k, rank, members) => chart.openAnalysis(k, rank, snapshot, members));
+        chart.kVectorPopup = popup;
         popup.open();
     }
     function openAnalysis(k, rank, snapshot, members) {
@@ -253,7 +268,7 @@ Item {
     function yValues(axis: ValueAxis, scale: int): list<real> {
         return ApplicationInfo.patternYValues(axis, scale);
     }
-    // Each tick on its own by the rule for numbers (NumberText.axisFormat): 500, 1×10³, 1.5×10³. The controller picks
+    // All ticks of an axis in one form (NumberText.axisFormat): 500, 1000, 1500. The controller picks
     // each step so the widest label, written in `labelFont`, leaves room between neighbours.
     readonly property var mainYFormat: NumberText.axisFormat(yValues(mainY, controller.yScale), false)
     readonly property var residualYFormat: NumberText.axisFormat(yValues(residualY, PatternChartController.Linear), false)
@@ -677,6 +692,7 @@ Item {
 
         objectName: "chart.view.main"
         readonly property Item tutorialFrame: patternFrame
+        readonly property PatternChart tutorialChart: chart
         y: chart.topHeight
         width: parent.width
         height: chart.mainHeight + (chart.bottomView === mainView ? chart.xLabelsHeight : chart.mainAxisHeight)
@@ -1096,26 +1112,13 @@ Item {
             visible: braggView.visible
             height: AppSizes.legendRowHeight
             textColor: ink
-            // A name longer than 20 characters is cut in its middle to about as many, as the legend's, and the full name
-            // shows on hover (C1); the panes' left edge (alignPanes) follows the label.
-            readonly property string named: modelData.text
-            maximumWidth: named.length > 20 ? otherWidth + Math.ceil(braggMetrics.advanceWidth(named.slice(0, 10) + "…" + named.slice(-9))) : 0
-            FontMetrics {
-                id: braggMetrics
-                font.family: EaStyle.Fonts.fontFamily
-                font.pixelSize: EaStyle.Sizes.fontPixelSize
-            }
-            elide: Text.ElideMiddle
+            // The coloured icon alone identifies the structure, as in the Analysis parameters table (the owner,
+            // 2026-12-11): the magnet on a magnetic structure's magnetic row, the gem on the others (edi ADR-0084 §7).
+            // The legend keeps the names; the full name shows on hover. The panes' left edge (alignPanes) follows it.
             segments: [
                 {
-                    // A magnetic structure's magnetic row: the magnet, as its group's icon (the owner, 2026-11-03).
-                    "icon": modelData.magnetic ? "ed:magnetic-form-factors" : "ed:structure",
+                    "icon": modelData.icon,
                     "color": ink
-                },
-                {
-                    // The name alone; the magnet icon marks the magnetic row (owner, 2026-11-27).
-                    "text": modelData.text,
-                    "elides": true
                 }
             ]
             HoverHandler {
@@ -1123,7 +1126,7 @@ Item {
             }
             EaElements.ToolTip {
                 text: braggLabel.modelData.text
-                visible: braggLabelHover.hovered && braggLabel.fullWidth > braggLabel.width + 0.5
+                visible: braggLabelHover.hovered
             }
             x: Math.max(0, braggView.x + braggView.plotArea.x - width - chart.braggLabelGap)
             y: braggView.y + braggView.plotArea.y + (1 - modelData.centre / Math.max(1, controller.braggRows)) * braggView.plotArea.height - height / 2
@@ -1336,12 +1339,11 @@ Item {
         onExited: hoverLabel.show("", 0, 0)
     }
 
-    // Find k's marks over the main plot area, on the native axis; the pointer handlers mark and drop them.
+    // Only the table's selected mark can show outside marking mode.
     Item {
         id: peakLayer
         objectName: "chart.peaks"
-        // The marks stay drawn after marking stops; the unmarked candidates only while marking.
-        visible: chart.marksShown
+        visible: chart.shown && chart.marksForExperiment && (chart.peakMode || chart.selectedMark >= 0)
         x: mainView.x + mainView.plotArea.x
         y: mainView.y + mainView.plotArea.y
         width: mainView.plotArea.width
@@ -1352,7 +1354,7 @@ Item {
         }
 
         Repeater {
-            model: peakLayer.native_ ? chart.peakCandidates : []
+            model: chart.peakCandidates
             delegate: Item {
                 id: mark
                 required property var modelData
@@ -1360,10 +1362,9 @@ Item {
                 readonly property bool marked: chart.peakMarks.indexOf(index) >= 0
                 readonly property bool hovered: marked && chart.hoveredMark === index
                 objectName: `chart.peak.${index}`
-                x: Math.round(peakLayer.px(modelData.x))  // whole pixels, as the grid lines, so a line stays one pixel
-                // Every observed peak can be marked by a click; only the marked, the forbidden-line and the suggested
-                // ones are drawn.
-                visible: x >= 0 && x <= peakLayer.width && (marked || (chart.peakMode && (!modelData.onAllowed || modelData.suggested)))
+                readonly property real position: controller.xAxis === "native" ? modelData.x : controller.dOnAxis(modelData.d)
+                x: Math.round(peakLayer.px(position))
+                visible: x >= 0 && x <= peakLayer.width && (chart.peakMode ? marked || !modelData.onAllowed || modelData.suggested : marked && chart.selectedMark === index)
                 // A marked peak: a short tick at the top of the plot and a faint line through it; a candidate not
                 // marked: the tick alone, grey.
                 Rectangle {
@@ -1428,5 +1429,19 @@ Item {
             textFormat: Text.RichText
             color: chart.colors.themeForeground
         }
+    }
+    // A calculation that failed says why over the plot, so a blank calculated curve is never read as a result.
+    EaElements.Label {
+        objectName: "chart.calculationError"
+        readonly property string error: chart.experiment !== null && chart.experiment.pattern !== null ? chart.experiment.pattern.calculationError : ""
+        visible: error !== "" && chart.report === null
+        x: patternFrame.x + (patternFrame.width - width) / 2
+        y: patternFrame.y + EaStyle.Sizes.fontPixelSize * 2
+        z: 10
+        width: Math.min(patternFrame.width - EaStyle.Sizes.fontPixelSize * 4, implicitWidth)
+        wrapMode: Text.Wrap
+        horizontalAlignment: Text.AlignHCenter
+        color: EaStyle.Colors.red
+        text: qsTr("No calculated pattern: %1").arg(error)
     }
 }

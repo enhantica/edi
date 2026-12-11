@@ -9,6 +9,7 @@ import pytest
 
 from tests.fixtures.project_save.completion import (
     CELL,
+    OPTIONAL_CW,
     OPTIONAL_XRAY,
     TENSOR,
     apply_declared,
@@ -205,12 +206,13 @@ def test_optional_file_presence_and_syntax_are_observed_independently(tmp_path, 
 )
 def test_optional_slots_do_not_cross_the_declared_experiment_family(family):
     subject = model()
-    entries = {field: parameter(0) for field in OPTIONAL_XRAY}
+    entries = {field: parameter(0) for field in (*OPTIONAL_CW, *OPTIONAL_XRAY)}
     subject.parameters += list(entries.values())
     subject.experiments = [
         Record(
             name='experiment',
-            peak=Record(),  # Explicitly empty profile ownership in this optional-slot unit.
+            instrument_profile=Record(),
+            peak_profile=Record(),
             linked_structures=[],
             special_reflections=[],
             extinction=None,
@@ -221,9 +223,14 @@ def test_optional_slots_do_not_cross_the_declared_experiment_family(family):
         )
     ]
     _, _, _, optional, _ = model_inputs(subject)
-    assert len(optional) == (
-        len(OPTIONAL_XRAY) if family == ('CONSTANT_WAVELENGTH', 'XRAY') else 0
-    ), 'Required: optional slots do not cross the declared experiment family.'
+    expected = {
+        ('CONSTANT_WAVELENGTH', 'XRAY'): (*OPTIONAL_CW, *OPTIONAL_XRAY),
+        ('CONSTANT_WAVELENGTH', 'NEUTRON'): OPTIONAL_CW,
+        ('TIME_OF_FLIGHT', 'NEUTRON'): (),
+    }
+    assert tuple(field for _, _, field, _ in optional) == expected[family], (
+        'Required: optional slots do not cross the declared experiment family.'
+    )
 
 
 def constrained_model():
@@ -300,13 +307,14 @@ def test_unchanged_parameter_adoption_has_one_file_projection_for_either_calcula
 def test_optional_dependent_token_is_from_the_final_adopted_write(tmp_path):
     subject = constrained_model()
     optional = parameter(1 - 0.91234567)
-    entries = {field: parameter(0) for field in OPTIONAL_XRAY}
+    entries = {field: parameter(0) for field in (*OPTIONAL_CW, *OPTIONAL_XRAY)}
     entries['setup_monochromator_twotheta'] = optional
     subject.parameters += list(entries.values())
     subject.experiments = [
         Record(
             name='experiment',
-            peak=Record(),  # Explicitly empty profile ownership in this optional-slot unit.
+            instrument_profile=Record(),
+            peak_profile=Record(),
             linked_structures=[],
             special_reflections=[],
             extinction=None,

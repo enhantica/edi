@@ -18,11 +18,12 @@ from tools.checks import cli_projects
 
 HISTORICAL = {'descent': 'ladder', 'stop_rules': 'chi_square_change'}
 HISTORICAL_TOLERANCE = 1e-6
+_LBCO = 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
 
 
 # Existing accepted CLI references; hashes bind their complete quantities and provenance.
 CURRENT_REFERENCES = {
-    'docs/user/cli/pd-neut-cwl_lbco-hrpt/project': {
+    _LBCO: {
         'expected.json': 'b89875d83f247a48f60fa5cbe0056ef2917a7a366375d01402fa570862b022b5',
         'PROVENANCE.md': '90b455d5331bbd17a104732786f78e15b2cf62680cce4115246bd0a9d3276d4a',
         'quantities': '833b2d42dde4118eb3132e2ffb1ec76005163c66a8ccf199c8446ad5fe84f67b',
@@ -33,6 +34,31 @@ CURRENT_REFERENCES = {
         'quantities': '30ab78c5fbaf1b256407b7e279371fe0a4631bbe1af9c0446fed8de19fc414be',
     },
 }
+NCAF = 'docs/user/cli/pd-neut-tof_ncaf-wish/'
+# Whole-document digests from edi 4e7b729cb. Reverse only its bank-layout annotations.
+NCAF_BANK_DOCUMENTS = {
+    NCAF + 'expected.json': (
+        'a3a886821a50d483235ca810d5f9a37c9a012eccdc874ff12ce7054927fd301a',
+        b',\n    "bank_blocks": "project/experiments/wish.edi"',
+    ),
+    NCAF + 'PROVENANCE.md': (
+        '7f3d85660e778030c3e45e386c4b7a2df5398a757f7cc2de8c23d0ab8b9da19c',
+        (
+            b'\n## Experiment and banks\n\n'
+            b'The WISH experiment is stored in `project/experiments/wish.edi`. '
+            b'Its bank blocks are\n'
+            b'`wish_1_10`, `wish_2_9`, `wish_3_8`, `wish_4_7`, `wish_5_6`. Their block IDs '
+            b'still identify the bank-specific settings\n'
+            b'and parameters in the analysis and fit results.\n'
+        ),
+    ),
+}
+
+
+def report_label(fixture, label):
+    if fixture.get('project') == _LBCO and label == 'broad_lorentz_y':
+        return 'microstructure.size_lorentz'
+    return label
 
 
 def reference_binding(fixture):
@@ -41,6 +67,15 @@ def reference_binding(fixture):
     if binding is None:
         raise ValueError('Current reference has no declared catalogue input owner')
     return binding
+
+
+def before_bank_layout(name, data):
+    row = NCAF_BANK_DOCUMENTS.get(name)
+    if row is not None and hashlib.sha256(data).hexdigest() == row[0]:
+        if data.count(row[1]) != 1:
+            raise ValueError('Current reference must have its exact bank-layout annotation')
+        return data.replace(row[1], b'', 1)
+    return data
 
 
 def current_references(fixture, source):
@@ -53,7 +88,7 @@ def current_references(fixture, source):
         relative = fixture['project'].removesuffix('/project') + '/' + name
         try:
             original = pin_sources.previous_bytes(
-                relative, retention.previous_bytes(relative, actual)
+                relative, retention.previous_bytes(relative, before_bank_layout(relative, actual))
             )
         except (AssertionError, ValueError) as error:
             raise ValueError(
@@ -96,7 +131,7 @@ def retained_reference_document(fixture, expected):
     if json.dumps(expected, sort_keys=True, allow_nan=False) == json.dumps(
         json.loads(live), sort_keys=True, allow_nan=False
     ):
-        return json.loads(retention.previous_bytes(name, live))
+        return json.loads(retention.previous_bytes(name, before_bank_layout(name, live)))
     return copy.deepcopy(expected)
 
 
@@ -119,8 +154,9 @@ def current(fixture, old, raw, report, selected, expected):
     record = fields(report)
     wanted = {}
     for column, path in selected.items():
+        label = report_label(fixture, old['labels'][column])
         for name, public in (('value', 'values'), ('uncertainty', 'uncertainty')):
-            wanted[f'param.{old["labels"][column]}.{name}'] = raw[public][path]
+            wanted[f'param.{label}.{name}'] = raw[public][path]
     if {key for key in record if key.startswith('param.')} != wanted.keys():
         raise ValueError('Current FULL report changed the complete raw parameter population')
     for key, value in wanted.items():
@@ -176,8 +212,9 @@ def qualify_historical_report(fixture, old, report):
         diagonal = old['covariance'][column * n + column]
         if diagonal < 0:
             raise ValueError('Historical WASM covariance diagonal must be nonnegative')
-        parameters[f'param.{label}.value'] = old['values'][column]
-        parameters[f'param.{label}.uncertainty'] = math.sqrt(diagonal)
+        name = report_label(fixture, label)
+        parameters[f'param.{name}.value'] = old['values'][column]
+        parameters[f'param.{name}.uncertainty'] = math.sqrt(diagonal)
     if {key for key in record if key.startswith('param.')} != parameters.keys():
         raise ValueError('Historical WASM report lost an original value or SU column')
     parameters['reduced_chi_square'] = fixture['native_start_and_finish'][

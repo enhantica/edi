@@ -12,6 +12,7 @@ from tests.fixtures.native_ui_script.runner import run_javascript
 from tests.integration.py.test_scan_app_contract import (
     block,
     experiment_column_bindings,
+    function_body,
     item,
     object_id,
     property_value,
@@ -189,82 +190,164 @@ def test_wyckoff_open_list_and_closed_display_have_separate_formats():
     ), 'The open WP choices must join the catalogue name and formatted coordinates with a colon'
 
 
+def assert_instrument_file_column(experiments):
+    experiment_header = block(experiments, 'header:')
+    captions = re.findall(r'text:\s*qsTr\("([^"]+)"\)', experiment_header)
+    assert captions == ['Fitted', 'Name', 'Type', 'Datasets', 'Instrument file'], (
+        'Grouped experiments put Instrument file after Datasets and retain their existing columns'
+    )
+    instrument = object_id(experiments, 'instrumentCell')
+    holds = property_value(instrument, 'holds')
+    scopes = """
+const powder={holdsInstrument:true}, crystal={holdsInstrument:false};
+const cases=[
+    [false,false,powder], [false,false,crystal], [true,false,powder],
+    [true,true,powder], [true,true,crystal], [false,false,null],
+];
+return cases.map(([scan,series,experiment])=>{
+    const group={holdsInstrument:function(experiment) HOLDS_INSTRUMENT};
+    return Boolean(HOLDS);
+});
+""".replace('HOLDS_INSTRUMENT', function_body(experiments, 'holdsInstrument')).replace(
+        'HOLDS', holds
+    )
+    result = run_javascript('process.stdout.write(JSON.stringify((()=>{' + scopes + '})()));')
+    assert result.returncode == 0, 'The Instrument file row binding executes: ' + result.stderr
+    assert json.loads(result.stdout) == [True, False, False, True, False, False], (
+        'ADR-0135 offers Instrument file for ordinary and series powder rows and leaves '
+        'single-crystal, plain scan and missing rows without the control'
+    )
+
+    measurements = """
+const scan=false, series=false;
+const group={project:{experimentGroups:{count:1,item:()=>experiment}},
+    holdsInstrument:function(experiment) HOLDS_INSTRUMENT};
+const experiment={holdsInstrument:true,instrumentFile:'lab.irf'};
+const advance=text=>8*text.length, qsTr=text=>text;
+const EaStyle={Sizes:{fontPixelSize:14}}, AppSizes={tableCellMargin:5};
+const modelRevision=1, rowsRevision=1;
+function instrumentText(experiment) INSTRUMENT_TEXT
+function loadWidth(text) LOAD_WIDTH
+function widestRole(role,title,extra,cut=false) WIDEST_ROLE
+const ordinary=widestRole('instrument','Instrument file',0);
+experiment.instrumentFile='abcdefghijklmno.irf';
+const longName=instrumentText(experiment);
+const wider=widestRole('instrument','Instrument file',0);
+return [ordinary,longName,wider];
+"""
+    for placeholder, name in (
+        ('HOLDS_INSTRUMENT', 'holdsInstrument'),
+        ('INSTRUMENT_TEXT', 'instrumentText'),
+        ('LOAD_WIDTH', 'loadWidth'),
+        ('WIDEST_ROLE', 'widestRole'),
+    ):
+        body = function_body(experiments, name).replace(' as ExperimentViewModel', '')
+        body = body.replace('table.loadsData(row)', 'false')
+        measurements = measurements.replace(placeholder, body)
+    observed = run_javascript(
+        'process.stdout.write(JSON.stringify((()=>{' + measurements + '})()));'
+    )
+    assert observed.returncode == 0, 'Instrument file width bindings execute: ' + observed.stderr
+    assert json.loads(observed.stdout) == [130, 'abcdef…no.irf', 137], (
+        'Instrument file reserves room for its heading and a shortened filename with its caret'
+    )
+
+
 def test_experiment_data_header_and_link_are_declared():
-    """The data file column stays in place and the input action lives in Load."""
-    source = text('Pages/Experiment/ExperimentsGroup.qml')
-    assert 'qsTr("Data file")' in source, (
-        'The experiments table must label its data column Data file'
+    """The Datasets columns and the experiment's shared input menu keep their roles."""
+    source = text('Pages/Experiment/DatasetsGroup.qml')
+    assert 'qsTr("Data file")' in source, 'The Datasets table labels its data column Data file'
+    file_cell = object_id(source, 'fileCell')
+    assert property_value(file_cell, 'horizontalAlignment') == 'Text.AlignLeft', (
+        'The Data file cell is left-aligned'
     )
-    cell = item(source, 'experiments.file.${row.index}')
-    assert property_value(cell, 'horizontalAlignment') == 'Text.AlignLeft', (
-        'The data file column retains its left-aligned plain text'
+    cell = block(file_cell, 'LoadCellButton {')
+    button = object_id(text('Components/LoadCellButton.qml'), 'button')
+    assert property_value(button, 'onClicked') == 'cell.clicked(button)', (
+        'The caret-bearing file control opens its measured-data menu'
     )
-    assert not any(handler in cell for handler in ('TapHandler', 'HoverHandler', 'onClicked')), (
-        'The data file cell is passive because the menu owns measured-data input'
-    )
-    menu_action = item(source, 'experiments.load.dataFile')
-    # Confirmation owns the scan-replacement decision before the existing picker dispatch.
-    action = property_value(menu_action, 'onTriggered')
-    script = (
-        'let observed=[];for(const accepted of [false,true]){let calls=[];'
-        'const target={id:"original"};const dataMenu={target};'
-        'const group={confirmScanReplacement:proceed=>{calls.push("confirm");'
-        'dataMenu.target={id:"replacement"};'
-        'if(accepted)proceed()},chooseData:chosen=>calls.push(chosen.id)};'
-        + action
-        + ';observed.push(calls)};process.stdout.write(JSON.stringify(observed));'
-    )
-    result = run_javascript(script, timeout=3)
-    assert result.returncode == 0, 'The actual measured-data action must execute its confirmation'
-    assert json.loads(result.stdout) == [['confirm'], ['confirm', 'original']], (
-        'The selected-experiment picker opens only after scan replacement is confirmed'
-    )
+    experiments = text('Pages/Experiment/ExperimentsGroup.qml')
+    assert_instrument_file_column(experiments)
+    menu_action = item(experiments, 'experiments.load.dataFile')
+    menu_check = """
+const observed={file:[],web:[],address:[],series:[]};
+for (const [accepted,adding] of [[false,true],[true,false],[true,true]]) {
+    for (const route of Object.keys(observed)) {
+        const calls=[];
+        const dataMenu={target:{id:'original'},adding};
+        const group={project:{setDataJoin:target=>calls.push(['join',target?.id ?? null])},
+            confirmScanReplacement:proceed=>{
+                calls.push(['confirm']);
+                dataMenu.target={id:'replacement'};
+                if (accepted) proceed();
+            },
+            chooseData:chosen=>calls.push(['choose',chosen.id]),
+            set seriesWanted(value){calls.push(['series',value])}};
+        const onlineLoad={
+            openFor:(kind,target,joins)=>calls.push(['database',kind,target.id,joins])};
+        const webAddress={
+            openFor:(kind,target,joins)=>calls.push(['address',kind,target.id,joins])};
+        dataMenu.join=function(target) { const {adding}=dataMenu; JOIN }
+        const handlers={file:()=>FILE,web:()=>WEB,address:()=>ADDRESS,series:()=>SERIES};
+        handlers[route]();
+        observed[route].push(calls);
+    }
+}
+return observed;
+""".replace('JOIN', function_body(object_id(experiments, 'dataMenu'), 'join'))
+    for route in ('file', 'web', 'address', 'series'):
+        control = item(experiments, 'experiments.load.data' + route.capitalize())
+        menu_check = menu_check.replace(route.upper(), property_value(control, 'onTriggered'))
     assert 'several' in property_value(menu_action, 'toolTip').lower(), (
         'The file action explains that several files invoke the grouping choice'
     )
+    assert [
+        property_value(item(experiments, 'experiments.load.data' + route), 'text')
+        for route in ('Web', 'Address')
+    ] == ['qsTr("From online database…")', 'qsTr("From web address…")'], (
+        'The measured-data menu labels the database search and direct address separately'
+    )
 
-    assert property_value(cell, 'text') == 'row.file', (
-        'The populated passive data label displays its row filename'
-    )
-    assert property_value(cell, 'ToolTip.text') == 'row.file', (
-        'The populated data label describes the full filename even when elided'
-    )
-    file_cell = object_id(source, 'fileCell')
-    load = object_id(file_cell, 'loadDataButton')
-    assert property_value(load, 'visible') == 'fileCell.empty', (
-        'An empty row exposes its Load data control in the file cell'
-    )
-    assert 'Load data' in property_value(load, 'text'), (
-        'The empty row explains the measured-data action by its visible label'
-    )
-    script = (
-        'let rows=[];for(const experiment of [{calculationOnly:false},'
-        '{calculationOnly:true},null]){const group={scan:false};const row={experiment};'
-        'rows.push(' + property_value(file_cell, 'empty') + ');}'
-        'process.stdout.write(JSON.stringify(rows));'
-    )
-    result = run_javascript(script, timeout=3)
-    assert result.returncode == 0 and json.loads(result.stdout) == [False, True, False], (
-        'Only a real calculation-only experiment shows the empty-data entrance'
+    empty_check = (
+        'const qsTr=text=>text;const anchor={};const results=[];'
+        'for(const [scan,experiment] of [[false,{calculationOnly:false,id:"row"}],'
+        '[false,{calculationOnly:true,id:"row"}],[true,{calculationOnly:false,id:"row"}]]){'
+        'const calls=[];const group={scan,project:{currentExperiment:{id:"scan"}},'
+        'dataMenuRequested:(target,item,replacing,adding)=>'
+        'calls.push([target.id,item===anchor,replacing,adding])};'
+        'const row={experiment,index:2,fileLabel:scan?".dat":"other.edi",'
+        'file:"full file name",name:"shown name"};'
+        'String.prototype.arg=function(value){return this.replace("%1",value)};'
+        'const fileCell={empty:('
+        + property_value(file_cell, 'empty')
+        + ')};('
+        + property_value(cell, 'onClicked')
+        + ')(anchor);results.push([fileCell.empty,('
+        + property_value(cell, 'text')
+        + '),('
+        + property_value(cell, 'toolTip')
+        + '),('
+        + property_value(cell, 'labelObjectName')
+        + '),calls]);}return results;'
     )
     widths = re.search(r'(?m)^\s*columns:\s*(\[[^\n]+\])', source)
-    assert widths, 'The Experiments table must declare each column through the shared width rule'
+    assert widths, 'The Datasets table declares each column through the shared width rule'
     common = text('Components/DataTable.qml')
     filler = block(common, 'readonly property int fillerIndex: {').split('{', 1)[1]
     filler = filler.rsplit('}', 1)[0]
-    script = (
+    widths_check = (
         'const observations=[[930,[]],[360,[]],[930,["T","P","H"]],'
         '[520,["T","P","H"]]].map(([width,scanColumns])=>{'
         'const group={scan:scanColumns.length>0,scanColumns,'
         'fitColumnWidth:35,startColumnWidth:31};'
         'const numberColumnWidth=20,controlColumnWidth=25,rowPadding=3,contentGap=14;'
         'const AppSizes={tableControlWidth:25,tableCellMargin:5};'
-        'const EaStyle={Sizes:{fontPixelSize:14,tableColumnSpacing:4}};'
+        'const EaStyle={Sizes:{fontPixelSize:14,tableColumnSpacing:4,smallIconPixelSize:12}};'
         'const advance=text=>8*text.length;'
-        'const widestText=(role,title,cut)=>role==="name"&&title==="Datablock"&&cut?110:'
+        'const widestText=(role,title,cut)=>role==="name"&&title==="Name"&&cut?110:'
         'role==="file"&&title==="Data file"?(cut?90:140):-999;'
         'const qsTr=value=>value;const naturalTextColumnWidth=(role,title)=>'
-        'role==="name"&&title==="Datablock"?300:-999;'
+        'role==="name"&&title==="Name"?300:-999;'
         + experiment_column_bindings(block(source, 'DataTable {'))
         + 'const columns=('
         + widths[1]
@@ -272,21 +355,73 @@ def test_experiment_data_header_and_link_are_declared():
         'const kindFloors=(' + property_value(common, 'kindFloors') + ');'
         'const surplusColumn=()=>{' + filler + '};'
         'return [columns,surplusColumn(),shares.value,shares.values];});'
-        'process.stdout.write(JSON.stringify(observations));'
+        'return observations;'
     )
-    result = run_javascript(script, timeout=5)
+    result = run_javascript(
+        'const menu=()=>{'
+        + menu_check
+        + '};const empty=()=>{'
+        + empty_check
+        + '};const widths=()=>{'
+        + widths_check
+        + '};'
+        'process.stdout.write(JSON.stringify([menu(),empty(),widths()]));',
+        timeout=5,
+    )
     assert result.returncode == 0, (
-        'The production Experiments column declarations must evaluate: ' + result.stderr
+        'The real dataset menu and Datasets column declarations evaluate: ' + result.stderr
     )
-    assert json.loads(result.stdout) == [
-        [[20, 0.001, 25, 35, 300, -1, 0.001, 25], 5, 0, 0],
-        [[20, 0.001, 25, 35, 139, -1, 0.001, 25], 5, 0, 0],
-        [[20, 31, 25, 35, 300, 187, -1, 0.001], 6, 80, 278],
-        [[20, 31, 25, 35, 131, 90, -1, 0.001], 6, 40, 158],
+    observations = json.loads(result.stdout)
+    assert observations[0] == {
+        'file': [
+            [['confirm']],
+            [['confirm'], ['join', None], ['choose', 'original']],
+            [['confirm'], ['join', 'original'], ['choose', 'original']],
+        ],
+        'web': [
+            [['confirm']],
+            [['confirm'], ['database', 'data', 'original', False]],
+            [['confirm'], ['database', 'data', 'original', True]],
+        ],
+        'address': [
+            [['confirm']],
+            [['confirm'], ['address', 'data', 'original', False]],
+            [['confirm'], ['address', 'data', 'original', True]],
+        ],
+        'series': [
+            [['confirm']],
+            [['confirm'], ['series', True], ['choose', 'original']],
+            [['confirm'], ['series', True], ['choose', 'original']],
+        ],
+    }, (
+        'Each measured-data action waits for confirmation, retains the initiating row and '
+        'publishes only its own file, database, address or series intent'
+    )
+    assert observations[1] == [
+        [False, 'other.edi', 'full file name', 'datasets.file.2', [['row', True, True, False]]],
+        [
+            True,
+            'Load',
+            'Without data, edi calculates a pattern',
+            '',
+            [['row', True, False, False]],
+        ],
+        [False, '.dat', 'full file name', 'datasets.file.2', [['scan', True, False, False]]],
     ], (
-        'Datablock uses the natural width of its names and title when roomy '
-        'and the space after its neighbours at minimum width. Scan values yield first '
-        'and hold the spare in scans. Data file holds the spare in ordinary lists.'
+        'A populated file or extension retains the full filename in its tooltip and opens the '
+        'row replacement menu or the scan load menu. Empty simulation rows offer Load and '
+        'explain that edi calculates a pattern without data.'
+    )
+    assert observations[2] == [
+        [[20, 25, 35, 300, -1, 0.001, 0.001, 25], 4, 0, 0],
+        [[20, 25, 35, 139, -1, 0.001, 0.001, 25], 4, 0, 0],
+        [[20, 25, 35, 300, 140, 31, -1, 0.001], 6, 80, 278],
+        [[20, 25, 35, 131, 90, 31, -1, 0.001], 6, 40, 158],
+    ], (
+        'Name keeps its natural width when roomy and yields with scan values under pressure. '
+        'The scan file stays within the fixture cut and natural widths of 90 and 140, '
+        'Start follows it at its own width, and extracted values receive the spare space. '
+        'On ordinary lists the file remains the filler and Start has no visible column.'
     )
 
 

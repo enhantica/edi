@@ -91,6 +91,7 @@ steps:
   - sideBar.tab.basic
   - expand:group.structures
   - structures.create
+  - choose:Create
   - fill:structures.name.0=lbco
   - key:Return
   python: 'project.structures.create(name=''lbco'')
@@ -117,7 +118,19 @@ steps:
     page: structure
     target: structures.create
     tab: basic
-    check: rows:structures.create=1
+    check: shown:structures.createDialog.type
+  - title: Keep the structure type
+    text: 'A dialog asks what to create. Keep **Crystal** and **Rietveld**: a crystal structure whose peak intensities are
+      calculated from its atoms.'
+    page: structure
+    target: structures.createDialog.type
+    tab: basic
+  - title: Create it
+    text: Click **Create**.
+    page: structure
+    target: structures.createDialog.create
+    tab: basic
+    check: rows:structures.createDialog.create=1
   - title: Name the structure lbco
     text: The new structure is called structure1. Click its name and type `lbco`, the structure's name. The HRPT experiment
       loaded later links its structure by this exact name.
@@ -493,13 +506,13 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Open the Load menu
-    text: In **Experiments**, click **Load**. The button opens a menu.
+    text: In **Experiments**, click **Load experiment**. The button opens a menu.
     page: experiment
     target: experiments.load
     tab: basic
     check: menu:experiments.load.experimentWeb
-  - title: Choose From web
-    text: Choose **From web…**.
+  - title: Choose the online database
+    text: Choose **From online database…**
     page: experiment
     target: experiments.load.experimentWeb
     tab: basic
@@ -574,7 +587,7 @@ steps:
   callouts:
   - title: Read the calculated pattern
     text: 'The app calculates the pattern as soon as lbco and hrpt are both in the project. The tallest peak, (1 1 1) near
-      2θ = 39°, reaches about 4.1×10³, on a grid from 10° to 160°. The example **pd-neut-cwl_lbco_simulation** of lesson 1.2
+      2θ = 39°, reaches about 4100, on a grid from 10° to 160°. The example **pd-neut-cwl_lbco_simulation** of lesson 1.2
       gives the same pattern. Lesson 2.2 compares with these numbers, so you need not keep this project. Next: lesson **2.2.
       Load from CIF and check it against the hand-built model** in **Home › Tutorials**.'
     page: experiment

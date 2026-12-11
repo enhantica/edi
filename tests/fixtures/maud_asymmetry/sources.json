@@ -1,0 +1,33 @@
+{
+  "maud_commit": "3e996f4c97cc7344fe47be1ae90235918352ce4b",
+  "examples": {
+    "shared": {
+      "source": "src/examples/sio250.par",
+      "sha256": "b964cde63f8deede3b067d887701ec65e24a3d6cdcf853446df176ddfd9d6a20"
+    },
+    "cpd1h": {
+      "source": "src/examples/cpd1h.par",
+      "sha256": "abc0649ce3f7dc22761f3c87dc107cccc54440ff623d35d8c1810e599fbdfb82"
+    },
+    "y2o3": {
+      "source": "src/examples/y2o3.par",
+      "sha256": "02a17a35d4fb0129e55dc419e7c19502f3926b5b31ccc8d9cd4f2957b87f11b4"
+    },
+    "film1": {
+      "source": "src/examples/film1.par",
+      "sha256": "0a532822f5f845743477d970aff9e892ee8314502e29e834708401d8f700c1f8"
+    },
+    "default": {
+      "source": "src/examples/default.par",
+      "sha256": "128643616be2d379163cac8750b8363709a8fa40dbb6f59c352331111052ad24"
+    },
+    "gtial1": {
+      "source": "src/examples/gtial1.par",
+      "sha256": "b39f4f8510f1e861be7e2e1016a12249f653ee86343a51190d2ab99bb06c75c6"
+    },
+    "lcls": {
+      "source": "src/examples/LCLS_CeO2_calibration.par",
+      "sha256": "16ef09e1e92c885a294957cd472370ef3c482dc118b16b4030a4b92d9ea687d4"
+    }
+  }
+}

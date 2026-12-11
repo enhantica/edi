@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Begin on the Project page",
-          "text": "This lesson follows lessons 5.1 and 6.3. Click **Start** to begin on the Project page.",
+          "text": "This lesson follows lesson 5.1. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -19,7 +19,7 @@
         },
         {
           "title": "Open the Ho₂BaCuO₅ example",
-          "text": "Click **Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS** to open it: two structures and four experiments, one for each pair of WISH detector banks.",
+          "text": "Click **Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS** to open it: two structures and one WISH experiment with four bank-pair datasets.",
           "page": "project",
           "target": "examples.open.pd-neut-tof_ho2bacuo5-wish",
           "check": "example:pd-neut-tof_ho2bacuo5-wish"
@@ -32,7 +32,7 @@
           "check": "page:structure"
         },
         {
-          "title": "Read the symmetry modes",
+          "title": "Read the magnetic modes",
           "text": "**Magnetic modes** lists the modes of the parent group Pnma. Find **m2(a)** beside **mY1 (a)**. Its **Amplitude** starts at 14.21 μB. The **mΓ3⁻ (a)** amplitudes stay at zero.",
           "page": "structure",
           "target": "symmetryModes.list",
@@ -61,8 +61,8 @@
         },
         {
           "title": "Read the fit results",
-          "expectChi2": 5.73,
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.73. Then close the results with **OK** in the dialog.",
+          "expectChi2": 22.93,
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 22.93. Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"

@@ -40,15 +40,15 @@
         },
         {
           "title": "Open the Load menu",
-          "text": "Click **Load**. The button opens a menu.",
+          "text": "Click **Load structure**. The button opens a menu.",
           "page": "structure",
           "target": "structures.load",
           "tab": "basic",
           "check": "menu:structures.load.web"
         },
         {
-          "title": "Choose From web",
-          "text": "Choose **From web…**.",
+          "title": "Choose the online database",
+          "text": "Choose **From online database…**",
           "page": "structure",
           "target": "structures.load.web",
           "tab": "basic",
@@ -91,11 +91,26 @@
         },
         {
           "title": "Create an experiment",
-          "text": "Click **Create experiment**.",
+          "text": "Click **Create experiment**. A dialog asks the type of the new experiment.",
           "page": "experiment",
           "target": "experiments.create",
           "tab": "basic",
-          "check": "rows:experiments.create=1"
+          "check": "shown:experiments.createDialog.type"
+        },
+        {
+          "title": "Check the experiment type",
+          "text": "**Powder**, **Constant wavelength**, **Neutron** and **Bragg** are the defaults, as the HRPT data needs. Leave **Data** and **Instrument file**: this lesson loads the data later.",
+          "page": "experiment",
+          "target": "experiments.createDialog.type",
+          "tab": "basic"
+        },
+        {
+          "title": "Create it",
+          "text": "Click **Create**.",
+          "page": "experiment",
+          "target": "experiments.createDialog.create",
+          "tab": "basic",
+          "check": "rows:experiments.createDialog.create=1"
         },
         {
           "title": "Name it hrpt",
@@ -106,23 +121,16 @@
           "check": "field:experiments.name.0=hrpt"
         },
         {
-          "title": "Check the experiment type",
-          "text": "**Powder**, **Constant wavelength** and **Neutron** are the defaults, as the HRPT data needs.",
-          "page": "experiment",
-          "target": "experimentType",
-          "tab": "basic"
-        },
-        {
           "title": "Open the Load data menu",
-          "text": "Click **Load data…** in the **Data file** cell of `hrpt`. The button opens a menu.",
+          "text": "Click **Load** in the **Datasets** cell of `hrpt`. The button opens a menu.",
           "page": "experiment",
           "target": "experiments.loadData.0",
           "tab": "basic",
           "check": "menu:experiments.load.dataWeb"
         },
         {
-          "title": "Choose From the web",
-          "text": "Choose **From the web…**.",
+          "title": "Choose the online database",
+          "text": "Choose **From online database…**",
           "page": "experiment",
           "target": "experiments.load.dataWeb",
           "tab": "basic",
@@ -151,7 +159,7 @@
         },
         {
           "title": "Leave the regions to this lesson",
-          "text": "**Load measured data** opens. This lesson excludes regions by hand, so clear **Excluded regions**.",
+          "text": "**Load measured data** opens. This lesson excludes regions by hand, so clear **Automatic excluded regions**.",
           "page": "experiment",
           "target": "dataLoad.excludedRegions",
           "check": "checked:dataLoad.excludedRegions=false"
@@ -314,10 +322,18 @@
         },
         {
           "title": "End it at 12°",
-          "text": "The new region starts at 0°. Enter `12` as its **End**, in degrees 2θ. The data start at 10°, so this region leaves out the measured points from 10° to 12°.",
+          "text": "The new region is empty: it starts and ends at 164.85°, where the data end. Enter `12` as its **End** first. Until its start is set, the region leaves out everything above 12°.",
           "page": "experiment",
           "target": "excludedRegion.end.0",
           "check": "field:excludedRegion.end.0=12",
+          "tab": "basic"
+        },
+        {
+          "title": "Start it at 0°",
+          "text": "Enter `0` as its **Start**, in degrees 2θ. The data start at 10°, so this region leaves out the measured points from 10° to 12°.",
+          "page": "experiment",
+          "target": "excludedRegion.start.0",
+          "check": "field:excludedRegion.start.0=0",
           "tab": "basic"
         },
         {
@@ -330,7 +346,7 @@
         },
         {
           "title": "End it at 180°",
-          "text": "The new region copies 12° to 12°. Enter `180` as its **End** first, so the region never runs backwards. Until its start is set it covers 12° to 180°, almost the whole pattern, so the calculated curve and the residual disappear for a moment.",
+          "text": "The new region is again empty, at the end of the data. Enter `180` as its **End**.",
           "page": "experiment",
           "target": "excludedRegion.end.1",
           "check": "field:excludedRegion.end.1=180",
@@ -338,7 +354,7 @@
         },
         {
           "title": "Start it at 165°",
-          "text": "Enter `165` as its **Start**. The region now covers 165° to 180° and the calculated curve comes back. The data end at 164.85°, so this region holds no measured points.",
+          "text": "Enter `165` as its **Start**. The region covers 165° to 180°. The data end at 164.85°, so it holds no measured points.",
           "page": "experiment",
           "target": "excludedRegion.start.1",
           "check": "field:excludedRegion.start.1=165",
@@ -352,7 +368,7 @@
         },
         {
           "title": "Count the excluded points",
-          "text": "The **Excluded regions** table holds 0° to 12° and 165° to 180°. The first leaves out the 41 measured points from 10° to 12°, the grey band at the left edge of the chart: the fit does not use them. The second lies above the last measured point, at 164.85°, and holds none. Next: lesson 3.3, **3.3. Your first fit**, in **Home › Tutorials**.",
+          "text": "The **Excluded regions** table holds 0° to 12° and 165° to 180°. The first leaves out the 41 measured points from 10° to 12°, the grey band at the left edge of the chart: the fit does not use them. The second lies above the last measured point, at 164.85°, and holds none. Next: lesson **3.3. Your first fit**, in **Home › Tutorials**.",
           "page": "experiment",
           "tab": "basic",
           "target": "excludedRegions.list"

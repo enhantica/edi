@@ -28,47 +28,35 @@ Column {
     // With symmetry modes, the amplitudes are edited and the moments follow through the basis (the owner,
     // 2026-11-30): the table shows them derived, read-only.
     readonly property bool derivedFromModes: structure !== null && structure.modeFamilies.indexOf("mag") >= 0
-    // The decimals a value shows as its cell writes it (up to six significant digits).
-    function decimalsOf(value) {
-        if (typeof value !== "number" || !isFinite(value))
-            return 0;
-        const text = String(Number(value.toPrecision(6)));
-        const point = text.indexOf(".");
-        return point < 0 || text.indexOf("e") >= 0 ? 0 : text.length - point - 1;
-    }
     // A value derived from the moment (|M|, a Cartesian or spherical component): rounded by its s.u. under the
-    // project's rule, or without one to the most decimals the crystal-axis components show (the owner, 2026-11-03).
-    function derivedText(value, su, crystal) {
+    // project's rule, or without one to the digits the crystal-axis components show.
+    readonly property int significantDigits: 5
+    function derivedText(value, su) {
         if (typeof value !== "number" || !isFinite(value))
             return "";
-        // Outside 0.001 to 1000 the rule for numbers writes it with a power of ten, its s.u. on hover.
-        if (value !== 0 && (Math.abs(value) < 0.001 || Math.abs(value) >= 1000))
-            return NumberText.parameter(value, su);
         // The value alone, rounded by its s.u.; the s.u. shows in its popup (DerivedCell; the owner, 2026-11-23).
-        const text = NumberText.ruled(value, su);
-        if (text)
-            return text.value;
-        const decimals = Math.max(0, ...(crystal ?? []).slice(0, 3).map(group.decimalsOf));
-        return value.toFixed(decimals);
+        // The rule for numbers writes the rest, with a power of ten where that is shorter.
+        const text = value === 0 || Math.abs(value) >= 0.001 && Math.abs(value) < 1000 ? NumberText.ruled(value, su) : null;
+        return text ? text.value : NumberText.parameter(value, su, significantDigits);
     }
     // An angle with its unit, a dash as it is.
     function degrees(text) {
         return text === "" || text === "\u2014" ? text : `${text}\u00b0`;
     }
-    // The |M| column's text, from the row's components in any form (index 6, its s.u. 7) and its crystal-axis ones.
-    function modulusText(parts, crystal) {
+    // The |M| column's text, from the row's components in any form (index 6, its s.u. 7).
+    function modulusText(parts) {
         if (!parts || parts.length < 8)
             return "";
-        return group.derivedText(parts[6], parts[7], crystal);
+        return group.derivedText(parts[6], parts[7]);
     }
     // Value k of a form (0-2): a dash where the moment does not fix it (index 9 marks them, bit k), else the value
     // with its s.u.
-    function formText(parts, k, crystal) {
+    function formText(parts, k) {
         if (!parts || parts.length < 6)
             return "";
         if (group.undetermined(parts, k))
             return "\u2014";
-        return group.derivedText(parts[k], parts[k + 3], crystal);
+        return group.derivedText(parts[k], parts[k + 3]);
     }
     function undetermined(parts, k) {
         return parts.length > 9 && (parts[9] & (1 << k)) !== 0;
@@ -132,7 +120,7 @@ Column {
 
             ParameterCell {
                 columnAlignment: axisCell.columnAlignment
-                significantDigits: 5
+                significantDigits: group.significantDigits
                 objectName: axisCell.cellName
                 enabled: axisCell.magnetic && !!item && refinable && !group.derivedFromModes
                 muteDisabledValue: group.derivedFromModes
@@ -153,6 +141,8 @@ Column {
                 fullValue: componentItem ? NumberText.plainFull(componentItem.value) : ""
                 uid: componentItem ? componentItem.uid : ""
                 derivedName: componentItem ? componentItem.fullName : ""
+                shortName: componentItem ? componentItem.shortName : ""
+                sourceItem: componentItem ?? null
                 derivedUnits: componentItem ? componentItem.displayUnits : ""
                 editText: fullValue
                 editable: axisCell.magnetic && !group.derivedFromModes
@@ -327,35 +317,41 @@ Column {
                         return [];
                     return group.moments.components(row.index, "crystal_axes");
                 }
-                shownValue: group.modulusText(parts, parts)
+                shownValue: group.modulusText(parts)
                 fullValue: parts.length > 7 ? NumberText.plainFull(parts[6]) : ""
                 uncertainty: parts.length > 7 ? group.suText(parts, parts[6], parts[7]) : ""
                 ToolTip.text: group.suTip(parts, parts[7])
                 uid: "atom_site_moment.spherical_modulus"
                 derivedName: group.itemName(row.mx, "spherical_modulus")
+                shortName: Session.label(uid)
+                sourceItem: row.mx ?? null
                 derivedUnits: row.mx ? row.mx.displayUnits : ""
             }
             // The polar and azimuthal angles, read only: the spherical form's own, a dash where the moment fixes none.
             DerivedCell {
                 objectName: `atomSiteMoment.angle1.${row.index}`
                 readonly property var parts: row.sphericalParts
-                shownValue: parts.length > 5 ? group.degrees(group.formText(parts, 1, parts)) : ""
+                shownValue: parts.length > 5 ? group.degrees(group.formText(parts, 1)) : ""
                 fullValue: parts.length > 5 && !group.undetermined(parts, 1) ? NumberText.plainFull(parts[1]) : ""
                 uncertainty: parts.length > 5 && !group.undetermined(parts, 1) ? group.suText(parts, parts[1], parts[4]) : ""
                 ToolTip.text: group.componentTip(parts, 1)
                 uid: "atom_site_moment.spherical_polar"
                 derivedName: group.itemName(row.mx, "spherical_polar")
+                shortName: Session.label(uid)
+                sourceItem: row.mx ?? null
                 derivedUnits: "\u00b0"
             }
             DerivedCell {
                 objectName: `atomSiteMoment.angle2.${row.index}`
                 readonly property var parts: row.sphericalParts
-                shownValue: parts.length > 5 ? group.degrees(group.formText(parts, 2, parts)) : ""
+                shownValue: parts.length > 5 ? group.degrees(group.formText(parts, 2)) : ""
                 fullValue: parts.length > 5 && !group.undetermined(parts, 2) ? NumberText.plainFull(parts[2]) : ""
                 uncertainty: parts.length > 5 && !group.undetermined(parts, 2) ? group.suText(parts, parts[2], parts[5]) : ""
                 ToolTip.text: group.componentTip(parts, 2)
                 uid: "atom_site_moment.spherical_azimuthal"
                 derivedName: group.itemName(row.mx, "spherical_azimuthal")
+                shortName: Session.label(uid)
+                sourceItem: row.mx ?? null
                 derivedUnits: "\u00b0"
             }
             // Derived from the site and the magnetic group: read only. Aligned as the components are, so the table
@@ -443,8 +439,6 @@ Column {
             // The site's element: the ion choices follow it.
             required property string type
             readonly property bool magnetic: ion !== "none"
-            // The crystal-axis components, whose decimals a derived value without an s.u. shows.
-            readonly property var crystal: parts.length > 0 && group.moments ? group.moments.components(index, "crystal_axes") : []
             // The moment in the chosen form, read again whenever a crystal-axis value or s.u. changes.
             readonly property var parts: {
                 const changes = [mx, my, mz].map(item => item ? [item.value, item.uncertainty] : null);
@@ -465,6 +459,9 @@ Column {
             }
             function name(k): string {
                 return converted.spherical ? group.itemName(mx, group.sphericalItems[k]) : qsTr("%1 of %2").arg(["Mx", "My", "Mz"][k]).arg(label);
+            }
+            function short(k): string {
+                return converted.spherical ? Session.label(uid(k)) : ["Mx", "My", "Mz"][k];
             }
             function unit(k): string {
                 return converted.spherical && k > 0 ? "\u00b0" : mx ? mx.displayUnits : "";
@@ -489,11 +486,13 @@ Column {
             // Each component opens its popup, as every value's cell does: typed there, converted back to the crystal axes.
             DerivedCell {
                 objectName: `atomSiteMoment.form.0.${formRow.index}`
-                shownValue: group.formText(formRow.parts, 0, formRow.crystal)
+                shownValue: group.formText(formRow.parts, 0)
                 fullValue: formRow.full(0)
                 uncertainty: formRow.su(0)
                 uid: formRow.uid(0)
                 derivedName: formRow.name(0)
+                shortName: formRow.short(0)
+                sourceItem: formRow.mx ?? null
                 derivedUnits: formRow.unit(0)
                 editable: formRow.magnetic && !group.derivedFromModes
                 enabled: !group.derivedFromModes
@@ -503,11 +502,13 @@ Column {
             }
             DerivedCell {
                 objectName: `atomSiteMoment.form.1.${formRow.index}`
-                shownValue: group.formText(formRow.parts, 1, formRow.crystal)
+                shownValue: group.formText(formRow.parts, 1)
                 fullValue: formRow.full(1)
                 uncertainty: formRow.su(1)
                 uid: formRow.uid(1)
                 derivedName: formRow.name(1)
+                shortName: formRow.short(1)
+                sourceItem: formRow.mx ?? null
                 derivedUnits: formRow.unit(1)
                 editable: formRow.magnetic && !group.derivedFromModes
                 enabled: !group.derivedFromModes
@@ -517,11 +518,13 @@ Column {
             }
             DerivedCell {
                 objectName: `atomSiteMoment.form.2.${formRow.index}`
-                shownValue: group.formText(formRow.parts, 2, formRow.crystal)
+                shownValue: group.formText(formRow.parts, 2)
                 fullValue: formRow.full(2)
                 uncertainty: formRow.su(2)
                 uid: formRow.uid(2)
                 derivedName: formRow.name(2)
+                shortName: formRow.short(2)
+                sourceItem: formRow.mx ?? null
                 derivedUnits: formRow.unit(2)
                 editable: formRow.magnetic && !group.derivedFromModes
                 enabled: !group.derivedFromModes
@@ -533,12 +536,14 @@ Column {
             DerivedCell {
                 objectName: `atomSiteMoment.formModulus.${formRow.index}`
                 visible: !converted.spherical
-                shownValue: group.modulusText(formRow.parts, formRow.crystal)
+                shownValue: group.modulusText(formRow.parts)
                 fullValue: formRow.parts.length > 7 ? NumberText.plainFull(formRow.parts[6]) : ""
                 uncertainty: formRow.parts.length > 7 ? group.suText(formRow.parts, formRow.parts[6], formRow.parts[7]) : ""
                 ToolTip.text: group.suTip(formRow.parts, formRow.parts[7])
                 uid: "atom_site_moment.spherical_modulus"
                 derivedName: group.itemName(formRow.mx, "spherical_modulus")
+                shortName: Session.label(uid)
+                sourceItem: formRow.mx ?? null
                 derivedUnits: formRow.mx ? formRow.mx.displayUnits : ""
             }
             TextCell {

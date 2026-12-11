@@ -136,6 +136,7 @@ DataTable {
             uid: "refln.wavelength"
         }
         SortTitle {
+            readonly property bool keepsAlignment: true
             role: "fitUse"
             label: qsTr("Fit")
         }

@@ -591,7 +591,7 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
                 f'{name} remains due on the full cadence even after an earlier build failure'
             )
             assert not active(data[name], event, cancelled=True, **route), (
-                f'Cancellation stops {name}'
+                f'Cancelling the workflow prevents the {name} job from running'
             )
     assert 'uses: ./.github/actions/setup-pixi' in notebook_job, (
         'Verification notebooks install the pinned tool environment'

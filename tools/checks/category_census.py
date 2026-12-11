@@ -58,16 +58,37 @@ INSTANTIATIONS = 'core/src/canonical_encoding.cpp'
 TAG_SOURCES = ('core', 'lib/src', 'app/src', 'cli')
 # Where a tag without a dot is a CIF tag: the loader and the model headers.
 CIF_SOURCES = ('core/',)
-# The item suffixes the loader composes `_data_range.<axis>_min`, `_max` and `_step` from, and
-# the `_iso_` prefix the loader looks for to keep a magnetic text whole for crysta.
-TAG_FRAGMENTS = {'_min', '_max', '_step', '_iso_', '_iso_rotationalmode_'}
+# Range and peak-field suffixes and the mode-tag prefixes.
+TAG_FRAGMENTS = {'_min', '_max', '_step', '_size', '_strain', '_iso_', '_iso_rotationalmode_'}
 # Core sources that read or write another program's files (ADR-0098): their plain underscore
 # names are that program's tags, not edi's CIF tags, so only their dotted file tags are checked.
 FOREIGN_DIALECT_SOURCES = {
     'core/src/cryspy_project.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/cryspy_export.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/gpx_records.cpp': "Python pickle names in GSAS-II's .gpx (ADR-0097)",
+    'core/src/maud_instrument.cpp': "MAUD's .par and instrument tags (ADR-0129)",
     'core/src/nexus_read.cpp': 'NeXus dataset names in HDF5 files (ADR-0130)',
+}
+# External CIF names the instrument reader accepts without storing their categories (ADR-0129).
+INSTRUMENT_SOURCE_TAGS = {
+    '_audit_dataset.id',
+    '_audit_dataset_id',
+    '_diffrn_radiation',
+    '_pd_instr',
+    '_pd_calib_d_to_tof.',
+    '_pd_calib_d_to_tof_',
+    '_pd_calib_d_to_tof.power',
+    '_pd_calib_d_to_tof_power',
+    '_pd_calib_d_to_tof.coeff',
+    '_pd_calib_d_to_tof_coeff',
+    '_pd_calib_d_to_tof.coeff_su',
+    '_pd_calib_d_to_tof_coeff_su',
+    '_pd_calib_d_to_tof.id',
+    '_pd_calib_d_to_tof_id',
+    '_pd_calib_d_to_tof.diffractogram_id',
+    '_pd_calib_d_to_tof_diffractogram_id',
+    '_pd_diffractogram.id',
+    '_pd_diffractogram_id',
 }
 
 # Classes of model.hpp that hold no model category, each with its reason.
@@ -99,6 +120,7 @@ NOT_MODEL = {
     'Table': "a table class's value columns, row anchors, column stamps and hold records",
     'OneRow': 'the table view of a non-loop category',
     'ComputedColumn': 'a shared column crysta published',
+    'CrystalliteQuantity': "a derived result: a shape model's crystallite value with its s.u.",
     'EditRecord': "a project's editor record",
     'GeometrySource': 'what a stored geometry was computed from',
     'EditLog': "a project's handle on its editor record",
@@ -114,6 +136,7 @@ NOT_MODEL = {
     'OptionalParameter': 'one optional parameter, kept detached once removed (ADR-0012)',
     'ParameterCell': 'an optional parameter and the link it reports once removed',
     'CwlPeakSlot': 'a row of the CW peak slot table: field, metadata and tag',
+    'ResolutionSlot': 'a row of the instrument resolution tables: field, metadata, tag, family',
     'StructureGeometry': 'the computed structure categories, published whole',
     'WindowGeometry': 'a geometry computed for a view window',
     'IterationRecord': 'a fit report',
@@ -121,6 +144,7 @@ NOT_MODEL = {
     'IteratePoint': 'one point of a parametric fit report',
     'WeightFraction': "a linked structure's weight fraction, derived from the model on each read",
     'DerivedQuantity': 'a derived value with its s.u., computed from the model on each read',
+    'ReflectionWidth': "a reflection's composed peak widths, computed by crysta on each read",
     'SphericalMoment': "a moment's spherical form, derived from the model on each read",
     'IntensityCounts': 'the extracted intensity counts, derived from the model on each read',
     'FitPreamble': 'a fit report',
@@ -143,6 +167,9 @@ NOT_MODEL = {
     'PeakRetirement': 'a peak parameter an Undo retires (ADR-0012)',
     'AbsorptionRetirement': 'an absorption parameter an Undo retires (ADR-0012)',
     'ExtinctionRetirement': 'an extinction parameter an Undo retires (ADR-0012)',
+    'ExperimentDataset': (
+        'associates a block with its experiment file and shared dataset (ADR-0134)'
+    ),
 }
 # Members of a model class that are not model storage, each with its reason.
 NOT_STORAGE = {
@@ -157,6 +184,9 @@ NOT_STORAGE = {
     'ExperimentBase::description_chosen': 'whether the user may choose its description (ADR-0054)',
     'ExperimentBase::pending_axis': "a NeXus axis held until the load's answers convert it",
     'Project::edits_': "the project's editor record",
+    'Project::experiment_datasets': (
+        'which experiment file holds each dataset block, saved as the file layout (ADR-0134)'
+    ),
     'Project::tail_': "the project's last member, which links its collections to its record",
     'Project::linked_series_serving': (
         'the registration its series read in blocks is served by, in memory only: never saved'
@@ -167,12 +197,16 @@ NOT_STORAGE = {
     'Project::linked_scan_folder_hold': (
         "what keeps the scan folder's checked view while a project copy reads it: never saved"
     ),
+    'Project::linked_scan_demand': (
+        "the linked scan's files fetched as views and fits need them, in memory only: never saved"
+    ),
     'Project::linked_series_file_hold': (
         "what keeps the series file's checked view while a project copy reads it: never saved"
     ),
     'FitResultRecord::scan_results': "a scan's results by file, shared, not saved (ADR-0034)",
     'FitResultRecord::start_adjustments': 'the starting values the fit moved off zero, not saved',
     'FitResultRecord::undefined_su': 'the free parameters without a computed s.u., not saved',
+    'FitResultRecord::undefined_su_names': 'the same parameters by unique name, not saved',
     'AtomSiteMoment::spherical_form': (
         'whether the moment uses the spherical columns, inferred from its file row'
     ),
@@ -618,6 +652,11 @@ class Census:
                     and where not in FOREIGN_DIALECT_SOURCES
                 )
                 for literal in LITERAL.finditer(text):
+                    if (
+                        where == 'core/src/instrument_file.cpp'
+                        and literal.group(1) in INSTRUMENT_SOURCE_TAGS
+                    ):
+                        continue
                     dotted = FILE_TAG.match(literal.group(1))
                     plain = CIF_TAG.fullmatch(literal.group(1)) if cif_source else None
                     if dotted or plain:

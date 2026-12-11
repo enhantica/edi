@@ -190,6 +190,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
+    expectChi2: 6.69
     text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.69 (it was 36.23 before
       this fit). Then close the results with **OK** in the dialog.
     page: analysis
@@ -220,7 +221,7 @@ steps:
     check: pick:parameters.category=Magnetic moments
     tab: basic
   - title: Read the fitted Co2 moment
-    text: '**Co2 My**, the moment of Co2 along b, is about 2.59 μB with an s.u. of about 0.04 μB; it started at 2.0 μB.'
+    text: '**Co2 My**, the moment of Co2 along b, is about 2.54 μB with an s.u. of about 0.04 μB; it started at 2.0 μB.'
     page: analysis
     target: parameters.value@structure.atom_site_moment.Co2.crystalaxis_y
     tab: basic

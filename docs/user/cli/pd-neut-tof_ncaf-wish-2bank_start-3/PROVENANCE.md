@@ -52,3 +52,9 @@ linear snap (retired) iterations 5 → 6; linear snap (retired) rwp 0.0818954507
 
 **Linear-snap variants removed, 2026-11-10.** crysta retired its two linear-snap descents: they stopped at a wrong
 minimum on three examples. Their variants and pins went with them; the values above that name them are history.
+
+## Experiment and banks
+
+The WISH experiment is stored in `project/experiments/wish.edi`. Its bank blocks are
+`wish_4_7`, `wish_5_6`. Their block IDs still identify the bank-specific settings
+and parameters in the analysis and fit results.

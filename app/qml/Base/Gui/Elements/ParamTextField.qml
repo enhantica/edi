@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Pinned gui-components copy; edi terminology and units in the parameter menu (ADR-0029).
+// Pinned gui-components copy; edi terminology and units (ADR-0029). It has no menu of its own: a parameter opens the
+// full parameter popup on a click (ParameterField; the owner, 2026-11-22), and a right click is left to the text field.
 pragma ComponentBehavior: Bound
 import QtQuick
 import edi.app
@@ -44,17 +45,6 @@ EaElements.TextField {
     property string url: parameter.url ?? ''
     property string cifDict: parameter.cifDict ?? ''
 
-    // The value's menu (its name, value, units, s.u. and free toggle) is made the first time it opens: a page
-    // holds many values, and a menu each made up front was most of a large project's page build.
-    property EaElements.Menu contextMenu: null
-    // The menu's free toggle, once the menu is made.
-    property EaElements.CheckBox fitCheckBox: null
-    signal fitToggled(bool checked)
-
-    function openContextMenu(parentItem) {
-        ApplicationInfo.parameterFieldMenu(parentItem);
-    }
-
     readOnly: !parameter.enabled ?? false
 
     rightPadding: unitsPlaceholder.width
@@ -93,7 +83,8 @@ EaElements.TextField {
         rightPadding: EaStyle.Sizes.fontPixelSize * 0.75
 
         font.family: control.font.family
-        font.pixelSize: control.font.pixelSize
+        // The full size: the value is drawn smaller to fit the room the units leave.
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
         font.bold: false
         color: control.placeholderTextColor
 
@@ -101,101 +92,4 @@ EaElements.TextField {
         textFormat: Text.RichText
     }
     // Units
-
-    //Mouse area to react on click events
-    MouseArea {
-        id: menuArea
-        anchors.fill: parent
-        acceptedButtons: Qt.RightButton
-        cursorShape: undefined  // prevents changing the cursor
-        hoverEnabled: false
-        onClicked: mouse => ApplicationInfo.parameterFieldMouse(mouse, false)
-        onPressAndHold: mouse => ApplicationInfo.parameterFieldMouse(mouse, true)
-        // Menu
-        Component {
-            id: contextMenuComponent
-
-            EaElements.Menu {
-                objectName: "parameter.contextPopup"
-                width: layout.implicitWidth
-
-                // Layout
-                Grid {
-                    id: layout
-                    objectName: "parameter.contextMenu"
-
-                    leftPadding: 1.25 * EaStyle.Sizes.fontPixelSize
-                    rightPadding: 1.25 * EaStyle.Sizes.fontPixelSize
-                    topPadding: 0.5 * EaStyle.Sizes.fontPixelSize
-                    bottomPadding: 0.75 * EaStyle.Sizes.fontPixelSize
-                    rowSpacing: 0.75 * EaStyle.Sizes.fontPixelSize
-                    columnSpacing: 1.5 * EaStyle.Sizes.fontPixelSize
-
-                    rows: 2
-
-                    // Header
-                    EaElements.Label {
-                        color: EaStyle.Colors.themeForegroundMinor
-                        text: qsTr("Full name (documentation)")
-                    }
-                    EaElements.Label {
-                        color: EaStyle.Colors.themeForegroundMinor
-                        text: qsTr("Value")
-                    }
-                    EaElements.Label {
-                        visible: control.units !== ''
-                        color: EaStyle.Colors.themeForegroundMinor
-                        text: qsTr("Units")
-                    }
-                    EaElements.Label {
-                        visible: control.fittable && control.error !== ''
-                        color: EaStyle.Colors.themeForegroundMinor
-                        text: qsTr("s.u.")
-                    }
-                    EaElements.Label {
-                        visible: control.fittable && !control.readOnly
-                        color: EaStyle.Colors.themeForegroundMinor
-                        text: qsTr("Free")
-                    }
-                    // Headert
-
-                    // Content
-                    EaElements.Button {
-                        objectName: "parameter.documentation"
-                        fontIcon: "ed:external-link"  // opens the parameter's documentation
-                        readonly property url documentationUrl: control.url
-                        text: control.fullName !== "" ? control.fullName : `${control.category}.${control.name}`
-                        checked: true
-                        enabled: control.url !== ""
-                        onClicked: Qt.openUrlExternally(control.url)
-                    }
-                    EaElements.Label {
-                        text: control.value
-                        font.bold: control.fit
-                    }
-                    EaElements.Label {
-                        visible: control.units !== ''
-                        text: control.units
-                        color: EaStyle.Colors.themeForegroundMinor
-                    }
-                    EaElements.Label {
-                        visible: control.fittable && control.error !== ''
-                        text: control.error
-                    }
-                    EaElements.CheckBox {
-                        id: fitBox
-                        visible: control.fittable && !control.readOnly
-                        padding: 0
-                        checked: control.fit
-                        onToggled: control.fitToggled(checked)
-                        Component.onCompleted: control.fitCheckBox = fitBox
-                    }
-                    // Content
-                }
-                // Layout
-            }
-        }
-        // Menu
-    }
-    // Mouse area
 }

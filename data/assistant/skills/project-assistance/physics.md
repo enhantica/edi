@@ -547,7 +547,7 @@ EasyDiffraction calculates and fits commensurate magnetic structures from unpola
 
 !!! note "Current coverage"
 
-    The calculation covers a commensurate structure with propagation vector $\mathbf k=0$, whose magnetic space group's spatial operations form a setting of the space-group table. Non-zero $\mathbf k$, grey groups, operators that form no table setting, magCIF import and [polarised diffraction](diffraction.md#polarised-diffraction) are not available yet. A neutron single-crystal experiment linked to a magnetic structure adds the magnetic intensity $|\mathbf M_\perp|^2$ to each reflection, and its fit can free the moments.
+    The calculation covers commensurate structures, with $\mathbf k=0$ or a non-zero $\mathbf k$, and with one arm or several arms of the star of $\mathbf k$. When a magnetic space group's operations form no setting of the space-group table, as for a type IV group, its symmetry comes from the operators alone. A magnetic CIF (`.mcif`) opens as a magnetic structure. Incommensurate structures and [polarised diffraction](diffraction.md#polarised-diffraction) are not available yet. A neutron single-crystal experiment linked to a magnetic structure adds the magnetic intensity $|\mathbf M_\perp|^2$ to each reflection, and its fit can free the moments.
 
 ## The magnetic cell {#magnetic-cell}
 
@@ -703,7 +703,7 @@ L(\Delta;H)=\frac{2}{\pi H}\frac{1}{1+4(\Delta/H)^2}.$$
 
 $$pV(\Delta;H,\eta)=(1-\eta)G(\Delta;H)+\eta L(\Delta;H).$$
 
-Both components use the same $H$. `cwl-gaussian` uses $\eta=0$ and `cwl-lorentzian` uses $\eta=1$.
+Both components use the same $H$. `cwl_gaussian` uses $\eta=0$ and `cwl_lorentzian` uses $\eta=1$.
 
 ## Direct width and mixing {#eq-caglioti}
 
@@ -711,11 +711,11 @@ For Gaussian, Lorentzian and direct pseudo-Voigt types,
 
 $$H^2=U\tan^2\theta+V\tan\theta+W.$$
 
-`cwl-pseudo-voigt` additionally uses $\eta=\eta_0+\eta_1(2\theta)$ with $2\theta$ in degrees. `mixing_eta_1` is therefore per degree. An unphysical width or mixing choice is not repaired by interpreting the parameters as a different profile type.
+`cwl_pseudo_voigt` additionally uses $\eta=\eta_0+\eta_1(2\theta)$ with $2\theta$ in degrees. `mixing_eta_1` is therefore per degree. An unphysical width or mixing choice is not repaired by interpreting the parameters as a different profile type.
 
 ## Thompson–Cox–Hastings {#eq-tch}
 
-`cwl-tch-pseudo-voigt` derives a combined width and mixing from
+`cwl_tch_pseudo_voigt` derives a combined width and mixing from
 
 $$H_G^2=U\tan^2\theta+V\tan\theta+W,\qquad H_L=X\tan\theta+Y/\cos\theta.$$
 
@@ -729,7 +729,7 @@ $U,V,W$ have degree-squared units; $X,Y$ have degree units. Here X multiplies $\
 
 ## Bérar–Baldinozzi asymmetry {#eq-berar-baldinozzi}
 
-`cwl-pseudo-voigt-berar-baldinozzi` applies the direct pseudo-Voigt width/mixing with an empirical multiplicative factor. Let $z=\Delta/H$:
+`cwl_pseudo_voigt_berar_baldinozzi` applies the direct pseudo-Voigt width/mixing with an empirical multiplicative factor. Let $z=\Delta/H$:
 
 $$F_a(z)=2ze^{-z^2},\qquad F_b(z)=2(2z^2-3)F_a(z),$$
 
@@ -737,11 +737,11 @@ $$A(\theta)=A_0/\tan\theta+A_1/\tan2\theta,\qquad B(\theta)=B_0/\tan\theta+B_1/\
 
 $$\Omega(\Delta)=pV(\Delta)[1+A(\theta)F_a(z)+B(\theta)F_b(z)].$$
 
-Parameters are `asym_beba_a0`, `asym_beba_b0`, `asym_beba_a1`, `asym_beba_b1` and the limit angle `asym_beba_limit`. At or above that limit in degrees $2\theta$, the asymmetry correction is omitted. It is a descriptor, not an independent free fit parameter. The production per-reflection evaluation keeps the odd factor centred on each reflection.
+Parameters are `asym_bb_a0`, `asym_bb_b0`, `asym_bb_a1`, `asym_bb_b1` and the limit angle `asym_bb_limit`. At or above that limit in degrees $2\theta$, the asymmetry correction is omitted. It is a descriptor, not an independent free fit parameter. The production per-reflection evaluation keeps the odd factor centred on each reflection.
 
 ## Finger–Cox–Jephcoat asymmetry {#eq-fcj}
 
-`cwl-tch-pseudo-voigt-fcj` convolves the TCH core with an axial-divergence weight. Put $S_L=S/L$ and $D_L=D/L$, half the sample and detector heights divided by the diffractometer radius:
+`cwl_tch_pseudo_voigt_fcj` convolves the TCH core with an axial-divergence weight. Put $S_L=S/L$ and $D_L=D/L$, half the sample and detector heights divided by the diffractometer radius:
 
 $$\cos2\phi_{\min}=\cos2\theta_h\sqrt{1+(S_L+D_L)^2},\qquad
 \cos2\phi_{\rm infl}=\cos2\theta_h\sqrt{1+(S_L-D_L)^2}.$$
@@ -756,7 +756,7 @@ Integrate between $2\phi_{\min}$ and $2\theta_h$. The inner branch applies when 
 
 $$\Omega(x)=\frac{\sum_k w_kG(\delta_k)\,pV(x-\delta_k+2\theta_h)}{\sum_k w_kG(\delta_k)}.$$
 
-`asym_fcj_1` is $S_L$ and `asym_fcj_2` is $D_L$. The implementation handles zero/equal-height limits and uses the symmetric profile within 0.4° of $2\theta_h=90°$; these evaluation conventions are part of the model, not new free parameters.
+`asym_fcj_sl` is $S_L$ and `asym_fcj_dl` is $D_L$. The implementation handles zero/equal-height limits and uses the symmetric profile within 0.4° of $2\theta_h=90°$; these evaluation conventions are part of the model, not new free parameters.
 
 ## References
 
@@ -787,13 +787,13 @@ H_L(d)=\gamma_0+(\gamma_1+\mathrm{strain}_L)d+(\gamma_2+\mathrm{size}_L)d^2.$$
 
 Here $v_0,v_1,v_2$ denote the stored variance coefficients labelled σ₀², σ₁² and σ₂²; the superscript is part of the variance notation, not an instruction to square their stored values again. The `broad_gauss_sigma_*` coefficients are variance coefficients, not standard deviations or FWHMs. `broad_lorentz_gamma_*` coefficients define Lorentzian FWHM. Keep their respective time/spacing units; see the [parameter index](../parameters.md#peak).
 
-## Symmetric pseudo-Voigt {#tof-pseudo-voigt}
+## Symmetric pseudo-Voigt {#tof_pseudo_voigt}
 
-`tof-pseudo-voigt` uses the [TCH width/mixing](cw.md#eq-tch), with $H_G,H_L$ in microseconds, and the symmetric unit-area pseudo-Voigt. It does not add the back-to-back exponential pulse.
+`tof_pseudo_voigt` uses the [TCH width/mixing](cw.md#eq-tch), with $H_G,H_L$ in microseconds, and the symmetric unit-area pseudo-Voigt. It does not add the back-to-back exponential pulse.
 
 ## Jorgensen pulse and profile {#eq-jorgensen}
 
-`tof-jorgensen` convolves a two-sided exponential pulse with a Gaussian. The rates are
+`tof_jorgensen` convolves a two-sided exponential pulse with a Gaussian. The rates are
 
 $$\alpha(d)=\alpha_0+\alpha_1/d,\qquad \beta(d)=\beta_0+\beta_1/d^4,$$
 
@@ -812,7 +812,7 @@ The normalisation already includes the Gaussian-convolution factors; do not reus
 
 ## Jorgensen–Von Dreele {#eq-jorgensen-von-dreele}
 
-`tof-jorgensen-von-dreele` adds the Lorentzian contribution through a common TCH width $H$ and mixing $\eta$:
+`tof_jorgensen_von_dreele` adds the Lorentzian contribution through a common TCH width $H$ and mixing $\eta$:
 
 $$\Omega=(1-\eta)\Omega_G+\eta\Omega_L.$$
 
@@ -826,11 +826,11 @@ $E_1$ is the exponential integral. At zero Lorentzian width the profile reduces 
 
 ## Ikeda–Carpenter {#ikeda-carpenter}
 
-`tof-ikeda-carpenter` is FullProf's `Npr 13`: the moderator pulse of Ikeda and Carpenter convolved with the pseudo-Voigt of [Jorgensen–Von Dreele](#eq-jorgensen-von-dreele), with the same widths and mixing. The pulse rates depend on the wavelength $\lambda=2d\sin\theta_{\mathrm{bank}}$:
+`tof_ikeda_carpenter` is FullProf's `Npr 13`: the moderator pulse of Ikeda and Carpenter convolved with the pseudo-Voigt of [Jorgensen–Von Dreele](#eq-jorgensen-von-dreele), with the same widths and mixing. The pulse rates depend on the wavelength $\lambda=2d\sin\theta_{\mathrm{bank}}$:
 
 $$\alpha=\frac{1}{\alpha_0+\lambda\alpha_1},\qquad \beta=\frac{1}{\beta_0},\qquad R=\exp\!\left(-\frac{81.799}{\kappa\lambda^2}\right).$$
 
-Here $\alpha_0,\alpha_1,\beta_0$ are in microseconds, not inverse microseconds as for Jorgensen, and $\kappa$ (`storage_kappa`) sets the fraction $R$ of neutrons held in the moderator. With $k=0.05$ the slowing-down part becomes three exponentials, so the profile is a sum over four rates $a\in\{\alpha(1-k),\alpha(1+k),\alpha,\beta\}$ with weights $N_a$ that depend on $R$:
+Here $\alpha_0$ and $\beta_0$ are in µs and $\alpha_1$ in µs/Å, times rather than the rates Jorgensen uses, and $\kappa$ (`storage_kappa`, in meV, the unit of the neutron energy $81.799/\lambda^2$) sets the fraction $R$ of neutrons held in the moderator. With $k=0.05$ the slowing-down part becomes three exponentials, so the profile is a sum over four rates $a\in\{\alpha(1-k),\alpha(1+k),\alpha,\beta\}$ with weights $N_a$ that depend on $R$:
 
 $$\Omega=N\sum_a N_a\big[(1-\eta)\,e^{v_a}\operatorname{erfc}(y_a)-\eta\,\tfrac{2}{\pi}\operatorname{Im}[e^{z_a}E_1(z_a)]\big],\qquad N=\frac{\alpha(1-k^2)}{4k^2},$$
 
@@ -981,7 +981,7 @@ Every dataset starts from the same template values, so the starting model does n
 
 ## Intensity extraction {#intensity-extraction}
 
-Le Bail and Pawley take each reflection's intensity from the measured pattern instead of calculating it from the atoms. For such a structure the product $s_p\,|F_h|^2$ in the [calculated pattern](#eq-rietveld-pattern) holds one extracted value per reflection, so the atoms, displacements, moments and the phase scale do not enter; the cell, profile, background and zero still do. The method is chosen per structure: see [calculation method](../user-guide/analysis-workflow/structure.md#calculation-method). One value is kept per set of Laue-equivalent reflections, in the units of $|F_h|^2$, so it compares directly with a Rietveld value. R Bragg and weight fractions are not defined for an extracted structure.
+Le Bail and Pawley take each reflection's intensity from the measured pattern instead of calculating it from the atoms. For such a structure the product $s_p\,|F_h|^2$ in the [calculated pattern](#eq-rietveld-pattern) holds one extracted value per reflection, so the atoms, displacements, moments and the phase scale do not enter; the cell, profile, background and zero still do. The exception is a Pawley structure whose intensities are all held, as a FullProf phase with fixed relative intensities imports: the held values, $|F_h|^2$ converted from the file's intensities by dividing out multiplicity and the Lorentz factor at the starting cell, keep their ratios and have no s.u., and the phase scale $s_p$ enters and can be fitted. The method is chosen per structure: see [calculation method](../user-guide/analysis-workflow/structure.md#calculation-method). One value is kept per set of Laue-equivalent reflections, in the units of $|F_h|^2$, so it compares directly with a Rietveld value. R Bragg and weight fractions are not defined for an extracted structure.
 
 ### Le Bail intensity extraction {#le-bail-intensity-extraction}
 
@@ -996,7 +996,7 @@ $p_{hi}$ is reflection $h$'s calculated contribution at point $i$, $b_i$ the bac
 
 ### Pawley intensity extraction {#pawley-intensity-extraction}
 
-Every intensity is a linear parameter of the least-squares fit, fitted together with the cell, profile, background and zero. Reflections that coincide for every allowed cell share one parameter. Reflections that only nearly overlap are pulled towards equal shares, a pull that matters only where the data cannot separate them. No intensity goes below zero. The fit gives a standard uncertainty for each intensity above zero; one held at zero has none.
+Every intensity is a linear parameter of the least-squares fit, fitted together with the cell, profile, background and zero, unless all of a structure's intensities in an experiment are held, when they stay at their values, without an s.u., and its phase scale can be fitted instead. Reflections that coincide for every allowed cell share one parameter. Reflections that only nearly overlap are pulled towards equal shares, a pull that matters only where the data cannot separate them. No intensity goes below zero. The fit gives a standard uncertainty for each intensity above zero; one held at zero has none.
 
 The distinction is described in the [IUCr intensity-extraction overview](https://onlinelibrary.wiley.com/iucr/itc/Ha/ch4o2v0001/sec4o2o2/).
 

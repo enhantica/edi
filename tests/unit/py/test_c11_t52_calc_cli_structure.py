@@ -6,28 +6,36 @@ import importlib
 from types import SimpleNamespace
 
 import edi
+import gemmi
 
 
-def _calc_project() -> tuple[SimpleNamespace, list[str]]:
+def _calc_project(monkeypatch, *, shared_file: bool = False) -> tuple[SimpleNamespace, list[str]]:
     calls: list[str] = []
-    experiment = SimpleNamespace(
+    first = SimpleNamespace(
         name='bank',
-        # The calc facade now snapshots background points before and after calculation.
-        background=[
-            SimpleNamespace(position=1.25, intensity=SimpleNamespace(value=5.5, free=True)),
-            SimpleNamespace(position=2.5, intensity=SimpleNamespace(value=6.125, free=False)),
-        ],
         data=SimpleNamespace(
             intensity_calc=[3.0, 4.25],
             axis=lambda: [1.25, 2.5],
+            calc_status=['ok', 'ok'],
         ),
     )
+    blocks = {first.name: first}
+    if shared_file:
+        blocks['second'] = SimpleNamespace(
+            name='second',
+            data=SimpleNamespace(
+                intensity_calc=[8.5],
+                axis=lambda: [6.25],
+                calc_status=['ok'],
+            ),
+        )
     project = SimpleNamespace(
         analysis=SimpleNamespace(calculate=lambda: calls.append('calculate')),
-        experiments=[experiment],
-        # These saved rows are current, so calc has no automatic estimate to save.
-        _background_estimates_due=lambda: False,
+        experiments=[first],
     )
+    files = dict.fromkeys(blocks, 'experiments/bank.edi')
+    monkeypatch.setattr(edi, '_experiments_blocks', property(lambda _: blocks))
+    monkeypatch.setattr(edi, '_experiment_file', lambda _project, block: files[block])
     return project, calls
 
 
@@ -54,14 +62,14 @@ def test_calc_runs_the_facade_writes_the_crysta_block_and_reports_its_values(
     tmp_path, monkeypatch, capsys
 ) -> None:
     cli = importlib.import_module('edi.__main__')
-    project, calls = _calc_project()
+    project, calls = _calc_project(monkeypatch, shared_file=True)
     project_root = tmp_path / 'project'
     experiment_path = project_root / 'experiments' / 'bank.edi'
     experiment_path.parent.mkdir(parents=True)
-    experiment_path.write_text(
-        f'_audit.creation_date 2026-09-20\n{cli._CALC_MARKER}\nstale calculated content\n',
-        encoding='utf-8',
-    )
+    authored = 'data_bank\n_audit.creation_date 2026-09-20\n'
+    second = 'data_second\n_audit.creation_date 2026-09-21\n'
+    stale = edi._with_calculated_series(authored + '\n' + second, {'bank': ([1.25], [99.0])})
+    experiment_path.write_text(stale, encoding='utf-8')
     seen_report: list[tuple[int, float, float, object]] = []
 
     def load(path: str):
@@ -83,23 +91,23 @@ def test_calc_runs_the_facade_writes_the_crysta_block_and_reports_its_values(
     assert calls == [f'load:{project_root}', 'calculate'], (
         ' calc must load once and execute exactly the shared analysis facade once'
     )
-    assert seen_report == [(2, 7.25, 250.0, edi.VerbosityEnum.COMPACT)], (
+    assert seen_report == [(3, 15.75, 250.0, edi.VerbosityEnum.COMPACT)], (
         ' the machine record must receive the facade-produced point count, checksum, '
         'elapsed time and selected verbosity'
     )
-    assert experiment_path.read_text(encoding='utf-8') == (
-        '_audit.creation_date 2026-09-20\n'
-        f'{cli._CALC_MARKER}\n'
-        'loop_\n'
-        '_data_calc.point_id\n'
-        '_data_calc.x\n'
-        '_data_calc.intensity_calc\n'
-        '1 1.25 3\n'
-        '2 2.5 4.25\n'
-    ), (
-        ' write mode must replace the stale calculated block with crysta-compatible '
-        '_data_calc rows while preserving the project content before the shared marker'
+    saved = experiment_path.read_text(encoding='utf-8')
+    assert saved.startswith(authored) and '\n\n' + second in saved, (
+        'Write mode preserves the authored bytes of both banks and their separator'
     )
+    first_block, second_block = gemmi.cif.read_string(saved)
+    for block, name, rows in (
+        (first_block, 'bank', [['1', '1.25', '3'], ['2', '2.5', '4.25']]),
+        (second_block, 'second', [['1', '6.25', '8.5']]),
+    ):
+        series = block.find('_data_calc.', ['point_id', 'x', 'intensity_calc'])
+        assert block.name == name and [list(row) for row in series] == rows, (
+            'The shared experiment file has one updated crysta series per data block'
+        )
     assert capsys.readouterr() == ('schema=9\nrecord=calc\n', ''), (
         ' machine calc must emit only the engine record on stdout'
     )
@@ -109,11 +117,11 @@ def test_calc_dry_runs_the_facade_but_leaves_the_tree_byte_identical(
     tmp_path, monkeypatch, capsys
 ) -> None:
     cli = importlib.import_module('edi.__main__')
-    project, calls = _calc_project()
+    project, calls = _calc_project(monkeypatch)
     project_root = tmp_path / 'project'
     experiment_path = project_root / 'experiments' / 'bank.edi'
     experiment_path.parent.mkdir(parents=True)
-    before = b'_audit.creation_date 2026-09-20\n'
+    before = b'data_bank\n_audit.creation_date 2026-09-20\n'
     experiment_path.write_bytes(before)
     monkeypatch.setattr(
         cli.edi,

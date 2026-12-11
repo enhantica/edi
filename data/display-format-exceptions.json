@@ -201,16 +201,6 @@
    "reason": "an example's download progress in KB while it opens, not a value of an item"
   },
   {
-   "file": "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
-   "match": "const text = String(Number(value.toPrecision(6)));",
-   "reason": "counts the decimals a crystal-axis cell shows, to match a derived value to them; the text itself is never shown"
-  },
-  {
-   "file": "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
-   "match": "return value.toFixed(decimals);",
-   "reason": "a derived moment value without an s.u. (|M|, a Cartesian or spherical component), which has no dictionary item, to the decimals of the crystal-axis components (the owner, 2026-11-03)"
-  },
-  {
    "file": "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
    "match": "return NumberText.compact(Number((2 / (1 + value)).toPrecision(4)).toString());",
    "reason": "the Landé g a C2 coefficient stands for, g = 2 / (1 + C2), derived for display and not an item"
@@ -239,6 +229,16 @@
    "file": "core/src/report.cpp",
    "match": "std::snprintf(mantissa, sizeof(mantissa), \"%.2f\", value / std::pow(10.0, power));",
    "reason": "the CLI and report tables' power-of-ten form for a number outside the decimal range, a mantissa beside its exponent; a number in range keeps its item's format"
+  },
+  {
+   "file": "core/src/report.cpp",
+   "match": "std::snprintf(digits, sizeof(digits), \"%.2e\", value);",
+   "reason": "the displayed form of the same rule: three significant digits, written with a power of ten only where that is shorter"
+  },
+  {
+   "file": "core/src/report.cpp",
+   "match": "std::snprintf(written, sizeof(written), \"%.5e\", value);",
+   "reason": "the same rule in an input field: up to six significant digits, so a calibration of 2401 is not shown as 2400"
   },
   {
    "file": "app/qml/Base/Gui/Elements/Slider.qml",
@@ -321,16 +321,6 @@
    "reason": "the sidebar steps log, widths in pixels, not a displayed value"
   },
   {
-   "file": "app/src/app_info.cpp",
-   "match": "QString::number(value, 'e', static_cast<int>(count - 1))",
-   "reason": "the digits of a number that fits its column, rounded to fewer until it fits; the full value is in the popup"
-  },
-  {
-   "file": "app/src/app_info.cpp",
-   "match": "QString::number(rounded.left(at).toDouble()",
-   "reason": "the plain-decimal form of the digits a number keeps in its column"
-  },
-  {
    "file": "app/src/demo_driver.cpp",
    "match": "QString::number(rows, 'f', 2)",
    "reason": "the layout check, rows shown, in the demo summary, not a displayed value"
@@ -374,13 +364,28 @@
    "file": "app/qml/Components/KVectorPopup.qml",
    "match": "row.modelData.misfit.toFixed(2)",
    "reason": "a ranked k's worst indexing misfit, a fraction of a reciprocal lattice step, which no item holds"
+  },
+  {
+   "file": "app/qml/Globals/NumberText.qml",
+   "match": "const rounded = Number(value.toPrecision(digits));",
+   "reason": "plain-decimal text for a derived value that has no dictionary item and no s.u. (mode bookkeeping, derived moments), to the significant digits the caller passes"
+  },
+  {
+   "file": "app/qml/Globals/NumberText.qml",
+   "match": "return rounded.toFixed(Math.min(100, Math.max(0, digits - 1 - place)));",
+   "reason": "plain-decimal text for a derived value that has no dictionary item and no s.u. (mode bookkeeping, derived moments), to the significant digits the caller passes"
   }
  ],
  "names": [
   {
-   "file": "app/qml/Base/Gui/Elements/ParamTextField.qml",
-   "literal": "s.u.",
-   "reason": "the base library title of any parameter s.u., not the measured-data s.u. item"
+   "file": "core/src/instrument_file.cpp",
+   "literal": "CIF",
+   "reason": "the name of the instrument file format in the import and export registry"
+  },
+  {
+   "file": "core/src/maud_instrument.cpp",
+   "literal": "Instrument",
+   "reason": "the MAUD object kind in a parser diagnostic"
   },
   {
    "file": "app/qml/Components/ParameterCell.qml",
@@ -446,6 +451,26 @@
    "file": "app/qml/Pages/Analysis/ParametersGroup.qml",
    "literal": "s.u.",
    "reason": "the parameter table column of parameter s.u., not the measured-data s.u. item"
+  },
+  {
+   "file": "app/qml/Pages/Experiment/BanksGroup.qml",
+   "literal": "2θ",
+   "reason": "the Banks table column for a bank's detector angle, not the profile x axis item"
+  },
+  {
+   "file": "app/qml/Pages/Experiment/BanksGroup.qml",
+   "literal": "Instrument file",
+   "reason": "the Banks table column for loading a bank's instrument file, as in Experiments"
+  },
+  {
+   "file": "app/qml/Pages/Experiment/InstrumentBanksDialog.qml",
+   "literal": "2θ",
+   "reason": "the column for a bank's detector angle, not the profile x axis item"
+  },
+  {
+   "file": "app/qml/Pages/Experiment/ExperimentsGroup.qml",
+   "literal": "Instrument file",
+   "reason": "the Experiments table column for loading or opening a source file, beside Data file"
   },
   {
    "file": "app/qml/Pages/Experiment/InstrumentGroup.qml",
@@ -606,6 +631,11 @@
    "file": "app/src/run_log.cpp",
    "literal": "All",
    "reason": "the stored tooltip level that shows every tooltip (ADR-0076), not a dictionary name"
+  },
+  {
+   "file": "app/tests/scan_save_tests.cpp",
+   "literal": "All",
+   "reason": "the tooltip level that shows every tooltip (ADR-0076), not a dictionary name"
   },
   {
    "file": "app/src/assistant_native_create.cpp",
@@ -796,6 +826,31 @@
    "file": "app/src/range_fetch.cpp",
    "literal": "Range",
    "reason": "the HTTP request header asking a host for one block of a file, not the Evolution chart range"
+  },
+  {
+   "file": "app/qml/Pages/Experiment/PeakGroup.qml",
+   "literal": "U",
+   "reason": "a hidden label's text whose capital measures the field title font, never shown"
+  },
+  {
+   "file": "core/src/gsas_project.cpp",
+   "literal": "Laue class",
+   "reason": "the GSAS-II project member a read error names, not the Laue class item"
+  },
+  {
+   "file": "app/qml/Pages/Experiment/ExperimentTypeDialog.qml",
+   "literal": "Instrument file",
+   "reason": "the dialog's own choice title, written before the experiment that would carry the dictionary label exists"
+  },
+  {
+   "file": "core/src/gsas_project.cpp",
+   "literal": "size model",
+   "reason": "the GSAS-II project field the importer reads, not a displayed label"
+  },
+  {
+   "file": "lib/src/bindings.cpp",
+   "literal": "Microstructure",
+   "reason": "the Python API's class name for the microstructure block, not a displayed label"
   }
  ]
 }

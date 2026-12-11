@@ -24,8 +24,12 @@ import gemmi
 import yaml
 
 from tests.fixtures.example_catalogue.current_selection import (
+    APP_ONLY_IDS,
+    CERIA_ROUND_ROBIN,
+    CERIA_ROUND_ROBIN_SAMPLE,
     NIO_TYPE_IV,
     WISH_MODE_FIT,
+    current_cases,
     public_case_ids,
 )
 
@@ -386,8 +390,8 @@ def report_cell(file):
 
 def app_only_ids(registry):
     identities = [row['id'] for row in registry if row.get('app-only')]
-    if identities != ['pd-neut-tof_ncaf-wish-5bank_synthetic-100p']:
-        message = 'Only the declared synthetic series belongs exclusively to the app catalogue'
+    if identities != list(APP_ONLY_IDS):
+        message = 'Only the measured WISH series belongs exclusively to the app catalogue'
         raise ValueError(message)
     return identities
 
@@ -667,13 +671,18 @@ def generate(  # noqa: PLR0912, PLR0914, PLR0915 - one input capture retains old
             (ROOT / 'tests/fixtures/example_catalogue/catalogue-selection.json').read_text()
         )['cases']
     ]
-    if current_catalogue or WISH_MODE_FIT in new_ids:
-        catalogue_ids = [case for case in public_case_ids() if case != NIO_TYPE_IV]
+    if current_catalogue:
+        # Owner 2026-11-03: add 2.3 K and replace only the user-facing scan.
+        catalogue_ids = [row['id'] for row in current_cases()]
         data['catalogue_ids'] = catalogue_ids
-    data['app_only_ids'] = app_only
-    data['app_ids'] = [
-        entry['id'] for entry in registry if entry['id'] in {*catalogue_ids, *app_only}
-    ]
+    if {WISH_MODE_FIT, CERIA_ROUND_ROBIN}.intersection(new_ids) or updated_project in {
+        CERIA_ROUND_ROBIN,
+        CERIA_ROUND_ROBIN_SAMPLE,
+    }:
+        frozen_ids = {row['id'] for row in data['projects']}
+        catalogue_ids = [identity for identity in public_case_ids() if identity in frozen_ids]
+        data['catalogue_ids'] = catalogue_ids
+    update_app_membership(data, registry, catalogue_ids, app_only)
     if catalogue:
         metadata = json.loads((ROOT / 'app/examples/metadata.json').read_text())
         if list(metadata['examples']) != data['app_ids']:
@@ -685,6 +694,24 @@ def generate(  # noqa: PLR0912, PLR0914, PLR0915 - one input capture retains old
         '// Independent category oracle. Regenerate only with generate.py.\nvar frozen = '
         + json.dumps(data, indent=2, ensure_ascii=current_catalogue and not new_ids)
         + ';\n'
+    )
+
+
+def update_app_membership(data, registry, catalogue_ids, app_only):
+    data['app_only_ids'] = list(app_only)
+    data['app_ids'] = [
+        entry['id'] for entry in registry if entry['id'] in {*catalogue_ids, *app_only}
+    ]
+
+
+def capture_app_membership():
+    output = Path(__file__).with_name('oracle.js')
+    header, payload = output.read_text().split('var frozen = ', 1)
+    data = json.loads(payload.removesuffix(';\n'))
+    registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
+    update_app_membership(data, registry, data['catalogue_ids'], app_only_ids(registry))
+    output.write_text(
+        header + 'var frozen = ' + json.dumps(data, indent=2, ensure_ascii=False) + ';\n'
     )
 
 
@@ -701,13 +728,24 @@ def update_project_oracle(output, projects, corpus, project_id, data, *, catalog
     retained['projects'] = [
         projects[0] if row['id'] == project_id else row for row in retained['projects']
     ]
+    if project_id == CERIA_ROUND_ROBIN_SAMPLE:
+        retained['projects'].remove(projects[0])
+        ids = [row['id'] for row in retained['projects']]
+        retained['projects'].insert(ids.index(CERIA_ROUND_ROBIN) + 1, projects[0])
     target = projects[0]['path']
     fresh = {row['experiment']: row for row in corpus}
     previous = {row['experiment'] for row in retained['corpus'] if row['project'] == target}
-    if previous != set(fresh):
+    ceria_split = (
+        project_id == CERIA_ROUND_ROBIN
+        and previous == {'standard', 'sample'}
+        and fresh.keys() == {'standard'}
+    )
+    if previous != set(fresh) and not ceria_split:
         raise ValueError('Project update must preserve the declared experiment population')
     retained['corpus'] = [
-        fresh[row['experiment']] if row['project'] == target else row for row in retained['corpus']
+        fresh[row['experiment']] if row['project'] == target else row
+        for row in retained['corpus']
+        if row['project'] != target or row['experiment'] in fresh
     ]
     return retained
 
@@ -778,6 +816,7 @@ def loader_warning(analysis, experiments, metadata, project_id=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--catalogue', action='store_true')
+    parser.add_argument('--app-membership-only', action='store_true')
     parser.add_argument('--current-catalogue', action='store_true')
     parser.add_argument('--loader-warning-only', metavar='PROJECT_ID')
     parser.add_argument('--add-project', metavar='PROJECT_ID', nargs='+')
@@ -791,10 +830,13 @@ if __name__ == '__main__':
         > 1
     ):
         parser.error('warning adaptation and project addition are separate operations')
-    generate(
-        args.loader_warning_only,
-        args.add_project,
-        args.update_project,
-        catalogue=args.catalogue,
-        current_catalogue=args.current_catalogue,
-    )
+    if args.app_membership_only:
+        capture_app_membership()
+    else:
+        generate(
+            args.loader_warning_only,
+            args.add_project,
+            args.update_project,
+            catalogue=args.catalogue,
+            current_catalogue=args.current_catalogue,
+        )

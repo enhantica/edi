@@ -344,6 +344,86 @@ void CollectionExamples::fetchFiles(const QString& id, const FilesDone& done) {
     fetchFilesAt(id, it->sources, 0, done);
 }
 
+void CollectionExamples::listFiles(const QString& id, const FilesDone& done) {
+    const auto it = known_.constFind(id);
+    if (it == known_.constEnd()) {
+        done({}, tr("No online source that answered holds '%1'").arg(id));
+        return;
+    }
+    listFilesAt(id, it->sources, 0, done);
+}
+
+void CollectionExamples::listFilesAt(const QString& id, const QStringList& bases, int at, const FilesDone& done) {
+    if (at >= bases.size()) {
+        done({}, tr("No online source that answered holds '%1'").arg(id));
+        return;
+    }
+    const QString& base = bases.at(at);
+    const QPointer<CollectionExamples> receiver(this);
+    fetch_url(this, network_, located(base, QStringLiteral("index.json")), edi::online::kMetadataBytes,
+              [receiver, id, bases, at, base, done](const QByteArray& bytes, const QString& error, bool unreachable) {
+        if (!receiver) return;
+        if (!error.isEmpty()) {
+            if (unreachable) receiver->listFilesAt(id, bases, at + 1, done);
+            else done({}, error);
+            return;
+        }
+        auto files = std::make_shared<ScanFiles>();
+        Listed listed{base, {}};
+        try {
+            const edi::online::Index index = edi::online::parse_index(bytes.toStdString());
+            const edi::online::Entry* entry = edi::online::find(index, id.toStdString());
+            if (entry == nullptr) {
+                receiver->listFilesAt(id, bases, at + 1, done);
+                return;
+            }
+            files->members = edi::online::entry_members(*entry);
+            for (const edi::online::File& file : entry->files) listed.files.emplace(edi::online::file_name(file), file);
+        } catch (const std::exception& problem) {
+            done({}, QString::fromUtf8(problem.what()));
+            return;
+        }
+        receiver->listed_.insert(id, std::move(listed));
+        done(files, {});
+    });
+}
+
+void CollectionExamples::fetchMember(const QString& id, const QString& name, const QString& sha256,
+                                     const MemberDone& done) {
+    const auto it = listed_.constFind(id);
+    const auto file = it == listed_.constEnd() ? decltype(it->files)::const_iterator{} : it->files.find(name.toStdString());
+    if (it == listed_.constEnd() || file == it->files.end()) {
+        done({}, tr("'%1' does not list its file '%2'").arg(id, name), false);
+        return;
+    }
+    // The location that listed it first, then the entry's other locations: they hold the same files at the same paths.
+    QStringList bases{it->base};
+    if (const auto known = known_.constFind(id); known != known_.constEnd())
+        for (const QString& base : known->sources)
+            if (!bases.contains(base) && !QUrl(base).isLocalFile()) bases.append(base);
+    fetchMemberAt(bases, 0, file->second, name, sha256, true, {}, done);
+}
+
+void CollectionExamples::fetchMemberAt(const QStringList& bases, int at, const edi::online::File& file, const QString& name,
+                                       const QString& sha256, bool offline, const QString& failed, const MemberDone& done) {
+    if (at >= bases.size()) {
+        done({}, failed.isEmpty() ? tr("No online source serves '%1'").arg(name) : failed, offline);
+        return;
+    }
+    const QPointer<CollectionExamples> receiver(this);
+    fetch_url(this, network_, located(bases.at(at), QString::fromStdString(file.path)), edi::online::body_bound(file.bytes),
+              [receiver, bases, at, file, name, sha256, offline, done](const QByteArray& data, const QString& failure,
+                                                                     bool unreachable) {
+        if (!receiver) return done({}, tr("The data collections are not available"), false);
+        QString problem = failure;
+        if (problem.isEmpty()) problem = content_problem(data, file.bytes, sha256, name);
+        if (problem.isEmpty()) return done(data, {}, false);
+        // Offline only when no location could be reached at all.
+        receiver->fetchMemberAt(bases, at + 1, file, name, sha256, offline && unreachable && !failure.isEmpty(), problem,
+                                done);
+    });
+}
+
 // The index and the files come from one location, read in this operation, as for one file (fetchPaired).
 void CollectionExamples::fetchFilesAt(const QString& id, const QStringList& bases, int at, const FilesDone& done) {
     if (at >= bases.size()) {
@@ -376,39 +456,33 @@ void CollectionExamples::fetchFilesAt(const QString& id, const QStringList& base
             return;
         }
         // One file at a time, in the entry's order.
+        // The chain holds itself weakly: only a request under way keeps it, and a running step keeps it to its end.
         auto next = std::make_shared<std::function<void(std::size_t)>>();
+        const std::weak_ptr<std::function<void(std::size_t)>> itself = next;
         // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-        *next = [receiver, id, bases, at, base, done, files, listed, next](std::size_t i) {
-            if (!receiver) {
-                *next = nullptr;  // the receiver is gone: the chain lets itself go too
-                return;
-            }
-            if (i == listed.size()) {
-                done(files, {});
-                *next = nullptr;  // the chain held itself; let it go
-                return;
-            }
+        *next = [receiver, id, bases, at, base, done, files, listed, itself](std::size_t i) {
+            const std::shared_ptr<std::function<void(std::size_t)>> running = itself.lock();
+            if (!receiver || !running) return;
+            if (i == listed.size()) return done(files, {});
             const edi::online::File& file = listed[i];
             fetch_url(receiver, receiver->network_, located(base, QString::fromStdString(file.path)), edi::online::body_bound(file.bytes),
-                      [receiver, id, bases, at, done, files, file, i, next](const QByteArray& data, const QString& failure, bool offline) {
+                      [receiver, id, bases, at, done, files, file, i, running](const QByteArray& data, const QString& failure, bool offline) {
                 if (!receiver) return;
                 if (!failure.isEmpty()) {
                     // A copy that leaves the file out (the app's own, for its size): the next location.
                     if (offline && at + 1 < bases.size()) receiver->fetchFilesAt(id, bases, at + 1, done);
                     else done({}, failure);
-                    *next = nullptr;
                     return;
                 }
                 const QString name = QString::fromStdString(edi::online::file_name(file));
                 if (const QString problem = content_problem(data, file.bytes, QString::fromStdString(file.sha256), name);
                     !problem.isEmpty()) {
                     done({}, problem);
-                    *next = nullptr;
                     return;
                 }
                 const auto slash = file.path.rfind('/');
                 files->bytes[slash == std::string::npos ? file.path : file.path.substr(slash + 1)] = data.toStdString();
-                (*next)(i + 1);
+                (*running)(i + 1);
             });
         };
         (*next)(0);
@@ -420,45 +494,35 @@ void CollectionExamples::fetchWebFiles(const QString& address, const FilesDone& 
     auto resolve = std::make_shared<edi::online::Resolve>(address.toStdString());
     auto files = std::make_shared<ScanFiles>();
     auto located = std::make_shared<std::vector<edi::online::LocatedFile>>();
+    // Both chains hold themselves weakly: only a request under way keeps them, and a running step keeps its own to its end.
     auto next = std::make_shared<std::function<void(std::size_t)>>();
+    const std::weak_ptr<std::function<void(std::size_t)>> next_itself = next;
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-    *next = [receiver, done, files, located, next](std::size_t i) {
-        if (!receiver) {
-            *next = nullptr;  // the receiver is gone: the chain lets itself go too
-            return;
-        }
-        if (i == located->size()) {
-            done(files, {});
-            *next = nullptr;
-            return;
-        }
+    *next = [receiver, done, files, located, next_itself](std::size_t i) {
+        const std::shared_ptr<std::function<void(std::size_t)>> running = next_itself.lock();
+        if (!receiver || !running) return;
+        if (i == located->size()) return done(files, {});
         const edi::online::LocatedFile file = (*located)[i];
         fetch_url(receiver, receiver->network_, QUrl(QString::fromStdString(file.url)), edi::online::body_bound(file.bytes),
-                  [receiver, done, files, file, i, next](const QByteArray& data, const QString& failure, bool) {
+                  [receiver, done, files, file, i, running](const QByteArray& data, const QString& failure, bool) {
                       if (!receiver) return;
-                      if (!failure.isEmpty()) {
-                          done({}, failure);
-                          *next = nullptr;
-                          return;
-                      }
+                      if (!failure.isEmpty()) return done({}, failure);
                       // An HTTP listing gives no SHA-256: the file's own, checked by the saved list's digest.
                       if (files->members[i].sha256.empty()) {
                           files->members[i].sha256 = edi::online::sha256_hex(data.toStdString());
                           files->members[i].bytes = static_cast<long long>(data.size());
                       }
                       files->bytes[file.name] = data.toStdString();
-                      (*next)(i + 1);
+                      (*running)(i + 1);
                   });
     };
     auto step = std::make_shared<std::function<void()>>();
+    const std::weak_ptr<std::function<void()>> itself = step;
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-    *step = [receiver, resolve, files, located, next, step, done, address] {
-        if (!receiver) {
-            *step = nullptr;  // the receiver is gone: the chain lets itself go too
-            return;
-        }
+    *step = [receiver, resolve, files, located, next, itself, done, address] {
+        const std::shared_ptr<std::function<void()>> running = itself.lock();
+        if (!receiver || !running) return;
         if (resolve->done()) {
-            *step = nullptr;
             if (!resolve->ok()) return done({}, QString::fromStdString(resolve->error()));
             if (!resolve->location().folder) return done({}, tr("%1 is no longer a folder").arg(address));
             for (const edi::online::LocatedFile& file : resolve->location().files) {
@@ -469,13 +533,13 @@ void CollectionExamples::fetchWebFiles(const QString& address, const FilesDone& 
             return;
         }
         fetch_url(receiver, receiver->network_, QUrl(QString::fromStdString(resolve->url())), edi::online::kMetadataBytes,
-                  [receiver, resolve, step](const QByteArray& bytes, const QString& error, bool unreachable) {
+                  [receiver, resolve, running](const QByteArray& bytes, const QString& error, bool unreachable) {
                       if (!receiver) return;
                       if (error.isEmpty())
                           resolve->answered(bytes.toStdString());
                       else
                           resolve->failed(error.toStdString(), unreachable);
-                      (*step)();
+                      (*running)();
                   });
     };
     (*step)();

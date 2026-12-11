@@ -40,14 +40,14 @@
         },
         {
           "title": "Open the Load menu",
-          "text": "Click the **Load** button in **Structures**. The whole button opens its menu.",
+          "text": "Click **Load structure** in **Structures**. The button opens a menu.",
           "page": "structure",
           "target": "structures.load",
           "check": "menu:structures.load.web"
         },
         {
-          "title": "Load from the web",
-          "text": "Choose **From web…**.",
+          "title": "Choose the online database",
+          "text": "Choose **From online database…**",
           "page": "structure",
           "target": "structures.load.web",
           "check": "web-dialog:structure"
@@ -89,14 +89,14 @@
         },
         {
           "title": "Open the Load menu",
-          "text": "Click the **Load** button in **Experiments**. The whole button opens its menu.",
+          "text": "Click **Load experiment** in **Experiments**. The button opens a menu.",
           "page": "experiment",
           "target": "experiments.load",
           "check": "menu:experiments.load.experimentWeb"
         },
         {
-          "title": "Load from the web",
-          "text": "Choose **From web…**.",
+          "title": "Choose the online database",
+          "text": "Choose **From online database…**",
           "page": "experiment",
           "target": "experiments.load.experimentWeb",
           "check": "web-dialog:experiment"
@@ -144,7 +144,7 @@
         },
         {
           "title": "Open magnetic symmetry analysis",
-          "text": "Under **Magnetic symmetry analysis**, click **Magnetic symmetry analysis…**. The dialog opens on **k: Γ (0, 0, 0)**, the k this lesson supplies, and shows the magnetic groups of cosio for it as a graph of boxes.",
+          "text": "Under **Magnetic symmetry analysis**, click **Magnetic symmetry analysis…** The dialog opens on **k: Γ (0, 0, 0)**, the k this lesson supplies, and shows the magnetic groups of cosio for it as a graph of boxes.",
           "page": "structure",
           "target": "spaceGroup.magneticAnalysis",
           "check": "shown:magnetic.toolbar",
@@ -159,14 +159,14 @@
         },
         {
           "title": "Keep the maximal groups",
-          "text": "Choose **levels: Maximal only**. For k = 0, each of these 8 groups comes from one irrep (irreducible representation) of Pnma: one of the independent ways moments can change under its symmetry operations. Each box names its group, and its third line names that irrep.",
+          "text": "Choose **levels: Maximal only**. For k = 0, each of these 8 groups comes from one irrep (irreducible representation) of Pnma: one of the independent ways moments can change under its symmetry operations. Each box names its group; hold the pointer over a box to see the moment components the group allows on each magnetic site.",
           "page": "structure",
           "target": "magnetic.levels",
           "check": "pick:magnetic.levels=Maximal only"
         },
         {
           "title": "Read the Pnma box",
-          "text": "Each box gives a group's name, then its BNS number and its type, then the irrep it comes from. BNS is the Belov–Neronova–Smirnova numbering of magnetic space groups. The **Pnma** box, **62.441 · type I**, comes from **mΓ1⁺ (a)** and keeps every symmetry of the crystal structure: type I means none of its operations includes time reversal. Its operations are those of Pnma alone.",
+          "text": "Each box gives a group's name, then its BNS number and its type. BNS is the Belov–Neronova–Smirnova numbering of magnetic space groups. The **Pnma** box, **62.441 · type I**, keeps every symmetry of the crystal structure: type I means none of its operations includes time reversal. Its operations are those of Pnma alone. With **parameters: Symmetry modes**, a third line names the irrep.",
           "page": "structure",
           "target": "magnetic.node.15.card"
         },

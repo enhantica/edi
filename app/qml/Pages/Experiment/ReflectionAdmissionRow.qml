@@ -8,7 +8,7 @@ import edi.app
 
 // Which of a single crystal's reflections the fit uses: how equivalents are merged and whether systematic absences
 // are left out, each blank until set (none and include by default), then the counts and agreement crysta's admission
-// gives (Rint over merged groups of two or more, shown as undefined when there is none).
+// gives (Rint over merged groups of two or more, shown as a dash when there is none).
 Column {
     id: row
 
@@ -16,7 +16,7 @@ Column {
     readonly property var admission: experiment ? experiment.reflectionAdmission : null
     readonly property real fieldWidth: (EaStyle.Sizes.sideBarContentWidth - grid.columnSpacing) / 2
 
-    // A statistic as the dictionary shows its item, with its units, or the one undefined text.
+    // A statistic as the dictionary shows its item, with its units, or a dash when undefined.
     function ratio(uid, value) {
         return Session.statisticText(uid, value);
     }

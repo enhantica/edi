@@ -98,16 +98,35 @@ Item {
             list.forceLayout();
             tap(list.itemAtIndex(index));
         }
+        function chooseMagneticStructure(index) {
+            const table = Probe.visualObjectsNamed(structures, "structures.list")[0];
+            verify(table, "The Structure launcher renders its Crystal rows");
+            table.positionViewAtIndex(index, ListView.Contain);
+            table.forceLayout();
+            const name = "structures.structure." + index;
+            const chip = () => Probe.visualObjectsNamed(table, name)[0];
+            tryVerify(() => !!chip(), 1200, "The Crystal row supplies its real Structure chip");
+            tap(chip());
+            const menu = findChild(chip(), name + ".menu");
+            tryCompare(menu, "opened", true, 1500, "The Structure chip opens its dropdown");
+            const magnetic = menu.itemAt(1);
+            compare(magnetic?.objectName, name + ".option.magnetic", "The dropdown offers Magnetic as its second kind");
+            compare(magnetic.text, "Magnetic", "The dropdown displays the Magnetic choice");
+            tap(magnetic);
+            const confirmation = () => Probe.objectsNamed(host, "structures.typeDialog.confirm").concat(Probe.objectsNamed(host.contentItem, "structures.typeDialog.confirm")).find(item => item.opened);
+            tryVerify(() => !!confirmation(), 1500, "Choosing Magnetic opens the conversion confirmation");
+            tap(confirmation().standardButton(Dialog.Ok));
+        }
         function tableRow(expected, support = "1/2,0,0") {
             const table = findChild(modes, "symmetryModes.list");
             tryVerify(() => table?.headerItem, 1000, "The magnetic mode table renders its header");
-            const rows = Probe.rows(modes.modes);
-            const index = rows.findIndex(row => row.kind === "mode");
-            verify(index >= 0, "The signed orbit supplies a rendered magnetic mode");
+            const rows = Probe.rows(modes.magneticModes);
+            verify(rows.length > 0, "The signed orbit supplies a rendered magnetic mode");
+            const index = 0;
             const k = rows[index].k;
             compare(k, support, "The model role names the independently expected support");
             const headers = Render.cells(table.headerItem);
-            const column = headers.findIndex(item => item.visible && String(item.text).trim() === "k support");
+            const column = headers.findIndex(item => item.visible && String(item.text).trim() === "k");
             verify(column >= 0, "The rendered mode table has a k support column");
             table.positionViewAtIndex(index, ListView.Contain);
             table.forceLayout();
@@ -118,7 +137,7 @@ Item {
             compare(String(cell.text).replace(/\s/g, ""), support.replace(/\s/g, ""), "The k cell displays the expected support");
             fuzzyCompare(rows[index].amplitude, expected, 1e-6, "The mode keeps the authored amplitude");
             const amplitude = findChild(row, "symmetryMode.amplitude." + index);
-            verify(amplitude?.editable && amplitude.visible, "The rendered mode has an editable amplitude");
+            verify(amplitude?.item && amplitude.visible && amplitude.enabled && !amplitude.locked, "The rendered mode has an editable amplitude");
             return {
                 amplitude,
                 index
@@ -169,15 +188,7 @@ Item {
                 verify(waitForRendering(host.contentItem), "The Tools launcher is rendered before input");
                 tap(action);
             } else {
-                const table = Probe.visualObjectsNamed(structures, "structures.list")[0];
-                verify(table, "The Crystal launcher renders its structure list");
-                table.positionViewAtIndex(0, ListView.Contain);
-                table.forceLayout();
-                const kind = () => Probe.visualObjectsNamed(table, "structures.kind.0")[0];
-                tryVerify(() => !!kind(), 1200, "The Crystal row supplies its real kind chooser");
-                const selected = kind();
-                compare(selected.textAt(1), "Magnetic", "The chooser offers Magnetic as its second kind");
-                choice(selected, "Magnetic");
+                chooseMagneticStructure(0);
             }
             const popup = () => {
                 const candidates = Probe.objectsNamed(host, "structures.magneticPopup").concat(Probe.objectsNamed(host.contentItem, "structures.magneticPopup"));
@@ -202,6 +213,9 @@ Item {
                 const positive = dialog.members.map(member => member.replace(/-/g, "")).sort();
                 compare(positive, ["0,1/2,0", "1/2,0,0"], "The two arms are quarter-turn peers modulo reciprocal translations");
             }
+            choice(findChild(dialog.contentItem, "magnetic.parameters"), "Symmetry modes");
+            tryVerify(() => dialog.symmetryModes && !dialog.busy && dialog.found?.irrepsFound,
+                      15000, "The selected Symmetry modes publish the chosen wave's irreps");
             const signature = dialog.members.join(" + ");
             const node = dialog.found.nodes.findIndex(row => row.bns === group);
             verify(node >= 0, "The signed graph contains the independently expected BNS domain");
@@ -228,7 +242,7 @@ Item {
             const name = Session.project.currentStructure.name;
             const controls = tableRow(0, support);
             const editor = Ui.parameterPopup(test, controls.amplitude);
-            const value = findChild(editor.contentItem, controls.amplitude.objectName + ".popup.value");
+            const value = Ui.parameterValue(test, controls.amplitude, editor);
             verify(value && !value.readOnly, "The amplitude opens a writable value popup");
             Ui.focusParameter(test, value);
             keyClick(Qt.Key_A, Qt.ControlModifier);
@@ -237,7 +251,7 @@ Item {
             keyClick(Qt.Key_7);
             keyClick(Qt.Key_5);
             keyClick(Qt.Key_Return);
-            tryVerify(() => Math.abs(Probe.rows(modes.modes)[controls.index].amplitude - .75) < 1e-6, 1000, "Return commits the authored amplitude");
+            tryVerify(() => Math.abs(Probe.rows(modes.magneticModes)[controls.index].amplitude - .75) < 1e-6, 1000, "Return commits the authored amplitude");
             if (editor.opened)
                 keyClick(Qt.Key_Escape);
             const bank = Probe.rows(Session.project.experiments)[0].experiment;
@@ -279,7 +293,7 @@ Item {
             verify(SettingsProof.write(root, "structures/parent.edi", parent), "The unlinked project receives the fourfold Crystal");
             verify(Session.openProject(root), "The fourfold Crystal opens for actual subgroup Add");
             const support = addSignedChild("tools", "75.5", true);
-            const rows = Probe.rows(modes.modes).filter(row => row.kind === "mode");
+            const rows = Probe.rows(modes.magneticModes);
             verify(rows.length > 0 && rows.every(row => row.k === support), "The selected graph publishes coupled modes whose support contains both selected arms");
             tableRow(0, support);
         }
@@ -289,7 +303,7 @@ Item {
             const root = linkedProject(geometry, "parent", 1);
             const child = Session.project.currentStructure;
             compare(child.magneticGroup.number_bns, "75.5", "The prepared mode uses the independent fourfold domain");
-            const rows = Probe.rows(modes.modes).filter(row => row.kind === "mode");
+            const rows = Probe.rows(modes.magneticModes);
             compare(rows.length, 1, "The positive fourfold leaves one coupled axial mode");
             editAndReopen(root, coupledSupport, 1);
         }
@@ -365,11 +379,7 @@ Co1 Co a .125 .25 .375 1 0 Biso
                 verify(waitForRendering(host.contentItem), "The focused Tools launcher is rendered before input");
                 tap(action);
             } else {
-                const table = Probe.visualObjectsNamed(structures, "structures.list")[0];
-                verify(table, "The Structure launcher renders its Crystal rows");
-                table.positionViewAtIndex(parentIndex, ListView.Contain);
-                table.forceLayout();
-                choice(Probe.visualObjectsNamed(table, "structures.kind." + parentIndex)[0], "Magnetic");
+                chooseMagneticStructure(parentIndex);
             }
             const popup = () => Probe.objectsNamed(host, "structures.magneticPopup").concat(Probe.objectsNamed(host.contentItem, "structures.magneticPopup")).find(item => item.opened);
             tryVerify(() => !!popup(), 1200, "The selected launcher opens real magnetic analysis");
@@ -377,7 +387,7 @@ Co1 Co a .125 .25 .375 1 0 Biso
             compare(popup().members, expected, "The selected launcher opens on the imported half-c wave");
             popup().close();
             compare(child.setModeFamilies(["mag"]), "", "The same parent frame supports magnetic mode construction");
-            const magnetic = Probe.rows(modes.modes).filter(row => row.kind === "mode");
+            const magnetic = Probe.rows(modes.magneticModes);
             compare(magnetic.length, 3, "The one P1 orbit retains all three axial modes");
             verify(magnetic.every(row => row.k === expected[0]), "Each rendered mode keeps the inferred half-c support");
         }

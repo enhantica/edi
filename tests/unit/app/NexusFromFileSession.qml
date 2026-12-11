@@ -77,13 +77,19 @@ OnlineLoadSession {
         return null;
     }
 
-    function settleLoad(project, asScan) {
+    function settleLoad(project, asScan, storageAlreadyChosen) {
         tryVerify(() => {
             settle();
             return project.dataLoadQuestion.active || !project.currentExperiment.calculationOnly;
         }, 5000, "The chosen NeXus route starts the normal measured-data load");
-        if (project.dataLoadQuestion.active)
+        if (project.dataLoadQuestion.active) {
+            const dialog = findChild(app, "dataLoad.options");
+            tryVerify(() => dialog && dialog.opened, 3000, "The measured options are visible before inspecting storage");
+            const copy = findChild(dialog.contentItem, "dataLoad.copy");
+            compare(Boolean(copy && copy.visible), !storageAlreadyChosen,
+                    "Only a single-pattern file with no earlier question asks about copy in Load measured data");
             MeasuredLoad.confirm(this, app, {uncheck: ["excludedRegions", "background", "scale"]});
+        }
         tryVerify(() => {
             settle();
             return project.scan === asScan && !project.currentExperiment.calculationOnly;
@@ -116,6 +122,9 @@ OnlineLoadSession {
             verify(question !== null, "The series question offers both all patterns and first pattern only");
             const choice = asScan ? question.series : question.first;
             click(choice);
+            const copy = findChild(question.dialog.contentItem, "datasets.fileSeries.copy");
+            verify(copy && copy.visible && copy.enabled,
+                   "The pattern dialog owns the copy choice for whichever pattern option is selected");
             if (question.dialog.opened && choice.checked) {
                 const ok = question.dialog.standardButton(Dialog.Ok);
                 verify(ok && ok.enabled, "An offered choice can be confirmed");
@@ -123,7 +132,7 @@ OnlineLoadSession {
             }
         }
 
-        settleLoad(project, asScan);
+        settleLoad(project, asScan, !single);
         compare(seriesQuestion(), null, "Loading completes without another series question");
         const expected = asScan ? input.patterns : input.patterns.slice(0, 1);
         compare(project.experiments.count, expected.length, "The experiment table has one row per requested pattern");

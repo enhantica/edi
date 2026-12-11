@@ -51,8 +51,11 @@ python -m edi export path/to/project -o project.zip
 `fit` and `calc` take a folder, a `project.edi`, a `.zip` or a NeXus `.h5`. A command never changes a `.zip` it was
 given: without `--output` nothing is written back. A `.h5` is different: `python -m edi fit project.h5` without
 `--output` or `--dry` saves a successful fit back into that file. `python -m edi calc` of a powder `.h5` project
-needs `--output DIR` or `--dry`, while a single-crystal-only `.h5` is calculated and saved back into the file unless
-one of them is given. The standalone `edi fit` runs dry on a `.zip` or `.h5` given without `--output`.
+needs `--output DIR` or `--dry`. `calc` writes only a powder's calculated pattern: a single crystal's calculated
+intensities are reported and no file is written for it, and `--output DIR` is created only when there is a pattern to
+keep. `--output` must name a folder that does not exist yet: a command refuses an existing file, archive or folder,
+empty or not, so choose a new folder for each run. The copy is saved as edi saves any project, with the calculated pattern added: as with Save, a fixed value
+without an s.u. is written to six significant digits. The standalone `edi fit` runs dry on a `.zip` or `.h5` given without `--output`.
 
 ```sh
 python -m edi fit project.h5 --output fitted-project   # keep project.h5 as it was

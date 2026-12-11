@@ -20,20 +20,25 @@ simulation: choose its type, and the start, end and step of the range its patter
 
 ## Its data
 
-**Load data…** in the experiment's File cell reads a plain text file with two or three columns,
+**Load ▾** in the experiment's Datasets cell reads a plain text file with two or three columns,
 `x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
 experiment and time of flight in µs for a time-of-flight one. The file dialog shows `.xye`, `.xy`,
 `.dat`, `.txt` and `.csv` files, NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), or all files.
+It also shows GSAS data files (`.gss`, `.gsa`, `.gda` and others), which are always copied into the project. A
+file of several detector banks gives one dataset per bank.
 In the web app the browser's file chooser opens; it lists the text formats only, and reads a chosen file
-whole, up to 50 MB. To use a NeXus pattern in the web app, load it from the data collection or a web
-address (**Load → From web…**), or open a project that already holds it.
+whole, up to 50 MB. To use a NeXus pattern in the web app, load it from the data collection
+(**From online database…**) or a web address (**From web address…**), or open a project that already holds it.
 
 From a NeXus file edi reads the pattern its `NXentry` names: the entry's default `NXdata` (or its
 only one), that group's `signal` dataset, the x axis its `axes` attribute names, and the errors in
 `errors` or `<signal>_errors` when there are any. The axis must say its unit: `deg` for 2θ at
 constant wavelength, `us` for time of flight. A Q axis (`1/Angstrom`) becomes 2θ through the file's
 wavelength, `instrument/monochromator/wavelength` with its unit (`Angstrom` or `nm`); a Q no neutron of
-that wavelength reaches is refused by its value. Bin edges are read as their midpoints. The file's
+that wavelength reaches is refused by its value. A file in Q or d without its own wavelength or d-to-TOF
+calibration uses the experiment's, once: load one pattern with **Copy data into the project** ticked. It cannot
+be linked, and a series of such patterns cannot be loaded, because a later fit of the wavelength or calibration
+would move the data when the project is opened again. Bin edges are read as their midpoints. The file's
 wavelength presets the experiment's, and for a time-of-flight pattern in `data_bank<k>` the bank
 `instrument/bank<k>` presets the d-to-TOF calibration (`difc`, `difa`, `tzero`) and the bank's 2θ
 (`polar_angle`); each value must carry its unit, and every preset value stays editable. The desktop
@@ -43,7 +48,7 @@ reads them too, and both command lines fit projects that use them. The example
 and fits it as the pattern held in the project.
 
 A NeXus file whose signal has two dimensions holds a series, one pattern per row. When you choose one
-with **Load data… → From file…**, edi asks whether to load all its patterns for a sequential fit or the
+with **Load → From file…**, edi asks whether to load all its patterns for a sequential fit or the
 first pattern only. All patterns turn the experiment into a scan with one point per row. This needs a
 project holding only that experiment; with several experiments only the first pattern can be loaded.
 **Copy data into the project** copies the file, under `scans/<name>/` once the project is saved;
@@ -57,7 +62,7 @@ template. A MAX IV DanMAX file (an `NXazint1d` entry, or the older `data1d` and 
 names its points as plaid-xrd exports them, `<file name>_0`, `<file name>_1`, … in the order of the
 rows. Without stored errors, its uncertainties are √(I / norm), from the `norm` dataset beside the
 intensities, and the bins no detector pixel reached are left out. The scan reads only the rows it shows
-or fits, a whole chunk of the file at a time. A load from **From web…** into a scan reads the whole
+or fits, a whole chunk of the file at a time. A load from the collection or a web address into a scan reads the whole
 file first, which the web app allows up to 50 MB, and copies it the same way. A saved project can also
 link a series from the data collection or a web address, by its entry or address and the file's
 checksum instead of a path. Where the host answers range requests and the file has a checked block
@@ -89,8 +94,8 @@ One message in the status bar's Messages says how many points were loaded and wh
 changed. The data replaces the simulation's range, whose fields then show the data's start, end
 and step, and the experiment's type can no longer change. Its peak profile stays as it was. The
 loading popup can change the rest: a value you enter there sets the wavelength or d-to-TOF
-conversion, and its checked steps replace the excluded regions with those found in the data (none, if nothing is found), set the
-background to automatic estimation and bring the scale to the data's level. Uncheck a step to keep
+conversion, and its checked steps replace the excluded regions with those found in the data (none, if nothing is found), estimate the
+background once from the data and bring the scale to the data's level. Uncheck a step to keep
 what the experiment had. An experiment still called `experimentN` takes the file's name;
 a name you gave it stays.
 

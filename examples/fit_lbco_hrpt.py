@@ -174,20 +174,22 @@ def build_project() -> edi.Project:
     # contract). edi has no auto-estimator; a CW background is authored explicitly.
     experiment = ExperimentFactory.from_dict({
         'experiment_type': {'beam_mode': 'constant wavelength'},
-        'peak': {
-            'type': 'cwl-tch-pseudo-voigt',
-            'cutoff_fwhm': 30.0,
+        'peak_profile': {
+            'function': 'cwl_tch_pseudo_voigt',
+            'cutoff_widths': 30.0,
+        },
+        'instrument_profile': {
             'broad_gauss_u': {'value': 0.1, 'free': False},
             'broad_gauss_v': {'value': -0.1, 'free': False},
             'broad_gauss_w': {'value': 0.1, 'free': False},
             'broad_lorentz_x': {'value': 0.0, 'free': False},
-            'broad_lorentz_y': {'value': 0.1, 'free': False},
         },
+        'microstructure': {'size_lorentz': {'value': 0.1, 'free': False}},
         'instrument': {
             'setup_wavelength': 1.494,
             'calib_twotheta_offset': {'value': 0.6, 'free': False},
         },
-        'linked_structure': {'scale': {'value': 10.0, 'free': False}},
+        'linked_structure': {'structure_id': 'lbco', 'scale': {'value': 10.0, 'free': False}},
         'background': [
             (10.0, {'value': 169.0, 'free': False}),
             (30.0, {'value': 164.1, 'free': False}),
@@ -229,8 +231,9 @@ def release(project: edi.Project, *, full: bool) -> None:
 
     for site in structure.atom_sites:
         site.adp_iso.free = full
-    for name in ('broad_gauss_u', 'broad_gauss_v', 'broad_gauss_w', 'broad_lorentz_y'):
-        free(experiment.peak, name, released=full)
+    for name in ('broad_gauss_u', 'broad_gauss_v', 'broad_gauss_w'):
+        free(experiment.instrument_profile, name, released=full)
+    free(experiment.microstructure['lbco'], 'size_lorentz', released=full)
 
 
 def fit_stage(

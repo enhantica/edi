@@ -314,7 +314,7 @@ jobs:
   # every red of the platform (ADR-0121; the shard counts are tools/ci/ci-shards.json). audit, docs, notebooks and
   # the WebAssembly app restore the build job's native build; the system jobs its app.
   build-linux:
-    timeout-minutes: 69
+    timeout-minutes: 110
     name: build · Linux
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.sdk-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -377,7 +377,7 @@ jobs:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - name: Build the native code once (core-build, then edi_tests in the same tree)
-        timeout-minutes: 31
+        timeout-minutes: 70
         id: build
         run: pixi run core-build
         env:
@@ -856,6 +856,13 @@ jobs:
           EDI_APP_TEST_PLATFORM: ${{ env.APP_PLATFORM }}
           # The watchdog's fresh observations of this build, for the UI acceptance tests (Linux, where they are made).
           EDI_UI_EVIDENCE: ${{ github.workspace }}/build/app/watchdog/runs
+      - name: Native scan, save and workflow tests
+        if: ${{ steps.shard.outputs.scan_save == 'true' && runner.os != 'Windows' && !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.test_cadence == 'night' && steps.apphost.outcome == 'success' }}
+        timeout-minutes: 35
+        env:
+          EDI_CI_APP_TRANSFER: '1'
+          QTEST_FUNCTION_TIMEOUT: '960000'
+        run: pixi run -e app --skip-deps app-test-scan-save
       # The app's own tests run only at night and in the release run.
       - name: The app's Qt Quick Test tier
         timeout-minutes: 241

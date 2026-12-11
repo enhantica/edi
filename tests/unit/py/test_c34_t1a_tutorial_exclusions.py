@@ -17,7 +17,10 @@ import pytest
 import yaml
 
 from tests.fixtures.example_catalogue.current_selection import (
+    CERIA_ROUND_ROBIN,
+    CERIA_ROUND_ROBIN_SAMPLE,
     D20_LINKED_SCAN,
+    LAMN_3T2,
     SEPD_IKEDA_CARPENTER,
 )
 from tests.fixtures.example_catalogue.tutorial_assets import assets
@@ -40,6 +43,7 @@ EXPECTED = {
     'pd-neut-cwl_cosio-d20': 'tutorial-runner',
     'pd-neut-cwl_cosio-d20_2k': 'tutorial-runner',
     'pd-neut-cwl_nio-d20_synthetic': 'tutorial-runner',
+    LAMN_3T2: 'tutorial-runner',
     'pd-neut-cwl_ceb6-d20': 'tutorial-runner',
     'pd-neut-cwl_ho2banio5-d1b': 'tutorial-runner',
     'pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd': 'tutorial-runner',
@@ -55,6 +59,8 @@ EXPECTED = {
     'pd-neut-tof_ho2bacuo5-wish': 'tutorial-runner',
     'pd-neut-tof_ferrite-austenite-beer': 'tutorial-runner',
     'pd-xray-cwl_pbso4-lab': 'tutorial-runner',
+    CERIA_ROUND_ROBIN: 'tutorial-runner',
+    CERIA_ROUND_ROBIN_SAMPLE: 'tutorial-runner',
     'pd-xray-cwl_lam7o3-p021': 'tutorial-runner',
     'pd-neut-xray-cwl_pbso4-d1a-lab': 'tutorial-runner',
     'pd-neut-cwl_cosio-d20_scan-213f': 'sequential-scan-tutorial',

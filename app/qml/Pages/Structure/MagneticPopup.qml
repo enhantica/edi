@@ -48,7 +48,28 @@ AppDialog {
     property bool finding: false
     property int addRequest: 0
     property string addProgress: ""
-    readonly property bool busy: finding || addRequest > 0
+    readonly property bool busy: finding || (findingIrreps && symmetryModes) || addRequest > 0
+    // What Add describes each new structure by (ADR-0078): the moments its group allows at each site, or symmetry modes.
+    // Only symmetry modes need the irreps, so they are found when first chosen. With Moments the isotropy filter, chosen
+    // order only and the primary irrep are hidden and have no effect.
+    property bool symmetryModes: false
+    property bool findingIrreps: false
+    readonly property string irrepRefusal: found ? (found.isotropyRefusal ?? "") : ""
+    function chooseParameters(modes) {
+        if (modes && irrepRefusal !== "")
+            return;
+        symmetryModes = modes;
+        selected = selected.filter(i => selectable(i));
+        if (modes && found !== null && !found.irrepsFound && !findingIrreps)
+            findingIrreps = project.findMagneticIrreps(found.graphId);
+    }
+    // Without irreps there are no symmetry modes to choose: back to Moments, with the reason.
+    function leaveRefusedModes() {
+        if (!symmetryModes || irrepRefusal === "")
+            return;
+        symmetryModes = false;
+        refusal = qsTr("Symmetry modes are not available here: %1").arg(irrepRefusal);
+    }
     // The toolbar's choices (owner, 2026-11-28, header design B): the magnetic sites by id, the levels, the net moment
     // (0 any, 1 ferromagnetic, 2 zero), the starting moments and the view.
     property var chosenSites: []
@@ -64,9 +85,12 @@ AppDialog {
     }
     readonly property bool anyPrimary: selected.some(i => alternativesOf(i).length > 0)
     // The picked cards with a choice to make, and each card's choice by its node (the first until changed).
-    readonly property var primaryCards: selected.filter(i => alternativesOf(i).length > 1)
+    readonly property var primaryCards: symmetryModes ? selected.filter(i => alternativesOf(i).length > 1) : []
     property var primaryChoiceOf: ({})
-    onFoundChanged: primaryChoiceOf = ({})
+    onFoundChanged: {
+        primaryChoiceOf = ({});
+        leaveRefusedModes();
+    }
     property bool listMode: false
     // The isotropy filter keeps groups with an order parameter on the current selection.
     property bool isotropyOnly: false
@@ -154,7 +178,7 @@ AppDialog {
         return found !== null && (found.isotropyRefusal ?? "") === "" && n !== undefined && n.isotropy !== undefined ? n.isotropy : [];
     }
     function isotropyShown(n) {
-        return !isotropyOnly || isotropyOf(n).length > 0;
+        return !symmetryModes || !isotropyOnly || findingIrreps || isotropyOf(n).length > 0;
     }
     readonly property string isotropyToolTip: {
         const refused = found ? (found.isotropyRefusal ?? "") : "";
@@ -294,6 +318,7 @@ AppDialog {
         selected = [];
         hovered = -1;
         finding = false;
+        findingIrreps = false;
         graphRequest = -1;
     }
     function leaveEditedSearch() {
@@ -391,7 +416,7 @@ AppDialog {
         finding = true;
         leaveEditedSearch();
         // A group in which every chosen site must carry no moment is never shown (owner, 2026-11-28).
-        graphRequest = project.findMagneticGroups(structureIndex, members, ticked, false, kSnapshotId, kRow);
+        graphRequest = project.findMagneticGroups(structureIndex, members, ticked, false, kSnapshotId, kRow, symmetryModes);
     }
 
     property var pendingGraph: null
@@ -429,6 +454,13 @@ AppDialog {
             } else {
                 popup.pendingGraph = graph;
             }
+        }
+        function onMagneticIrrepsFound(graph) {
+            if (popup.found === null || graph.graphId !== popup.found.graphId)
+                return;
+            popup.findingIrreps = false;
+            popup.found = graph;
+            popup.selected = popup.selected.filter(i => popup.selectable(i));
         }
         function onMagneticGroupsRefused(message, request) {
             if (request !== popup.graphRequest)
@@ -742,6 +774,42 @@ AppDialog {
                     }
                     onWidthChanged: forceLayout()
                     onShownWidthsChanged: forceLayout()
+                    // What Add creates, a group of its own (owner, 2026-11-28). It comes first, as it alone changes which
+                    // selectors follow it, so nothing left of it moves (the owner, 2026-12-10).
+                    BoundedToolbarComboBox {
+                        objectName: "magnetic.parameters"
+                        enabled: popup.addRequest === 0
+                        allocatedWidth: popup.availableWidth
+                        baseToolTip: popup.irrepRefusal !== "" ? qsTr("Symmetry modes are not available here: %1").arg(popup.irrepRefusal) : qsTr("What describes each new structure: the moments its group allows at each site, or the amplitudes of symmetry modes")
+                        toolTip: displayText + "\n" + baseToolTip
+                        model: [qsTr("Moments"), qsTr("Symmetry modes")]
+                        closedTexts: [qsTr("parameters: Moments"), qsTr("parameters: Symmetry modes")]
+                        disabledEntries: popup.irrepRefusal !== "" ? [1] : []
+                        fitShown: true
+                        shownIndex: popup.symmetryModes ? 1 : 0
+                        onActivated: index => popup.chooseParameters(index === 1)
+                    }
+                    BoundedToolbarComboBox {
+                        objectName: "magnetic.isotropy"
+                        visible: popup.symmetryModes
+                        allocatedWidth: popup.availableWidth
+                        baseToolTip: popup.isotropyToolTip
+                        // The shown choice, then the rule in three short lines (the owner, 2026-12-03, edi-feedback #155).
+                        toolTip: displayText + "\n" + baseToolTip
+                        model: [qsTr("Any"), qsTr("Only")]
+                        closedTexts: [qsTr("isotropy: Any"), qsTr("isotropy: Only")]
+                        fitShown: true
+                        enabled: !popup.found || (popup.found.isotropyRefusal ?? "") === ""
+                        shownIndex: popup.isotropyOnly ? 1 : 0
+                        onActivated: index => {
+                            popup.isotropyOnly = index === 1;
+                            popup.selected = popup.selected.filter(i => popup.selectable(i));
+                        }
+                    }
+                    Item {
+                        width: toolbar.groupGap
+                        height: 1
+                    }
                     BoundedToolbarComboBox {
                         // Levels, net moment and start filter or set up what a search shows, so they stay open while it runs:
                         // a click on one ends a k edit, which starts the search, and must still open it.
@@ -771,35 +839,14 @@ AppDialog {
                         }
                     }
                     BoundedToolbarComboBox {
-                        objectName: "magnetic.isotropy"
-                        allocatedWidth: popup.availableWidth
-                        baseToolTip: popup.isotropyToolTip
-                        // The shown choice, then the rule in three short lines (the owner, 2026-12-03, edi-feedback #155).
-                        toolTip: displayText + "\n" + baseToolTip
-                        model: [qsTr("Any"), qsTr("Only")]
-                        closedTexts: [qsTr("isotropy: Any"), qsTr("isotropy: Only")]
-                        fitShown: true
-                        enabled: !popup.found || (popup.found.isotropyRefusal ?? "") === ""
-                        shownIndex: popup.isotropyOnly ? 1 : 0
-                        onActivated: index => {
-                            popup.isotropyOnly = index === 1;
-                            popup.selected = popup.selected.filter(i => popup.selectable(i));
-                        }
-                    }
-                    Item {
-                        width: toolbar.groupGap
-                        height: 1
-                    }
-                    // What Add creates, a group of its own (owner, 2026-11-28).
-                    BoundedToolbarComboBox {
                         objectName: "magnetic.startMoments"
                         allocatedWidth: popup.availableWidth
-                        baseToolTip: popup.anyPrimary || popup.selected.length === 0 ? qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero; chosen order only keeps only the chosen order parameter's modes, the others held at zero") : qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero. Chosen order only needs a group that is the isotropy subgroup of an order parameter, and the picked one is not")
-                        model: [qsTr("Non-zero"), qsTr("Zero"), qsTr("chosen order only")]
-                        closedTexts: [qsTr("start: Non-zero"), qsTr("start: Zero"), qsTr("start: chosen order only")]
+                        baseToolTip: !popup.symmetryModes ? qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero") : popup.anyPrimary || popup.selected.length === 0 ? qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero; chosen order only keeps only the chosen order parameter's modes, the others held at zero") : qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero. Chosen order only needs a group that is the isotropy subgroup of an order parameter, and the picked one is not")
+                        model: popup.symmetryModes ? [qsTr("Non-zero"), qsTr("Zero"), qsTr("chosen order only")] : [qsTr("Non-zero"), qsTr("Zero")]
+                        closedTexts: popup.symmetryModes ? [qsTr("start: Non-zero"), qsTr("start: Zero"), qsTr("start: chosen order only")] : [qsTr("start: Non-zero"), qsTr("start: Zero")]
                         disabledEntries: popup.anyPrimary || popup.selected.length === 0 ? [] : [2]
                         fitShown: true
-                        shownIndex: popup.chosenOrderOnly ? 2 : popup.startMoments ? 0 : 1
+                        shownIndex: popup.symmetryModes && popup.chosenOrderOnly ? 2 : popup.startMoments ? 0 : 1
                         onActivated: index => {
                             popup.chosenOrderOnly = index === 2;
                             popup.startMoments = index !== 1;
@@ -862,7 +909,7 @@ AppDialog {
         }
         EaElements.Label {
             visible: popup.busy
-            text: popup.addRequest > 0 ? popup.addProgress : qsTr("Finding the magnetic groups…")
+            text: popup.addRequest > 0 ? popup.addProgress : popup.finding ? qsTr("Finding the magnetic groups…") : qsTr("Finding the irreps…")
         }
 
         // The groups, as a graph or a list; the only part that scrolls.
@@ -898,7 +945,8 @@ AppDialog {
                     selected: popup.selected
                     maximalOnly: popup.maximalOnly
                     netMoment: popup.netMoment
-                    isotropyOnly: popup.isotropyOnly
+                    symmetryModes: popup.symmetryModes && !popup.findingIrreps
+                    isotropyOnly: popup.symmetryModes && popup.isotropyOnly && !popup.findingIrreps
                     isotropyRefusal: popup.found ? (popup.found.isotropyRefusal ?? "") : ""
                     irrepPoint: popup.found ? (popup.found.irrepPoint ?? "") : ""
                     irrepDimension: popup.found ? (popup.found.irrepDimension ?? 0) : 0
@@ -926,6 +974,7 @@ AppDialog {
                         roomHeight: popup.groupRoom
                         // Each site's name, from the first group's moments (`Co1 0,0,0 · Co2 Mx,0,Mz`).
                         readonly property var sites: popup.nodes.length > 0 ? String(popup.nodes[0].moments).split(" · ").map(m => m.split(" ")[0]) : []
+                        readonly property bool irrepsShown: popup.symmetryModes && !popup.findingIrreps
                         function siteColumns(n) {
                             // A site split in a subgroup (`Co1_1`, `Co1_2`) goes under its parent site's column, its distinct
                             // forms joined.
@@ -949,7 +998,7 @@ AppDialog {
                             return rows;
                         }
                         defaultInfoText: qsTr("No magnetic group")
-                        columnKinds: ["index", "control", "name", "short", "short", "short", "short"].concat(["short"]).concat(sites.map(() => "short"))
+                        columnKinds: ["index", "control", "name", "short", "short", "short", "short"].concat(irrepsShown ? ["short"] : []).concat(sites.map(() => "short"))
                         header: EaComponents.ListViewHeader {
                             EaComponents.ListViewLabel {}
                             EaComponents.ListViewLabel {}
@@ -973,9 +1022,12 @@ AppDialog {
                                 horizontalAlignment: Text.AlignHCenter
                                 text: qsTr("Net moment")
                             }
-                            EaComponents.ListViewLabel {
-                                horizontalAlignment: Text.AlignLeft
-                                text: qsTr("Irrep")
+                            Repeater {
+                                model: listView.irrepsShown ? 1 : 0
+                                delegate: EaComponents.ListViewLabel {
+                                    horizontalAlignment: Text.AlignLeft
+                                    text: qsTr("Irrep")
+                                }
                             }
                             Repeater {
                                 model: listView.sites
@@ -989,7 +1041,11 @@ AppDialog {
                         delegate: TableRow {
                             id: listRow
                             required property int modelData
-                            readonly property var data_: popup.nodes[modelData]
+                            // A row outlives its group for a moment when another search replaces the groups.
+                            readonly property var data_: popup.nodes[modelData] ?? ({
+                                    bns: "",
+                                    moments: ""
+                                })
                             objectName: `magnetic.listRow.${listRow.index}`
                             readonly property bool tutorialKeepClear: true
                             HoverHandler {
@@ -1035,12 +1091,15 @@ AppDialog {
                                 text: listRow.data_.netMoment ? qsTr("yes") : qsTr("no")
                             }
                             // The irrep line as the card shows it, greyed when the group is no irrep's isotropy subgroup.
-                            EaComponents.ListViewLabel {
-                                horizontalAlignment: Text.AlignLeft
-                                elide: Text.ElideRight
-                                color: graphView.isIsotropy(listRow.data_) ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                                text: graphView.irrepLineOf(listRow.data_)
-                                ToolTip.text: graphView.irrepToolTipOf(listRow.data_)
+                            Repeater {
+                                model: listView.irrepsShown ? 1 : 0
+                                delegate: EaComponents.ListViewLabel {
+                                    horizontalAlignment: Text.AlignLeft
+                                    elide: Text.ElideRight
+                                    color: graphView.isIsotropy(listRow.data_) ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
+                                    text: graphView.irrepLineOf(listRow.data_)
+                                    ToolTip.text: graphView.irrepToolTipOf(listRow.data_)
+                                }
                             }
                             Repeater {
                                 model: listView.siteColumns(listRow.data_)
@@ -1128,7 +1187,7 @@ AppDialog {
                     if (popup.found === null)
                         return;
                     popup.refusal = "";
-                    popup.addRequest = popup.project.startMagneticAdd(popup.found.graphId, popup.selected, popup.startMoments, popup.chosenOrderOnly, popup.selected.map(i => popup.primaryChoiceOf[i] ?? 0), popup.selectAfterAdd);
+                    popup.addRequest = popup.project.startMagneticAdd(popup.found.graphId, popup.selected, popup.startMoments, popup.chosenOrderOnly, popup.selected.map(i => popup.primaryChoiceOf[i] ?? 0), popup.selectAfterAdd, popup.symmetryModes);
                     if (popup.addRequest > 0)
                         popup.addProgress = popup.project.magneticAddProgress(popup.addRequest);
                     else

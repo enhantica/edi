@@ -30,6 +30,8 @@ class ParameterItem : public QObject {
     Q_PROPERTY(bool shared READ isShared WRITE setShared NOTIFY sharedChanged)
     // Why it cannot be shared ("already one value for all experiments"), empty when it can.
     Q_PROPERTY(QString shareReason READ shareReason NOTIFY shareReasonChanged)
+    // How many values the shared value stands for (its badge's tooltip); 0 when not shared.
+    Q_PROPERTY(int shareCount READ shareCount NOTIFY shareCountChanged)
     // Shared, and not its group's leader: the Analysis page shows the group as the leader's one row.
     Q_PROPERTY(bool sharedFollower READ isSharedFollower NOTIFY sharedFollowerChanged)
     // False while the space group fixes the parameter or ties it to another (edi ADR-0019), and for a
@@ -88,6 +90,9 @@ class ParameterItem : public QObject {
     Q_PROPERTY(QString fileSu READ fileSu NOTIFY fileSuChanged)
     // The file's value as typed into a field to edit it: plain digits, never a power of ten written as ×10.
     Q_PROPERTY(QString fileEditValue READ fileEditValue NOTIFY fileEditValueChanged)
+    // The value as the parameter popup shows it (the owner, 2026-12-10): with an s.u., rounded as the .edi writes it,
+    // without the bracket; without one, every digit as loaded or typed. Plain digits, never ×10.
+    Q_PROPERTY(QString fileSavedValue READ fileSavedValue NOTIFY fileSavedValueChanged)
     // The value before the last fit and how far the fit moved it, as the report's fit table writes them (start and
     // change, owner record 2026-11-10); both empty before a fit.
     Q_PROPERTY(QString startText READ startText NOTIFY startTextChanged)
@@ -126,6 +131,7 @@ class ParameterItem : public QObject {
     bool isShared() const { return shared_; }
     bool isSharedFollower() const { return shared_follower_; }
     QString shareReason() const { return share_reason_; }
+    int shareCount() const { return share_count_; }
     void setShared(bool shared);
     bool isRefinable() const { return refinable_; }
     bool isFittable() const { return fittable_; }
@@ -153,7 +159,7 @@ class ParameterItem : public QObject {
     QString lastError() const { return last_error_; }
     QString path() const { return path_; }
     // A parameter's full name, as the .edi files name it and an alias refers to it: the datablock's own name, the
-    // category, the row's id in a loop and the item (d20.peak.broad_gauss_v, lbco.atom_site.La.fract_x; the owner,
+    // category, the row's id in a loop and the item (d20.instrument_profile.broad_gauss_v, lbco.atom_site.La.fract_x; the owner,
     // 2026-11-24). The core's own name for a parameter (setFullName); a descriptor's is made of its parts. Never the
     // path (structure.atom_sites[La].fract_x), which the Python API reads.
     QString fullName() const { return full_name_; }
@@ -209,6 +215,7 @@ class ParameterItem : public QObject {
     QString fileValue() const { return file_value_; }
     QString fileSu() const { return file_su_; }
     QString fileEditValue() const { return file_edit_value_; }
+    QString fileSavedValue() const { return file_saved_value_; }
     QString startText() const { return start_text_; }
     QString changeText() const { return change_text_; }
     int changeDirection() const { return change_direction_; }
@@ -246,6 +253,7 @@ class ParameterItem : public QObject {
     void hasUncertaintyChanged();
     void freeChanged();
     void sharedChanged();
+    void shareCountChanged();
     void shareReasonChanged();
     void sharedFollowerChanged();
     void refinableChanged();
@@ -266,6 +274,7 @@ class ParameterItem : public QObject {
     void displayUnitsChanged();
     void fileValueChanged();
     void fileEditValueChanged();
+    void fileSavedValueChanged();
     void fileSuChanged();
     void startTextChanged();
     void changeTextChanged();
@@ -290,6 +299,7 @@ class ParameterItem : public QObject {
     bool shared_ = false;
     bool shared_follower_ = false;
     QString share_reason_;
+    int share_count_ = 0;
     bool refinable_;
     bool hidden_ = false;
     bool fittable_ = true;
@@ -300,8 +310,8 @@ class ParameterItem : public QObject {
     bool placeholder_ = false;
     QString domain_warning_;
     QString last_error_;
-    QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, mode_label_, name_, display_name_, display_units_,
-        short_name_, category_icon_, element_symbol_, variant_, file_value_, file_su_, file_edit_value_,
+    QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, mode_label_, name_, coefficient_label_, display_name_, display_units_,
+        short_name_, category_icon_, element_symbol_, variant_, file_value_, file_su_, file_edit_value_, file_saved_value_,
         start_text_, change_text_, su_reason_;
     std::string su_rule_;
     bool exact_ = false;
@@ -310,6 +320,9 @@ class ParameterItem : public QObject {
     int phase_index_ = -1;
     int change_direction_ = 0;
 };
+
+// A parameter's short name, as its field's title (U, Gs): empty for one the dictionary does not know.
+QString parameter_short_name(const edi::Parameter& parameter);
 
 }  // namespace edi_app
 

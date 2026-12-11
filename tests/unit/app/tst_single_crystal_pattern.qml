@@ -231,9 +231,9 @@ Item {
             compare(labels.length, data.magnetic ? 2 : 1, "The actual Bragg strip has nuclear and magnetic rows only when the structure is magnetic");
             const icons = [];
             for (const label of labels) {
-                compare(label.segments.filter(part => part.text !== undefined).map(part => part.text).join(""), "cosio", "Every Bragg row uses the structure name without a contribution suffix");
-                const icon = label.segments.find(part => part.icon !== undefined);
-                verify(icon !== undefined, "Each actual Bragg label exposes its powder structure or magnetic icon");
+                compare(label.segments.length, 1, "Each Bragg tick row has exactly one label segment");
+                const icon = label.segments[0];
+                verify(icon.icon !== undefined && icon.text === undefined, "Each Bragg tick row shows only its structure icon");
                 icons.push(icon.icon);
                 verify(Qt.colorEqual(icon.color, colours[icon.icon === "ed:magnetic-form-factors" ? 1 : 0]), "The actual Bragg tick label uses its independently approved powder contribution colour");
             }
@@ -497,8 +497,10 @@ Item {
             tryVerify(() => !group.collapsed && Math.abs(group.height - group.implicitHeight) < 1, 1500, "The actual experiment group finishes expanding before Create input");
             const before = Session.project.experiments.count;
             click(findChild(page, "experiments.create"));
-            tryCompare(Session.project.experiments, "count", before + 1, 2000, "The real Create control adds one experiment");
-            choose(findChild(page, "experimentType.sampleForm"), text => /single.*crystal/i.test(text));
+            const dialog = Ui.experimentDialog(test, surface.Window.window, "experiments.createDialog");
+            choose(Ui.experimentTypeField(test, dialog, "sampleForm"), text => /single.*crystal/i.test(text));
+            click(dialog.standardButton(Dialog.Ok));
+            tryCompare(Session.project.experiments, "count", before + 1, 2000, "Accepting the Create dialog adds one experiment");
             tryCompare(Session.project.currentExperiment, "sampleFormToken", "single crystal", 2000, "Real type input makes the new experiment single-crystal before loading data");
             tryVerify(() => Session.project.currentExperiment.singleCrystalReflections.simulated, 5000, "The newly created single-crystal experiment immediately calculates its simulated reflections");
             page.destroy();

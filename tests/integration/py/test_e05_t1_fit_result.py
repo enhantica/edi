@@ -20,6 +20,7 @@ import edi
 import pytest
 import yaml
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.e05_t1 import declarations, generate_joint_scan, wish_save
 from tests.fixtures.example_catalogue.current_selection import NEW_PROJECTS, WISH_MODE_FIT
 from tests.fixtures.metadata_transition.source_bytes import read_previous
@@ -58,11 +59,14 @@ def scalars(text, prefix='_fit_result.'):
 
 def declared_background(case):
     # The authored project declaration owns identity, independently of its producer.
+    project = ROOT / case['path']
     models = set()
-    for experiment in sorted((ROOT / case['path'] / 'experiments').glob('*.edi')):
+    for experiment in experiment_blocks.source_files(project):
+        if experiment.parent != project / 'experiments' or experiment.suffix != '.edi':
+            continue
         tags = [
             shlex.split(line)[1]
-            for line in experiment.read_text().splitlines()
+            for line in experiment_blocks.read_source(experiment).decode().splitlines()
             if line.startswith('_background.type ')
         ]
         models.add(tags[0] if tags else 'line-segment')
@@ -90,7 +94,7 @@ def projection(case):
         'covariance_available': 'true',
         'exit_reason': record['status'],
         'prof_wr_factor': record['rwp'],
-        'profile_function': 'cwl-tch-pseudo-voigt-fcj',
+        'profile_function': 'cwl_tch_pseudo_voigt_fcj',
         'background_function': declared_background(case),
     }
 
@@ -189,15 +193,27 @@ def test_cli_fixture_inventory():
 
 
 def codec_copy(case, target):
-    shutil.copytree(ROOT / case['path'], target)
+    source = ROOT / case['path']
+    packed = experiment_blocks.packed_experiment(source)
+    shutil.copytree(source, target)
+
     # Retain a small real measured table and the complete model. Carried-result
     # sources recalculate it on Save; codec-only metadata retains its historical provenance.
-    for experiment in (target / 'experiments').glob('*.edi'):
-        lines = experiment.read_text().splitlines()
+    def short_pattern(data):
+        lines = data.decode().splitlines()
         first = next(i for i, line in enumerate(lines) if line.startswith(('_data.', '_refln.')))
         while first < len(lines) and (not lines[first].strip() or lines[first].startswith('_')):
             first += 1
-        experiment.write_text('\n'.join(lines[: first + 3]) + '\n')
+        return '\n'.join(lines[: first + 3]) + '\n'
+
+    for experiment in (target / 'experiments').glob('*.edi'):
+        data = experiment.read_bytes()
+        blocks = (
+            experiment_blocks.unpack(data).values()
+            if packed is not None and experiment.name == packed.name
+            else (data,)
+        )
+        experiment.write_text('\n'.join(short_pattern(block) for block in blocks))
     return target
 
 
@@ -522,17 +538,17 @@ def test_materialized_stop_keeps_actual_cwl_profile_and_refuses_its_removal(tmp_
     assert scalars(text, '_experiment_type.')['_experiment_type.beam_mode'] == (
         'constant wavelength'
     ), 'The independently declared original CWL beam is retained rather than retagged'
-    assert scalars(text, '_peak.')['_peak.type'] == 'cwl-tch-pseudo-voigt', (
+    assert scalars(text, '_peak_profile.')['_peak_profile.function'] == 'cwl_tch_pseudo_voigt', (
         'The actual saved profile must survive the synthetic background/data replacement'
     )
     assert edi.Project.load(str(target)) is not None, (
         'The complete real saved profile/calibration source loads before its typed adversary'
     )
     lines = text.splitlines()
-    profile = [line for line in lines if line.split()[:1] == ['_peak.type']]
+    profile = [line for line in lines if line.split()[:1] == ['_peak_profile.function']]
     assert len(profile) == 1, 'The normal writer supplies one actual profile declaration'
     experiment.write_text('\n'.join(line for line in lines if line not in profile) + '\n')
     with pytest.raises(
-        edi.DomainValidationError, match=r'_experiment_type\.beam_mode.*_peak\.type'
+        edi.DomainValidationError, match=r'_experiment_type\.beam_mode.*_peak_profile\.function'
     ):
         edi.Project.load(str(target))

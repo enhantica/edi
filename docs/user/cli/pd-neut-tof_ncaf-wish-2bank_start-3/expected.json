@@ -3,7 +3,8 @@
   "source": {
     "engine": "crysta",
     "artifact": "PROVENANCE.md",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "bank_blocks": "project/experiments/wish.edi"
   },
   "variants": {
     "ladder": {

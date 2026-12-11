@@ -242,8 +242,8 @@ def assert_launched_unit(call, selected, expected, project_id):
             'A project variant must retain every original experiment file'
         )
         coefficients = {
-            f'_peak.asym_{item}'
-            for item in ('beba_a0', 'beba_b0', 'beba_a1', 'beba_b1', 'fcj_1', 'fcj_2')
+            f'_instrument_profile.asym_{item}'
+            for item in ('bb_a0', 'bb_b0', 'bb_a1', 'bb_b1', 'fcj_sl', 'fcj_dl')
         }
         found = 0
         for name, text in original.items():

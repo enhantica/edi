@@ -17,8 +17,19 @@ Item {
     property alias blocks: selector.blocks
     property alias blocksTextRole: selector.blocksTextRole
     property alias blockKind: selector.blockKind
-    property alias rowWatcher: selector.rowWatcher
+    property alias chipFor: selector.chipFor
+    // edi ADR-0134: an experiment with several datasets has a second selector, of its datasets, beside the experiment's
+    // (the owner, 2026-12-07). Its rows are told to `rowWatcher` (a scan's values are read for the rows its list draws).
+    property ProjectViewModel project: null
+    property var datasets: null
+    property int datasetIndex: -1
+    property alias rowWatcher: datasetSelector.rowWatcher
+    property alias datasetTemplateRole: datasetSelector.templateRole
+    property alias currentDatasetTemplate: datasetSelector.currentTemplate
+    signal datasetActivated(int index)
+    readonly property bool showsDatasets: blockKind === "experiment" && datasets !== null && datasets.count > 1
     readonly property alias popup: selector.popup
+    readonly property alias datasetPopup: datasetSelector.popup
     property alias blockIndex: selector.blockIndex
     property alias outcomeRole: selector.outcomeRole
     property alias currentOutcome: selector.currentOutcome
@@ -58,7 +69,7 @@ Item {
         when: placement.current
         restoreMode: Binding.RestoreNone
     }
-    height: selector.height
+    height: showsExperiment ? selector.height : bankSelector.height
 
     // The row's band, across the main area, in the chart's background.
     Rectangle {
@@ -70,22 +81,47 @@ Item {
         color: EaStyle.Colors.chartBackground
     }
 
-    // A series of joint fits chooses a point and a bank in place of an experiment (SeriesSelectors).
-    readonly property bool series: blockKind === "experiment" && Session.project !== null && Session.project.series
+    readonly property bool showsBanks: blockKind === "experiment" && project !== null && project.bankLabels.length > 1
+    // With one experiment and one measured dataset, choosing the bank is enough.
+    readonly property bool showsExperiment: !showsBanks || showsDatasets || (blocks !== null && blocks.count > 1)
+    // The selectors share the row, a toolbar group's gap apart.
+    readonly property real groupGap: AppSizes.toolbarSpacing * 4
+    readonly property int parts: (showsExperiment ? 1 : 0) + (showsDatasets ? 1 : 0) + (showsBanks ? 1 : 0)
+    readonly property real selectorWidth: Math.floor((width - (parts - 1) * groupGap) / parts)
 
     BlockSelector {
         id: selector
         objectName: "mainArea.blocks"
-        visible: !placement.series
-        width: placement.width
+        visible: placement.showsExperiment
+        width: placement.selectorWidth
+        project: placement.project
         backgroundColor: EaStyle.Colors.chartBackground
         onBlockActivated: index => placement.blockActivated(index)
     }
+    BlockSelector {
+        id: datasetSelector
+        objectName: "mainArea.datasets"
+        visible: placement.showsDatasets
+        x: placement.showsExperiment ? placement.selectorWidth + placement.groupGap : 0
+        width: placement.selectorWidth
+        project: placement.project
+        backgroundColor: EaStyle.Colors.chartBackground
+        blocks: placement.showsDatasets ? placement.datasets : null
+        blocksTextRole: "name"
+        blockKind: "dataset"
+        outcomeRole: "fitOutcome"
+        currentOutcome: Session.project && Session.project.currentExperiment ? Session.project.currentExperiment.fitOutcome : ""
+        blockIndex: placement.datasetIndex
+        onBlockActivated: index => placement.datasetActivated(index)
+    }
     SeriesSelectors {
+        id: bankSelector
         objectName: "mainArea.series"
-        visible: placement.series
-        width: placement.width
-        project: placement.series ? Session.project : null
+        visible: placement.showsBanks
+        pointShown: false
+        x: (placement.parts - 1) * (placement.selectorWidth + placement.groupGap)
+        width: placement.selectorWidth
+        project: placement.showsBanks ? placement.project : null
         viewKey: AppState.mainView?.currentKey ?? ""
     }
 }

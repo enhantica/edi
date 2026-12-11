@@ -2,10 +2,12 @@
 #ifndef EDI_FIT_JOB_HPP
 #define EDI_FIT_JOB_HPP
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <utility>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -28,6 +30,83 @@
 
 namespace edi {
 
+/// The solver's current work stage, separate from accepted iterations.
+enum class FitWorkStage : std::uint8_t {
+    Background,
+    AutoProbes,
+    Jacobian,
+    Step,
+    Polish,
+    Statistics
+};
+
+struct FitWorkProgress {
+    FitWorkStage stage = FitWorkStage::Step;
+    std::size_t done = 0;
+    std::size_t total = 0;  ///< Zero means the stage has no count.
+};
+using FitWorkCallback = std::function<void(const FitWorkProgress&)>;
+
+/// The unit of work the solver is in, from its start to its end: one Jacobian, the step after it, the statistics.
+/// Two of one stage in a row are two units, each with its own time.
+class FitWorkUnit {
+   public:
+    using TimePoint = std::chrono::steady_clock::time_point;
+    void note(const FitWorkProgress& progress, TimePoint now) {
+        // An uncounted linear solve does not tell its end, so it is not named.
+        if (progress.total == 0 && (progress.stage == FitWorkStage::Background || progress.stage == FitWorkStage::Polish)) {
+            progress_.reset();
+            return;
+        }
+        const bool same = progress_ && progress.stage == progress_->stage && progress.total == progress_->total &&
+                          progress.done > progress_->done;
+        if (!same) since_ = now;
+        progress_ = progress;
+        if (progress.total != 0 && progress.done >= progress.total) progress_.reset();  // a counted unit's end
+    }
+    void end() { progress_.reset(); }
+    /// The unit, once it has run for `at_least`.
+    std::optional<FitWorkProgress> running_for(std::chrono::milliseconds at_least, TimePoint now) const {
+        return progress_ && now - since_ >= at_least ? progress_ : std::nullopt;
+    }
+
+   private:
+    std::optional<FitWorkProgress> progress_;
+    TimePoint since_;
+};
+
+/// A thread-safe sample of the joint solver clock (ADR-0045), in milliseconds.
+class FitSolverClock {
+   public:
+    using TimePoint = std::chrono::steady_clock::time_point;
+    void reset();
+    void start(TimePoint at);
+    void finish(TimePoint at);
+    std::optional<double> elapsed_ms() const;
+
+   private:
+    mutable std::mutex mutex_;
+    std::optional<TimePoint> start_;
+    std::optional<TimePoint> end_;
+};
+
+/// While alive, forwards fit work on the calling thread. The clock, which a joint fit runs, must outlive the scope.
+class FitWorkScope {
+   public:
+    /// `ended` is called when a fit's solver is done.
+    explicit FitWorkScope(FitWorkCallback callback, std::function<void()> ended = {});
+    FitWorkScope(FitWorkCallback callback, std::function<void()> ended, FitSolverClock& clock);
+    ~FitWorkScope();
+    FitWorkScope(const FitWorkScope&) = delete;
+    FitWorkScope& operator=(const FitWorkScope&) = delete;
+    FitWorkScope(FitWorkScope&&) = delete;
+    FitWorkScope& operator=(FitWorkScope&&) = delete;
+
+   private:
+    struct Held;
+    std::unique_ptr<Held> held_;
+};
+
 /// A specific typed native refusal; None includes unknown failures.
 enum class FitFailureReason : std::uint8_t { None, UnanchoredCwDilation };
 
@@ -48,6 +127,8 @@ struct FitReport {
     // A standard fitting sequence (start_sequence): its report, however it ended. A completed sequence or a hand-back
     // is adopted as one fit (status DONE); a cancelled or refused one writes nothing (status ERROR).
     std::shared_ptr<const FitSequenceReport> sequence;
+    // A scan's fit result belongs to its saved rows.
+    bool scan = false;
     bool adopted() const noexcept {
         return status == FitStatus::DONE || status == FitStatus::MAX_ITER || status == FitStatus::NO_STEP ||
                status == FitStatus::CANCELLED;
@@ -78,6 +159,9 @@ class FitJob {
         std::function<void(std::size_t done, std::size_t total)> joint_round;
         // A scan: once per file it fitted, after the file's results.csv row is on disk, in order.
         std::function<void(const ScanFileRecord&)> file_completed;
+        // The same records, every file fitted since the owner last took them, in order: set, it replaces
+        // `file_completed`. Files fitted faster than the owner takes them wait in one delivery, never one each.
+        std::function<void(const std::vector<ScanFileRecord>&)> files_completed;
         // A scan while it is followed (`follow`): a file just fitted and its pattern as the fit left it, right after
         // its `file_completed`, in place of the frames a single fit draws. Nothing is calculated for it. The job
         // sends the next only after `frame_shown`, with the next file it fits (edi ADR-0029).
@@ -85,6 +169,10 @@ class FitJob {
         // A parametric fit: the latest accepted iteration's every point, at most every 250 ms and always the last
         // (ADR-0116). Empty: no iterate is built.
         std::function<void(const ParametricIterate&)> parametric_iterate;
+        /// Work progress from a joint fit, paced before delivery on the owner thread.
+        std::function<void(const FitWorkProgress&)> work_progress;
+        // Once, when the last descent is done and the uncertainties, the results or a scan's rows remain.
+        std::function<void()> finishing;
     };
     // Test instrumentation: production constructs a FitJob without it.
     struct Seams {
@@ -126,6 +214,10 @@ class FitJob {
     bool running() const noexcept;
     // The running fit's job on the worker, or 0.
     work::Ticket ticket() const noexcept;
+    /// The joint solver's elapsed time, absent until the solver starts.
+    std::optional<double> solver_elapsed_ms() const;
+    // The solver's current unit of work, once it has itself run for `at_least`.
+    std::optional<FitWorkProgress> long_work(std::chrono::milliseconds at_least) const;
 
    private:
     struct State;

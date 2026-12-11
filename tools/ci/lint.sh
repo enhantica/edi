@@ -5,7 +5,8 @@
 set -u
 style=(check format-check entity-path-check)
 policy=(weakref-policy tutorial-exclusions tutorial-code notebook-outputs wheel-packages report-pattern-panes
-        generated-regions motif-sync-test category-census-check parameter-links-check issue-forms no-isodistort-check skill-ui-ids linked-data-owner-check)
+        generated-regions motif-sync-test category-census-check parameter-links-check docs-links-check docs-links-test issue-forms no-isodistort-check skill-ui-ids linked-data-owner-check
+        table-widths-check)
 case "${1:-all}" in
     style) tasks=("${style[@]}") ;;
     policy) tasks=("${policy[@]}") ;;
@@ -19,6 +20,11 @@ if [ "${1:-all}" != style ]; then
     if ! python3 tools/ci/portable_paths.py; then
         status=1
         failed+=(portable-paths)
+    fi
+    # A button in a table row draws no box, only its icon or text.
+    if ! python3 tools/checks/row_buttons.py; then
+        status=1
+        failed+=(row-buttons)
     fi
     with=(python3)
     python3 -c 'import yaml' 2>/dev/null || with=(pixi run python)

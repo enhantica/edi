@@ -226,7 +226,11 @@ def _settings_of_saved_tree(tree: Path) -> dict[str, dict[str, dict]]:
             if number:
                 setting = {'value': float(number['value']), 'refined': number['esd'] is not None}
                 settings.setdefault(attribute, {})[where] = setting
-            elif attribute.endswith('type') or category == 'experiment_type':
+            elif (
+                attribute.endswith('type')
+                or category == 'experiment_type'
+                or (category, attribute) == ('peak_profile', 'function')
+            ):
                 settings.setdefault(raw, {})[where] = {'value': raw}
             elif category in {'minimizer', 'sequential_fit'}:
                 # A declared fit condition that is a name, not a number
@@ -242,7 +246,7 @@ def loaded_settings(project_dir: str | Path) -> dict[str, dict[str, dict]]:
     The project is loaded through edi's own loader and re-saved, and only that canonical output is
     read — so a word in a comment, in ``PROVENANCE.md``, on the docs page or in any field the
     loader ignores is not a token. A token is a numeric setting's name (``broad_gauss_sigma_0``,
-    ``scale``), a type value (``tof-jorgensen``) or the item name of a fit condition that is a
+    ``scale``), a profile value (``tof_jorgensen``) or the item name of a fit condition that is a
     name (``descent``, ``template_file``). Returns
     ``{token: {occurrence: setting}}``: the occurrence names the file, item and loop row, so the
     same parameter in two experiments stays two entries; a numeric setting is
@@ -265,7 +269,7 @@ def loaded_settings(project_dir: str | Path) -> dict[str, dict[str, dict]]:
 # ----------------------------------------------------------------------
 
 
-_ASYMMETRY = re.compile(r'(?m)^(_peak\.asym_(?:beba_(?:a0|b0|a1|b1)|fcj_1|fcj_2)) .*$')
+_ASYMMETRY = re.compile(r'(?m)^(_instrument_profile\.asym_(?:bb_[ab][01]|fcj_(?:sl|dl))) .*$')
 
 
 def fix_asymmetry_off(project: Path) -> None:
@@ -280,13 +284,14 @@ def fix_asymmetry_off(project: Path) -> None:
 
 
 def fit_template_only(project: Path) -> None:
-    """Make a scan copy fit its template file alone, as a single fit."""
+    """Make a scan copy fit its template file alone: a single fit, or a joint one of its banks."""
     analysis = project / 'analysis' / 'analysis.edi'
     text = analysis.read_text(encoding='utf-8')
     if not re.search(r'(?m)^_fitting_mode\.type sequential$', text):
         raise ValueError('template: the project is not a scan')
     text = re.sub(r'(?m)^_sequential_fit\.\S+ .*\n', '', text)
-    text = re.sub(r'(?m)^_fitting_mode\.type sequential$', '_fitting_mode.type single', text)
+    mode = 'joint' if '_sequential_fit_experiment.' in text else 'single'
+    text = re.sub(r'(?m)^_fitting_mode\.type sequential$', f'_fitting_mode.type {mode}', text)
     analysis.write_text(text, encoding='utf-8')
 
 
@@ -442,18 +447,28 @@ def _check_prefix_rows(rows: list[dict], reproduced: list[dict]) -> None:
                 raise ValueError(f'raw scan prefix changed reported {column}')
 
 
+def _experiment_blocks(project) -> list:
+    """Every experiment block the engine reports on: each dataset's, or each detector bank's."""
+    blocks = []
+    for item in project.experiments:
+        for dataset in getattr(item, 'datasets', None) or (item,):
+            blocks.extend(getattr(dataset, 'banks', None) or (dataset,))
+    return blocks
+
+
 def _raw_outcome_columns(project, outcome) -> dict[str, float]:
     values = {
         'fit_result.reduced_chi_square': outcome.reduced_chi_square,
         'fit_result.iterations': outcome.iterations,
         'fit_result.success': float(outcome.success),
     }
+    blocks = _experiment_blocks(project)
     roots = [(f'structures[{item.name}].', item.name + '.') for item in project.structures]
-    roots += [(f'experiments[{item.name}].', item.name + '.') for item in project.experiments]
+    roots += [(f'experiments[{item.name}].', item.name + '.') for item in blocks]
     if len(project.structures):
         roots.append(('structure.', project.structures[0].name + '.'))
-    if len(project.experiments):
-        roots.append(('experiment.', project.experiments[0].name + '.'))
+    if blocks:
+        roots.append(('experiment.', blocks[0].name + '.'))
     for raw_path, value in outcome.values.items():
         matches = [
             label + raw_path[len(head) :] for head, label in roots if raw_path.startswith(head)

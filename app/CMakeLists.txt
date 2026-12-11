@@ -125,6 +125,7 @@ qt_add_qml_module(edi_app_module
         src/assistant_step_folds.hpp
         src/assistant_values.hpp
         src/data_load_values.hpp
+        src/instrument_load_values.hpp
         src/magnetic_values.hpp
         src/assistant_panel_presentation.hpp
         src/assistant_data.hpp
@@ -174,6 +175,7 @@ qt_add_qml_module(edi_app_module
         src/measured_layer.hpp src/measured_layer.cpp
         src/evolution_view_model.hpp src/evolution_view_model.cpp
         src/scan_view_model.hpp src/scan_view_model.cpp
+        src/scan_downloader.hpp src/scan_downloader.cpp
         src/scan_draw_rows.hpp
         src/scan_layer.hpp src/scan_layer.cpp
         src/range_animation.hpp src/range_animation.cpp
@@ -184,6 +186,7 @@ qt_add_qml_module(edi_app_module
         src/scan_session.hpp src/scan_session.cpp
         src/experiment_view_model.hpp src/experiment_view_model.cpp
         src/analysis_view_model.hpp src/analysis_view_model.cpp
+        src/time_left.hpp
         src/fit_view_model.hpp src/fit_view_model.cpp
         src/parameter_table_model.hpp src/parameter_table_model.cpp
         src/report_view_model.hpp src/report_view_model.cpp
@@ -194,6 +197,8 @@ qt_add_qml_module(edi_app_module
         src/load_attempt.hpp src/load_attempt.cpp
         src/online_sources.hpp src/online_sources.cpp
         src/collection_origin.hpp
+        src/data_file_types.hpp
+        src/file_places.hpp src/file_places.cpp
         src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
         src/online_values.hpp
@@ -217,9 +222,13 @@ qt_add_qml_module(edi_app_module
         qml/Components/AppPreferencesDialog.qml
         qml/Components/LoadMenuHeader.qml
         qml/Components/LoadMenuItem.qml
+        qml/Components/TableFileSelector.qml
         qml/Components/OnlineLoadDialog.qml
+        qml/Components/OnlineDelivery.qml
+        qml/Components/WebAddressDialog.qml
         ${EDI_APP_ASSISTANT_QML}
         qml/Components/BlockSelector.qml
+        qml/Components/ChoiceNote.qml
         qml/Components/ChoiceRadioButton.qml
         qml/Components/CategoryGroup.qml
         qml/Components/SideBarGroup.qml
@@ -230,6 +239,11 @@ qt_add_qml_module(edi_app_module
         qml/Components/DiagnosticsDialog.qml
         qml/Components/InfoDialog.qml
         qml/Components/TagChip.qml
+        qml/Components/TypeTagsCell.qml
+        qml/Components/ChipMenuCell.qml
+        qml/Components/LoadCellButton.qml
+        qml/Components/EnableToggle.qml
+        qml/Components/RowButtonCell.qml
         qml/Components/TagRowsWidth.qml
         qml/Components/DataLoadOptionsDialog.qml
         qml/Components/FeedbackDialog.qml
@@ -263,6 +277,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/ModeTable.qml
         qml/Components/ParameterCell.qml
         qml/Components/ParameterField.qml
+        qml/Components/ValueBadge.qml
         qml/Components/ParameterGrid.qml
         qml/Components/PaletteStrip.qml
         qml/Components/KVectorPopup.qml
@@ -353,7 +368,12 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/MagneticParentDialog.qml
         qml/Pages/Experiment/ExperimentPage.qml
         qml/Pages/Experiment/ExperimentTypeGroup.qml
+        qml/Pages/Experiment/BanksGroup.qml
+        qml/Pages/Experiment/DatasetsGroup.qml
+        qml/Pages/Experiment/InstrumentBanksDialog.qml
+        qml/Pages/Experiment/InstrumentFileCell.qml
         qml/Pages/Experiment/ExperimentsGroup.qml
+        qml/Pages/Experiment/ExperimentTypeDialog.qml
         qml/Pages/Experiment/InstrumentGroup.qml
         qml/Pages/Experiment/LinkedStructureGroup.qml
         qml/Pages/Experiment/PhaseRatiosGroup.qml
@@ -362,7 +382,9 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Experiment/PeakExtrasGroup.qml
         qml/Pages/Experiment/BackgroundExtrasGroup.qml
         qml/Pages/Experiment/PeakGroup.qml
+        qml/Pages/Experiment/MicrostructureTable.qml
         qml/Pages/Experiment/PreferredOrientationGroup.qml
+        qml/Pages/Experiment/ReflectionColumnsGroup.qml
         qml/Pages/Experiment/ReflectionsGroup.qml
         qml/Pages/Experiment/ScatteringSourceGroup.qml
         qml/Pages/Home/AboutDialog.qml
@@ -398,7 +420,6 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/PolyhedraGroup.qml
         qml/Pages/Structure/PropagationVectorsGroup.qml
         qml/Pages/Structure/DistortionModesGroup.qml
-        qml/Pages/Structure/ModeTypesGroup.qml
         qml/Pages/Structure/RotationalModesGroup.qml
         qml/Pages/Structure/SymmetryModesGroup.qml
         qml/Pages/Structure/AtomSitesGroup.qml
@@ -409,6 +430,7 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/SpaceGroupGroup.qml
         qml/Pages/Structure/StructurePage.qml
         qml/Pages/Structure/StructuresGroup.qml
+        qml/Pages/Structure/StructureTypeDialog.qml
         qml/Style/AppColors.qml
         qml/Style/AppSizes.qml
     RESOURCES
@@ -511,8 +533,8 @@ foreach(id IN LISTS EDI_APP_EXAMPLE_IDS)
     endif()
 endforeach()
 # Keep small lesson starts that require the current app's version of the project (ADR-0068).
-set(_lesson_starts pd-neut-cwl_nio-d20_synthetic sc-neut-tof_taurine-senju pd-neut-tof_ferrite-austenite-beer
-    pd-neut-cwl_cosio-d20_scan-linked)
+set(_lesson_starts pd-neut-cwl_nio-d20_synthetic pd-neut-cwl_lamn-3t2 sc-neut-tof_taurine-senju
+                   pd-neut-tof_ferrite-austenite-beer pd-neut-cwl_cosio-d20_scan-linked)
 set(_lesson_archives)
 foreach(id IN LISTS _lesson_starts)
     set(_lesson_project "${_cli}/${id}/project")
@@ -534,7 +556,7 @@ qt_add_resources(edi_app_module "edi_tutorials" PREFIX "/edi/tutorials"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/tutorials
                  FILES tutorials/manifest.json tutorials/tour.json tutorials/tour-sidebar.json tutorials/tour-preferences.json
                        tutorials/introduction.json ${EDI_LESSON_STEPS})
-# The tutorials' two input files (tutorials/files) are not bundled either: the session fetches them from the
+# The tutorials' input files (tutorials/files) are not bundled either: the session fetches them from the
 # collection, which `build_collection.py populate` writes them into.
 qt_add_resources(edi_app_module "edi_documentation_script" PREFIX "/edi/docs"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/docs FILES docs/y2o3-spodi.js)
@@ -628,6 +650,11 @@ if(NOT EMSCRIPTEN)
     if(TARGET edi_assistant_native)
         target_link_libraries(edi_linked_structure_calculation_tests PRIVATE edi_assistant_native)
     endif()
+    qt_add_executable(edi_time_left_tests EXCLUDE_FROM_ALL tests/time_left_tests.cpp)
+    target_link_libraries(edi_time_left_tests PRIVATE Qt6::Core Qt6::Test)
+    target_include_directories(edi_time_left_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    set_target_properties(edi_time_left_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE
+        QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
     qt_add_executable(edi_scan_save_tests EXCLUDE_FROM_ALL tests/scan_save_tests.cpp)
     target_link_libraries(edi_scan_save_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::Test)
     target_include_directories(edi_scan_save_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -694,7 +721,7 @@ set_target_properties(edi_app_ui_compare PROPERTIES WIN32_EXECUTABLE FALSE MACOS
 file(GLOB EDI_APP_TEST_SUPPORT CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/unit/app/test_*.cpp)
 # The implementation's own support for its visible cases in tests/fixtures/app_cases (`edi_app_tests -input tests/fixtures/app_cases`).
 list(APPEND EDI_APP_TEST_SUPPORT ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_drop_events.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp)
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web_server.cpp)
 # The runner prints the commit it was built from (`<sha>-dirty` when tracked files differed), so the latency
 # bank attributes the frame times it prints to a revision; regenerated on every build, as lib's.
 set(EDI_APP_BUILD_COMMIT_CPP "${CMAKE_BINARY_DIR}/edi_app_build_commit.cpp")
@@ -828,15 +855,19 @@ if(EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
     set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS
                  "EDI_APP_BUNDLED_COLLECTION=\"${edi_collection_from_binary}\"")
 endif()
-# A local build reads a copy of the collection where it is, so it opens examples as the installed app does
-# (tools/ci/app-build.sh sets it; the owner, 2026-11-17).
+# A local build reads a copy of the collection where it is (tools/ci/app-build.sh sets it; the owner, 2026-11-17). With
+# EDI_LOCAL_COLLECTION_ONLY, for the copy made from this checkout, no online copy replaces its files.
 set(EDI_LOCAL_COLLECTION "" CACHE PATH "A copy of the edi-data collection the app in the build tree reads in place")
+option(EDI_LOCAL_COLLECTION_ONLY "Read the EasyDiffraction collection from EDI_LOCAL_COLLECTION alone" OFF)
 if(EDI_LOCAL_COLLECTION AND NOT EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
     if(NOT EXISTS "${EDI_LOCAL_COLLECTION}/index.json")
         message(FATAL_ERROR "EDI_LOCAL_COLLECTION ${EDI_LOCAL_COLLECTION} has no index.json")
     endif()
     set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS
                  "EDI_APP_BUNDLED_COLLECTION=\"${EDI_LOCAL_COLLECTION}\"")
+    if(EDI_LOCAL_COLLECTION_ONLY)
+        set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS EDI_APP_LOCAL_COLLECTION_ONLY)
+    endif()
 endif()
 
 if(TARGET edi_assistant_native AND EDI_APP_ASSISTANT)

@@ -33,9 +33,9 @@
         },
         {
           "title": "Check that bank 1 is current",
-          "text": "Bank 1, **senju_1**, is already the current experiment: its row is marked in the **Experiments** table. To look at another bank, click its row.",
+          "text": "The **Experiments** table shows one experiment, **senju**. Above the chart, **senju_1** is selected in the bank selector. Use it to view another bank.",
           "page": "experiment",
-          "target": "experiments.name.0",
+          "target": "mainArea.series.bank",
           "tab": "basic"
         },
         {
@@ -82,7 +82,7 @@
         },
         {
           "title": "Read the fit results",
-          "text": "Find reduced χ² of **30.27** (was 6.57×10³). Check **Success** for the six-bank fit. Close with **OK**.",
+          "text": "Find reduced χ² of **30.27** (was 6570). Check **Success** for the six-bank fit. Close with **OK**.",
           "page": "analysis",
           "target": "fit.results.value.3",
           "reads": [
@@ -111,7 +111,7 @@
         },
         {
           "title": "Show the parameters of senju_1",
-          "text": "Choose **senju_1** in the experiment filter, the first box above the **Parameters** table. The fit refined all six banks together; the filter only changes which bank's parameters the table shows.",
+          "text": "Choose **senju_1** in the block filter, the first box above the **Parameters** table. The fit refined all six banks together; the filter only changes which bank's parameters the table shows.",
           "page": "analysis",
           "target": "parameters.datablock",
           "check": "pick:parameters.datablock=senju_1",

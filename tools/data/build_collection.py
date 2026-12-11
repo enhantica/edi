@@ -32,6 +32,9 @@ from pathlib import Path
 import gemmi
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/dev'))
+from example_metadata import describe, experiment_blocks  # noqa: E402
+
 EXAMPLES = ROOT / 'docs/user/cli'
 METADATA = ROOT / 'app/examples/metadata.json'
 TUTORIAL_FILES = ROOT / 'app/tutorials/files'
@@ -60,6 +63,11 @@ FORMATS = {
     '.csv': 'csv',
     '.int': 'int',
     '.hkl': 'hkl',
+    '.nxs': 'nxs',
+    '.nx5': 'nx5',
+    '.h5': 'h5',
+    '.hdf5': 'hdf5',
+    '.irf': 'irf',
     '.zip': 'zip',
 }
 ELEMENT = re.compile(r'^[A-Z][a-z]?')
@@ -258,21 +266,30 @@ def measured_reflections(text: str) -> str:
 
 
 def export_measured_data(experiment: Path, output: Path, case: str, common: dict) -> int:
-    """Publish powder points or single-crystal reflections under one measured-data id."""
-    text = experiment.read_text(encoding='utf-8')
-    supplied = experiment.parent.parent.parent / 'data' / (experiment.stem + '.hkl')
+    """Publish one measured-data entry for each bank in the experiment."""
+    data = experiment.parent.parent.parent / 'data'
+    return sum(
+        _export_measured_bank(data, name, text, output, case, common)
+        for name, text in experiment_blocks(experiment)
+    )
+
+
+def _export_measured_bank(
+    data: Path, name: str, text: str, output: Path, case: str, common: dict
+) -> int:
+    supplied = data / f'{name}.hkl'
     if supplied.is_file():
-        target = output / 'data' / f'{case}-{experiment.stem}.hkl'
+        target = output / 'data' / f'{case}-{name}.hkl'
         shutil.copyfile(supplied, target)
     elif reflections := measured_reflections(text):
-        target = output / 'data' / f'{case}-{experiment.stem}.hkl'
+        target = output / 'data' / f'{case}-{name}.hkl'
         target.write_text(reflections, encoding='utf-8')
     elif pattern := measured_pattern(text):
-        target = output / 'data' / f'{case}-{experiment.stem}.xye'
+        target = output / 'data' / f'{case}-{name}.xye'
         target.write_text(''.join(' '.join(row) + '\n' for row in pattern), encoding='utf-8')
     else:
         return 0
-    write_sidecar(target, {'id': f'{case}-{experiment.stem}-data', **common})
+    write_sidecar(target, {'id': f'{case}-{name}-data', **common})
     return 1
 
 
@@ -305,6 +322,21 @@ def export_scan(project: Path, output: Path, case: str, common: dict) -> int:
         shutil.copyfile(file, folder / file.name)
     write_sidecar(folder, {'id': f'{case}-scan-files', **common})
     return 2
+
+
+def publish_file(file: Path, folder: Path, prefix: str, facts: dict, meta: dict) -> None:
+    """Copy a file into a collection folder as ``<prefix>-<name>``, its entry id the same stem."""
+    target = folder / f'{prefix}-{file.name}'
+    shutil.copyfile(file, target)
+    write_sidecar(target, {**facts, 'id': f'{prefix}-{file.stem}', **meta})
+
+
+def export_instruments(folder: Path, output: Path, case: str, common: dict) -> int:
+    """Publish the instrument files a case's tutorial loads, each under the case's own id."""
+    files = sorted((folder / 'data').glob('*.irf'))
+    for file in files:
+        publish_file(file, output / 'data', case, common, {'name': file.name})
+    return len(files)
 
 
 def write_sidecar(path: Path, meta: dict) -> None:
@@ -344,9 +376,6 @@ def tutorial_cases(metadata: dict) -> dict:
     A notebook downloads its project from the collection by the case id (edi ADR-0075), so every
     tutorial's case is in the collection even when the app's Examples list does not show it.
     """
-    sys.path.insert(0, str(ROOT / 'tools/dev'))
-    from example_metadata import describe  # noqa: PLC0415 - a sibling tool, imported on use
-
     return {
         source.stem: describe(source.stem)
         for source in sorted(TUTORIALS.glob('*.py'))
@@ -423,28 +452,28 @@ def populate(output: Path) -> int:
             target = output / 'experiments' / f'{example}-{experiment.stem}.edi'
             starting_model(experiment, target)
             # The structures it links, by their entry ids: Load from the web brings them with it.
-            linked = [
-                f'{example}-{name}'
-                for name in linked_structures(experiment.read_text(errors='replace'))
-                if (project / 'structures' / f'{name}.edi').is_file()
-            ]
+            linked = list(
+                dict.fromkeys(
+                    f'{example}-{name}'
+                    for _, text in experiment_blocks(experiment)
+                    for name in linked_structures(text)
+                    if (project / 'structures' / f'{name}.edi').is_file()
+                )
+            )
             write_sidecar(
                 target, {'id': f'{example}-{experiment.stem}', 'structures': linked, **common}
             )
             count += 1
             count += export_measured_data(experiment, output, example, common)
         count += export_scan(project, output, example, common)
+        count += export_instruments(project.parent, output, example, common)
     # The tutorials' inputs: a structure CIF and a measured pattern, both of the CIF's sample.
     tutorial_sample = sample_facts([
         f.read_text(errors='replace') for f in sorted(TUTORIAL_FILES.glob('*.cif'))
     ])
     for file in sorted(TUTORIAL_FILES.iterdir()):
         kind = 'structure' if file.suffix == '.cif' else 'data'
-        target = output / FOLDERS[kind] / f'tutorial-{file.name}'
-        shutil.copyfile(file, target)
         meta = {
-            **tutorial_sample,
-            'id': f'tutorial-{file.stem}',
             'name': 'La0.5Ba0.5CoO3' + ('' if kind == 'structure' else ' pattern from HRPT'),
             'description': "The onboarding tutorials' input",
             'source': 'EasyDiffraction',
@@ -456,7 +485,7 @@ def populate(output: Path) -> int:
                 'instrument': 'HRPT',
                 'facility': 'PSI',
             })
-        write_sidecar(target, meta)
+        publish_file(file, output / FOLDERS[kind], 'tutorial', tutorial_sample, meta)
         count += 1
     # Structures published on their own, each with its sidecar (a citation where it has one):
     # a magnetic CIF the Examples do not hold, offered under Load structure > From web.
