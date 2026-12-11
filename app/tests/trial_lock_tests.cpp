@@ -431,18 +431,19 @@ private slots:
         QVERIFY(model);
         QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
         edi::BraggPdExperiment& experiment = *project.project().experiments[0];
-        QVERIFY(experiment.instrument.setup_wavelength);
-        const double wavelength = experiment.instrument.setup_wavelength->value.get();
+        QVERIFY(experiment.peak.broad_gauss_w);
+        const double width = experiment.peak.broad_gauss_w->value.get();
         const std::size_t steps = project.undo_history_.size();
         QSignalSpy refused(&project, &ProjectViewModel::refused);
-        // A wavelength of 1e-9 Å is positive, so the edit is made; the calculation then refuses the reflection limit it
-        // gives (0 is refused as it is typed).
-        QVERIFY(project.assign_parameter_value(*experiment.instrument.setup_wavelength, 1e-9).isEmpty());
+        // A negative Caglioti W is inside the field's range, so the edit is made; the calculation then refuses the
+        // negative Gaussian variance it gives.
+        const QString typed = project.assign_parameter_value(*experiment.peak.broad_gauss_w, -10.0);
+        QVERIFY2(typed.isEmpty(), qPrintable(typed));
         QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
-        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("resolution limit")),
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("Gaussian width")),
                  qPrintable(refused.at(0).at(0).toString()));
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
-        QCOMPARE(project.project().experiments[0]->instrument.setup_wavelength->value.get(), wavelength);
+        QCOMPARE(project.project().experiments[0]->peak.broad_gauss_w->value.get(), width);
         QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
         QCOMPARE(project.undo_history_.size(), steps);
         QCOMPARE(refused.size(), 1);
@@ -461,9 +462,9 @@ private slots:
         QVERIFY(file.open(QIODevice::ReadOnly));
         QString text = QString::fromUtf8(file.readAll());
         file.close();
-        const QString line = QStringLiteral("_instrument.setup_wavelength 1.494");
+        const QString line = QStringLiteral("_instrument_profile.broad_gauss_w 0.1()");
         QVERIFY(text.contains(line));
-        text.replace(line, QStringLiteral("_instrument.setup_wavelength 0.000000001"));
+        text.replace(line, QStringLiteral("_instrument_profile.broad_gauss_w -10()"));
         QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
         file.write(text.toUtf8());
         file.close();
@@ -474,10 +475,10 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         ExperimentViewModel* model = project.experimentModels().value(0);
         QVERIFY(model);
-        QTRY_VERIFY_WITH_TIMEOUT(model->pattern()->calculationError().contains(QStringLiteral("resolution limit")), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(model->pattern()->calculationError().contains(QStringLiteral("Gaussian width")), 10000);
         QCoreApplication::processEvents();
         QCOMPARE(refused.size(), 0);
-        QCOMPARE(project.project().experiments[0]->instrument.setup_wavelength->value.get(), 1e-9);
+        QCOMPARE(project.project().experiments[0]->peak.broad_gauss_w->value.get(), -10.0);
     }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
     // ADR-0126's defaults), and one Undo takes all of it back.
