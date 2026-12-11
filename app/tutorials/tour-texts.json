@@ -175,10 +175,6 @@
     "title": "Extra tab",
     "text": "Extra: the peak cutoff, absorption, preferred orientation and the radiation."
   },
-  "experiment|group.peak_profile#extras": {
-    "title": "Peak profile",
-    "text": "How far from its centre each peak is calculated, in peak widths."
-  },
   "experiment|group.absorption": {
     "title": "Absorption",
     "text": "Absorption by the sample."
