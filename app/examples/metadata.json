@@ -1453,60 +1453,6 @@
         "docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project/structures/cosio.edi"
       ]
     },
-    "pd-neut-cwl_cosio-d20_scan-linked": {
-      "samples": [
-        "Co₂SiO₄ [Pnma.1]"
-      ],
-      "origin": "D20 @ ILL",
-      "detail": "Cooling scan · 213 linked patterns · Magnetic fit from 2.3 K",
-      "values": {
-        "sampleForm": [
-          "powder"
-        ],
-        "beamMode": [
-          "constant wavelength"
-        ],
-        "probe": [
-          "neutron"
-        ],
-        "scatteringType": [
-          "bragg"
-        ],
-        "purpose": [
-          "refinement"
-        ],
-        "fittingMode": [
-          "sequential"
-        ],
-        "facilities": [
-          "ILL"
-        ],
-        "instruments": [
-          "D20"
-        ],
-        "dimensionality": [
-          "1d"
-        ],
-        "polarisation": [
-          "unpolarised"
-        ],
-        "structure": [
-          "crystal",
-          "magnetic"
-        ]
-      },
-      "searchAliases": [
-        "pd-neut-cwl_cosio-d20_scan-linked",
-        "Co₂SiO₄ [Pnma.1] · D20 @ ILL",
-        "Cooling scan · 213 linked patterns · Magnetic fit from 2.3 K"
-      ],
-      "sources": [
-        "docs/user/cli/pd-neut-cwl_cosio-d20_scan-linked/project/project.edi",
-        "docs/user/cli/pd-neut-cwl_cosio-d20_scan-linked/project/analysis/analysis.edi",
-        "docs/user/cli/pd-neut-cwl_cosio-d20_scan-linked/project/experiments/d20.edi",
-        "docs/user/cli/pd-neut-cwl_cosio-d20_scan-linked/project/structures/cosio.edi"
-      ]
-    },
     "pd-neut-tof_y2cugamn4o12-wish_scan-32p": {
       "samples": [
         "Y₂CuGaMn₄O₁₂ [P4₂/nm′c′]"
