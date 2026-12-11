@@ -1,20 +1,16 @@
 data_wish_2_9
 
-_edi.schema_version 6
-_edi.dataset_id wish
-
 _experiment_type.sample_form "powder"
 _experiment_type.beam_mode "time-of-flight"
 _experiment_type.radiation_probe "neutron"
 _experiment_type.scattering_type "bragg"
-_experiment_type.dimensionality "1d"
-_experiment_type.polarisation "unpolarised"
+_experiment_type.dimensionality 1d
+_experiment_type.polarisation unpolarised
 
 _instrument.name WISH
 _instrument.facility ISIS
-
 _instrument.setup_twotheta_bank 58.33
-_instrument.calib_d_to_tof_offset 8.60(21)
+_instrument.calib_d_to_tof_offset 9.16(20)
 _instrument.calib_d_to_tof_linear 10402.1
 _instrument.calib_d_to_tof_quadratic 0.539
 _instrument.calib_d_to_tof_reciprocal 0
@@ -32,34 +28,36 @@ loop_
 _background.id
 _background.position
 _background.intensity
-1 7246.0732 0.122(18)
-2 9265.5195 0.149(14)
-3 11097.9795 0.1380(89)
-4 13080.0303 0.1791(59)
-5 15473.4473 0.1618(33)
-6 16931.9355 0.1712(30)
-7 18614.8086 0.1915(25)
-8 20596.8594 0.1999(26)
-9 22504.1133 0.2844(24)
-10 26169.0332 0.2190(15)
-11 28113.6875 0.2144(15)
-12 30320.1172 0.2062(11)
-13 34770.3828 0.2156(11)
-14 40155.5703 0.2424(12)
-15 48341.8086 0.2142(11)
-16 58540.0156 0.2015(14)
-17 69139.8672 0.1878(18)
-18 80953.6328 0.1767(23)
-19 94214.6562 0.1725(33)
-20 107677.6328 0.1674(49)
-21 120889.3047 0.1689(87)
-22 132602.0938 0.136(22)
+1 7246.0732 0.160(20)
+2 9265.5195 0.163(15)
+3 11097.9795 0.1421(87)
+4 13080.0303 0.1835(58)
+5 15473.4473 0.1613(33)
+6 16931.9355 0.1731(29)
+7 18614.8086 0.1890(24)
+8 20596.8594 0.2002(25)
+9 22504.1133 0.2858(23)
+10 26169.0332 0.2193(14)
+11 28113.6875 0.2153(15)
+12 30320.1172 0.2078(11)
+13 34770.3828 0.21836(98)
+14 40155.5703 0.2449(12)
+15 48341.8086 0.2180(11)
+16 58540.0156 0.2047(14)
+17 69139.8672 0.1916(17)
+18 80953.6328 0.1796(23)
+19 94214.6562 0.1746(32)
+20 107677.6328 0.1728(50)
+21 120889.3047 0.1697(88)
+22 132602.0938 0.166(24)
 
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-y2cugamn4o12 0.10678(27)
-magnetic 0.10678(27)
+_linked_structure.enabled
+_linked_structure.weight_fraction
+y2cugamn4o12 0.10678 false .
+y2cugamn4o12_137_513 0.10824(26) true 1.0
 
 _peak_profile.cutoff_widths 20.001561138288608
 _peak_profile.function tof_jorgensen_von_dreele
@@ -79,6 +77,9 @@ _absorption.type cylinder
 _absorption.abscor1 0.01277
 
 _calculator.type crysta
+
+_edi.schema_version 6
+_edi.dataset_id wish
 
 _data_source.file_name 45350-2_9raw.xye
 
@@ -4277,21 +4278,17 @@ _data.intensity_meas_su
 
 data_wish_3_8
 
-_edi.schema_version 6
-_edi.dataset_id wish
-
 _experiment_type.sample_form "powder"
 _experiment_type.beam_mode "time-of-flight"
 _experiment_type.radiation_probe "neutron"
 _experiment_type.scattering_type "bragg"
-_experiment_type.dimensionality "1d"
-_experiment_type.polarisation "unpolarised"
+_experiment_type.dimensionality 1d
+_experiment_type.polarisation unpolarised
 
 _instrument.name WISH
 _instrument.facility ISIS
-
 _instrument.setup_twotheta_bank 90
-_instrument.calib_d_to_tof_offset -11.47(17)
+_instrument.calib_d_to_tof_offset -10.94(16)
 _instrument.calib_d_to_tof_linear 15114.1
 _instrument.calib_d_to_tof_quadratic -1.609
 _instrument.calib_d_to_tof_reciprocal 0
@@ -4309,34 +4306,36 @@ loop_
 _background.id
 _background.position
 _background.intensity
-1 9089.7529 0.227(12)
-2 11580.4033 0.2057(71)
-3 13667.165 0.1583(48)
-4 15551.9824 0.2036(34)
-5 17739.7168 0.2200(24)
-6 20364.9961 0.2088(18)
-7 22653.7031 0.1669(15)
-8 24740.4648 0.1940(16)
-9 27130.1406 0.2006(15)
-10 29957.3672 0.2183(17)
-11 32616.3047 0.2626(20)
-12 36150.3359 0.2058(14)
-13 40963.3516 0.1861(11)
-14 47265.5195 0.1838(12)
-15 53391.1758 0.2043(14)
-16 62005.2383 0.2085(16)
-17 71866.8672 0.1870(19)
-18 82913.9922 0.1737(27)
-19 90385.9375 0.1697(36)
-20 99649.2188 0.1612(51)
-21 107356.7656 0.1645(86)
-22 115337.3203 0.160(20)
+1 9089.7529 0.239(12)
+2 11580.4033 0.2089(69)
+3 13667.165 0.1582(46)
+4 15551.9824 0.2050(33)
+5 17739.7168 0.2182(23)
+6 20364.9961 0.2092(17)
+7 22653.7031 0.1680(15)
+8 24740.4648 0.1952(15)
+9 27130.1406 0.2019(14)
+10 29957.3672 0.2212(17)
+11 32616.3047 0.2637(19)
+12 36150.3359 0.2078(14)
+13 40963.3516 0.1891(11)
+14 47265.5195 0.1865(12)
+15 53391.1758 0.2068(14)
+16 62005.2383 0.2126(15)
+17 71866.8672 0.1907(19)
+18 82913.9922 0.1751(27)
+19 90385.9375 0.1731(36)
+20 99649.2188 0.1672(52)
+21 107356.7656 0.1673(86)
+22 115337.3203 0.162(21)
 
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-y2cugamn4o12 0.11622(25)
-magnetic 0.11622(25)
+_linked_structure.enabled
+_linked_structure.weight_fraction
+y2cugamn4o12 0.11622 false .
+y2cugamn4o12_137_513 0.11860(25) true 1.0
 
 _peak_profile.cutoff_widths 20.001561138288608
 _peak_profile.function tof_jorgensen_von_dreele
@@ -4356,6 +4355,9 @@ _absorption.type cylinder
 _absorption.abscor1 0.01577
 
 _calculator.type crysta
+
+_edi.schema_version 6
+_edi.dataset_id wish
 
 _data_source.file_name 45350-3_8raw.xye
 
@@ -8340,21 +8342,17 @@ _data.intensity_meas_su
 
 data_wish_4_7
 
-_edi.schema_version 6
-_edi.dataset_id wish
-
 _experiment_type.sample_form "powder"
 _experiment_type.beam_mode "time-of-flight"
 _experiment_type.radiation_probe "neutron"
 _experiment_type.scattering_type "bragg"
-_experiment_type.dimensionality "1d"
-_experiment_type.polarisation "unpolarised"
+_experiment_type.dimensionality 1d
+_experiment_type.polarisation unpolarised
 
 _instrument.name WISH
 _instrument.facility ISIS
-
 _instrument.setup_twotheta_bank 121.66
-_instrument.calib_d_to_tof_offset -16.18(17)
+_instrument.calib_d_to_tof_offset -16.10(16)
 _instrument.calib_d_to_tof_linear 18665.3
 _instrument.calib_d_to_tof_quadratic -2.066
 _instrument.calib_d_to_tof_reciprocal 0
@@ -8372,40 +8370,42 @@ loop_
 _background.id
 _background.position
 _background.intensity
-1 9089.7529 0.251(15)
-2 10671.6523 0.285(10)
-3 12287.21 0.2206(70)
-4 14037.3975 0.1801(48)
-5 15451.0088 0.2557(42)
-6 16763.6504 0.2769(35)
-7 18076.291 0.1874(28)
-8 19456.2461 0.2659(30)
-9 20465.9688 0.2130(23)
-10 21879.5801 0.2010(20)
-11 23798.0566 0.3067(25)
-12 25447.2715 0.1980(15)
-13 28072.5508 0.1961(14)
-14 30058.3418 0.1962(14)
-15 32582.6504 0.2096(14)
-16 34804.0391 0.1975(17)
-17 37160.0625 0.2042(20)
-18 40323.8594 0.2275(17)
-19 46894.5391 0.1881(14)
-20 50630.5156 0.1806(16)
-21 54602.0938 0.1712(16)
-22 58439.043 0.1737(16)
-23 66519.8203 0.1933(19)
-24 75001.5 0.1973(23)
-25 83649.2188 0.1709(27)
-26 92770.3828 0.1691(35)
-27 101524.3047 0.1480(63)
-28 107313.3906 0.171(17)
+1 9089.7529 0.244(14)
+2 10671.6523 0.2942(99)
+3 12287.21 0.2208(68)
+4 14037.3975 0.1795(47)
+5 15451.0088 0.2577(41)
+6 16763.6504 0.2762(34)
+7 18076.291 0.1880(27)
+8 19456.2461 0.2650(29)
+9 20465.9688 0.2141(22)
+10 21879.5801 0.2019(19)
+11 23798.0566 0.3091(24)
+12 25447.2715 0.1989(15)
+13 28072.5508 0.1977(14)
+14 30058.3418 0.1978(13)
+15 32582.6504 0.2109(14)
+16 34804.0391 0.1984(16)
+17 37160.0625 0.2057(19)
+18 40323.8594 0.2290(17)
+19 46894.5391 0.1912(14)
+20 50630.5156 0.1826(16)
+21 54602.0938 0.1740(16)
+22 58439.043 0.1762(16)
+23 66519.8203 0.1958(18)
+24 75001.5 0.1992(23)
+25 83649.2188 0.1752(27)
+26 92770.3828 0.1690(35)
+27 101524.3047 0.1561(64)
+28 107313.3906 0.167(16)
 
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-y2cugamn4o12 0.11859(28)
-magnetic 0.11859(28)
+_linked_structure.enabled
+_linked_structure.weight_fraction
+y2cugamn4o12 0.11859 false .
+y2cugamn4o12_137_513 0.12162(27) true 1.0
 
 _peak_profile.cutoff_widths 20.001561138288608
 _peak_profile.function tof_jorgensen_von_dreele
@@ -8425,6 +8425,9 @@ _absorption.type cylinder
 _absorption.abscor1 0.02385
 
 _calculator.type crysta
+
+_edi.schema_version 6
+_edi.dataset_id wish
 
 _data_source.file_name 45350-4_7raw.xye
 
@@ -12481,19 +12484,15 @@ _data.intensity_meas_su
 
 data_wish_5_6
 
-_edi.schema_version 6
-_edi.dataset_id wish
-
 _experiment_type.sample_form "powder"
 _experiment_type.beam_mode "time-of-flight"
 _experiment_type.radiation_probe "neutron"
 _experiment_type.scattering_type "bragg"
-_experiment_type.dimensionality "1d"
-_experiment_type.polarisation "unpolarised"
+_experiment_type.dimensionality 1d
+_experiment_type.polarisation unpolarised
 
 _instrument.name WISH
 _instrument.facility ISIS
-
 _instrument.setup_twotheta_bank 152.827
 _instrument.calib_d_to_tof_offset -20.162
 _instrument.calib_d_to_tof_linear 20777
@@ -12513,39 +12512,41 @@ loop_
 _background.id
 _background.position
 _background.intensity
-1 11136.874 0.3537(66)
-2 13313.3877 0.2634(88)
-3 13313.388671875 0.2561(83)
-4 14906.5078 0.3356(52)
-5 16454.75 0.3306(43)
-6 17352.2812 0.3666(38)
-7 18743.4551 0.3368(29)
-8 20179.5078 0.2559(26)
-9 21368.7363 0.3382(28)
-10 22827.2266 0.2962(21)
-11 24644.7285 0.2940(21)
-12 26439.791 0.4012(27)
-13 28257.293 0.2804(16)
-14 31196.7109 0.2728(15)
-15 34034.4062 0.2708(16)
-16 37265.5195 0.2609(15)
-17 41214.6602 0.2573(19)
-18 44827.2266 0.2925(22)
-19 49830.9648 0.2900(22)
-20 52905.0117 0.2651(20)
-21 58204.9375 0.2490(19)
-22 62916.9805 0.2515(22)
-23 70186.9844 0.2555(27)
-24 74204.9375 0.2698(33)
-25 82103.2188 0.2683(34)
-26 91958.8672 0.2528(39)
-27 102712.0391 0.1778(75)
+1 11136.874 0.3555(64)
+2 13313.3877 0.2647(85)
+3 13313.388671875 0.2630(81)
+4 14906.5078 0.3337(50)
+5 16454.75 0.3317(41)
+6 17352.2812 0.3676(37)
+7 18743.4551 0.3369(28)
+8 20179.5078 0.2568(25)
+9 21368.7363 0.3387(27)
+10 22827.2266 0.2955(20)
+11 24644.7285 0.2970(20)
+12 26439.791 0.4077(26)
+13 28257.293 0.2824(16)
+14 31196.7109 0.2751(14)
+15 34034.4062 0.2732(15)
+16 37265.5195 0.2628(15)
+17 41214.6602 0.2613(19)
+18 44827.2266 0.2944(22)
+19 49830.9648 0.2917(21)
+20 52905.0117 0.2693(20)
+21 58204.9375 0.2519(19)
+22 62916.9805 0.2546(22)
+23 70186.9844 0.2582(27)
+24 74204.9375 0.2719(33)
+25 82103.2188 0.2720(33)
+26 91958.8672 0.2577(40)
+27 102712.0391 0.1837(76)
 
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-y2cugamn4o12 0.13364(33)
-magnetic 0.13364(33)
+_linked_structure.enabled
+_linked_structure.weight_fraction
+y2cugamn4o12 0.13364 false .
+y2cugamn4o12_137_513 0.13719(32) true 1.0
 
 _peak_profile.cutoff_widths 20.001561138288608
 _peak_profile.function tof_jorgensen_von_dreele
@@ -12565,6 +12566,9 @@ _absorption.type cylinder
 _absorption.abscor1 0.03634
 
 _calculator.type crysta
+
+_edi.schema_version 6
+_edi.dataset_id wish
 
 _data_source.file_name 45350-5_6raw.xye
 

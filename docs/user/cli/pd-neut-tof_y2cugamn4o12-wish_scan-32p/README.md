@@ -8,7 +8,8 @@ description: >-
 
 A **series of joint fits** of 32 temperatures, from 1 to 200 K. Each is a joint fit of four pairs of WISH detector banks,
 at 58, 90, 122 and 153°. Y<sub>2</sub>CuGaMn<sub>4</sub>O<sub>12</sub> is ferrimagnetic below 115 K, its moments
-along *c*, and along *a* it contracts on heating up to that temperature.
+along *c*, and along *a* it contracts on heating up to that temperature. One structure in the magnetic space group
+P4₂/nm′c′ holds the atoms and the moments; the crystal structure it was made from is kept, switched off.
 
 The data are measured. They are described in A. A. Belik, D. D. Khalyavin, Y. Matsushita and K. Yamaura, *Inorg. Chem.*
 **61**, 14428 (2022), [doi:10.1021/acs.inorgchem.2c02343](https://doi.org/10.1021/acs.inorgchem.2c02343).
