@@ -9,6 +9,11 @@
     "after": "60a11a456b12cb55c1f7e04c0c3f2feedf3b5ca91b11c403f376bc1cf6cc44dd",
     "description": "Herbertsmithite · Deuterated kagome antiferromagnet · Bérar-Baldinozzi asymmetry"
   },
+  "docs/user/cli/pd-neut-cwl_lamn-3t2/project/project.edi": {
+    "before": "f1fcaacb6e481e66ad2ef1fd1373176c130c44e6b0c6ccc8254a752e7393030c",
+    "after": "6f83d6890c0012e73647d29f796f23e5d44c4fdc698b909c06e66a1765f4e2ee",
+    "description": "Perovskite manganite · Crystallite size and strain · Stephens anisotropic strain"
+  },
   "docs/user/cli/pd-neut-cwl_lbco-hrpt/project/project.edi": {
     "before": "5898148607293d5d298bd619d43bf7bda5bb19b808b5d25f16eae690690d89e1",
     "after": "385c90a23d21be5fd9123e4b09db2fc8997bdbcc81b2fec3a4c4fef0e87cd297",

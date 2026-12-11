@@ -41,6 +41,7 @@ import contextlib
 import json
 import math
 import os
+import shutil
 import signal
 import sys
 import tempfile
@@ -879,7 +880,7 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
 
     A .zip project (edi ADR-0052) is never a command's output: without --output nothing is written
     back, as under --dry, and its archive is left as it was (Project.save() in Python rewrites it).
-    Calc passes ``save_output=False``: it saves the copy only once it has a series to write.
+    Calc passes ``save_output=False``: it makes its copy privately and publishes it when finished.
     """
     project = edi.Project.load(args.project)
     if getattr(args, 'output', None) and not args.dry:
@@ -1019,6 +1020,41 @@ def _calc_target(directory: str, project, experiment) -> Path:
     return path
 
 
+def _project_folder(project: str) -> str:
+    """The folder calc writes into: a project.edi names its folder, as Project.load reads it."""
+    path = Path(project)
+    return str(path.parent) if path.is_file() and path.suffix.lower() == '.edi' else project
+
+
+def _private_folder(output: str) -> Path:
+    """An empty folder for calc's copy beside its --output, so publishing it is a rename."""
+    parent = Path(output).absolute().parent
+    while not parent.is_dir():
+        parent = parent.parent
+    return Path(tempfile.mkdtemp(prefix=f'.{Path(output).name}.', dir=parent))
+
+
+def _publish(staged: Path, output: str, source: str, written: list[Path]) -> None:
+    """Make the finished copy the --output folder.
+
+    A new or empty folder is the staged copy, renamed. A folder already holding files is saved
+    over by the project writer from the project as loaded, as a save there would be, and the
+    documents calc wrote go into it.
+    """
+    target = Path(output)
+    if target.is_dir() and not any(target.iterdir()):
+        target.rmdir()
+    if not target.exists():
+        target.absolute().parent.mkdir(parents=True, exist_ok=True)
+        staged.replace(target)
+        return
+    edi.Project.load(source)._save_as_silent(str(target))
+    for path in written:
+        text = path.read_bytes().decode('utf-8')
+        _output.write_project_file(target, target / path.relative_to(staged), text, newline='')
+    shutil.rmtree(staged, ignore_errors=True)
+
+
 def _calc_written(args: argparse.Namespace, documents: dict) -> str:
     """What calc's human line says it wrote. A single crystal's intensities are never written."""
     if args.dry:
@@ -1041,8 +1077,7 @@ def run_calc(args: argparse.Namespace) -> int:
     # tree -- and any path outside it -- unchanged.
     # A single crystal has no _data_calc series: its calculated intensities are reported, not
     # written.
-    # With --output the copy is saved only after the calculation, so here only each name's file
-    # name is checked.
+    # With --output only each name's file name is checked here: the copy is made below.
     targets = (
         []
         if args.dry
@@ -1050,13 +1085,60 @@ def run_calc(args: argparse.Namespace) -> int:
             (
                 edi._experiment_file(project, experiment.name)
                 if output
-                else _calc_target(args.project, project, experiment)
+                else _calc_target(_project_folder(args.project), project, experiment)
             )
             if experiment.data is not None
             else None
             for experiment in blocks
         ]
     )
+    staged = None
+    if output and any(experiment.data is not None for experiment in blocks):
+        # The copy holds the project as loaded: it is saved before the calculation, in a private
+        # folder that becomes --output only once its series are written, so a refusal at any
+        # point leaves no --output.
+        staged = _private_folder(output)
+    try:
+        return _calc(args, project, blocks, targets, started, staged)
+    finally:
+        if staged is not None and staged.exists():
+            shutil.rmtree(staged, ignore_errors=True)
+
+
+def _write_series(
+    project: edi.Project, blocks: list, targets: list, pending: list, staged: Path | None
+) -> dict[Path, str]:
+    """Write each experiment document's calculated series, into the staged copy if there is one."""
+    if staged is not None:
+        targets = [
+            _calc_target(str(staged), project, experiment) if experiment.data is not None else None
+            for experiment in blocks
+        ]
+    series: dict[Path, dict[str, tuple]] = {}
+    for index, name, values in pending:
+        series.setdefault(targets[index], {})[name] = values
+    # Every document is made before any is written, each replaced whole as project output (edi
+    # ADR-0039), as the engine's calc does.
+    documents = {
+        path: edi._with_calculated_series(path.read_bytes().decode('utf-8'), banks)
+        for path, banks in series.items()
+    }
+    for path, text in documents.items():
+        _output.write_project_file(path.parent.parent, path, text, newline='')
+    return documents
+
+
+def _calc(
+    args: argparse.Namespace,
+    project: edi.Project,
+    blocks: list,
+    targets: list,
+    started: float,
+    staged: Path | None,
+) -> int:
+    """Calculate, write the series, publish a staged --output copy, and report."""
+    if staged is not None:
+        project._save_as_silent(str(staged))
     # ADR-0040: an experiment in auto background mode estimates its points or terms first when
     # its data or settings changed. The estimate is used in memory only, as crysta's calc does:
     # calc writes nothing but the calculated series, so authored text in the experiment files
@@ -1083,24 +1165,9 @@ def run_calc(args: argparse.Namespace) -> int:
         if not args.dry:
             values = (experiment.data.axis(), calculated)
             pending.append((index, experiment.name, values))
-    if output and pending:
-        # Everything is calculated: the copy is saved now, and the series go into its files.
-        project._save_as_silent(output)
-        targets = [
-            _calc_target(output, project, experiment) if experiment.data is not None else None
-            for experiment in blocks
-        ]
-    series: dict[Path, dict[str, tuple]] = {}
-    for index, name, values in pending:
-        series.setdefault(targets[index], {})[name] = values
-    # Every document is made before any is written, each replaced whole as project output (edi
-    # ADR-0039), as the engine's calc does.
-    documents = {
-        path: edi._with_calculated_series(path.read_bytes().decode('utf-8'), banks)
-        for path, banks in series.items()
-    }
-    for path, text in documents.items():
-        _output.write_project_file(path.parent.parent, path, text, newline='')
+    documents = _write_series(project, blocks, targets, pending, staged)
+    if staged is not None:
+        _publish(staged, args.output, args.project, list(documents))
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
     if getattr(args, 'report', 'machine') == 'human':
