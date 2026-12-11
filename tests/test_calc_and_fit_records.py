@@ -260,15 +260,12 @@ def _saved_as_loaded(source: Path, copy: Path) -> Path:
     return copy
 
 
-@pytest.mark.parametrize('destination', ['new', 'existing'])
-def test_calc_output_keeps_the_estimate_in_memory(tmp_path: Path, destination: str) -> None:
+def test_calc_output_keeps_the_estimate_in_memory(tmp_path: Path) -> None:
     source = _project(tmp_path / 'one', ('east',), 'single')
     path = source / 'experiments/east.edi'
     path.write_text(_auto(path.read_text()))
     expected = (_saved_as_loaded(source, tmp_path / 'loaded') / 'experiments/east.edi').read_text()
     output = tmp_path / 'kept'
-    if destination == 'existing':
-        _saved_as_loaded(source, output)
     result = _calc_into(source, output)
     assert result.returncode == 0, result.stderr[-500:]
     written = (output / 'experiments/east.edi').read_text()
@@ -352,10 +349,10 @@ def _state(path: Path) -> object:
     return path.read_bytes() if path.is_file() else _tree(path) if path.is_dir() else None
 
 
-@pytest.mark.parametrize('kind', ['itself', 'archive', 'file', 'folder', 'inside'])
-def test_calc_never_writes_over_an_input_or_a_path_that_is_not_a_project(
-    tmp_path: Path, kind: str
-) -> None:
+@pytest.mark.parametrize(
+    'kind', ['itself', 'archive', 'file', 'folder', 'empty', 'project', 'inside']
+)
+def test_calc_writes_only_into_a_new_folder(tmp_path: Path, kind: str) -> None:
     source = _project(tmp_path / 'one', ('east',), 'single')
     if kind == 'archive':
         command = ['export', str(source), '-o', str(tmp_path / 'one.zip')]
@@ -370,12 +367,29 @@ def test_calc_never_writes_over_an_input_or_a_path_that_is_not_a_project(
         output = tmp_path / 'other'
         output.mkdir()
         (output / 'notes.txt').write_text('kept\n')
+    elif kind == 'empty':
+        output = tmp_path / 'other'
+        output.mkdir()
+    elif kind == 'project':
+        output = _saved_as_loaded(source, tmp_path / 'other')
     else:
         output = source / 'kept'
     before = {path: _state(path) for path in (source, output)}
     result = _calc_into(source, output)
     assert result.returncode != 0
     assert '--output' in result.stderr
+    assert {path: _state(path) for path in before} == before
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
+        {path.name for path in before if path.parent == tmp_path} | {'one'}
+    )
+
+
+def test_fit_output_writes_only_into_a_new_folder(tmp_path: Path) -> None:
+    # The saved copy is the folder the fit writes into, so it is refused before anything runs.
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    output = _saved_as_loaded(source, tmp_path / 'other')
+    before = {path: _state(path) for path in (source, output)}
+    assert cli.main(['fit', str(source), '--output', str(output)]) != 0
     assert {path: _state(path) for path in before} == before
 
 
@@ -417,37 +431,25 @@ def test_calc_output_calculates_the_project_as_loaded(
     assert '_data_calc' in (tmp_path / 'kept/experiments/standard.edi').read_text()
 
 
-def test_a_failed_calc_leaves_an_existing_output_as_it_was(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize('contents', [(), ('notes.txt',)])
+def test_calc_refuses_an_output_made_while_it_ran(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, contents: tuple
 ) -> None:
-    # The existing output is never saved over piece by piece, and a failure as the finished copy
-    # takes its place puts it back.
+    # Checked again as the copy is published: a folder made meanwhile is left as it is.
     source = _project(tmp_path / 'one', ('east',), 'single')
-    output = _saved_as_loaded(source, tmp_path / 'kept')
-    before = _tree(output)
-    # The source moved on since that output was made, so any save into it would show.
-    native = source / 'experiments/east.edi'
-    native.write_text(
-        native.read_text().replace('_background.origin 5001', '_background.origin 5002')
-    )
-    original_write = cli._output.write_project_file
-    original_replace = Path.replace
+    output = tmp_path / 'kept'
+    original = cli._write_series
 
-    def write(root, path, *rest, **options):
-        if output.absolute() in Path(path).absolute().parents:
-            raise OSError('the disk is full')
-        return original_write(root, path, *rest, **options)
+    def write_series(*arguments):
+        written = original(*arguments)
+        output.mkdir()
+        for name in contents:
+            (output / name).write_text('kept\n')
+        return written
 
-    def replace(self, target):
-        if self.name.startswith('.kept.') and not self.name.startswith('.kept.previous.'):
-            raise OSError('the disk is full')
-        return original_replace(self, target)
-
-    monkeypatch.setattr(cli._output, 'write_project_file', write)
-    monkeypatch.setattr(Path, 'replace', replace)
-    with pytest.raises(OSError, match='disk is full'):
-        cli.main(['calc', str(source), '--output', str(output)])
-    assert _tree(output) == before
+    monkeypatch.setattr(cli, '_write_series', write_series)
+    assert cli.main(['calc', str(source), '--output', str(output)]) != 0
+    assert sorted(path.name for path in output.iterdir()) == list(contents)
     assert sorted(path.name for path in tmp_path.iterdir()) == ['kept', 'one']
 
 
