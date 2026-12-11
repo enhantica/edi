@@ -51,6 +51,7 @@ Column {
             HeaderLabel {
                 horizontalAlignment: Text.AlignHCenter
                 uid: "linked_structure.magnetic_d_min"
+                withUnits: true
             }
         }
 

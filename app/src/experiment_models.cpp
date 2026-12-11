@@ -810,13 +810,13 @@ bool MagneticReflectionListModel::setMode(int row, const QString& mode) {
             return false;  // nothing derived to start from: a d has to be typed in Manual first
         }
     }
-    return editor_.apply(change, true).isEmpty();
+    return editor_.apply_undoable(change).isEmpty();
 }
 
 bool MagneticReflectionListModel::setMinD(int row, double d) {
     edi::LinkedStructure* link = linkAt(row);
     if (link == nullptr || link->magnetic_d_min_mode.value() != "manual" || !std::isfinite(d) || d <= 0.0) return false;
-    return editor_.apply(edi::Edit::assign(link->magnetic_d_min, std::optional<double>(d)), true).isEmpty();
+    return editor_.apply_undoable(edi::Edit::assign(link->magnetic_d_min, std::optional<double>(d))).isEmpty();
 }
 
 LinkedStructureListModel::LinkedStructureListModel(edi::Project& project, edi::ExperimentBase& experiment,
