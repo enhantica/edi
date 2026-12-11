@@ -4183,7 +4183,8 @@ void DemoDriver::trace_wait_tab(int request, int attempts, const std::function<v
         fail(QStringLiteral("step %1: the selected tab did not reach a frame").arg(steps_[current_].image));
         return;
     }
-    window_.requestUpdate();
+    // Through the render loop: a bare window update request draws nothing once a view has stopped changing.
+    window_.update();
     QTimer::singleShot(16, this, [this, request, attempts, next] { trace_wait_tab(request, attempts - 1, next); });
 }
 
