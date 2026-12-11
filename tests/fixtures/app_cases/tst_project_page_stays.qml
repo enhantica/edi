@@ -7,7 +7,8 @@ import EasyApplication.Gui.Globals as EaGlobals
 import edi.app
 
 // The Project page stays when one project replaces another (edi ADR-0052): what the old project showed, or had under
-// way, goes, and the Load menu stays open.
+// way, goes, and the Load menu stays open. Its sidebar stays as the user left it: the tab, the groups open, the row and
+// the scroll; the other pages start over (the owner, 2026-12-11).
 TestCase {
     id: test
 
@@ -56,7 +57,8 @@ TestCase {
     function tab(name) {
         return findChild(find("workflow.project.sidebarHost") ?? window, name);
     }
-    function test_b_extra_and_text_start_over_on_main() {
+    // Before 2026-12-11 Extra and Text gave way to Main on another project; now the tab the user chose stays.
+    function test_b_extra_and_text_stay_on_another_project() {
         const rules = ["iucr_19", "iucr_99"];
         Session.project.suRule = Session.project.suRule === rules[0] ? rules[1] : rules[0];
         for (const name of ["sideBar.tab.extras", "sideBar.tab.text"]) {
@@ -65,7 +67,7 @@ TestCase {
             button.checked = true;
             wait(300);
             replace();
-            verify(!button.checked, name + " gives way to Main");
+            verify(button.checked, name + " stays");
         }
         const edited = Session.project.suRule;
         tab("sideBar.tab.extras").checked = true;
@@ -109,14 +111,19 @@ TestCase {
         tryVerify(() => !create.visible, 5000);
         verify(!EaGlobals.Vars.showProjectDescriptionDialog);
     }
-    function test_e_groups_start_as_on_a_new_page() {
+    // Before 2026-12-11 the groups started as on a new page (Project open, Examples and Recent projects folded); now
+    // each stays as the user left it.
+    function test_e_groups_stay_as_left() {
+        tab("sideBar.tab.basic").checked = true;
         const examples = find("group.examples"), recent = find("group.recentProjects"), started = find("group.getStarted");
         examples.collapsed = false;
         started.collapsed = true;
+        const recentFolded = recent.collapsed;
         replace();
-        verify(examples.collapsed);
-        verify(recent.collapsed);
-        verify(!started.collapsed);
+        verify(!examples.collapsed);
+        compare(recent.collapsed, recentFolded);
+        verify(started.collapsed);
+        started.collapsed = false;
     }
     function test_f_a_create_under_way_is_dropped() {
         const started = find("group.getStarted"), life = started.createLife;
@@ -197,5 +204,41 @@ TestCase {
         compare(find("project.description").text, "its own description");
         verify(Session.openProject(lbco), Session.lastError);
         compare(find("project.name").text, Session.project.name);
+    }
+    // A project opened from a group's row: the group stays open at that row and the sidebar where it was.
+    function openFromRow(groupName, listName, index) {
+        tab("sideBar.tab.basic").checked = true;
+        const group = find(groupName);
+        group.collapsed = false;
+        const list = find(listName);
+        tryVerify(() => list.count > 1, 10000);
+        const row = list.itemAtIndex(index);
+        verify(row, `${listName} row ${index}`);
+        const before = Session.project;
+        const top = group.mapToItem(window.contentItem, 0, 0).y;
+        mouseClick(row);
+        tryVerify(() => Session.project !== null && Session.project !== before, 30000, "the row's project opens");
+        wait(300);
+        verify(!group.collapsed, `${groupName} stays open`);
+        fuzzyCompare(group.mapToItem(window.contentItem, 0, 0).y, top, 0.5, "the sidebar keeps its scroll");
+        return list;
+    }
+    function test_j_an_example_keeps_its_group() {
+        const shown = openFromRow("group.examples", "examples.list", 1);
+        compare(shown.currentIndex, 1, "the row opened stays current");
+    }
+    function test_k_a_recent_project_keeps_its_group() {
+        verify(Session.openProject(y2o3), Session.lastError);
+        verify(Session.openProject(lbco), Session.lastError);
+        const list = openFromRow("group.recentProjects", "recentProjects.list", 1);
+        compare(list.currentIndex, 1, "the row opened stays current");
+    }
+    function test_l_another_page_starts_over() {
+        AppState.open(AppState.Page.Structure);
+        tryVerify(() => find("workflow.structure.sidebarHost") !== null, 20000);
+        const host = find("workflow.structure.sidebarHost");
+        replace();
+        tryVerify(() => find("workflow.structure.sidebarHost") !== null && find("workflow.structure.sidebarHost") !== host, 20000, "the Structure page is made anew");
+        AppState.open(AppState.Page.Project);
     }
 }
