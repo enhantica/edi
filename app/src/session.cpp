@@ -3,6 +3,7 @@
 #include "example_list_model.hpp"
 #include "online_fetch.hpp"
 #include "load_attempt.hpp"
+#include "file_places.hpp"
 #include "irrep_label.hpp"
 #include "label_case.hpp"
 #include "label_registry.hpp"
@@ -505,7 +506,9 @@ bool Session::openProject(const QUrl& location) {
     // A stale outer Open neither reports its successor's error as its own nor
     // decorates that successor. False does not imply no partial adoption.
     if(!receiver || replacement_generation_!=binding || project_!=before)return false;
-    const auto message=last_error_.isEmpty()?tr("The project at %1 could not be opened").arg(location.toLocalFile().isEmpty()?location.toString():location.toLocalFile()):last_error_;
+    auto message=last_error_.isEmpty()?tr("The project at %1 could not be opened").arg(location.toLocalFile().isEmpty()?location.toString():location.toLocalFile()):last_error_;
+    // A data, structure or experiment file dropped on the window.
+    if(QFileInfo(location.toLocalFile()).isFile())message=refusal_in_place(message,location.toLocalFile(),LoadPlace::Project);
     if(!receiver || replacement_generation_!=binding || project_!=before)return false;
     emit loadFailed(message, report(&attempt));
     return false;
@@ -1570,7 +1573,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
             if (const QString changed = project_->seriesFileChanged(operation.inputs, false); !changed.isEmpty())
                 throw edi::IoError(changed.toStdString());
         }
-        edi::adopt_saved_project(*copy, staged.folder.toStdString());
+        edi::adopt_saved_project(*copy, staged.folder.toStdString(), &migratedResults);
         staged.project = std::move(copy);
     } catch (const std::exception& refusal) {
         if (!staged.root.isEmpty()) {

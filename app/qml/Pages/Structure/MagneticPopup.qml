@@ -774,6 +774,42 @@ AppDialog {
                     }
                     onWidthChanged: forceLayout()
                     onShownWidthsChanged: forceLayout()
+                    // What Add creates, a group of its own (owner, 2026-11-28). It comes first, as it alone changes which
+                    // selectors follow it, so nothing left of it moves (the owner, 2026-12-10).
+                    BoundedToolbarComboBox {
+                        objectName: "magnetic.parameters"
+                        enabled: popup.addRequest === 0
+                        allocatedWidth: popup.availableWidth
+                        baseToolTip: popup.irrepRefusal !== "" ? qsTr("Symmetry modes are not available here: %1").arg(popup.irrepRefusal) : qsTr("What describes each new structure: the moments its group allows at each site, or the amplitudes of symmetry modes")
+                        toolTip: displayText + "\n" + baseToolTip
+                        model: [qsTr("Moments"), qsTr("Symmetry modes")]
+                        closedTexts: [qsTr("parameters: Moments"), qsTr("parameters: Symmetry modes")]
+                        disabledEntries: popup.irrepRefusal !== "" ? [1] : []
+                        fitShown: true
+                        shownIndex: popup.symmetryModes ? 1 : 0
+                        onActivated: index => popup.chooseParameters(index === 1)
+                    }
+                    BoundedToolbarComboBox {
+                        objectName: "magnetic.isotropy"
+                        visible: popup.symmetryModes
+                        allocatedWidth: popup.availableWidth
+                        baseToolTip: popup.isotropyToolTip
+                        // The shown choice, then the rule in three short lines (the owner, 2026-12-03, edi-feedback #155).
+                        toolTip: displayText + "\n" + baseToolTip
+                        model: [qsTr("Any"), qsTr("Only")]
+                        closedTexts: [qsTr("isotropy: Any"), qsTr("isotropy: Only")]
+                        fitShown: true
+                        enabled: !popup.found || (popup.found.isotropyRefusal ?? "") === ""
+                        shownIndex: popup.isotropyOnly ? 1 : 0
+                        onActivated: index => {
+                            popup.isotropyOnly = index === 1;
+                            popup.selected = popup.selected.filter(i => popup.selectable(i));
+                        }
+                    }
+                    Item {
+                        width: toolbar.groupGap
+                        height: 1
+                    }
                     BoundedToolbarComboBox {
                         // Levels, net moment and start filter or set up what a search shows, so they stay open while it runs:
                         // a click on one ends a k edit, which starts the search, and must still open it.
@@ -801,41 +837,6 @@ AppDialog {
                             popup.netMoment = index;
                             popup.selected = popup.selected.filter(i => popup.selectable(i));
                         }
-                    }
-                    BoundedToolbarComboBox {
-                        objectName: "magnetic.isotropy"
-                        visible: popup.symmetryModes
-                        allocatedWidth: popup.availableWidth
-                        baseToolTip: popup.isotropyToolTip
-                        // The shown choice, then the rule in three short lines (the owner, 2026-12-03, edi-feedback #155).
-                        toolTip: displayText + "\n" + baseToolTip
-                        model: [qsTr("Any"), qsTr("Only")]
-                        closedTexts: [qsTr("isotropy: Any"), qsTr("isotropy: Only")]
-                        fitShown: true
-                        enabled: !popup.found || (popup.found.isotropyRefusal ?? "") === ""
-                        shownIndex: popup.isotropyOnly ? 1 : 0
-                        onActivated: index => {
-                            popup.isotropyOnly = index === 1;
-                            popup.selected = popup.selected.filter(i => popup.selectable(i));
-                        }
-                    }
-                    Item {
-                        width: toolbar.groupGap
-                        height: 1
-                    }
-                    // What Add creates, a group of its own (owner, 2026-11-28).
-                    BoundedToolbarComboBox {
-                        objectName: "magnetic.parameters"
-                        enabled: popup.addRequest === 0
-                        allocatedWidth: popup.availableWidth
-                        baseToolTip: popup.irrepRefusal !== "" ? qsTr("Symmetry modes are not available here: %1").arg(popup.irrepRefusal) : qsTr("What describes each new structure: the moments its group allows at each site, or the amplitudes of symmetry modes")
-                        toolTip: displayText + "\n" + baseToolTip
-                        model: [qsTr("Moments"), qsTr("Symmetry modes")]
-                        closedTexts: [qsTr("parameters: Moments"), qsTr("parameters: Symmetry modes")]
-                        disabledEntries: popup.irrepRefusal !== "" ? [1] : []
-                        fitShown: true
-                        shownIndex: popup.symmetryModes ? 1 : 0
-                        onActivated: index => popup.chooseParameters(index === 1)
                     }
                     BoundedToolbarComboBox {
                         objectName: "magnetic.startMoments"
@@ -1040,7 +1041,11 @@ AppDialog {
                         delegate: TableRow {
                             id: listRow
                             required property int modelData
-                            readonly property var data_: popup.nodes[modelData]
+                            // A row outlives its group for a moment when another search replaces the groups.
+                            readonly property var data_: popup.nodes[modelData] ?? ({
+                                    bns: "",
+                                    moments: ""
+                                })
                             objectName: `magnetic.listRow.${listRow.index}`
                             readonly property bool tutorialKeepClear: true
                             HoverHandler {

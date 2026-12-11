@@ -1160,7 +1160,8 @@ qreal JKQTMathTextGetFontStrikoutPos(const QFont &f, QPaintDevice *pd)
 
 QFont JKQTMathTextResolveFont(const QFont& font, const QPaintDevice* device)
 {
-    QFont resolved(font, device);
+    // Qt reads the resolution from the device, so it must not be null.
+    QFont resolved = device ? QFont(font, device) : font;
     if (resolved.family() == QStringLiteral("Edi Mono")) {
         resolved.setFixedPitch(true);
         resolved.setWeight(QFont::Normal);

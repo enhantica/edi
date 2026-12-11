@@ -24,11 +24,20 @@ EaComponents.ListViewParameter {
     // The name the popup shows: its `.edi` full name, where it is an item.
     property string derivedName: ""
     property string shortName: ""
-    nameSegments: shortName === "" ? [] : [
+    // A fitted parameter the value is derived from: the popup's first line takes its icons and row label.
+    property ParameterItem sourceItem: null
+    readonly property string categoryIcon: uid === "" ? "" : ParameterNames.categoryIcon(uid.split(".")[0], Session.categoryIcon(uid.split(".")[0]))
+    readonly property var nameIcons: sourceItem ? ParameterNames.segments(sourceItem).slice(0, -1) : categoryIcon === "" ? [] : [
+        {
+            icon: categoryIcon,
+            color: String(EaStyle.Colors.themeForegroundMinor)
+        }
+    ]
+    nameSegments: shortName === "" ? [] : nameIcons.concat([
         {
             text: shortName
         }
-    ]
+    ])
     // The item's `.edi` identity, `category.name`, for its documentation link.
     property string uid: ""
     property string derivedUnits: ""
@@ -96,10 +105,11 @@ EaComponents.ListViewParameter {
             // The unit inside the field, as in a parameter's own popup.
             rightPadding: unit.width
             readOnly: !cell.editable
-            readonly property real room: width - leftPadding - rightPadding
+            horizontalAlignment: TextInput.AlignRight
+            // The popup widens the field to the whole value, so it is never drawn smaller.
+            font.pixelSize: EaStyle.Sizes.fontPixelSize
             fullText: cell.menuValue
-            font.pixelSize: cell.editable ? EaStyle.Sizes.fontPixelSize : NumberText.fittedPixelSize(text, room, valueMetrics)
-            shortened: !activeFocus && (text !== fullText || font.pixelSize < EaStyle.Sizes.fontPixelSize)
+            shortened: !activeFocus && text !== fullText
             property string refusal: ""
             warned: refusal !== ""
             property bool edited: false
@@ -131,21 +141,15 @@ EaComponents.ListViewParameter {
                     cell.committed(Number(text));
                 text = cell.editText;
             }
-            FontMetrics {
-                id: valueMetrics
-                font.family: field.font.family
-                font.pixelSize: EaStyle.Sizes.fontPixelSize
-            }
             PlaceholderText {
                 id: unit
                 x: field.width - width
-                height: field.height
+                topPadding: field.topPadding
                 leftPadding: text !== "" ? EaStyle.Sizes.fontPixelSize * 0.5 : 0
                 rightPadding: EaStyle.Sizes.fontPixelSize * 0.75
-                verticalAlignment: Text.AlignVCenter
                 font.family: field.font.family
                 font.pixelSize: EaStyle.Sizes.fontPixelSize
-                color: EaStyle.Colors.sideBarButtonForeground
+                color: field.placeholderTextColor
                 text: cell.units
                 textFormat: Text.RichText
             }

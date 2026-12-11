@@ -334,7 +334,10 @@ EaElements.StatusBar {
         readonly property int patternUpdates: bar.fit !== null ? bar.fit.patternUpdates : -1
         readonly property int scanPatternUpdates: bar.fit !== null ? bar.fit.scanPatternUpdates : 0
         readonly property string scanShownFile: bar.fit !== null ? bar.fit.scanShownFile : ""
-        readonly property list<FitStatusItem> items: [statusItem, filesItem, okItem, failedItem, iterationsItem, timeItem, etaItem, chiItem]
+        readonly property list<FitStatusItem> items: [statusItem, chiItem, filesItem, okItem, failedItem, iterationsItem, timeItem, etaItem]
+        // Each fit that starts gives the values their own widths again; while it runs and after, they only widen.
+        property int runs: 0
+        onRunningChanged: if (running) ++runs
         // The area's width with every key shown and with none: what the bar measures, whatever it shows now.
         readonly property real labelledWidth: ApplicationInfo.statusMeasuredWidth(false)
         readonly property real compactWidth: ApplicationInfo.statusMeasuredWidth(true)
@@ -379,9 +382,23 @@ EaElements.StatusBar {
             visible: !AppSizes.compact && !bar.onHome
             anchors.verticalCenter: parent.verticalCenter
             spacing: fitArea.spacing
-            // The values shown, for what reads them.
+            // The values shown, for what reads them. χ² comes first: it changes width with every pattern of a scan, and
+            // the values right of it keep their widths, so nothing to its left moves (the owner, 2026-12-10).
             readonly property string text: ApplicationInfo.statusFitValues()
 
+            FitStatusItem {
+                id: chiItem
+                shown: bar.fit !== null && valueText !== ""
+                showKey: bar.keysFit
+                keyIcon: "ed:fit-agreement-2"
+                keyText: qsTr("χ²")
+                holdKey: fitArea.runs
+                reservedText: fitArea.scanning ? "000.00" : ""
+                // The values before and after the fit with no spaces round the arrow (the owner, 2026-10-13).
+                valueText: bar.fit ? bar.fit.goodnessOfFit.replace(/\s*→\s*/g, "→") : ""
+                // Its degrees of freedom count the Pawley intensities, which the fit varies (edi ADR-0114 §5).
+                ToolTip.text: (fitArea.scanSummary ? qsTr("Reduced χ² over the scan's files, least to greatest") : qsTr("Reduced χ², before and after the fit")) + (bar.project && bar.project.parameters.pawleyCount > 0 ? qsTr("; its degrees of freedom count the Pawley intensities") : "")
+            }
             FitStatusItem {
                 id: filesItem
                 shown: fitArea.scanSummary
@@ -397,6 +414,8 @@ EaElements.StatusBar {
                 showKey: bar.keysFit
                 keyIcon: "ed:files-whose-fit-converged"
                 keyText: qsTr("OK")
+                holdKey: fitArea.runs
+                reservedText: bar.fit ? "0".repeat(String(bar.fit.scanTotal).length) : ""
                 valueText: bar.fit ? String(bar.fit.scanOk) : ""
                 iconColor: bar.fit && bar.fit.scanOk > 0 ? EaStyle.Colors.green : EaStyle.Colors.statusBarIconForeground
                 valueColor: bar.fit && bar.fit.scanOk > 0 ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
@@ -408,6 +427,8 @@ EaElements.StatusBar {
                 showKey: bar.keysFit
                 keyIcon: "ed:close"
                 keyText: qsTr("Failed")
+                holdKey: fitArea.runs
+                reservedText: okItem.reservedText
                 valueText: bar.fit ? String(bar.fit.scanFailed) : ""
                 iconColor: bar.fit && bar.fit.scanFailed > 0 ? EaStyle.Colors.red : EaStyle.Colors.statusBarIconForeground
                 valueColor: bar.fit && bar.fit.scanFailed > 0 ? EaStyle.Colors.red : EaStyle.Colors.themeForeground
@@ -428,28 +449,22 @@ EaElements.StatusBar {
                 showKey: bar.keysFit
                 keyIcon: "ed:fit-time"
                 keyText: qsTr("Time")
+                holdKey: fitArea.runs
+                reservedText: fitArea.running ? "000s" : ""
                 valueText: bar.fit ? bar.fit.elapsed : ""
                 ToolTip.text: fitArea.running ? qsTr("Time since the fit started") : qsTr("Time the fit took")
             }
             FitStatusItem {
                 id: etaItem
-                shown: fitArea.scanning && valueText !== ""
+                // From the scan's start, empty until the first estimate, so its arrival moves nothing.
+                shown: fitArea.scanning
                 showKey: bar.keysFit
                 keyIcon: "ed:time-remaining"
                 keyText: qsTr("ETA")
+                holdKey: fitArea.runs
+                reservedText: "000s"
                 valueText: bar.fit ? bar.fit.eta : ""
                 ToolTip.text: qsTr("Time the scan's remaining files will take")
-            }
-            FitStatusItem {
-                id: chiItem
-                shown: bar.fit !== null && valueText !== ""
-                showKey: bar.keysFit
-                keyIcon: "ed:fit-agreement-2"
-                keyText: qsTr("χ²")
-                // The values before and after the fit with no spaces round the arrow (the owner, 2026-10-13).
-                valueText: bar.fit ? bar.fit.goodnessOfFit.replace(/\s*→\s*/g, "→") : ""
-                // Its degrees of freedom count the Pawley intensities, which the fit varies (edi ADR-0114 §5).
-                ToolTip.text: (fitArea.scanSummary ? qsTr("Reduced χ² over the scan's files, least to greatest") : qsTr("Reduced χ², before and after the fit")) + (bar.project && bar.project.parameters.pawleyCount > 0 ? qsTr("; its degrees of freedom count the Pawley intensities") : "")
             }
         }
         // Every pattern, display catches up: the patterns drawn of those the scan has sent, while some wait.

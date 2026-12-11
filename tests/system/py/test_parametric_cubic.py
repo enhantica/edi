@@ -2,7 +2,6 @@
 
 import csv
 import json
-import math
 import os
 import shutil
 import subprocess
@@ -292,46 +291,6 @@ def parallel_fit_rows(root):
     return rows
 
 
-def assert_parallel_fit_row(reference, candidate):
-    if reference == candidate:
-        return
-    floor = 512 * math.ulp(1.0)
-    chi_square = 'fit_result.reduced_chi_square'
-    assert 0 <= float(reference[chi_square]) <= floor**2, (
-        'Across CLI hosts and thread counts all nonzero-residual rows must be identical'
-    )
-    assert 0 <= float(candidate[chi_square]) <= floor**2, (
-        'Every differing row still recovers the noiseless observations to roundoff'
-    )
-    exact_reference, exact_candidate = dict(reference), dict(candidate)
-    for row in (exact_reference, exact_candidate):
-        del row[chi_square]
-        assert int(row.pop('fit_result.iterations')) > 0, (
-            'Each host must perform real fit work at the noiseless limit'
-        )
-    for key in (
-        'phase.cell.length_a',
-        'phase.atom_site.A.adp_iso',
-        'zeta.linked_structure.phase.scale',
-    ):
-        left, right = float(exact_reference.pop(key)), float(exact_candidate.pop(key))
-        assert right == pytest.approx(left, rel=32 * math.ulp(1.0), abs=0), (
-            f'Both hosts must recover the same noiseless physical parameter {key}'
-        )
-        for row in (exact_reference, exact_candidate):
-            assert 0 <= float(row.pop(key + '.uncertainty')) <= floor, (
-                f'The noiseless parameter uncertainty {key} must remain at roundoff'
-            )
-    for key in ('fit_result.r_p', 'fit_result.r_wp', 'fit_result.r_bragg.phase'):
-        for row in (exact_reference, exact_candidate):
-            assert 0 <= float(row.pop(key)) <= floor, (
-                f'The noiseless quality factor {key} must remain at roundoff'
-            )
-    assert exact_reference == exact_candidate, (
-        'Noiseless rows must keep identical fit decisions, identities and remaining values'
-    )
-
-
 def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
     root = tmp_path / 'scan'
     project = stage_scan_cubic(root, 'sequential')
@@ -352,27 +311,19 @@ def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
     default_cli = FIXTURE.parents[2] / 'build/ci/cli/easydiffraction'
     native = Path(os.environ.get('EDI_CLI_EXECUTABLE', default_cli))
     assert native.is_file(), 'The stored batch needs a real native Edi CLI'
-    observed = []
-    native_command = [str(native.resolve())]
-    for label, command, threads, batch in (
-        ('one', native_command, '1', 2),
-        ('four', native_command, '4', 2),
-        ('python', [sys.executable, '-m', 'edi'], '4', 2),
-        ('chain', native_command, '4', 1),
-    ):
-        if batch == 1:
-            reopened.analysis.sequential_fit.parallel_fits = 1
-            reopened.save()
-        target = tmp_path / label
+    hosts = {'native': [str(native.resolve())], 'python': [sys.executable, '-m', 'edi']}
+
+    def fit_saved_batch(host, threads, batch):
+        target = tmp_path / f'{host}-{threads}-batch-{batch}'
         run = subprocess.run(
             [
-                *command,
+                *hosts[host],
                 'fit',
                 str(root),
                 '--output',
                 str(target),
                 '--threads',
-                threads,
+                str(threads),
                 '--verbosity',
                 'off',
             ],
@@ -385,16 +336,46 @@ def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
             'The real CLI must fit the stored Sequential scan: ' + run.stderr
         )
         assert engine.Project.load(target).analysis.sequential_fit.parallel_fits == batch, (
-            'Every CLI Save output must reopen with the original persisted batch size'
+            'Every CLI Save keeps the saved batch even when the run uses fewer cores'
         )
         rows = parallel_fit_rows(target)
         assert [row['file_path'] for row in rows] == list(POINT_FILES), (
             'Sequential results contain all five ordered points, including the final batch'
         )
-        observed.append(rows)
-    for reference, four_threads, python_host in zip(*observed[:3], strict=True):
-        assert_parallel_fit_row(reference, four_threads)
-        assert_parallel_fit_row(reference, python_host)
-    assert [row['fit_result.iterations'] for row in observed[1]] != [
-        row['fit_result.iterations'] for row in observed[3]
-    ], 'With four worker threads, changing only the saved batch size must alter the fit work'
+        return rows
+
+    # Exercise every budget through the number of scan points, including odd budgets.
+    batch_two = {
+        (host, threads): fit_saved_batch(host, threads, batch=2)
+        for host in hosts
+        for threads in range(1, len(POINT_FILES) + 1)
+    }
+    analysis = root / 'analysis/analysis.edi'
+    analysis.write_text(
+        cases.replace_line(
+            analysis.read_text(),
+            '_sequential_fit.parallel_fits 2',
+            '_sequential_fit.parallel_fits 1',
+        )
+    )
+    assert engine.Project.load(root).analysis.sequential_fit.parallel_fits == 1, (
+        'The explicit batch-one control reopens as a pure chain'
+    )
+
+    batch_one = {host: fit_saved_batch(host, 1, batch=1) for host in hosts}
+    chain_at_four = fit_saved_batch('native', 4, batch=1)
+    assert batch_one['native'] == batch_one['python'], (
+        'The explicit one-core chain produces identical rows on both CLI hosts'
+    )
+    for host in hosts:
+        assert batch_two[host, 1] == batch_one[host], (
+            f'{host} clamps to one core and matches every row of the explicit chain'
+        )
+    for (host, threads), rows in batch_two.items():
+        if threads >= 2:
+            assert rows == batch_two['native', 2], (
+                f'{host} with {threads} cores must match every row for the saved batch of two'
+            )
+    assert [row['fit_result.iterations'] for row in batch_two['native', 4]] != [
+        row['fit_result.iterations'] for row in chain_at_four
+    ], 'Changing only the saved batch size must change the CLI witness relative to a pure chain'

@@ -225,7 +225,9 @@ def add_selected(tmp_path, capture, parent, site, element, bns, amplitude):
     graph = edi.magnetic_candidate_graph(project, 'cosio', wanted_waves, [site])
     matching = [i for i, node in enumerate(graph.nodes) if node['bns'] == bns]
     assert len(matching) == 1, 'The selected arms produce the published BNS class'
-    names = edi.add_magnetic_candidates(project, 'cosio', graph, matching, False)['added']
+    names = edi.add_magnetic_candidates(
+        project, 'cosio', graph, matching, start_moments=False, parameters='modes'
+    )['added']
     assert len(names) == 1, 'The exact published class adds one child'
     child = project.structures[names[0]]
     parameters = [p for p in child.parameters if p.name == 'value' and p.units == 'bohr_magnetons']

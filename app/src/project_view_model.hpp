@@ -1560,7 +1560,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // may eagerly drain only an idle old owner; active stacks unwind normally.
     struct PublicationScope {
         ProjectViewModel& owner;
-        explicit PublicationScope(ProjectViewModel& value) noexcept : owner(value) { ++owner.publication_depth_; }
+        // A user action starts at the outermost scope: the undo steps it adds are counted from here.
+        explicit PublicationScope(ProjectViewModel& value) noexcept : owner(value) {
+            if (owner.publication_depth_++ == 0) owner.action_undo_base_ = owner.undo_history_.size();
+        }
         ~PublicationScope() {
             if (--owner.publication_depth_ == 0 && owner.retired_) owner.deleteLater();
         }
@@ -1773,6 +1776,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     edi::ExperimentTypeTokens new_experiment_type_;
     bool can_undo_ = false;
     void syncUndo();
+    // A change the user just made whose calculation has not come back yet. When that calculation is refused and the
+    // one before it was not, the change is undone and the reason shown in the message window; a project that cannot
+    // be calculated when it opens keeps the text over its chart (the owner, 2026-12-10).
+    struct EditCalculation {
+        std::size_t undo_base = 0;     // the undo history's length before the action that made the change
+        std::uint64_t generation = 0;  // the calculation the change asked for
+    };
+    std::optional<EditCalculation> edit_calculation_;
+    std::size_t action_undo_base_ = 0;
+    bool calculation_refused_ = false;
+    void undoRefusedEdit(const EditCalculation& edit, const QString& reason);
     BlockText* metadata_text_;
     CategoryListModel* categories_ = nullptr;
     CategoryListModel* report_categories_ = nullptr;

@@ -11192,7 +11192,8 @@ QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
     const auto parameter = panelUsageDeferredMemberCall(f, names, "parameterIcon", [&] {
         return QJSValueList{panelUsageRead(f, item, "name"), category};
     });
-    if (!parameter.strictlyEquals(QJSValue(QStringLiteral("")))) panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", parameter}, {"color", minor}})}); });
+    // A moment component's own icon is its category's, drawn once.
+    if (!parameter.strictlyEquals(QJSValue(QStringLiteral(""))) && !(moment && parameter.strictlyEquals(categoryIcon))) panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", parameter}, {"color", minor}})}); });
     panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"text", panelUsageRead(f, item, "shortName")}})}); }); return pieces;
 }
 QJSValue ApplicationInfo::blockNamesShown() const {
@@ -11908,17 +11909,6 @@ QJSValue ApplicationInfo::parameterFieldValue(bool error) const {
         });
     }
     return panelUsageRead(f, panelUsageContextRead(f, "parameter"), field);
-}
-void ApplicationInfo::parameterFieldMenu(const QJSValue& parent) const {
-    const auto f = panelUsageEngine(this);
-    if (panelUsageContextRead(f, "contextMenu").isNull()) {
-        const auto component = panelUsageContextRead(f, "contextMenuComponent"); panelUsageContextWrite(f, "contextMenu", panelUsageMemberCall(f, component, "createObject", {parent}));
-    }
-    projectInvoke(f, "contextMenu", "popup");
-}
-void ApplicationInfo::parameterFieldMouse(const QJSValue& mouse, bool hold) const {
-    const auto f = panelUsageEngine(this); const auto actual = panelUsageRead(f, mouse, hold ? "source" : "button"), wanted = assistantContextField(f, "Qt", hold ? "MouseEventNotSynthesized" : "RightButton");
-    if (actual.strictlyEquals(wanted)) { const auto control = panelUsageContextRead(f, "control"); panelUsageDeferredMemberCall(f, control, "openContextMenu", [&] { return QJSValueList{panelUsageContextRead(f, "menuArea")}; }); }
 }
 #if EDI_APP_ASSISTANT
 QJSValue ApplicationInfo::assistantPlanDescription() const {

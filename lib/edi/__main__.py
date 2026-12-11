@@ -1009,7 +1009,11 @@ def _calc_target(directory: str, project, experiment) -> Path:
     """
     path = Path(directory) / edi._experiment_file(project, experiment.name)
     if not path.is_file():
-        raise ValueError(f'cannot write calculated series: {path} does not exist')
+        # An experiment read from a CIF keeps that file until the project is saved.
+        cif = edi._cif_experiment_file(str(path.parent), experiment.name)
+        if cif is None:
+            raise ValueError(f'cannot write calculated series: {path} does not exist')
+        return Path(cif)
     return path
 
 

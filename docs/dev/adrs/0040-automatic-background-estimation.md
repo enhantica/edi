@@ -119,12 +119,13 @@ takes.
    points edi holds, even when a setting changed since they were estimated.
 7. **The app.** On the Main tab the Background group offers Estimate for every type, in the place and with the
    `magic` icon of the Autodetect button ADR-0017 §4 showed disabled, and the owner's name for the action
-   (2026-10-10), with the manual/auto choice beside the type, labelled "estimation mode" for every type, with a
-   tooltip on both values (one line above the table holds the type, the estimation mode and a polynomial's origin or
-   a Chebyshev series' x min and x max, all of one width; the owner, 2026-10-20); Estimate replaces the points or terms with the estimate the project's settings give, as
+   (2026-10-10). The manual/auto choice, labelled "estimation mode" for every type with a tooltip on both values, is
+   on the Tools tab beside the baseline method, an advanced choice (the owner, 2026-12-10, amending the 2026-10-20
+   place beside the type); one line above the table holds the type and a polynomial's origin or a Chebyshev series'
+   x min and x max, all of one width; Estimate replaces the points or terms with the estimate the project's settings give, as
    one Undo step. In auto mode the table stays scrollable but is not edited (the owner, 2026-10-20): the id,
    position and order cells and the intensity or coefficient cells keep their look, a free value in green bold, and
-   the value's context menu still frees or fixes it; each row's remove button and Add point or Add term, Id from
+   the value's popup, opened by a click, still frees or fixes it; each row's remove button and Add point or Add term, Id from
    position or Id from order, and Estimate are disabled until the mode is manual. The Extra tab shows the settings as the
    Background group's Extras part, for every type, in two columns of equal width and row spacing (the owner,
    2026-10-20): calculated peaks | anchor points (line-segment) or max terms (polynomial, Chebyshev); baseline

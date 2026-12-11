@@ -8332,7 +8332,14 @@ void adopt_settled_project(Project& project, const Project& settled) {
     mark_calculation_current(project, computed, geometry);
 }
 
-bool adopt_saved_project(Project& project, const std::string& directory) {
+bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten) {
+    // The second write can update a carried file too (a scan's run record names the template it wrote), and the
+    // caller's check of the carried files has to know.
+    const auto write_again = [&project, &directory, rewritten] {
+        std::vector<std::string> changed;
+        save_project_impl(project, directory, &changed);
+        if (rewritten != nullptr) rewritten->insert(rewritten->end(), changed.begin(), changed.end());
+    };
     // edi ADR-0052: the save sequence after its first write. The project takes what its files hold; one holding
     // results, calculated here or read from its file, is calculated again from those values and written once more, so
     // its calculated pattern and R factors describe the values beside them.
@@ -8351,7 +8358,7 @@ bool adopt_saved_project(Project& project, const std::string& directory) {
         // isotropic mirror of an anisotropic ADP) is derived from what the files hold, and the next save writes the
         // same bytes.
         if (changed) {
-            save_project(project, directory);
+            write_again();
             settle_saved_values(project, directory);
             require_saved_parameters(project, directory);
         }
@@ -8363,7 +8370,7 @@ bool adopt_saved_project(Project& project, const std::string& directory) {
     try {
         project.refresh_calculated_pattern(DueEstimates::Defer);
         refresh_agreement_records(project);
-        save_project(project, directory);
+        write_again();
         settle_saved_values(project, directory);
         require_saved_parameters(project, directory);
     } catch (...) {

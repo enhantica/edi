@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Templates as T
 
 import EasyApplication.Gui.Style as EaStyle
@@ -22,8 +21,6 @@ T.AbstractButton {
     implicitWidth: row.implicitWidth
     implicitHeight: EaStyle.Sizes.tableRowHeight
     width: Math.min(implicitWidth, maxWidth)
-    ToolTip.text: file
-    ToolTip.visible: hovered && name.truncated
     background: null
 
     contentItem: Row {
@@ -52,5 +49,11 @@ T.AbstractButton {
     }
     HoverHandler {
         cursorShape: Qt.PointingHandCursor
+    }
+    // The whole name of a cut-short one is data, shown at every tooltip level.
+    EaElements.ToolTip {
+        text: control.file
+        requested: control.hovered && name.truncated
+        data: true
     }
 }

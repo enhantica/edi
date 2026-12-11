@@ -6,6 +6,7 @@
 
 #include "project_view_model.hpp"
 #include "load_attempt.hpp"
+#include "file_places.hpp"
 
 #include "edi/instrument_file.hpp"
 #include "edi/project_archive.hpp"
@@ -1764,7 +1765,8 @@ bool ProjectViewModel::loadStructure(const QUrl& file) {
             holdPublicationFailure(result.message);
             return true;
         }
-        result.message = input ? original_input_error(refusal.what()) : QString::fromUtf8(refusal.what());
+        result.message = input ? original_input_error(refusal.what())
+                               : refusal_in_place(QString::fromUtf8(refusal.what()), file.toLocalFile(), LoadPlace::Structures);
     }
     if (input) input->outcome = result;
     if (!self || retired_) return result.applied;
@@ -1797,6 +1799,14 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
         error = apply(edi::Edit::add_experiments(project, std::move(loaded), std::move(members)), true);
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
+        // Said for the file the refusal is about: of several, the one whose reading failed.
+        const QFileInfo failed(QString::fromStdString(edi::detail::failed_file()));
+        for (const QUrl& file : files) {
+            if (files.size() > 1 && QFileInfo(file.toLocalFile()) != failed) continue;
+            if (const QString text = wrong_place(file.toLocalFile(), LoadPlace::Experiments, FileAt::Disk).text; !text.isEmpty())
+                error = text;
+            break;
+        }
         setLastError(error);
     }
     if (!error.isEmpty()) {
@@ -1917,7 +1927,8 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
         // The structures added before the refusal go again: nothing of the entry stays.
         if (project.structures.size() > structuresBefore) applyEdit(edi::Edit::restore_structures(project, record.structures), true, true);
         if (!self || retired_) return false;
-        return refuse(tr("%1 could not be loaded: %2").arg(entry, plain(error, file.toLocalFile())));
+        const QString elsewhere = wrong_place(file.toLocalFile(), LoadPlace::Experiments, FileAt::Disk).text;
+        return refuse(elsewhere.isEmpty() ? tr("%1 could not be loaded: %2").arg(entry, plain(error, file.toLocalFile())) : elsewhere);
     }
     for (std::size_t i = experimentsBefore; i < project.experiments.size(); ++i) record.experiments.push_back(project.experiments[i].get());
     undo_history_.emplace_back(std::move(record));
@@ -5300,7 +5311,11 @@ QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacem
     // 2026-11-19).
     if (!restoring && !project.fit_result.result_kind.empty()) {
         edi::clear_fit_result(project);
-        if (fit_ != nullptr) fit_->sync();
+        if (fit_ != nullptr) {
+            fit_->sync();
+            if (!self || retired_) return error;
+            fit_->showRestoredRecord();
+        }
         if (!self || retired_) return error;
     }
     if (!self || retired_) return error;
@@ -6383,14 +6398,24 @@ void ProjectViewModel::endLoadWork() {
 
 edi::PlainDataLoad ProjectViewModel::readDataFile(const edi::BraggPdExperiment& experiment, const std::string& reader,
                                                   const std::string& source, bool take_file_name) {
-    if (!second_phase_) return edi::experiment_with_plain_data(experiment, reader, source, take_file_name);
+    // A structure or experiment file has no rows to read: said as what it is.
+    const auto refused = [&source](const QString& refusal) {
+        return edi::IoError(refusal_in_place(refusal, QString::fromStdString(source), LoadPlace::Datasets).toStdString());
+    };
+    if (!second_phase_) {
+        try {
+            return edi::experiment_with_plain_data(experiment, reader, source, take_file_name);
+        } catch (const edi::IoError& refusal) {
+            throw refused(QString::fromUtf8(refusal.what()));
+        }
+    }
     const auto found = preread_.find(reader);
     if (found == preread_.end())
         throw edi::IoError(tr("The project changed while the data was read, so nothing was loaded. Load it again.")
                                .toStdString());
     ReadOutcome outcome = std::move(found->second);
     preread_.erase(found);
-    if (!outcome.error.isEmpty()) throw edi::IoError(outcome.error.toStdString());
+    if (!outcome.error.isEmpty()) throw refused(outcome.error);
     if (!outcome.read || !edi::read_fits(*outcome.read, experiment))
         throw edi::IoError(tr("%1 was read for the experiment as it was; '%2' changed its sample form or beam mode "
                               "while the file was read, so nothing was loaded. Load it again.")
@@ -11000,6 +11025,9 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     try {
         preview_->apply(change, applied, applied_result);
         result.applied = *applied;
+        // A change the user made to a project that calculates: its calculation decides whether it stays.
+        if (result.applied && !restoring && !applying_view_ && load == 0 && !scan_projection && !calculation_refused_)
+            edit_calculation_ = EditCalculation{action_undo_base_, preview_->newest_request()};
         // A load's publication applied: its copied folder is the project's from here, whatever is announced next
         // (edi ADR-0126, the copy's states).
         if (result.applied && load != 0) settleApplied(load);
@@ -11733,7 +11761,11 @@ void ProjectViewModel::undo() {
                         }
                     }
                 }
-                if (fit_ != nullptr) fit_->sync();
+                if (fit_ != nullptr) {
+                    fit_->sync();
+                    if (!self || retired_) return;
+                    if (record.fit_state) fit_->showRestoredRecord();
+                }
                 if (!self || retired_) return;
                 syncDatasets();
             }
@@ -12806,6 +12838,13 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     registry_->setSpellingDeferred(false);
     if (retired_) return;
     if (view) refreshSpellingLater();
+    // The calculation of a change the user just made, refused: the change goes back once this is published.
+    std::optional<EditCalculation> refused_edit;
+    if (edit_calculation_ && result.generation >= edit_calculation_->generation) {
+        if (!result.refusal.empty() && !finishing_scan) refused_edit = edit_calculation_;
+        edit_calculation_.reset();
+    }
+    calculation_refused_ = !result.refusal.empty();
     // The project holds the calculation now (or its refusal, with every computed category cleared): the
     // tables, the charts, the texts and the report follow, once.
     const QString error = QString::fromStdString(result.refusal);
@@ -12834,6 +12873,29 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     if (retired_) return;
     if (finishing_scan)
         fit_->finishScanProjection(view_request, projected_dataset_, error.isEmpty(), error);
+    if (refused_edit) undoRefusedEdit(*refused_edit, error);
+}
+
+void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QString& reason) {
+    // Queued, as Undo is an edit and this runs inside a publication. Only a change that added one undo step of its
+    // own goes back, and only if nothing changed the project since; otherwise the chart says why it is empty.
+    const QPointer<ProjectViewModel> self(this);
+    const quint64 revision = revision_;
+    QMetaObject::invokeMethod(
+        this,
+        [self, edit, reason, revision] {
+            if (!self || self->retired_ || self->revision_ != revision) return;
+            if (self->undo_history_.size() != edit.undo_base + 1) return;
+            const bool loaded = std::holds_alternative<LoadedData>(self->undo_history_.back());
+            self->undo();
+            if (!self || self->retired_ || self->undo_history_.size() != edit.undo_base) return;
+            self->announceRefused(
+                loaded ? ProjectViewModel::tr("The data were not loaded, as the pattern cannot be calculated with them: %1")
+                             .arg(reason)
+                       : ProjectViewModel::tr("The change was undone, as the pattern cannot be calculated with it: %1")
+                             .arg(reason));
+        },
+        Qt::QueuedConnection);
 }
 
 void ProjectViewModel::publishRegistry() {

@@ -218,6 +218,9 @@ std::string progress_report(const IterationRecord& record);
 std::string with_calculated_series(const std::string& text,
                                    const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series);
 
+// The `.cif` file in the experiments folder `folder` that the experiment `block` was read from.
+std::optional<std::string> cif_experiment_file(const std::string& folder, const std::string& block);
+
 // The machine calc record, rendered by crysta's shared
 // emitter (make_calc_report + format_fit_report) — one implementation with `crysta <dir> calc`,
 // which is what makes the two records byte-comparable rather than convergently formatted.

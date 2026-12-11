@@ -254,7 +254,8 @@ built from it was accepted on 2026-11-21.
    - **F3a** A derived value in a table (|M|, θ, ϕ, a weight fraction and any other computed, not fittable, quantity)
      shows its value only, never "value(s.u.)"; a click opens the same popup with the full value and its s.u., the Free
      check box disabled (the owner, 2026-11-23). A moment's Cartesian and spherical components open it too, their value
-     edited there and converted back to the crystal axes (2026-11-24).
+     edited there and converted back to the crystal axes (2026-11-24). Its first line, field, unit and text size are those
+     of the parameter it is derived from.
    - **F4** In every combo box and button the text ends at least 0.25 em before the arrow.
 
 7. **Icons, charts and dialogs (rules I1, C1-C3, D1).**
