@@ -56,7 +56,6 @@ _linked_structure.structure_id
 _linked_structure.scale
 _linked_structure.enabled
 _linked_structure.weight_fraction
-y2cugamn4o12 0.10678 false .
 y2cugamn4o12_137_513 0.10824(26) true 1.0
 
 _peak_profile.cutoff_widths 20.001561138288608
@@ -4334,7 +4333,6 @@ _linked_structure.structure_id
 _linked_structure.scale
 _linked_structure.enabled
 _linked_structure.weight_fraction
-y2cugamn4o12 0.11622 false .
 y2cugamn4o12_137_513 0.11860(25) true 1.0
 
 _peak_profile.cutoff_widths 20.001561138288608
@@ -8404,7 +8402,6 @@ _linked_structure.structure_id
 _linked_structure.scale
 _linked_structure.enabled
 _linked_structure.weight_fraction
-y2cugamn4o12 0.11859 false .
 y2cugamn4o12_137_513 0.12162(27) true 1.0
 
 _peak_profile.cutoff_widths 20.001561138288608
@@ -12545,7 +12542,6 @@ _linked_structure.structure_id
 _linked_structure.scale
 _linked_structure.enabled
 _linked_structure.weight_fraction
-y2cugamn4o12 0.13364 false .
 y2cugamn4o12_137_513 0.13719(32) true 1.0
 
 _peak_profile.cutoff_widths 20.001561138288608
