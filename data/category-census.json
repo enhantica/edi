@@ -1042,7 +1042,7 @@
         },
         {
           "member": "LinkedStructure::magnetic_d_min_mode",
-          "type": "detail::Written<std::string>",
+          "type": "detail::WrittenText",
           "items": [
             "magnetic_d_min_mode"
           ],
@@ -6684,7 +6684,7 @@
     },
     {
       "member": "LinkedStructure::magnetic_d_min_mode",
-      "type": "detail::Written<std::string>",
+      "type": "detail::WrittenText",
       "category": "_linked_structure"
     },
     {

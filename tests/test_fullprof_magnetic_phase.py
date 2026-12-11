@@ -192,7 +192,7 @@ def test_a_switched_off_pattern_is_named_and_left_out(tmp_path, capfd):
 def test_a_separate_magnetic_phase_is_read(tmp_path, capfd):
     project = _load(tmp_path)
     out = capfd.readouterr()
-    assert 'd-spacing limits (DLIM)' in out.out + out.err
+    assert 'DLIM' not in out.out + out.err
     magnetic = project.structures['magnetic']
     sites = magnetic.atom_sites
     assert [(s.id, s.type_symbol) for s in sites] == [('Mn1', 'Mn3+'), ('Mn2', 'Mn2+')]
@@ -203,6 +203,10 @@ def test_a_separate_magnetic_phase_is_read(tmp_path, capfd):
     assert magnetic.scattering_lengths_fm == {'Mn3+': 0, 'Mn2+': 0}
     link = project.experiments[0].linked_structures['magnetic']
     assert link.scale.value == pytest.approx(12.5)
+    # DLIM 1 1.3: the lower d of the phase's reflections in pattern 1, set by hand.
+    assert link.magnetic_d_min_mode == 'manual'
+    assert link.magnetic_d_min == pytest.approx(1.3)
+    assert project.experiments[0].linked_structures['nuclear'].magnetic_d_min_mode == 'auto'
     # One codeword is one parameter: the second moment, the second scale and cell follow the first.
     assert moments[0].crystalaxis_z.free
     assert not moments[1].crystalaxis_z.free
@@ -227,3 +231,39 @@ def test_what_the_phase_cannot_hold_is_refused(tmp_path, old, new, why):
     assert old in _PCR
     with pytest.raises(edi.IoError, match=re.compile(why)):
         _load(tmp_path, _PCR.replace(old, new))
+
+
+@pytest.mark.parametrize(
+    'limit', ['DLIM 1 -1.3', 'DLIM 0 1.3', 'DLIM 1.5 1.3', 'DLIM 1', 'DLIM 1 x']
+)
+def test_a_malformed_d_limit_is_refused(tmp_path, limit):
+    with pytest.raises(edi.IoError, match='DLIM needs a pattern number and a positive d'):
+        _load(tmp_path, _PCR.replace('magnetic DLIM 1 1.3', f'magnetic {limit}'))
+
+
+def test_the_d_limit_is_saved_and_read_back(tmp_path):
+    project = _load(tmp_path)
+    project.save_as(tmp_path / 'saved')
+    link = edi.Project.load(tmp_path / 'saved').experiments[0].linked_structures['magnetic']
+    assert link.magnetic_d_min_mode == 'manual'
+    assert link.magnetic_d_min == pytest.approx(1.3)
+
+
+def test_python_switches_the_d_limit(tmp_path):
+    project = _load(tmp_path)
+    link = project.experiments[0].linked_structures['magnetic']
+    link.magnetic_d_min = None
+    assert link.magnetic_d_min_mode == 'auto'
+    link.magnetic_d_min = 0.9
+    assert (link.magnetic_d_min_mode, link.magnetic_d_min) == ('manual', pytest.approx(0.9))
+    with pytest.raises(ValueError, match='positive d'):
+        link.magnetic_d_min = -1.0
+    with pytest.raises(ValueError, match='expected auto or manual'):
+        link.magnetic_d_min_mode = 'sometimes'
+
+
+def test_the_d_limit_is_written_back_to_fullprof(tmp_path):
+    project = _load(tmp_path)
+    project._export_project('FullProf', tmp_path / 'out')
+    text = (tmp_path / 'out' / 'project.pcr').read_text(encoding='utf-8')
+    assert re.search(r'(?m)^magnetic\b.* DLIM 1 1\.3$', text)

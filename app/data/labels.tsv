@@ -736,6 +736,8 @@ linkedStructure.phaseRatiosShared	Share phase ratios
 linked_structure	Linked structures		link
 linked_structure.enabled	Enabled		
 linked_structure.extinction	Extinction		
+linked_structure.magnetic_d_min	Min d		
+linked_structure.magnetic_d_min_mode	Mode		
 linked_structure.scale	Scale		weight
 linked_structure.structure_id	Structure		
 linked_structure.weight_fraction	Weight fraction	Fraction	

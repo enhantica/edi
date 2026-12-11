@@ -78,8 +78,8 @@ describes the equivalent manual construction through normal project actions.
    `Isy=-1`) with zero propagation vectors becomes a structure in P 1 with the phase's
    `SYMM`/`MSYM` operators, its moments and no nuclear scattering, as another phase of the same
    patterns; its codewords keep the cell, the scales and the moments that share them tied. FullProf
-   uses the phase's space-group symbol only to generate its reflections. Its d-spacing limits (`DLIM`) are
-   named and not read. A pattern switched off in `NPATT` is named and not read, with everything the
+   uses the phase's space-group symbol only to generate its reflections. Its d-spacing limits (`DLIM`) set
+   each pattern's link to a manual magnetic d limit ([ADR-0137](0137-magnetic-reflections-group.md)). A pattern switched off in `NPATT` is named and not read, with everything the
    phases give for it.
 7. Report unsupported source terms and missing data before adopting the project. Verification uses
    FullProf's fixed-input calculated intensities on matched observations, with excluded rows
