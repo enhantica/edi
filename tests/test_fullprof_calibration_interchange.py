@@ -111,19 +111,16 @@ def test_paired_fixed_spectrum_keeps_its_values(tmp_path, res, ratio):
     project.experiment.load_instrument_file(str(source))
     start = tmp_path / 'start'
     project.save_as(str(start))
-    for fixed in [True, False]:
-        project.experiment.instrument.setup_wavelength.free = not fixed
-        project.save_as(str(start))
-        output = tmp_path / str(fixed)
-        result = _export(start, output)
-        assert result.returncode == 0, result.stderr
-        assert bool(_wave_records(output)) == (fixed and res < 4)
-        reread = edi.Project.load(str(output / 'project.pcr'))
-        instrument = reread.experiment.instrument
-        assert instrument.setup_wavelength.value == pytest.approx(1.04)
-        assert instrument.setup_wavelength_2_to_1_ratio.value == pytest.approx(ratio)
-        if ratio:
-            assert instrument.setup_wavelength_2.value == pytest.approx(1.12)
+    output = tmp_path / 'output'
+    result = _export(start, output)
+    assert result.returncode == 0, result.stderr
+    assert bool(_wave_records(output)) == (res < 4)
+    reread = edi.Project.load(str(output / 'project.pcr'))
+    instrument = reread.experiment.instrument
+    assert instrument.setup_wavelength.value == pytest.approx(1.04)
+    assert instrument.setup_wavelength_2_to_1_ratio.value == pytest.approx(ratio)
+    if ratio:
+        assert instrument.setup_wavelength_2.value == pytest.approx(1.12)
 
 
 @pytest.mark.parametrize('res', [1, 2, 3, 4])

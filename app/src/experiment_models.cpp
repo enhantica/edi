@@ -650,7 +650,15 @@ bool ExcludedRegionListModel::setEnd(int row, double end) {
 
 void ExcludedRegionListModel::append() {
     edi::ExperimentBase& experiment = experiment_;
-    const double at = experiment.excluded_regions.empty() ? 0.0 : experiment.excluded_regions.back()->second.get();
+    double at = experiment.excluded_regions.empty() ? 0.0 : experiment.excluded_regions.back()->second.get();
+    // A powder's new region starts with no width at the end of the measured range, so typing either bound first leaves
+    // data to calculate: from the previous region's end, typing its far end excluded every remaining point and the
+    // change was undone.
+    if (!experiment.reflections && experiment.data &&
+        experiment.data->two_theta.has_value() != experiment.data->time_of_flight.has_value()) {
+        const std::vector<double>& axis = experiment.data->axis();
+        if (!axis.empty()) at = *std::max_element(axis.begin(), axis.end());
+    }
     // A single crystal's region is in d (or sin(theta)/lambda, chosen in its row); a powder's on its pattern's axis.
     editor_.apply_creation_control(experiment.reflections ? edi::Edit::append_excluded_region(experiment, at, at, "d_spacing")
                                                           : edi::Edit::append_excluded_region(experiment, at, at),

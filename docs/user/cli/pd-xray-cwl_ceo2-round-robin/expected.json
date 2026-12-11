@@ -12,7 +12,7 @@
   },
   "quantities": {
     "n_free": {
-      "value": 16.0,
+      "value": 14.0,
       "kind": "reference",
       "tol_abs": 0.0,
       "tol_rel": null
@@ -24,19 +24,19 @@
       "tol_rel": null
     },
     "iterations": {
-      "value": 4.0,
+      "value": 3.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 8.181501932,
+      "value": 4.766674895,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.1223960064,
+      "value": 0.09343120255,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
       "tol_rel": null

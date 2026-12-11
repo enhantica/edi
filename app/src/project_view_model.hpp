@@ -355,7 +355,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(bool series READ series NOTIFY seriesModeChanged)
     Q_PROPERTY(int currentBank READ currentBank WRITE setCurrentBank NOTIFY currentBankChanged)
     Q_PROPERTY(QStringList bankLabels READ bankLabels NOTIFY bankLabelsChanged)
-    // The series' name (its experiment set, else its first structure), what its points record ("Temperature (K)",
+    // The series' name (its experiment set, else its experiment), what its points record ("Temperature (K)",
     // or "Run" when nothing is recorded) and how many points it lists (incomplete ones last).
     Q_PROPERTY(QString seriesName READ seriesName NOTIFY seriesNameChanged)
     Q_PROPERTY(QString seriesVariable READ seriesVariable NOTIFY seriesVariableChanged)

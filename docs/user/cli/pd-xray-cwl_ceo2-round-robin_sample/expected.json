@@ -30,25 +30,25 @@
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 8.49184104,
+      "value": 8.478740431,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.1231689909,
+      "value": 0.123073946,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
       "tol_rel": null
     },
     "param.microstructure.size_lorentz.value": {
-      "value": 0.1511221238,
+      "value": 0.1504720977,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "param.microstructure.size_gauss.value": {
-      "value": 0.04147539741,
+      "value": 0.04155327972,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null

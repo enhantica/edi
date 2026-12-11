@@ -4124,7 +4124,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                                                              declared.toStdString(), groups, "series");
                 } else {
                     edi::declare_series_on_banks(*next, declared.toStdString(), groups);
-                    for (const auto& experiment : next->experiments) made.push_back(experiment->name.value());
+                    for (const auto& loaded : next->experiments) made.push_back(loaded->name.value());
                 }
                 // Each experiment shows its first point's pattern; the fit reads every point from the folder.
                 std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
@@ -8287,6 +8287,7 @@ QStringList ProjectViewModel::bankLabels() const {
 
 QString ProjectViewModel::seriesName() const {
     if (!project_->experiment_sets.empty()) return QString::fromStdString(project_->experiment_sets.front()->id.value());
+    if (const auto groups = edi::experiment_groups(*project_); groups.size() == 1) return QString::fromStdString(groups.front().name);
     if (!project_->structures.empty()) return QString::fromStdString(project_->structures.front()->name.value());
     return QString::fromStdString(project_->experiment().name);
 }

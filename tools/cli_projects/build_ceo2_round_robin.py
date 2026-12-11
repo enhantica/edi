@@ -8,9 +8,10 @@ graphite monochromator in the diffracted beam, 20 to 150 degrees in steps of 0.0
 
 The lessons have two parts, one experiment at a time. ``pd-xray-cwl_ceo2-round-robin`` is the
 first: the standard alone, its cell fixed at an assumed reference value and the instrument's terms
-free (zero, sample displacement, U, V, W, X, Y and the FCJ asymmetry) with its scale and
-background. ``pd-xray-cwl_ceo2-round-robin_sample`` is the end of the second: the sample with
-``lemans.irf``, the standard's fitted instrument, loaded and fixed, and only its own terms free.
+free (zero, sample displacement, U, V, W, X, Y and the FCJ asymmetry, D/L tied to S/L) with its
+background. Its intensities are extracted (Le Bail), so the atoms' model does not limit the fit.
+``pd-xray-cwl_ceo2-round-robin_sample`` is the end of the second: the sample with ``lemans.irf``,
+the standard's fitted instrument, loaded and fixed, and only its own terms free.
 The builder also writes that ``lemans.irf`` to the sample case's ``data`` folder, published with
 the case's entries, the file a user is given to start the second part without the first.
 
@@ -92,19 +93,27 @@ def structure(name: str, length_a: float) -> edi.Structure:
 
 
 def experiment(name: str, structure_id: str, *, standard: bool) -> edi.ExperimentBase:
-    """A Le Mans experiment with its scale and background free.
+    """A Le Mans experiment with its background free.
 
     The standard's also has its instrument terms free: the widths, the FCJ asymmetry, the zero and
-    the sample displacement. The sample's resolution comes from the instrument file instead, and it
-    has no displacement, as an experiment created in the app has none.
+    the sample displacement; its scale is fixed, since a Le Bail fit extracts the intensities.
+    The sample's resolution comes from the instrument file instead, and it has no displacement, as
+    an experiment created in the app has none.
     """
     shape = (
         '_peak_profile.function cwl_tch_pseudo_voigt_fcj\n'
-        '_instrument_profile.asym_fcj_sl 0.02()\n_instrument_profile.asym_fcj_dl 0.02()'
+        '_instrument_profile.asym_fcj_sl 0.02()\n_instrument_profile.asym_fcj_dl 0.02'
         if standard
         else '_peak_profile.function cwl_tch_pseudo_voigt'
     )
     shift = '\n_instrument.calib_sample_displacement 0.0()' if standard else ''
+    scale = '1.0' if standard else '1.0()'
+    microstructure = (
+        ''
+        if standard
+        else 'loop_\n_microstructure.structure_id\n_microstructure.size_model\n'
+        f'{structure_id} isotropic\n'
+    )
     terms = '\n'.join(
         f'{order + 1} {order} {100.0 if order == 0 else 0.0}()' for order in range(CHEBYSHEV_TERMS)
     )
@@ -138,8 +147,8 @@ _background.coef
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-{structure_id} 1.0()
-""")
+{structure_id} {scale}
+{microstructure}""")
 
 
 def project(name: str, title: str, description: str = '') -> edi.Project:
@@ -163,11 +172,43 @@ def build_standard(data: edi.PdCwlData) -> edi.Project:
         'CeO₂ [Fm-3m] · Laboratory X-ray',
         'Size-strain round robin · the standard',
     )
-    standard.structures.add(structure('annealed', REFERENCE_A))
+    annealed = structure('annealed', REFERENCE_A)
+    annealed.calc_method = 'le_bail'
+    standard.structures.add(annealed)
     fitted = experiment('standard', 'annealed', standard=True)
     fitted.data = data
     standard.experiments.add(fitted)
+    # The FCJ profile has S/L and D/L alike, so a fit of both tells them apart by nothing.
+    profile = standard.experiments['standard'].instrument_profile
+    standard.analysis.aliases.create(id='asym_sl', param=profile.asym_fcj_sl)
+    standard.analysis.aliases.create(id='asym_dl', param=profile.asym_fcj_dl)
+    standard.analysis.constraints.create(id='1', expression='asym_dl = asym_sl')
     return standard
+
+
+def start_calibration(standard: edi.Project, first: edi.Project) -> None:
+    """Start the standard from the tutorial's first stage, its background and angle calibration.
+
+    A Le Bail fit's end depends on its start, so this gives the one-fit example and the tutorial's
+    two stages the same result.
+    """
+    fitted = first.experiments['standard']
+    for parameter in first.free_parameters:
+        parameter.free = False
+    stage = _first_stage(fitted)
+    for parameter in stage:
+        parameter.free = True
+    first.analysis.fit()
+    for target, source in zip(_first_stage(standard.experiments['standard']), stage, strict=True):
+        target.value = source.value
+
+
+def _first_stage(fitted: edi.ExperimentBase) -> list[edi.Parameter]:
+    return [
+        fitted.instrument.calib_twotheta_offset,
+        fitted.instrument.calib_sample_displacement,
+        *[term.coef for term in fitted.background_terms],
+    ]
 
 
 def build_sample(irf: Path, data: edi.PdCwlData) -> edi.Project:
@@ -222,7 +263,9 @@ def main(argv: list[str]) -> int:
     standard_data = read_pattern(source / 'lebailsh.xy')
     sample_data = read_pattern(source / 'lebailbr.xy')
 
-    build_standard(standard_data).save_as(str(targets[CASE_ID]))
+    standard = build_standard(standard_data)
+    start_calibration(standard, build_standard(standard_data))
+    standard.save_as(str(targets[CASE_ID]))
     # The reference fit of the first part, on a copy so the example keeps its start, and the
     # instrument file it exports.
     irf = cli / SAMPLE_ID / 'data' / 'lemans.irf'

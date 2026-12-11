@@ -40,8 +40,8 @@
         },
         {
           "title": "Read the calibration result",
-          "expectChi2": 8.18,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.18.",
+          "expectChi2": 4.77,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.77.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -54,7 +54,7 @@
         },
         {
           "title": "Inspect the residual",
-          "text": "The lower panel of the **Pattern** view shows the residual, measured minus calculated. It stays flat across the whole range, with no wave at the peaks that a wrong zero, width or asymmetry would leave. The line above the chart reads Rwp about 12.2 % and reduced χ² about 8.18.",
+          "text": "The lower panel of the **Pattern** view shows the residual, measured minus calculated. It stays flat across the whole range, with no wave at the peaks that a wrong zero, width or asymmetry would leave. The line above the chart reads Rwp about 9.3 % and reduced χ² about 4.77.",
           "page": "analysis",
           "target": "chart.view.residual"
         },

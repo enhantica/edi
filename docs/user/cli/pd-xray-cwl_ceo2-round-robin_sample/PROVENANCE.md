@@ -8,7 +8,7 @@ the instrument file it fits on the standard.
 | file | what | sha256 |
 | --- | --- | --- |
 | `lebailbr.xy` | the broadened sample measured in Le Mans: 13 001 points, 20° to 150° in steps of 0.01° | `60f6d32786d79b27600699619b2f98e80596a679bcdfab1bdf6c399d71b4b3e3` |
-| `data/lemans.irf` | the instrument the builder fits on the standard and saves, which the tutorial loads | `7338b95e6e297cc8508c6b3f0505ed37f22a79e70c3fffb4dd93666c558eff06` |
+| `data/lemans.irf` | the instrument the builder fits on the standard and saves, which the tutorial loads | `6db45e353bc1e4f7fb60b82c32789e550c551fa8e3d5dbcd3cf7a7b29478ec37` |
 
 The file is one of the round robin's "representative" patterns, published with D. Balzar et al., J. Appl. Cryst. 37,
 911 (2004). Each uncertainty is the square root of its count.
@@ -28,8 +28,8 @@ structure starts at a = 5.41 Å, its displacements and the radiation as the stan
 | --- | --- | --- | --- |
 | `n_points_fitted` | reference | 13001 | the points of `lebailbr.xy` |
 | `n_free` | reference | 11 | this project's declaration |
-| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 3, 8.49184104, 0.1231689909 | edi `python -m edi fit --dry --report machine`, measured 2026-12-09 |
-| `param.microstructure.size_lorentz.value`, `param.microstructure.size_gauss.value` | regression pin | 0.1511221238°, 0.04147539741°² | the same run |
+| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 3, 8.478740431, 0.123073946 | edi `python -m edi fit --dry --report machine`, measured 2026-12-11 |
+| `param.microstructure.size_lorentz.value`, `param.microstructure.size_gauss.value` | regression pin | 0.1504720977°, 0.04155327972°² | the same run |
 
 **The strain stays the standard's.** Freed on these data, the Lorentzian strain ends at −0.153 and the Gaussian at
 0.085 (reduced χ² 7.91); the Gaussian alone ends at −0.011 (8.47). A negative width term has no physical meaning, so

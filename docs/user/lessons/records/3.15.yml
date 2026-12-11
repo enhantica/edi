@@ -100,8 +100,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the calibration result
-    expectChi2: 8.18
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.18.
+    expectChi2: 4.77
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.77.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -109,7 +109,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit varies 16 parameters of the standard.
+  explain: The fit varies 14 parameters of the standard.
 - id: step-03
   action: Check that the standard is fitted well.
   interfaces:
@@ -120,7 +120,7 @@ steps:
   - title: Inspect the residual
     text: 'The lower panel of the **Pattern** view shows the residual, measured minus calculated. It stays flat across the
       whole range, with no wave at the peaks that a wrong zero, width or asymmetry would leave. The line above the chart
-      reads Rwp about 12.2 % and reduced χ² about 8.18.'
+      reads Rwp about 9.3 % and reduced χ² about 4.77.'
     page: analysis
     target: chart.view.residual
   explain: Export the instrument only from a fit this good. A residual that rises and falls at each peak means a width,
@@ -157,7 +157,7 @@ steps:
   explain: The file holds the fitted U, V, W, X, Y and asymmetry, the two wavelengths with their ratio and the monochromator.
     The zero shift and the displacement stay out of it, as FullProf keeps them with each sample.
 results:
-- 'Part 1, the standard: **Success**, 16 free parameters, reduced χ² 8.18, Rwp 12.2 %.'
+- 'Part 1, the standard: **Success**, 14 free parameters, reduced χ² 4.77, Rwp 9.3 %.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters and points match exactly.
 data:
 - Catalogue project `pd-xray-cwl_ceo2-round-robin` → `projects/pd-xray-cwl_ceo2-round-robin.zip`. [Published collection

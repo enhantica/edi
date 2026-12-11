@@ -2362,13 +2362,38 @@ std::optional<crysta::MagneticSettingTransform> claimed_setting(const MagneticDe
     return std::nullopt;
 }
 
+std::vector<std::string> texts(const std::vector<std::pair<std::string, std::string>>& rows) {
+    std::vector<std::string> out;
+    out.reserve(rows.size());
+    for (const auto& row : rows) out.push_back(row.second);
+    return out;
+}
+
+// The numbered BNS group, in the setting its transform claims, has exactly these operators.
+bool claim_verified(const MagneticDescription& magnetic) {
+    try {
+        for (const auto& row : magnetic.transforms) {
+            if (row.second.source == "BNS") {
+                return crysta::magnetic_group_verifies(texts(magnetic.operations), texts(magnetic.centerings),
+                                                       crysta::magnetic_space_group(magnetic.group.number_bns),
+                                                       row.second.pp_abc);
+            }
+        }
+    } catch (const std::invalid_argument&) {
+        // A number outside the magnetic table.
+    }
+    return false;
+}
+
 // Find the table setting with these operations, matching the BNS transform when `as_claimed` is true.
 // A setting absent from the table uses its supplied operators directly; the standard setting moved by the claimed
-// transform counts as the table's (type I at a shifted origin).
+// transform counts as the table's (type I at a shifted origin). So does a setting whose transform differs from the
+// claimed one by a symmetry of the group, as -a,-b,c for a,b,c in P4_2/nm'c': the two hold the same operators.
 std::optional<SpaceGroupSettingName> family_setting(const MagneticDescription& magnetic, bool as_claimed) {
     const std::optional<crysta::MagneticSettingTransform> claimed = as_claimed ? claimed_setting(magnetic) : std::nullopt;
     const std::vector<SpaceGroupSettingName> settings = space_group_settings();
     for (const int number : family_numbers(magnetic)) {
+        std::optional<SpaceGroupSettingName> equivalent;
         for (const SpaceGroupSettingName& setting : settings) {
             if (setting.it_number != number) {
                 continue;
@@ -2398,18 +2423,16 @@ std::optional<SpaceGroupSettingName> family_setting(const MagneticDescription& m
             if (claimed) {
                 const std::optional<crysta::MagneticSettingTransform> own =
                     crysta::parse_setting_transform(transform_to_standard(group));
-                if (!own || !same_setting(*claimed, *own)) continue;
+                if (!own || !same_setting(*claimed, *own)) {
+                    if (!equivalent) equivalent = setting;
+                    continue;
+                }
             }
             return setting;
         }
+        if (equivalent && claim_verified(magnetic)) return equivalent;
     }
     return std::nullopt;
-}
-std::vector<std::string> texts(const std::vector<std::pair<std::string, std::string>>& rows) {
-    std::vector<std::string> out;
-    out.reserve(rows.size());
-    for (const auto& row : rows) out.push_back(row.second);
-    return out;
 }
 }  // namespace
 
