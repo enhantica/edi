@@ -399,6 +399,10 @@
     "title": "Settings tab",
     "text": "Settings: how this page is shown and calculated."
   },
+  "structure|sideBar.tab.text#edit": {
+    "title": "Text tab",
+    "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark. Empty brackets after a number, as in 3.88(), mark a value the fit refines."
+  },
   "tabs|sideBar.tab.text": {
     "title": "Text tab",
     "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark."
