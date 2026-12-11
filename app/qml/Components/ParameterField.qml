@@ -54,7 +54,7 @@ EaElements.ParamTextField {
     // On a page, as every row of fields shows a value: the popup's text, fewer digits where it does not fit, never a
     // smaller font (NumberText.rowValue; the owner's digits table, 2026-12-10). In the popup the value as the .edi
     // writes it (editText), but a value symmetry fixes as its fraction and a size without broadening as ∞.
-    readonly property string pageValue: opensPopup ? NumberText.rowValue(item, written ? item.fileSavedValue : NumberText.full(item.value), room, fullMetrics) : exactValue !== "∞" && (refinable || NumberText.hidesDigits(item, exactValue)) ? editText : exactValue
+    readonly property string pageValue: item === null ? "" : opensPopup ? NumberText.rowValue(item, written ? item.fileSavedValue : NumberText.full(item.value), room, fullMetrics) : exactValue !== "∞" && (refinable || NumberText.hidesDigits(item, exactValue)) ? editText : exactValue
     parameter: item ? {
         "value": pageValue,
         "error": written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
