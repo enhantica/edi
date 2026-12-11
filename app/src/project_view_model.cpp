@@ -5755,7 +5755,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
             // Own the original experiment snapshot/history node before core publication.
             // experimentReplaced updates this same record with the actual new member. The action starts before the
             // step, so a refused first calculation of the data finds the load's one step and takes it back.
-            const PublicationScope publication(*this);
+            const PublicationScope load_action(*this);
             undo_history_.reserve(undo_history_.size() + 1);
             undo_history_.emplace_back(std::move(record));
             const QString error =
