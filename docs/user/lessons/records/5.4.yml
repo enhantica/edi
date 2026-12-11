@@ -164,6 +164,7 @@ steps:
     target: chart.view.main
     text: 'Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks: peaks that come only from
       the Co moments, with no part from the atoms'' nuclei. The box zoom is on unless you switched to pan in the chart toolbar.'
+    check: zoomed:10,40
   - title: Note candidate A's residual
     text: 'Note candidate A''s residual from 10° to 40°: small, from about −130 to +175 counts, largest at the first magnetic
       peak near 10.8°. You compare it with candidate B''s later.'
@@ -358,6 +359,7 @@ steps:
     target: chart.view.main
     text: Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks. The box zoom is on unless
       you switched to pan in the chart toolbar.
+    check: zoomed:10,40
   - title: Compare the residuals
     text: Look at the residual from 10° to 40° again. Candidate B leaves large spikes at the magnetic peaks, up to about 1500
       counts, where candidate A's residual stayed within about 175 counts.
@@ -367,6 +369,7 @@ steps:
     page: analysis
     target: chart.toolbar.reset
     text: Click **Reset axes** in the chart toolbar to show the whole pattern again.
+    check: zoomed
   cli: '# Write each candidate''s calculated pattern into its experiment file
 
     python -m edi calc cosio_candidate_a --report human

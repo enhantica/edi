@@ -76,7 +76,8 @@
           "title": "Zoom in on the magnetic peaks",
           "page": "analysis",
           "target": "chart.view.main",
-          "text": "Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks: peaks that come only from the Co moments, with no part from the atoms' nuclei. The box zoom is on unless you switched to pan in the chart toolbar."
+          "text": "Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks: peaks that come only from the Co moments, with no part from the atoms' nuclei. The box zoom is on unless you switched to pan in the chart toolbar.",
+          "check": "zoomed:10,40"
         },
         {
           "title": "Note candidate A's residual",
@@ -212,7 +213,8 @@
           "title": "Zoom in on the magnetic peaks",
           "page": "analysis",
           "target": "chart.view.main",
-          "text": "Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks. The box zoom is on unless you switched to pan in the chart toolbar."
+          "text": "Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks. The box zoom is on unless you switched to pan in the chart toolbar.",
+          "check": "zoomed:10,40"
         },
         {
           "title": "Compare the residuals",
@@ -224,7 +226,8 @@
           "title": "Reset the axes",
           "page": "analysis",
           "target": "chart.toolbar.reset",
-          "text": "Click **Reset axes** in the chart toolbar to show the whole pattern again."
+          "text": "Click **Reset axes** in the chart toolbar to show the whole pattern again.",
+          "check": "zoomed"
         },
         {
           "title": "Open the Structure page",
