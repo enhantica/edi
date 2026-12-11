@@ -146,14 +146,23 @@ def test_declared_inventory_includes_every_owner_page_and_both_tab_areas():
         'report',
     } <= INVENTORY.keys(), 'The owner requires all six workflow pages, including tabless Home'
     expectations = content_expectations(INVENTORY)
-    for workflow in ('project', 'structure', 'experiment', 'analysis', 'report'):
+    for workflow in ('project', 'structure', 'experiment', 'analysis'):
         assert expectations[workflow]['sidebar'].get('info') == {
             'kind': 'SideBarColumn',
             'mode': 'data',
             'unit': 'controls',
             'stage': 'model',
             'binding': 'page',
-        }, 'The declared Info sidebar shows model-bound outputs for every prepared workflow page'
+        }, 'Prepared Project, Structure, Experiment and Analysis Info show model-bound outputs'
+    assert expectations['report']['sidebar'].get('info') == {
+        'kind': 'TabNote',
+        'mode': 'empty',
+        'unit': 'items',
+        'stage': 'model',
+        'reason': 'no-groups',
+        'object': 'sideBar.note.invite',
+        'binding': 'page',
+    }, 'The scan without saved reports shows the Report Info invitation required by ADR-0118'
     assert scenario_steps()[SCENARIO] == STEPS, (
         'The runner must derive its tab steps from the same complete app declarations'
     )
