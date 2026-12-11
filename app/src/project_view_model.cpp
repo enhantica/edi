@@ -1826,6 +1826,12 @@ const edi::Structure* ProjectViewModel::heldStructure(const std::string& name) c
 }
 
 bool ProjectViewModel::holdsStructureOf(const QUrl& file) const {
+    // A downloaded file is compared as it was read, never read again.
+    if (const auto found = read_downloads_.structures.find(file.toLocalFile().toStdString()); found != read_downloads_.structures.end()) {
+        if (!found->second.structure) return false;
+        const edi::Structure* held = heldStructure(found->second.structure->name.value());
+        return held != nullptr && edi::same_structure_content(*held, *found->second.structure);
+    }
     try {
         const edi::Structure structure = edi::load_structure_file(file.toLocalFile().toStdString());
         const edi::Structure* held = heldStructure(structure.name.value());
@@ -1949,8 +1955,8 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
 }
 
 int ProjectViewModel::readDownloads(const QString& kind, const QList<QUrl>& files, const QList<QUrl>& structures) {
-    read_downloads_ = {};
-    const int request = ++read_downloads_request_;
+    forgetReadDownloads();
+    const int request = read_downloads_request_;
     if (retired_) return 0;
     std::vector<std::string> paths, linked;
     for (const QUrl& file : files) {
@@ -1964,23 +1970,31 @@ int ProjectViewModel::readDownloads(const QString& kind, const QList<QUrl>& file
     const bool experiments = kind == QLatin1String("experiment");
     // Experiments are checked against the project: a copy taken here, which the worker reads while the project goes on.
     auto snapshot = experiments ? std::make_shared<edi::Project>(*project_) : nullptr;
+    const auto wanted = read_wanted_ = std::make_shared<std::atomic<bool>>(true);
     const QPointer<ProjectViewModel> self(this);
-    run_in_background([self, request, experiments, paths = std::move(paths), linked = std::move(linked), snapshot] {
+    run_in_background([self, request, experiments, paths = std::move(paths), linked = std::move(linked), snapshot, wanted] {
         auto read = std::make_shared<ReadDownloads>();
-        // A file that cannot be read is left out: its loader reads it again and says why.
+        // A refusal is kept with the file it names, so the loader gives it without reading the file again.
         const auto structure = [&read](const std::string& path) -> const edi::Structure* {
-            ReadStructure entry;
+            ReadStructure& entry = read->structures[path];
             try {
                 entry.structure = edi::load_structure_file(path, [&entry](const std::string& note) { entry.notes.push_back(note); });
-            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): said by the loader
+            } catch (const std::exception& refusal) {
+                entry.refusal = refusal.what();
+                entry.failed_file = edi::take_failed_file();
                 return nullptr;
             }
-            return &read->structures.insert_or_assign(path, std::move(entry)).first->second.structure;
+            return &*entry.structure;
         };
+        // Cancel ends the reading before the next file.
         if (!experiments) {
-            for (const std::string& path : paths) structure(path);
+            for (const std::string& path : paths) {
+                if (!wanted->load()) return;
+                structure(path);
+            }
         } else {
             for (const std::string& path : linked) {
+                if (!wanted->load()) return;
                 const edi::Structure* found = structure(path);
                 if (found == nullptr) continue;
                 // As loadExperimentWithStructures adds it: only under a name the project does not hold yet.
@@ -1990,17 +2004,23 @@ int ProjectViewModel::readDownloads(const QString& kind, const QList<QUrl>& file
                 });
                 try {
                     if (!held) edi::add_loaded_structure(*snapshot, *found);
-                } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): said by the loader
+                } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the loader's own add refuses it and says why
                 }
             }
             ReadExperiments batch;
             try {
                 batch.experiments = edi::load_experiment_edi_files(
-                    *snapshot, paths, [&batch](const std::string& note) { batch.notes.push_back(note); }, &batch.members);
-                read->experiments.emplace(paths, std::move(batch));
-            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): said by the loader
+                    *snapshot, paths, [&batch](const std::string& note) { batch.notes.push_back(note); }, &batch.members,
+                    [&wanted] { return wanted->load(); });
+            } catch (const std::exception& refusal) {
+                batch.refused = true;
+                batch.refusal = refusal.what();
+                batch.failed_file = edi::take_failed_file();
             }
+            if (!wanted->load()) return;
+            read->experiments.emplace(paths, std::move(batch));
         }
+        if (!wanted->load()) return;
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, read] {
             if (!self || self->retired_ || request != self->read_downloads_request_) return;
             self->read_downloads_ = std::move(*read);
@@ -2011,16 +2031,21 @@ int ProjectViewModel::readDownloads(const QString& kind, const QList<QUrl>& file
 }
 
 void ProjectViewModel::forgetReadDownloads() {
+    *read_wanted_ = false;
     ++read_downloads_request_;
     read_downloads_ = {};
 }
 
 edi::Structure ProjectViewModel::readStructure(const std::string& path, const edi::WarningSink& show) {
     if (const auto found = read_downloads_.structures.find(path); found != read_downloads_.structures.end()) {
-        ReadStructure read = std::move(found->second);
-        read_downloads_.structures.erase(found);
-        for (const std::string& note : read.notes) show(note);
-        return std::move(read.structure);
+        // Kept until the delivery forgets it: holdsStructureOf compares it after a refused add.
+        ReadStructure& read = found->second;
+        for (const std::string& note : std::exchange(read.notes, {})) show(note);
+        if (!read.structure) {
+            edi::detail::failed_file() = read.failed_file;
+            throw edi::IoError(read.refusal);
+        }
+        return *read.structure;
     }
     return edi::load_structure_file(path, show);
 }
@@ -2031,6 +2056,10 @@ std::vector<edi::BraggPdExperiment> ProjectViewModel::readExperiments(const edi:
         ReadExperiments read = std::move(found->second);
         read_downloads_.experiments.erase(found);
         for (const std::string& note : read.notes) show(note);
+        if (read.refused) {
+            edi::detail::failed_file() = read.failed_file;
+            throw edi::IoError(read.refusal);
+        }
         if (members != nullptr) members->insert(members->end(), read.members.begin(), read.members.end());
         // The names and links were checked against the copy; adding them checks them against the project again.
         return std::move(read.experiments);

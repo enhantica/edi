@@ -1468,14 +1468,18 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// Whether the project holds the structure `file` describes, under its name and with the same content.
     bool holdsStructureOf(const QUrl& file) const;
     // What readDownloads read, by file, until a loader takes it.
+    // Each with its outcome: what was read, or the refusal and the file it names, given again without reading again.
     struct ReadStructure {
-        edi::Structure structure;
+        std::optional<edi::Structure> structure;
         std::vector<std::string> notes;
+        std::string refusal, failed_file;
     };
     struct ReadExperiments {
         std::vector<edi::BraggPdExperiment> experiments;
         std::vector<edi::ExperimentDataset> members;
         std::vector<std::string> notes;
+        bool refused = false;
+        std::string refusal, failed_file;
     };
     struct ReadDownloads {
         std::map<std::string, ReadStructure> structures;
@@ -1483,6 +1487,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     ReadDownloads read_downloads_;
     int read_downloads_request_ = 0;
+    // Whether the read under way is still wanted: the worker asks before each file.
+    std::shared_ptr<std::atomic<bool>> read_wanted_ = std::make_shared<std::atomic<bool>>(false);
     // The counts countFilePatterns has under way, each with whether it is still wanted.
     std::map<int, std::shared_ptr<std::atomic<bool>>> counting_;
     /// The structure in `path`, as readDownloads read it when it did, else read now.
