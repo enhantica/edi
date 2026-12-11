@@ -1786,6 +1786,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     struct EditCalculation {
         std::size_t undo_base = 0;     // the undo history's length before the action that made the change
         std::uint64_t generation = 0;  // the calculation the change asked for
+        bool load = false;             // the change loaded data
     };
     std::optional<EditCalculation> edit_calculation_;
     std::size_t action_undo_base_ = 0;

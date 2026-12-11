@@ -5506,7 +5506,9 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
                               live.fit_result.result_kind.empty() ? nullptr : std::make_shared<const edi::Project>(live),
                               live.path.empty() ? live.scan_data_root : live.path};
             // Own the original experiment snapshot/history node before core publication.
-            // experimentReplaced updates this same record with the actual new member.
+            // experimentReplaced updates this same record with the actual new member. The action starts before the
+            // step, so a refused first calculation of the data finds the load's one step and takes it back.
+            const PublicationScope publication(*this);
             undo_history_.reserve(undo_history_.size() + 1);
             undo_history_.emplace_back(std::move(record));
             const QString error =
@@ -11047,9 +11049,10 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     try {
         preview_->apply(change, applied, applied_result);
         result.applied = *applied;
-        // A change the user made to a project that calculates: its calculation decides whether it stays.
-        if (result.applied && !restoring && !applying_view_ && load == 0 && !scan_projection && !calculation_refused_)
-            edit_calculation_ = EditCalculation{action_undo_base_, preview_->newest_request()};
+        // A change the user made to a project that calculates, data loaded into it included: its calculation decides
+        // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
+        if (result.applied && !restoring && !applying_view_ && !scan_projection && !calculation_refused_)
+            edit_calculation_ = EditCalculation{action_undo_base_, preview_->newest_request(), load != 0};
         // A load's publication applied: its copied folder is the project's from here, whatever is announced next
         // (edi ADR-0126, the copy's states).
         if (result.applied && load != 0) settleApplied(load);
@@ -11386,7 +11389,12 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyRecordedEdit(const edi::Edi
     // One drag is one Undo step (edi ADR-0070): its first step records the project as the drag found it, the rest add
     // nothing, and the release trims that record to what the whole drag changed.
     const bool dragging = adjusting_ && !structural;
-    if (dragging && drag_undo_ && drag_undo_->index + 1 == undo_history_.size()) return applyEdit(change, false);
+    if (dragging && drag_undo_ && drag_undo_->index + 1 == undo_history_.size()) {
+        // A later move adds no step of its own: its change is the drag's, counted from before the drag's step, so a
+        // refused calculation at the release undoes the whole drag.
+        action_undo_base_ = drag_undo_->index;
+        return applyEdit(change, false);
+    }
     edi::RelationsUndo before = edi::capture_relations(*project_);
     // These closed relation/value/free operations preserve parameter membership/names.
     // Resolve the exact before-state pointers BEFORE writing, not after publication.
@@ -12940,7 +12948,7 @@ void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QStrin
         [self, edit, reason, revision] {
             if (!self || self->retired_ || self->revision_ != revision) return;
             if (self->undo_history_.size() != edit.undo_base + 1) return;
-            const bool loaded = std::holds_alternative<LoadedData>(self->undo_history_.back());
+            const bool loaded = edit.load || std::holds_alternative<LoadedData>(self->undo_history_.back());
             self->undo();
             if (!self || self->retired_ || self->undo_history_.size() != edit.undo_base) return;
             self->announceRefused(
