@@ -163,7 +163,7 @@ EaComponents.ApplicationWindow {
     appBarLeftButtons: [
         // Save (edi ADR-0017 §13): enabled while the project has unsaved changes; a project with no directory
         // of its own (a bundled example's working copy) is saved as. Save as has no app-bar button (the owner,
-        // 2026-09-29): Ctrl/Cmd+Shift+S, and Get started's "Save project as…".
+        // 2026-09-29): Ctrl/Cmd+Shift+S, and the Project group's "Save project as…".
         EaElements.ToolButton {
             objectName: "appBar.button.save"
             // Not while a save is running: the project takes no change until it is done (edi ADR-0069).
@@ -1085,7 +1085,7 @@ EaComponents.ApplicationWindow {
             const request = WebFiles.available ? tutorialPanel.browserSaveRequest() : null;
             ApplicationInfo.acceptProjectSaveChoice(request?.ownsSave, request?.downloadName ?? "");
         }
-        // The format and copy chosen from Get started's Save menu: the same save as this dialog's OK, without asking
+        // The format and copy chosen from the Project group's Save menu: the same save as this dialog's OK, without asking
         // again. Linked measured data follows Data on save's preset.
         function saveWith(asZip, asCopy, asH5 = false) {
             if (Session.project === null)
@@ -1187,7 +1187,7 @@ EaComponents.ApplicationWindow {
         }
     }
 
-    // Open project's and Import's choosers (Get started's Load menu), both opening where one was last chosen. The
+    // Open project's and Import's choosers (the Project group's Load menu), both opening where one was last chosen. The
     // project read replaces the current one on the next turn.
     function openChosenProject(location, tutorialRun, zip) {
         if (tutorialRun < 0 || (tutorialPanel.run === tutorialRun && tutorialPanel.ownsProjectChooser(zip)))

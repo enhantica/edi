@@ -68,9 +68,9 @@
     "project": [
       {
         "page": "application/project/get-started.md",
-        "title": "Get started",
+        "title": "Project",
         "tab": "Main",
-        "icon": "ed:start",
+        "icon": "ed:project",
         "components": [
           "GetStartedGroup"
         ],

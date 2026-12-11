@@ -47,7 +47,7 @@ LABELS = {
     ),
     'home.start': ('Start', 'Begin a new analysis on the Project page.'),
     'project.create': ('Create a new project', 'Open the project-details form.'),
-    'group.getStarted': ('Get started', 'Create a project or open an existing one.'),
+    'group.getStarted': ('Project', 'Create a project or open an existing one.'),
     'createProject.name': ('Name', 'Use a short project identifier.'),
     'createProject.title': ('Title', 'Give the analysis a descriptive title.'),
     'createProject.description': ('Description', 'Record the sample, measurement and purpose.'),

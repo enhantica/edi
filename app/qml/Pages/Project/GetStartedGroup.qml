@@ -13,15 +13,16 @@ import EasyApplication.Gui.Logic as EaLogic
 
 import edi.app
 
-// Get started (easydiffractionbeta Pages/Project/SideBarBasic/GetStarted.qml): create a new project, open one from its
-// project.edi or a .zip or import one from another program, or save the open one as a folder or a .zip, or a copy of
-// it (edi ADR-0017 §13, ADR-0052).
+// Project (easydiffractionbeta's Get started, Pages/Project/SideBarBasic/GetStarted.qml; renamed by the owner,
+// 2026-12-11): create a new project, open one from its project.edi or a .zip or import one from another program, or
+// save the open one as a folder or a .zip, or a copy of it (edi ADR-0017 §13, ADR-0052).
 SideBarGroup {
     id: group
     // The tab's last shown group draws no bottom border (edi ADR-0017 section 3).
     objectName: "group.getStarted"
-    title: qsTr("Get started")
-    icon: "ed:start"
+    title: qsTr("Project")
+    // The application bar's Project icon (the owner, 2026-12-11).
+    icon: "ed:project"
     // The one group that starts open: the first thing a new user needs (the owner, 2026-09-29; edi ADR-0017 §3).
     collapsed: false
 

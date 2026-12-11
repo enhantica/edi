@@ -48,7 +48,7 @@
     "text": "Main holds the controls used most often on each page."
   },
   "project|group.getStarted": {
-    "title": "Get started",
+    "title": "Project",
     "text": "Create a new project, or open one from a folder or a .zip file."
   },
   "project|group.examples": {
