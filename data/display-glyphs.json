@@ -1538,7 +1538,6 @@
     "app/qml/Components/ChartLegend.qml",
     "app/qml/Components/KVectorPopup.qml",
     "app/qml/Components/OnlineLoadDialog.qml",
-    "app/qml/Components/PatternChart.qml",
     "app/qml/Components/StatusBar.qml",
     "app/qml/Components/StatusBarFitButton.qml",
     "app/qml/Components/TutorialPanel.qml",
