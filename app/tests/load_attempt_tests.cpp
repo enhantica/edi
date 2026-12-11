@@ -1609,6 +1609,10 @@ private slots:
         for (const char* name : {"a.nxs", "a.nx5", "a.h5", "a.HDF5"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Hdf5);
         for (const char* name : {"a.gss", "a.GSA", "a.gda", "a.gsas", "a.fxye", "a.raw"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Gsas);
         QVERIFY(!edi::is_folder_measurement("a.raw", edi::SampleFormEnum::POWDER));  // often a diffractometer's binary file
+        for (const char* name : {"a.brml", "a.BRML"}) {
+            QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Bruker);
+            QVERIFY(edi::is_folder_measurement(name, edi::SampleFormEnum::POWDER));
+        }
         for (const char* name : {"README.md", "a.irf", "a.cif", "xye"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::None);
 
         QTemporaryDir root;
@@ -1637,7 +1641,11 @@ private slots:
         QCOMPARE(refusal({text, other}), QString());
         const std::string raw = held("i.raw", "title\nBANK 1 3 3 RALF 1 1 1 1 FXYE\n" + rows);
         QVERIFY(edi::is_folder_measurement_file(raw, edi::SampleFormEnum::POWDER));
-        QVERIFY(!edi::is_folder_measurement_file(held("j.raw", QByteArray("RAW1.01\0\0", 9)), edi::SampleFormEnum::POWDER));
+        // A Bruker .raw is told by its magic; another program's binary .raw stays out.
+        const std::string bruker = held("j.raw", QByteArray("RAW1.01\0\0", 9));
+        QVERIFY(edi::is_folder_measurement_file(bruker, edi::SampleFormEnum::POWDER));
+        QVERIFY(!edi::is_folder_measurement_file(held("k.raw", QByteArray("RAW_1.06STADI\0\0", 15)), edi::SampleFormEnum::POWDER));
+        QVERIFY(refusal({a, b, bruker}).startsWith(QStringLiteral("j.raw is a Bruker data file")));
         QVERIFY(refusal({a, b, packed}).startsWith(QStringLiteral("e.h5 is a GSAS data file")));
         QVERIFY(refusal({a, b, nexus}).startsWith(QStringLiteral("q_without_wavelength.h5 is a NeXus or HDF5 file")));
     }
@@ -2172,13 +2180,13 @@ private slots:
         }
     }
 
-    // A folder at a web address whose only data file is a .raw one: a GSAS file is loaded, a diffractometer's binary file is
-    // not. Named by its own address, the file is taken whatever it holds.
+    // A folder at a web address whose only data file is a .raw one: a GSAS file is loaded, another program's binary file
+    // is not. Named by its own address, the file is taken whatever it holds.
     void aWebFolderWithOneRawFileIsStillAFolder() {
         const QByteArray gsas = "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n";
         FolderServer host;
         host.files = {{QStringLiteral("/gsas/run.raw"), gsas}, {QStringLiteral("/gsas/notes.md"), "notes"},
-                      {QStringLiteral("/binary/run.raw"), QByteArray("RAW1.01\0\1\2", 10)}, {QStringLiteral("/binary/notes.md"), "notes"}};
+                      {QStringLiteral("/binary/run.raw"), QByteArray("RAW_1.06STADI\0\1\2", 16)}, {QStringLiteral("/binary/notes.md"), "notes"}};
         for (const auto& [address, taken] : {std::pair{"/gsas/", true}, std::pair{"/binary/", false}, std::pair{"/binary/run.raw", true}}) {
             Session session(nullptr);
             ProjectViewModel* project = freshProject(session);
@@ -2190,7 +2198,7 @@ private slots:
             search->loadAddress(host.url(QString::fromLatin1(address)), project, project->experimentModels().constFirst());
             QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
             QCOMPARE(ready.size(), taken ? 1 : 0);
-            QCOMPARE(search->message().contains(QStringLiteral("not a GSAS data file")), !taken);
+            QCOMPARE(search->message().contains(QStringLiteral("not a GSAS or Bruker data file")), !taken);
         }
     }
 
@@ -2272,7 +2280,7 @@ private slots:
         QCOMPARE(edi::scan_datasets(project->project()).files, (std::vector<std::string>{"run_1.xye", "run_2.xye"}));
     }
 
-    // A downloaded folder's .raw files count only when they are GSAS files, as in a folder on this computer.
+    // A downloaded folder's .raw files count only when they are GSAS or Bruker files, as in a folder on this computer.
     void aDownloadedFolderLeavesOutBinaryRawFiles() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -2281,7 +2289,7 @@ private slots:
         QList<CollectionOrigin> origins;
         for (const char* name : {"run_1.raw", "detector.raw", "run_2.RAW"}) {
             const QString path = root.filePath(QString::fromLatin1(name));
-            QVERIFY(write(path, qstrcmp(name, "detector.raw") == 0 ? QByteArray("RAW1.01\0\0\1\2", 11) : gsas));
+            QVERIFY(write(path, qstrcmp(name, "detector.raw") == 0 ? QByteArray("RAW_1.06STADI\0\0\1\2", 17) : gsas));
             files.append(QUrl::fromLocalFile(path));
             origins.append(CollectionOrigin{{}, {}, QString::fromLatin1(name), QStringLiteral("https://example.org/runs")});
         }
