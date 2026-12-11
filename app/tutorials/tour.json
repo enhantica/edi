@@ -151,7 +151,7 @@
         },
         {
           "title": "Extra tab",
-          "text": "Extra holds Absorption, Preferred orientation and Scattering source. **Absorption** corrects for the X-rays or neutrons the sample absorbs in a cylindrical holder, with the Hewat or Lobanov model. **Preferred orientations** corrects for crystallites that line up in one direction instead of lying at random, with the March–Dollase model, for each linked structure.",
+          "text": "Extra holds Peak cutoff, Absorption, Preferred orientation and Scattering source. **Absorption** corrects for the X-rays or neutrons the sample absorbs in a cylindrical holder, with the Hewat or Lobanov model. **Preferred orientations** corrects for crystallites that line up in one direction instead of lying at random, with the March–Dollase model, for each linked structure.",
           "page": "experiment",
           "target": "sideBar.tab.extras",
           "open": true
