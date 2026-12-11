@@ -84,7 +84,7 @@ def observe_fallible_core(prefix, output, core_observed, probe_defined):
         replacements = {}
         for spelling in spellings:
             matches = observed_function_symbols(defined, probe_defined, 'edi', spelling)
-            if len(matches) > 1 and spelling not in ('load_project', 'save_project_as'):
+            if len(matches) > 1 and spelling not in {'load_project', 'save_project_as'}:
                 raise RuntimeError(
                     'Every fallible observation must delegate one actual core boundary'
                 )
@@ -136,7 +136,8 @@ def observe_fallible_core(prefix, output, core_observed, probe_defined):
     for name in names:
         signature = run([str(prefix / 'bin/llvm-cxxfilt'), name]).strip()
         role = '_migrated' if 'vector<' in signature else ''
-        targets[name] = ('_' if sys.platform == 'darwin' else '') + 'transaction_native_write' + role
+        prefix_mark = '_' if sys.platform == 'darwin' else ''
+        targets[name] = prefix_mark + 'transaction_native_write' + role
     if not names or len(set(targets.values())) != len(names):
         raise RuntimeError('The write refusal must reach exactly the delegated SDK writer')
     subprocess.run(
