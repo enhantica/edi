@@ -10,8 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-11T18:48:47Z
+# measured_utc = 2026-12-11T19:19:26Z
 #
+# Recorded from: tests-seq60/focused.log on edi c1418a169 (renamed calc output node)
+# Collected tests: 315911; with a reported duration: 117006
+# Module-scoped fixture costs recorded: 252
 # Recorded from: candidate-green.log on edi 4dbcba8ba (14 scoped calc output nodes)
 # Collected tests: 315911; with a reported duration: 117005
 # Module-scoped fixture costs recorded: 252
@@ -81,8 +84,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 315911
 # inventory_cpp = 68
-# inventory_measured = 222323
-# inventory_unmeasured = 93656
+# inventory_measured = 222324
+# inventory_unmeasured = 93655
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 119843
 
@@ -214683,7 +214686,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_ca
 0.970	tests/system/py/test_calc_output_snapshot.py::test_calc_output_refuses_unsafe_targets[same-folder]
 0.030	tests/system/py/test_calc_output_snapshot.py::test_calc_output_reuses_existing_folder_from_one_snapshot
 0.060	tests/system/py/test_calc_output_snapshot.py::test_calc_output_rolls_back_existing_folder_on_publication_failure
-UNMEASURED:failed-in-this-run	tests/system/py/test_calc_output_snapshot.py::test_calc_output_uses_and_retains_authored_fixed_precision
+0.070	tests/system/py/test_calc_output_snapshot.py::test_calc_output_uses_authored_precision_and_saves_rounded_values
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[case-only]
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[collection-extras]
 0.000	tests/system/py/test_case_examples.py::test_case_record_cannot_relabel_provenance_as_a_curated_facet[facilities]
