@@ -17,7 +17,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+import edi
 import pytest
+from edi import __main__ as cli
 
 FIXTURE = Path(__file__).parent / 'fixtures' / 'fit_quality' / 'joint_fit_record_repro.py'
 OBSERVED = {'east': (8, 8, 12, 12), 'west': (17, 17, 23, 23)}
@@ -213,8 +215,9 @@ def test_calc_with_nothing_to_write_creates_no_output(tmp_path: Path) -> None:
 
 
 def test_a_refused_calc_creates_no_output(tmp_path: Path) -> None:
-    # A 40 40 40 reflection lies beyond the wavelength's reach: the single crystal cannot be
-    # calculated, after the powder was.
+    # A 40 40 40 reflection lies beyond the wavelength's reach. Reflection admission refuses it
+    # before any background is estimated or any bank calculated, so this is an early refusal; a
+    # refusal while the series are made is the next test's.
     source = tmp_path / 'mixed'
     shutil.copytree(MIXED, source)
     crystal = source / 'experiments/bank.edi'
@@ -225,6 +228,64 @@ def test_a_refused_calc_creates_no_output(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert not output.exists()
     assert _tree(source) == before
+
+
+def test_a_refusal_while_the_series_are_made_leaves_no_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    before = _tree(source)
+
+    def refuse(*_: object) -> str:
+        raise ValueError('refused while the series were made')
+
+    monkeypatch.setattr(edi, '_with_calculated_series', refuse)
+    output = tmp_path / 'kept'
+    assert cli.main(['calc', str(source), '--output', str(output)]) != 0
+    assert not output.exists()
+    # Nothing is left beside it either.
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['one']
+    assert _tree(source) == before
+
+
+def _saved_as_loaded(source: Path, copy: Path) -> Path:
+    """The project saved as it loads, before anything is calculated: what --output starts from."""
+    code = 'import sys, edi; edi.Project.load(sys.argv[1])._save_as_silent(sys.argv[2])'
+    subprocess.run(
+        [sys.executable, '-c', code, str(source), str(copy)],
+        env={**os.environ, 'OMP_NUM_THREADS': '2'},
+        check=True,
+        timeout=60,
+    )
+    return copy
+
+
+@pytest.mark.parametrize('destination', ['new', 'existing'])
+def test_calc_output_keeps_the_estimate_in_memory(tmp_path: Path, destination: str) -> None:
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    path = source / 'experiments/east.edi'
+    path.write_text(_auto(path.read_text()))
+    expected = (_saved_as_loaded(source, tmp_path / 'loaded') / 'experiments/east.edi').read_text()
+    output = tmp_path / 'kept'
+    if destination == 'existing':
+        _saved_as_loaded(source, output)
+    result = _calc_into(source, output)
+    assert result.returncode == 0, result.stderr[-500:]
+    written = (output / 'experiments/east.edi').read_text()
+    assert written.count('_data_calc.intensity_calc') == 1
+    # The series is the only change a calculation makes: the due estimate is not saved.
+    assert SERIES.sub('', written) == expected
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['kept', 'loaded', 'one']
+
+
+def test_calc_of_a_project_file_writes_into_its_folder(tmp_path: Path) -> None:
+    root = _project(tmp_path / 'one', ('east',), 'single')
+    path = root / 'experiments/east.edi'
+    before = path.read_text()
+    _edi('calc', root / 'project.edi')
+    written = path.read_text()
+    assert written.count('_data_calc.intensity_calc') == 1
+    assert SERIES.sub('', written) == before
 
 
 @pytest.mark.parametrize('banks', [('east',), ('east', 'west')])

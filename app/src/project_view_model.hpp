@@ -1846,11 +1846,14 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool load = false;             // the change loaded data
         // The folder a copying load made: removed when the refusal takes the load back, the project's otherwise.
         std::shared_ptr<HeldCopy> copy;
+        // The loads whose edit this is: each ends with this calculation, loaded unless the refusal takes it back.
+        std::vector<int> loads;
     };
     std::optional<EditCalculation> edit_calculation_;
     std::size_t action_undo_base_ = 0;
     bool calculation_refused_ = false;
     void undoRefusedEdit(const EditCalculation& edit, const QString& reason);
+    void settleLoads(const std::vector<int>& loads, bool loaded);
     BlockText* metadata_text_;
     CategoryListModel* categories_ = nullptr;
     CategoryListModel* report_categories_ = nullptr;
@@ -2333,6 +2336,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         if (settling.copy.owned && edit_calculation_ && edit_calculation_->load && !edit_calculation_->copy)
             edit_calculation_->copy = std::make_shared<HeldCopy>(std::move(settling.copy));
         settling.copy.transfer();
+        // Its first calculation decides whether it stays, so the load ends with that calculation.
+        if (edit_calculation_ && edit_calculation_->load && std::ranges::find(edit_calculation_->loads, load) == edit_calculation_->loads.end())
+            edit_calculation_->loads.push_back(load);
     }
     void releaseLoadCopy(int load) {
         if (const auto found = settling_loads_.find(load); found != settling_loads_.end()) found->second.copy.release();
