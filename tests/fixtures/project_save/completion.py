@@ -14,6 +14,7 @@ CELL = ('length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_
 SITE = ('fract_x', 'fract_y', 'fract_z', 'occupancy', 'adp_iso')
 TENSOR = ('11', '22', '33', '12', '13', '23')
 ANISOTROPIC = {'Uani', 'Bani', 'beta'}
+OPTIONAL_CW = ('calib_sample_displacement', 'calib_sample_transparency')
 OPTIONAL_XRAY = (
     'setup_polarization_coefficient',
     'setup_monochromator_twotheta',
@@ -287,8 +288,8 @@ def model_inputs(project):
             experiment.experiment_type.radiation_probe.name,
         )
         shapes.append((experiment.name, family, *owned_experiment_shape(experiment, bind)))
-        if family == ('CONSTANT_WAVELENGTH', 'XRAY'):
-            for field in OPTIONAL_XRAY:
+        if family[0] == 'CONSTANT_WAVELENGTH':
+            for field in OPTIONAL_CW + (OPTIONAL_XRAY if family[1] == 'XRAY' else ()):
                 parameter = getattr(experiment.instrument, field)
                 if parameter is not None:
                     path = f'{experiment.name}.instrument.{field}'

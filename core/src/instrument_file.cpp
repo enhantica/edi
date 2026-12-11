@@ -1460,11 +1460,37 @@ bool can_load_instrument_file(const ExperimentBase& experiment) {
 
 namespace {
 
+// Each copy of a Shared group in effect that its experiment's resolution does not use: a table takes the place of
+// the law's widths, and the crossover law of the polynomial terms.
+std::vector<std::string> unused_shared_terms(Project& project) {
+    std::vector<std::string> problems;
+    const std::vector<NamedSlot> slots = named_slots(project);
+    for (const auto& row : project.sequential_fit.shared) {
+        const std::string& name = row->parameter_unique_name.value();
+        const auto listed = std::find_if(slots.begin(), slots.end(),
+                                         [&](const NamedSlot& slot) { return slot.unique_name == name; });
+        if (listed == slots.end()) continue;
+        const std::vector<Parameter*> copies = shared_group(project, *listed->parameter);
+        for (const auto& experiment : project.experiments) {
+            const auto held = instrument_parameters(*experiment);
+            const auto used = calibration_slots(*experiment, experiment->peak.resolution_kind != "table");
+            for (Parameter* copy : copies) {
+                if (std::find(held.begin(), held.end(), copy) == held.end()) continue;
+                if (std::find(used.begin(), used.end(), copy) != used.end()) continue;
+                problems.push_back("Shared '" + name + "': the instrument of experiment '" +
+                                   experiment->name.value() + "' does not use it");
+            }
+        }
+    }
+    return problems;
+}
+
 // What a project's relations and Shared groups refuse, each problem once per occurrence: crysta's relation check
-// (relation_problems) and the Shared check (shared_group_problems).
-std::vector<std::string> relation_and_sharing_problems(const Project& project) {
+// (relation_problems) and the Shared checks (shared_group_problems, unused_shared_terms).
+std::vector<std::string> relation_and_sharing_problems(Project& project) {
     std::vector<std::string> problems = relation_problems(project);
     for (std::string& problem : shared_group_problems(project)) problems.push_back(std::move(problem));
+    for (std::string& problem : unused_shared_terms(project)) problems.push_back(std::move(problem));
     return problems;
 }
 

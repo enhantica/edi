@@ -91,11 +91,11 @@ def previous_bytes(name, data):
     return before
 
 
-def read_previous(path):
-    data = wish_banks.read_source(path, root=ROOT)
-    if not path.is_relative_to(ROOT):
+def read_previous(path, *, root=ROOT):
+    data = wish_banks.read_source(path, root=root)
+    if not path.is_relative_to(root):
         return data
-    return previous_bytes(path.relative_to(ROOT).as_posix(), data)
+    return previous_bytes(path.relative_to(root).as_posix(), data)
 
 
 @functools.cache

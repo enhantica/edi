@@ -9,6 +9,11 @@
     "after": "60a11a456b12cb55c1f7e04c0c3f2feedf3b5ca91b11c403f376bc1cf6cc44dd",
     "description": "Herbertsmithite · Deuterated kagome antiferromagnet · Bérar-Baldinozzi asymmetry"
   },
+  "docs/user/cli/pd-neut-cwl_lamn-3t2/project/project.edi": {
+    "before": "f1fcaacb6e481e66ad2ef1fd1373176c130c44e6b0c6ccc8254a752e7393030c",
+    "after": "6f83d6890c0012e73647d29f796f23e5d44c4fdc698b909c06e66a1765f4e2ee",
+    "description": "Perovskite manganite · Crystallite size and strain · Stephens anisotropic strain"
+  },
   "docs/user/cli/pd-neut-cwl_lbco-hrpt/project/project.edi": {
     "before": "5898148607293d5d298bd619d43bf7bda5bb19b808b5d25f16eae690690d89e1",
     "after": "385c90a23d21be5fd9123e4b09db2fc8997bdbcc81b2fec3a4c4fef0e87cd297",
@@ -68,6 +73,11 @@
     "before": "d7fc9c889ec1947876ca7fa01bd6931b429862f1fd19629efafc97ff693f7745",
     "after": "68967cda69cae4501396860496efb73e0a79f7c039445746dff9ece9460e8d5a",
     "description": "Silicon standard · Jorgensen–Von Dreele profile · Time-of-flight neutron powder data"
+  },
+  "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project/project.edi": {
+    "before": "5f28c8d191816f7b57e5f318116467ddeec97287cdeb988e2640c0ac7a2f81fb",
+    "after": "2e1e9e04250c3777dea1ef86b0d75d93de5140d019c9c9201a95dc24d2dd2506",
+    "description": "Silicon standard · Ikeda–Carpenter profile · Time-of-flight neutron powder data"
   },
   "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project/project.edi": {
     "before": "03d9ce2181a7caae5a6b389975142d2d430807eb3bcab98c03f3a716ec875618",

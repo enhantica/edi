@@ -1378,10 +1378,9 @@ private slots:
         QCOMPARE(intensities(project->project()), run2);
         QCOMPARE(intensities(*project->templateSnapshot()), run1);
 
-        const QVariantMap plan = project->planInstrumentLoad(instrument, {0, 1});
-        const QVariantList sources = plan.value(QStringLiteral("sources")).toList();
-        QVERIFY2(sources.size() == 1, qPrintable(plan.value(QStringLiteral("error")).toString()));
-        const QString bank = sources.constFirst().toMap().value(QStringLiteral("bank")).toString();
+        const edi_app::InstrumentLoadPlan plan = project->planInstrumentLoad(instrument, {0, 1});
+        QVERIFY2(plan.sources.size() == 1, qPrintable(plan.error));
+        const QString bank = plan.sources.constFirst().bank;
         QVERIFY2(project->loadInstrumentBanks(instrument, {0, 1}, {bank, bank}), qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(calibration(project->project()), loaded);

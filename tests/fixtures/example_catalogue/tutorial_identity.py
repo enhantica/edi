@@ -3,6 +3,7 @@
 import ast
 import re
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.example_catalogue.current_selection import (
     CEB6,
     CERIA_ROUND_ROBIN,
@@ -155,14 +156,16 @@ def assert_case_downloads(stem, code, root):
         return
     project = root / 'docs/user/cli' / stem / 'project'
     assert project.is_dir(), 'A model-building tutorial must identify a real declared case'
-    required = {
-        stem + '-' + path.stem + '-data'
-        for path in (project / 'experiments').glob('*.edi')
-        if any(
-            field in path.read_text()
-            for field in ('_data.intensity_meas', '_refln.intensity_meas')
+    required = set()
+    packed = experiment_blocks.packed_experiment(project, root=root)
+    for path in (project / 'experiments').glob('*.edi'):
+        data = path.read_bytes()
+        blocks = experiment_blocks.unpack(data) if path == packed else {path.stem: data}
+        required.update(
+            f'{stem}-{name}-data'
+            for name, block in blocks.items()
+            if b'_data.intensity_meas' in block or b'_refln.intensity_meas' in block
         )
-    }
     if stem == CEB6:
         # The difference pattern fits the magnetic child. The CLI project also houses its parent.
         required.add(CEB6 + '-ceb6_55_360')

@@ -419,7 +419,12 @@ SideBarGroup {
                     ApplicationInfo.parameterShownGroupsFollow();
                 }
                 onWantedChanged: follow()
-                Component.onCompleted: follow()
+                Component.onCompleted: {
+                    follow();
+                    AppState.analysisRows = parameterFilter;
+                }
+                Component.onDestruction: if (AppState.analysisRows === parameterFilter)
+                    AppState.analysisRows = null
             }
             marksCurrentRow: true
             currentRow: group.selectedRow

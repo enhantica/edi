@@ -793,6 +793,7 @@ Structure.atom_site_moment	other-public
 Structure.expanded_atom_site_moment	other-public
 Structure.iso_declarations	other-public
 Structure.magnetic_form_factor	other-public
+Structure.mode_families	other-public
 Structure.parent_propagation_vector	other-public
 Structure.parent_space_group	other-public
 Structure.set_magnetic_space_group	other-public

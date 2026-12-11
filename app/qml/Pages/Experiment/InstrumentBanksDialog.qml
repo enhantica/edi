@@ -21,11 +21,11 @@ AppDialog {
     // The project the file was read for: an answer for another one loads nothing.
     property ProjectViewModel asked: null
     property string path: ""
-    property var plan: ({})
+    property instrumentLoadPlan plan
     // Each row's choice: an index into the file's banks, or -1.
     property var choices: []
-    readonly property var banks: plan.banks ?? []
-    readonly property var sources: plan.sources ?? []
+    readonly property list<instrumentLoadBank> banks: plan.banks
+    readonly property list<instrumentLoadSource> sources: plan.sources
     readonly property var kept: banks.filter((bank, row) => (choices[row] ?? -1) < 0)
     readonly property bool acceptable: project !== null && project === asked && kept.length < banks.length
     // What the user should know before the load, the file's own notes last.
@@ -37,7 +37,7 @@ AppDialog {
             said.push(qsTr("%1: more than one match at this detector angle. Choose a bank, or the current values stay.").arg(unclear.join(", ")));
         if (unmatched.length > 0 && banks.length > 1)
             said.push(qsTr("%1: no bank chosen, so the current values stay.").arg(unmatched.join(", ")));
-        return said.concat(plan.notes ?? []);
+        return said.concat(Array.from(plan.notes));
     }
 
     function openFor(path, plan) {
@@ -89,7 +89,7 @@ AppDialog {
         EaElements.Label {
             width: parent.width
             elide: Text.ElideMiddle
-            text: qsTr("From %1").arg(dialog.plan.file ?? "")
+            text: qsTr("From %1").arg(dialog.plan.file)
         }
         DataTable {
             id: table
@@ -125,7 +125,7 @@ AppDialog {
             delegate: TableRow {
                 id: row
 
-                required property var modelData
+                required property instrumentLoadBank modelData
 
                 objectName: `instrumentBanks.row.${index}`
                 EaComponents.ListViewLabel {
