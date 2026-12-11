@@ -1929,8 +1929,9 @@ Popup {
     function scrollToControl(item) {
         for (let parent = item.parent; parent !== null; parent = parent.parent) {
             const viewport = parent as Flickable;
-            // Never a tab view's own list: moved while it slides, it would stay between two tabs.
-            if (!viewport || parent.parent instanceof SwipeView || !panel.isWithin(item, viewport.contentItem))
+            // Never a tab view's own list: moved, it would stay between two tabs. Compared with the template type, as
+            // each style's SwipeView is a type of its own.
+            if (!viewport || parent.parent instanceof T.SwipeView || !panel.isWithin(item, viewport.contentItem))
                 continue;
             const point = item.mapToItem(viewport.contentItem, 0, 0);
             const scroll = (current, start, size, view, origin, content) => {
@@ -3020,6 +3021,8 @@ Popup {
     property Item placedTarget: null
     property rect placedTargetRect
     property string targetHelp: ""
+    // The step's control is not on screen; the walk of the lessons stops there (DemoDriver).
+    property bool targetMissing: false
     property string inspectedControls: ""
     property string inspectedArrowClamp: ""
     property int draggedStep: -1
@@ -3154,7 +3157,8 @@ Popup {
         panel.placedTarget = item;
         const page = panel.current.page;
         const label = target && !item ? panel.pageLabel(window, page) : "";
-        panel.targetHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : qsTr("Look for the control named in this step.");
+        panel.targetHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
+        panel.targetMissing = !!target && !item;
         panel.hideOutline();
 
         const geometry = item ? panel.targetGeometry(item) : {
