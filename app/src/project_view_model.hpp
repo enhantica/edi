@@ -1999,6 +1999,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A structure's file as a save of the calculated project writes it, by name, with the geometry it was made from:
     // a view's texts take it (makeTextsLater).
     std::map<std::string, std::pair<const void*, std::string>> structure_texts_;
+    // A structure's text being made in the background (makeStructureTextLater), by file, with the geometry it is for.
+    std::map<std::string, const void*> structure_text_pending_;
+    int structure_texts_made_off_gui_ = 0;  // how many such texts were made away from the GUI thread (the tests read it)
+    void makeStructureTextLater(const std::string& file, const std::string& structure, const void* source);
     mutable std::optional<SavedFiles> discovered_files_;  // a save of a copy: nothing calculated (discoveredFile)
     // ADR-0020: the calculation runs on the worker; every edit goes through the preview, which publishes a
     // result only if no newer request exists. Deliveries arrive here by a queued call, so every model write
