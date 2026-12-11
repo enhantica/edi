@@ -11,7 +11,7 @@ from tests.fixtures.tutorial_recipe.reference import recipe_action_error
     'action',
     [
         'fill:peak.broad_gauss_v=-0.1',
-        'choose-token:experimentType.sampleForm=powder',
+        'choose-token:experiments.typeDialog.type.sampleForm=powder',
         'type:a:',
     ],
 )
@@ -70,7 +70,9 @@ def test_default_action_adaptation_never_accepts_a_silent_or_misdirected_transla
             baseline
             + [
                 {
-                    'target': 'wrong' if escape == 'wrong-target' else 'peak.broad_gauss_v',
+                    'target': 'wrong'
+                    if escape == 'wrong-target'
+                    else 'instrument_profile.broad_gauss_v',
                     'check': 'field:peak.broad_gauss_v='
                     + ('-0.1' if escape == 'wrong-value' else value)
                     if escape in {'wrong-target', 'wrong-value'}

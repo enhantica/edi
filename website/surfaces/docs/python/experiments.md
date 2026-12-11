@@ -17,6 +17,12 @@ for experiment in project.experiments:
 
 Keep experimental settings with the measurement they describe. Structural parameters belong to a structure, while [wavelength and zero shift](../physics/calibration.md) and [profile parameters](../physics/profiles/index.md) belong to the experiment model.
 
+Choose the profile function with `experiment.peak_profile.function`. The peak profile also
+holds the cutoff in widths and any pseudo-Voigt mixing terms. Use
+`experiment.instrument_profile` to set the coefficients for that function, such as
+`broad_gauss_u`. A linked phase's own size and strain terms are in
+`experiment.microstructure[structure_id]`.
+
 ## Read a measured powder pattern
 
 For a loaded powder experiment, its data exposes measured intensities and their uncertainties. After a calculation it also carries the calculated intensities:
@@ -49,6 +55,8 @@ experiment = edi.ExperimentFactory.from_data_path(
 The powder reader accepts plain `x y` or `x y sigma` rows, separated by whitespace or commas. It skips nonnumeric lines, estimates uncertainty when omitted, drops nonpositive intensities, sorts the axis and keeps the first repeated-axis point. Review the resulting data when converting an unfamiliar file.
 
 The factory creates the experiment and reads its data. You still need to choose its instrument/profile settings and link a structure before treating it as a complete model.
+
+A [GSAS data file](../user-guide/data-formats.md#gsas) of one bank loads with `from_data_path`, and one of several banks with `ExperimentFactory.banks_from_data_path`, which returns one experiment per bank.
 
 `from_data_path` also reads a NeXus or HDF5 pattern (`.nxs`, `.nx5`, `.h5`, `.hdf5`), with the wavelength or the bank's d-to-TOF calibration the file gives. For a series (a signal with two dimensions) it reads the first pattern only; to fit a series point by point, open a project whose scan already declares the file, for example one set up in the desktop app, and fit it in a scan mode:
 

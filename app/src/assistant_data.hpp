@@ -61,6 +61,21 @@ inline QJsonObject extent(std::size_t total,Slice selected) {
         {"count",index_number(selected.end-selected.first)},{"end",index_number(selected.end)},
         {"eof",selected.end==total}};
 }
+inline QJsonObject background(const edi::ExperimentBase& experiment, std::size_t start, std::size_t count) {
+    const auto selected = slice(start, count, experiment.background.size());
+    QJsonObject out = extent(experiment.background.size(), selected);
+    out["row_space"] = "background_anchors";
+    QJsonArray rows;
+    for (auto index = selected.first; index < selected.end; ++index) {
+        const auto& point = *experiment.background[index];
+        const auto uncertainty = point.intensity.uncertainty.get();
+        rows.append(QJsonObject{{"id", QString::fromStdString(point.id.value())}, {"position", number(point.position.get())},
+            {"intensity", number(point.intensity.value.get())}, {"uncertainty", uncertainty ? number(*uncertainty) : QJsonValue(QJsonValue::Null)},
+            {"free", point.intensity.free.get()}});
+    }
+    out["rows"] = rows;
+    return out;
+}
 inline QJsonObject powder(const edi::PatternSource& source,std::size_t start,std::size_t count) {
     const auto total=source.x?source.x->size():std::size_t{};
     const auto selected=slice(start,count,total);

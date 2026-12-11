@@ -29,6 +29,15 @@ Column {
         const options = categoryData.options[column] ?? null;
         return options ? options.labelOf(token) : token === "true" ? qsTr("Yes") : token === "false" ? qsTr("No") : token;
     }
+    // A calculated number in its item's format, an R factor in per cent; a whole number, as a count, as it is.
+    function outputText(name: string, kind: string, text: string): string {
+        if (!categoryData.output || kind !== "number" || text === "" || group.isWhole(text) || !isFinite(Number(text)))
+            return text;
+        return Session.display(`${group.categoryId}.${name}`, Number(text));
+    }
+    function isWhole(text: string): bool {
+        return /^-?[0-9]+$/.test(text);
+    }
     function apply(row: int, name: string, value: string) {
         ApplicationInfo.applyGeneratedCategory(row, name, value);
     }
@@ -66,7 +75,8 @@ Column {
                 required property int index
                 required property string modelData
                 readonly property string kind: categoryData.kinds[index] ?? "text"
-                readonly property string value: categoryData.rowCount > 0 ? categoryData.value(0, index) : ""
+                // CIF's "?" (not known) shows as an empty field (the owner, 2026-12-08).
+                readonly property string value: categoryData.rowCount > 0 && categoryData.value(0, index) !== "?" ? categoryData.value(0, index) : ""
                 readonly property bool editable: !categoryData.output && !categoryData.setByProgram.includes(modelData) && group.source !== null && group.source.file !== ""
 
                 visible: group.itemShown(modelData)
@@ -112,7 +122,7 @@ Column {
                         label: categoryData.labels[field.index] ?? field.modelData
                         unit: categoryData.units[field.index] ?? ""
                         accepts: field.kind === "number" ? "number" : "text"
-                        fieldValue: field.value
+                        fieldValue: group.outputText(field.modelData, field.kind, field.value)
                         editable: field.editable
                         onCommitted: text => group.apply(0, field.modelData, text)
                     }
@@ -261,7 +271,7 @@ Column {
                                 TextCell {
                                     required property var modelData
                                     readonly property string cellText: row.values[modelData.column] ?? ""
-                                    readonly property bool isNumber: modelData.kind === "number" && cellText !== "" && isFinite(Number(cellText))
+                                    readonly property bool isNumber: modelData.kind === "number" && cellText !== "" && isFinite(Number(cellText)) && !(categoryData.output && group.isWhole(cellText))
 
                                     objectName: `generated.${group.categoryId}.${modelData.name}.${row.index}`
                                     horizontalAlignment: Text.AlignHCenter

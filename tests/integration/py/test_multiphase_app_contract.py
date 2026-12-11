@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.integration.py.test_scan_app_contract import object_id, property_value
 from tests.integration.py.test_scan_extended_contract import assert_structure_selector
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -125,21 +126,36 @@ def test_shared_block_selector_has_bounded_square_icon_steps_and_file_labels():
     assert 'blockActivated' in selector, (
         'Arrows and combobox picks must use the same selection signal'
     )
-    assert '·' in selector + model and (
-        'fileName' in selector + model
-        or 'filename' in selector + model
-        or 'key + QStringLiteral(".edi")' in model
-    ), 'Selector labels must combine datablock and file names'
-    # ADR-0017 now places one persistent view beside all three sidebar pages.
+    assert 'key + QStringLiteral(" · ") + key + QStringLiteral(".edi")' in model, (
+        'Structure labels retain the datablock and file name'
+    )
     main = code('app/qml/Components/MainView.qml')
     assert main.count('MainAreaBlockSelector {') == 1, (
-        'The shared main view owns one block selector for every browsing page'
+        'The shared main view owns one selector row for every browsing page'
     )
+    assert property_value(object_id(main, 'blockSelector'), 'blocksTextRole') == (
+        'experiments ? "name" : "label"'
+    ), 'Experiment groups use their name and structures keep their file label'
     assert_structure_selector(main)
     placement = code('app/qml/Components/MainAreaBlockSelector.qml')
-    assert placement.count('BlockSelector {') == 1 and (
-        'onBlockActivated: index => placement.blockActivated(index)' in placement
-    ), 'The main-area placement composes one selector and preserves its original index'
+    assert len(re.findall(r'(?m)^\s*BlockSelector\s*\{', placement)) == 2, (
+        'The shared row contains the main and dataset selectors'
+    )
+    for identifier, signal in (
+        ('selector', 'blockActivated'),
+        ('datasetSelector', 'datasetActivated'),
+    ):
+        assert property_value(object_id(placement, identifier), 'onBlockActivated') == (
+            f'index => placement.{signal}(index)'
+        ), 'Both sets of step controls route their original index through their own signal'
+    sections = object_id(selector, 'selector')
+    assert property_value(sections, 'textRole') == 'blocksTextRole', (
+        'The shared picker displays the label role it is given'
+    )
+    dataset_name = object_id(selector, 'datasetEntry')
+    assert 'entry.model.name' in dataset_name and 'fileLabel' not in dataset_name, (
+        'Open dataset rows show the dataset name without a file column'
+    )
     for page_name in ('Experiment', 'Structure', 'Analysis'):
         page = code(f'app/qml/Pages/{page_name}/{page_name}Page.qml')
         assert (

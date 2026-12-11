@@ -56,17 +56,17 @@ project.experiments.add_from_data_path(
 )
 wish_1_10 = project.experiments['wish_1_10']
 wish_1_10.neutron_scattering_length = 'sears1992'
-wish_1_10.peak.type = 'tof-jorgensen-von-dreele'
+wish_1_10.peak_profile.function = 'tof_jorgensen_von_dreele'
 wish_1_10.absorption.type = 'cylinder'
 wish_1_10.instrument.name = 'WISH'
 wish_1_10.instrument.facility = 'ISIS'
-wish_1_10.peak.cutoff_fwhm = 8
-wish_1_10.peak.broad_gauss_sigma_2 = 15.4063
-wish_1_10.peak.broad_lorentz_gamma_1 = 8.2904
-wish_1_10.peak.decay_beta_0 = 0.004707
-wish_1_10.peak.decay_beta_1 = 0.137368
-wish_1_10.peak.rise_alpha_0 = 0.014439
-wish_1_10.peak.rise_alpha_1 = 0.05507
+wish_1_10.peak_profile.cutoff_widths = 8
+wish_1_10.instrument_profile.broad_gauss_sigma_2 = 15.4063
+wish_1_10.instrument_profile.broad_lorentz_gamma_1 = 8.2904
+wish_1_10.instrument_profile.decay_beta_0 = 0.004707
+wish_1_10.instrument_profile.decay_beta_1 = 0.137368
+wish_1_10.instrument_profile.rise_alpha_0 = 0.014439
+wish_1_10.instrument_profile.rise_alpha_1 = 0.05507
 wish_1_10.instrument.setup_twotheta_bank = 27.081
 wish_1_10.instrument.calib_d_to_tof_linear = 4985.32
 wish_1_10.instrument.calib_d_to_tof_quadratic = 1.85733
@@ -122,18 +122,18 @@ project.experiments.add_from_data_path(
 )
 wish_2_9 = project.experiments['wish_2_9']
 wish_2_9.neutron_scattering_length = 'sears1992'
-wish_2_9.peak.type = 'tof-jorgensen-von-dreele'
+wish_2_9.peak_profile.function = 'tof_jorgensen_von_dreele'
 wish_2_9.absorption.type = 'cylinder'
 wish_2_9.instrument.name = 'WISH'
 wish_2_9.instrument.facility = 'ISIS'
-wish_2_9.peak.cutoff_fwhm = 8
-wish_2_9.peak.broad_gauss_sigma_1 = 34
-wish_2_9.peak.broad_gauss_sigma_2 = 11
-wish_2_9.peak.broad_lorentz_gamma_1 = 1
-wish_2_9.peak.decay_beta_0 = 0.0061
-wish_2_9.peak.decay_beta_1 = 0.096
-wish_2_9.peak.rise_alpha_0 = 0.053
-wish_2_9.peak.rise_alpha_1 = 0.031
+wish_2_9.peak_profile.cutoff_widths = 8
+wish_2_9.instrument_profile.broad_gauss_sigma_1 = 34
+wish_2_9.instrument_profile.broad_gauss_sigma_2 = 11
+wish_2_9.instrument_profile.broad_lorentz_gamma_1 = 1
+wish_2_9.instrument_profile.decay_beta_0 = 0.0061
+wish_2_9.instrument_profile.decay_beta_1 = 0.096
+wish_2_9.instrument_profile.rise_alpha_0 = 0.053
+wish_2_9.instrument_profile.rise_alpha_1 = 0.031
 wish_2_9.instrument.setup_twotheta_bank = 58.33
 wish_2_9.instrument.calib_d_to_tof_linear = 10389.9
 wish_2_9.instrument.calib_d_to_tof_quadratic = 1.85233
@@ -175,18 +175,18 @@ project.experiments.add_from_data_path(
 )
 wish_3_8 = project.experiments['wish_3_8']
 wish_3_8.neutron_scattering_length = 'sears1992'
-wish_3_8.peak.type = 'tof-jorgensen-von-dreele'
+wish_3_8.peak_profile.function = 'tof_jorgensen_von_dreele'
 wish_3_8.absorption.type = 'cylinder'
 wish_3_8.instrument.name = 'WISH'
 wish_3_8.instrument.facility = 'ISIS'
-wish_3_8.peak.cutoff_fwhm = 8
-wish_3_8.peak.broad_gauss_sigma_1 = 30
-wish_3_8.peak.broad_gauss_sigma_2 = 8.3
-wish_3_8.peak.broad_lorentz_gamma_1 = 0.0002
-wish_3_8.peak.decay_beta_0 = 0.0069
-wish_3_8.peak.decay_beta_1 = 0.032
-wish_3_8.peak.rise_alpha_0 = -0.016
-wish_3_8.peak.rise_alpha_1 = 0.16
+wish_3_8.peak_profile.cutoff_widths = 8
+wish_3_8.instrument_profile.broad_gauss_sigma_1 = 30
+wish_3_8.instrument_profile.broad_gauss_sigma_2 = 8.3
+wish_3_8.instrument_profile.broad_lorentz_gamma_1 = 0.0002
+wish_3_8.instrument_profile.decay_beta_0 = 0.0069
+wish_3_8.instrument_profile.decay_beta_1 = 0.032
+wish_3_8.instrument_profile.rise_alpha_0 = -0.016
+wish_3_8.instrument_profile.rise_alpha_1 = 0.16
 wish_3_8.instrument.setup_twotheta_bank = 90
 wish_3_8.instrument.calib_d_to_tof_linear = 15105.5
 wish_3_8.instrument.calib_d_to_tof_quadratic = 1.00785
@@ -228,17 +228,17 @@ project.experiments.add_from_data_path(
 )
 wish_4_7 = project.experiments['wish_4_7']
 wish_4_7.neutron_scattering_length = 'sears1992'
-wish_4_7.peak.type = 'tof-jorgensen-von-dreele'
+wish_4_7.peak_profile.function = 'tof_jorgensen_von_dreele'
 wish_4_7.absorption.type = 'cylinder'
 wish_4_7.instrument.name = 'WISH'
 wish_4_7.instrument.facility = 'ISIS'
-wish_4_7.peak.cutoff_fwhm = 8
-wish_4_7.peak.broad_gauss_sigma_1 = 14
-wish_4_7.peak.broad_gauss_sigma_2 = 8.9
-wish_4_7.peak.decay_beta_0 = 0.0074
-wish_4_7.peak.decay_beta_1 = 0.017
-wish_4_7.peak.rise_alpha_0 = -0.015
-wish_4_7.peak.rise_alpha_1 = 0.16
+wish_4_7.peak_profile.cutoff_widths = 8
+wish_4_7.instrument_profile.broad_gauss_sigma_1 = 14
+wish_4_7.instrument_profile.broad_gauss_sigma_2 = 8.9
+wish_4_7.instrument_profile.decay_beta_0 = 0.0074
+wish_4_7.instrument_profile.decay_beta_1 = 0.017
+wish_4_7.instrument_profile.rise_alpha_0 = -0.015
+wish_4_7.instrument_profile.rise_alpha_1 = 0.16
 wish_4_7.instrument.setup_twotheta_bank = 121.66
 wish_4_7.instrument.calib_d_to_tof_linear = 18660.1
 wish_4_7.instrument.calib_d_to_tof_quadratic = -0.47488
@@ -286,17 +286,17 @@ project.experiments.add_from_data_path(
 )
 wish_5_6 = project.experiments['wish_5_6']
 wish_5_6.neutron_scattering_length = 'sears1992'
-wish_5_6.peak.type = 'tof-jorgensen-von-dreele'
+wish_5_6.peak_profile.function = 'tof_jorgensen_von_dreele'
 wish_5_6.absorption.type = 'cylinder'
 wish_5_6.instrument.name = 'WISH'
 wish_5_6.instrument.facility = 'ISIS'
-wish_5_6.peak.cutoff_fwhm = 8
-wish_5_6.peak.broad_gauss_sigma_2 = 7.7
-wish_5_6.peak.broad_lorentz_gamma_1 = 0.0019
-wish_5_6.peak.decay_beta_0 = 0.0077
-wish_5_6.peak.decay_beta_1 = 0.012
-wish_5_6.peak.rise_alpha_0 = -0.012
-wish_5_6.peak.rise_alpha_1 = 0.14
+wish_5_6.peak_profile.cutoff_widths = 8
+wish_5_6.instrument_profile.broad_gauss_sigma_2 = 7.7
+wish_5_6.instrument_profile.broad_lorentz_gamma_1 = 0.0019
+wish_5_6.instrument_profile.decay_beta_0 = 0.0077
+wish_5_6.instrument_profile.decay_beta_1 = 0.012
+wish_5_6.instrument_profile.rise_alpha_0 = -0.012
+wish_5_6.instrument_profile.rise_alpha_1 = 0.14
 wish_5_6.instrument.calib_d_to_tof_linear = 20772.9
 wish_5_6.instrument.calib_d_to_tof_quadratic = -1.08308
 wish_5_6.excluded_regions.create(start=0, end=9000)
@@ -437,22 +437,22 @@ project.display.pattern('wish_5_6')
 
 # %%
 for parameter in (
-    wish_2_9.peak.rise_alpha_0,
-    wish_2_9.peak.rise_alpha_1,
-    wish_2_9.peak.decay_beta_0,
-    wish_2_9.peak.decay_beta_1,
-    wish_3_8.peak.rise_alpha_0,
-    wish_3_8.peak.rise_alpha_1,
-    wish_3_8.peak.decay_beta_0,
-    wish_3_8.peak.decay_beta_1,
-    wish_4_7.peak.rise_alpha_0,
-    wish_4_7.peak.rise_alpha_1,
-    wish_4_7.peak.decay_beta_0,
-    wish_4_7.peak.decay_beta_1,
-    wish_5_6.peak.rise_alpha_0,
-    wish_5_6.peak.rise_alpha_1,
-    wish_5_6.peak.decay_beta_0,
-    wish_5_6.peak.decay_beta_1,
+    wish_2_9.instrument_profile.rise_alpha_0,
+    wish_2_9.instrument_profile.rise_alpha_1,
+    wish_2_9.instrument_profile.decay_beta_0,
+    wish_2_9.instrument_profile.decay_beta_1,
+    wish_3_8.instrument_profile.rise_alpha_0,
+    wish_3_8.instrument_profile.rise_alpha_1,
+    wish_3_8.instrument_profile.decay_beta_0,
+    wish_3_8.instrument_profile.decay_beta_1,
+    wish_4_7.instrument_profile.rise_alpha_0,
+    wish_4_7.instrument_profile.rise_alpha_1,
+    wish_4_7.instrument_profile.decay_beta_0,
+    wish_4_7.instrument_profile.decay_beta_1,
+    wish_5_6.instrument_profile.rise_alpha_0,
+    wish_5_6.instrument_profile.rise_alpha_1,
+    wish_5_6.instrument_profile.decay_beta_0,
+    wish_5_6.instrument_profile.decay_beta_1,
 ):
     parameter.free = True
 
@@ -470,13 +470,13 @@ project.display.pattern('wish_2_9')
 
 # %%
 for parameter in (
-    wish_2_9.peak.broad_gauss_sigma_1,
-    wish_2_9.peak.broad_gauss_sigma_2,
-    wish_3_8.peak.broad_gauss_sigma_1,
-    wish_3_8.peak.broad_gauss_sigma_2,
-    wish_4_7.peak.broad_gauss_sigma_1,
-    wish_4_7.peak.broad_gauss_sigma_2,
-    wish_5_6.peak.broad_gauss_sigma_2,
+    wish_2_9.instrument_profile.broad_gauss_sigma_1,
+    wish_2_9.instrument_profile.broad_gauss_sigma_2,
+    wish_3_8.instrument_profile.broad_gauss_sigma_1,
+    wish_3_8.instrument_profile.broad_gauss_sigma_2,
+    wish_4_7.instrument_profile.broad_gauss_sigma_1,
+    wish_4_7.instrument_profile.broad_gauss_sigma_2,
+    wish_5_6.instrument_profile.broad_gauss_sigma_2,
 ):
     parameter.free = True
 
@@ -493,7 +493,7 @@ project.display.pattern('wish_2_9')
 # Bank 2-9's Lorentzian term.
 
 # %%
-wish_2_9.peak.broad_lorentz_gamma_1.free = True
+wish_2_9.instrument_profile.broad_lorentz_gamma_1.free = True
 
 # %%
 project.analysis.fit()

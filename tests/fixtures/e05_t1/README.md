@@ -187,3 +187,11 @@ FullProf project independently of the fit. It counts every declared slot,
 including fixed and dependent parameters. The WISH Save witness checks the
 declared magnetic and displacive mode values at their original precision,
 and checks the magnetic moments from the saved basis and rounded cell.
+
+The two Ceria round-robin records use the same private-copy CLI capture.
+Run `generate.py --only` for `pd-xray-cwl_ceo2-round-robin` and
+`pd-xray-cwl_ceo2-round-robin_sample`, then run `append_ceria_model_counts.py`.
+The count comes from the saved model declarations parsed by Gemmi. The joint
+case has 77 slots (two 16-slot phases and banks of 20 and 25). The locked sample
+has 41 slots (one 16-slot phase and a 25-slot bank). The machine records are
+CLI regression pins.

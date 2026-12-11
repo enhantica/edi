@@ -1,4 +1,4 @@
-"""Explicit experiment creation and selected-data replacement preserve scientific inputs."""
+"""Explicit experiment creation and ordinary replacement preserve scientific inputs."""
 
 import pytest
 

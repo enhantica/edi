@@ -324,6 +324,61 @@
         - '^_fit_result\.success true$'
         - '^_fit_result\.reduced_chi_square 3\.51\d*$'
 
+'3.15':
+  app:
+    manual: Check that the standard's fit ends with Success and a flat residual, and that its instrument exports as lemans.irf.
+  python:
+    result:
+      step-04:
+        - '^! Instrument resolution written by EasyDiffraction$'
+  cli:
+    commands: [step-01, step-02, step-04]
+    result:
+      step-02:
+        - '^\s*done · converged · \d+ iters · reduced χ² 4\.7[67] · Rwp 9\.3[34] %'
+
+'3.16':
+  app:
+    checkpoints: [step-04, step-06, step-08]
+  python:
+    result:
+      step-04:
+        - '^reduced χ² 2\.54, Rwp 6\.33%$'
+      step-06:
+        - '^reduced χ² 2\.48, Rwp 6\.25%$'
+        - '^S040 <value = 16[23]\d\(2[01]\d\) \(free=True\)>$'
+      step-08:
+        - '^reduced χ² 2\.34, Rwp 6\.07%$'
+        - '^<L₂ = 79\.[6-8]\(3[2-4]\) nm \(free=True\)>$'
+  cli:
+    commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08, step-09]
+    result:
+      step-04:
+        - '^_fit_result\.reduced_chi_square 2\.54'
+      step-06:
+        - '^_fit_result\.reduced_chi_square 2\.47'
+        - '^LaMnO3 S040 16[23]\d\(2[01]\d\)$'
+      step-08:
+        - '^_fit_result\.reduced_chi_square 2\.34'
+        - '^length_2 79\.[6-8]\(3[2-4]\)$'
+
+'3.17':
+  app:
+    manual: Check that the new X-ray experiment lists lemans.irf before its first observations, then run the sample fit and verify Success and the reduced chi-square shown in the lesson.
+  python:
+    result:
+      step-01:
+        - '^lemans\.irf$'
+      step-04:
+        - '^volume-weighted size: 228 Å$'
+  cli:
+    commands: [step-01, step-02, step-03, step-04]
+    result:
+      step-03:
+        - '^\s*done · converged · \d+ iters · reduced χ² 8\.(?:48|49) · Rwp 12\.3\d %'
+      step-04:
+        - '^broadened isotropic none 0\.041[45]\d*\(\d+\) 0\.15[01]\d*\(\d+\)'
+
 '4.1':
   app:
     manual: Inspect the reflection counts or fit and extinction values in the App.
@@ -334,12 +389,10 @@
         - '^1 1 1 d = 5\.8486 Å by index$'
         - '^4 0 0 d = 2\.5325 Å by index$'
   cli:
-    commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
+    commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
-      step-08:
-        - '^_reflns\.number_measured 220$'
-        - '^_reflns\.number_total 210$'
-        - '^_reflns\.number_excluded 10$'
+      step-05:
+        - '^Calculated 220 point\(s\) over 1 experiment\(s\); nothing was written\.$'
 
 '4.2':
   app:
@@ -477,12 +530,12 @@
   python:
     result:
       step-04:
-        - '^248 free parameters, reduced χ² 5\.7[34]$'
+        - '^248 free parameters, reduced χ² 22\.9[23]$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05]
     result:
       step-04:
-        - '_fit_result\.reduced_chi_square 5\.7[34]'
+        - '_fit_result\.reduced_chi_square 22\.9[23]'
       step-05:
         - '^2 Pnma\S*mY1\S* 14\.2[0-9]+\('
 
@@ -604,8 +657,8 @@
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-07:
-        - '(?m)^wish/experiments/wish_1_10\.edi:_instrument\.calib_d_to_tof_linear 4985\.2[89]\('
-        - '^wish/experiments/wish_2_9\.edi:_instrument\.calib_d_to_tof_linear 10389\.(?:79|80|81)\('
+        - '(?m)^wish/experiments/wish\.edi _instrument\.calib_d_to_tof_linear 4985\.2[89]\('
+        - '^wish/experiments/wish\.edi _instrument\.calib_d_to_tof_linear 10389\.(?:79|80|81)\('
 
 '6.4':
   app:
@@ -647,20 +700,20 @@
   python:
     result:
       step-06:
-        - '^p000 [0-9.]+ True$'
-        - '^p005 [0-9.]+ True$'
-        - '^p000 5 bank rows$'
-        - '^p005 5 bank rows$'
+        - '^45350 [0-9.]+ True$'
+        - '^45352 [0-9.]+ True$'
+        - '^45350 4 bank rows$'
+        - '^45352 4 bank rows$'
       step-08:
         - '^shared parameters: 0$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
     result:
       step-06:
-        - '^p000,[^,]+,True$'
-        - '^p005,[^,]+,True$'
-        - '^\s*5 p000$'
-        - '^\s*5 p005$'
+        - '^45350,[^,]+,True$'
+        - '^45352,[^,]+,True$'
+        - '^\s*4 45350$'
+        - '^\s*4 45352$'
       step-08:
         - '^shared-parameter rows: 0$'
 

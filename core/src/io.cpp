@@ -10,6 +10,7 @@
 #include "edi/io.hpp"
 #include "edi/calculation.hpp"
 #include "edi/data_load.hpp"
+#include "edi/instrument_file.hpp"
 
 #include "edi/project_import.hpp"
 #include "utc_time.hpp"
@@ -66,10 +67,16 @@
 #include <vector>
 #include <iomanip>
 
+#include "cif_lexer.hpp"
+
 namespace fs = std::filesystem;
 
 namespace edi {
+
 namespace {
+
+// The innermost open DeferInstrumentCheck on this thread.
+thread_local detail::DeferInstrumentCheck* instrument_check_deferred = nullptr;
 
 // "'a', 'b' or 'c'", for a refusal naming the tokens a field admits.
 std::string spelled_tokens(const std::vector<std::string>& tokens) {
@@ -279,77 +286,187 @@ bool is_space(char character) {
     return character == ' ' || character == '\t' || character == '\n' || character == '\r';
 }
 
+constexpr std::string_view kCif2Heading = "#\\#CIF_2.0";
+
 // "CIF line N: " for the line holding text[index], so a refusal says where the file went wrong.
 std::string cif_line_prefix(const std::string& text, std::size_t index) {
     const auto end = text.begin() + static_cast<std::ptrdiff_t>(std::min(index, text.size()));
     return "CIF line " + std::to_string(1 + std::count(text.begin(), end, '\n')) + ": ";
 }
 
-// ADR-0016: a token is decoded exactly once, here, and remembers whether it was delimited — a
-// quoted `'data_x'`, `'_x'` or `'loop_'` is a VALUE, never a control word.
-struct Token {
-    std::string text;
-    bool quoted = false;
-    std::size_t offset = 0;  // where the token starts in the text, for a refusal's line
+}  // namespace
+
+namespace cif_lexer {
+namespace {
+
+// Whether a bare word is one of CIF's reserved words (any case), which is never a value.
+bool reserved_word(std::string_view word) {
+    std::string lowered;
+    for (char c : word) lowered += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return lowered.starts_with("data_") || lowered.starts_with("save_") || lowered == "loop_" || lowered == "global_" ||
+           lowered == "stop_";
+}
+
+// A CIF2 compound value, a list `[a b [c d]]` or a table `{"k":v "l":[1 2]}`, read by the CIF2 grammar from its
+// opening bracket to its matching close as one token. Inside, values are separated by white space (line ends and
+// comments included) and each is a bare value, a quoted or triple-quoted string, a text field, or a nested compound;
+// a table's entry is a quoted key, a colon and a value. A bare value cannot start with a quote and may hold one
+// after its first character (`O'Brien`). Each bracket closes with its partner, and anything else (a missing colon,
+// key or value, values run together) is refused, as is a compound in a CIF 1.1 file, where `[` cannot open a value.
+// The token keeps the compound's text; edi reads the categories that carry compounds as unmodelled.
+class Compound {
+public:
+    Compound(const std::string& text, std::size_t& index, const std::string& where, bool strict)
+        : text_(text), index_(index), where_(where), strict_(strict) {}
+
+    void value() {
+        const char character = text_[index_];
+        if (character == '[') return compound(']');
+        if (character == '{') return compound('}');
+        if (character == ';' && line_start()) return text_field();
+        if (character == '\'' || character == '"') return quoted();
+        if (character == ']' || character == '}') fail("mismatched-bracket", "'" + std::string(1, character) + "' closes nothing");
+        const std::size_t begin = index_;
+        while (index_ < text_.size() && !is_space(text_[index_]) && !is_bracket(text_[index_])) ++index_;
+        if (index_ == begin) fail("unterminated-list", "a compound value does not close");
+        // A bare value is no name, frame reference or reserved word (CIF 2.0, Table 1).
+        const std::string_view word(text_.data() + begin, index_ - begin);
+        if (strict_ && (word.front() == '_' || word.front() == '$' || reserved_word(word))) {
+            fail("bare-value", "'" + std::string(word) + "' is not a value: a bare value cannot be a name or a reserved word");
+        }
+    }
+
+private:
+    static bool is_bracket(char character) {
+        return character == '[' || character == ']' || character == '{' || character == '}';
+    }
+    bool line_start() const { return text_[index_ - 1] == '\n' || text_[index_ - 1] == '\r'; }
+    [[noreturn]] void fail(const char* code, const std::string& what) const {
+        fail_syntax(where_, code, cif_line_prefix(text_, index_) + what);
+    }
+    // White space and comments between values; whether there was any.
+    bool space() {
+        bool any = false;
+        while (index_ < text_.size()) {
+            const char character = text_[index_];
+            if (is_space(character)) {
+                ++index_;
+                any = true;
+            } else if (character == '#' && (any || text_[index_ - 1] == '[' || text_[index_ - 1] == '{')) {
+                while (index_ < text_.size() && text_[index_] != '\n' && text_[index_] != '\r') ++index_;
+                any = true;
+            } else {
+                break;
+            }
+        }
+        return any;
+    }
+    void compound(char close) {
+        const bool table = close == '}';
+        ++index_;
+        for (bool first = true;; first = false) {
+            const bool spaced = space();
+            if (index_ >= text_.size()) fail("unterminated-list", std::string("a ") + (table ? "table" : "list") + " does not close");
+            const char character = text_[index_];
+            if (character == close) {
+                ++index_;
+                return;
+            }
+            if (character == ']' || character == '}') {
+                fail("mismatched-bracket", "'" + std::string(1, character) + "' closes a " + (table ? "table" : "list") +
+                                               " it does not match");
+            }
+            if (!first && !spaced) fail("values-run-together", "two values of a compound run together");
+            if (table) {
+                if (character != '\'' && character != '"') fail("table-key", "a table entry needs a quoted key");
+                quoted();
+                if (index_ >= text_.size() || text_[index_] != ':') fail("table-key", "a table key needs a colon after it");
+                ++index_;
+                space();
+                if (index_ >= text_.size() || text_[index_] == '}' || text_[index_] == ']') {
+                    fail("table-value", "a table entry has no value");
+                }
+            }
+            value();
+        }
+    }
+    // A CIF2 quoted string ends at its own delimiter on the same line; a triple-quoted one at its own three.
+    void quoted() {
+        const char quote = text_[index_];
+        const std::string triple(3, quote);
+        if (text_.compare(index_, 3, triple) == 0) {
+            const std::size_t close = text_.find(triple, index_ + 3);
+            if (close == std::string::npos) fail("unterminated-string", "unterminated quoted string");
+            index_ = close + 3;
+            return;
+        }
+        std::size_t close = index_ + 1;
+        while (close < text_.size() && text_[close] != quote && text_[close] != '\n' && text_[close] != '\r') ++close;
+        if (close >= text_.size() || text_[close] != quote) fail("unterminated-string", "unterminated quoted string");
+        index_ = close + 1;
+    }
+    void text_field() {
+        std::size_t close = index_ + 1;
+        while (close < text_.size() &&
+               !((text_[close] == '\n' || text_[close] == '\r') && close + 1 < text_.size() && text_[close + 1] == ';')) {
+            ++close;
+        }
+        if (close >= text_.size()) fail("unterminated-text-field", "unterminated ; text field");
+        index_ = close + 2;
+    }
+
+    const std::string& text_;
+    std::size_t& index_;
+    const std::string& where_;
+    const bool strict_;
 };
 
-// A CIF2 list value, `[a b [c d]]`, read from its opening `[` at `index` to its matching `]` as one token: brackets
-// nest, quoted strings inside are skipped whole, and line ends and comments are white space between its values (the
-// CIF2 grammar). Only a CIF 2.0 file, whose first line is `#\#CIF_2.0`, may hold one: in CIF 1.1 `[` cannot open a
-// value. The token keeps the list's text; edi reads the categories that carry lists (crysta's per-structure
-// curves) as unmodelled.
-Token list_token(const std::string& text, std::size_t& index, bool cif2, const std::string& where) {
+Token list_token(const std::string& text, std::size_t& index, bool cif2, const std::string& where, bool strict) {
     if (!cif2) {
         fail_syntax(where, "list-without-cif2-heading",
                     "a value opening with [ is a CIF2 list, which needs the CIF 2.0 heading #\\#CIF_2.0 on the "
                     "file's first line");
     }
     const std::size_t begin = index;
-    const std::size_t size = text.size();
-    int depth = 0;
-    while (index < size) {
-        const char character = text[index];
-        if (character == '\'' || character == '"') {
-            const std::size_t close = text.find(character, index + 1);
-            if (close == std::string::npos) {
-                break;
-            }
-            index = close + 1;
-            continue;
-        }
-        if (character == '#' && (text[index - 1] == '[' || is_space(text[index - 1]))) {
-            while (index < size && text[index] != '\n') {
-                ++index;
-            }
-            continue;
-        }
-        if (character == '[') {
-            ++depth;
-        } else if (character == ']' && --depth == 0) {
-            ++index;
-            if (index < size && !is_space(text[index])) {
-                fail_syntax(where, "list-runs-into-value",
-                            "a list value runs into '" + text.substr(index, 20) + "' after its closing ]");
-            }
-            return {text.substr(begin, index - begin), false, begin};
-        }
-        ++index;
+    Compound(text, index, where, strict).value();
+    if (index < text.size() && !is_space(text[index])) {
+        fail_syntax(where, "list-runs-into-value",
+                    "a list value runs into '" + text.substr(index, 20) + "' after its closing bracket");
     }
-    fail_syntax(where, "unterminated-list",
-                cif_line_prefix(text, begin) + "a list value opened with [ does not close");
+    return {text.substr(begin, index - begin), false, begin, index, true};
+}
+}  // namespace
+
+std::size_t utf8_bom_size(const std::string& text) noexcept {
+    constexpr char bom[] = {'\xEF', '\xBB', '\xBF'};
+    return text.starts_with(std::string_view(bom, sizeof bom)) ? sizeof bom : 0;
 }
 
-std::vector<Token> tokenize(const std::string& text, const std::string& where) {
+std::size_t cif2_heading_end(const std::string& text) {
+    // An optional UTF-8 byte-order mark may come before the heading (the CIF2 grammar).
+    const std::size_t at = utf8_bom_size(text);
+    if (text.compare(at, 10, "#\\#CIF_2.0") != 0) return std::string::npos;
+    std::size_t end = at + 10;
+    if (end < text.size() && !is_space(text[end])) return std::string::npos;
+    while (end < text.size() && text[end] != '\n' && text[end] != '\r') ++end;
+    if (end < text.size() && text[end] == '\r' && end + 1 < text.size() && text[end + 1] == '\n') ++end;
+    return end < text.size() ? end + 1 : end;
+}
+
+std::vector<Token> tokenize(const std::string& text, const std::string& where, bool strict) {
     std::vector<Token> tokens;
-    std::size_t index = 0;
+    // A UTF-8 byte-order mark is no token.
+    const std::size_t bom_size = utf8_bom_size(text);
+    std::size_t index = bom_size;
     const std::size_t size = text.size();
-    const bool cif2 = text.starts_with("#\\#CIF_2.0") && (size == 10 || is_space(text[10]));
+    const bool cif2 = cif2_heading_end(text) != std::string::npos;
     while (index < size) {
         const char character = text[index];
         // A `;` in the first column of a line opens a CIF multi-line text field; its value runs to
         // the next line that begins with `;`. Consumed as a single token so published-CIF prose
         // (author lists, section titles with `~2~`/`^-^` markup) never leaks as stray tokens.
-        if (character == ';' && (index == 0 || text[index - 1] == '\n')) {
+        // A line ends in LF, CRLF or a lone CR (old Mac files, as MAUD's database writes them), as CIF 1.1 allows.
+        if (character == ';' && (index == bom_size || text[index - 1] == '\n' || text[index - 1] == '\r')) {
             const std::size_t opened = index;
             ++index;  // opening ';'
             std::string token;
@@ -359,7 +476,7 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
                 if (text[index] == '\r' && index + 1 < size && text[index + 1] == '\n') {
                     ++index;
                 }
-                if (text[index] == '\n' && index + 1 < size && text[index + 1] == ';') {
+                if ((text[index] == '\n' || text[index] == '\r') && index + 1 < size && text[index + 1] == ';') {
                     index += 2;  // closing newline + ';'
                     closed = true;
                     break;
@@ -370,7 +487,12 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
                 fail_syntax(where, "unterminated-text-field",
                             cif_line_prefix(text, opened) + "unterminated ; text field");
             }
-            tokens.push_back({token, true, opened});
+            // White space separates the closing `;` from what follows (CIF 1.1 and 2.0).
+            if (strict && index < size && !is_space(text[index])) {
+                fail_syntax(where, "values-run-together",
+                            cif_line_prefix(text, index) + "a value runs into the end of its text field");
+            }
+            tokens.push_back({token, true, opened, index});
             continue;
         }
         if (is_space(character)) {
@@ -378,9 +500,39 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
             continue;
         }
         if (character == '#') {  // comment to end of line
-            while (index < size && text[index] != '\n') {
+            while (index < size && text[index] != '\n' && text[index] != '\r') {
                 ++index;
             }
+            continue;
+        }
+        // A CIF2 triple-quoted string runs to the same three quotes, line ends and lone quotes included.
+        if (cif2 && (character == '\'' || character == '"') && text.compare(index, 3, std::string(3, character)) == 0) {
+            const std::string triple(3, character);
+            const std::size_t opened = index;
+            const std::size_t close = text.find(triple, index + 3);
+            if (close == std::string::npos) {
+                fail_syntax(where, "unterminated-string", cif_line_prefix(text, opened) + "unterminated quoted string");
+            }
+            index = close + 3;
+            if (strict && index < size && !is_space(text[index])) {
+                fail_syntax(where, "values-run-together", cif_line_prefix(text, index) + "a value runs into its quoted string");
+            }
+            tokens.push_back({text.substr(opened + 3, close - opened - 3), true, opened, index});
+            continue;
+        }
+        // A CIF2 quoted string ends at its own delimiter on its line, and white space follows it (CIF 2.0, §3.5).
+        if (strict && cif2 && (character == '\'' || character == '"')) {
+            const std::size_t opened = index;
+            std::size_t close = index + 1;
+            while (close < size && text[close] != character && text[close] != '\n' && text[close] != '\r') ++close;
+            if (close >= size || text[close] != character) {
+                fail_syntax(where, "unterminated-string", cif_line_prefix(text, opened) + "unterminated quoted string");
+            }
+            index = close + 1;
+            if (index < size && !is_space(text[index])) {
+                fail_syntax(where, "values-run-together", cif_line_prefix(text, index) + "a value runs into its quoted string");
+            }
+            tokens.push_back({text.substr(opened + 1, close - opened - 1), true, opened, index});
             continue;
         }
         if (character == '\'' || character == '"') {  // quoted string
@@ -401,11 +553,11 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
             if (!closed) {
                 fail_syntax(where, "unterminated-string", cif_line_prefix(text, opened) + "unterminated quoted string");
             }
-            tokens.push_back({token, true, opened});
+            tokens.push_back({token, true, opened, index});
             continue;
         }
-        if (character == '[') {
-            tokens.push_back(list_token(text, index, cif2, where));
+        if (character == '[' || (cif2 && character == '{')) {
+            tokens.push_back(list_token(text, index, cif2, where, strict));
             continue;
         }
         std::string token;  // bare token
@@ -413,21 +565,42 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
         while (index < size && !is_space(text[index])) {
             token += text[index++];
         }
-        tokens.push_back({token, false, opened});
+        // In CIF2 a bare value holds no bracket and is no frame reference (CIF 2.0, Table 1); a name or a block or
+        // frame code may hold brackets.
+        if (strict && cif2 && token.front() != '_' && !reserved_word(token) &&
+            (token.front() == '$' || token.find_first_of("[]{}") != std::string::npos)) {
+            fail_syntax(where, "bare-value",
+                        cif_line_prefix(text, opened) + "'" + token + "' is not a value: a CIF2 bare value holds no bracket and is no frame reference");
+        }
+        tokens.push_back({token, false, opened, index});
     }
     return tokens;
 }
 
-bool starts_with(const std::string& text, const std::string& prefix) {
-    return text.size() >= prefix.size() && text.compare(0, prefix.size(), prefix) == 0;
+}  // namespace cif_lexer
+
+namespace {
+using cif_lexer::Token;
+using cif_lexer::tokenize;
+
+// CIF's reserved words are case-insensitive: `DATA_x` and `LOOP_` are `data_x` and `loop_`.
+bool starts_with_word(const std::string& text, std::string_view word) {
+    if (text.size() < word.size()) return false;
+    for (std::size_t i = 0; i < word.size(); ++i) {
+        if (std::tolower(static_cast<unsigned char>(text[i])) != word[i]) return false;
+    }
+    return true;
 }
+
+bool is_loop_word(const Token& token) { return !token.quoted && token.text.size() == 5 && starts_with_word(token.text, "loop_"); }
+bool is_data_word(const Token& token) { return !token.quoted && starts_with_word(token.text, "data_"); }
 
 bool is_control(const Token& token) {
     if (token.quoted) {
         return false;  // A delimited token is always a value
     }
     const std::string& text = token.text;
-    return text == "loop_" || (!text.empty() && text[0] == '_') || starts_with(text, "data_");
+    return is_loop_word(token) || (!text.empty() && text[0] == '_') || is_data_word(token);
 }
 
 // An unquoted `?` (unknown) or `.` (inapplicable): no value, unlike the quoted literal character. The kind comes
@@ -467,10 +640,21 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
                   bool every_name = false) {
     const std::vector<Token> tokens = tokenize(text, where);
     Block block;
+    int version = 0;
+    for (std::size_t n = 0; n + 1 < tokens.size(); ++n) {
+        if (is_tag(tokens[n]) && tokens[n].text == "_edi.schema_version" && !is_control(tokens[n + 1])) {
+            version = detail::experiment_schema_version(tokens[n + 1].text);
+            break;
+        }
+    }
     // The spelling each item was first given in, and a single item's value, by its lowercase current name.
     std::map<std::string, std::pair<std::string, std::optional<std::string>>> given;
-    const auto current = [&where, &given, every_name](const std::string& tag, const std::optional<std::string>& value) {
-        std::string name = detail::current_edi_name(tag, every_name);
+    const auto current = [&where, &given, every_name, version](const std::string& tag, const std::optional<std::string>& value) {
+        auto [name, retired] = detail::project_item_spelling(tag, version, every_name);
+        if (retired) {
+            fail_schema(where, "legacy-item-outside-version",
+                        tag + " is not a name in experiment schema " + std::to_string(version));
+        }
         std::string key = name;
         std::ranges::transform(key, key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         const auto [first, added] = given.emplace(std::move(key), std::pair{tag, value});
@@ -480,12 +664,15 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
         }
         return name;
     };
+    const auto current_value = [version](const std::string& tag, const std::string& value) {
+        return detail::project_item_value(tag, value, version);
+    };
     bool have_data = false;
     std::size_t index = 0;
     const std::size_t size = tokens.size();
     while (index < size) {
         const Token& token = tokens[index];
-        if (!token.quoted && starts_with(token.text, "data_")) {
+        if (is_data_word(token)) {
             // A structure/experiment file is exactly one data_ block; the analysis body has none. A
             // second (or, for the headerless analysis, any) data_ header is unexpected — fail closed
             // rather than silently dropping the trailing block.
@@ -496,7 +683,7 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
             block.name = token.text.substr(5);
             have_data = true;
             ++index;
-        } else if (!token.quoted && token.text == "loop_") {
+        } else if (is_loop_word(token)) {
             ++index;
             std::vector<std::string> tags;
             std::vector<std::vector<std::string>> rows;
@@ -529,6 +716,13 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
                 }
                 rows.push_back(std::move(row));
             }
+            for (std::size_t column = 0; column < tags.size(); ++column) {
+                if (tags[column] == "_microstructure.size_ellipsoid_form") {
+                    for (auto& row : rows) {
+                        row[column] = current_value(tags[column], row[column]);
+                    }
+                }
+            }
             block.loops.emplace_back(std::move(tags), std::move(rows), where);
             block.loops.back().bare_markers = std::move(bare);
             block.loops.back().quoted_empty = std::move(quoted_empty);
@@ -541,7 +735,7 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
             if (is_bare_marker(tokens[index + 1])) {
                 block.bare_markers.insert(tag);
             }
-            block.items.emplace_back(tag, tokens[index + 1].text);
+            block.items.emplace_back(tag, current_value(tag, tokens[index + 1].text));
             index += 2;
         } else {
             fail_syntax(where, "unexpected-token",
@@ -752,18 +946,11 @@ std::optional<Parameter> find_spec_parameter(const Block& block, const Parameter
 
 void require_edi_schema(const Block& block, const std::string& where) {
     const std::string& version = block.require("_edi.schema_version", where);
-    // Schema 2 is the vocabulary epoch — the four renamed `_peak.*` TOF size/strain tags and
-    // the typed `_experiment_type.*` axes. A v1 file fails here with one clear message rather
-    // than a tag-by-tag trickle. Schema 3 adds the _fit_parameter start-state loop and the
-    // _scattering_length structure loop; schema-2 files stay readable (additive,
-    // presence-tracked). Schema 4 is an experiment file crysta saved with its computed `_data`
-    // columns, `_refln` and their provenance. Those are crysta's to trust: edi reads the file's
-    // inputs as before, carries `_refln` read-only, and takes computed values only from a
-    // calculation.
-    if (version != "2" && version != "3" && version != "4") {
+    if (detail::experiment_schema_version(version) == 0) {
         fail_schema(where, "unsupported-schema-version",
                     "unsupported _edi.schema_version '" + version +
-                        "' (this build reads schema 2, 3 and 4)");
+                        "' (this build reads experiment schemas 1 to " +
+                        std::to_string(detail::current_experiment_schema_version()) + ")");
     }
 }
 
@@ -807,7 +994,7 @@ std::vector<ExcludedRegionText> excluded_region_rows(const Block& block, const s
 
 // The reference's unknown-tag rule is TWO-SIDED, and edi mirrors both halves:
 //   * a tag in a dictionary-covered category that is not a known tag  -> ERROR (a typo like
-//     `_peak.not_a_real_tag` must not load silently, which is what edi did);
+//     `_instrument_profile.not_a_real_tag` must not load silently, which is what edi did);
 //   * a tag in an unmodelled category (`_data`, `_diffrn`, `_experiment_type`, `_geom`,
 //     `_space_group`, `_edi`, `_joint_fit`, `_fitting_mode`, `_excluded_region`) -> IGNORED.
 // Rejecting the second group would make edi stricter than the reference and refuse projects it
@@ -822,9 +1009,13 @@ const std::set<std::string>& covered_categories() {
                                                   "extinction",
                                                   "cell", "edi_cell", "edi_atom_site", "data_range", "experiment_type",
                                                   "instrument",  "linked_structure",
-                                                  "fit_parameter", "peak", "preferred_orientation",
+                                                  "fit_parameter", "peak_profile", "instrument_profile", "preferred_orientation",
+                                                  "microstructure", "microstructure_shape", "microstructure_size_coefficient",
+                                                  "microstructure_strain_coefficient",
                                                   "scattering_length", "scattering_source", "structure",
-                                                  "extracted_intensity"};
+                                                  "extracted_intensity", "instrument_profile_table", "instrument_file",
+                                                  "instrument_file_item", "peak_correction",
+                                                  "instrument_correction"};
     return categories;
 }
 
@@ -837,6 +1028,31 @@ constexpr std::array kSiteTargetUncertainties{
 
 const std::set<std::string>& known_covered_tags() {
     static const std::set<std::string> tags{
+        // ADR-0129: the instrument resolution's laws, table and file record
+        "_instrument_profile.broad_gauss_law", "_instrument_profile.broad_lorentz_law", "_instrument_profile.kind", "_instrument.calib_d_to_tof_law",
+        "_instrument_profile_table.id", "_instrument_profile_table.two_theta", "_instrument_profile_table.d_spacing", "_instrument_profile_table.broad_gauss_fwhm",
+        "_instrument_profile_table.broad_gauss_variance", "_instrument_profile_table.broad_lorentz_fwhm", "_instrument_profile_table.rise_alpha",
+        "_instrument_profile_table.decay_beta", "_instrument_profile_table.centre_shift", "_instrument_file.name", "_instrument_file.format",
+        "_instrument_file.bank", "_instrument_file.note", "_instrument_file.locked", "_instrument_file_item.id", "_instrument_file_item.tag",
+        "_instrument_file_item.value",
+        // ADR-0129: the crossover items and the corrections
+        "_instrument_profile.rise_time_epithermal_0", "_instrument_profile.decay_time_epithermal_0", "_instrument_profile.rise_time_epithermal_1",
+        "_instrument_profile.decay_time_epithermal_1", "_instrument_profile.rise_time_thermal_0", "_instrument_profile.decay_time_thermal_0", "_instrument_profile.rise_time_thermal_1",
+        "_instrument_profile.decay_time_thermal_1", "_instrument.calib_d_to_tof_thermal_offset", "_instrument.calib_d_to_tof_thermal_linear",
+        "_instrument.calib_d_to_tof_thermal_reciprocal", "_instrument.calib_crossover_position",
+        "_instrument.calib_crossover_width", "_peak_correction.rise_alpha_0", "_peak_correction.rise_alpha_1",
+        "_peak_correction.decay_beta_0", "_peak_correction.decay_beta_1", "_peak_correction.broad_gauss_sigma_0",
+        "_peak_correction.broad_gauss_sigma_1", "_peak_correction.broad_gauss_sigma_2",
+        "_peak_correction.broad_lorentz_gamma_0", "_peak_correction.broad_lorentz_gamma_1",
+        "_peak_correction.broad_lorentz_gamma_2", "_peak_correction.broad_gauss_u", "_peak_correction.broad_gauss_v",
+        "_peak_correction.broad_gauss_w", "_peak_correction.broad_lorentz_x", "_peak_correction.broad_lorentz_y",
+        "_peak_correction.rise_time_epithermal_0", "_peak_correction.decay_time_epithermal_0",
+        "_peak_correction.rise_time_epithermal_1", "_peak_correction.decay_time_epithermal_1", "_peak_correction.rise_time_thermal_0",
+        "_peak_correction.decay_time_thermal_0", "_peak_correction.rise_time_thermal_1", "_peak_correction.decay_time_thermal_1",
+        "_instrument_correction.calib_d_to_tof_linear", "_instrument_correction.calib_d_to_tof_quadratic",
+        "_instrument_correction.calib_d_to_tof_thermal_offset", "_instrument_correction.calib_d_to_tof_thermal_linear",
+        "_instrument_correction.calib_d_to_tof_thermal_reciprocal", "_instrument_correction.calib_crossover_position",
+        "_instrument_correction.calib_crossover_width",
         // _absorption; abscor2 is an older file's tag, read only to warn that it is ignored
         "_absorption.abscor1", "_absorption.abscor2", "_absorption.mu_r", "_absorption.type",
         // _extinction (a single crystal's)
@@ -906,6 +1122,23 @@ const std::set<std::string>& known_covered_tags() {
         "_preferred_orientation.index_h", "_preferred_orientation.index_k",
         "_preferred_orientation.index_l", "_preferred_orientation.march_r",
         "_preferred_orientation.march_random_fract", "_preferred_orientation.structure_id",
+        // _microstructure, _microstructure_shape and the coefficient loops (ADR-0129); the
+        // crystallite columns are derived values crysta writes and are never read back.
+        "_microstructure.structure_id", "_microstructure_shape.structure_id", "_microstructure.size_model", "_microstructure_shape.shape",
+        "_microstructure_shape.shape_axis", "_microstructure.size_ellipsoid_form",
+        "_microstructure.size_axial_form", "_microstructure.size_index_h", "_microstructure.size_index_k",
+        "_microstructure.size_index_l", "_microstructure_shape.length_1", "_microstructure_shape.length_2",
+        "_microstructure_shape.length_3", "_microstructure_shape.angle_1", "_microstructure_shape.angle_2",
+        "_microstructure_shape.angle_3", "_microstructure_shape.size_tau", "_microstructure.size_mixing",
+        "_microstructure.strain_model", "_microstructure.strain_mixing",
+        "_microstructure.size_gauss", "_microstructure.strain_gauss",
+        "_microstructure.size_lorentz", "_microstructure.strain_lorentz",
+        "_microstructure_shape.crystallite_volume", "_microstructure_shape.crystallite_diameter",
+        "_microstructure_shape.crystallite_lvol_1", "_microstructure_shape.crystallite_larea_1",
+        "_microstructure_shape.crystallite_lvol_2", "_microstructure_shape.crystallite_larea_2",
+        "_microstructure_shape.crystallite_lvol_3", "_microstructure_shape.crystallite_larea_3",
+        "_microstructure_size_coefficient.structure_id", "_microstructure_size_coefficient.basis_label", "_microstructure_size_coefficient.value",
+        "_microstructure_strain_coefficient.structure_id", "_microstructure_strain_coefficient.basis_label", "_microstructure_strain_coefficient.value",
         // _scattering_source (the X-ray source selectors;,
         // crysta: the neutron one)
         "_scattering_source.neutron_scattering_length",
@@ -927,19 +1160,18 @@ const std::set<std::string>& known_covered_tags() {
         "_special_reflection.index_l", "_special_reflection.broad_gauss_sigma_0",
         "_special_reflection.broad_lorentz_gamma_0", "_special_reflection.calib_d_to_tof_offset",
         // _peak
-        "_peak.broad_gauss_sigma_0", "_peak.broad_gauss_sigma_1", "_peak.broad_gauss_sigma_2",
-        "_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_gauss_u",
-        "_peak.broad_gauss_v", "_peak.broad_gauss_w", "_peak.broad_lorentz_gamma_0",
-        "_peak.broad_lorentz_gamma_1", "_peak.broad_lorentz_gamma_2", "_peak.broad_lorentz_size",
-        "_peak.broad_lorentz_strain", "_peak.broad_lorentz_x", "_peak.broad_lorentz_y",
-        "_peak.mixing_eta_0", "_peak.mixing_eta_1", "_peak.cutoff_fwhm", "_peak.decay_beta_0", "_peak.decay_beta_1", "_peak.rise_alpha_0",
-        "_peak.rise_alpha_1", "_peak.type",
+        "_instrument_profile.broad_gauss_sigma_0", "_instrument_profile.broad_gauss_sigma_1", "_instrument_profile.broad_gauss_sigma_2",
+        "_microstructure.size_gauss", "_microstructure.strain_gauss", "_instrument_profile.broad_gauss_u",
+        "_instrument_profile.broad_gauss_v", "_instrument_profile.broad_gauss_w", "_instrument_profile.broad_lorentz_gamma_0",
+        "_instrument_profile.broad_lorentz_gamma_1", "_instrument_profile.broad_lorentz_gamma_2", "_microstructure.size_lorentz",
+        "_microstructure.strain_lorentz", "_instrument_profile.broad_lorentz_x", "_instrument_profile.broad_lorentz_y",
+        "_instrument_profile.broad_lorentz_z", "_peak_profile.mixing_eta_0", "_peak_profile.mixing_eta_1", "_peak_profile.cutoff_widths", "_instrument_profile.decay_beta_0", "_instrument_profile.decay_beta_1", "_instrument_profile.rise_alpha_0",
+        "_instrument_profile.rise_alpha_1", "_peak_profile.function",
         // The CW asymmetry coefficients (read only on the rung that carries them).
-        "_peak.asym_beba_a0", "_peak.asym_beba_a1", "_peak.asym_beba_b0", "_peak.asym_beba_b1",
-        "_peak.asym_beba_limit",
-        "_peak.asym_fcj_1", "_peak.asym_fcj_2",
-        // The Ikeda-Carpenter storage constant (read only on that profile).
-        "_peak.storage_kappa",
+        "_instrument_profile.asym_bb_a0", "_instrument_profile.asym_bb_a1", "_instrument_profile.asym_bb_b0", "_instrument_profile.asym_bb_b1",
+        "_instrument_profile.asym_bb_limit",
+        "_instrument_profile.asym_fcj_sl", "_instrument_profile.asym_fcj_dl",
+        "_instrument_profile.storage_kappa",
     };
     return tags;
 }
@@ -1763,29 +1995,54 @@ bool block_has_tag(const Block& block, const std::string& tag) {
     return block.find(tag) != nullptr || block.loop_with(tag) != nullptr;
 }
 
-// The five Jorgensen-von-Dreele Lorentzian coefficients. Present exactly on a
-// `tof-jorgensen-von-dreele` experiment: required there (a truncated JvD block must fail closed
-// rather than silently refine a zeroed Lorentzian) and forbidden on a pure `tof-jorgensen` block,
-// where they would have no profile effect. Order matches the write order and crysta's peak[9..13].
+// The three Jorgensen-von-Dreele Lorentzian coefficients, required on a
+// `tof_jorgensen_von_dreele` experiment (a truncated JvD block must fail closed rather than
+// silently refine a zeroed Lorentzian). Order matches the write order and crysta's peak[7..9].
 // Tag spellings sourced from the spec table: changing a spec's canonical edi name moves the
 // serialized contract with it, here as everywhere.
-const std::array<const char*, 5> kLorentzTags{{spec::peak_broad_lorentz_gamma_0.edi_names[0],
+const std::array<const char*, 3> kLorentzTags{{spec::peak_broad_lorentz_gamma_0.edi_names[0],
                                                spec::peak_broad_lorentz_gamma_1.edi_names[0],
-                                               spec::peak_broad_lorentz_gamma_2.edi_names[0],
-                                               spec::peak_broad_lorentz_size.edi_names[0],
-                                               spec::peak_broad_lorentz_strain.edi_names[0]}};
-constexpr const char* kPeakJorgensen = "tof-jorgensen";
-constexpr const char* kPeakJvd = "tof-jorgensen-von-dreele";
+                                               spec::peak_broad_lorentz_gamma_2.edi_names[0]}};
+// An older file's experiment-level size and strain terms (ADR-0129), read into every
+// linked phase's sample-broadening row.
+const std::array<const char*, 4> kLegacyIsotropicTags{
+    {"_microstructure.size_gauss", "_microstructure.strain_gauss", "_microstructure.size_lorentz", "_microstructure.strain_lorentz"}};
+
+// The TCH X and Y reading `block` moved into the phases: set in the file, and 0 and fixed after reading.
+std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& block, const ExperimentBase& experiment,
+                                                                 const std::string& where) {
+    std::vector<std::pair<std::string, std::string>> out;
+    const auto terms = detail::legacy_tch_terms();
+    const std::array<std::tuple<std::string, const OptionalParameter*, std::string>, 2> kinds{{
+        {terms[0].first, &experiment.peak.broad_lorentz_x, terms[0].second},
+        {terms[1].first, &experiment.peak.broad_lorentz_y, terms[1].second},
+    }};
+    if (experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH ||
+        experiment.sample_broadening.empty() ||
+        !detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) ||
+        block.loop_with(detail::microstructure_structure_id_tag()) != nullptr) {
+        return out;
+    }
+    for (const auto& [old_name, now, new_name] : kinds) {
+        const std::string* token = block.find(std::string("_instrument_profile.") + old_name);
+        if (token == nullptr || !*now || in_use(**now)) continue;
+        out.emplace_back(old_name, new_name);
+    }
+    return out;
+}
+
+constexpr const char* kPeakJorgensen = "tof_jorgensen";
+constexpr const char* kPeakJvd = "tof_jorgensen_von_dreele";
 
 // ---- experiment families -----------------------------------------------------------------
 //
-// The closed `_peak.type` token table, mirroring crysta's shipped grammar — the
+// The closed `_peak_profile.function` token table, mirroring crysta's shipped grammar — the
 // token→(kind, implemented) rows. The default CW
 // profile is the TCH pseudo-Voigt. `implemented: false` means recognised-but-refused BY NAME: the
 // token is a known file, not a typo, and loading it is refused naming the token.
-constexpr const char* kPeakCwlDefault = "cwl-tch-pseudo-voigt";
-constexpr const char* kPeakTofPseudoVoigt = "tof-pseudo-voigt";
-constexpr const char* kPeakTofIkedaCarpenter = "tof-ikeda-carpenter";
+constexpr const char* kPeakCwlDefault = "cwl_tch_pseudo_voigt";
+constexpr const char* kPeakTofPseudoVoigt = "tof_pseudo_voigt";
+constexpr const char* kPeakTofIkedaCarpenter = "tof_ikeda_carpenter";
 constexpr const char* kBeamModeTof = "time-of-flight";
 constexpr const char* kBeamModeCwl = "constant wavelength";  // WITH a space — quoted on write
 
@@ -1801,12 +2058,13 @@ std::map<std::string, PeakTypeRow>& peak_type_rows() {
     static std::map<std::string, PeakTypeRow> rows{
         {kPeakJorgensen, {BeamModeEnum::TIME_OF_FLIGHT, true}},
         {kPeakJvd, {BeamModeEnum::TIME_OF_FLIGHT, true}},
-        {"cwl-gaussian", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
-        {"cwl-lorentzian", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
-        {"cwl-pseudo-voigt", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
-        {"cwl-pseudo-voigt-berar-baldinozzi", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
-        {"cwl-tch-pseudo-voigt", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
-        {"cwl-tch-pseudo-voigt-fcj", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
+        {"cwl_gaussian", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
+        {"cwl_lorentzian", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
+        {"cwl_pseudo_voigt", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
+        {"cwl_pseudo_voigt_berar_baldinozzi", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
+        {"cwl_pseudo_voigt_fcj", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
+        {"cwl_tch_pseudo_voigt", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
+        {"cwl_tch_pseudo_voigt_fcj", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {kPeakTofPseudoVoigt, {BeamModeEnum::TIME_OF_FLIGHT, true}},
         {kPeakTofIkedaCarpenter, {BeamModeEnum::TIME_OF_FLIGHT, true}},
     };
@@ -1816,29 +2074,29 @@ std::map<std::string, PeakTypeRow>& peak_type_rows() {
 // The per-family tag registry: every CW profile requires U, V, W and the two instrument scalars, and
 // the TCH pair also X, Y (crysta's required family-`cwl` rows, by profile); the forbidden set on each family is the FULL other family — a
 // tag on a type that does not consume it is a hard error naming both tags (the
-// `tof-jorgensen`-forbids-Lorentzian idiom, generalised; verified against crysta's loader, which
-// refuses e.g. `_peak.broad_gauss_size` on a CW block as family-crossing). `_peak.cutoff_fwhm`
+// `tof_jorgensen`-forbids-Lorentzian idiom, generalised; verified against crysta's loader, which
+// refuses e.g. `_microstructure.size_gauss` on a CW block as family-crossing). `_peak_profile.cutoff_widths`
 // is family-NEUTRAL (not a dictionary parameter row; both context builders consume it) and appears
 // in neither set.
-constexpr std::array<const char*, 3> kCwlPeakTags{{"_peak.broad_gauss_u", "_peak.broad_gauss_v",
-                                                   "_peak.broad_gauss_w"}};
-constexpr std::array<const char*, 2> kCwlLorentzTags{{"_peak.broad_lorentz_x",
-                                                      "_peak.broad_lorentz_y"}};
+constexpr std::array<const char*, 3> kCwlPeakTags{{"_instrument_profile.broad_gauss_u", "_instrument_profile.broad_gauss_v",
+                                                   "_instrument_profile.broad_gauss_w"}};
+constexpr std::array<const char*, 2> kCwlLorentzTags{{"_instrument_profile.broad_lorentz_x",
+                                                      "_instrument_profile.broad_lorentz_y"}};
 constexpr std::array<const char*, 2> kCwlInstrumentTags{{"_instrument.setup_wavelength",
                                                          "_instrument.calib_twotheta_offset"}};
-constexpr std::array<const char*, 20> kTofFamilyTags{{
-    "_peak.rise_alpha_0", "_peak.rise_alpha_1", "_peak.decay_beta_0", "_peak.decay_beta_1",
-    "_peak.storage_kappa",
-    "_peak.broad_gauss_sigma_0", "_peak.broad_gauss_sigma_1", "_peak.broad_gauss_sigma_2",
-    "_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_lorentz_gamma_0",
-    "_peak.broad_lorentz_gamma_1", "_peak.broad_lorentz_gamma_2", "_peak.broad_lorentz_size",
-    "_peak.broad_lorentz_strain", "_instrument.setup_twotheta_bank",
+constexpr std::array<const char*, 16> kTofFamilyTags{{
+    "_instrument_profile.storage_kappa",
+    "_instrument_profile.rise_alpha_0", "_instrument_profile.rise_alpha_1", "_instrument_profile.decay_beta_0", "_instrument_profile.decay_beta_1",
+    "_instrument_profile.broad_gauss_sigma_0", "_instrument_profile.broad_gauss_sigma_1", "_instrument_profile.broad_gauss_sigma_2",
+    "_instrument_profile.broad_lorentz_gamma_0",
+    "_instrument_profile.broad_lorentz_gamma_1", "_instrument_profile.broad_lorentz_gamma_2",
+    "_instrument.setup_twotheta_bank",
     "_instrument.calib_d_to_tof_offset", "_instrument.calib_d_to_tof_linear",
     "_instrument.calib_d_to_tof_quadratic", "_instrument.calib_d_to_tof_reciprocal",
 }};
-constexpr std::array<const char*, 15> kCwlFamilyTags{{
-    "_peak.broad_gauss_u", "_peak.broad_gauss_v", "_peak.broad_gauss_w", "_peak.broad_lorentz_x",
-    "_peak.broad_lorentz_y", "_peak.mixing_eta_0", "_peak.mixing_eta_1",
+constexpr std::array<const char*, 16> kCwlFamilyTags{{
+    "_instrument_profile.broad_gauss_u", "_instrument_profile.broad_gauss_v", "_instrument_profile.broad_gauss_w", "_instrument_profile.broad_lorentz_x",
+    "_instrument_profile.broad_lorentz_y", "_instrument_profile.broad_lorentz_z", "_peak_profile.mixing_eta_0", "_peak_profile.mixing_eta_1",
     "_instrument.setup_wavelength", "_instrument.calib_twotheta_offset",
     "_instrument.calib_sample_displacement", "_instrument.calib_sample_transparency",
     "_instrument.setup_polarization_coefficient", "_instrument.setup_monochromator_twotheta",
@@ -1849,27 +2107,27 @@ const char* family_name(BeamModeEnum mode) {
     return mode == BeamModeEnum::CONSTANT_WAVELENGTH ? "constant-wavelength" : "time-of-flight";
 }
 
-// Resolve the experiment kind from the `_peak.type` family, cross-validated against
+// Resolve the experiment kind from the `_peak_profile.function` family, cross-validated against
 // `_experiment_type.beam_mode` per the shipped four-case matrix: both matching
 // pairs accepted; either valid beam token against the other family rejected naming BOTH tags; any
 // other beam token a bad enum. An absent `beam_mode` is NOT an error (the kind comes from the
-// `_peak.type` family alone — how every pre-CW file loads), and an absent `_peak.type` keeps the
-// historical `tof-jorgensen` default.
+// `_peak_profile.function` family alone — how every pre-CW file loads), and an absent `_peak_profile.function` keeps the
+// historical `tof_jorgensen` default.
 struct ResolvedExperimentKind {
     std::string peak_type;                // the verbatim token (for error text and family checks)
-    std::optional<std::string> declared;  // the token iff the block carried `_peak.type`
+    std::optional<std::string> declared;  // the token iff the block carried `_peak_profile.function`
     BeamModeEnum mode = BeamModeEnum::CONSTANT_WAVELENGTH;
     bool beam_declared = false;  // whether the block carried `_experiment_type.beam_mode`
 };
 
 ResolvedExperimentKind resolve_experiment_kind(const Block& block, const std::string& where) {
-    const std::string* type_item = block.find("_peak.type");
+    const std::string* type_item = block.find("_peak_profile.function");
     const std::string peak_type = type_item != nullptr ? *type_item : kPeakJorgensen;
     const auto& rows = peak_type_rows();
     const auto found_row = rows.find(peak_type);
     if (found_row == rows.end()) {
         fail_schema(where, "unsupported-peak-type",
-                    "unsupported _peak.type '" + peak_type +
+                    "unsupported _peak_profile.function '" + peak_type +
                       "' (not a shipped or registered profile token)");
     }
     const PeakTypeRow* row = &found_row->second;
@@ -1877,7 +2135,7 @@ ResolvedExperimentKind resolve_experiment_kind(const Block& block, const std::st
         // Recognised-but-refused, by name (Fork 3 (a)): a reserved rung is a known token this build
         // cannot compute — never silently painted as the symmetric rung 0.
         fail_domain(where, "reserved-peak-type",
-                    "_peak.type '" + peak_type +
+                    "_peak_profile.function '" + peak_type +
                         "' is a reserved profile type this build cannot compute yet");
     }
     const std::string* beam = block.find("_experiment_type.beam_mode");
@@ -1885,7 +2143,7 @@ ResolvedExperimentKind resolve_experiment_kind(const Block& block, const std::st
         if (*beam != kBeamModeTof && *beam != kBeamModeCwl) {
             fail_schema(where, "unknown-beam-mode",
                         "_experiment_type.beam_mode '" + *beam +
-                            "' is not a known beam mode for _peak.type '" + peak_type +
+                            "' is not a known beam mode for _peak_profile.function '" + peak_type +
                           "' (expected 'time-of-flight' or 'constant wavelength')");
         }
         const BeamModeEnum beam_mode =
@@ -1893,7 +2151,7 @@ ResolvedExperimentKind resolve_experiment_kind(const Block& block, const std::st
         if (beam_mode != row->mode) {
             fail_domain(where, "beam-mode-contradicts-peak-type",
                         "_experiment_type.beam_mode '" + *beam +
-                            "' contradicts _peak.type '" + peak_type + "', which is a " +
+                            "' contradicts _peak_profile.function '" + peak_type + "', which is a " +
                           std::string(family_name(row->mode)) + " profile");
         }
     }
@@ -1905,7 +2163,7 @@ ResolvedExperimentKind resolve_experiment_kind(const Block& block, const std::st
 // tag registry, generalising the hard-coded JvD/Lorentz check: required / forbidden tag sets are
 // per experiment family, a family crossing is a hard error naming both tags, and one background
 // implementation (line-segment) is shared by both families. An unknown or reserved
-// `_peak.type` was already refused by resolve_experiment_kind; a selector/body mismatch here fails
+// `_peak_profile.function` was already refused by resolve_experiment_kind; a selector/body mismatch here fails
 // closed rather than returning a plausible model — the packet's fail-closed format-detection
 // contract and diffraction-lib's edi/serialize.py `_validate_selector_body_consistency` shape,
 // restricted to the implementations edi-core reads.
@@ -1917,7 +2175,7 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         for (const std::string& tag : loop.tags) {
             const std::string category = detail::one_row_category(tag);
             if (!category.empty()) {
-                fail_schema(where, category == "_peak" ? "peak-item-in-loop" : "scalar-item-in-loop",
+                fail_schema(where, (category == "_peak_profile" || category == "_instrument_profile") ? "peak-item-in-loop" : "scalar-item-in-loop",
                             tag + " is a scalar item, not a loop column");
             }
         }
@@ -1929,7 +2187,7 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         if (block_has_tag(block, tag)) {
             fail_domain(where, "tag-of-other-family",
                         std::string("tag ") + tag + " belongs to the " + other_family +
-                            " family and cannot appear with _peak.type '" + peak_type + "'");
+                            " family and cannot appear with _peak_profile.function '" + peak_type + "'");
         }
     };
     if (mode == BeamModeEnum::CONSTANT_WAVELENGTH) {
@@ -1944,39 +2202,40 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         for (const char* tag : kCwlPeakTags) {
             if (!block_has_tag(block, tag)) {
                 fail_schema(where, "missing-family-tag",
-                            "_peak.type '" + peak_type + "' requires " + tag);
+                            "_peak_profile.function '" + peak_type + "' requires " + tag);
             }
         }
         for (const char* tag : kCwlLorentzTags) {
             if (slots.lorentz_xy && !block_has_tag(block, tag)) {
                 fail_schema(where, "missing-family-tag",
-                            "_peak.type '" + peak_type + "' requires " + tag);
+                            "_peak_profile.function '" + peak_type + "' requires " + tag);
             }
         }
         const auto forbid_profile = [&](const char* tag, bool carried) {
             if (!carried && block_has_tag(block, tag)) {
                 fail_domain(where, "tag-of-other-profile",
-                            std::string("tag ") + tag + " is not a parameter of _peak.type '" +
+                            std::string("tag ") + tag + " is not a parameter of _peak_profile.function '" +
                                 peak_type + "': each profile carries only its own parameters");
             }
         };
         for (const char* tag : kCwlLorentzTags) {
             forbid_profile(tag, slots.lorentz_xy);
         }
-        for (const char* tag : {"_peak.mixing_eta_0", "_peak.mixing_eta_1"}) {
+        forbid_profile("_instrument_profile.broad_lorentz_z", slots.lorentz_xy);
+        for (const char* tag : {"_peak_profile.mixing_eta_0", "_peak_profile.mixing_eta_1"}) {
             forbid_profile(tag, slots.mixing_eta);
         }
-        for (const char* tag : {"_peak.asym_fcj_1", "_peak.asym_fcj_2"}) {
+        for (const char* tag : {"_instrument_profile.asym_fcj_sl", "_instrument_profile.asym_fcj_dl"}) {
             forbid_profile(tag, slots.fcj);
         }
-        for (const char* tag : {"_peak.asym_beba_a0", "_peak.asym_beba_b0", "_peak.asym_beba_a1",
-                                "_peak.asym_beba_b1", "_peak.asym_beba_limit"}) {
+        for (const char* tag : {"_instrument_profile.asym_bb_a0", "_instrument_profile.asym_bb_b0", "_instrument_profile.asym_bb_a1",
+                                "_instrument_profile.asym_bb_b1", "_instrument_profile.asym_bb_limit"}) {
             forbid_profile(tag, slots.beba);
         }
         for (const char* tag : kCwlInstrumentTags) {
             if (!block_has_tag(block, tag)) {
                 fail_schema(where, "missing-family-tag",
-                            "_peak.type '" + peak_type + "' requires " + tag);
+                            "_peak_profile.function '" + peak_type + "' requires " + tag);
             }
         }
     } else {
@@ -1985,7 +2244,7 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         }
         // Selector/body consistency for the Lorentzian block: the JvD and Ikeda-Carpenter selectors
         // require every coefficient. A plain-jorgensen block may CARRY the Lorentz tags — the canonical
-        // writer emits the full 14-tag TOF block for either profile — and the engine simply
+        // writer emits the TOF instrument block for either profile — and the engine simply
         // does not evaluate the channel on a jorgensen profile (a bracketed Lorentz coefficient
         // on a jorgensen fit is still refused by crysta's own free-set builder, which is the
         // guard that matters).
@@ -1993,20 +2252,20 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
             if ((peak_type == kPeakJvd || peak_type == kPeakTofIkedaCarpenter) &&
                 !block_has_tag(block, tag)) {
                 fail_schema(where, "missing-family-tag",
-                            "_peak.type '" + peak_type + "' requires " + tag);
+                            "_peak_profile.function '" + peak_type + "' requires " + tag);
             }
         }
         // Ikeda-Carpenter carries kappa where the back-to-back types carry beta_1: each is refused by name on the other's types, as crysta's loader does.
         const bool ikeda_carpenter = peak_type == kPeakTofIkedaCarpenter;
-        const char* const foreign = ikeda_carpenter ? "_peak.decay_beta_1" : "_peak.storage_kappa";
+        const char* const foreign = ikeda_carpenter ? "_instrument_profile.decay_beta_1" : "_instrument_profile.storage_kappa";
         if (block_has_tag(block, foreign)) {
             fail_domain(where, "tag-of-other-profile",
-                        std::string("tag ") + foreign + " is not a parameter of _peak.type '" +
+                        std::string("tag ") + foreign + " is not a parameter of _peak_profile.function '" +
                             peak_type + "': each profile carries only its own parameters");
         }
-        if (ikeda_carpenter && !block_has_tag(block, "_peak.storage_kappa")) {
+        if (ikeda_carpenter && !block_has_tag(block, "_instrument_profile.storage_kappa")) {
             fail_schema(where, "missing-family-tag",
-                        "_peak.type '" + peak_type + "' requires _peak.storage_kappa");
+                        "_peak_profile.function '" + peak_type + "' requires _instrument_profile.storage_kappa");
         }
     }
 
@@ -2290,6 +2549,195 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
 // ADR-0054: an experiment's description, each item as declared: `1d` the only
 // dimensionality, `unpolarised` the polarisation of a neutron experiment and `.` that of an X-ray
 // one, the instrument and facility any text (`?` an unknown one).
+// ADR-0129: a token item checked against crysta's dictionary options; false when the block does not declare it.
+bool read_token(const Block& block, const char* uid, const char* tag, std::string& into, const std::string& where) {
+    const std::string* value = block.find(tag);
+    if (value == nullptr) return false;
+    std::string known;
+    for (const DisplayOption& option : options(uid)) {
+        if (option.token == *value) {
+            into = *value;
+            return true;
+        }
+        known += (known.empty() ? "" : ", ") + option.token;
+    }
+    fail_schema(where, "unknown-token", std::string(tag) + " '" + *value + "' is not one of " + known);
+    return false;
+}
+
+// ADR-0129: the TCH Z, the crossover law's items and the corrections, each family engaged whole (absent items 0).
+// A family the experiment does not carry is refused by its first declared item; crysta checks the rest (a correction
+// needs a file, the crossover's zero quadratic and rates) when it builds.
+template <class Owner, std::size_t N>
+void engage_families(const Block& block, Owner& owner, const std::array<detail::ResolutionSlot<Owner>, N>& slots,
+                     const std::set<detail::ResolutionFamily>& carried, const std::string& where) {
+    std::set<detail::ResolutionFamily> engaged;
+    for (const auto& slot : slots) {
+        if (!block_has_tag(block, slot.tag)) continue;
+        if (!carried.contains(slot.family)) {
+            fail_schema(where, "not-carried", std::string(slot.tag) + " is not an item of this experiment's peak "
+                                                                    "type, beam mode or calibration law");
+        }
+        engaged.insert(slot.family);
+    }
+    // A correction category is engaged whole: declaring one TOF correction engages the crossover ones too.
+    if (engaged.contains(detail::ResolutionFamily::CorrectionTof) && carried.contains(detail::ResolutionFamily::CorrectionCrossover)) {
+        engaged.insert(detail::ResolutionFamily::CorrectionCrossover);
+    }
+    if (engaged.contains(detail::ResolutionFamily::CorrectionCrossover)) engaged.insert(detail::ResolutionFamily::CorrectionTof);
+    if (carried.contains(detail::ResolutionFamily::Crossover)) engaged.insert(detail::ResolutionFamily::Crossover);
+    for (const auto& slot : slots) {
+        if (!engaged.contains(slot.family)) continue;
+        std::optional<Parameter> found = find_spec_parameter(block, *slot.spec, where);
+        if (!found) {
+            found = Parameter{};
+            found->value = 0.0;
+            found->spec = slot.spec;
+        }
+        owner.*slot.field = std::move(found);
+    }
+}
+
+void read_resolution_items(const Block& block, ExperimentBase& experiment, bool tof, const std::string& where) {
+    std::set<detail::ResolutionFamily> carried;
+    if (tof) {
+        carried.insert(detail::ResolutionFamily::CorrectionTof);
+        if (experiment.instrument.calib_d_to_tof_law == "crossover") {
+            carried.insert(detail::ResolutionFamily::Crossover);
+            carried.insert(detail::ResolutionFamily::CorrectionCrossover);
+        }
+    } else {
+        carried.insert(detail::ResolutionFamily::CorrectionCwl);
+    }
+    engage_families(block, experiment.peak, detail::peak_resolution_slots(), carried, where);
+    engage_families(block, experiment.instrument, detail::instrument_resolution_slots(), carried, where);
+}
+
+// ADR-0129: the instrument resolution's laws, its table and the instrument file it came from. crysta checks the
+// table's columns and order and the file's items against the experiment when it builds.
+void read_instrument_resolution(const Block& block, ExperimentBase& experiment, bool tof, const std::string& where) {
+    if (read_token(block, "instrument_profile.broad_gauss_law", "_instrument_profile.broad_gauss_law", experiment.peak.gauss_law, where) && tof) {
+        fail_schema(where, "cw-item-on-tof", "_instrument_profile.broad_gauss_law belongs to a constant-wavelength experiment");
+    }
+    if (read_token(block, "instrument_profile.broad_lorentz_law", "_instrument_profile.broad_lorentz_law", experiment.peak.lorentz_law, where) && tof) {
+        fail_schema(where, "cw-item-on-tof", "_instrument_profile.broad_lorentz_law belongs to a constant-wavelength experiment");
+    }
+    if (read_token(block, "instrument.calib_d_to_tof_law", "_instrument.calib_d_to_tof_law",
+                   experiment.instrument.calib_d_to_tof_law, where) &&
+        !tof) {
+        fail_schema(where, "tof-item-on-cw", "_instrument.calib_d_to_tof_law belongs to a time-of-flight experiment");
+    }
+    read_token(block, "instrument_profile.kind", "_instrument_profile.kind", experiment.peak.resolution_kind, where);
+    for (const auto& item : block.items) {
+        if (item.first.starts_with("_instrument_profile_table."))
+            fail_schema(where, "table-not-a-loop", "_instrument_profile_table is a loop of knots");
+    }
+    // The ids are ordinal by default and then not written, so the loop is found by any of its columns. A block holds
+    // one table loop, whose columns are the beam mode's (crysta's read_peak_table), so what is read is what is checked.
+    const Loop* table = nullptr;
+    for (const Loop& loop : block.loops) {
+        if (!std::any_of(loop.tags.begin(), loop.tags.end(), [](const std::string& tag) { return tag.starts_with("_instrument_profile_table."); }))
+            continue;
+        if (table != nullptr) fail_schema(where, "table-loops", "a block holds one _instrument_profile_table loop");
+        table = &loop;
+    }
+    if (table != nullptr) {
+        const std::vector<std::string> required =
+            tof ? std::vector<std::string>{"d_spacing", "broad_gauss_variance", "broad_lorentz_fwhm", "rise_alpha", "decay_beta"}
+                : std::vector<std::string>{"two_theta", "broad_gauss_fwhm", "broad_lorentz_fwhm"};
+        for (const std::string& tag : table->tags) {
+            constexpr std::string_view prefix = "_instrument_profile_table.";
+            const auto name = std::string_view(tag).substr(tag.starts_with(prefix) ? prefix.size() : 0);
+            if (!tag.starts_with(prefix) ||
+                (name != "id" && name != "centre_shift" && std::find(required.begin(), required.end(), name) == required.end()))
+                fail_schema(where, "table-column", tag + " is not a column of a " +
+                                                       (tof ? "time-of-flight" : "constant-wavelength") + " resolution table");
+        }
+        // Every column the beam mode reads is required (crysta's read_peak_table): a missing one is never a column
+        // of zeros.
+        std::string missing;
+        for (const std::string& name : required) {
+            if (table->column("_instrument_profile_table." + name) >= 0) continue;
+            if (auto* deferred = detail::DeferInstrumentCheck::current()) {
+                deferred->missing_columns.push_back("_instrument_profile_table." + name);
+            } else {
+                missing += (missing.empty() ? "" : ", ") + std::string("_instrument_profile_table.") + name;
+            }
+        }
+        if (!missing.empty()) fail_schema(where, "table-column", "the _instrument_profile_table loop has no " + missing + " column");
+
+        std::vector<std::shared_ptr<PeakTableRow>> rows;
+        for (const auto& cells : table->rows) {
+            auto row = std::make_shared<PeakTableRow>();
+            if (table->column("_instrument_profile_table.id") >= 0) row->id = loop_cell(*table, cells, "_instrument_profile_table.id", where);
+            const auto cell = [&](detail::Written<double>& into, const char* tag) {
+                if (table->column(tag) >= 0) into = to_double(loop_cell(*table, cells, tag, where), where);
+            };
+            cell(row->two_theta, "_instrument_profile_table.two_theta");
+            cell(row->d_spacing, "_instrument_profile_table.d_spacing");
+            cell(row->broad_gauss_fwhm, "_instrument_profile_table.broad_gauss_fwhm");
+            cell(row->broad_gauss_variance, "_instrument_profile_table.broad_gauss_variance");
+            cell(row->broad_lorentz_fwhm, "_instrument_profile_table.broad_lorentz_fwhm");
+            cell(row->rise_alpha, "_instrument_profile_table.rise_alpha");
+            cell(row->decay_beta, "_instrument_profile_table.decay_beta");
+            cell(row->centre_shift, "_instrument_profile_table.centre_shift");
+            rows.push_back(std::move(row));
+        }
+        try {
+            experiment.peak_table.assign(std::move(rows));
+        } catch (const std::invalid_argument& error) {
+            fail_domain(where, "duplicate-id", error.what());
+        }
+    }
+    if (const std::string* name = block.find("_instrument_file.name")) experiment.instrument_file_name = *name;
+    if (const std::string* format = block.find("_instrument_file.format")) experiment.instrument_file_format = *format;
+    if (const std::string* bank = block.find("_instrument_file.bank")) experiment.instrument_file_bank = *bank;
+    if (const std::string* note = block.find("_instrument_file.note")) experiment.instrument_file_note = *note;
+    if (const Loop* supplied = block.loop_with("_instrument_file_item.tag"); supplied != nullptr) {
+        std::vector<std::shared_ptr<InstrumentFileItem>> rows;
+        for (const auto& cells : supplied->rows) {
+            auto row = std::make_shared<InstrumentFileItem>();
+            if (supplied->column("_instrument_file_item.id") >= 0) {
+                row->id = loop_cell(*supplied, cells, "_instrument_file_item.id", where);
+            }
+            row->tag = loop_cell(*supplied, cells, "_instrument_file_item.tag", where);
+            // An instrument file supplies instrument terms only, and never a zero offset (ADR-0129, I7).
+            const std::string& tag = row->tag.value();
+            if (!detail::is_instrument_dictionary_tag(tag)) {
+                fail_domain(where, "instrument-file-item", "_instrument_file_item.tag '" + tag + "' is not an instrument item");
+            }
+            if (is_zero_offset_tag(tag)) {
+                fail_domain(where, "instrument-file-item",
+                            "_instrument_file_item.tag '" + tag + "' is a zero offset, which an instrument file never supplies");
+            }
+            if (supplied->column("_instrument_file_item.value") >= 0) {
+                row->value = loop_cell(*supplied, cells, "_instrument_file_item.value", where);
+            }
+            rows.push_back(std::move(row));
+        }
+        try {
+            experiment.instrument_file_items.assign(std::move(rows));
+        } catch (const std::invalid_argument& error) {
+            fail_domain(where, "duplicate-id", error.what());
+        }
+    } else if (block_has_tag(block, "_instrument_file_item.tag")) {
+        fail_schema(where, "file-items-not-a-loop", "_instrument_file_item is a loop of the file's items");
+    }
+    // An older project locked an experiment's own instrument terms as items without a file name.
+    if (experiment.instrument_file_name.empty()) {
+        if (!experiment.instrument_file_items.empty() && block.find("_instrument_file.locked") == nullptr) {
+            fail_schema(where, "missing-required-tag", "_instrument_file_item needs _instrument_file.name");
+        }
+        experiment.instrument_file_items.assign({});
+    }
+    if (experiment.instrument_file_name.empty() &&
+        (!experiment.instrument_file_format.empty() || !experiment.instrument_file_bank.empty() ||
+         !experiment.instrument_file_note.empty())) {
+        fail_schema(where, "missing-required-tag", "_instrument_file.format, .bank and .note need _instrument_file.name");
+    }
+    read_resolution_items(block, experiment, tof, where);
+}
+
 // Where an experiment's data comes from (crysta's linked-data ADR, ADR-0130). The two counts are whole numbers so a
 // save writes back what was read; what the tags mean together is checked by ambiguous_data_source.
 void read_data_source(const Block& block, ExperimentBase& experiment, const std::string& where) {
@@ -2834,7 +3282,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     }
     BraggPdExperiment experiment;
     experiment.name = block.name;
-    // Resolve the experiment kind from the `_peak.type` family cross-validated against
+    // Resolve the experiment kind from the `_peak_profile.function` family cross-validated against
     // `_experiment_type.beam_mode` (the shipped four-case matrix), then validate the per-family
     // registry before decoding any body field.
     const ResolvedExperimentKind resolved = resolve_experiment_kind(block, where);
@@ -2907,8 +3355,11 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     read_data_source(block, experiment, where);  // a path is read by the project's loader
     read_background_estimate(block, experiment, where);
     validate_experiment_selectors(block, resolved.peak_type, resolved.mode, where);
-    experiment.peak.cutoff_fwhm = to_double(block.require("_peak.cutoff_fwhm", where), where);
+    experiment.peak.cutoff_fwhm = to_double(block.require("_peak_profile.cutoff_widths", where), where);
 
+    // The size and strain terms an older TOF file declares for the whole experiment, moved to
+    // each linked phase below.
+    std::array<std::optional<Parameter>, 4> legacy_isotropic;
     if (resolved.mode == BeamModeEnum::CONSTANT_WAVELENGTH) {
         // The required family-`cwl` scalars — presence already proven by the registry, so the
         // require inside can only fail on a value-level defect (malformed number, out-of-range
@@ -2937,6 +3388,10 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             }
             return found;
         };
+        if (slots.lorentz_xy) {
+            // Z, the TCH Lorentzian constant, 0 when the file has none.
+            experiment.peak.broad_lorentz_z = optional_zero(spec::peak_broad_lorentz_z);
+        }
         if (slots.mixing_eta) {
             experiment.peak.mixing_eta_0 = optional_zero(spec::peak_mixing_eta_0);
             experiment.peak.mixing_eta_1 = optional_zero(spec::peak_mixing_eta_1);
@@ -2963,27 +3418,21 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         }
         experiment.instrument.calib_twotheta_offset =
             require_spec_parameter(block, spec::instrument_twotheta_offset, where);
-        // The line shifts are optional (absent = crysta's default 0).
-        experiment.instrument.calib_sample_displacement =
-            find_spec_parameter(block, spec::instrument_sample_displacement, where);
-        experiment.instrument.calib_sample_transparency =
-            find_spec_parameter(block, spec::instrument_sample_transparency, where);
-        // A finite pair whose |SyCos| + |SySin| overflows makes every reflection centre non-finite; crysta
-        // refuses it at every use (ADR-0070), so the load refuses it too.
-        {
-            const double displacement = experiment.instrument.calib_sample_displacement
-                                            ? experiment.instrument.calib_sample_displacement->value
-                                            : 0.0;
-            const double transparency = experiment.instrument.calib_sample_transparency
-                                            ? experiment.instrument.calib_sample_transparency->value
-                                            : 0.0;
-            if (!std::isfinite(std::abs(displacement) + std::abs(transparency))) {
-                fail_domain(where, "line-shift-domain",
-                            "|_instrument.calib_sample_displacement| + "
-                            "|_instrument.calib_sample_transparency| overflows: the shifted reflection "
-                            "centres would not be finite");
+        // The line shifts belong to every constant-wavelength instrument, so they are always listed: a file
+        // without them holds crysta's default 0, fixed, which its writer leaves out again. An instrument file states
+        // only the shifts it names: one read as 0 would replace the experiment's own (ADR-0129).
+        const auto line_shift = [&](const ParameterSpec& spec) {
+            std::optional<Parameter> found = find_spec_parameter(block, spec, where);
+            if (!found && instrument_check_deferred == nullptr) {
+                found = Parameter{};
+                found->uncertainty = std::nullopt;  // the writer keeps a zero with an uncertainty
+                found->spec = &spec;
             }
-        }
+            return found;
+        };
+        experiment.instrument.calib_sample_displacement = line_shift(spec::instrument_sample_displacement);
+        experiment.instrument.calib_sample_transparency = line_shift(spec::instrument_sample_transparency);
+        // The pair's sum is checked with the rest of the resolution (check_instrument_readable).
         // The monochromator polarization is the X-ray CW instrument's, optional with upstream's
         // default 0 and engaged on every X-ray CW load, as crysta's loader holds it. The default
         // carries NO uncertainty, so crysta's writer omits it and a file that never declared the
@@ -3088,10 +3537,17 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         read_spec_into(block, experiment.peak.broad_gauss_sigma_0, where);
         read_spec_into(block, experiment.peak.broad_gauss_sigma_1, where);
         read_spec_into(block, experiment.peak.broad_gauss_sigma_2, where);
-        read_tof(experiment.peak.broad_gauss_size);
-        read_tof(experiment.peak.broad_gauss_strain);
+        for (std::size_t i = 0; i < kLegacyIsotropicTags.size(); ++i) {
+            if (const std::string* token = block.find(kLegacyIsotropicTags[i])) {
+                if (!detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where))) {
+                    fail_schema(where, "scalar-microstructure-item",
+                                std::string(kLegacyIsotropicTags[i]) + " must be in a phase loop");
+                }
+                legacy_isotropic[i] = parse_parameter(*token, where);
+            }
+        }
         // The JvD Lorentzian block. `validate_experiment_selectors` has already proven the five
-        // tags are all present exactly when the selector is 'tof-jorgensen-von-dreele', so a pure
+        // tags are all present exactly when the selector is 'tof_jorgensen_von_dreele', so a pure
         // Jorgensen experiment leaves them at their {0, 0, false} defaults (no profile
         // contribution).
         if (pseudo_voigt) {
@@ -3099,14 +3555,10 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             read_tof(experiment.peak.broad_lorentz_gamma_0);
             read_tof(experiment.peak.broad_lorentz_gamma_1);
             read_tof(experiment.peak.broad_lorentz_gamma_2);
-            read_tof(experiment.peak.broad_lorentz_size);
-            read_tof(experiment.peak.broad_lorentz_strain);
         } else if (block_has_tag(block, kLorentzTags[0])) {
             read_spec_into(block, experiment.peak.broad_lorentz_gamma_0, where);
             read_spec_into(block, experiment.peak.broad_lorentz_gamma_1, where);
             read_spec_into(block, experiment.peak.broad_lorentz_gamma_2, where);
-            read_spec_into(block, experiment.peak.broad_lorentz_size, where);
-            read_spec_into(block, experiment.peak.broad_lorentz_strain, where);
         }
 
         read_spec_into(block, experiment.instrument.calib_d_to_tof_offset, where);
@@ -3270,11 +3722,205 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         }
     }
 
+    // ADR-0129: each linked structure's size and strain model, and the models' coefficients.
+    // The tokens are checked here; the basis labels against the structure's Laue class are checked
+    // by crysta when the experiment is calculated.
+    {
+        const std::string sb = detail::microstructure_loop() + ".";
+        const std::string shape_prefix = detail::microstructure_shape_loop() + ".";
+        const auto linked = [&](const std::string& id) {
+            return std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
+                               [&](const std::shared_ptr<LinkedStructure>& link) {
+                                   return datablock_key(link->structure_id.value(), "structure") ==
+                                          datablock_key(id, "structure");
+                               });
+        };
+        // A cell a row does not use is `.` (or `?`) and keeps the default.
+        const auto cell = [&](const Loop& loop, const std::vector<std::string>& row, const std::string& tag)
+            -> std::optional<std::string> {
+            if (loop.column(tag) < 0) return std::nullopt;
+            const std::string& value = loop_cell(loop, row, tag, where);
+            if (value == "." || value == "?") return std::nullopt;
+            return value;
+        };
+        const auto token = [&](const Loop& loop, const std::vector<std::string>& row, const std::string& prefix,
+                               detail::WrittenText& field, const std::string& name) {
+            const std::optional<std::string> value = cell(loop, row, prefix + name);
+            if (!value) return;
+            if (!sample_broadening_tokens(name)->contains(*value)) {
+                fail_domain(where, "sample-broadening-token", prefix + name + " '" + *value + "' is not one of its tokens");
+            }
+            field = *value;
+        };
+        const auto number = [&](const Loop& loop, const std::vector<std::string>& row, const std::string& tag,
+                                Parameter& parameter) {
+            if (const std::optional<std::string> value = cell(loop, row, tag)) {
+                read_into(parameter, parse_parameter(*value, where), where);
+            }
+        };
+        const auto structure_of = [&](const Loop& loop, const std::vector<std::string>& row, const std::string& prefix) {
+            const std::string id = loop_cell(loop, row, prefix + "structure_id", where);
+            if (!linked(id)) {
+                fail_domain(where, "sample-broadening-structure",
+                            prefix + "structure_id '" + id + "' is not a structure the experiment links");
+            }
+            return id;
+        };
+        if (const Loop* loop = block.loop_with(sb + "structure_id")) {
+            for (const std::vector<std::string>& row : loop->rows) {
+                auto item = std::make_shared<SampleBroadening>();
+                item->structure_id = structure_of(*loop, row, sb);
+                token(*loop, row, sb, item->size_model, "size_model");
+                token(*loop, row, sb, item->ellipsoid_basis, "size_ellipsoid_form");
+                token(*loop, row, sb, item->axial_form, "size_axial_form");
+                token(*loop, row, sb, item->strain_model, "strain_model");
+                detail::Written<int>* const axis[3] = {&item->axis_h, &item->axis_k, &item->axis_l};
+                static const char* const kAxisItems[3] = {"size_index_h", "size_index_k", "size_index_l"};
+                std::array<double, 3> read{0., 0., 1.};
+                bool written[3] = {false, false, false};
+                for (std::size_t i = 0; i < 3; ++i) {
+                    const std::optional<std::string> text = cell(*loop, row, sb + kAxisItems[i]);
+                    if (!text) continue;
+                    read[i] = to_double(*text, where);
+                    written[i] = true;
+                }
+                // The axis admission every entry point shares.
+                std::array<int, 3> admitted{};
+                try {
+                    admitted = admit_axis(read);
+                } catch (const std::invalid_argument& error) {
+                    fail_domain(where, "sample-broadening-axis", sb + "axis_h: " + error.what());
+                }
+                for (std::size_t i = 0; i < 3; ++i) {
+                    if (written[i]) *axis[i] = admitted[i];
+                }
+                static const char* const kParameterItems[6] = {"size_mixing",        "strain_mixing",
+                                                               "size_gauss",   "strain_gauss",
+                                                               "size_lorentz", "strain_lorentz"};
+                const std::vector<Parameter*> parameters = item->parameters();
+                for (std::size_t i = 0; i < 6; ++i) {
+                    number(*loop, row, sb + kParameterItems[i], *parameters[i]);
+                }
+                try {
+                    experiment.sample_broadening.push_back(std::move(item));
+                } catch (const std::invalid_argument& error) {
+                    fail_domain(where, "duplicate-id", error.what());
+                }
+            }
+        }
+        if (const Loop* loop = block.loop_with(shape_prefix + "structure_id")) {
+            for (const std::vector<std::string>& row : loop->rows) {
+                auto item = std::make_shared<MicrostructureShape>();
+                item->structure_id = structure_of(*loop, row, shape_prefix);
+                const bool shaped = std::any_of(
+                    experiment.sample_broadening.begin(), experiment.sample_broadening.end(),
+                    [&](const std::shared_ptr<SampleBroadening>& model) {
+                        return datablock_key(model->structure_id.value(), "structure") ==
+                                   datablock_key(item->structure_id.value(), "structure") &&
+                               model->size_model.value() == "shape";
+                    });
+                if (!shaped) {
+                    fail_domain(where, "sample-broadening-structure",
+                                shape_prefix + "structure_id '" + item->structure_id.value() +
+                                    "' has no " + sb + "size_model shape");
+                }
+                token(*loop, row, shape_prefix, item->shape, "shape");
+                token(*loop, row, shape_prefix, item->shape_axis, "shape_axis");
+                static const char* const kParameterItems[7] = {"length_1", "length_2", "length_3", "angle_1",
+                                                               "angle_2",  "angle_3",  "size_tau"};
+                const std::vector<Parameter*> parameters = item->parameters();
+                for (std::size_t i = 0; i < 7; ++i) {
+                    number(*loop, row, shape_prefix + kParameterItems[i], *parameters[i]);
+                }
+                try {
+                    experiment.microstructure_shape.push_back(std::move(item));
+                } catch (const std::invalid_argument& error) {
+                    fail_domain(where, "duplicate-id", error.what());
+                }
+            }
+        }
+        // An older file's experiment-level terms become every linked phase's copies; a phase
+        // without a row gets one.
+        if (std::any_of(legacy_isotropic.begin(), legacy_isotropic.end(),
+                        [](const std::optional<Parameter>& term) { return term.has_value(); })) {
+            const Loop* loop = block.loop_with(sb + "structure_id");
+            if (const auto conflict = detail::legacy_isotropic_conflict(
+                    [loop](const std::string& tag) { return loop != nullptr && loop->column(tag) >= 0; })) {
+                fail_domain(where, "sample-broadening-legacy", *conflict);
+            }
+            for (const auto& link : experiment.linked_structures) {
+                std::shared_ptr<SampleBroadening> row =
+                    phase_row(experiment.sample_broadening, link->structure_id.value());
+                if (row == nullptr) {
+                    auto created = std::make_shared<SampleBroadening>();
+                    created->structure_id = link->structure_id.value();
+                    experiment.sample_broadening.push_back(created);
+                    row = created;
+                }
+                const auto& members = kIsotropicTerms;
+                for (std::size_t i = 0; i < members.size(); ++i) {
+                    if (legacy_isotropic[i]) {
+                        read_into((*row).*members[i], *legacy_isotropic[i], where);
+                    }
+                }
+            }
+        }
+        const auto read_coefficients = [&](auto& rows, const std::string& category) {
+            using Row = typename std::remove_reference_t<decltype(rows)>::Ptr::element_type;
+            const Loop* loop = block.loop_with(category + ".structure_id");
+            if (loop == nullptr) return;
+            std::set<std::pair<std::string, std::string>> seen;
+            for (const std::vector<std::string>& row : loop->rows) {
+                auto item = std::make_shared<Row>();
+                item->structure_id = loop_cell(*loop, row, category + ".structure_id", where);
+                item->label = loop_cell(*loop, row, category + ".basis_label", where);
+                const bool modelled = std::any_of(
+                    experiment.sample_broadening.begin(), experiment.sample_broadening.end(),
+                    [&](const std::shared_ptr<SampleBroadening>& model) {
+                        return datablock_key(model->structure_id.value(), "structure") ==
+                               datablock_key(item->structure_id.value(), "structure");
+                    });
+                if (!modelled) {
+                    fail_domain(where, "broadening-coefficient-structure",
+                                category + ".structure_id '" + item->structure_id.value() +
+                                    "' has no " + detail::microstructure_loop() + " row");
+                }
+                if (!seen.insert({datablock_key(item->structure_id.value(), "structure"), item->label.value()})
+                         .second) {
+                    fail_domain(where, "duplicate-id",
+                                category + " '" + item->label.value() + "' is given twice for structure '" +
+                                    item->structure_id.value() + "'");
+                }
+                read_into(item->value, parse_parameter(loop_cell(*loop, row, category + ".value", where), where),
+                          where);
+                rows.push_back(std::move(item));
+            }
+        };
+        read_coefficients(experiment.size_coefficients, detail::size_coefficient_loop());
+        read_coefficients(experiment.strain_coefficients, detail::strain_coefficient_loop());
+        // An older file (below schema 5, with no _microstructure loop) had its TCH X and Y fitted to the sample, so
+        // they become the phases' isotropic Lorentzian terms. A schema-5 file's X and Y are instrument terms and
+        // stay, whether or not a phase has a model. An instrument file's are the instrument's, whatever its schema.
+        if (detail::DeferInstrumentCheck::current() == nullptr &&
+            detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) &&
+            block.loop_with(sb + "structure_id") == nullptr) {
+            move_tch_lorentz(experiment, nullptr, [](const std::string&) {}, true);
+        }
+        try {
+            settle_isotropic_models(experiment);
+        } catch (const std::invalid_argument& error) {
+            fail_domain(where, "sample-broadening-isotropic", error.what());
+        }
+    }
+
     // A powder's regions are on its pattern's axis, and it leaves out no reflection by its indices.
     if (block_has_tag(block, "_excluded_reflection.index_h") || block_has_tag(block, "_excluded_reflection.id")) {
         fail_schema(where, "single-crystal-category-on-powder",
                     "_excluded_reflection on a powder: only a single crystal leaves out reflections by their indices");
     }
+    read_instrument_resolution(block, experiment, resolved.mode != BeamModeEnum::CONSTANT_WAVELENGTH, where);
+    if (instrument_check_deferred == nullptr) check_instrument_readable(experiment, where);
+
     // One region may be written as items rather than a loop, on the pattern's own axis.
     if (const std::vector<ExcludedRegionText> rows = excluded_region_rows(block, where); !rows.empty()) {
         std::vector<std::shared_ptr<ExcludedRegion>> regions;
@@ -3608,10 +4254,10 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
             value(peak.rise_alpha_0),          value(peak.rise_alpha_1),
             value(peak.decay_beta_0),          kappa,
             value(peak.broad_gauss_sigma_0),   value(peak.broad_gauss_sigma_1),
-            value(peak.broad_gauss_sigma_2),   value(peak.broad_gauss_size),
-            value(peak.broad_gauss_strain),    value(peak.broad_lorentz_gamma_0),
+            value(peak.broad_gauss_sigma_2),   0.0,
+            0.0,                             value(peak.broad_lorentz_gamma_0),
             value(peak.broad_lorentz_gamma_1), value(peak.broad_lorentz_gamma_2),
-            value(peak.broad_lorentz_size),    value(peak.broad_lorentz_strain)};
+            0.0, 0.0};
         return detail::ikeda_carpenter_load_message(
             slots, instrument.setup_twotheta_bank.value, instrument.calib_d_to_tof_offset.value,
             instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value,
@@ -3639,7 +4285,7 @@ BraggPdExperiment experiment_from_block(const Block& block, const std::string& w
     BraggPdExperiment experiment = parse_experiment_block(block, where, embedded_only);
     if (const std::string ambiguous = ambiguous_data_source(experiment); !ambiguous.empty())
         throw IoError(where + ": experiment '" + experiment.name + "' " + ambiguous);
-    refuse_ikeda_carpenter_rate_times(experiment, where);
+    if (detail::DeferInstrumentCheck::current() == nullptr) refuse_ikeda_carpenter_rate_times(experiment, where);
     return experiment;
 }
 
@@ -3688,6 +4334,7 @@ struct ParameterSlot {
     std::string id;
     std::string unique_name;
     ParameterPtr parameter;
+    const ExperimentBase* experiment = nullptr;  // the one that owns it; null for a structure's
 };
 
 // A structure or an experiment the walk spells by a new name, as it will be once the rename is written: the
@@ -3709,7 +4356,8 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
         return value;  // NOLINT(bugprone-return-const-ref-from-parameter): called only on the project's own names
     };
     if(selected)slots.reserve(1);
-    const auto add = [&slots,selected,scratch_bytes,scratch_limit](ParameterPtr parameter,const auto& names) {
+    const ExperimentBase* walked = nullptr;  // the experiment whose slots are being added
+    const auto add = [&slots,&walked,selected,scratch_bytes,scratch_limit](ParameterPtr parameter,const auto& names) {
         if(selected && parameter!=selected)return; // No unrelated member formatting/allocation.
         if(selected && !slots.empty())throw std::invalid_argument("Parameter spelling member is ambiguous");
         if(scratch_bytes && scratch_limit-*scratch_bytes<8*sizeof(std::string)+std::size_t{8}*64)throw std::length_error("Relation spelling scratch exceeds capacity");
@@ -3721,7 +4369,7 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             for(unsigned copy=0;copy<4;++copy){add_bytes(pair.first.size()+1);add_bytes(pair.second.size()+1);}
             return;
         }
-        slots.push_back({std::move(pair.first),std::move(pair.second),parameter});
+        slots.push_back({std::move(pair.first),std::move(pair.second),parameter,walked});
     };
     const auto structure_name = [rename,&source](const std::string& name) -> const std::string& {
         const bool renamed =
@@ -3802,6 +4450,7 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
     }
     for (auto& experiment_item : project.experiments) {
         auto& experiment = *experiment_item;
+        walked = &experiment;
         // ADR-0016: the canonical datablock key, as crysta's writer composes it.
         const auto prefix = [&] {return datablock_key(source(experiment_name(experiment)), "experiment") + ".";};
         // A link with no structure id names its scale by the project's structure, as crysta's walk
@@ -3815,7 +4464,8 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
         };
         const auto phase_prefix = [&](const std::string& structure_id) { return prefix() + entry_of(structure_id) + "."; };
         const auto peak = [&](const std::string& name, ParameterPtr parameter) {
-            add(parameter,[&] {return std::pair<std::string,std::string>{prefix() + name,prefix() + "peak." + name};});
+            const char* category = name.starts_with("mixing_eta_") ? "peak_profile." : "instrument_profile.";
+            add(parameter,[&] {return std::pair<std::string,std::string>{prefix() + name,prefix() + category + name};});
         };
         const auto instrument = [&](const std::string& name, ParameterPtr parameter) {
             add(parameter,[&] {return std::pair<std::string,std::string>{prefix() + name,prefix() + "instrument." + name};});
@@ -3835,13 +4485,9 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             peak("broad_gauss_sigma_0", &experiment.peak.broad_gauss_sigma_0);
             peak("broad_gauss_sigma_1", &experiment.peak.broad_gauss_sigma_1);
             peak("broad_gauss_sigma_2", &experiment.peak.broad_gauss_sigma_2);
-            peak("broad_gauss_size", &experiment.peak.broad_gauss_size);
-            peak("broad_gauss_strain", &experiment.peak.broad_gauss_strain);
             peak("broad_lorentz_gamma_0", &experiment.peak.broad_lorentz_gamma_0);
             peak("broad_lorentz_gamma_1", &experiment.peak.broad_lorentz_gamma_1);
             peak("broad_lorentz_gamma_2", &experiment.peak.broad_lorentz_gamma_2);
-            peak("broad_lorentz_size", &experiment.peak.broad_lorentz_size);
-            peak("broad_lorentz_strain", &experiment.peak.broad_lorentz_strain);
             instrument("calib_d_to_tof_offset", &experiment.instrument.calib_d_to_tof_offset);
             instrument("calib_d_to_tof_linear", &experiment.instrument.calib_d_to_tof_linear);
             instrument("calib_d_to_tof_quadratic", &experiment.instrument.calib_d_to_tof_quadratic);
@@ -3862,6 +4508,9 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             if (experiment.peak.broad_lorentz_y) {
                 peak("broad_lorentz_y", &*experiment.peak.broad_lorentz_y);
             }
+            if (experiment.peak.broad_lorentz_z) {
+                peak("broad_lorentz_z", &*experiment.peak.broad_lorentz_z);
+            }
             if (experiment.peak.mixing_eta_0) {
                 peak("mixing_eta_0", &*experiment.peak.mixing_eta_0);
             }
@@ -3873,13 +4522,13 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             // null.
             using Named = std::pair<const char*, OptionalParameter*>;
             for (const auto& [name, asym] :
-                 {Named{"asym_fcj_1", &experiment.peak.asym_fcj_1},
-                  Named{"asym_fcj_2", &experiment.peak.asym_fcj_2},
-                  Named{"asym_beba_a0", &experiment.peak.asym_beba_a0},
-                  Named{"asym_beba_b0", &experiment.peak.asym_beba_b0},
-                  Named{"asym_beba_a1", &experiment.peak.asym_beba_a1},
-                  Named{"asym_beba_b1", &experiment.peak.asym_beba_b1},
-                  Named{"asym_beba_limit", &experiment.peak.asym_beba_limit}}) {
+                 {Named{"asym_fcj_sl", &experiment.peak.asym_fcj_1},
+                  Named{"asym_fcj_dl", &experiment.peak.asym_fcj_2},
+                  Named{"asym_bb_a0", &experiment.peak.asym_beba_a0},
+                  Named{"asym_bb_b0", &experiment.peak.asym_beba_b0},
+                  Named{"asym_bb_a1", &experiment.peak.asym_beba_a1},
+                  Named{"asym_bb_b1", &experiment.peak.asym_beba_b1},
+                  Named{"asym_bb_limit", &experiment.peak.asym_beba_limit}}) {
                 if (*asym) {
                     peak(name, &**asym);
                 }
@@ -3905,6 +4554,18 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
                 if (*shift) {
                     instrument(name, &**shift);
                 }
+            }
+        }
+        // ADR-0129: the crossover items after the instrument block, the instrument's first (crysta's order), each
+        // named by its own category.
+        for (const auto& slot : detail::instrument_resolution_slots()) {
+            if (slot.family == detail::ResolutionFamily::Crossover && experiment.instrument.*slot.field) {
+                instrument(slot.spec->name, &*(experiment.instrument.*slot.field));
+            }
+        }
+        for (const auto& slot : detail::peak_resolution_slots()) {
+            if (slot.family == detail::ResolutionFamily::Crossover && experiment.peak.*slot.field) {
+                peak(slot.spec->name, &*(experiment.peak.*slot.field));
             }
         }
         // One scale per linked structure; several links name theirs by structure.
@@ -3933,6 +4594,20 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
         if (experiment.absorption.mu_r) {
             absorption("mu_r", &*experiment.absorption.mu_r);
         }
+        // ADR-0129: the corrections after absorption, each named by its own category so it never takes the name of
+        // the item it corrects.
+        const auto corrections = [&](const auto& resolution_slots, auto& owner) {
+            for (const auto& slot : resolution_slots) {
+                const bool correction = slot.family == detail::ResolutionFamily::CorrectionTof ||
+                                        slot.family == detail::ResolutionFamily::CorrectionCwl ||
+                                        slot.family == detail::ResolutionFamily::CorrectionCrossover;
+                if (!correction || !(owner.*slot.field)) continue;
+                const std::string name = std::string(slot.spec->category) + "." + slot.spec->name;
+                add(&*(owner.*slot.field), [&] {return std::pair<std::string,std::string>{prefix() + name, prefix() + name};});
+            }
+        };
+        corrections(detail::peak_resolution_slots(), experiment.peak);
+        corrections(detail::instrument_resolution_slots(), experiment.instrument);
         // A single crystal's extinction, after absorption (crysta fit_state.hpp's order).
         if (experiment.extinction.domain_radius) {
             add(&*experiment.extinction.domain_radius,[&] {return std::pair<std::string,std::string>{prefix() + "domain_radius",prefix() + "extinction.domain_radius"};});
@@ -3963,6 +4638,45 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             add(&row->march_r,[&] {return std::pair<std::string,std::string>{phase_prefix(row->structure_id) + "march_r",texture() + "march_r"};});
             add(&row->march_random_fract,[&] {return std::pair<std::string,std::string>{phase_prefix(row->structure_id) + "march_random_fract",texture() + "march_random_fract"};});
         }
+        // ADR-0129: each phase's crystallite shape, its microstructure row, then each coefficient by its label
+        // (fit_state.hpp's order).
+        const auto microstructure = [&](const std::string& id) {
+            return [&, id](ParameterPtr parameter, const char* name) {
+                add(parameter, [&] {
+                    return std::pair<std::string, std::string>{
+                        phase_prefix(id) + name, prefix() + detail::microstructure_category_of(name) +
+                                                     "." + entry_of(id) + "." + name};
+                });
+            };
+        };
+        for (auto& row : experiment.microstructure_shape) {
+            const auto broadening = microstructure(row->structure_id.value());
+            broadening(&row->length_1, "length_1");
+            broadening(&row->angle_1, "angle_1");
+            broadening(&row->length_2, "length_2");
+            broadening(&row->angle_2, "angle_2");
+            broadening(&row->length_3, "length_3");
+            broadening(&row->angle_3, "angle_3");
+            broadening(&row->size_tau, "size_tau");
+        }
+        for (auto& row : experiment.sample_broadening) {
+            const auto broadening = microstructure(row->structure_id.value());
+            broadening(&row->size_mixing, "size_mixing");
+            broadening(&row->strain_mixing, "strain_mixing");
+            broadening(&row->broad_gauss_size, "size_gauss");  // TOF and CW
+            broadening(&row->broad_gauss_strain, "strain_gauss");
+            broadening(&row->broad_lorentz_size, "size_lorentz");
+            broadening(&row->broad_lorentz_strain, "strain_lorentz");
+        }
+        const auto coefficients = [&](auto& rows, const std::string& category) {
+            for (auto& row : rows) {
+                const std::string id = row->structure_id.value();
+                const std::string label = row->label.value();
+                add(&row->value,[&] {return std::pair<std::string,std::string>{phase_prefix(id) + category + "." + source(label),prefix() + category + "." + entry_of(id) + "." + source(label) + ".value"};});
+            }
+        };
+        coefficients(experiment.size_coefficients, detail::size_coefficient_category());
+        coefficients(experiment.strain_coefficients, detail::strain_coefficient_category());
         // The declared model's parameters by row (crysta fit_state.hpp) — the line-segment
         // intensities, or a polynomial or Chebyshev model's coefficients.
         // Each row by its id, never its position (the owner, 2026-10-11), as `<experiment>.background.<id>`. An older
@@ -4226,6 +4940,78 @@ static void report_notes(const std::vector<std::string>& notes, const WarningSin
     }
 }
 
+// ADR-0134: where each data_ header of a file's text starts, outside a text field: the one partition the reader, the
+// Text editor and the block helpers share.
+static std::vector<std::size_t> data_block_starts(const std::string& text) {
+    std::vector<std::size_t> starts;
+    bool in_text_field = false;
+    std::size_t at = 0;
+    while (at < text.size()) {
+        const std::size_t end = std::min(text.find('\n', at), text.size());
+        if (text[at] == ';') {
+            in_text_field = !in_text_field;
+        } else if (!in_text_field) {
+            std::size_t first = at;
+            while (first < end && (text[first] == ' ' || text[first] == '\t')) ++first;
+            if (end - first >= 5 && std::equal(text.begin() + static_cast<std::ptrdiff_t>(first),
+                                               text.begin() + static_cast<std::ptrdiff_t>(first) + 5, "data_",
+                                               [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == b; })) {
+                starts.push_back(at);
+            }
+        }
+        at = end + 1;
+    }
+    return starts;
+}
+
+// The block name a data_ header at `start` gives, as written.
+static std::string data_header_name(const std::string& text, std::size_t start) {
+    std::size_t end = text.find('\n', start);
+    if (end == std::string::npos) end = text.size();
+    const std::size_t first = text.find_first_not_of(" \t", start);
+    const std::size_t last = text.find_last_not_of(" \t\r", end - 1);
+    return first + 5 <= last ? text.substr(first + 5, last + 1 - first - 5) : std::string();
+}
+
+// ADR-0134: an experiment file's text cut at each data_ header outside a text field, one text per block; a text of
+// one block (or none, which the reader then refuses) comes back whole.
+static std::string with_cif2_heading(const std::string& file, std::string block) {
+    // The file's CIF version applies to every block read on its own.
+    if (cif_lexer::cif2_heading_end(file) != std::string::npos &&
+        cif_lexer::cif2_heading_end(block) == std::string::npos) {
+        block.insert(0, std::string(kCif2Heading) + '\n');
+    }
+    return block;
+}
+
+static std::vector<std::string> data_block_texts(const std::string& text, bool preserve_cif2 = false) {
+    const std::vector<std::size_t> starts = data_block_starts(text);
+    if (starts.size() <= 1) return {text};
+    std::vector<std::string> blocks;
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+        // Whatever comes before the first header (comments) stays with the first block.
+        const std::size_t from = i == 0 ? 0 : starts[i];
+        const std::size_t to = i + 1 < starts.size() ? starts[i + 1] : text.size();
+        std::string block = text.substr(from, to - from);
+        blocks.push_back(preserve_cif2 ? with_cif2_heading(text, std::move(block)) : std::move(block));
+    }
+    return blocks;
+}
+
+// The blocks of an experiment file to read, one per dataset. A CIF stays whole: crysta reads its one experiment block
+// and passes over the others, a publication's for example.
+static std::vector<std::string> dataset_texts(const std::string& text, const std::string& where) {
+    std::vector<std::string> blocks = data_block_texts(text, true);
+    if (blocks.size() > 1) {
+        std::vector<std::string> tags;
+        for (const Token& token : tokenize(text, where)) {
+            if (is_tag(token)) tags.push_back(token.text);
+        }
+        if (detail::is_cif_names(tags)) return {text};
+    }
+    return blocks;
+}
+
 // A structure or experiment text as a block for edi's reader: a CIF through crysta, any other
 // text as it is.
 static Block edi_text_block(const std::string& text, const std::string& where, bool experiment,
@@ -4308,7 +5094,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
         if (type.radiation_probe != "neutron") {
             throw std::invalid_argument("a single crystal is a neutron experiment; choose neutron first");
         }
-        std::string text = "data_" + name + "\n\n_edi.schema_version 3\n\n";
+        std::string text = "data_" + name + "\n\n_edi.schema_version 6\n\n";
         text += "_experiment_type.sample_form \"single crystal\"\n";
         text += "_experiment_type.beam_mode \"" + type.beam_mode + "\"\n";
         text += "_experiment_type.radiation_probe \"neutron\"\n";
@@ -4335,7 +5121,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
         if (constant_wavelength && built.instrument.setup_wavelength) built.instrument.setup_wavelength->placeholder = true;
         return built;
     }
-    std::string text = "data_" + name + "\n\n_edi.schema_version 3\n\n";
+    std::string text = "data_" + name + "\n\n_edi.schema_version 6\n\n";
     text += "_experiment_type.sample_form \"" + type.sample_form + "\"\n";
     text += "_experiment_type.beam_mode \"" + type.beam_mode + "\"\n";
     text += "_experiment_type.radiation_probe \"" + type.radiation_probe + "\"\n";
@@ -4350,20 +5136,20 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
         // fit, as it lists the zero offset.
         text += "_instrument.calib_twotheta_offset 0.\n"
                 "_instrument.calib_sample_displacement 0.\n_instrument.calib_sample_transparency 0.\n\n"
-                "_peak.type cwl-tch-pseudo-voigt\n"
-                "_peak.broad_gauss_u 0.1\n_peak.broad_gauss_v -0.1\n_peak.broad_gauss_w 0.1\n"
-                "_peak.broad_lorentz_x 0.\n_peak.broad_lorentz_y 0.\n_peak.cutoff_fwhm 8.\n\n"
+                "_peak_profile.function cwl_tch_pseudo_voigt\n"
+                "_instrument_profile.broad_gauss_u 0.1\n_instrument_profile.broad_gauss_v -0.1\n_instrument_profile.broad_gauss_w 0.1\n"
+                "_instrument_profile.broad_lorentz_x 0.\n_instrument_profile.broad_lorentz_y 0.\n_peak_profile.cutoff_widths 8.\n\n"
                 "_data_range.two_theta_min 10.\n_data_range.two_theta_max 150.\n"
                 "_data_range.two_theta_step 0.05\n";
     } else {
-        text += "_instrument.setup_twotheta_bank 90.\n"
+        text += "_instrument.setup_twotheta_bank " + start_value(kStartTwothetaBank) + "\n"
                 "_instrument.calib_d_to_tof_offset 0.\n_instrument.calib_d_to_tof_linear " + start_value(kStartDtofLinear) + "\n"
                 "_instrument.calib_d_to_tof_quadratic 0.\n\n"
-                "_peak.type tof-jorgensen\n"
-                "_peak.rise_alpha_0 0.\n_peak.rise_alpha_1 0.25\n"
-                "_peak.decay_beta_0 0.025\n_peak.decay_beta_1 0.03\n"
-                "_peak.broad_gauss_sigma_0 0.\n_peak.broad_gauss_sigma_1 80.\n_peak.broad_gauss_sigma_2 3.\n"
-                "_peak.broad_gauss_size 0.\n_peak.broad_gauss_strain 0.\n_peak.cutoff_fwhm 8.\n\n"
+                "_peak_profile.function tof_jorgensen\n"
+                "_instrument_profile.rise_alpha_0 0.\n_instrument_profile.rise_alpha_1 0.25\n"
+                "_instrument_profile.decay_beta_0 0.025\n_instrument_profile.decay_beta_1 0.03\n"
+                "_instrument_profile.broad_gauss_sigma_0 0.\n_instrument_profile.broad_gauss_sigma_1 80.\n_instrument_profile.broad_gauss_sigma_2 3.\n"
+                "_peak_profile.cutoff_widths 8.\n\n"
                 "_data_range.time_of_flight_min 2000.\n_data_range.time_of_flight_max 20000.\n"
                 "_data_range.time_of_flight_step 10.\n";
     }
@@ -4421,6 +5207,18 @@ static void link_savable_names(BraggPdExperiment& experiment) {
     for (const auto& row : experiment.preferred_orientation) {
         row->structure_id = savable_name(row->structure_id.value());
     }
+    for (const auto& row : experiment.sample_broadening) {
+        row->structure_id = savable_name(row->structure_id.value());
+    }
+    for (const auto& row : experiment.microstructure_shape) {
+        row->structure_id = savable_name(row->structure_id.value());
+    }
+    for (const auto& row : experiment.size_coefficients) {
+        row->structure_id = savable_name(row->structure_id.value());
+    }
+    for (const auto& row : experiment.strain_coefficients) {
+        row->structure_id = savable_name(row->structure_id.value());
+    }
 }
 
 // Each structure of a loaded project whose name a save cannot write takes its savable name through the model's own
@@ -4469,19 +5267,47 @@ Structure load_structure_cif_file(const std::string& path) { return load_structu
 
 BraggPdExperiment load_experiment_edi_file(const std::string& path) { return load_experiment_file(path); }
 
+bool can_load_initial_measurements(const ExperimentBase& experiment) {
+    return experiment.data_path.empty() && experiment.collection_id.empty() &&
+           (!experiment.data || experiment.data->intensity_meas.get().empty()) &&
+           (!experiment.reflections || experiment.reflections->size() == 0);
+}
+
 static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path, const WarningSink& on_warning);
+
+static constexpr const char* kDatasetId = "_edi.dataset_id";
+
+static std::string shared_dataset_id(const Block& block, const std::string& where) {
+    if (block.loop_with(kDatasetId) != nullptr) {
+        throw IoError(where + ": _edi.dataset_id must be a scalar");
+    }
+    const std::string* id = block.find(kDatasetId);
+    if (id == nullptr) return {};
+    if (id->empty() || *id == "." || *id == "?") {
+        throw IoError(where + ": _edi.dataset_id requires a dataset name");
+    }
+    return *id;
+}
 
 
 BraggPdExperiment load_experiment_file(const std::string& path, const WarningSink& on_warning) {
     return reading_file(path, [&] { return load_experiment_file_unrecorded(path, on_warning); });
 }
 
+static BraggPdExperiment load_experiment_text(const std::string& path, const std::string& text,
+                                              const WarningSink& on_warning, std::string* shared_dataset = nullptr);
+
 static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path, const WarningSink& on_warning) {
-    const std::string text = read_file(path);
+    return load_experiment_text(path, read_file(path), on_warning);
+}
+
+static BraggPdExperiment load_experiment_text(const std::string& path, const std::string& text,
+                                              const WarningSink& on_warning, std::string* shared_dataset) {
     const Block block = edi_text_block(text, path, true, on_warning);
+    if (shared_dataset != nullptr) *shared_dataset = shared_dataset_id(block, path);
     require_edi_schema(block, path);
     // An edi file must say what it is: all four type axes, read from the block itself, because the
-    // builder would supply an absent one (beam mode from `_peak.type`, the others by default). A CIF
+    // builder would supply an absent one (beam mode from `_peak_profile.function`, the others by default). A CIF
     // from outside edi rarely names them; it takes the builder's defaults, its beam mode read from its axis.
     std::vector<std::string> tags;
     for (const Token& token : tokenize(text, path)) {
@@ -4539,25 +5365,72 @@ static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path
 static void settle_extracted_intensities(const Project& project, ExperimentBase& experiment, const std::string& where,
                                          const std::function<void(const std::string&)>& warn);
 
+bool experiment_edi_is_grouped(const std::string& path) {
+    return reading_file(path, [&] {
+        const auto blocks = dataset_texts(read_file(path), path);
+        return blocks.size() > 1 || !shared_dataset_id(edi_text_block(blocks.front(), path, true, {}), path).empty();
+    });
+}
+
 std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                                                          const std::vector<std::string>& paths,
-                                                         const WarningSink& on_warning) {
+                                                         const WarningSink& on_warning,
+                                                         std::vector<ExperimentDataset>* members,
+                                                         const std::function<bool()>& going) {
     std::vector<BraggPdExperiment> loaded;
     std::set<std::string> names;
     for (const auto& item : project.experiments) {
         names.insert(KeyTraits<BraggPdExperiment>::canonical(item->name));
     }
-    for (const std::string& path : paths) {
-        BraggPdExperiment experiment = load_experiment_file(path, on_warning);
-        link_savable_names(experiment);
-        require_held_links(project, experiment, path + ": ");
-        settle_extracted_intensities(project, experiment, path + ": ", on_warning);
-        if (!names.insert(KeyTraits<BraggPdExperiment>::canonical(experiment.name)).second) {
-            throw IoError(path + ": an experiment named '" +
-                          detail::printable_id(experiment.name) + "' is already " +
-                          (holds_experiment(project, experiment.name) ? "in the project" : "in this load"));
+    for (const auto& member : project.experiment_datasets) {
+        names.insert(KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()));
+    }
+    const auto taken = [&](const std::string& path, const std::string& name) {
+        if (!names.insert(KeyTraits<BraggPdExperiment>::canonical(name)).second) {
+            const bool held = holds_experiment(project, name) ||
+                              std::ranges::any_of(project.experiment_datasets, [&name](const auto& member) {
+                                  return KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()) ==
+                                         KeyTraits<BraggPdExperiment>::canonical(name);
+                              });
+            throw IoError(path + ": an experiment named '" + detail::printable_id(name) + "' is already " +
+                          (held ? "in the project" : "in this load"));
         }
-        loaded.push_back(std::move(experiment));
+    };
+    for (const std::string& path : paths) {
+        if (going && !going()) return loaded;
+        const std::vector<std::string> texts =
+            reading_file(path, [&] { return dataset_texts(read_file(path), path); });
+        if (texts.size() > 1 && members == nullptr) {
+            throw IoError(path + ": an experiment of several datasets cannot be added here");
+        }
+        const std::string group = std::filesystem::path(path).stem().string();
+        // A group's name may be one of its own blocks' (an append keeps the first experiment's name for both), so it
+        // is checked against everything else first and reserved after its blocks.
+        if (texts.size() > 1 && names.contains(KeyTraits<BraggPdExperiment>::canonical(group))) taken(path, group);
+        bool grouped = texts.size() > 1;
+        for (const std::string& text : texts) {
+            std::string shared_dataset;
+            BraggPdExperiment experiment =
+                reading_file(path, [&] { return load_experiment_text(path, text, on_warning, &shared_dataset); });
+            if (!grouped && !shared_dataset.empty()) {
+                if (members == nullptr) throw IoError(path + ": a grouped experiment cannot be added here");
+                if (names.contains(KeyTraits<BraggPdExperiment>::canonical(group))) taken(path, group);
+                grouped = true;
+            }
+            link_savable_names(experiment);
+            require_held_links(project, experiment, path + ": ");
+            settle_extracted_intensities(project, experiment, path + ": ", on_warning);
+            taken(path, experiment.name);
+            if (grouped) {
+                ExperimentDataset member;
+                member.dataset_id = experiment.name.value();
+                member.experiment_id = group;
+                member.shared_dataset = std::move(shared_dataset);
+                members->push_back(member);
+            }
+            loaded.push_back(std::move(experiment));
+        }
+        if (grouped) names.insert(KeyTraits<BraggPdExperiment>::canonical(group));
     }
     return loaded;
 }
@@ -4581,6 +5454,68 @@ void add_loaded_structure(Project& project, Structure structure) {
     project.structures.push_back(structure);
 }
 
+bool same_structure_content(const Structure& one, const Structure& other) {
+    Project first;
+    Project second;
+    first.structures.push_back(one);
+    second.structures.push_back(other);
+    (void)apply_relations(first);
+    (void)apply_relations(second);
+    Structure& a = *first.structures.back();
+    Structure& b = *second.structures.back();
+    // An anisotropic site's isotropic value only follows its tensor.
+    for (Structure* structure : {&a, &b})
+        for (const auto& site : structure->atom_sites)
+            if (is_anisotropic_adp_type(site->adp_type.value())) site->adp_iso.value = 0.0;
+    // Completing a structure twice can move a tied value in its last digit; nothing larger is let through.
+    const auto near = [](double x, double y) {
+        return x == y || (std::isnan(x) && std::isnan(y)) ||
+               std::abs(x - y) <= 1e-15 + 1e-12 * std::max(std::abs(x), std::abs(y));
+    };
+    const auto same_numbers = [&near](auto& x, auto& y) {
+        const std::vector<Parameter*> left = x.parameters();
+        const std::vector<Parameter*> right = y.parameters();
+        return std::ranges::equal(left, right, [&near](const Parameter* p, const Parameter* q) {
+            return near(p->value.get(), q->value.get());
+        });
+    };
+    // Rows in the same order, with the same ids, numbers and the given texts.
+    const auto same_rows = [&same_numbers](auto& x, auto& y, auto... text) {
+        return std::ranges::equal(x, y, [&](const auto& p, const auto& q) {
+            return p->id.value() == q->id.value() && (((*p).*text == (*q).*text) && ...) && same_numbers(*p, *q);
+        });
+    };
+    // The mode basis' matrix and cell are worked out from the rest.
+    const auto magnetic = [](const Structure& structure) {
+        MagneticDescription description = structure.magnetic.get();
+        description.mode_family_refused = false;
+        description.mode_family_matrix.clear();
+        description.mode_family_cell.clear();
+        return description;
+    };
+    return a.space_group.name_h_m == b.space_group.name_h_m &&
+           a.space_group.coord_system_code == b.space_group.coord_system_code &&
+           a.space_group.it_number == b.space_group.it_number && a.calc_method == b.calc_method &&
+           a.mode_families == b.mode_families && magnetic(a) == magnetic(b) &&
+           std::ranges::equal(a.scattering_lengths_fm.get(), b.scattering_lengths_fm.get(),
+                              [&near](const auto& p, const auto& q) { return p.first == q.first && near(p.second, q.second); }) &&
+           same_numbers(a.cell, b.cell) &&
+           same_rows(a.atom_sites, b.atom_sites, &AtomSite::type_symbol, &AtomSite::wyckoff_letter,
+                     &AtomSite::signed_site_symmetry, &AtomSite::adp_type) &&
+           same_rows(a.atom_site_aniso, b.atom_site_aniso) &&
+           same_rows(a.atom_site_moment, b.atom_site_moment, &AtomSiteMoment::symmform) &&
+           std::ranges::equal(a.atom_site_moment, b.atom_site_moment, [&near](const auto& p, const auto& q) {
+               // A spherical form has its own numbers; the components follow them.
+               if (!p->spherical_form.get() || !q->spherical_form.get()) return true;
+               return near(p->spherical_modulus.value.get(), q->spherical_modulus.value.get()) &&
+                      near(p->spherical_polar.value.get(), q->spherical_polar.value.get()) &&
+                      near(p->spherical_azimuthal.value.get(), q->spherical_azimuthal.value.get());
+           }) &&
+           same_rows(a.magnetic_form_factors, b.magnetic_form_factors, &MagneticFormFactor::ion,
+                     &MagneticFormFactor::approximation) &&
+           same_rows(a.mode_amplitudes, b.mode_amplitudes);
+}
+
 void require_held_links(const Project& project, const BraggPdExperiment& experiment, const std::string& where,
                         const std::string& source) {
     // An empty id spells `structure`, as crysta's loader reads it.
@@ -4593,6 +5528,29 @@ void require_held_links(const Project& project, const BraggPdExperiment& experim
             throw IoError(where + "experiment '" + experiment.name + "'" + (source.empty() ? "" : " (" + source + ")") +
                           " links the structure '" + detail::printable_id(wanted) +
                           "' (_linked_structure.structure_id), which the project does not hold");
+        }
+    }
+}
+
+// A Uniaxial axis against the Laue class of the structure its row names, the check an import or an edit makes, so a
+// folder cannot open with an axis the calculation refuses. A disabled link's phase is checked too.
+static void require_structure_axes(const Project& project, const BraggPdExperiment& experiment,
+                                   const std::string& where) {
+    for (const auto& row : experiment.sample_broadening) {
+        if (row->size_model.value() != "uniaxial") continue;
+        const std::string key = datablock_key(row->structure_id.value(), "structure");
+        for (const auto& structure : project.structures) {
+            if (datablock_key(structure->name, "structure") != key) continue;
+            try {
+                admit_structure_axis(*structure, {static_cast<double>(row->axis_h.get()),
+                                                  static_cast<double>(row->axis_k.get()),
+                                                  static_cast<double>(row->axis_l.get())});
+            } catch (const std::invalid_argument& error) {
+                fail_domain(where, "sample-broadening-axis",
+                            "_microstructure.size_index_h of structure '" + detail::printable_id(structure->name.value()) +
+                                "': " + error.what());
+            }
+            break;
         }
     }
 }
@@ -4687,8 +5645,174 @@ void add_loaded_experiment(Project& project, BraggPdExperiment experiment) {
         throw IoError("an experiment named '" + detail::printable_id(experiment.name) +
                       "' is already in the project");
     }
+    for (const auto& member : project.experiment_datasets) {
+        if (KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()) ==
+            KeyTraits<BraggPdExperiment>::canonical(experiment.name)) {
+            throw IoError("an experiment named '" + detail::printable_id(experiment.name) +
+                          "' is already in the project");
+        }
+    }
     require_held_links(project, experiment);
     project.experiments.push_back(std::move(experiment));
+}
+
+std::vector<ExperimentGroup> experiment_groups(const Project& project) {
+    std::map<std::string, const ExperimentDataset*> owner;
+    for (const auto& member : project.experiment_datasets) {
+        owner[KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value())] = member.get();
+    }
+    std::vector<ExperimentGroup> groups;
+    std::map<std::string, std::size_t> at;  // experiment name -> index into groups
+    std::map<std::pair<std::size_t, std::string>, std::size_t> shared;
+    std::size_t index = 0;
+    for (const auto& experiment : project.experiments) {
+        const auto found = owner.find(KeyTraits<BraggPdExperiment>::canonical(experiment->name));
+        const ExperimentDataset* member = found == owner.end() ? nullptr : found->second;
+        const std::string name = member == nullptr ? experiment->name.value() : member->experiment_id.value();
+        // A lone block never joins an experiment of the same name: it keeps an entry of its own.
+        const std::string key = (found == owner.end() ? "block:" : "experiment:") +
+                                KeyTraits<BraggPdExperiment>::canonical(name);
+        const auto [place, fresh] = at.try_emplace(key, groups.size());
+        if (fresh) {
+            groups.push_back({name, {}, {}});
+        }
+        ExperimentGroup& group = groups[place->second];
+        group.blocks.push_back(index);
+        if (member == nullptr || member->shared_dataset.empty()) {
+            group.datasets.push_back({experiment->name.value(), {index}, false});
+        } else {
+            const auto [dataset, first] =
+                shared.try_emplace({place->second, member->shared_dataset}, group.datasets.size());
+            if (first) group.datasets.push_back({member->shared_dataset, {}, true});
+            group.datasets[dataset->second].blocks.push_back(index);
+        }
+        ++index;
+    }
+    return groups;
+}
+
+std::string experiment_file(const Project& project, const std::string& block) {
+    const std::string key = KeyTraits<BraggPdExperiment>::canonical(block);
+    for (const auto& member : project.experiment_datasets) {
+        if (KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()) == key) {
+            return fs::path(entity_path("", "experiment", member->experiment_id.value())).generic_string();
+        }
+    }
+    return fs::path(entity_path("", "experiment", block)).generic_string();
+}
+
+// Where the block `block` starts and ends in `text` (from its data_ line to the next, data_ lines inside a text field
+// not counted); npos when it holds none.
+static std::pair<std::size_t, std::size_t> block_span(const std::string& text, const std::string& block) {
+    const std::vector<std::size_t> starts = data_block_starts(text);
+    const std::string wanted = KeyTraits<BraggPdExperiment>::canonical(block);
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+        if (KeyTraits<BraggPdExperiment>::canonical(data_header_name(text, starts[i])) == wanted) {
+            return {starts[i], i + 1 < starts.size() ? starts[i + 1] : text.size()};
+        }
+    }
+    return {std::string::npos, text.size()};
+}
+
+std::string block_section(const std::string& text, const std::string& block) {
+    const auto [start, end] = block_span(text, block);
+    if (start != std::string::npos) return text.substr(start, end - start);
+    // A one-block text is that block whatever its header says; a file of several blocks has nothing for a missing one.
+    return data_block_starts(text).size() < 2 ? text : std::string();
+}
+
+std::string with_block_section(const std::string& text, const std::string& block, const std::string& section) {
+    const auto [start, end] = block_span(text, block);
+    if (start == std::string::npos) {
+        if (data_block_starts(text).size() < 2) return section;
+        // A missing block is added after the others, which stay as they are.
+        std::string joined = text;
+        if (!joined.empty() && joined.back() != '\n') joined += '\n';
+        return joined + section;
+    }
+    std::string joined = text.substr(0, start) + section;
+    // The next block's data_ line stays on a line of its own.
+    if (end < text.size() && !joined.empty() && joined.back() != '\n') joined += '\n';
+    return joined + text.substr(end);
+}
+
+std::vector<std::string> data_block_names(const std::string& text) {
+    std::vector<std::string> names;
+    for (const std::size_t start : data_block_starts(text)) names.push_back(data_header_name(text, start));
+    return names;
+}
+
+std::vector<std::string> data_block_sections(const std::string& text) { return data_block_texts(text); }
+
+void settle_experiment_datasets(Project& project) {
+    std::set<std::string> blocks;
+    for (const auto& experiment : project.experiments) {
+        blocks.insert(KeyTraits<BraggPdExperiment>::canonical(experiment->name));
+    }
+    std::map<std::string, int> members;
+    std::vector<ItemVec<ExperimentDataset>::Ptr> kept;
+    for (const auto& member : project.experiment_datasets) {
+        if (blocks.contains(KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()))) {
+            kept.push_back(member);
+            ++members[KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value())];
+        }
+    }
+    std::erase_if(kept, [&members](const auto& member) {
+        return member->shared_dataset.empty() &&
+               members[KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value())] < 2;
+    });
+    if (kept.size() != project.experiment_datasets.size()) {
+        project.experiment_datasets.assign(kept);
+    }
+}
+
+void require_distinct_experiment_files(const Project& project) {
+    std::set<std::string> grouped;
+    std::set<std::string> experiments;
+    for (const auto& member : project.experiment_datasets) {
+        grouped.insert(KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()));
+        experiments.insert(KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()));
+    }
+    for (const auto& experiment : project.experiments) {
+        const std::string key = KeyTraits<BraggPdExperiment>::canonical(experiment->name);
+        if (!grouped.contains(key) && experiments.contains(key)) {
+            throw IoError("the dataset '" + detail::printable_id(experiment->name) +
+                          "' has the name of a grouped experiment: rename one of them");
+        }
+    }
+}
+
+int experiment_group_of(const std::vector<ExperimentGroup>& groups, std::size_t dataset) {
+    for (std::size_t group = 0; group < groups.size(); ++group) {
+        if (std::ranges::find(groups[group].blocks, dataset) != groups[group].blocks.end()) {
+            return static_cast<int>(group);
+        }
+    }
+    return -1;
+}
+
+void set_experiment_datasets(Project& project, const std::string& name, const std::vector<std::string>& datasets) {
+    std::set<std::string> keys;
+    for (const std::string& dataset : datasets) {
+        keys.insert(KeyTraits<BraggPdExperiment>::canonical(dataset));
+    }
+    std::vector<ItemVec<ExperimentDataset>::Ptr> kept;
+    for (const auto& member : project.experiment_datasets) {
+        if (!keys.contains(KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()))) {
+            kept.push_back(member);
+        }
+    }
+    project.experiment_datasets.assign(kept);
+    if (datasets.size() == 1 && KeyTraits<BraggPdExperiment>::canonical(datasets.front()) ==
+                                    KeyTraits<BraggPdExperiment>::canonical(name)) {
+        return;
+    }
+    for (const std::string& dataset : datasets) {
+        ExperimentDataset member;
+        member.dataset_id = dataset;
+        member.experiment_id = name;
+        project.experiment_datasets.push_back(member);
+    }
 }
 
 void rename_experiment(Project& project, ExperimentBase& experiment, const std::string& name) {
@@ -4706,6 +5830,19 @@ void rename_experiment(Project& project, ExperimentBase& experiment, const std::
                           "' is already in the project");
         }
     }
+    // Nor an experiment of several datasets' name, which a lone dataset would share a file with (ADR-0134); one of
+    // its own datasets may take it, as the file stays that experiment's.
+    bool grouped = false;
+    bool member_of = false;
+    for (const auto& member : project.experiment_datasets) {
+        if (KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()) != wanted) continue;
+        grouped = true;
+        member_of = member_of || KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()) ==
+                                     KeyTraits<BraggPdExperiment>::canonical(experiment.name);
+    }
+    if (grouped && !member_of) {
+        throw IoError("an experiment named '" + detail::printable_id(name) + "' is already in the project");
+    }
     // The rows that name the experiment follow it: its series pattern and its set membership.
     const std::string before = KeyTraits<BraggPdExperiment>::canonical(experiment.name);
     for (const auto& member : project.sequential_fit.experiments) {
@@ -4721,6 +5858,11 @@ void rename_experiment(Project& project, ExperimentBase& experiment, const std::
     for (const auto& set : project.experiment_sets) {
         if (KeyTraits<BraggPdExperiment>::canonical(set->template_experiment_id.value()) == before) {
             set->template_experiment_id = name;
+        }
+    }
+    for (const auto& member : project.experiment_datasets) {
+        if (KeyTraits<BraggPdExperiment>::canonical(member->dataset_id.value()) == before) {
+            member->dataset_id = name;
         }
     }
     // ADR-0116: the shared names and the points' starts name the experiment's parameters by unique name.
@@ -4783,6 +5925,47 @@ BraggPdExperiment experiment_copy(const Project& project, const BraggPdExperimen
     copy.fit_prof_wr_factor.reset();
     copy.fit_chi_square.reset();
     return copy;
+}
+
+std::vector<BraggPdExperiment> experiment_copies(const Project& project, const std::vector<std::size_t>& datasets,
+                                                 std::vector<ExperimentDataset>& members) {
+    std::vector<std::string> names;
+    for (const auto& held : project.experiments) {
+        names.push_back(KeyTraits<BraggPdExperiment>::canonical(held->name));
+    }
+    for (const auto& member : project.experiment_datasets) {
+        names.push_back(KeyTraits<BraggPdExperiment>::canonical(member->experiment_id.value()));
+    }
+    std::vector<BraggPdExperiment> copies;
+    for (const std::size_t index : datasets) {
+        if (index >= project.experiments.size()) throw std::out_of_range("the project has no experiment " + std::to_string(index));
+        BraggPdExperiment copy(*project.experiments[index]);
+        copy.name = copy_name(KeyTraits<BraggPdExperiment>::canonical(copy.name), lower_names(names));
+        names.push_back(KeyTraits<BraggPdExperiment>::canonical(copy.name));
+        copy.fit_n_data_points.reset();
+        copy.fit_prof_wr_factor.reset();
+        copy.fit_chi_square.reset();
+        copies.push_back(std::move(copy));
+    }
+    if (!datasets.empty()) {
+        const std::vector<ExperimentGroup> groups = experiment_groups(project);
+        const int group = experiment_group_of(groups, datasets.front());
+        const auto* original = group < 0 ? nullptr : &groups[static_cast<std::size_t>(group)];
+        if (datasets.size() == 1 && (original == nullptr || !original->datasets.front().banked)) return copies;
+        const std::string from = original == nullptr ? copies.front().name.value() : original->name;
+        const std::string name = copy_name(KeyTraits<BraggPdExperiment>::canonical(from), lower_names(names));
+        for (std::size_t i = 0; i < copies.size(); ++i) {
+            ExperimentDataset member;
+            member.dataset_id = copies[i].name.value();
+            member.experiment_id = name;
+            const auto source = std::ranges::find_if(project.experiment_datasets, [&](const auto& row) {
+                return row->dataset_id.value() == project.experiments[datasets[i]]->name.value();
+            });
+            if (source != project.experiment_datasets.end()) member.shared_dataset = (*source)->shared_dataset;
+            members.push_back(member);
+        }
+    }
+    return copies;
 }
 
 Structure structure_copy(const Project& project, const Structure& structure) {
@@ -4971,76 +6154,111 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // value, exactly as the minimizer below does, and the calculation runs with crysta. The category is
     // not modelled, so the value is not kept.
     std::set<std::string> warned_calculators;
+    detail::LegacyWidthTerms legacy_isotropic;  // ADR-0129
+    std::map<std::string, int> experiment_versions;
     // crysta's rule, as for structures.
     for (const std::string& path : experiment_files) {
         const fs::path file(path);
         source = relative_to_root(path);
-        const Block experiment_block = reading_file(file.string(), [&] {
-            return edi_text_block(read_file(file.string()), file.string(), true, file_warning);
-        });
-        if (const std::string* calculator = experiment_block.find("_calculator.type")) {
-            if (*calculator != "crysta" && warned_calculators.insert(*calculator).second) {
-                warn("unsupported _calculator.type \"" + *calculator + "\" - using crysta");
-            }
-        }
-        BraggPdExperiment experiment = reading_file(
-            file.string(), [&] { return experiment_from_block(experiment_block, file.string(), assistant_result); });
-        // Older files carry FullProf's second absorption coefficient, which has no effect on the
-        // Hewat cylinder and is no longer kept. A nonzero value is said once; it is not saved again.
-        if (const std::string* abscor2 = experiment_block.find("_absorption.abscor2")) {
-            if (std::strtod(abscor2->c_str(), nullptr) != 0.0) {
-                warn("experiment '" + experiment.name + "': _absorption.abscor2 has no effect and is ignored");
-            }
-        }
-        // A time-of-flight single crystal has no instrument category: its calculation reads none. Items a file
-        // carries for one are read past, and said so (the owner, 2026-10-23).
-        if (experiment.reflections.has_value() &&
-            experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
-            std::vector<std::string> ignored;
-            for (const auto& item : experiment_block.items) {
-                // The instrument's name and facility describe it, and are kept.
-                if (item.first.starts_with("_instrument.") && item.first != "_instrument.name" &&
-                    item.first != "_instrument.facility") {
-                    ignored.push_back(item.first);
+        // ADR-0134: an experiment file holds its datasets' blocks, including individual detector banks.
+        const std::vector<std::string> texts =
+            reading_file(file.string(), [&] { return dataset_texts(read_file(file.string()), file.string()); });
+        for (const std::string& dataset_text : texts) {
+            const Block experiment_block = reading_file(file.string(), [&] {
+                return edi_text_block(dataset_text, file.string(), true, file_warning);
+            });
+            if (const std::string* calculator = experiment_block.find("_calculator.type")) {
+                if (*calculator != "crysta" && warned_calculators.insert(*calculator).second) {
+                    warn("unsupported _calculator.type \"" + *calculator + "\" - using crysta");
                 }
             }
-            if (!ignored.empty()) {
-                std::string list;
-                for (const std::string& tag : ignored) {
-                    list += (list.empty() ? "" : ", ") + tag;
+            BraggPdExperiment experiment = reading_file(
+                file.string(), [&] { return experiment_from_block(experiment_block, file.string(), assistant_result); });
+            // Each block's own version says which older names it may hold (ADR-0129).
+            const int version = detail::experiment_schema_version(
+                experiment_block.require("_edi.schema_version", file.string()));
+            experiment_versions.emplace(datablock_key(experiment.name.value(), "experiment"), version);
+            if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT &&
+                std::any_of(kLegacyIsotropicTags.begin(), kLegacyIsotropicTags.end(),
+                            [&](const char* tag) { return experiment_block.find(tag) != nullptr; })) {
+                legacy_isotropic[experiment.name.value()] = detail::legacy_isotropic_terms(version);
+            }
+            if (auto moved = moved_tch_terms(experiment_block, experiment, file.string()); !moved.empty()) {
+                legacy_isotropic[experiment.name.value()] = std::move(moved);
+            }
+            // Older files carry FullProf's second absorption coefficient, which has no effect on the
+            // Hewat cylinder and is no longer kept. A nonzero value is said once; it is not saved again.
+            if (const std::string* abscor2 = experiment_block.find("_absorption.abscor2")) {
+                if (std::strtod(abscor2->c_str(), nullptr) != 0.0) {
+                    warn("experiment '" + experiment.name + "': _absorption.abscor2 has no effect and is ignored");
                 }
-                warn("experiment '" + experiment.name + "': a time-of-flight single crystal has no instrument; " +
-                     list + " ignored");
             }
-        }
-        // The file's own contents declare its category — a `_data` loop means measured data
-        // (its postconditions were proven during parsing), a `_data_range` grid means a
-        // generated axis. Declaring neither is a load-time error naming the offending file
-        // (declaring both already refused inside the parser). A linked data file is read here; a missing one leaves
-        // the experiment without data and the project still opens.
-        if (!experiment.data_path.empty()) {
-            const std::string linked = linked_data_file(directory, experiment.data_path);
-            if (std::filesystem::is_regular_file(linked)) {
-                // The declared experiment, its instrument and facility included, with the file's data.
-                read_linked_file(experiment, linked, file.string());
+            // A time-of-flight single crystal has no instrument category: its calculation reads none. Items a file
+            // carries for one are read past, and said so (the owner, 2026-10-23).
+            if (experiment.reflections.has_value() &&
+                experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
+                std::vector<std::string> ignored;
+                for (const auto& item : experiment_block.items) {
+                    // The instrument's name and facility describe it, and are kept.
+                    if (item.first.starts_with("_instrument.") && item.first != "_instrument.name" &&
+                        item.first != "_instrument.facility") {
+                        ignored.push_back(item.first);
+                    }
+                }
+                if (!ignored.empty()) {
+                    std::string list;
+                    for (const std::string& tag : ignored) {
+                        list += (list.empty() ? "" : ", ") + tag;
+                    }
+                    warn("experiment '" + experiment.name + "': a time-of-flight single crystal has no instrument; " +
+                         list + " ignored");
+                }
             }
+            // The file's own contents declare its category — a `_data` loop means measured data
+            // (its postconditions were proven during parsing), a `_data_range` grid means a
+            // generated axis. Declaring neither is a load-time error naming the offending file
+            // (declaring both already refused inside the parser). A linked data file is read here; a missing one leaves
+            // the experiment without data and the project still opens.
+            if (!experiment.data_path.empty()) {
+                const std::string linked = linked_data_file(directory, experiment.data_path);
+                std::string refusal;
+                if (std::filesystem::is_regular_file(linked)) refusal = linked_data_refusal(experiment, linked);
+                if (!refusal.empty()) {
+                    // Opened without its data rather than with wrong ones.
+                    warn("experiment '" + experiment.name + "': its data was not read: " + refusal);
+                } else if (std::filesystem::is_regular_file(linked)) {
+                    // The declared experiment, its instrument and facility included, with the file's data.
+                    read_linked_file(experiment, linked, file.string());
+                }
+            }
+            if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&
+                experiment.collection_id.empty() && experiment.data_url.empty() && whole) {
+                throw IoError("project " + directory + ": experiment '" + experiment.name +
+                              "' (" + file.string() +
+                              ") declares neither an embedded _data loop nor a _data_range grid - a "
+                              "project must say what it computes over");
+            }
+            // Ordinary incomplete GUI projects keep reference integrity. Only the
+            // prior save-value adoption role omits this separate check (ADR-0052).
+            if (policy!=ProjectLoadPolicy::SavedValues) {
+                require_held_links(project, experiment, "project " + directory + ": ", file.string());
+                require_structure_axes(project, experiment, file.string());
+                settle_extracted_intensities(project, experiment, "project " + directory + ": ", warn);
+            }
+            experiment_source[datablock_key(experiment.name, "experiment")] = source;
+            std::string shared_dataset = shared_dataset_id(experiment_block, file.string());
+            if (texts.size() > 1 || !shared_dataset.empty()) {
+                ExperimentDataset member;
+                member.dataset_id = experiment.name.value();
+                member.experiment_id = file.stem().string();
+                member.shared_dataset = std::move(shared_dataset);
+                project.experiment_datasets.push_back(member);
+            }
+            project.experiments.push_back(std::move(experiment));
         }
-        if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&
-            experiment.collection_id.empty() && experiment.data_url.empty() && whole) {
-            throw IoError("project " + directory + ": experiment '" + experiment.name +
-                          "' (" + file.string() +
-                          ") declares neither an embedded _data loop nor a _data_range grid - a "
-                          "project must say what it computes over");
-        }
-        // Ordinary incomplete GUI projects keep reference integrity. Only the
-        // prior save-value adoption role omits this separate check (ADR-0052).
-        if (policy!=ProjectLoadPolicy::SavedValues) {
-            require_held_links(project, experiment, "project " + directory + ": ", file.string());
-            settle_extracted_intensities(project, experiment, "project " + directory + ": ", warn);
-        }
-        experiment_source[datablock_key(experiment.name, "experiment")] = source;
-        project.experiments.push_back(std::move(experiment));
     }
+    // A one-block file whose block is named as a file of several blocks would merge with it (ADR-0134).
+    require_distinct_experiment_files(project);
     source.clear();
 
     // ADR-0036 §7: reports/report.edi, the report's settings and its saved-report rows, each checked by crysta's rules:
@@ -5078,6 +6296,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
 
     const fs::path analysis_file = root / "analysis" / "analysis.edi";
     source = "analysis/analysis.edi";
+    // An older project's names of the experiments' size and strain terms, read as the first phase's copies.
+    const std::map<std::string, std::string> legacy_names = detail::legacy_isotropic_names(project, legacy_isotropic, false);
+    const std::map<std::string, std::string> legacy_ids = detail::legacy_isotropic_names(project, legacy_isotropic, true);
     if (fs::is_regular_file(analysis_file)) {
         const ReadingScope reading(analysis_file.string());  // its reading and every check of its values
         const Block block = parse_block(read_file(analysis_file.string()), analysis_file.string(), false);
@@ -5309,8 +6530,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         if (const Loop* shared = block.loop_with("_parametric_fit_shared.parameter_unique_name")) {
             for (const auto& row : shared->rows) {
                 ParametricSharedParameter parameter;
-                parameter.parameter_unique_name = loop_cell(
-                    *shared, row, "_parametric_fit_shared.parameter_unique_name", analysis_file.string());
+                parameter.parameter_unique_name = detail::current_parameter_reference(
+                    legacy_names, experiment_versions,
+                    loop_cell(*shared, row, "_parametric_fit_shared.parameter_unique_name", analysis_file.string()));
                 project.sequential_fit.shared.push_back(parameter);
             }
         }
@@ -5336,7 +6558,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             for (const auto& row : aliases->rows) {
                 ParameterAlias alias;
                 alias.id = loop_cell(*aliases, row, "_alias.id", analysis_file.string());
-                const std::string name = loop_cell(*aliases, row, "_alias.parameter_unique_name", analysis_file.string());
+                const std::string name = detail::current_parameter_reference(
+                    legacy_names, experiment_versions,
+                    loop_cell(*aliases, row, "_alias.parameter_unique_name", analysis_file.string()));
                 // An older file's position name is refused, never guessed.
                 refuse_older_parameter_name(project, name);
                 alias.parameter_unique_name = name;
@@ -5347,8 +6571,11 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             const bool has_id = constraints->column("_constraint.id") >= 0;
             for (const auto& row : constraints->rows) {
                 ParameterConstraint constraint;
-                constraint.expression =
-                    loop_cell(*constraints, row, "_constraint.expression", analysis_file.string());
+                constraint.expression = detail::project_constraint_expression(
+                    loop_cell(*constraints, row, "_constraint.expression", analysis_file.string()),
+                    [&](const std::string& name) {
+                        return detail::current_parameter_reference(legacy_names, experiment_versions, name);
+                    });
                 // An omitted id is the text left of the '=', as diffraction-lib and crysta read it;
                 // crysta then checks the whole constraint (refresh_relations below).
                 std::string id;
@@ -5466,7 +6693,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             result.prof_wr_expected = factor("_fit_result.prof_wr_expected");
             result.prof_cr_factor = factor("_fit_result.prof_cr_factor");
             result.prof_cwr_factor = factor("_fit_result.prof_cwr_factor");
-            result.profile_function = text("_fit_result.profile_function");
+            result.profile_function = detail::saved_result_profile(text("_fit_result.profile_function"));
             result.background_function = text("_fit_result.background_function");
             result.descent = text("_fit_result.descent");
             result.stopping_rule = text("_fit_result.stopping_rule");
@@ -5560,10 +6787,10 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                 auto pair = std::make_shared<FitParameterCorrelation>();
                 pair->id = loop_cell(*correlations, row, "_fit_parameter_correlation.id", where);
                 pair->source_kind = loop_cell(*correlations, row, "_fit_parameter_correlation.source_kind", where);
-                pair->parameter_unique_name_i =
-                    loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_i", where);
-                pair->parameter_unique_name_j =
-                    loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_j", where);
+                pair->parameter_unique_name_i = detail::current_parameter_reference(
+                    legacy_names, experiment_versions, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_i", where));
+                pair->parameter_unique_name_j = detail::current_parameter_reference(
+                    legacy_names, experiment_versions, loop_cell(*correlations, row, "_fit_parameter_correlation.parameter_unique_name_j", where));
                 refuse_older_correlation_name(pair->parameter_unique_name_i.value());
                 refuse_older_correlation_name(pair->parameter_unique_name_j.value());
                 const std::string text = loop_cell(*correlations, row, "_fit_parameter_correlation.correlation", where);
@@ -5608,7 +6835,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             std::vector<std::pair<Parameter*, std::optional<std::string>>> tied_rows;
             for (const auto& row : fit_rows->rows) {
                 // An older file's position name is refused, never guessed.
-                const std::string id = loop_cell(*fit_rows, row, "_fit_parameter.id", analysis_file.string());
+                const std::string id = detail::current_parameter_reference(
+                    legacy_ids, experiment_versions,
+                    loop_cell(*fit_rows, row, "_fit_parameter.id", analysis_file.string()));
                 refuse_older_parameter_name(project, id);
                 const auto slot = slot_map.find(id);
                 if (slot == slot_map.end()) {
@@ -5963,6 +7192,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     project.path = directory;
     project.metadata.path = directory;
     project.scan_data_root = data_root;
+    detail::group_legacy_isotropic(project, legacy_isotropic);
     // A linked scan's declaration, then a declared template dataset checked by the scan's source (ADR-0130).
     check_linked_scan_declaration(project);
     if (!project.sequential_fit.template_file.empty()) {
@@ -6053,6 +7283,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         warn("crysta.domain.unfittable_free_ignored: " + note);
     }
     rename_for_saving(project, on_warning);
+    if (relations_hold) {
+        remember_saved_scan_names(project);
+    }
     return project;
 }
 
@@ -6442,7 +7675,7 @@ std::vector<NamedParameter> named_parameters(const Project& project) {
     std::vector<NamedParameter> named;
     for (const auto& slot : parameter_slots(project)) {
         if (slot.parameter->dependence == Dependence::Independent) {
-            named.push_back({slot.unique_name, slot.parameter});
+            named.push_back({slot.unique_name, slot.parameter, slot.experiment});
         }
     }
     return named;
@@ -6459,7 +7692,7 @@ std::size_t named_parameter_preparation_bytes(std::size_t maximum_name_bytes) {
     // Two completed slot strings, their live concatenation/return intermediates
     // and the single retained slot fit eight such logical string owners.
     constexpr std::size_t owners=8,fixed=64;
-    constexpr auto headers=owners*sizeof(std::string)+2*sizeof(std::string)+sizeof(const Parameter*);
+    constexpr auto headers=owners*sizeof(std::string)+sizeof(ParameterSlot<const Parameter*>);
     const auto ceiling=std::numeric_limits<std::size_t>::max();
     if(maximum_name_bytes>(ceiling-headers-owners*fixed)/(2*owners))throw std::length_error("Parameter spelling scratch exceeds capacity");
     return headers+owners*(2*maximum_name_bytes+fixed);
@@ -6477,7 +7710,7 @@ std::vector<NamedParameter> named_dependents(const Project& project) {
     std::vector<NamedParameter> named;
     for (const auto& slot : parameter_slots(project)) {
         if (slot.parameter->dependence != Dependence::Independent) {
-            named.push_back({slot.unique_name, slot.parameter});
+            named.push_back({slot.unique_name, slot.parameter, slot.experiment});
         }
     }
     return named;
@@ -6486,7 +7719,7 @@ std::vector<NamedParameter> named_dependents(const Project& project) {
 std::vector<NamedSlot> named_slots(Project& project) {
     std::vector<NamedSlot> named;
     for (const auto& slot : parameter_slots(project)) {
-        named.push_back({slot.unique_name, slot.parameter});
+        named.push_back({slot.unique_name, slot.parameter, slot.experiment, slot.id});
     }
     return named;
 }
@@ -6641,7 +7874,8 @@ void clear_fit_result(Project& project) {
     }
 }
 
-void save_project(const Project& project, const std::string& directory) {
+static void save_project_impl(const Project& project, const std::string& directory,
+                              std::vector<std::string>* migrated_results) {
     // Edi's writer body is RETIRED — edi does not write, it asks crysta to: every structure, every
     // validation, the staging and the atomic publish are crysta's writer's own.
     // Review r63 F-b: refuse a datablock name carrying a reserved fit-identity delimiter BEFORE
@@ -6664,7 +7898,7 @@ void save_project(const Project& project, const std::string& directory) {
     }
     try {
         detail::check_mode_amplitude_save(project);
-        save_project_via_crysta(project, directory);
+        save_project_via_crysta(project, directory, nullptr, migrated_results);
     } catch (const IoError&) {  // a coded refusal (a ValidationError) keeps its codes
         throw;
     } catch (const std::exception& error) {
@@ -6672,16 +7906,27 @@ void save_project(const Project& project, const std::string& directory) {
     }
 }
 
+void save_project(const Project& project, const std::string& directory) {
+    save_project_impl(project, directory, nullptr);
+}
+
 void save_project_as(Project& project, const std::string& directory) {
+    std::vector<std::string> migrated_results;
+    save_project_as(project, directory, migrated_results);
+}
+
+void save_project_as(Project& project, const std::string& directory,
+                     std::vector<std::string>& migrated_results) {
     const std::string previous = project.metadata.last_modified;
     project.metadata.update_last_modified();
     try {
-        save_project(project, directory);
+        save_project_impl(project, directory, &migrated_results);
     } catch (...) {
         project.metadata.last_modified = previous;
         throw;
     }
     adopt_save_location(project, directory);
+    project.link()->saved_scan_names.reset();
 }
 
 
@@ -6979,6 +8224,13 @@ void require_saved_parameters(const Project& project, const std::string& directo
             const auto& read = (*found)->peak.*member;
             if (read && !(experiment->peak.*member)) defaulted.insert(&*read);
         }
+        // The line shifts too: reading the file gives an absent one at 0, fixed.
+        for (const auto member : {&InstrumentBase::calib_sample_displacement, &InstrumentBase::calib_sample_transparency}) {
+            const auto& read = (*found)->instrument.*member;
+            if (read && !(experiment->instrument.*member) && !read->free.get() && read->value.get() == 0.0) {
+                defaulted.insert(&*read);
+            }
+        }
     }
     std::map<std::string, const Parameter*> written;
     for (const auto& slot : parameter_slots(saved)) {
@@ -7001,10 +8253,30 @@ void require_saved_parameters(const Project& project, const std::string& directo
             }
         }
     }
+    // A phase with no size or strain model and its isotropic terms at 0 and fixed has no row in the file (the sparse
+    // writer, ADR-0129), so its row's parameters are not written either.
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->sample_broadening) {
+            if (row_written(*row)) continue;
+            unwritten.insert({&row->size_mixing, &row->strain_mixing});
+            for (const auto term : kIsotropicTerms) unwritten.insert(&((*row).*term));
+        }
+    }
     auto current = parameter_slots(project);
     std::erase_if(current, [&unwritten](const auto& slot) { return unwritten.contains(slot.parameter); });
     if (current.size() != written.size()) {
-        throw IoError("the final saved parameter list differs from the adopted project");
+        // Name one parameter only one side has, so the difference can be found.
+        std::string differing;
+        std::set<std::string> held;
+        for (const auto& slot : current) {
+            held.insert(slot.unique_name);
+            if (differing.empty() && !written.contains(slot.unique_name)) differing = slot.unique_name + " is not written";
+        }
+        for (const auto& [name, parameter] : written) {
+            if (differing.empty() && !held.contains(name)) differing = name + " is written but not held";
+        }
+        throw IoError("the final saved parameter list differs from the adopted project" +
+                      (differing.empty() ? std::string() : ": " + differing));
     }
     for (const auto& slot : current) {
         const auto found = written.find(slot.unique_name);
@@ -7062,7 +8334,14 @@ void adopt_settled_project(Project& project, const Project& settled) {
     mark_calculation_current(project, computed, geometry);
 }
 
-bool adopt_saved_project(Project& project, const std::string& directory) {
+bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten) {
+    // The second write can update a carried file too (a scan's run record names the template it wrote), and the
+    // caller's check of the carried files has to know.
+    const auto write_again = [&project, &directory, rewritten] {
+        std::vector<std::string> changed;
+        save_project_impl(project, directory, &changed);
+        if (rewritten != nullptr) rewritten->insert(rewritten->end(), changed.begin(), changed.end());
+    };
     // edi ADR-0052: the save sequence after its first write. The project takes what its files hold; one holding
     // results, calculated here or read from its file, is calculated again from those values and written once more, so
     // its calculated pattern and R factors describe the values beside them.
@@ -7081,7 +8360,7 @@ bool adopt_saved_project(Project& project, const std::string& directory) {
         // isotropic mirror of an anisotropic ADP) is derived from what the files hold, and the next save writes the
         // same bytes.
         if (changed) {
-            save_project(project, directory);
+            write_again();
             settle_saved_values(project, directory);
             require_saved_parameters(project, directory);
         }
@@ -7093,7 +8372,7 @@ bool adopt_saved_project(Project& project, const std::string& directory) {
     try {
         project.refresh_calculated_pattern(DueEstimates::Defer);
         refresh_agreement_records(project);
-        save_project(project, directory);
+        write_again();
         settle_saved_values(project, directory);
         require_saved_parameters(project, directory);
     } catch (...) {
@@ -7171,6 +8450,10 @@ class ScratchSave {
         const fs::path path = root_ / "project" / prepared.relative;
         fs::create_directories(path.parent_path());
         detail::replace_file((root_ / "project").string(), path.string(), text);
+        return load(prepared, on_warning);
+    }
+
+    Project load(const PreparedTextEdit& prepared, const WarningSink& on_warning) const {
         // A refusal or a warning names the project's own file, never the scratch folder.
         const std::string folder = (root_ / "project").string() + "/";
         const auto local = [&folder](std::string message) {
@@ -7213,14 +8496,163 @@ std::vector<std::string> saved_file_order(const Project& project) {
     for (const auto& structure : project.structures) {
         files.push_back(fs::path(entity_path("", "structure", structure->name)).generic_string());
     }
+    // ADR-0134: an experiment of several datasets is one file.
     for (const auto& experiment : project.experiments) {
-        files.push_back(
-            fs::path(entity_path("", "experiment", experiment->name)).generic_string());
+        std::string file = experiment_file(project, experiment->name);
+        if (std::ranges::find(files, file) == files.end()) files.push_back(std::move(file));
     }
     files.emplace_back("analysis/analysis.edi");
     // The report's own settings and saved-report rows (ADR-0036 §7), when the project states any.
     files.emplace_back("reports/report.edi");
     return files;
+}
+
+// Compare two reads of the writer's representation so rounding on save does not look like a text edit.
+bool same_observations(const ExperimentBase& before, const ExperimentBase& after) {
+    if (!before.data_path.empty() || !before.collection_id.empty()) return true;
+    if (before.calculation_only != after.calculation_only ||
+        before.data.has_value() != after.data.has_value() ||
+        before.reflections.has_value() != after.reflections.has_value()) return false;
+    if (before.data) {
+        const auto fields = [](const PdDataBase& data) {
+            return std::tie(data.two_theta.get(), data.time_of_flight.get(),
+                            data.intensity_meas.get(), data.intensity_meas_su.get());
+        };
+        return fields(*before.data) == fields(*after.data);
+    }
+    const auto fields = [](const ReflnDataBase& data) {
+        return std::tie(data.index_h.get(), data.index_k.get(), data.index_l.get(),
+                        data.intensity_meas.get(), data.intensity_meas_su.get(), data.wavelength.get());
+    };
+    return !before.reflections || fields(*before.reflections) == fields(*after.reflections);
+}
+
+void protect_scan_sources(const SequentialFitConfig& before, const SequentialFitConfig& after) {
+    if (!before.declared() && !after.declared()) return;
+    const auto refuse = [](const std::string& source) {
+        throw IoError("Text cannot change scan measurements at " + source +
+                      ". Use the scan controls to select a dataset or load a new scan");
+    };
+    if (before.data_dir != after.data_dir) refuse("_sequential_fit.data_dir");
+    if (before.file_pattern != after.file_pattern) refuse("_sequential_fit.file_pattern");
+    if (before.template_file != after.template_file) refuse("_sequential_fit.template_file");
+    const auto patterns = [](const SequentialFitConfig& scan) {
+        std::map<std::string, std::string> by_bank;
+        for (const auto& bank : scan.experiments) {
+            by_bank.emplace(KeyTraits<SequentialFitExperiment>::canonical(bank->experiment_id),
+                            bank->file_pattern.value());
+        }
+        return by_bank;
+    };
+    const auto previous = patterns(before);
+    auto edited = patterns(after);
+    const auto refuse_bank = [&refuse](const std::string& bank) {
+        refuse("_sequential_fit_experiment.file_pattern for experiment '" + bank + "'");
+    };
+    for (const auto& [bank, pattern] : previous) {
+        const auto found = edited.find(bank);
+        if (found == edited.end() || found->second != pattern) refuse_bank(bank);
+        edited.erase(found);
+    }
+    if (!edited.empty()) refuse_bank(edited.begin()->first);
+}
+
+void protect_experiment_sources(const ExperimentBase& before, const ExperimentBase& after) {
+    const std::pair<std::string_view, std::string ExperimentBase::*> fields[] = {
+        {"_instrument_file.name", &ExperimentBase::instrument_file_name},
+        {"_instrument_file.format", &ExperimentBase::instrument_file_format},
+        {"_instrument_file.bank", &ExperimentBase::instrument_file_bank},
+        {"_instrument_file.note", &ExperimentBase::instrument_file_note},
+        {"_data_source.file_name", &ExperimentBase::data_file},
+        {"_data_source.path", &ExperimentBase::data_path},
+        {"_data_source.collection_id", &ExperimentBase::collection_id},
+        {"_data_source.digest", &ExperimentBase::data_digest},
+    };
+    for (const auto& [tag, field] : fields) {
+        if (before.*field != after.*field)
+            throw IoError("Experiment '" + before.name + "': text cannot change " + std::string(tag) +
+                          ". Use the instrument or data controls");
+    }
+    const auto file_item = [](const auto& item) {
+        return std::tie(item->id.value(), item->tag.value(), item->value.value());
+    };
+    if (!std::ranges::equal(before.instrument_file_items, after.instrument_file_items, {}, file_item, file_item))
+        throw IoError("Experiment '" + before.name +
+                      "': text cannot change _instrument_file_item. Use the instrument controls");
+}
+
+void protect_calibration(BraggPdExperiment& held, BraggPdExperiment& before, BraggPdExperiment& after) {
+    const auto refuse = [&](std::string_view item) {
+        throw IoError("Experiment '" + held.name + "' has a calibrated instrument; text cannot change " +
+                      std::string(item));
+    };
+    const auto laws = [](const BraggPdExperiment& experiment) {
+        return std::tie(experiment.peak.gauss_law, experiment.peak.lorentz_law,
+                        experiment.peak.resolution_kind, experiment.instrument.calib_d_to_tof_law);
+    };
+    if (effective_peak_type(before) != effective_peak_type(after) || laws(before) != laws(after))
+        refuse("the peak profile or calibration law");
+    const auto knot = [](const auto& row) {
+        return std::tuple(row->id.value(), row->two_theta.get(), row->d_spacing.get(),
+                          row->broad_gauss_fwhm.get(), row->broad_gauss_variance.get(),
+                          row->broad_lorentz_fwhm.get(), row->rise_alpha.get(),
+                          row->decay_beta.get(), row->centre_shift.get());
+    };
+    if (!std::ranges::equal(before.peak_table, after.peak_table, {}, knot, knot)) refuse("_instrument_profile_table");
+    after.peak_table = held.peak_table;
+
+    const auto parameters = [](BraggPdExperiment& experiment) {
+        std::map<std::string_view, Parameter*> by_tag;
+        for (Parameter* term : experiment.parameters()) {
+            if (term->spec && is_instrument_item(*term->spec) && !is_zero_offset_tag(term->spec->edi_names[0]))
+                by_tag.try_emplace(term->spec->edi_names[0], term);
+        }
+        return by_tag;
+    };
+    const auto previous = parameters(before);
+    const auto edited = parameters(after);
+    const bool calibrated_profile = !held.instrument_file_name.empty() || held.peak.resolution_kind == "table";
+    for (const auto& [tag, term] : parameters(held)) {
+        if (previous.contains(tag) && !edited.contains(tag)) refuse(tag);
+    }
+    for (const auto& [tag, term] : edited) {
+        if (calibrated_profile && !previous.contains(tag)) refuse(tag);
+    }
+}
+
+void protect_experiment_text_edits(const Project& held, Project& before, Project& after) {
+    protect_scan_sources(before.sequential_fit, after.sequential_fit);
+    // The Text tab checks block names before publishing the replacement.
+    if (held.experiments.size() != before.experiments.size() || held.experiments.size() != after.experiments.size())
+        return;
+    for (std::size_t i = 0; i < held.experiments.size(); ++i) {
+        auto& current = *held.experiments[i];
+        auto& original = *before.experiments[i];
+        auto& edited = *after.experiments[i];
+        if (current.name != edited.name) continue;
+        protect_experiment_sources(original, edited);
+        const auto type = [](const BraggPdExperiment& experiment) {
+            const auto& declared = experiment.experiment_type;
+            return std::tuple(declared.effective_sample_form(), experiment.effective_beam_mode(),
+                              declared.effective_radiation_probe(), declared.effective_scattering_type());
+        };
+        if (type(original) != type(edited)) {
+            if (const std::string refusal = experiment_type_refusal(current); !refusal.empty()) throw IoError(refusal);
+        }
+        if (!can_load_initial_measurements(current)) {
+            if (!same_observations(original, edited))
+                throw IoError("Experiment '" + current.name +
+                              "' already holds measured data. Create a new experiment to change its observations");
+            edited.data = current.data;
+            edited.reflections = current.reflections;
+            edited.calculation_only = current.calculation_only;
+            edited.data_file = current.data_file;
+            edited.data_path = current.data_path;
+            edited.collection_id = current.collection_id;
+            edited.data_digest = current.data_digest;
+        }
+        if (has_instrument_calibration(current)) protect_calibration(current, original, edited);
+    }
 }
 
 }  // namespace
@@ -7268,37 +8700,102 @@ UnappliedItems unapplied_items(const Project& read, const std::string& relative,
         return std::ranges::find(names, name) != names.end();
     };
     UnappliedItems refused;
-    std::set<std::string> seen;
-    for (const std::string& name : given_item_names(text, block)) {
-        // The header's version is the one item a text may repeat, as the reader allows.
-        if (!seen.insert(name).second) {
-            if (name != "_edi.schema_version" && !among(refused.repeated, name)) {
-                refused.repeated.push_back(name);
+    // An experiment file of several datasets holds one block per dataset (ADR-0134): an item is repeated only within
+    // its own block, and each bank may state the same tags.
+    std::vector<std::string> sections = block ? data_block_texts(text, true) : std::vector<std::string>{};
+    const bool banks = sections.size() >= 2;
+    if (!banks) sections = {text};
+    for (const std::string& section : sections) {
+        // A bank's items are checked against that bank as written and as held, never against a sibling that states
+        // the same tag.
+        const std::vector<std::size_t> header = banks ? data_block_starts(section) : std::vector<std::size_t>{};
+        const std::string bank = header.empty() ? std::string() : data_header_name(section, header.front());
+        const std::vector<std::string> bank_kept =
+            banks ? given_item_names(with_cif2_heading(written, block_section(written, bank)), block) : kept;
+        const std::vector<std::string> bank_held =
+            banks ? given_item_names(with_cif2_heading(current, block_section(current, bank)), block) : held;
+        std::set<std::string> seen;
+        for (const std::string& name : given_item_names(section, block)) {
+            // The header's version is the one item a text may repeat, as the reader allows.
+            if (!seen.insert(name).second) {
+                if (name != "_edi.schema_version" && !among(refused.repeated, name)) {
+                    refused.repeated.push_back(name);
+                }
+                continue;
             }
-            continue;
-        }
-        // An output the file holds now is kept as it is, though a read nobody calculated writes none; any other item
-        // must be one the read writes back.
-        const bool output = category_is_output(name.substr(1, name.find('.') - 1));
-        const bool consumed = relative.starts_with("structures/") &&
-                              ((mode_families.consumed_reference && name == detail::kModeReferenceKey) ||
-                               among(mode_families.consumed_uncertainties, name));
-        if (!consumed && !among(kept, name) && !(output && among(held, name))) {
-            refused.unknown.push_back(name);
+            // An output the file holds now is kept as it is, though a read nobody calculated writes none; any other
+            // item must be one the read writes back.
+            const bool output = category_is_output(name.substr(1, name.find('.') - 1));
+            // A mode reference or uncertainty the selection consumed is applied, not left unread.
+            const bool consumed = relative.starts_with("structures/") &&
+                                  ((mode_families.consumed_reference && name == detail::kModeReferenceKey) ||
+                                   among(mode_families.consumed_uncertainties, name));
+            if (!consumed && !among(bank_kept, name) && !(output && among(bank_held, name)) &&
+                !among(refused.unknown, name)) {
+                refused.unknown.push_back(name);
+            }
         }
     }
     return refused;
 }
 
-std::string block_edi_text(const Project& project, BlockKind kind, const std::string& name) {
-    const ScratchSave save(project);
+detail::DeferInstrumentCheck::DeferInstrumentCheck() : outer_(instrument_check_deferred) {
+    instrument_check_deferred = this;
+}
+detail::DeferInstrumentCheck::~DeferInstrumentCheck() { instrument_check_deferred = outer_; }
+detail::DeferInstrumentCheck* detail::DeferInstrumentCheck::current() { return instrument_check_deferred; }
+
+void check_resolution_table(const ExperimentBase& experiment, const std::string& where) {
+    if (const char* problem = detail::resolution_table_problem(experiment)) {
+        fail_domain(where, "resolution-table", problem);
+    }
+}
+
+void check_instrument_readable(const ExperimentBase& experiment, const std::string& where) {
+    const auto refuse = [&](const char* kind, const std::string& why) { fail_domain(where, kind, why); };
+    // A finite pair whose |SyCos| + |SySin| overflows makes every reflection centre non-finite; crysta refuses it at
+    // every use (ADR-0070).
+    const auto held = [](const OptionalParameter& field) { return field ? field->value.get() : 0.0; };
+    if (!std::isfinite(std::abs(held(experiment.instrument.calib_sample_displacement)) +
+                       std::abs(held(experiment.instrument.calib_sample_transparency)))) {
+        refuse("line-shift-domain", "|_instrument.calib_sample_displacement| + |_instrument.calib_sample_transparency| "
+                                    "overflows: the shifted reflection centres would not be finite");
+    }
+    check_resolution_table(experiment, where);
+    if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT &&
+        experiment.instrument.calib_d_to_tof_law == "crossover") {
+        const Parameter* const polynomial[] = {&experiment.instrument.calib_d_to_tof_quadratic,
+                                               &experiment.peak.rise_alpha_0, &experiment.peak.rise_alpha_1,
+                                               &experiment.peak.decay_beta_0, &experiment.peak.decay_beta_1};
+        for (const Parameter* parameter : polynomial) {
+            if (parameter->value.get() != 0. || parameter->free.get())
+                refuse("crossover-domain", "_instrument.calib_d_to_tof_quadratic and the _instrument_profile rise_alpha and decay_beta "
+                                           "coefficients are not part of the crossover law and must be 0 and fixed");
+        }
+    }
+}
+
+class BlockTexts::Saved : public ScratchSave {
+   public:
+    using ScratchSave::ScratchSave;
+};
+
+BlockTexts::BlockTexts(const Project& project) : project_(project) {}
+BlockTexts::~BlockTexts() = default;
+
+std::string BlockTexts::text(BlockKind kind, const std::string& name) {
+    if (!saved_) saved_ = std::make_unique<Saved>(project_);
     switch (kind) {
-        case BlockKind::PROJECT: return save.text("project.edi");
-        case BlockKind::STRUCTURE: return save.text(entity_path("", "structure", name));
-        case BlockKind::EXPERIMENT: return save.text(entity_path("", "experiment", name));
+        case BlockKind::PROJECT: return saved_->text("project.edi");
+        case BlockKind::STRUCTURE: return saved_->text(entity_path("", "structure", name));
+        case BlockKind::EXPERIMENT: return saved_->text(experiment_file(project_, name));
         case BlockKind::ANALYSIS: break;
     }
-    return save.text("analysis/analysis.edi");
+    return saved_->text("analysis/analysis.edi");
+}
+
+std::string block_edi_text(const Project& project, BlockKind kind, const std::string& name) {
+    return BlockTexts(project).text(kind, name);
 }
 
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
@@ -7371,6 +8868,16 @@ Project project_with_file_text(const Project& project, const std::string& relati
             }
         }
     }
+    std::optional<Project> before_source_edit;
+    const bool check_sources = relative == "analysis/analysis.edi" || relative.starts_with("experiments/") ||
+                               std::ranges::any_of(project.experiments, [](const auto& experiment) {
+                                   return !can_load_initial_measurements(*experiment) ||
+                                          has_instrument_calibration(*experiment);
+                               });
+    if (check_sources && save.text(relative) != text) {
+        const SourcedWarningsScope quiet(nullptr);
+        before_source_edit = save.load(PreparedTextEdit{project, relative, nullptr}, {});
+    }
     const PreparedTextEdit prepared{project, relative, edited ? &*edited : nullptr};
     Project read = without_obsolete_state
         ? ScratchSave(*without_obsolete_state).load_with(prepared, text, on_warning)
@@ -7391,6 +8898,10 @@ Project project_with_file_text(const Project& project, const std::string& relati
     };
     keep_order(project.structures, read.structures);
     keep_order(project.experiments, read.experiments);
+    if (check_sources) {
+        if (before_source_edit) keep_order(project.experiments, before_source_edit->experiments);
+        protect_experiment_text_edits(project, before_source_edit ? *before_source_edit : read, read);
+    }
     if (changed_modes) *changed_modes = std::move(replaced);
     if (mode_families) *mode_families = std::move(mode_result);
     // The copy lives where the project does, so a later save writes back to it, and keeps what the scratch save
@@ -7419,6 +8930,7 @@ std::vector<std::pair<std::string, std::string>> project_edi_files(const Project
     }
     return files;
 }
+
 }  // namespace edi
 
 edi::EdiTextKind edi::edi_text_kind(const std::string& text) {

@@ -48,7 +48,7 @@ int term_order(const std::string& path) {
         {"broad_lorentz_x", 0}, {"broad_lorentz_y", 1},
         {"calib_d_to_tof_offset", 0}, {"calib_d_to_tof_linear", 1}, {"calib_d_to_tof_quadratic", 2},
         {"calib_d_to_tof_reciprocal", 3},
-        {"asym_beba_a0", 0}, {"asym_beba_b0", 1}, {"asym_beba_a1", 2}, {"asym_beba_b1", 3},
+        {"asym_bb_a0", 0}, {"asym_bb_b0", 1}, {"asym_bb_a1", 2}, {"asym_bb_b1", 3},
         {"adp_11", 0}, {"adp_22", 0}, {"adp_33", 0}, {"adp_12", 1}, {"adp_13", 1}, {"adp_23", 1},
         {"coefficient_11", 0}, {"coefficient_22", 0}, {"coefficient_33", 0},
         {"coefficient_12", 1}, {"coefficient_13", 1}, {"coefficient_23", 1}};
@@ -140,8 +140,8 @@ std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& 
     if (category == "background") return "background";
     if (item == "instrument.calib_twotheta_offset" || item == "instrument.calib_d_to_tof_offset") return "scale";
     if (category == "instrument" && name.starts_with("calib_d_to_tof_")) return "calibration";
-    if (category == "peak") {
-        if (name.starts_with("asym_") && name != "asym_beba_limit") return "asymmetry";
+    if (category == "peak_profile" || category == "instrument_profile") {
+        if (name.starts_with("asym_") && name != "asym_bb_limit") return "asymmetry";
         if (name.starts_with("rise_") || name.starts_with("decay_")) return "asymmetry";
         if (name.starts_with("broad_") || name.starts_with("mixing_")) return "profile";
         return {};
@@ -493,6 +493,21 @@ void set_free(Project& project, const std::set<std::string>& free) {
         if (entry.parameter && in_scope(project, entry, experiments)) entry.parameter->free = free.contains(entry.path);
 }
 
+bool anchor_keeps_aliases(const Project& seed) {
+    if (seed.aliases.empty()) return true;
+    // The single-bank fit builds its parameter namespace from measured experiments only.
+    Project measured(seed);
+    std::vector<ItemVec<BraggPdExperiment>::Ptr> kept;
+    for (const auto& bank : measured.experiments)
+        if (!bank->calculation_only && (bank->data || bank->reflections)) kept.push_back(bank);
+    measured.experiments.assign(std::move(kept));
+    std::set<std::string> names;
+    for (const auto& slot : named_slots(measured)) names.insert(slot.unique_name);
+    return std::all_of(seed.aliases.begin(), seed.aliases.end(), [&](const auto& alias) {
+        return names.contains(alias->parameter_unique_name.value());
+    });
+}
+
 std::map<std::string, double> values_of(Project& project) {
     std::map<std::string, double> out;
     for (auto& entry : parameter_entries(project))
@@ -539,7 +554,10 @@ std::string physical_check(Project& accepted, Project& candidate) {
         if (!moved) continue;
         if (!std::isfinite(value)) return "non_finite:" + entry.path;
         if (entry.category == "cell") changed_cells.insert(entry.block_name);
-        if (entry.category == "peak" || (entry.category == "instrument" &&
+        // Anything a width reads: the profile, every size and strain term (shape, coefficients, the isotropic terms)
+        // and the beam. A cell move reaches the widths through d and the direction, below.
+        if (entry.category == "peak_profile" || entry.category == "instrument_profile" || entry.category.starts_with(edi::microstructure::kCategory) ||
+            (entry.category == "instrument" &&
             (entry.name.starts_with("calib_") || entry.name.starts_with("setup_wavelength"))))
             changed_profiles.insert(entry.block_name);
         if (entry.category == "linked_structure" && entry.name == "scale" && value <= 0) return "scale:" + entry.path;
@@ -554,6 +572,14 @@ std::string physical_check(Project& accepted, Project& candidate) {
                 if (entry.name.starts_with("coefficient_")) changed_extinction.insert(entry.block_name);
             } else if (value < 0) {
                 return "extinction:" + entry.path;
+            }
+        }
+    }
+    for (const auto* bank : experiments) {
+        for (const auto& link : bank->linked_structures) {
+            for (const auto& structure : changed_cells) {
+                if (datablock_key(link->structure_id.value(), "structure") == datablock_key(structure, "structure"))
+                    changed_profiles.insert(std::string(bank->name.value()));
             }
         }
     }
@@ -608,61 +634,60 @@ std::string physical_check(Project& accepted, Project& candidate) {
         for (const double x : *source.x)
             if (included(x)) { low = std::min(low, x); high = std::max(high, x); }
 
-        std::map<std::string, double> peak;
-        for (const auto& entry : entries)
-            if (entry.parameter && entry.category == "peak" && entry.block_name == name)
-                peak[entry.name] = entry.parameter->value;
-        const auto term = [&](const char* key) {
-            const auto it = peak.find(key);
-            return it == peak.end() ? 0.0 : it->second;
-        };
-        const bool tof = bank.experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
-        const std::string profile = effective_peak_type(bank);
-        const bool tch = tof ? profile != "tof-jorgensen" : cwl_profile_slots(profile).lorentz_xy;
-        if (tof) {
-            if (!(profile == "tof-jorgensen" || profile == "tof-jorgensen-von-dreele" ||
-                  profile == "tof-pseudo-voigt" || profile == "tof-ikeda-carpenter") ||
-                !peak.contains("broad_gauss_sigma_0")) return unavailable;
-        } else if (!(profile == "cwl-gaussian" || profile == "cwl-lorentzian" ||
-                     profile == "cwl-pseudo-voigt" || profile == "cwl-pseudo-voigt-berar-baldinozzi" ||
-                     profile == "cwl-tch-pseudo-voigt" || profile == "cwl-tch-pseudo-voigt-fcj") ||
-                   !peak.contains("broad_gauss_u") || !peak.contains("broad_gauss_v") ||
-                   !peak.contains("broad_gauss_w") || (tch &&
-                       (!peak.contains("broad_lorentz_x") || !peak.contains("broad_lorentz_y")))) {
-            return unavailable;
-        }
-        bool checked = false;
+        // Each reflection's widths as crysta's calculation composes them: the instrument's terms, Z included, and the
+        // phase's isotropic and directional sample terms, for each line of a CW doublet at its own wavelength. A
+        // duplicate formula here once missed Z and every directional model. Every reflection is evaluated, as one
+        // whose first line falls outside the fitted range may have its second line inside.
+        std::map<std::string, std::vector<std::size_t>> rows_of;
         for (std::size_t row = 0; row < refln.position.size(); ++row) {
-            const double x = refln.position[row], d = refln.d_spacing[row];
+            const double x = refln.position[row];
             if (!std::isfinite(x)) return unavailable;
-            if (x < low || x > high || !included(x)) continue;
+            if (row >= refln.structure_id.size() || row >= refln.index_h.size() || row >= refln.index_k.size() ||
+                row >= refln.index_l.size()) return unavailable;
+            const double d = refln.d_spacing[row];
             if (!std::isfinite(d) || d <= 0) return unavailable;
-            checked = true;
-            double gauss2 = 0, lorentz = 0;
-            if (tof) {
-                gauss2 = term("broad_gauss_sigma_0") + (term("broad_gauss_sigma_1") + term("broad_gauss_strain")) * d * d +
-                         (term("broad_gauss_sigma_2") + term("broad_gauss_size")) * d * d * d * d;
-                if (tch)
-                    lorentz = term("broad_lorentz_gamma_0") + (term("broad_lorentz_gamma_1") + term("broad_lorentz_strain")) * d +
-                              (term("broad_lorentz_gamma_2") + term("broad_lorentz_size")) * d * d;
-            } else {
-                if (!bank.instrument.setup_wavelength) return unavailable;
-                const double sine = bank.instrument.setup_wavelength->value.get() / (2 * d);
-                if (!(sine > 0 && sine < 1)) return unavailable;
-                const double cosine = std::sqrt(1 - sine * sine), tangent = sine / cosine;
-                gauss2 = term("broad_gauss_u") * tangent * tangent + term("broad_gauss_v") * tangent +
-                         term("broad_gauss_w");
-                if (tch) lorentz = term("broad_lorentz_x") * tangent + term("broad_lorentz_y") / cosine;
-            }
-            if (!std::isfinite(gauss2) || !std::isfinite(lorentz)) return unavailable;
-            if (gauss2 < 0 || (!tch && gauss2 == 0)) return "width:" + name;
-            if (!tch) continue;
-            const double hg = std::sqrt((tof ? 8 * std::numbers::ln2 : 1) * gauss2), hl = lorentz;
-            const double h5 = std::pow(hg, 5) + 2.69269 * std::pow(hg, 4) * hl + 2.42843 * std::pow(hg, 3) * hl * hl +
-                              4.47163 * hg * hg * std::pow(hl, 3) + 0.07842 * hg * std::pow(hl, 4) + std::pow(hl, 5);
-            if (!(h5 > 0)) return "width:" + name;
+            rows_of[refln.structure_id[row]].push_back(row);
         }
-        if (!checked) return unavailable;
+        const auto fitted = [&](double x) { return x >= low && x <= high && included(x); };
+        bool any = false;
+        for (const auto& [structure_id, rows] : rows_of) {
+            // A reflection whose first line is in range must have widths there; one outside is read only for a
+            // doublet's second line, which may fall inside, and adds nothing when crysta has no width for it.
+            for (const bool inside : {true, false}) {
+                std::vector<std::size_t> chosen;
+                std::vector<std::array<int, 3>> hkl;
+                std::vector<double> d;
+                for (const std::size_t row : rows) {
+                    if (fitted(refln.position[row]) != inside) continue;
+                    chosen.push_back(row);
+                    hkl.push_back({refln.index_h[row], refln.index_k[row], refln.index_l[row]});
+                    d.push_back(refln.d_spacing[row]);
+                }
+                if (chosen.empty()) continue;
+                std::vector<ReflectionWidth> widths;
+                try {
+                    widths = reflection_widths(candidate, bank, structure_id, hkl, d);
+                } catch (const std::exception&) {
+                    if (!inside) continue;
+                    return "width:" + name;  // crysta cannot evaluate a width there (a tensor not positive definite)
+                }
+                if (widths.size() != chosen.size()) {
+                    if (!inside) continue;
+                    return unavailable;
+                }
+                for (std::size_t i = 0; i < chosen.size(); ++i) {
+                    if (inside) {
+                        any = true;
+                        if (!widths[i].valid) return "width:" + name;
+                    }
+                    if (widths[i].second && fitted(refln.position[chosen[i]] + widths[i].second_shift)) {
+                        any = true;
+                        if (!widths[i].second_valid) return "width:" + name;
+                    }
+                }
+            }
+        }
+        if (!any) return unavailable;
     }
     return {};
 }
@@ -1115,6 +1140,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             }
         }
         std::optional<FitResultBase> pre_seed;
+        outcome.cell_anchors.clear();
         try {
             if (!accepted_result && !stage.cell_anchors.empty()) {
                 Project baseline(*candidate);
@@ -1130,6 +1156,8 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
                 FitSequenceOptions anchor_scope_options;
                 anchor_scope_options.experiments = {anchor.bank};
                 select_scope(seed, anchor_scope_options);
+                // The joint step can keep relations whose targets the one-bank seed cannot see.
+                if (!anchor_keeps_aliases(seed)) continue;
                 const auto anchor_scope = fitted_experiments(seed);
                 for (auto& entry : parameter_entries(seed))
                     if (entry.parameter && (!in_scope(seed, entry, anchor_scope) ||
@@ -1148,6 +1176,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
                             return "check_unavailable:cell_anchor:" + anchor.bank;
                         entry.parameter->value = value->second;
                     }
+                outcome.cell_anchors.push_back(anchor);
             }
             fitted = fit_once(*candidate, callbacks, joint);
         } catch (const std::exception& error) {
@@ -1204,7 +1233,6 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         outcome.name = stage.name;
         outcome.scope = stage.scope;
         outcome.tried = stage.paths;
-        outcome.cell_anchors = stage.cell_anchors;
         outcome.chi_square_before = prior_chi_square();
         if (!stage.skipped.empty()) {
             outcome.status = "skipped";

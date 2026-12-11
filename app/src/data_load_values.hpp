@@ -15,12 +15,20 @@ struct DataLoadEssential {
     Q_PROPERTY(double value MEMBER value CONSTANT)
     Q_PROPERTY(bool present MEMBER present CONSTANT)
     Q_PROPERTY(bool optional MEMBER optional CONSTANT)
+    // The value asked for, and the detector bank it is for when every bank has its own, with the bank's file when the load
+    // has several. `item` is the key of the answer, one for each field.
+    Q_PROPERTY(QString name MEMBER name CONSTANT)
+    Q_PROPERTY(QString bank MEMBER bank CONSTANT)
+    Q_PROPERTY(QString file MEMBER file CONSTANT)
 
    public:
     QString item;
     double value = 0;
     bool present = false;
     bool optional = false;
+    QString name;
+    QString bank;
+    QString file;
     bool operator==(const DataLoadEssential&) const = default;
 };
 

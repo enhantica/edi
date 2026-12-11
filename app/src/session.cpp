@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "session.hpp"
+#include "example_list_model.hpp"
 #include "online_fetch.hpp"
 #include "load_attempt.hpp"
+#include "file_places.hpp"
 #include "irrep_label.hpp"
 #include "label_case.hpp"
 #include "label_registry.hpp"
@@ -9,9 +11,11 @@
 #include "assistant_result.hpp"
 #include "../../core/src/canonical_encoding.hpp"
 #include <limits>
+#include <set>
 #include <tuple>
 #include <bit>
 #include <QScopeGuard>
+#include <QSet>
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -24,6 +28,11 @@
 #include <QPair>
 #include <QPointer>
 #include <QUuid>
+#if !EDI_WORKER_OWNER_THREAD
+#include <QEventLoop>
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
+#endif
 #include <algorithm>
 #include <memory>
 #include <cmath>
@@ -41,11 +50,13 @@
 #include "edi/display.hpp"
 #include "edi/report.hpp"
 #include "edi/fullprof.hpp"
+#include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/scan.hpp"
+#include "edi/scan_demand.hpp"
 #include "run_log.hpp"
 
 namespace edi_app {
@@ -391,7 +402,11 @@ void Session::releaseTemporaryRoots(const QStringList& candidates,const QString&
         retainTemporaryRoots(candidates);
         if(retained_temporary_roots_.isEmpty())return;
         QStringList closure;
-        const auto add=[&](const QString& path){if(!path.isEmpty() && !closure.contains(path))closure.append(path);};
+        QSet<QString> added;
+        const auto add=[&](const QString& path) {
+            if(path.isEmpty() || added.contains(path))return;
+            added.insert(path);closure.append(path);
+        };
         add(openedFrom);
         for(const auto& source:pending_open_sources_)add(source);
         const auto addModel=[&](ProjectViewModel* owner) {
@@ -400,7 +415,9 @@ void Session::releaseTemporaryRoots(const QStringList& candidates,const QString&
             add(QString::fromStdString(model.scan_data_root));add(QString::fromStdString(model.archive));
             if(model.sequential_fit.declared()) {
                 const auto scan=edi::scan_datasets(model);add(QString::fromStdString(scan.directory));
-                for(const auto& file:scan.files)add(QDir(QString::fromStdString(scan.directory)).filePath(QString::fromStdString(file)));
+                // A series in one HDF5 file names that file as its directory: its datasets are no files of their own.
+                if(!QFileInfo(QString::fromStdString(scan.directory)).isFile())
+                    for(const auto& file:scan.files)add(QDir(QString::fromStdString(scan.directory)).filePath(QString::fromStdString(file)));
             }
             if(const auto& staged=owner->retired_result_) {
                 add(staged->directory);add(staged->recovery_directory);
@@ -435,11 +452,13 @@ void Session::releaseTemporaryRoots(const QStringList& candidates,const QString&
             std::error_code error;
             const bool exists=std::filesystem::exists(directory,error);
             if(error)return true;
+            std::set<std::filesystem::path> compared;  // a folder's files share their ancestors
             for(const auto& path:closure) {
                 auto cursor=physical(path);
                 // Canonical ancestors plus filesystem equivalence cover aliases,
                 // directory mounts, descendant paths and not-yet-written leaves.
                 for(;;) {
+                    if(!compared.insert(cursor).second)break;
                     if(exists && std::filesystem::exists(cursor,error)) {
                         if(std::filesystem::equivalent(directory,cursor,error))return true;
                         if(error)return true;
@@ -487,10 +506,19 @@ bool Session::openProject(const QUrl& location) {
     // A stale outer Open neither reports its successor's error as its own nor
     // decorates that successor. False does not imply no partial adoption.
     if(!receiver || replacement_generation_!=binding || project_!=before)return false;
-    const auto message=last_error_.isEmpty()?tr("The project at %1 could not be opened").arg(location.toLocalFile().isEmpty()?location.toString():location.toLocalFile()):last_error_;
+    auto message=last_error_.isEmpty()?tr("The project at %1 could not be opened").arg(location.toLocalFile().isEmpty()?location.toString():location.toLocalFile()):last_error_;
+    // A data, structure or experiment file dropped on the window.
+    if(QFileInfo(location.toLocalFile()).isFile())message=refusal_in_place(message,location.toLocalFile(),LoadPlace::Project);
     if(!receiver || replacement_generation_!=binding || project_!=before)return false;
     emit loadFailed(message, report(&attempt));
     return false;
+}
+
+bool Session::openProjectCopy(const QUrl& location) {
+    const QPointer<Session> self(this);
+    copy_folder_ = true;
+    const auto done = qScopeGuard([self] { if (self) self->copy_folder_ = false; });
+    return openProject(location);
 }
 
 QString Session::openedProjectLocation() const {
@@ -589,7 +617,7 @@ bool Session::openProjectAt(const QUrl& location, const QString& example) {
         sourceExample = QDir::cleanPath(folder.absoluteFilePath()).startsWith(examples);
     }
 #endif
-    if (folder.isDir() && (sourceExample || !folder.isWritable() || (analysis.exists() && !analysis.isWritable()))) {
+    if (folder.isDir() && (copy_folder_ || sourceExample || !folder.isWritable() || (analysis.exists() && !analysis.isWritable()))) {
         QString copyRoot;
         try { copyRoot=prepareCopyRoot("read-only"); }
         catch(const std::exception& error) { setLastError(QString::fromUtf8(error.what()));return false; }
@@ -1473,6 +1501,42 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         setLastError(tr("The project's linked data changed while the save waited: save again."));
         return false;
     }
+#if !EDI_WORKER_OWNER_THREAD
+    const auto& demand = operation.snapshot->linked_scan_demand;
+    if (operation.include && demand && demand->local_count() < demand->size()) {
+        const QPointer<Session> receiver(this);
+        const quint64 revision = project_->revision();
+        QEventLoop wait;
+        QFutureWatcher<QString> download;
+        connect(&download, &QFutureWatcher<QString>::finished, &wait, &QEventLoop::quit);
+        // The fetcher and the download counter both need the owner thread. Keep the save's project
+        // hold while waiting.
+        download.setFuture(QtConcurrent::run([snapshot = operation.snapshot] {
+            try {
+                for (const std::string& file : snapshot->linked_scan_demand->names()) {
+                    // Every file, so one at a time in the read-ahead slot, never in a view's.
+                    snapshot->linked_scan_demand->ensure(file, edi::ScanDemand::Slot::ahead);
+                }
+            } catch (const std::exception& refusal) {
+                return tr("The scan data could not be downloaded for this save: %1. Retry the "
+                          "save or keep the data linked.")
+                    .arg(QString::fromUtf8(refusal.what()));
+            }
+            return QString();
+        }));
+        wait.exec(QEventLoop::ExcludeUserInputEvents);
+        if (!receiver || !owns(operation) || !download.isFinished()) return false;
+        if (const QString refusal = download.result(); !refusal.isEmpty()) {
+            setLastError(refusal);
+            return false;
+        }
+        if (project_->revision() != revision || !sameInputs(operation)) {
+            setLastError(
+                tr("The project changed while its data was being downloaded: save again."));
+            return false;
+        }
+    }
+#endif
     // What a Save writes (round, adopt, recalculate, write), done on a copy in a folder of its own, once the project
     // may be saved at all: the open project is left as it is.
     if (const QString refusal = project_->prepareSave(admitted); !refusal.isEmpty()) {
@@ -1481,6 +1545,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     }
     QString included;
     bool includedAny = false;
+    std::vector<std::string> migratedResults;
     try {
         staged.root = QString::fromStdString(parent.isEmpty()?edi::fresh_archive_directory(purpose):
             edi::detail::fresh_archive_directory_at(purpose,parent.toStdString()));
@@ -1496,7 +1561,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
                     copiedScratch=QDir(staged.folder).filePath(relative);
             }
         }
-        edi::save_project_as(*copy, staged.folder.toStdString());
+        edi::save_project_as(*copy, staged.folder.toStdString(), migratedResults);
         if(!copiedScratch.isEmpty() && QFileInfo::exists(copiedScratch) && !QDir().rmdir(copiedScratch))
             throw edi::IoError("cannot remove the native save's copied empty staging directory");
         // Linked data the save includes goes into the staged copy only (edi ADR-0069).
@@ -1505,8 +1570,10 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
                     project_->includeDataInto(*copy, staged.folder, &included, &includedAny, &operation.inputs);
                 !refusal.isEmpty())
                 throw edi::IoError(refusal.toStdString());
+            if (const QString changed = project_->seriesFileChanged(operation.inputs, false); !changed.isEmpty())
+                throw edi::IoError(changed.toStdString());
         }
-        edi::adopt_saved_project(*copy, staged.folder.toStdString());
+        edi::adopt_saved_project(*copy, staged.folder.toStdString(), &migratedResults);
         staged.project = std::move(copy);
     } catch (const std::exception& refusal) {
         if (!staged.root.isEmpty()) {
@@ -1518,14 +1585,21 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     // The carried files are the bytes the save planned (its receipt), checked in the staged copy before it is published.
     // What the save wrote itself (a linked scan copied into scans/<name>) is not a carried file.
     QStringList written;
+    if (!migratedResults.empty() && !sameInputs(operation)) {
+        edi::remove_archive_directory(staged.root.toStdString());
+        setLastError(tr("The project's scan results changed while saving: save again."));
+        return false;
+    }
+    for (const auto& file : migratedResults) {
+        written << QString::fromStdString(file);
+    }
     if (!included.isEmpty() && staged.project) written << QString::fromStdString(staged.project->sequential_fit.data_dir);
-    // So is a linked HDF5 series' file, copied in where the series now reads it.
+    // So is a linked HDF5 series' file, from the web or this computer, copied in where the series now reads it.
     if (includedAny && staged.project && operation.snapshot) {
         const auto& before = operation.snapshot->experiments;
         const auto& after = staged.project->experiments;
         for (std::size_t i = 0; i < before.size() && i < after.size(); ++i) {
-            const bool was_linked = !before[i]->collection_id.empty() || !before[i]->data_url.empty();
-            if (was_linked && !after[i]->data_member.empty() && !after[i]->data_path.empty())
+            if (!after[i]->data_member.empty() && !after[i]->data_path.empty() && after[i]->data_path != before[i]->data_path)
                 written << QString::fromStdString(after[i]->data_path);
         }
     }
@@ -1536,7 +1610,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         return false;
     }
     // Everything that can refuse happens before the save is published: a scan's results and its listing too.
-    if (const QString refusal = project_->stageScan(staged.folder, *staged.project, staged.scan); !refusal.isEmpty()) {
+    if (const QString refusal = project_->stageScan(*staged.project, staged.scan); !refusal.isEmpty()) {
         edi::remove_archive_directory(staged.root.toStdString());
         setLastError(refusal);
         return false;
@@ -1831,40 +1905,58 @@ bool Session::openExampleNamed(const QString& exampleId) {
 }
 
 namespace {
-// The tutorials' two inputs, by their ids in the collection and the names the tutorial text gives them.
+// The tutorials' inputs, by their ids in the collection and the names the tutorial text gives them. A tutorial asks
+// for the ones it reads, so a lesson's own file never holds up another tutorial's download.
 const QList<QPair<QString, QString>> kTutorialFiles{{QStringLiteral("tutorial-lbco"), QStringLiteral("lbco.cif")},
-                                                    {QStringLiteral("tutorial-hrpt"), QStringLiteral("hrpt.xye")}};
+                                                    {QStringLiteral("tutorial-hrpt"), QStringLiteral("hrpt.xye")},
+                                                    {QStringLiteral("pd-xray-cwl_ceo2-round-robin_sample-lemans"), QStringLiteral("lemans.irf")}};
+// What a request without names gets: the onboarding tutorials' structure and pattern.
+const QStringList kOnboardingFiles{QStringLiteral("lbco.cif"), QStringLiteral("hrpt.xye")};
 }  // namespace
 
-// Downloads the tutorials' files one after the other; `done` gets every (name, bytes) pair or the first error.
-void Session::fetchTutorialFiles(const std::function<void(const QList<QPair<QString, QByteArray>>&, const QString&)>& done) {
+// Downloads the named tutorial files one after the other; `done` gets every (name, bytes) pair or the first error.
+void Session::fetchTutorialFiles(const QStringList& names,
+                                 const std::function<void(const QList<QPair<QString, QByteArray>>&, const QString&)>& done) {
+    auto wanted = std::make_shared<QList<QPair<QString, QString>>>();
+    for (const QString& name : names.isEmpty() ? kOnboardingFiles : names) {
+        const auto known = std::find_if(kTutorialFiles.begin(), kTutorialFiles.end(),
+                                        [&name](const auto& file) { return file.second == name; });
+        if (known == kTutorialFiles.end()) {
+            done({}, tr("%1 is not a tutorial file").arg(name));
+            return;
+        }
+        wanted->append(*known);
+    }
     const QPointer<Session> receiver(this);
     auto fetched = std::make_shared<QList<QPair<QString, QByteArray>>>();
+    // The step holds itself weakly: only a fetch under way keeps it, so it is freed once all ended.
     auto step = std::make_shared<std::function<void(int)>>();
-    *step = [receiver, fetched, step, done](int index) {
-        if (!receiver) return;
-        if (index == kTutorialFiles.size()) {
+    const std::weak_ptr<std::function<void(int)>> itself = step;
+    *step = [receiver, wanted, fetched, itself, done](int index) {
+        const std::shared_ptr<std::function<void(int)>> running = itself.lock();
+        if (!receiver || !running) return;
+        if (index == wanted->size()) {
             done(*fetched, {});
             return;
         }
-        const QString id = kTutorialFiles[index].first, name = kTutorialFiles[index].second;
-        receiver->collection_examples_->whenRead(id, [receiver, fetched, step, done, index, id, name] {
+        const QString id = (*wanted)[index].first, name = (*wanted)[index].second;
+        receiver->collection_examples_->whenRead(id, [receiver, fetched, running, done, index, id, name] {
             if (!receiver) return;
-            receiver->collection_examples_->fetchBytes(id, [receiver, fetched, step, done, index, name](const QByteArray& bytes, const QString& error) {
+            receiver->collection_examples_->fetchBytes(id, [receiver, fetched, running, done, index, name](const QByteArray& bytes, const QString& error) {
                 if (!receiver) return;
                 if (!error.isEmpty()) {
                     done({}, tr("%1 could not be fetched: %2").arg(name, error));
                     return;
                 }
                 fetched->append({name, bytes});
-                (*step)(index + 1);
+                (*running)(index + 1);
             });
         });
     };
     (*step)(0);
 }
 
-int Session::stageTutorialFiles(bool includeInputs) {
+int Session::stageTutorialFiles(bool includeInputs, const QStringList& names) {
     // Each request stages into a folder of its own, written only while it is the current request: a late reply to an
     // earlier one can neither overwrite the files a newer one staged nor answer (edi ADR-0069 operations).
     auto operation = std::make_shared<TutorialFilesOperation>();
@@ -1906,20 +1998,20 @@ int Session::stageTutorialFiles(bool includeInputs) {
             Qt::QueuedConnection);
     };
     if (includeInputs)
-        fetchTutorialFiles(finish);
+        fetchTutorialFiles(names, finish);
     else
         finish({}, {});
     return operation->request;
 }
 
-int Session::saveTutorialFiles(const QUrl& folder) {
+int Session::saveTutorialFiles(const QUrl& folder, const QStringList& names) {
     auto operation = std::make_shared<TutorialFilesOperation>();
     operation->request = ++tutorial_files_request_;
     operation->folder = folder.toLocalFile();
     tutorial_saving_ = operation;
     const bool download = edi_app::WebFiles::available();
-    fetchTutorialFiles([this, download, operation](const QList<QPair<QString, QByteArray>>& fetched,
-                                                   const QString& failure) {
+    fetchTutorialFiles(names, [this, download, operation](const QList<QPair<QString, QByteArray>>& fetched,
+                                                          const QString& failure) {
         QMetaObject::invokeMethod(
             this,
             [this, download, operation, files = fetched, error = failure] {
@@ -2706,6 +2798,22 @@ bool Session::projectDirectoryExists(const QString& path) const {
     }
 }
 
+QList<SavedInstrumentTerm> Session::savedInstrumentTerms(const QString& folder) const {
+    QList<SavedInstrumentTerm> out;
+    try {
+        edi::Project saved = edi::load_project(folder.toStdString(), [](const std::string&) {});
+        for (const auto& experiment : saved.experiments) {
+            const QString name = QString::fromStdString(experiment->name);
+            for (const edi::InstrumentTerm& term : edi::instrument_terms(*experiment)) {
+                out.append({name, QString::fromStdString(term.tag), term.value});
+            }
+        }
+    } catch (const std::exception&) {
+        return {};
+    }
+    return out;
+}
+
 QUrl Session::projectDirectoryUrl(const QString& path) const {
     return path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path);
 }
@@ -2834,8 +2942,8 @@ bool Session::openCopy(const QString& source,const QString& target,const QString
         if (!copyTree(source, target, data)) {
             throw std::runtime_error("cannot make a temporary copy of " + source.toStdString());
         }
-        project.path = target.toStdString();
-        project.metadata.path = project.path;
+        // Data linked by a relative path outside the folder is still found from the copy.
+        edi::adopt_save_location(project, target.toStdString());
         for (const std::string& warning : edi::standing_warnings(project, false)) {
             warnings.append(QString::fromStdString(warning));
         }
@@ -3027,6 +3135,28 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
                 examples->fetchFiles(id, done);
             });
         });
+        // Read on demand: the list first, each file when it is needed (the owner, 2026-12-09).
+        project_->setScanListFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                         const QString& id,
+                                         const std::function<void(std::shared_ptr<const ScanFiles>, const QString&)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"));
+            // A folder at a web address lists only by reading it: its files come with the list.
+            if (id.startsWith(QStringLiteral("https://")) || id.startsWith(QStringLiteral("http://")))
+                return examples->fetchWebFiles(id, done);
+            examples->whenRead(id, [examples, id, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                examples->listFiles(id, done);
+            });
+        });
+        project_->setScanMemberFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                           const QString& id, const QString& name, const QString& sha256,
+                                           const std::function<void(const QByteArray&, const QString&, bool)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"), false);
+            examples->fetchMember(id, name, sha256, done);
+        });
+        // A linked scan opens with its list and its template file, the rest downloaded as it is needed.
+        project_->prepareLinkedScan();
         connect(project_, &ProjectViewModel::projectEdited, this, [this] {
             auto* source=qobject_cast<ProjectViewModel*>(sender());
             if(source!=project_ || assistantSaveNotified(source))return;
@@ -3034,7 +3164,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
         });
         connect(project_, &ProjectViewModel::refused, this, &Session::setLastError);
         connect(project_, &ProjectViewModel::recalculated, this, &Session::syncCalculationMessages);
-        // A load's or a removal's account: each one listed as its own message.
+        // A load's account: each one listed as its own message.
         connect(project_, &ProjectViewModel::message, this, [this](const QString& text) {
             warnings_->post(QStringLiteral("project:%1").arg(++project_messages_), text, QStringLiteral("warning"));
         });
@@ -3491,6 +3621,8 @@ void Session::downloadWebProjectWith(const SaveOperation& operation, const QJSVa
     const std::string folder = staged.root.toStdString();
     const QString fingerprint = tutorialOwnsSave.isCallable() && hasProjectSetAside()
         ? webProjectFingerprint(staged.folder) : QString{};
+    // What the download holds, for a tutorial that checks a later load against it.
+    web_saved_terms_ = tutorialOwnsSave.isCallable() ? savedInstrumentTerms(staged.folder) : QList<SavedInstrumentTerm>{};
     const QString name = tutorialDownloadName.isEmpty() ? downloadName(h5) : folderNameFor(tutorialDownloadName);
     QByteArray archive;
     try {
@@ -3549,6 +3681,7 @@ void Session::reportRefusal(const QString& message) {
         return;
     }
     warnings_->post(QStringLiteral("refusal:%1").arg(++project_messages_), message, QStringLiteral("error"));
+    qCInfo(lcApp, "refused: %s", qPrintable(message));
     if (project_ != nullptr) project_->forgetLastError();
     emit refused(message);
 }
@@ -3576,6 +3709,10 @@ QString from_bridge(Call&& call, const QString& fallback = QString()) {
 }
 
 }  // namespace
+
+TagChip Session::tag(const QString& family, const QString& token) const {
+    return tagChip(family, token, QString());
+}
 
 QString Session::label(const QString& uid, const QString& variant) const {
     return label_case(from_bridge([&] { return edi::shown_label(uid.toStdString(), variant.toStdString()); }));
@@ -3688,7 +3825,7 @@ QString Session::valueText(const QString& uid, double value, double su) const {
     }
     const std::string rule = project_ != nullptr ? project_->suRule().toStdString() : std::string(edi::kDefaultSuRule);
     const edi::FileText text = fitted(uid, value, su, rule);
-    return QString::fromStdString(edi::table_value_su(value, text.value, text.su, true).first);
+    return QString::fromStdString(edi::table_value_su(value, text.value, text.su, true, rule).first);
 }
 
 QString Session::suText(const QString& uid, double value, double su) const {
@@ -3697,7 +3834,7 @@ QString Session::suText(const QString& uid, double value, double su) const {
     }
     const std::string rule = project_ != nullptr ? project_->suRule().toStdString() : std::string(edi::kDefaultSuRule);
     const edi::FileText text = fitted(uid, value, su, rule);
-    return QString::fromStdString(edi::table_value_su(value, text.value, text.su, true).second);
+    return QString::fromStdString(edi::table_value_su(value, text.value, text.su, true, rule).second);
 }
 
 }  // namespace edi_app

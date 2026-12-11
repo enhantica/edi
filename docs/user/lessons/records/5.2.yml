@@ -123,12 +123,12 @@ steps:
     target: appBar.tab.structure
     check: page:structure
   - title: Open the Load menu
-    text: Click the **Load** button in **Structures**. The whole button opens its menu.
+    text: Click **Load structure** in **Structures**. The button opens a menu.
     page: structure
     target: structures.load
     check: menu:structures.load.web
-  - title: Load from the web
-    text: Choose **From web…**.
+  - title: Choose the online database
+    text: Choose **From online database…**
     page: structure
     target: structures.load.web
     check: web-dialog:structure
@@ -158,12 +158,12 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Open the Load menu
-    text: Click the **Load** button in **Experiments**. The whole button opens its menu.
+    text: Click **Load experiment** in **Experiments**. The button opens a menu.
     page: experiment
     target: experiments.load
     check: menu:experiments.load.experimentWeb
-  - title: Load from the web
-    text: Choose **From web…**.
+  - title: Choose the online database
+    text: Choose **From online database…**
     page: experiment
     target: experiments.load.experimentWeb
     check: web-dialog:experiment
@@ -292,7 +292,7 @@ steps:
     page: experiment
     target: chart.kVector.0
   explain: Γ, k = (0,0,0), indexes 6 of the 7 marks in a single parent cell. The first 3 buildable vectors that index all
-    7 require 22 to 24 parent cells. Try Γ first for its smaller cell. Keep the unmatched mark near 115.90° for the magnetic
+    7 require 36 to 40 parent cells. Try Γ first for its smaller cell. Keep the unmatched mark near 115.90° for the magnetic
     pattern check.
   python: |
     gamma = next(row for row in ranked if row['k'] == '0,0,0')
@@ -365,7 +365,7 @@ steps:
     '
   callouts:
   - title: Take Γ to symmetry analysis
-    text: Γ indexes 6 of the 7 peaks with the same cell as the crystal. The first 3 rows indexing every peak need 22 to 24
+    text: Γ indexes 6 of the 7 peaks with the same cell as the crystal. The first 3 rows indexing every peak need 36 to 40
       parent cells. Try Γ first. Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.
     page: experiment
     target: chart.kVectorPopup.analyse

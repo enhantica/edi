@@ -13,8 +13,11 @@ from bs4 import BeautifulSoup
 from defusedxml import ElementTree
 
 from tests.fixtures.example_catalogue.current_selection import (
+    CERIA_ROUND_ROBIN,
+    CERIA_ROUND_ROBIN_SAMPLE,
     D20_LINKED_SCAN,
     HEXAFERRITE,
+    LAMN_3T2,
     NEW_PROJECTS,
     NIO_TYPE_IV,
     SEPD_IKEDA_CARPENTER,
@@ -57,9 +60,12 @@ def canonical(title):
 
 def test_notebook_source_inventory_covers_its_declared_python_cases():
     folder = ROOT / 'docs/user/tutorials'
-    additions = {
+    authored_cases = {
+        CERIA_ROUND_ROBIN,
+        CERIA_ROUND_ROBIN_SAMPLE,
         D20_LINKED_SCAN,
         HEXAFERRITE,
+        LAMN_3T2,
         *NEW_PROJECTS,
         NIO_TYPE_IV,
         SEPD_IKEDA_CARPENTER,
@@ -67,7 +73,7 @@ def test_notebook_source_inventory_covers_its_declared_python_cases():
     }
     for suffix in ['.py', '.ipynb']:
         actual = {path.stem for path in folder.glob('*' + suffix)}
-        assert {*CASES, *additions} <= actual <= {*ALL_CASES, *additions}, (
+        assert {*CASES, *authored_cases} <= actual <= {*ALL_CASES, *authored_cases}, (
             'Gate 3: every case declaring Python has its source and notebook'
         )
 
@@ -146,6 +152,29 @@ def test_one_visible_font_derived_tag_cell_follows_the_case_title(case):
     assert_tag_cell(cells[tagged[0]], record)
 
 
+def authored_tag_cell():
+    tags = [
+        {'facet': 'structure', 'value': 'crystal', 'label': 'crystal'},
+        {'facet': 'purpose', 'value': 'refinement', 'label': 'fitting'},
+    ]
+    # Use the synced Motif artwork as input. The observer compares it to outlines captured
+    # independently from the pinned font. This synthetic control does not read a tutorial page.
+    artwork = json.loads((ROOT / 'website/icons.json').read_text(encoding='utf-8'))
+    badges = []
+    for tag, icon in zip(tags, ('structure', 'minimizer'), strict=True):
+        label = tag['label']
+        vector = artwork[icon]['solid']
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 22">'
+            '<rect fill="#0168a6" width="90" height="22"/>'
+            f'<svg viewBox="0 0 1024 1024"><path d="{vector}"/></svg>'
+            f'<text>{label}</text></svg>'
+        )
+        encoded = base64.b64encode(svg.encode()).decode()
+        badges.append(f'<img src="data:image/svg+xml;base64,{encoded}" alt="{label}">')
+    return {'cell_type': 'markdown', 'metadata': {}, 'source': ' '.join(badges)}, {'tags': tags}
+
+
 @pytest.mark.parametrize(
     'damage',
     [
@@ -160,9 +189,7 @@ def test_one_visible_font_derived_tag_cell_follows_the_case_title(case):
     ],
 )
 def test_vector_tag_observer_refuses_each_visible_identity_escape(damage):
-    case = 'pd-neut-cwl_lbco-hrpt'
-    record = record_for(case)
-    cell = next(copy.deepcopy(cell) for cell in notebook(case)['cells'] if chips(text(cell)))
+    cell, record = authored_tag_cell()
     assert_tag_cell(cell, record)
     soup = BeautifulSoup(text(cell), 'html.parser')
     image = soup.find('img')

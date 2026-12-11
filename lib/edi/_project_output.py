@@ -60,23 +60,23 @@ def _through_link(folder: Path, root: Path) -> bool:
     return False
 
 
-def write_new(path: Path, text: str) -> None:
+def write_new(path: Path, text: str, newline: str | None = None) -> None:
     """Write ``text`` to a new file at ``path``.
 
     Whatever stands at the name is removed first, never written through.
     """
     path.unlink(missing_ok=True)
-    with path.open('x', encoding='utf-8') as out:
+    with path.open('x', encoding='utf-8', newline=newline) as out:
         out.write(text)
 
 
-def write_project_file(root: Path, path: Path, text: str) -> None:
+def write_project_file(root: Path, path: Path, text: str, newline: str | None = None) -> None:
     """Replace ``path``, inside the project folder ``root``, with ``text`` whole.
 
     The text is written first as a new temporary beside the file or, when a folder on the way is
     a link, in ``root``, so a failed write leaves the project and whatever a link names as they
     were; then the file's folder is made the project's own and the temporary renamed over the
-    file.
+    file. ``newline=''`` keeps the text's own line ends.
     """
     root, path = Path(root), Path(path)
     linked = _through_link(path.parent, root)
@@ -84,7 +84,7 @@ def write_project_file(root: Path, path: Path, text: str) -> None:
     if not linked:
         own_folder(path.parent, root)
     try:
-        write_new(temporary, text)
+        write_new(temporary, text, newline)
         own_folder(path.parent, root)
         temporary.replace(path)
     except BaseException:

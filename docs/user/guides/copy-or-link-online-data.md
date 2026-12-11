@@ -9,25 +9,28 @@ your computer can be linked too, by its location rather than a download: see [Li
 
 ## Load from a web address
 
-On the Experiment page open **Load**, choose **From web…** and pick the **Web address** source. Paste an address and
-the results list what it holds:
+Open the Structure or Experiment page's load menu, or the **Datasets** cell's menu for measured data, and choose
+**From web address…**. Paste the address of:
 
 - a file, for example `https://example.org/data/pattern.xye`;
 - a file on GitHub, `https://github.com/<owner>/<repo>/blob/<branch>/<path>`: it is read from
   `raw.githubusercontent.com`, and the branch is resolved to its commit, so the saved address keeps naming the same
   file when the branch moves on;
 - a folder on GitHub, `https://github.com/<owner>/<repo>/tree/<branch>/<path>`: the files of that folder;
-- a folder that serves an edi `index.json`: read as a collection, each entry a row;
 - any other folder whose address returns a plain file listing, such as a web server's directory page: the files of
   that folder.
 
-Press **Load** on a row. A folder of measured data adds one row for all its files, which loads them as a scan through
-**Load N datasets as**. Structures, experiments and projects loaded from a web address are always copied; only
+Press **OK**. If nothing is found, the reason stands under the address, which you can correct. A folder of measured data
+asks how to load its files in **Load N datasets as**, and a file of many patterns asks in **Load N patterns as**. A
+folder that serves an edi `index.json` is a collection: add it to the online sources in **Preferences** and search it
+with **From online database…**. Structures, experiments and projects loaded from a web address are always copied; only
 measured data can be linked.
 
 ## Copy data into the project
 
-The popup that opens for one measured-data file ends with **Copy data into the project**. It is ticked for data up
+**From web address…** has **Copy data into the project** under the address, ticked at first. A file
+of several detector banks or datasets cannot be linked: the window comes back with the address and says so. For data from the
+collection, the popup that opens for one measured-data file ends with it. There it is ticked for data up
 to 50 MiB and not ticked above. It does not appear when the load gives several experiments, as a NeXus file of
 several banks does, or for a NeXus series loaded into a scan, which is always copied; a load of several files offers
 it in **Load N datasets as**. Untick it to link the data: the experiment shows it as usual in this session, and the

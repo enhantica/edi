@@ -21,7 +21,7 @@ import {projectDialogExpression,waitForSaveSettled,projectFailureRecorder} from 
 import { assertSavedProject, assertSavedNativeChi } from './web_saved_fit.mjs';
 import { checkProjectOpenClick } from './web_project_open_click.mjs';
 import { checkProjectReplacement } from './web_project_replacement.mjs';
-import { fittingObservationKind, hasRunningProgress } from '../../fixtures/e04_t11_wasm/browser_observations.mjs';
+import { FIT_STEP, fittingObservationKind, hasRunningProgress } from '../../fixtures/e04_t11_wasm/browser_observations.mjs';
 
 nativePickerTransportControls();
 
@@ -657,14 +657,33 @@ try {
     assert(Number.isFinite(fitElapsedMs) && fitElapsedMs > 0, 'fit measurement must span the actual browser fitting action');
     return {outcome, fitElapsedMs};
   };
+  const completedIterations = async () => {
+    // The results table owns the terminal count, even when the last bar caption is Finishing.
+    const row = await evaluate(`(() => {
+      for (let i = 0; i < 6; ++i) {
+        try {
+          if (window.ediControlGeometry('fit.results.metric.' + i).text === 'Iterations') return i;
+        } catch (error) {
+          if (!/no visible item|no item is named/.test(error.message)) throw error;
+        }
+      }
+      return -1;
+    })()`);
+    assert(row >= 0, 'The rendered fit results must contain the Iterations metric');
+    const value = await waitControlGeometry(evaluate, frame, `fit.results.value.${row}`, {enabled:false});
+    const iterations = Number(value.text);
+    assert(Number.isSafeInteger(iterations) && iterations > 0,
+      'The actual completed fit results must report a positive iteration count');
+    return iterations;
+  };
   if (ciTimingOnly) {
     await click(/^Analysis$/);
     await waitModal(false);
     await waitStatusBarFit();
     const {fitElapsedMs} = await runFit();
     const progress = await evaluate('window.ediFitProgress()');
-    const iterations = Number(progress.text.match(/\bit\s+(\d+)$/i)?.[1]);
-    assert(progress.running === false && Number.isInteger(iterations) && iterations > 0,
+    const iterations = await completedIterations();
+    assert(progress.running === false,
       'The timed NCAF fit must complete and expose its performed iteration count');
     assert.equal(errors.length, 0, 'The timed browser fit must complete without runtime exceptions');
     await writeFile(join(output, `${mode}-${fitCase}-measurement.json`), JSON.stringify({
@@ -764,6 +783,8 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
   await send('Runtime.releaseObject',{objectId:fitButtonDOM.object.objectId});
   await evaluate(`(() => {
     window.__e04Progress = [];
+    // The serialized accessibility classifier resolves its grammar inside the page.
+    const FIT_STEP = ${FIT_STEP};
     const progressKind = (${fittingObservationKind.toString()});
     const roots = [document];
     for (let i=0;i<roots.length;++i) for (const element of roots[i].querySelectorAll('*')) if (element.shadowRoot) roots.push(element.shadowRoot);
@@ -817,7 +838,7 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
   const progress = await evaluate('window.__e04Progress');
   const nativeProgress = await endFitProgress(evaluate);
   const progressAfter = await evaluate('window.ediFitProgress()');
-  const finalIteration = Number(progressAfter.text.match(/\bit\s+(\d+)$/i)?.[1]);
+  const finalIteration = await completedIterations();
   // NCAF is the sustained frame-liveness vehicle. The catalogue LBCO fit can
   // finish its remaining iterations within one frame; frame sampling cannot
   // establish which individual callbacks that frame coalesced (record 0275560a4).
@@ -825,8 +846,7 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
   await writeFile(join(output, `${mode}-progress.json`), JSON.stringify({accessibility:progress,
     native:nativeProgress,before:progressBefore,after:progressAfter,fitCase,finalIteration,fitElapsedMs,
     frameLivenessRequired,frameAdvancementObserved:advancesLiveFitProgress(nativeProgress,finalIteration)},null,2));
-  // The live status-bar stripe shows the running fit's current iteration: "fitting · it N".
-  const runningProgress = (values,states,final) => values.some(value => fittingObservationKind(value) === 'control') &&
+  const runningJointProgress = (values,states,final) => values.some(value => fittingObservationKind(value) === 'control') &&
     advancesLiveFitProgress(states,final);
   // Authored protocol control; actual browser evidence remains in progress above.
   const ownedStop = {text:'Stop',control:'statusBar.fit.button',
@@ -835,23 +855,23 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
     nativeRect:{x:10,y:20,width:30,height:10},
     actionRect:{x:10,y:20,width:30,height:10},
     domRect:{x:10,y:20,width:30,height:10}};
-  assert(hasRunningProgress([ownedStop, 'fitting · it 2']),
+  assert(hasRunningProgress([ownedStop, 'Iteration 2']),
     'the current named Stop control and live iteration grammar must satisfy the progress oracle');
   assert(!hasRunningProgress(['Maximum iterations 400','Success','Iterations', 'it 20 · 2 s']) &&
     !hasRunningProgress([ownedStop, 'Success', 'Iterations 20']) &&
-    !hasRunningProgress(['Fit', 'fitting · it 2']),
+    !hasRunningProgress(['Fit', 'Iteration 2']),
     'settings, completed results and either running observation alone cannot impersonate live fitting progress');
-  assert(runningProgress([ownedStop],[1,3].map(iteration =>
-    ({running:true,visible:true,text:`fitting · it ${iteration}`})),5),
-    'The shipped running control and live status-bar iteration label must satisfy the progress witness');
-  assert(!runningProgress([ownedStop],[{running:false,visible:true,text:'fitting · it 3'}],5) &&
-    !runningProgress([ownedStop],[{running:true,visible:true,text:'Success · it 3'}],5),
-    'completed report text and minimizer settings cannot impersonate live fitting progress');
+  const stagedProgress = ['Preparing', 'Fitting', 'Iteration 1 · Derivatives 2/5', 'Iteration 3 · Trying a step', 'Finishing'].map(text => ({running:true,visible:true,text}));
+  assert(runningJointProgress([ownedStop],stagedProgress,5),
+    'The shipped running control and staged live counters must satisfy the joint progress witness');
+  assert(!runningJointProgress([ownedStop],stagedProgress.map(state => ({...state,running:false})),5) &&
+    !runningJointProgress([ownedStop],stagedProgress.map(state => ({...state,text:'Success · it 3'})),5),
+    'Stale or completed captions cannot impersonate live joint fitting progress');
   assert(progress.some(value => fittingObservationKind(value) === 'control'),
     'Fitting must expose its actual running Stop control');
   if (frameLivenessRequired) {
     assert(observesOrderedFitProgress(nativeProgress,finalIteration) &&
-      runningProgress(progress,nativeProgress,finalIteration),
+      runningJointProgress(progress,nativeProgress,finalIteration),
       'The sustained five-bank NCAF fit must expose ordered counters and advance through intermediate frame samples');
   } else {
     assert(observesShortFitProgress(nativeProgress,finalIteration),
@@ -883,7 +903,7 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
 
   const iterations = Number(before.analysis.match(/^_fit_result.iterations\s+(\S+)/m)?.[1]);
   assert.equal(iterations,finalIteration,
-    'The successful saved fit must confirm the progress hook\'s actual final iteration');
+    'The successful saved fit must confirm the rendered results table\'s actual final iteration');
   assert.equal(iterations,currentNative.iterations,
     'Both catalogue cases must retain the exact independently traced current native continuation count');
   assert.equal(before.analysis.match(/^_fit_result.descent\s+(\S+)/m)?.[1],

@@ -37,6 +37,7 @@ You can still bring in data from other formats for convenience — a crystal str
 | Structure from CIF or `.edi` | Import one crystal structure into the project, for convenience |
 | Experiment from CIF or `.edi` | Import one experiment with its settings and any stored data, for convenience |
 | Measured-pattern text file | Supply observations to an experiment, for convenience |
+| [GSAS data file](#gsas) | Supply one pattern, or one per detector bank, to an experiment |
 | NeXus or HDF5 pattern (`.nxs`, `.nx5`, `.h5`, `.hdf5`) | Supply one pattern, one per bank, or a series of patterns to an experiment |
 | HTML, PDF or CIF report | Export a readable account of the analysis to share |
 
@@ -165,6 +166,13 @@ magnetic structures. FullProf codewords become free parameters and constraints.
   single-pattern layout (not the multi-pattern layout, even with one dataset) reads `Jbt=6` with `Isy=0` as the
   displacive modes of a nuclear phase in its own space group. A mode phase in a cell that is not orthogonal is
   refused. See [Mode types](../application/structure/mode-types.md).
+- **A series on several detector banks.** After importing and fitting one point, load the GSAS files of all the points
+  together. Each goes to the experiment at its detector angle; files of a bank you did not import are named and left out.
+  Then choose the sequential fit.
+- **Patterns switched off in `NPATT`** are not read; a message names each one.
+- **A separate magnetic phase (`Jbt=1` or `-1`, `Isy=-1`)** in a file of several patterns becomes a magnetic structure
+  with the phase's `SYMM` and `MSYM` operators, when its propagation vectors are zero. A d-spacing limit (`DLIM`) in its
+  title is not read; a message says so.
 - **Peak widths per phase.** Each powder phase keeps its own fixed peak coefficients when they differ from the other
   phases of its pattern. Phases of one pattern with different peak profile families, or one coefficient refined
   separately in several phases, are refused, and need converting by hand.
@@ -254,12 +262,36 @@ Powder observations can be supplied as plain text columns for `x`, intensity, an
 
 After loading, the measured data are stored in the experiment's `.edi` file. The project keeps the source filename as context but does not depend on that original text file to reopen the stored measurement. In the desktop app you can instead link the file, so the project reads it where it is (see the documentation's guide *Copy or link online data*).
 
+## GSAS data files {#gsas}
+
+A GSAS data file has a title line and a `BANK` record before the points of each detector bank. EasyDiffraction recognises it by that record, whatever the file's extension (`.gss`, `.gsa`, `.gda`, `.gsas`, `.fxye`, `.raw` and `.xra` are common).
+
+| Steps in the `BANK` record | Records read | Experiment |
+| --- | --- | --- |
+| `CONST` or `CONS` | `STD` (or none named), `ESD`, `ALT`, `FXY`, `FXYE` | Constant wavelength or time of flight |
+| `RALF`, `SLOG` | `ALT`, `FXY`, `FXYE` | Time of flight |
+
+- Choose the experiment's beam mode before you load the file. At constant wavelength, `x` becomes 2θ in degrees. For time of flight it becomes the centre of each bin in microseconds, and the intensity and its uncertainty are per microsecond.
+- Time-of-flight intensities in a GSAS file are the counts of each bin, so they are always divided by the bin width. Their uncertainties are divided too. The app tells you so after each load, and Python gives a warning. This is wrong for a file that already holds intensities per microsecond, and for counts that were multiplied by the bin width once more. The file does not show either case, and GSAS and GSAS-II read it wrongly too. In Mantid, save counts with `MultiplyByBinWidth=False` and data already divided by the bin width with `MultiplyByBinWidth=True`, then load the new file.
+- A file of several banks gives one dataset per bank. Bank 0, the incident beam monitor, is left out.
+- Points with an intensity of zero or below, or without an uncertainty, are left out.
+- The detector angle and DIFC are taken from the file when it gives them. They never replace a calibration you already have: a bank keeps the calibration and the peak profile of the bank with the same number, and any other bank takes the file's values and starts with the settings of a new experiment. At constant wavelength it keeps your wavelength and polarisation.
+- If the file gives no DIFC for a bank, the app asks for it, with one field per bank. When you load several files at once, each field also names its file. If it gives no detector angle, the angle starts at 90° and a message tells you.
+- If your experiment is calibrated but has no bank numbers, its calibration goes to the one bank whose DIFC is within 5 % of it. If several banks are that near, or the file gives no DIFC, the data are not replaced: create a new experiment and load the file there. If no bank is that near, each bank takes the file's values, and a message tells you.
+- The data are always copied into the project, never linked. Files loaded as a scan are stored as text files of `x`, intensity and standard uncertainty. They keep the source's comments and add the lines `TEMP` (in kelvin) and `# detector_twotheta=` where the file gives those values. A new extraction rule of the scan reads the temperature as it is.
+- The load dialogs tick **Copy data into the project** for GSAS files, also when you choose many files at once.
+- A scan, and a series of joint fits, takes one pattern from each file. A GSAS file with several banks is refused there: load such files as separate experiments.
+- A scan or series also refuses a GSAS file with an uncertainty below 0.0001 after the conversion, because the sequential fit would replace that uncertainty with 1. Load the files as separate experiments, which keep it.
+- A folder loaded as a scan must hold its patterns in one file type. One with the same patterns as `.dat` and `.gss` files is refused, and the message names a file. A `.raw` file counts only if it is a GSAS file. In a folder at a web address, `.raw` files are downloaded only when the folder has no other data. If there is only one and it is a GSAS file, it is loaded as one experiment.
+
+Any other layout is refused, and so is a truncated bank or a file that does not show how wide its bins are. The message names the file and the reason. Export each bank of such a file to a text file instead, with the intensity per microsecond for time of flight.
+
 ## NeXus pattern files {#nexus}
 
 A NeXus file gives the pattern of its entry's default `NXdata` group: the signal, the x axis its `axes` attribute names, and the errors when there are any. The axis may be 2θ in degrees, time of flight in µs, or Q in Å⁻¹, which becomes 2θ through the wavelength the file gives. The file's wavelength, and for time-of-flight data each bank's d-to-TOF calibration and 2θ, preset the experiment's values, which stay editable. MAX IV DanMAX azimuthal integration files are read too.
 
 - A time-of-flight file of several banks loads as one experiment per bank in the app, or with `ExperimentFactory.banks_from_data_path` in Python, named after `bank<k>` or the NXdata group.
-- A signal with two dimensions is a series, one pattern per row. When you choose such a file with **From file…**, the app asks whether to load all its patterns for a sequential fit, which needs a project with one experiment and turns it into a scan, or the first pattern only. Choose the file on its own; together with other files it is refused. After loading all patterns, choose Sequential fitting to fit every row. Python's `ExperimentFactory.from_data_path` gives the first pattern only. A project whose scan already declares the file reads only the rows it shows or fits, and `Project.load` followed by `project.analysis.fit()` fits it from Python when its fitting mode is sequential or independent. A first load from a web address reads the whole file; a project that already links it can read a larger file in checked blocks where the host allows it.
+- A signal with two dimensions is a series, one pattern per row. When you choose such a file with **From file…**, the app asks whether to load all its patterns for a sequential fit, which needs a project with one experiment and turns it into a scan, or the first pattern only. Choose the file on its own; together with other files it is refused. Several files of one pattern each load as separate experiments, not as a scan. After loading all patterns, choose Sequential fitting to fit every row. Python's `ExperimentFactory.from_data_path` gives the first pattern only. A project whose scan already declares the file reads only the rows it shows or fits, and `Project.load` followed by `project.analysis.fit()` fits it from Python when its fitting mode is sequential or independent. A first load from a web address reads the whole file; a project that already links it can read a larger file in checked blocks where the host allows it.
 - The desktop app opens NeXus files from your computer. The web app's file chooser lists text formats only, so load NeXus data there from the collection or a web address, or open a project that holds it.
 - `python -m edi` and the standalone `edi fit` fit a project prepared this way.
 

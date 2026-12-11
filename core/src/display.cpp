@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -486,8 +487,16 @@ std::string display_text(std::string_view uid, double value, std::string_view va
 }
 
 std::string edit_text(double value) {
-    return crysta::format_display(value, {crysta::DisplayFormat::Kind::Significant,
-                                         std::numeric_limits<double>::max_digits10});
+    // The fewest digits that read back the same: 17 of them would write 0.1 as 0.10000000000000001.
+    std::string text;
+    for (int digits = std::numeric_limits<double>::digits10; digits <= std::numeric_limits<double>::max_digits10; ++digits) {
+        text = crysta::format_display(value, {crysta::DisplayFormat::Kind::Significant, digits});
+        std::istringstream input(text);
+        input.imbue(std::locale::classic());
+        double read = 0.0;
+        if (input >> read && read == value) break;
+    }
+    return text;
 }
 
 std::string shown_text(std::string_view uid, double value, std::string_view variant, bool display) {
@@ -523,7 +532,7 @@ double display_step(std::string_view uid, double value, std::string_view variant
 }
 
 std::string statistic_text(std::string_view uid, std::optional<double> value, std::string_view variant) {
-    if (!value || !std::isfinite(*value)) return std::string(kUndefinedValue);
+    if (!value || !std::isfinite(*value)) return std::string(kNoValue);
     const std::string units = units_label(uid, variant);
     const std::string number = shown_text(uid, *value, variant);
     return units.empty() ? number : number + " " + units;
@@ -593,6 +602,15 @@ std::unordered_map<const Parameter*, std::string> parameter_variants(const Exper
         instrument.setup_wavelength && instrument.setup_wavelength_2_to_1_ratio &&
         instrument.setup_wavelength_2_to_1_ratio->value.get() > 0.0) {
         variants.emplace(&*instrument.setup_wavelength, "doublet");
+    }
+    // A phase's isotropic size and strain terms are in the beam's units (degrees, or microseconds per a power of d).
+    const char* beam = experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT ? "time-of-flight"
+                                                                                        : "constant wavelength";
+    for (const auto& row : experiment.sample_broadening) {
+        for (const Parameter* term :
+             {&row->broad_gauss_size, &row->broad_gauss_strain, &row->broad_lorentz_size, &row->broad_lorentz_strain}) {
+            variants.emplace(term, beam);
+        }
     }
     return variants;
 }

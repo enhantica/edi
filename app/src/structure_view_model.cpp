@@ -556,6 +556,15 @@ QString plain_reason(const QString& raw) {
     }
     return QObject::tr("k = %1 was not taken: %2").arg(k, reason);
 }
+
+// The symmetry form as tables print it (Mx,Mx,0); a form crysta cannot read, as the file has it.
+QString printed_form(const std::string& form) {
+    try {
+        return form.empty() ? QString() : QString::fromStdString(crysta::printed_symmform(form));
+    } catch (const std::invalid_argument&) {
+        return QString::fromStdString(form);
+    }
+}
 }  // namespace
 
 AtomSiteMomentListModel::AtomSiteMomentListModel(edi::Structure& structure, ProjectEditor& editor,
@@ -593,7 +602,7 @@ void AtomSiteMomentListModel::sync() {
             for (const edi::Parameter* component : const_cast<edi::AtomSiteMoment*>(moment)->parameters()) {
                 values.append(parameter_role(registry_, component));
             }
-            values.append(QString::fromStdString(moment->symmform));
+            values.append(printed_form(moment->symmform));
         } else {
             values << QVariant() << QVariant() << QVariant() << QString();
         }
@@ -725,8 +734,8 @@ void MagneticFormFactorListModel::setApproximation(int row, const QString& appro
         return;
     }
     // A form-factor row may come or go: the parameter set changes.
-    editor_.apply(edi::Edit::magnetic_approximation(structure_, site->type_symbol.value(), approximation.toStdString()),
-                  true);
+    editor_.apply_undoable(
+        edi::Edit::magnetic_approximation(structure_, site->type_symbol.value(), approximation.toStdString()));
 }
 
 namespace {
@@ -1177,29 +1186,30 @@ void RotationalModeListModel::sync() {
 
 // ---- StructureViewModel -------------------------------------------------------------------------
 
-StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& structure, ProjectEditor& editor,
+StructureViewModel::StructureViewModel(const SavedFile& saved, std::shared_ptr<edi::Structure> held, ProjectEditor& editor,
                                        ParameterRegistry& registry, QObject* parent)
     : QObject(parent),
-      structure_(structure),
+      held_(std::move(held)),
+      structure_(*held_),
       editor_(editor),
-      name_(QString::fromStdString(structure.name)),
-      space_group_(new SpaceGroupViewModel(structure, editor, this)),
-      cell_(new CellViewModel(structure, registry, this)),
-      atom_sites_(new AtomSiteListModel(structure, editor, registry, this)),
-      atom_site_adps_(new AtomSiteAdpListModel(structure, editor, registry, this)),
-      atom_site_moments_(new AtomSiteMomentListModel(structure, editor, registry, this)),
-      magnetic_form_factors_(new MagneticFormFactorListModel(structure, editor, registry, this)),
-      propagation_vectors_(new PropagationVectorListModel(structure, editor, this)),
-      symmetry_modes_(new SymmetryModeListModel(structure, editor, registry, this)),
-      displacive_modes_(new DistortionModeListModel(structure, registry, QStringLiteral("displacive"), this)),
-      occupancy_modes_(new DistortionModeListModel(structure, registry, QStringLiteral("occupancy"), this)),
-      strain_modes_(new DistortionModeListModel(structure, registry, QStringLiteral("strain"), this)),
-      rotational_modes_(new RotationalModeListModel(structure, this)),
-      scattering_lengths_(new ScatteringLengthListModel(structure, editor, this)),
+      name_(QString::fromStdString(structure_.name)),
+      space_group_(new SpaceGroupViewModel(structure_, editor, this)),
+      cell_(new CellViewModel(structure_, registry, this)),
+      atom_sites_(new AtomSiteListModel(structure_, editor, registry, this)),
+      atom_site_adps_(new AtomSiteAdpListModel(structure_, editor, registry, this)),
+      atom_site_moments_(new AtomSiteMomentListModel(structure_, editor, registry, this)),
+      magnetic_form_factors_(new MagneticFormFactorListModel(structure_, editor, registry, this)),
+      propagation_vectors_(new PropagationVectorListModel(structure_, editor, this)),
+      symmetry_modes_(new SymmetryModeListModel(structure_, editor, registry, this)),
+      displacive_modes_(new DistortionModeListModel(structure_, registry, QStringLiteral("displacive"), this)),
+      occupancy_modes_(new DistortionModeListModel(structure_, registry, QStringLiteral("occupancy"), this)),
+      strain_modes_(new DistortionModeListModel(structure_, registry, QStringLiteral("strain"), this)),
+      rotational_modes_(new RotationalModeListModel(structure_, this)),
+      scattering_lengths_(new ScatteringLengthListModel(structure_, editor, this)),
       categories_(new CategoryListModel(this)),
-      text_(new BlockText([saved, &structure] { return saved(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); }, this,
-                          [&structure] { return std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string(); }, {},
-                          [saved, &structure] { return saved.discovered(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); })),
+      text_(new BlockText([saved, &structure = structure_] { return saved(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); }, this,
+                          [&structure = structure_] { return std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string(); }, {},
+                          [saved, &structure = structure_] { return saved.discovered(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); })),
       calc_method_options_(new OptionListModel(this)) {
     const auto hidden = hidden_categories(structure_);
     categories_->setHidden(hidden);
@@ -1208,11 +1218,15 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& s
         [this] { return edi::calculated_categories(structure_); });
     syncAtomTypes();
     syncCalcMethod();
+    // The Structures table's Structure cell (the owner, 2026-12-08); its tags come from tags.json.
+    kind_options_ = new OptionListModel(this);
+    kind_options_->setOptions({"crystal", "magnetic"}, "crystal", {tr("Crystal").toStdString(), tr("Magnetic").toStdString()});
     captureScene();
 }
 
 void StructureViewModel::captureScene() {
     scene_source_ = edi::capture_scene(structure_);
+    if (scene_source_.current) drawn_scene_ = scene_source_;
 #if EDI_UI_INSTRUMENTATION
     ++trace_scene_revision_;
 #endif

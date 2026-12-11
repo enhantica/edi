@@ -254,7 +254,7 @@ steps:
 
     print(''Scale:'', experiment.linked_structures[''nio''].scale)
 
-    print(''W:'', experiment.peak.broad_gauss_w, ''degrees squared'')
+    print(''W:'', experiment.instrument_profile.broad_gauss_w, ''degrees squared'')
 
     print(''Moment (μB):'', moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)
 
@@ -270,7 +270,7 @@ steps:
     END {if (!found) exit 1}''
     nio/experiments/d20.edi
 
-    grep ''^_peak.broad_gauss_w '' nio/experiments/d20.edi
+    grep ''^_instrument_profile.broad_gauss_w '' nio/experiments/d20.edi
 
     # Fitted moment: Mx, My, Mz, symmetry form, then its size in μB
 
@@ -307,16 +307,16 @@ steps:
     page: analysis
     target: parameters.value@experiment.linked_structures.nio.scale
     tab: basic
-  - title: Show the Peak profile parameters
-    text: Choose **Peak profile** as the category filter above **Parameters**.
+  - title: Show the Instrument profile parameters
+    text: Choose **Instrument profile** as the category filter above **Parameters**.
     page: analysis
     target: parameters.category
-    check: pick:parameters.category=Peak profile
+    check: pick:parameters.category=Instrument profile
     tab: basic
   - title: Read the fitted width term
     text: The fitted **W** is 0.4093(7) degrees squared. The simulated pattern used 0.4100 degrees squared.
     page: analysis
-    target: parameters.value@experiment.peak.broad_gauss_w
+    target: parameters.value@experiment.instrument_profile.broad_gauss_w
     tab: basic
   - title: Show the Magnetic moments parameters
     text: Choose **Magnetic moments** as the category filter above the **Parameters** table.
@@ -372,7 +372,7 @@ steps:
     check: menu:project.saveAs.folder
     tab: basic
   - title: Save as a project folder
-    text: Choose **As project folder…**. In the file dialog that opens, save the project as a new folder named `nio_type_iv`.
+    text: Choose **As project folder…** In the file dialog that opens, save the project as a new folder named `nio_type_iv`.
     page: project
     target: project.saveAs.folder
     check: menu-closed:project.saveAs.folder;saved-as:nio_type_iv
@@ -407,7 +407,7 @@ steps:
     check: menu:project.load.folder
     tab: basic
   - title: Open the saved folder
-    text: Choose **Open project folder…**. In the file dialog that opens, pick the `nio_type_iv` folder you saved and open
+    text: Choose **Open project folder…** In the file dialog that opens, pick the `nio_type_iv` folder you saved and open
       it.
     page: project
     target: project.load.folder

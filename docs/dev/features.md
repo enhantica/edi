@@ -23,7 +23,8 @@ roadmap stays authoritative for milestone status.
 | crysta-loader **parity** (edi writes → crysta reads, tested) | ☐ | ➖ | ➖ | ➖ | |
 | CIF import/export (structures) | ☐ | ☐ | ☐ | ☐ | E02 |
 | Measured-data intake (`.xye`/ascii; embedded `_data` loops) | ☐ | ☐ | ☐ | ☐ | E02 |
-| Format zoo (`.gss`, …) normalizing to `.edi` | ☐ | ☐ | ☐ | ☐ | post-v1 (crysta C27 records ownership: here) |
+| GSAS data files, one dataset per bank (ADR-0136) | ☑ | ➖ | ☑ | ☑ | E04 |
+| Format zoo (other programs' data files) normalizing to `.edi` | ☐ | ☐ | ☐ | ☐ | post-v1 (crysta C27 records ownership: here) |
 | Golden example projects (beta `Examples/`, NCAF first) | ☐ | ☐ | ☐ | ☐ | |
 
 ## 2. Sample model
@@ -40,8 +41,11 @@ roadmap stays authoritative for milestone status.
 | Feature | LIB | CLI | APP | WEB | Milestone |
 |---|:--:|:--:|:--:|:--:|---|
 | InstrumentBase / peak-profile / background configuration | ☐ | ☐ | ☐ | ☐ | E02 · |
+| Instrument resolution files: load locked (FullProf `.irf`, GSAS `.prm`, GSAS-II `.instprm`, MAUD `.par`, CIF), export `.irf` and `.instprm` (ADR-0129) | ☑ | ➖ | ☑ | ☑ | E04 |
 | Excluded regions | ☐ | ☐ | ☐ | ☐ | E02 |
 | Multi-experiment (multi-bank) projects | ☐ | ☐ | ☐ | ☐ | E02 |
+| Per-phase crystallite size and strain (isotropic, uniaxial, ellipsoid, shape, harmonics, Stephens) | 🚧 | 🚧 | 🚧 | 🚧 | E04 |
+| Size and strain import from FullProf and GSAS-II, export to FullProf | 🚧 | 🚧 | 🚧 | 🚧 | E04 |
 
 ## 4. Analysis & refinement
 

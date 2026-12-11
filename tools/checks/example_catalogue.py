@@ -53,11 +53,10 @@ CMAKE_LINE = re.compile(r'^  - id: |^    user-facing: |^    app-only: ')
 CMAKE_ID = re.compile(r'^  - id: *(.+)$')
 CMAKE_CASE = re.compile(r'^    user-facing: *true$|^    app-only: ')
 # App examples that have no catalogue form yet (ADR-0048). The list only shrinks: each leaves it
-# when it becomes a catalogue case, and no other project may be app-only. It is empty now that the
-# three single-crystal examples are cases.
+# when it becomes a catalogue case, and no other project may be app-only.
 APP_ONLY: dict[str, str] = {
-    'pd-neut-tof_ncaf-wish-5bank_synthetic-100p': (
-        'a synthetic series for looking at a long series of joint fits in the app'
+    'pd-neut-tof_y2cugamn4o12-wish_scan-32p': (
+        'a measured series of joint fits on detector banks, without its tutorials yet'
     ),
 }
 SOURCES = re.compile(r'^## Sources\s*$(?P<body>.*?)(?=^## |\Z)', re.MULTILINE | re.DOTALL)

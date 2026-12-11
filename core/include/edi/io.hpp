@@ -5,8 +5,10 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <set>
 #include <stdexcept>
 #include <exception>
@@ -125,12 +127,26 @@ BraggPdExperiment load_experiment_edi_file(const std::string& path);
 // A batch, checked as a whole before anything is added: every file as above, each name unique
 // against the project and within the batch, and each linked structure one the project holds. The
 // first refusal names its file.
+// ADR-0134: a file with several blocks or a declared bank dataset carries file membership.
+bool experiment_edi_is_grouped(const std::string& path);
+// Grouped blocks are loaded in file order. A caller must supply `members` to take their membership.
+// `going` is asked before each file; once it answers false the files read so far are returned, for the caller to drop.
 std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                                                          const std::vector<std::string>& paths,
-                                                         const WarningSink& on_warning = {});
+                                                         const WarningSink& on_warning = {},
+                                                         std::vector<ExperimentDataset>* members = nullptr,
+                                                         const std::function<bool()>& going = {});
+// ADR-0134: copies of the datasets `datasets` (indices into project.experiments) with fresh names; an experiment of
+// several datasets also gets a fresh experiment name, and `members` its rows.
+std::vector<BraggPdExperiment> experiment_copies(const Project& project, const std::vector<std::size_t>& datasets,
+                                                 std::vector<ExperimentDataset>& members);
 // Add a loaded structure: refused when the project already holds one (edi persists one structure
 // per project — load_project reads one, save_project refuses more).
 void add_loaded_structure(Project& project, Structure structure);
+// Whether two structures have the same symmetry, cell, sites, moments and modes by their stored numbers, not as a save
+// rounds them. Names, view settings, bond cutoffs, s.u. and free flags do not count. Each is first completed by its
+// symmetry, as an open project completes it.
+bool same_structure_content(const Structure& one, const Structure& other);
 // Refuses an experiment that links a structure the project does not hold, before a project-aware
 // import adds it: `where` leads the message, and `source` names the file it came from. A detached
 // experiment, from a factory, is checked when it is saved or calculated instead.
@@ -143,6 +159,48 @@ void add_loaded_experiment(Project& project, BraggPdExperiment experiment);
 // Rename an experiment of the project, the adder's rule: refused when the new name is already in the
 // project, so a rename never makes two experiments share one name.
 void rename_experiment(Project& project, ExperimentBase& experiment, const std::string& name);
+// ADR-0134: a dataset is an independent block or several detector banks sharing a name.
+struct DatasetGroup {
+    std::string name;
+    std::vector<std::size_t> blocks;
+    bool banked = false;
+};
+
+// Indices refer to `project.experiments`; the flat list preserves the file's block order.
+struct ExperimentGroup {
+    std::string name;
+    std::vector<std::size_t> blocks;
+    std::vector<DatasetGroup> datasets;
+};
+// The project's experiments: each file of several data_ blocks one experiment (named by the file), and each other block
+// an experiment of its own. The experiments follow the order of their first datasets; a row naming no block is ignored.
+std::vector<ExperimentGroup> experiment_groups(const Project& project);
+// ADR-0134: the file a dataset block is saved in, relative to the project directory: experiments/<experiment>.edi for a
+// dataset of an experiment of several, else experiments/<block>.edi.
+std::string experiment_file(const Project& project, const std::string& block);
+// The part of an experiment file's `text` that is the block `block`: from its data_ line to the next one, data_ lines
+// inside a text field not counted, as the reader cuts it. A text of one block is that block; a text of several gives
+// nothing for a block it lacks.
+std::string block_section(const std::string& text, const std::string& block);
+// The text with the block `block`'s section replaced by `section`. A text of one block is replaced whole; a text of
+// several lacking the block gets `section` after its own blocks.
+std::string with_block_section(const std::string& text, const std::string& block, const std::string& section);
+// The names of a file's data blocks, in order (none for a text without a data_ line).
+std::vector<std::string> data_block_names(const std::string& text);
+// A file's text cut into its data blocks as the reader cuts it, anything before the first header kept with the first;
+// a text of one block or none comes back whole.
+std::vector<std::string> data_block_sections(const std::string& text);
+// ADR-0134: the membership rows made true again after blocks were removed or replaced: a row naming no block goes, and
+// an experiment left with one unlabelled block loses its row, as a reopen reads it.
+void settle_experiment_datasets(Project& project);
+// ADR-0134: refuses (IoError) a dataset of no experiment named as an experiment of several datasets: both would be
+// saved as experiments/<name>.edi.
+void require_distinct_experiment_files(const Project& project);
+// The experiment holding the block `dataset` (an index into `project.experiments`), or -1.
+int experiment_group_of(const std::vector<ExperimentGroup>& groups, std::size_t dataset);
+// Declare that `datasets` (block names) form the experiment `name`, saved as experiments/<name>.edi with their blocks,
+// replacing any earlier membership of each. A single dataset named as its experiment needs no row and gets none.
+void set_experiment_datasets(Project& project, const std::string& name, const std::vector<std::string>& datasets);
 // A copy of one of the project's experiments, for Duplicate experiment: everything it holds, its data included,
 // but no fit result, under the first name of `<name>_copy`, `<name>_copy2`, … that no experiment of the project has
 // (compared as a save compares names, without letter case). The caller adds it (Edit::create_experiment).
@@ -159,6 +217,45 @@ Project empty_project(const std::string& name, const std::string& description);
 enum class BlockKind : std::uint8_t { PROJECT, STRUCTURE, EXPERIMENT, ANALYSIS };
 std::string block_edi_text(const Project& project, BlockKind kind, const std::string& name = {});
 
+// The instrument resolution as a project's reader admits it, the same check its load runs (crysta's loader holds the
+// same rules): the CW line shifts' sum finite; the table kind exactly when there are knots, none under the crossover
+// law; knots finite and strictly ascending with a Gaussian width of at least 0; and under the crossover law the
+// polynomial quadratic and rates 0 and fixed. Throws DomainValidationError naming `where`.
+void check_instrument_readable(const ExperimentBase& experiment, const std::string& where);
+namespace detail {
+// While one lives, an experiment read leaves the resolution and TOF domain checks to its caller so an instrument
+// CIF can report all missing terms first. A resolution table column the read
+// finds missing is listed in `missing_columns` instead of refused, so the caller can name every missing item at once;
+// it never becomes a column of zeros.
+struct DeferInstrumentCheck {
+    DeferInstrumentCheck();
+    ~DeferInstrumentCheck();
+    std::vector<std::string> missing_columns;
+    static DeferInstrumentCheck* current();
+    DeferInstrumentCheck(const DeferInstrumentCheck&) = delete;
+    DeferInstrumentCheck& operator=(const DeferInstrumentCheck&) = delete;
+
+private:
+    DeferInstrumentCheck* outer_;
+};
+}  // namespace detail
+
+// The same texts for a caller that asks for several of one project: the project is saved at the first one and read
+// from there for the rest. It is for one question about an unchanged project, never to keep.
+class BlockTexts {
+   public:
+    explicit BlockTexts(const Project& project);
+    ~BlockTexts();
+    BlockTexts(const BlockTexts&) = delete;
+    BlockTexts& operator=(const BlockTexts&) = delete;
+    std::string text(BlockKind kind, const std::string& name = {});
+
+   private:
+    class Saved;
+    const Project& project_;
+    std::unique_ptr<Saved> saved_;
+};
+
 // ADR-0016: THE composition of an entity document's path from a datablock name — crysta's
 // `datablock_key` (an empty name is `kind`'s default) and `entity_path`, reached through the
 // adapter, so edi has no naming policy of its own. `kind` is "structure" or "experiment"; the
@@ -169,6 +266,14 @@ std::string entity_path(const std::string& directory, const std::string& kind,
 // Every file a save writes, in the loader's read order (project, structures, experiments,
 // analysis), each as its path relative to the project directory and its text.
 std::vector<std::pair<std::string, std::string>> project_edi_files(const Project& project);
+/// Crysta's scan-run fingerprint of the persisted fit inputs.
+std::string scan_template_identity(const Project& project);
+std::string saved_scan_template_identity(const Project& project);
+// A scan run record with its template identity `before` replaced by `after`, every other byte kept; empty when the
+// record holds another (crysta::replace_scan_run_template).
+std::optional<std::string> replace_scan_run_template(std::string_view record, std::string_view before,
+                                                     std::string_view after);
+
 struct ModeFamilyTextResult {
     bool consumed_reference = false;
     std::vector<std::string> rebased;
@@ -228,6 +333,8 @@ void save_project(const Project& project, const std::string& directory);
 // is restored if the write fails, and the directory is remembered only after it succeeds. The app's
 // Save and Save as go through it.
 void save_project_as(Project& project, const std::string& directory);
+void save_project_as(Project& project, const std::string& directory,
+                     std::vector<std::string>& migrated_results);
 
 /// Make `directory` the project's place after a save there succeeded: its path, metadata path and scan data base move
 /// together, and a linked scan folder takes the declaration the save wrote for it, so the next calculation and save
@@ -240,9 +347,57 @@ std::string linked_data_file(const std::string& project_root, const std::string&
 /// Whether the experiment holds its measured data now: a powder its pattern, a single crystal reflection rows (its
 /// list is there even when empty). A linked experiment that does not is waiting for its file.
 bool holds_measured_data(const BraggPdExperiment& experiment);
+// First observations can replace a calculation grid. A file or collection link already declares observations.
+bool can_load_initial_measurements(const ExperimentBase& experiment);
+
+// A type edit may reshape the grid and the instrument. A loaded measurement or calibration fixes the type.
+inline std::string experiment_type_refusal(const ExperimentBase& experiment) {
+    if (has_instrument_calibration(experiment)) {
+        return "experiment '" + experiment.name + "' has a calibrated instrument; choose a new experiment to change its type";
+    }
+    if (!experiment.calculation_only || !can_load_initial_measurements(experiment)) {
+        return "experiment '" + experiment.name + "' holds measured data, which fixes its type";
+    }
+    return {};
+}
+/// Why the project cannot keep reading the NeXus file at `path` as this experiment's data, or empty: its x is Q or d and
+/// the file has no wavelength (constant wavelength) or d-to-TOF calibration (time of flight) to convert it. The
+/// experiment's own would do it once, but a fit changes them, and the data would move when the project is opened again.
+std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::string& path);
+/// Whether the file at `path` has a GSAS BANK record in its header, whatever its name. Read as plain columns its
+/// intensities would stay multiplied by the bin width and several banks would become one pattern, so every reader of a
+/// pattern or of reflections asks this first. read_data_file reads such a file (edi/gsas_data.hpp, ADR-0136).
+bool is_gsas_data_file(const std::string& path);
+/// Why a project cannot link the file at `path` or read it in place, or empty: it is a GSAS data file, whose patterns are
+/// converted when they are loaded and kept in the project. The text names the file `name`, when the one at `path` is a
+/// copy of it.
+std::string gsas_data_refusal(const std::string& path, const std::string& name = {});
+/// The kind of measured data a file's name says it holds, by its extension in either case.
+enum class MeasuredFileType {
+    None,         ///< no measured data
+    Text,         ///< columns of numbers: a pattern, or a single crystal's reflections
+    Reflections,  ///< .int and .hkl, reflections only
+    Hdf5,         ///< NeXus and HDF5 patterns
+    Gsas          ///< GSAS data files (gsas_data_extensions)
+};
+/// The extensions of MeasuredFileType::Text and Reflections, with their dots.
+const std::vector<std::string>& text_data_extensions();
+/// The usual extensions of GSAS data files, with their dots. The reader goes by what a file holds (is_gsas_data_file).
+const std::vector<std::string>& gsas_data_extensions();
+MeasuredFileType measured_file_type(const std::string& name);
+/// The one rule for which files of a folder are its measurements, for a folder on this computer and at a web address,
+/// when it is loaded and when a linked one is listed again: every file but None. A folder loaded as powder data leaves out
+/// Reflections too: FullProf writes them beside the patterns. A .raw file is left out by its name, as diffractometers write
+/// binary files of that name beside their patterns.
+bool is_folder_measurement(const std::string& name, SampleFormEnum sample);
+/// The same for a file that can be read: a .raw file with a GSAS BANK record is a measurement too.
+bool is_folder_measurement_file(const std::string& path, SampleFormEnum sample);
+/// Either of the two for a file a saved project links, from this computer or downloaded: the project opens without those
+/// data, keeps the link and says why, and its other links are read.
+std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path);
 /// Reads the linked file at `path` into `experiment` as its measured data, its declarations kept: a powder's pattern
 /// or a single crystal's reflections. Throws IoError when it cannot be read, or holds several datasets (a FullProf
-/// file's codes), which are copied into the project as separate experiments instead. A powder grid is held to the
+/// file's codes), which are copied into the project as separate experiments instead, or is refused by moving_axis_refusal. A powder grid is held to the
 /// Ikeda-Carpenter domain (refuse_ikeda_carpenter_domain, naming `where`, else `path`) before the experiment takes it.
 void read_linked_file(BraggPdExperiment& experiment, const std::string& path, const std::string& where = {});
 /// Refuses an Ikeda-Carpenter experiment outside crysta's profile domain over its own time-of-flight grid, as every
@@ -289,8 +444,9 @@ bool adopt_values(Project& project, const Project& saved);
 // pattern and R factors included; a project without results whose values changed is written again too, so what the
 // save derives from those values follows them. Returns whether any value changed. A project still being built is
 // adopted the same way. After a rewrite, verifies parameter values/s.u.s and bank settings from the final
-// original files. Throws IoError when readback fails or disagrees with the adopted scientific inputs.
-bool adopt_saved_project(Project& project, const std::string& directory);
+// original files. Throws IoError when readback fails or disagrees with the adopted scientific inputs. `rewritten`,
+// when given, gains the carried files a second write changed (a scan's run record), as save_project_as reports them.
+bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten = nullptr);
 /// Take what `settled`, a copy of `project` that went through the save sequence (adopt_saved_project), holds: its
 /// values and its calculated columns, records and geometry, assigned field by field so every object of `project`
 /// stays where it is. Reads and writes no file.
@@ -300,7 +456,13 @@ void adopt_settled_project(Project& project, const Project& settled);
 // the adapter (the one crysta-touching TU); edi-only signature (ADR-0003). With `source`, the
 // project's files are carried from that folder instead of its own, and no scan data with them.
 void save_project_via_crysta(const Project& project, const std::string& directory,
-                             const std::string* source = nullptr);
+                             const std::string* source = nullptr,
+                             std::vector<std::string>* migrated_results = nullptr);
+void remember_saved_scan_names(Project& project);
+enum class SavedScanFile { Other, PointResults, BankResults };
+// Write a staged file, translating the headers of retained result tables when needed.
+bool write_staged_scan_file(const Project& project, const std::filesystem::path& path,
+                            const std::string& text, SavedScanFile kind);
 // The fit's agreement records (each bank's, its phases' and every bank's together) recomputed by crysta from the
 // project's values, with due background estimates deferred, as a save that adopted rounded values keeps them. A project
 // holding no fit result, or one crysta cannot calculate, is left as it is.
@@ -376,6 +538,9 @@ std::string relation_problem(const Project& project);
 // Every problem the same check reports, each as crysta renders it (a conversion failure as one): what Add compares
 // as a multiset, so a new problem behind a retained one is still seen.
 std::vector<std::string> relation_problems(const Project& project);
+// The problems of `after` that `before` does not hold, each occurrence counted: what a change adds. A problem held
+// before is the user's to repair and does not refuse the change.
+std::vector<std::string> added_problems(std::vector<std::string> before, const std::vector<std::string>& after);
 
 // Undo's half: apply_relations, then each dependent's e.s.d. back to the one it held before the
 // fit (kept in memory by the fit's write-back, or seeded by the loader from a legacy file); one in
@@ -529,16 +694,21 @@ struct PlainDataRows {
     std::size_t reordered = 0;
     std::size_t derived = 0;
     InstrumentPreset preset;
-    // A NeXus file of several TOF banks: this pattern is the first bank's, `bank` its label (bank<k> for a
-    // data_bank<k> group, else the group's name), and `banks` the others, each loaded as its own experiment named
+    // A NeXus or GSAS file of several banks: this pattern is the first bank's, `bank` its label (bank<k> for a
+    // data_bank<k> group or a GSAS bank, else the group's name), and `banks` the others, each loaded as a block named
     // `<name>_<label>`. Empty otherwise.
     std::string bank{};
     std::vector<PlainDataRows> banks{};
     // A NeXus axis kept as it is for the popup ("Q" or "d"); empty when converted (DataKind::defer_axis).
     std::string pending_axis{};
+    std::size_t unweighted = 0;  // a GSAS file's points with a positive intensity and no uncertainty, left out
 };
 PlainDataRows read_plain_data(const std::string& path);
 
+/// What the app and Python say after a load that converted a file as PlainDataLoad::bin_counts.
+inline constexpr const char* kGsasBinCountsNote =
+    "GSAS time-of-flight data: the intensities were taken as counts per bin, and they and their uncertainties were divided by "
+    "the bin widths. Some exports hold other units: see Data formats in the user guide.";
 /// A plain-data file read into an experiment (Load data): the experiment as it was, with the file's rows as
 /// its measured data, so its type, instrument, peak, background and excluded regions stay.
 struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's move may throw, by the model's rule.
@@ -550,13 +720,28 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     std::size_t duplicates = 0;
     std::size_t reordered = 0;
     std::size_t derived = 0;
-    // A FullProf reflection file holding several datasets (its code column): `experiment` takes the first and these
-    // the rest, one experiment each named `<name>_<code>`; empty otherwise.
+    // Further detector banks of a NeXus or GSAS dataset, or further datasets of a FullProf reflection file.
     std::vector<BraggPdExperiment> more{};
-    std::size_t unweighted = 0;  // FullProf reflections with an su of 0, read past
+    std::size_t unweighted = 0;  // FullProf reflections or GSAS points with an su of 0, read past
     std::vector<std::size_t> skipped_lines{};  // a plain reflection file's lines that are not reflections
     std::vector<std::int32_t> dataset_codes{};  // reflection dataset codes, in returned experiment order
+    std::optional<std::string> banked_dataset{};  // the dataset name before adding bank suffixes
+    bool bin_counts = false;  // a GSAS time-of-flight file: taken as counts per bin and divided by the bin widths
+    bool calibration_left_out = false;  // a GSAS file's banks took none of the experiment's calibration
+    // A GSAS file's banks took none of the detector settings of an experiment without a d-to-TOF calibration, and it had some.
+    bool settings_left_out = false;
+    bool start_angle = false;  // a GSAS time-of-flight file gives no angle for some bank, which keeps the start value
 };
+/// A dataset's detector banks by their names in the file (`bank1`), and whether the file becomes a new experiment beside it.
+struct DatasetBanks {
+    std::map<std::string, std::shared_ptr<const BraggPdExperiment>> blocks{};
+    bool separate = false;
+    // The experiment was made for this file: its settings are every bank's, not those of one detector.
+    bool made_for_file = false;
+};
+/// The banks of the dataset `experiment` is a block of, as their blocks are named (`<dataset>_bank1`): empty when it is no
+/// dataset of several banks. With `separate`, as a new experiment starts from them (experiment_copy).
+DatasetBanks dataset_banks(const Project& project, const BraggPdExperiment& experiment, bool separate = false);
 /// Whether a datablock name can name its saved file (crysta's rule: ASCII letters, digits, `_` and `-`, and not
 /// a Windows reserved device name).
 bool persistable_name(const std::string& name);
@@ -569,8 +754,11 @@ PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, co
 /// Same reader and assembly, with an internal approved-byte reader path and the original source path
 /// for file identity/naming. A reflection capture must preserve the source's case-insensitive
 /// .int/plain suffix class; mismatch refuses before reading. No second parser or input authority is introduced.
+/// `banks` are the detector banks whose calibration and profile a GSAS file of several banks keeps (dataset_banks).
+/// Throws when it has none, the experiment is calibrated, and the file does not show which bank that is for; a new
+/// experiment (DatasetBanks::separate) takes the file's values instead.
 PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment, const std::string& reader_path,
-                                         const std::string& source_path, bool take_file_name);
+                                         const std::string& source_path, bool take_file_name, const DatasetBanks& banks = {});
 /// The same in two steps, so Load data can parse off the GUI thread and assemble on it (edi ADR-0089 point 7):
 /// read_data_file parses the file for a kind of experiment, a powder pattern's rows or a single crystal's
 /// reflections read for its beam mode; experiment_with_read assembles the rows on the experiment given then.
@@ -591,7 +779,7 @@ DataKind data_kind(const BraggPdExperiment& experiment);
 /// naming the value still missing or a point the wavelength does not reach.
 void convert_pending_axis(BraggPdExperiment& experiment);
 /// The experiment's own wavelength and d-to-TOF conversion, each left empty while it is the start value nobody set
-/// (ADR-0126): what a NeXus axis conversion falls back on.
+/// (ADR-0126) or zero: what a NeXus axis conversion falls back on.
 InstrumentPreset experiment_calibration(const BraggPdExperiment& experiment);
 struct ReflectionRead;
 struct DataFileRead {
@@ -599,18 +787,20 @@ struct DataFileRead {
     DataKind kind;            // what it was read for
     PlainDataRows pattern;
     std::shared_ptr<const ReflectionRead> reflection;
+    bool gsas = false;  // a GSAS file's pattern, whose x and intensities depend on the beam mode it was read for
 };
 DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path, const std::string& source_path);
 bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment);
-PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name);
+PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
+                                   const DatasetBanks& banks = {});
 
 // Registration-live loader vocabulary (seam 20 / I15): the Python registration seam adds a new
-// `_peak.type` token here so the loader and selector accept it without a rebuild — crysta's
+// `_peak_profile.function` token here so the loader and selector accept it without a rebuild — crysta's
 // registry-built known_peak_types() pattern, mirrored. Idempotent; a shipped row is never
 // overwritten. `peak_type_known` is the selector's fail-closed query.
 void register_peak_type(const std::string& token, BeamModeEnum mode);
 bool peak_type_known(const std::string& token);
-// The beam mode of a known, implemented `_peak.type` token (empty for an unknown or reserved one),
+// The beam mode of a known, implemented `_peak_profile.function` token (empty for an unknown or reserved one),
 // and every registered token in the registry's order — the selector's supported-set query.
 std::optional<BeamModeEnum> peak_type_beam_mode(const std::string& token);
 std::vector<std::string> registered_peak_types();

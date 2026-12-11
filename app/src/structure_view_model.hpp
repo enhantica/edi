@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <random>
 #include <string>
@@ -517,12 +518,14 @@ class StructureViewModel : public QObject {
     // whether the method takes the intensities from the pattern (Le Bail or Pawley).
     Q_PROPERTY(QString calcMethod READ calcMethod NOTIFY calcMethodChanged)
     Q_PROPERTY(edi_app::OptionListModel* calcMethodOptions READ calcMethodOptions CONSTANT)
+    // The type dialogs' selectors: Model (atom, mode) and Structure (crystal, magnetic), with the current tokens.
+    Q_PROPERTY(edi_app::OptionListModel* kindOptions READ kindOptions CONSTANT)
     Q_PROPERTY(QString calcMethodReason READ calcMethodReason NOTIFY calcMethodReasonChanged)
     Q_PROPERTY(QString calcMethodRefusal READ calcMethodRefusal NOTIFY calcMethodRefusalChanged)
     Q_PROPERTY(bool extractsIntensities READ extractsIntensities NOTIFY extractsIntensitiesChanged)
 
    public:
-    StructureViewModel(const SavedFile& saved, edi::Structure& structure, ProjectEditor& editor,
+    StructureViewModel(const SavedFile& saved, std::shared_ptr<edi::Structure> held, ProjectEditor& editor,
                        ParameterRegistry& registry, QObject* parent);
     QString name() const { return name_; }
     void setName(const QString& name);
@@ -577,6 +580,7 @@ class StructureViewModel : public QObject {
     RotationalModeListModel* rotationalModes() const { return rotational_modes_; }
     QString calcMethod() const { return calc_method_; }
     OptionListModel* calcMethodOptions() const { return calc_method_options_; }
+    OptionListModel* kindOptions() const { return kind_options_; }
     QString calcMethodReason() const { return calc_method_reason_; }
     QString calcMethodRefusal() const { return calc_method_refusal_; }
     bool extractsIntensities() const { return calc_method_ != QLatin1String("rietveld"); }
@@ -590,6 +594,8 @@ class StructureViewModel : public QObject {
     // view-model is created and in the publication hook, and nowhere else. Between an admitted edit that
     // stales the geometry and its publication, the source is marked not current.
     const edi::SceneSource& sceneSource() const { return scene_source_; }
+    // The last capture that had this structure's geometry: what a view shown during a fit draws (ADR-0022 §1).
+    const edi::SceneSource& drawnScene() const { return drawn_scene_; }
 #if EDI_UI_INSTRUMENTATION
     qint64 traceSceneRevision() const { return trace_scene_revision_; }
 #endif
@@ -623,8 +629,11 @@ class StructureViewModel : public QObject {
     void syncAtomTypes();
     void syncCalcMethod();
 
+    // Held while this exists: an Undo replaces the project's structures before the lists drop their rows.
+    std::shared_ptr<edi::Structure> held_;
     edi::Structure& structure_;
     edi::SceneSource scene_source_;
+    edi::SceneSource drawn_scene_;
 #if EDI_UI_INSTRUMENTATION
     qint64 trace_scene_revision_ = 0;
 #endif
@@ -648,6 +657,7 @@ class StructureViewModel : public QObject {
     BlockText* text_;
     QString magnetic_group_refusal_;
     OptionListModel* calc_method_options_;
+    OptionListModel* kind_options_ = nullptr;
     QString calc_method_ = QStringLiteral("rietveld");
     QString calc_method_reason_;
     QString calc_method_refusal_;

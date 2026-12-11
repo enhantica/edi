@@ -1,44 +1,57 @@
 import assert from 'node:assert/strict';
+import {FIT_STEP} from '../../fixtures/e04_t11_wasm/browser_observations.mjs';
+
+function live(state) {
+  return state?.running === true && state.visible === true;
+}
+
+function stepOf(state) {
+  return typeof state.text === 'string' ? FIT_STEP.exec(state.text) : null;
+}
 
 export function isLiveFitProgress(state) {
-  return state?.running === true && state?.visible === true && typeof state?.text === 'string' &&
-    /^fitting\s*·\s*it\s+[1-9]\d*$/i.test(state.text);
+  return live(state) && Number.isSafeInteger(Number(stepOf(state)?.[2]));
+}
+
+// The observer can miss whole stages between frames. Every stage it sees must
+// be valid, and a later frame cannot return to a previous stage or iteration.
+function orderedIterations(states, finalIteration) {
+  if (!Array.isArray(states) || !Number.isSafeInteger(finalIteration) || finalIteration < 1) return null;
+  let previousStage = -1;
+  let previousIteration = 0;
+  const iterations = [];
+  for (const state of states) {
+    if (!live(state)) continue;
+    const match = stepOf(state);
+    if (!match) return null;
+    const stage = match[1] === 'Preparing' ? 0 : match[1] === 'Finishing' ? 2 : 1;
+    if (stage < previousStage) return null;
+    previousStage = stage;
+    if (match[1] === 'Fitting' && previousIteration > 0) return null;
+    if (match[2] === undefined) continue;
+    const iteration = Number(match[2]);
+    if (!Number.isSafeInteger(iteration) || iteration > finalIteration || iteration < previousIteration) return null;
+    iterations.push(iteration);
+    previousIteration = iteration;
+  }
+  return previousStage >= 0 ? iterations : null;
 }
 
 export function observesOrderedFitProgress(states, finalIteration) {
-  if (!Array.isArray(states) || !Number.isSafeInteger(finalIteration) || finalIteration < 1) return false;
-  let previous = -1;
-  for (const state of states) {
-    if (state?.running !== true || state?.visible !== true || typeof state.text !== 'string') continue;
-    const match = state.text.match(/^fitting\s*·\s*it\s+(\d+)$/i);
-    if (!match) continue;
-    const iteration = Number(match[1]);
-    if (!Number.isSafeInteger(iteration) || iteration > finalIteration || iteration < previous) return false;
-    previous = iteration;
-  }
-  return previous >= 0;
+  return (orderedIterations(states, finalIteration)?.length ?? 0) > 0;
 }
 
 export function observesShortFitProgress(states, finalIteration) {
-  if (observesOrderedFitProgress(states, finalIteration)) return true;
-  if (!Array.isArray(states) || !Number.isSafeInteger(finalIteration) || finalIteration < 1) return false;
-  const live = states.filter(state => state?.running === true && state.visible === true);
-  // The short fit can finish all of its numbered updates between two browser frames.
-  return live.length > 0 && live.every(state => typeof state.text === 'string' && /^fitting$/i.test(state.text));
+  // A short fit can finish all numbered updates between two browser frames.
+  const iterations = orderedIterations(states, finalIteration);
+  return iterations !== null && (iterations.length > 0 ||
+    states.some(state => live(state) && stepOf(state)?.[1] === 'Fitting'));
 }
 
 export function advancesLiveFitProgress(states, finalIteration) {
-  if (!observesOrderedFitProgress(states, finalIteration) || finalIteration < 3) return false;
-  let previous = 0;
-  let advances = 0;
-  for (const state of states) {
-    if (!isLiveFitProgress(state)) continue;
-    const iteration = Number(state.text.match(/it\s+(\d+)$/i)[1]);
-    if (iteration > finalIteration || iteration < previous) return false;
-    if (iteration < finalIteration && iteration > previous) ++advances;
-    previous = iteration;
-  }
-  return advances >= 2;
+  const iterations = orderedIterations(states, finalIteration);
+  return iterations !== null &&
+    new Set(iterations.filter(iteration => iteration < finalIteration)).size >= 2;
 }
 
 function validate(state) {

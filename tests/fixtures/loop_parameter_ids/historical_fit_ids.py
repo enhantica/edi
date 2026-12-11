@@ -57,6 +57,23 @@ def _identity_pairs(source):
     return pairs
 
 
+LEGACY_SIZE = 'd20.broad_lorentz_y'
+PHASE_SIZE = 'd20.cosio.size_lorentz'
+
+
+def restore_sample_size_slot(lines, offsets, seen, expected):
+    old_slot = expected.index(PHASE_SIZE)
+    current_slot = seen.index(PHASE_SIZE)
+    assert [key for key in seen if key != PHASE_SIZE] == [
+        key for key in expected if key != PHASE_SIZE
+    ], 'Moving the sample width must retain the order of every unrelated fit-state row'
+    assert current_slot == seen.index('d20.cosio.scale') + 1, (
+        'The migrated Lorentzian size slot is grouped with its linked phase'
+    )
+    seen.insert(old_slot, seen.pop(current_slot))
+    lines.insert(offsets[old_slot], lines.pop(offsets[current_slot]))
+
+
 def historical_fit_ids(source, saved):
     original = source / 'analysis/analysis.edi'
     if not original.is_file():
@@ -69,7 +86,16 @@ def historical_fit_ids(source, saved):
     ]
     if not source_keys:
         return saved
+    if 'd20.cosio.size_lorentz' in source_keys and b'\nd20.broad_lorentz_y ' in saved:
+        # The source receipt has already reversed the phase move.
+        source_keys = [
+            'd20.broad_lorentz_y' if key == 'd20.cosio.size_lorentz' else key
+            for key in source_keys
+        ]
     pairs = _identity_pairs(source)
+    moved = LEGACY_SIZE in source_keys and b'\nd20.cosio.size_lorentz ' in saved
+    if moved:
+        pairs[LEGACY_SIZE] = PHASE_SIZE
     historical = {current: previous for previous, current in pairs.items()}
     old_keys = [historical.get(key, key) for key in source_keys]
     new_keys = [pairs.get(key, key) for key in source_keys]
@@ -79,7 +105,7 @@ def historical_fit_ids(source, saved):
     reverse = dict(zip(new_keys, old_keys, strict=True))
     lines = saved.splitlines(keepends=True)
     held = False
-    seen = []
+    seen, offsets = [], []
     for index, line in enumerate(lines):
         if line.strip() == b'_fit_parameter.id':
             assert not held and not seen, 'Only one fit-state identity loop may be projected'
@@ -91,8 +117,11 @@ def historical_fit_ids(source, saved):
             assert match, 'A fit-state row must retain its key cell'
             key = shlex.split(match[0].decode())[0]
             seen.append(key)
+            offsets.append(index)
             assert key in reverse, 'Saved fit-state identities must come from the complete input'
             lines[index] = reverse[key].encode() + line[match.end() :]
+    if moved:
+        restore_sample_size_slot(lines, offsets, seen, new_keys)
     assert seen == new_keys, (
         'Saved fit-state keys must match every input-derived id in unchanged row order'
     )

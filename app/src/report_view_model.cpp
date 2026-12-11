@@ -61,6 +61,7 @@ ReportViewModel::ReportViewModel(ProjectViewModel& project, QObject* parent)
     }
     // The charts take each block's colour at its position in the palette, as the app's pages do.
     connect(&project_, &ProjectViewModel::colourPositionsChanged, this, &ReportViewModel::refresh);
+    connect(&project_, &ProjectViewModel::structureMarksChanged, this, &ReportViewModel::refresh);
     refresh();
 }
 
@@ -179,6 +180,7 @@ ReportViewModel::Inputs ReportViewModel::prepare() const {
     const StructureViewOptions* view = project_.structureViewOptions();
     inputs.vesta = view != nullptr && view->colorScheme() == QLatin1String("vesta");
     inputs.colour_positions = project_.colourPositions();
+    inputs.structure_marks = project_.structureMarks();
     // Shared, not copied here: a scan's template copy is made again only when the template changes (ADR-0102 rule 3).
     inputs.input = project_.reportSnapshot();
     const QDir reports(reportsDirectory());
@@ -243,6 +245,7 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs) {
         built.options = edi::effective_report_options(source, inputs.choices);
         built.options.element_colours = inputs.vesta ? edi::ColorScheme::Vesta : edi::ColorScheme::Jmol;
         built.options.colour_positions = inputs.colour_positions;
+        built.options.structure_marks = inputs.structure_marks;
         built.report = edi::build_report(source, built.options);
         built.figure_gaps = figure_gaps(source, built.report);
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a project the builder refuses shows no report

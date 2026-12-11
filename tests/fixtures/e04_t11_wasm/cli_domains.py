@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 
 from tests.fixtures.e04_t11_wasm.compare import compare
-from tests.fixtures.metadata_transition import task_inputs
+from tests.fixtures.metadata_transition import schema_six_inputs, task_inputs
 from tests.fixtures.stop_defaults import example_inputs
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -99,13 +99,16 @@ def historical_bytes(actual, selected):
     if ANALYSIS not in actual:
         raise ValueError('The standalone vehicle must retain its minimizer declaration')
     try:
-        restored = example_inputs.previous_bytes(PROJECT + '/' + ANALYSIS, actual[ANALYSIS])
+        prior = {
+            name: schema_six_inputs.previous_profile_bytes(PROJECT + '/' + name, data)
+            for name, data in actual.items()
+        }
+        restored = example_inputs.previous_bytes(PROJECT + '/' + ANALYSIS, prior[ANALYSIS])
     except AssertionError as error:
         raise ValueError('The declared current minimizer input changed') from error
-    actual = {**actual, ANALYSIS: restored}
-    before = dict(actual)
+    before = {**prior, ANALYSIS: restored}
     row = task_inputs.rows()[PROJECT + '/' + ANALYSIS]
-    if hashlib.sha256(actual[ANALYSIS]).hexdigest() != row['before_sha256']:
+    if hashlib.sha256(restored).hexdigest() != row['before_sha256']:
         raise ValueError('The declared current minimizer input changed')
     before[ANALYSIS] = task_inputs.archived(row['after_sha256'])
     digest = hashlib.sha256()
@@ -115,9 +118,7 @@ def historical_bytes(actual, selected):
     if digest.hexdigest() != selected['historical']['project_sha256']:
         raise ValueError('Only the exact archived stop-rule transition changes historical inputs')
     records = dict(
-        line.split(maxsplit=1)
-        for line in actual[ANALYSIS].decode().splitlines()
-        if line.startswith('_')
+        line.split(maxsplit=1) for line in restored.decode().splitlines() if line.startswith('_')
     )
     if records.get('_minimizer.max_iterations') != str(CONDITIONS['max_iterations']):
         raise ValueError('The backend vehicle preserves its declared iteration bound')
@@ -141,7 +142,12 @@ def vehicle(destination):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data + solver_suffix(data) if name == ANALYSIS else data)
     verify_vehicle(destination, actual)
-    return selected['oracle']
+    oracle = selected['oracle']
+    parameters = dict(oracle['parameters'])
+    parameters['param.microstructure.size_lorentz.value'] = parameters.pop(
+        'param.broad_lorentz_y.value'
+    )
+    return {**oracle, 'parameters': parameters}
 
 
 def verify_vehicle(destination, original):

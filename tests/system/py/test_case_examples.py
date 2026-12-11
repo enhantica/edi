@@ -21,72 +21,74 @@ from tests.fixtures.tutorial_cases.example_contract import (
 )
 
 
+def observe_examples(
+    folder, records, mode, *, case='test_observe_case_catalogue_and_painted_tags'
+):
+    runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
+    assert runner.is_file(), 'Examples contract prerequisite: the actual app test host is built'
+    folder.mkdir()
+    document = {
+        'records': records,
+        'index': collection_index(records, noisy=mode == 'collection-extras'),
+        'ready': READY,
+        'paintExtra': mode == 'painted-provenance',
+    }
+    (folder / 'case-examples.json').write_text(json.dumps(document))
+    empty = folder / 'empty'
+    empty.mkdir()
+    (empty / 'index.json').write_text('{"schema":"edi-data-index/1","entries":[]}')
+    output = folder / 'native.log'
+    with output.open('w') as log:
+        run = subprocess.run(
+            [
+                str(runner),
+                '-input',
+                str(ROOT / 'tests/system/app/tst_case_examples.qml'),
+                '-o',
+                '-,txt',
+                'CaseExamples::' + case,
+            ],
+            env={
+                **os.environ,
+                'EDI_ACCEPTANCE_REFERENCE': str(folder),
+                'EDI_ONLINE_SOURCES': 'easydiffraction=' + empty.as_uri(),
+                'XDG_CONFIG_HOME': str(folder / 'config'),
+                'QT_QPA_PLATFORM': 'offscreen',
+                'QT_QUICK_BACKEND': 'software',
+                'OMP_NUM_THREADS': '1',
+                'OPENBLAS_NUM_THREADS': '1',
+            },
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+    text = output.read_text()
+    assert run.returncode == 0 and f'::{case}()' in text, (
+        'Examples contract prerequisite: the real transport/model/paint observer finishes: ' + text
+    )
+    models = marker(text, 'CASE_EXAMPLES_MODEL ')
+    assert len(models) == 1, 'Examples contract: one actual model snapshot follows index adoption'
+    return {
+        'rows': models[0],
+        'painted': marker(text, 'CASE_EXAMPLES_PAINTED '),
+        'log': str(output),
+    }
+
+
 @pytest.fixture(scope='module')
 def observations(tmp_path_factory):
     records = read_records()
     registry = json.loads((ROOT / 'app/examples/tags.json').read_text())
-    expected = expected_rows(records, registry)
-    runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
-    assert runner.is_file(), 'Examples contract prerequisite: the actual app test host is built'
     base = tmp_path_factory.mktemp('case-examples')
-    results = {}
-    for mode in ['case-only', 'collection-extras', 'painted-provenance']:
-        folder = base / mode
-        folder.mkdir()
-        document = {
-            'records': records,
-            'index': collection_index(records, noisy=mode == 'collection-extras'),
-            'ready': READY,
-            'paintExtra': mode == 'painted-provenance',
-        }
-        (folder / 'case-examples.json').write_text(json.dumps(document))
-        empty = folder / 'empty'
-        empty.mkdir()
-        (empty / 'index.json').write_text('{"schema":"edi-data-index/1","entries":[]}')
-        output = folder / 'native.log'
-        with output.open('w') as log:
-            run = subprocess.run(
-                [
-                    str(runner),
-                    '-input',
-                    str(ROOT / 'tests/system/app/tst_case_examples.qml'),
-                    '-o',
-                    '-,txt',
-                    'CaseExamples::test_observe_case_catalogue_and_painted_tags',
-                ],
-                env={
-                    **os.environ,
-                    'EDI_ACCEPTANCE_REFERENCE': str(folder),
-                    'EDI_ONLINE_SOURCES': 'easydiffraction=' + empty.as_uri(),
-                    'XDG_CONFIG_HOME': str(folder / 'config'),
-                    'QT_QPA_PLATFORM': 'offscreen',
-                    'QT_QUICK_BACKEND': 'software',
-                    'OMP_NUM_THREADS': '1',
-                    'OPENBLAS_NUM_THREADS': '1',
-                },
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                text=True,
-                check=False,
-                timeout=120,
-            )
-        text = output.read_text()
-        assert (
-            run.returncode == 0 and '::test_observe_case_catalogue_and_painted_tags()' in text
-        ), (
-            'Examples contract prerequisite: the real transport/model/paint observer finishes: '
-            + text
-        )
-        models = marker(text, 'CASE_EXAMPLES_MODEL ')
-        assert len(models) == 1, (
-            'Examples contract: one actual model snapshot follows index adoption'
-        )
-        results[mode] = {
-            'rows': models[0],
-            'painted': marker(text, 'CASE_EXAMPLES_PAINTED '),
-            'log': str(output),
-        }
-    return {'expected': expected, 'modes': results}
+    return {
+        'expected': expected_rows(records, registry),
+        'modes': {
+            mode: observe_examples(base / mode, records, mode)
+            for mode in ('case-only', 'collection-extras', 'painted-provenance')
+        },
+    }
 
 
 def marker(output, prefix):
@@ -115,6 +117,35 @@ def test_source_facility_and_instrument_never_appear_as_actual_tag_pills(mode, o
 def test_actual_badge_text_matches_the_model_tags_without_title_or_origin(mode, observations):
     observed = observations['modes'][mode]
     assert_painted_tags(observed['rows'], observed['painted'])
+
+
+def test_examples_tags_follow_workflow_page_order(tmp_path):
+    observed = observe_examples(
+        tmp_path / 'workflow-order', read_records(), 'case-only', case='test_observe_workflow_tags'
+    )
+    rows = {row['id']: row['labels'] for row in observed['painted']}
+    assert rows.get('pd-neut-cwl_lbco_simulation') == [
+        'atom',
+        'crystal',
+        'Rietveld',
+        'pd',
+        'neut',
+        'cwl',
+        'Bragg',
+        'simulation',
+        'single',
+    ], 'The calculated perovskite shows structure, experiment and analysis tags in page order'
+    assert rows.get('pd-neut-tof_ncaf-wish') == [
+        'atom',
+        'crystal',
+        'Rietveld',
+        'pd',
+        'neut',
+        'tof',
+        'Bragg',
+        'fitting',
+        'joint',
+    ], 'The five-bank WISH example shows the same page order with fitting and joint labels'
 
 
 def control_rows():

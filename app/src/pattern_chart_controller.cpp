@@ -13,18 +13,12 @@
 #include <set>
 #include <utility>
 
+#include "edi/report.hpp"
 #include "ui_probe.hpp"
 
 namespace edi_app {
 
 namespace {
-QString superscript_power(int power) {
-    static const QString digits = QStringLiteral("⁰¹²³⁴⁵⁶⁷⁸⁹");
-    QString exponent = power < 0 ? QStringLiteral("⁻") : QString();
-    for (const QChar digit : QString::number(std::abs(power))) exponent += digits.at(digit.digitValue());
-    return QStringLiteral("×10") + exponent;
-}
-
 bool in_decimal_range(double size) { return size >= 0.001 && size < 1000.0; }
 
 // A tick without the rounding its computation left: to the quantum, and 0 below it.
@@ -46,7 +40,7 @@ QString axis_label(double value, const AxisLabels& format) {
     if (!std::isfinite(value)) return QString::number(value);
     if (value == 0.0) return QStringLiteral("0");
     const double size = std::fabs(value);
-    if (in_decimal_range(size)) {
+    if (!format.scientific && in_decimal_range(size)) {
         QString text = QString::number(value, 'f', format.decimals);
         return text;
     }
@@ -60,11 +54,15 @@ QString axis_label(double value, const AxisLabels& format) {
         while (mantissa.endsWith(u'0')) mantissa.chop(1);
         if (mantissa.endsWith(u'.')) mantissa.chop(1);
     }
-    return mantissa + superscript_power(power);
+    return QString::fromStdString(format.scientific ? edi::power_form(mantissa.toStdString(), power)
+                                                    : edi::plain_form(mantissa.toStdString(), power));
 }
 
-AxisLabels axis_labels(const std::vector<double>& ticks) {
+namespace {
+// The format of `ticks` all written with a power of ten, or all plainly.
+AxisLabels labels_in_form(const std::vector<double>& ticks, bool scientific) {
     AxisLabels format;
+    format.scientific = scientific;
     double largest = 0.0;
     for (const double tick : ticks) {
         if (std::isfinite(tick)) largest = std::max(largest, std::fabs(tick));
@@ -81,13 +79,14 @@ AxisLabels axis_labels(const std::vector<double>& ticks) {
             return !std::isfinite(value) || value == 0.0 || test(value);
         });
     };
-    // Decimals for the ticks inside the decimal range, significant digits for the others.
+    const auto decimal = [&](double v) { return !scientific && in_decimal_range(std::fabs(v)); };
+    // Decimals for the plain ticks inside the decimal range, significant digits for the others.
     while (format.decimals < 6 && !all([&](double v) {
-               return !in_decimal_range(std::fabs(v)) || exact(v, 1.0, format.decimals, format.quantum);
+               return !decimal(v) || exact(v, 1.0, format.decimals, format.quantum);
            }))
         ++format.decimals;
     while (format.digits < 6 && !all([&](double v) {
-               if (in_decimal_range(std::fabs(v))) return true;
+               if (decimal(v)) return true;
                const double power = std::pow(10.0, std::floor(std::log10(std::fabs(v))));
                return exact(v / power, power, format.digits - 1, format.quantum);
            }))
@@ -99,17 +98,31 @@ AxisLabels axis_labels(const std::vector<double>& ticks) {
     return format;
 }
 
+}  // namespace
+
+AxisLabels axis_labels(const std::vector<double>& ticks) {
+    const auto longest = [&](const AxisLabels& format) {
+        qsizetype length = 0;
+        for (const double tick : ticks) length = std::max(length, axis_label(tick, format).size());
+        return length;
+    };
+    const AxisLabels plain = labels_in_form(ticks, false);
+    const AxisLabels scientific = labels_in_form(ticks, true);
+    return longest(scientific) < longest(plain) ? scientific : plain;
+}
+
 QString axis_labels_text(const AxisLabels& format) {
-    return QStringLiteral("%1|%2|%3").arg(format.decimals).arg(format.digits).arg(format.quantum, 0, 'g', 17);
+    return QStringLiteral("%1|%2|%3|%4").arg(format.decimals).arg(format.digits).arg(format.quantum, 0, 'g', 17).arg(format.scientific ? 1 : 0);
 }
 
 AxisLabels axis_labels_from_text(const QString& text) {
     AxisLabels format;
     const QStringList parts = text.split(u'|');
-    if (parts.size() == 3) {
+    if (parts.size() == 4) {
         format.decimals = parts[0].toInt();
         format.digits = parts[1].toInt();
         format.quantum = parts[2].toDouble();
+        format.scientific = parts[3] == QLatin1String("1");
     }
     return format;
 }
@@ -683,7 +696,8 @@ std::vector<edi::SeriesStyle> PatternChartController::styles() const {
                 : edi::colour_positions(scheme(), experiments, structures);
             const auto& positions = allocated.empty() ? configured : allocated;
             ScanStyles next{scheme(), experiments, structures, {},
-                edi::pattern_style_table(scheme(), experiments, structures, positions, true, selected)};
+                edi::pattern_style_table(scheme(), experiments, structures, positions, true, selected,
+                                         experiment_->structureMarks())};
             if (positions.size() == experiments + structures)
                 next.structure_positions.assign(positions.begin() + static_cast<std::ptrdiff_t>(experiments), positions.end());
             scan_styles_ = std::move(next);
@@ -695,25 +709,12 @@ std::vector<edi::SeriesStyle> PatternChartController::styles() const {
         return scan_styles_->table;
     }
     const std::size_t structures = experiment_ ? experiment_->structureCount() : 0;
-    // A single crystal's chart shows one experiment and one structure: its magnetic part takes the colour it would in a
-    // project of that structure alone, as the powder chart gives it (the owner, 2026-11-16).
-    std::vector<std::size_t> spare;
-    if (experiment_ && experiment_->sampleForm() == ExperimentViewModel::SingleCrystal) {
-        const edi::PatternSource& source = experiment_->singleCrystalPattern(axis_, squared_);
-        const std::vector<std::size_t> held = experiment_->colourPositions().size() == experiments + structures
-                                                  ? experiment_->colourPositions()
-                                                  : edi::colour_positions(scheme(), experiments, structures);
-        const std::size_t place = experiment_->colourPlace();
-        if (!experiment_->showsDataset() && !source.phases.empty() && place < experiments && source.phases.front().place < structures) {
-            spare = {held[place], held[experiments + source.phases.front().place]};
-        }
-    }
     return edi::pattern_style_table(scheme(), experiments, structures,
                                     experiment_ ? experiment_->colourPositions() : std::vector<std::size_t>{},
                                     experiment_ != nullptr && experiment_->showsDataset(),
                                     experiment_ && experiment_->showsDataset()
                                         ? std::optional<std::size_t>(experiment_->colourPlace()) : std::nullopt,
-                                    spare);
+                                    experiment_ ? experiment_->structureMarks() : std::vector<edi::StructureMark>{});
 }
 
 void PatternChartController::setPlotWidth(qreal width) {
@@ -1520,7 +1521,8 @@ void PatternChartController::refresh() {
             return series.kind == edi::SeriesKind::BraggTicks && series.style == label.style;
         });
         labels.append({QString::fromStdString(label.text), colour_of(label.style), label.centre,
-                       tickSeries != shown_.series.end() && hiddenId(tickSeries->id), label.magnetic});
+                       tickSeries != shown_.series.end() && hiddenId(tickSeries->id), label.magnetic,
+                       QString::fromStdString(std::string(edi::structure_icon(label.magnetic)))});
     }
     publish(bragg_labels_, labels, &PatternChartController::braggLabelsChanged);
     const bool subtractable = !report_ && experiment_ != nullptr && edi::has_background(*experiment_->experiment());

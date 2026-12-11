@@ -6,7 +6,10 @@ page (app/qml/Pages/*/*Page.qml) lists its groups in the component of each sideb
 either a named group (`group.experiments`) or one group a category (CategoryGroup), whose
 content is the page's component for that category, in the tab the app keeps that category
 on (app/src/category_list_model.cpp). What a group's file declares, or a component it
-uses declares, lies in that group; what a dialog holds lies in no group.
+uses declares, lies in that group; what a dialog holds lies in no group, and its route may
+name the group the dialog opens from. A name set by a condition counts with both its
+branches, and a name built on a component's own (`${row.objectName}.beamMode`) with each name
+the component is given where it is used.
 
 The ids are the control names in the assistant's input steps
 (app/src/assistant_view_model.cpp), and every name declared on a page that a route covers.
@@ -47,20 +50,34 @@ WRITTEN = re.compile(
     r'|tier\.toString\(\)\s*[!=]=\s*"(?:Basic|Extras)"'
 )
 NAME = re.compile(r'(?:objectName|editorObjectName)\s*[:=]\s*("[^"\n]+"|`[^`\n]+`)')
+SET = re.compile(
+    r'(?:objectName|editorObjectName)\s*[:=](?!=)\s*((?:"[^"\n]*"|`[^`\n]*`|[^\n;"`])*)'
+)
+LITERAL = re.compile(r'"[^"\n]+"|`[^`\n]+`')
+# Stands in a name for the name its component is given.
+OWN = '@'
 USED = re.compile(r'(?:[A-Z]\w*\.)?([A-Z]\w*)\s*$')
 
 
 @dataclass(frozen=True)
 class Place:
-    """A page, its sidebar tab and the group there; no group for a dialog over it."""
+    """A page, its sidebar tab and the group there; a dialog has only the group it opens from."""
 
     page: str
     tab: str
     group: str
+    opener: str = ''
 
     def described(self) -> str:
         """The place in words."""
         return f'{self.page}, {self.tab}, {self.group or "no group"}'
+
+    def fits(self, route: tuple) -> bool:
+        """Whether the route leads here."""
+        return route[1:3] == (self.page, self.tab) and route[3] in {
+            self.group,
+            self.group or self.opener,
+        }
 
 
 @dataclass
@@ -89,6 +106,41 @@ def without_comments(text: str) -> str:
     )
 
 
+def branches(value: str) -> list[str]:
+    """The names an expression can give: a literal, or both branches of a condition."""
+    value = value.strip()
+    if LITERAL.fullmatch(value):
+        return [value]
+    depth, asked, start = 0, 0, -1
+    for piece in re.finditer(r'"[^"\n]*"|`[^`\n]*`|\?\?|\?\.|.', value):
+        mark = piece.group()
+        if mark in {'(', '['}:
+            depth += 1
+        elif mark in {')', ']'}:
+            depth -= 1
+            if depth == 0 and value[0] == '(' and piece.end() == len(value) and start < 0:
+                return branches(value[1:-1])
+        elif depth == 0 and mark == '?':
+            asked += 1
+            start = piece.end() if start < 0 else start
+        elif depth == 0 and mark == ':' and asked:
+            asked -= 1
+            if asked == 0:
+                return branches(value[start : piece.start()]) + branches(value[piece.end() :])
+    return []
+
+
+def declared(text: str, component: str) -> list[str]:
+    """The control names an object's text sets, in a component whose root has this id."""
+    names = NAME.findall(text)
+    for value in SET.findall(text):
+        if not LITERAL.match(value):
+            names += branches(value)
+    if component:
+        names = [name.replace(f'${{{component}.objectName}}', OWN) for name in names]
+    return [re.sub(r'\$\{[^}]*\}', '%', name[1:-1]) for name in names]
+
+
 def parse(text: str) -> Block:
     """The objects of a QML file, nested as written; a brace inside a string is no block."""
     root = Block()
@@ -114,10 +166,9 @@ def parse(text: str) -> Block:
         else:
             body[-1] += piece
     root.text = body[0]
+    top = re.search(r'\bid\s*:\s*(\w+)', root.children[0].text) if root.children else None
     for block in root.walk():
-        block.names = [
-            re.sub(r'\$\{[^}]*\}', '%', name[1:-1]) for name in NAME.findall(block.text)
-        ]
+        block.names = declared(block.text, top.group(1) if top else '')
         # A grid of a category's fields names each `<prefix>.<item>`.
         if block.type == 'ParameterGrid':
             block.names += [
@@ -136,7 +187,10 @@ class Tree:
         self.tiers, self.parts = category_tiers((root / CATEGORIES).read_text(encoding='utf-8'))
         self.places: dict[str, set[Place]] = {}
         self.names = {
-            name for tree in self.files.values() for block in tree.walk() for name in block.names
+            name.replace(OWN, '%')
+            for tree in self.files.values()
+            for block in tree.walk()
+            for name in block.names
         }
         for path in sorted((root / QML / 'Pages').rglob('*Page.qml')):
             self.page(path)
@@ -179,16 +233,25 @@ class Tree:
             else:
                 self.tab(page, tab, child, components, maps)
 
-    def put(self, block: Block, place: Place, seen: tuple[str, ...]) -> None:
+    def put(
+        self, block: Block, place: Place, seen: tuple[str, ...], own: tuple[str, ...] = ()
+    ) -> None:
+        """Places what a block declares; `own` is what the component it is in is named."""
         if block.type.endswith('Dialog'):
-            place = Place(place.page, place.tab, '')
-        for name in block.names:
+            place = Place(place.page, place.tab, '', place.group or place.opener)
+        names = tuple(
+            name.replace(OWN, given)
+            for name in block.names
+            for given in (own if OWN in name and own else ('%',))
+        )
+        for name in names:
             self.places.setdefault(name, set()).add(place)
         if block.type in self.files and block.type not in seen:
             for child in self.files[block.type].children:
-                self.put(child, place, (*seen, block.type))
+                given = names or tuple(name for name in child.names if OWN not in name)
+                self.put(child, place, (*seen, block.type), given)
         for child in block.children:
-            self.put(child, place, seen)
+            self.put(child, place, seen, own)
 
 
 def content_maps(text: str) -> dict[str, dict[str, list[str]]]:
@@ -253,8 +316,7 @@ def route_problems(table: list, tree: Tree) -> list[str]:
                 f'{name}: lies on {place.described()}, '
                 f'its route {route[0]} says {place_of(route).described()}'
                 for place in sorted(places, key=Place.described)
-                # A group's dialog is over the page, outside the group it opens from.
-                if place not in {place_of(route), Place(route[1], route[2], '')}
+                if not place.fits(route)
             ]
     for route in table:
         prefix, page, tab, _group, rows = route
@@ -287,7 +349,7 @@ def control_problems(source: str, table: list, tree: Tree) -> tuple[int, list[st
             places = tree.places.get(control) or tree.places.get(re.sub(r'\.0$', '.%', control))
             if not places:
                 problems.append(f'{name}: no page declares it')
-            elif places != {place_of(route)}:
+            elif not all(place.fits(route) for place in places):
                 where = '; '.join(sorted(map(Place.described, places)))
                 problems.append(
                     f'{name}: lies on {where}, its route says {place_of(route).described()}'

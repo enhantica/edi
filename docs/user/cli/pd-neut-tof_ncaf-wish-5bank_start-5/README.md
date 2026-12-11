@@ -8,6 +8,8 @@ description: >-
 
 A **joint** fit of Na<sub>2</sub>Ca<sub>3</sub>Al<sub>2</sub>F<sub>14</sub> against all five WISH (ISIS) time-of-flight banks (1/10, 2/9, 3/8, 4/7 and 5/6) with the Jorgensen-Von Dreele profile. It fits the same 193 parameters as the original FullProf refinement, with the same excluded regions: atomic positions and isotropic ADPs, and per bank the peak-shape, calibration, absorption and scale terms plus the background.
 
+The five banks are one experiment, `experiments/wish.edi`, with one `data_` block per bank: each bank is a dataset of the WISH experiment.
+
 ## Run it
 
 ```bash

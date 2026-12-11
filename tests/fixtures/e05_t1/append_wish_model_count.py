@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
 import gemmi
@@ -10,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 CASE = 'pd-neut-tof_ho2bacuo5-wish'
 PROJECT = ROOT / 'docs/user/cli' / CASE / 'project'
+HISTORICAL_SOURCE = 'ad39dc8e14977c29e75ab3bef318dad15d5e7c2d'
 BANKS = ['wish_2_9', 'wish_3_8', 'wish_4_7', 'wish_5_6']
 
 CELL = ['length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_gamma']
@@ -32,8 +34,18 @@ CALIBRATION = [
 SPECIAL = ['broad_gauss_sigma_0', 'broad_lorentz_gamma_0', 'calib_d_to_tof_offset']
 
 
+def archived_input(path):
+    return subprocess.check_output([
+        'git',
+        '-C',
+        str(ROOT),
+        'show',
+        f'{HISTORICAL_SOURCE}:{path.relative_to(ROOT).as_posix()}',
+    ])
+
+
 def structure_parameters(path):
-    block = gemmi.cif.read_file(str(path)).sole_block()
+    block = gemmi.cif.read_string(archived_input(path).decode()).sole_block()
     yield from (f'{block.name}.cell.{field}' for field in CELL)
     for site, kind in block.find(['_atom_site.id', '_atom_site.adp_type']):
         if kind != 'Biso':
@@ -55,7 +67,7 @@ def structure_parameters(path):
 
 
 def bank_parameters(path):
-    block = gemmi.cif.read_file(str(path)).sole_block()
+    block = gemmi.cif.read_string(archived_input(path).decode()).sole_block()
     if [
         block.find_value(tag) for tag in ('_peak.type', '_absorption.type', '_background.type')
     ] != [
@@ -88,8 +100,25 @@ def main():
     document = json.loads(target.read_text())
     if any(row['id'] == CASE for row in document['cases']):
         raise ValueError('Appending the WISH count cannot replace an existing witness')
-    structures = sorted((PROJECT / 'structures').glob('*.edi'))
-    banks = sorted((PROJECT / 'experiments').glob('*.edi'))
+    sources = (
+        subprocess
+        .check_output([
+            'git',
+            '-C',
+            str(ROOT),
+            'ls-tree',
+            '-r',
+            '--name-only',
+            HISTORICAL_SOURCE,
+            '--',
+            PROJECT.relative_to(ROOT).as_posix(),
+        ])
+        .decode()
+        .splitlines()
+    )
+    files = sorted(ROOT / path for path in sources if path.endswith('.edi'))
+    structures = [path for path in files if path.parent.name == 'structures']
+    banks = [path for path in files if path.parent.name == 'experiments']
     if [path.stem for path in structures] != ['Ho2BaCuO5', 'Ho2O3'] or [
         path.stem for path in banks
     ] != BANKS:
@@ -111,8 +140,10 @@ def main():
             ' extinction and all three coefficients of each special reflection.'
             ' Bank angles and background positions are coordinates.',
             'input_sha256': {
-                path.relative_to(PROJECT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-                for path in sorted(PROJECT.rglob('*.edi'))
+                path.relative_to(PROJECT).as_posix(): hashlib.sha256(
+                    archived_input(path)
+                ).hexdigest()
+                for path in files
             },
         },
     })

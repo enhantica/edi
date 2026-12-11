@@ -37,7 +37,7 @@ produced by edi or crysta.
   pointwise application comparison, both held against FullProf.
 - [pd-neut-cwl LaB6 FCJ asymmetry](pd-neut-cwl_LaB6_fcj-asymmetry.ipynb) –
   **TCH pseudo-Voigt ⊗ Finger-Cox-Jephcoat axial-divergence asymmetry**
-  (`cwl-tch-pseudo-voigt-fcj`, S/L = D/L = 0.08).
+  (`cwl_tch_pseudo_voigt_fcj`, S/L = D/L = 0.08).
 
 ### LBCO structure
 
@@ -112,7 +112,7 @@ produced by edi or crysta.
 ### Fe structure
 
 - [pd-neut-tof Fe pseudo-Voigt](pd-neut-tof_Fe_pseudo-voigt.ipynb) –
-  the **non-convoluted pseudo-Voigt** profile (`tof-pseudo-voigt`,
+  the **non-convoluted pseudo-Voigt** profile (`tof_pseudo_voigt`,
   FullProf "Npr=7"), no back-to-back exponentials.
 
 ### Ferrite and austenite, two phases

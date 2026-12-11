@@ -41,13 +41,14 @@ EaElements.TextInput {
 
     // The cell's one tooltip (edi ADR-0076 point 6): help (ToolTip.text) and the full text while shortened, by
     // default while the text overflows. Not while editing, where the typed text is what the user reads, nor while
-    // `warned`, where the caller's warning shows instead.
+    // `warned`, where the caller's warning shows instead. Where the tooltip level hides help, the full text shows alone.
     readonly property bool overflows: contentWidth > width
     property string fullText: text
     property bool shortened: overflows
     property bool toolTipSelfExplanatory: false
     EaElements.ToolTip {
-        text: EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened)
+        text: data ? control.fullText : EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened)
+        data: control.shortened && !(control.ToolTip.text !== "" && EaGlobals.Vars.toolTipAllowed(control.toolTipSelfExplanatory, !control.enabled))
         requested: control.hovered && !control.activeFocus && !control.warned && (control.ToolTip.text !== "" || control.shortened)
         selfExplanatory: control.toolTipSelfExplanatory
     }

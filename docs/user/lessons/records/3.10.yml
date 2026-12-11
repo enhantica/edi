@@ -112,9 +112,9 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Read the probe
-    text: 'At the top of the **Main** tab, **Probe** reads **X-ray**: the pattern was measured with X-rays.'
+    text: 'The experiment''s **Type** cell shows **xray**: the pattern was measured with X-rays.'
     page: experiment
-    target: experimentType.radiationProbe
+    target: experiments.type.0
     tab: basic
   - title: Read the form-factor table
     text: 'On the **Extra** tab, under **Scattering source**, **X-ray form factors** reads **International Tables C (1992)**:
@@ -280,10 +280,9 @@ steps:
     check: results-closed
   - title: Compare the fitted pattern
     text: 'The calculated pattern now follows the measured one, each peak drawn as its Kα₁ and Kα₂ pair. The residual below
-      shrinks from about −17,700 to +13,300 counts before the fit to about ±1,000 after it, and the line above the chart reads
-      reduced χ² 2.98. The pair is resolved only at high angle: the Kα₁ peak at 100.7° has a lower Kα₂ partner about 0.35°
-      higher. The tutorial cannot zoom the chart for you; zoom in there with the mouse wheel to see it. Next: lesson 3.11,
-      **3.11. Le Bail and Pawley fitting**, in **Home › Tutorials**.'
+      shrinks from about −17,700 to +13,300 counts before the fit to about ±1,000 after it, and the status bar shows reduced
+      χ² 2.98. The pair is resolved only at high angle: the Kα₁ peak at 100.7° has a lower Kα₂ partner about 0.35° higher.
+      The tutorial cannot zoom the chart for you; zoom in there with the mouse wheel to see it. Next: lesson **3.11.       Le Bail and Pawley fitting**, in **Home › Tutorials**.'
     page: analysis
     target: chart.view.main
   explain: 'After the fit the residual runs from about −970 to +1,010 counts and reduced χ² is 2.98. The Kα doublet is resolved

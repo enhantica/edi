@@ -280,21 +280,27 @@ QString StructureViewController::projection() const {
 
 // A Qt Quick 3D light shines along its node's -z: the rotation that takes +z to the light's camera-local
 // direction (right, up, towards the camera) makes it shine from there towards the scene.
-QQuaternion StructureViewController::keyLightRotation() const {
+QQuaternion SceneLights::keyRotation() const {
     const QVector3D from(static_cast<float>(style_value("light.key.right")), static_cast<float>(style_value("light.key.up")),
                          static_cast<float>(style_value("light.key.toward")));
     return QQuaternion::rotationTo(QVector3D(0.0f, 0.0f, 1.0f), from.normalized());
 }
 
-QQuaternion StructureViewController::fillLightRotation() const {
+QQuaternion SceneLights::fillRotation() const {
     const QVector3D from(static_cast<float>(style_value("light.fill.right")), static_cast<float>(style_value("light.fill.up")),
                          static_cast<float>(style_value("light.fill.toward")));
     return QQuaternion::rotationTo(QVector3D(0.0f, 0.0f, 1.0f), from.normalized());
 }
 
-double StructureViewController::ambientLight() const { return style_value("light.ambient"); }
-double StructureViewController::keyLight() const { return style_value("light.key"); }
-double StructureViewController::fillLight() const { return style_value("light.fill"); }
+double SceneLights::ambient() const { return style_value("light.ambient"); }
+double SceneLights::key() const { return style_value("light.key"); }
+double SceneLights::fill() const { return style_value("light.fill"); }
+
+QQuaternion StructureViewController::keyLightRotation() const { return SceneLights().keyRotation(); }
+QQuaternion StructureViewController::fillLightRotation() const { return SceneLights().fillRotation(); }
+double StructureViewController::ambientLight() const { return SceneLights().ambient(); }
+double StructureViewController::keyLight() const { return SceneLights().key(); }
+double StructureViewController::fillLight() const { return SceneLights().fill(); }
 
 QColor StructureViewController::styleColor(const QString& key) const {
     const edi::SceneStyle* row = style_row(key);
@@ -457,11 +463,20 @@ void StructureViewController::refresh() {
 }
 
 void StructureViewController::sourceChanged() {
-    const edi::SceneSource next = structure_ != nullptr ? structure_->sceneSource() : edi::SceneSource{};
-    // A publication that carries no geometry (a refused calculation) keeps the structure's last published frame,
-    // not current; any other source replaces it. `source_` is what the frame is drawn from, and its own `current`
-    // only says that its geometry was current when it was captured: the view's `current` is the latest request's
-    // (latestCurrent), so no later presentation of the kept frame reports it current (ADR-0022 §1).
+    edi::SceneSource next = structure_ != nullptr ? structure_->sceneSource() : edi::SceneSource{};
+    // A publication that carries no geometry (a running fit's, a refused calculation's) keeps the structure's last
+    // published frame, not current; any other source replaces it. `source_` is what the frame is drawn from, and its
+    // own `current` only says that its geometry was current when it was captured: the view's `current` is the latest
+    // request's (latestCurrent), so no later presentation of the kept frame reports it current (ADR-0022 §1). The
+    // frame is the structure's own, so a view switched to another structure during a fit draws that one's.
+    if (!next.current && structure_ != nullptr && structure_->drawnScene().current) {
+        const edi::SceneSource& drawn = structure_->drawnScene();
+        if (source_.current && source_.structure_id == drawn.structure_id && source_.atom_site_id == drawn.atom_site_id) {
+            setCurrent(false);
+            return;
+        }
+        next = drawn;
+    }
     if (!next.current && source_.current) {
         setCurrent(false);
         return;

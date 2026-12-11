@@ -96,8 +96,8 @@ steps:
     text: 'The example opens with **Calculation** set to **Rietveld**: peak intensities computed from the atoms. Choose **Le
       Bail** in the **Calculation** column of the **Structures** table.'
     page: structure
-    target: structures.calcMethod.0
-    check: pick:structures.calcMethod.0=Le Bail
+    target: structures.calculation.0
+    check: token:structures.calculation.0=le_bail
     tab: basic
   explain: 'Use a source build for Python and the command line. In a checkout of the [EasyDiffraction source](https://github.com/enhantica/edi)
     that includes Le Bail and Pawley extraction, run `pixi run core-build`. Start JupyterLab with `pixi run jupyter lab` from
@@ -116,7 +116,7 @@ steps:
   - title: Check the calculation method
     text: '**Calculation** reads **Le Bail**: the peak intensities now come from the measured pattern, not from the atoms.'
     page: structure
-    target: structures.calcMethod.0
+    target: structures.calculation.0
     tab: basic
 - id: step-03
   action: Run the Le Bail fit.
@@ -230,7 +230,7 @@ steps:
   callouts:
   - title: Open the Project page
     text: Open the **Project** page. The app holds one project at a time, so opening the Pawley example replaces the Le Bail
-      one; note the F² values above before you go on.
+      one.
     page: experiment
     target: appBar.tab.project
     check: page:project
@@ -252,8 +252,8 @@ steps:
   - title: Switch pbso4 to Pawley
     text: This example also opens in **Rietveld**. Choose **Pawley** in the **Calculation** column of the **Structures** table.
     page: structure
-    target: structures.calcMethod.0
-    check: pick:structures.calcMethod.0=Pawley
+    target: structures.calculation.0
+    check: token:structures.calculation.0=pawley
     tab: basic
   explain: Pawley fits each intensity as a parameter of the fit, so each one that stays free gets an s.u. This example is
     a different sample measured with X-rays, so compare what each method gives, not the two fit scores.
@@ -269,7 +269,7 @@ steps:
   - title: Check the calculation method
     text: '**Calculation** reads **Pawley**: each peak intensity becomes a parameter of the fit.'
     page: structure
-    target: structures.calcMethod.0
+    target: structures.calculation.0
     tab: basic
 - id: step-07
   action: Run the Pawley fit.
@@ -360,8 +360,9 @@ steps:
     text: 'The **Reflections** table lists each hkl with its fitted F² and, unlike Le Bail, an **s.u.** column, because each
       free intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. An intensity
       held at zero has no s.u. The table has 389 rows, the last at 163.098°. The fit counts 397 intensities: the other 8 lie
-      above 164°, past the last measured point at 160°. The app has no export of this table; the Python and command-line versions
-      of this step write it to a file. Next: lesson 3.14, **3.14. Ikeda-Carpenter profile**, in **Home › Tutorials**.'
+      above 164°, too far past the last measured point at 160° to be listed. The app has no export of this table; the Python
+      and command-line versions of this step write it to a file. Next: lesson **3.12. Link measured data from a web address**,
+      in **Home › Tutorials**.'
     page: experiment
     target: reflections.list
     tab: info

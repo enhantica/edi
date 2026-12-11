@@ -2,7 +2,13 @@
 
 from pathlib import Path
 
-from tests.integration.py.test_scan_app_contract import block, property_value, source
+from tests.integration.py.test_scan_app_contract import (
+    block,
+    evaluate,
+    number_label_display,
+    property_value,
+    source,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -39,12 +45,12 @@ def test_data_table_declares_named_component_columns():
     rows = block(qml, 'delegate: TableRow {')
     repeater = block(rows, 'Repeater {')
     cell = block(repeater, 'delegate: NumberLabel {')
-    number_label = source('qml/Components/NumberLabel.qml')
-    assert property_value(number_label, 'elide') == 'Text.ElideNone', (
-        'The shared fitted numeric cell never elides a contribution'
+    wide, narrow = evaluate(number_label_display('"12500000"', '"12500000.125"'))
+    assert wide == ['12500000', 14, '12500000.125', False], (
+        'A contribution that fits retains its chosen token, ordinary size and full hover spelling'
     )
-    assert 'NumberText.fitted(number,' in block(number_label, 'function refit() {'), (
-        'The shared contribution cell fits its actual number to the allotted width'
+    assert narrow[0] == wide[0] and 0 < narrow[1] < wide[1] and narrow[2:] == [wide[2], True], (
+        'A narrow contribution keeps all digits and scales its font while exposing the full value'
     )
     assert property_value(repeater, 'model') == 'ApplicationInfo.nativeListProjection(2)', (
         'Measured rows project the live component role by the ordered structure columns'

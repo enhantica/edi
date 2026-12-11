@@ -339,7 +339,7 @@ def test_free_metadata_does_not_stale_reflection_values(native, tmp_path):
 
 # Axis-qualified ranges are single-crystal inputs; see the reflection-admission gates.
 FORBIDDEN = (
-    '_peak.type',
+    '_peak_profile.function',
     '_background.type',
     '_data.two_theta',
     '_absorption.type',
@@ -347,7 +347,9 @@ FORBIDDEN = (
 )
 
 
-@pytest.mark.parametrize('tag', FORBIDDEN)
+@pytest.mark.parametrize(
+    'tag', FORBIDDEN, ids=lambda tag: tag.replace('_peak_profile.function', '_peak.type')
+)
 @pytest.mark.parametrize('loop', [False, True])
 def test_powder_categories_are_named_refusals(native, tmp_path, tag, loop):
     extra = f'loop_\n{tag}\n1\n' if loop else f'{tag} 1\n'

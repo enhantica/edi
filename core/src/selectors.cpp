@@ -29,10 +29,11 @@ namespace {
 // loader's peak_type_rows holds the same tokens and their modes).
 const std::vector<std::string>& shipped_peak_profiles(BeamModeEnum mode) {
     static const std::vector<std::string> constant_wavelength{
-        "cwl-gaussian",         "cwl-lorentzian",          "cwl-pseudo-voigt",
-        "cwl-pseudo-voigt-berar-baldinozzi", "cwl-tch-pseudo-voigt", "cwl-tch-pseudo-voigt-fcj"};
+        "cwl_gaussian",         "cwl_lorentzian",          "cwl_pseudo_voigt",
+        "cwl_pseudo_voigt_berar_baldinozzi", "cwl_pseudo_voigt_fcj",
+        "cwl_tch_pseudo_voigt",              "cwl_tch_pseudo_voigt_fcj"};
     static const std::vector<std::string> time_of_flight{
-        "tof-jorgensen", "tof-jorgensen-von-dreele", "tof-pseudo-voigt", "tof-ikeda-carpenter"};
+        "tof_jorgensen", "tof_jorgensen_von_dreele", "tof_pseudo_voigt", "tof_ikeda_carpenter"};
     return mode == BeamModeEnum::CONSTANT_WAVELENGTH ? constant_wavelength : time_of_flight;
 }
 
@@ -90,7 +91,7 @@ std::vector<std::string> supported_peak_profiles(BeamModeEnum mode) {
 }
 
 std::string default_peak_profile(BeamModeEnum mode) {
-    return mode == BeamModeEnum::CONSTANT_WAVELENGTH ? "cwl-tch-pseudo-voigt" : "tof-jorgensen";
+    return mode == BeamModeEnum::CONSTANT_WAVELENGTH ? "cwl_tch_pseudo_voigt" : "tof_jorgensen";
 }
 
 std::vector<std::string> supported_absorption_families(BeamModeEnum mode) {
@@ -119,6 +120,9 @@ std::vector<std::string> applicable_fitting_modes(const Project& project) {
 }
 
 void select_peak_profile(ExperimentBase& experiment, const std::string& token) {
+    if (std::string refusal = profile_change_refusal(experiment); !refusal.empty()) {
+        throw std::invalid_argument(refusal);
+    }
     const BeamModeEnum mode = experiment.effective_beam_mode();
     const std::optional<BeamModeEnum> token_mode = peak_type_beam_mode(token);
     if (!token_mode.has_value()) {
@@ -134,13 +138,25 @@ void select_peak_profile(ExperimentBase& experiment, const std::string& token) {
     }
     experiment.peak.type = token;
     conform_peak_slots(experiment.peak, token);
+    engage_tch_z(experiment.peak, token);
+}
+
+void engage_tch_z(PeakBase& peak, const std::string& token) {
+    // ADR-0129: a TCH profile chosen by the user takes Z at 0, so a calibration can free it. A file read or imported
+    // without Z keeps it absent and saves as it was.
+    if (tch_z_missing(peak, token)) peak.broad_lorentz_z = defaulted(spec::peak_broad_lorentz_z, 0.0);
+}
+
+bool tch_z_missing(const PeakBase& peak, const std::string& token) {
+    return peak_type_beam_mode(token) == BeamModeEnum::CONSTANT_WAVELENGTH && cwl_profile_slots(token).lorentz_xy &&
+           !peak.broad_lorentz_z;
 }
 
 void conform_peak_slots(PeakBase& peak, const std::string& token) {
     if (peak_type_beam_mode(token) != BeamModeEnum::CONSTANT_WAVELENGTH) {
         // The fourth slot changes quantity between beta_1 and Ikeda-Carpenter's kappa, so the new one starts at 0,
         // as crysta's switch does: kappa engaged at 0 on a switch to it, beta_1 back at 0 on a switch away.
-        const bool kappa = token == "tof-ikeda-carpenter";
+        const bool kappa = token == "tof_ikeda_carpenter";
         if (kappa != peak.storage_kappa.has_value()) {
             // In place, so a held reference to the slot stays valid.
             peak.decay_beta_1.value = 0.0;
@@ -154,6 +170,7 @@ void conform_peak_slots(PeakBase& peak, const std::string& token) {
     const CwlProfileSlots slots = cwl_profile_slots(token);
     keep_if(peak.broad_lorentz_x, slots.lorentz_xy, spec::peak_broad_lorentz_x);
     keep_if(peak.broad_lorentz_y, slots.lorentz_xy, spec::peak_broad_lorentz_y);
+    keep_if(peak.broad_lorentz_z, slots.lorentz_xy, spec::peak_broad_lorentz_z);
     keep_if(peak.mixing_eta_0, slots.mixing_eta, spec::peak_mixing_eta_0);
     keep_if(peak.mixing_eta_1, slots.mixing_eta, spec::peak_mixing_eta_1);
     keep_if(peak.asym_fcj_1, slots.fcj, spec::peak_asym_fcj_1);
@@ -163,6 +180,7 @@ void conform_peak_slots(PeakBase& peak, const std::string& token) {
     keep_if(peak.asym_beba_a1, slots.beba, spec::peak_asym_beba_a1);
     keep_if(peak.asym_beba_b1, slots.beba, spec::peak_asym_beba_b1);
     keep_if(peak.asym_beba_limit, slots.beba, spec::peak_asym_beba_limit, 180.0);
+    if (!slots.lorentz_xy) peak.broad_lorentz_z.reset();  // ADR-0129: Z is a TCH term, held only when declared
 }
 
 void select_absorption(ExperimentBase& experiment, const std::string& value) {

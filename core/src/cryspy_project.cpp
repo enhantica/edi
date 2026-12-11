@@ -20,6 +20,7 @@
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/project_import.hpp"
+#include "edi/selectors.hpp"
 #include "import_symmetry.hpp"
 
 namespace edi {
@@ -421,7 +422,7 @@ BraggPdExperiment powder(const Block& block, const std::vector<Structure>& struc
     peak.broad_gauss_v = v;
     peak.broad_gauss_w = w;
     if (asymmetric && !lorentzian) {
-        peak.type = "cwl-pseudo-voigt-berar-baldinozzi";
+        peak.type = "cwl_pseudo_voigt_berar_baldinozzi";
         peak.mixing_eta_0 = Parameter(0.);
         peak.mixing_eta_1 = Parameter(0.);
         peak.asym_beba_a0 = asymmetry[0];
@@ -429,7 +430,7 @@ BraggPdExperiment powder(const Block& block, const std::vector<Structure>& struc
         peak.asym_beba_a1 = asymmetry[2];
         peak.asym_beba_b1 = asymmetry[3];
     } else {
-        peak.type = "cwl-tch-pseudo-voigt";
+        peak.type = "cwl_tch_pseudo_voigt";
         peak.broad_lorentz_x = x;
         peak.broad_lorentz_y = y;
         if (asymmetric && warn) {
@@ -565,6 +566,7 @@ Project load_cryspy_project(const std::string& path, const WarningSink& on_warni
             refuse("cryspy project '" + path + "' needs at least one crystal and one experiment");
         }
         for (const auto& structure : structures) add_loaded_structure(project, structure);
+        // cryspy's resolution X and Y (_pd_instr_resolution_x/y) are instrument terms, so they stay on the instrument.
         for (const Block* block : experiments) add_loaded_experiment(project, powder(*block, structures, on_warning));
         project.fitting_mode = experiments.size() == 1 ? "single" : "joint";
         return project;

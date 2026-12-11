@@ -179,13 +179,14 @@ TestCase {
     }
     function loadResult(row) { click(onlineControl("id." + row)); }
 
-    function menuAction(data) {
+    function loadMenu(data) {
         const load = openPage(data);
         const measured = data.action.startsWith("data");
         if (measured) {
             const project = Session.project;
-            const prefix = project.currentExperiment.calculationOnly ? "experiments.loadData." : "experiments.dataMore.";
-            click(pageControl(prefix + project.currentExperimentIndex));
+            const empty = !project.scan && project.currentExperiment.calculationOnly;
+            const prefix = empty ? "experiments.loadData." : "experiments.datasets.";
+            click(pageControl(prefix + project.currentExperimentGroup));
         } else {
             click(load);
         }
@@ -194,9 +195,15 @@ TestCase {
         verify(menu !== null, "The workflow page owns the Load menu");
         renderedLoadMenu = menu;
         tryCompare(menu, "opened", true, 3000, "The actual Load menu opens");
+        return menu;
+    }
+
+    function menuAction(data) {
+        const menu = loadMenu(data);
         const name = data.group + ".load." + data.action;
+        const database = ["web", "experimentWeb", "dataWeb"].includes(data.action);
         const action = Array.from({length: menu.count}, (_, index) => menu.itemAt(index))
-            .find(item => item.objectName === name);
+            .find(item => database ? item.text === "From online database…" : item.objectName === name);
         verify(action !== undefined, "The chosen Load group offers its requested action");
         return action;
     }
@@ -275,30 +282,40 @@ TestCase {
 
     function check_actions_and_formats(data) {
         resetProject();
-        const load = openPage(data);
-        const create = pageControl(data.group + ".create");
-        const duplicate = pageControl(data.group + ".duplicate");
-        const items = [create, load, duplicate];
+        openPage(data);
+        const entity = data.group === "experiments" ? "experiment" : "structure";
+        let items;
         tryVerify(() => {
+            settle();
+            items = ["create", "load", "duplicate"].map(action =>
+                Ui.find(pageItem(), data.group + "." + action, true));
+            if (!items.every(item => item && typeof item.mapToItem === "function"))
+                return false;
             const [first, second, third] = items.map(item => item.mapToItem(app.contentItem, 0, item.height / 2));
             return first.x < second.x && second.x < third.x &&
                    Math.abs(second.y - first.y) < 1 && Math.abs(third.y - first.y) < 1;
         }, 3000, "Create, Load and Duplicate share one rendered row in that order");
-        verify(/^Load(?:\s*[▾▼])?$/.test(load.text), "The Load button has its menu caret");
-        if (load.text.trim() === "Load") {
-            const caret = Style.Fonts.icon("fa-solid:caret-down");
-            verify(Render.texts(load).some(item => Ui.rendered(item) &&
-                       item.font.family === caret.family && item.text === caret.text),
-                   "The rendered Load button includes its downward menu caret");
-        }
+        const [create, load, duplicate] = items;
+        verify(["Create", "Create " + entity].includes(create.text), "The first action creates this entity");
+        compare(load.text.replace(/\s*[▾▼]$/, ""), create.text.replace("Create", "Load"),
+                "The Load and Create buttons use the same short or full entity label");
+        compare(duplicate.text, create.text.replace("Create", "Duplicate"),
+                "The third action duplicates this entity using the same label width");
+        const carets = ["fa-solid:caret-down", "ed:caret-down"].map(icon => Style.Fonts.icon(icon));
+        Ui.scrollIntoView(load);
+        tryVerify(() => {
+            settle();
+            return /[▾▼]$/.test(load.text) || Render.texts(load).some(item => Ui.rendered(item) &&
+                carets.some(caret => item.font.family === caret.family && item.text === caret.text));
+        }, 3000, "The rendered Load button includes its downward menu caret");
         click(load);
         const menu = findChild(pageItem(), data.group + ".load.menu");
         verify(menu !== null, "The current page owns a Load menu");
         tryCompare(menu, "opened", true, 3000, "The Load menu opens over the current page");
-        compare(menu.count, 3 * data.groups.length, "Only the declared headers and actions occupy the menu");
+        compare(menu.count, 4 * data.groups.length, "Only the declared headers and actions occupy the menu");
         for (const [index, group] of data.groups.entries()) {
-            const header = menu.itemAt(3 * index);
-            compare(header.text, group[0], "The menu names the group of files it loads");
+            const header = menu.itemAt(4 * index);
+            compare(header.text, group[0], "The menu names the kind of input it accepts");
             verify(typeof header.triggered !== "function" && typeof header.clicked !== "function",
                    "Group headings are inert labels without an item action");
             const heldIndex = menu.currentIndex;
@@ -309,33 +326,54 @@ TestCase {
             settle();
             verify(menu.opened, "Clicking a section label leaves the Load menu open");
             verify(menu.currentIndex === heldIndex || menu.currentIndex === -1, "Clicking a section label does not select another menu action");
-            for (const [offset, labelText] of [[1, "From file…"], [2, "From web…"]]) {
-                const action = menu.itemAt(3 * index + offset);
-                compare(action.text, labelText, "The group presents file and web actions in order");
+            const actions = [
+                ["From file…", group[1]],
+                ["From online database…", group[2]],
+                ["From web address…", "Link to a file or folder"]
+            ];
+            for (const [offset, [labelText, hint]] of actions.entries()) {
+                const action = menu.itemAt(4 * index + offset + 1);
+                compare(action.text, labelText, "The group presents the file, database and address actions in order");
                 const glyph = Style.Fonts.icon(action.fontIcon);
                 const labels = Render.texts(action.contentItem).filter(
                     item => Ui.rendered(item) && !(item.font.family === glyph.family && item.text === glyph.text));
-                compare(labels.map(item => item.text), [labelText, group[offset]],
+                compare(labels.map(item => item.text), [labelText, hint],
                         "The action displays only its name and its own formats or sources");
                 compare(String(labels[1].color), String(Style.Colors.themeForegroundMinor),
                         "The format or source hint uses the secondary text colour");
             }
         }
-        const entity = data.group === "experiments" ? "experiment" : "structure";
-        verify(["Create", "Create " + entity].includes(create.text), "The first action creates this entity");
-        compare(duplicate.text, create.text.replace("Create", "Duplicate"),
-                "The third action duplicates this entity using the same label width");
         if (data.group === "experiments") {
             menu.close();
-            const file = pageControl("experiments.loadData.0");
-            verify(file.text.startsWith("Load data"), "An empty experiment offers its own load action");
-            click(file);
+            tryVerify(() => {
+                settle();
+                return !menu.visible;
+            }, 3000, "The full experiment menu releases the measured-data cell");
+            const dataCell = pageControl("experiments.loadData.0");
+            verify(dataCell.enabled && /^Load(?:…|\.\.\.)$/.test(dataCell.text),
+                   "The empty experiment exposes its in-cell measured-data action");
+            click(dataCell);
             const dataMenu = findChild(pageItem(), "experiments.load.dataMenu");
+            tryCompare(dataMenu, "opened", true, 3000, "The empty dataset cell opens the separate measured-data menu");
             compare(dataMenu.target, Session.project.currentExperiment,
                     "The row's measured-data menu targets its own experiment");
             compare(Array.from({length: dataMenu.count - 1}, (_, index) => dataMenu.itemAt(index + 1).text),
-                    ["From file…", "Several files as a series…", "Folder as a series…", "From web…"],
+                    ["From file…", "Several files as a series…", "Folder as a series…", "From online database…", "From web address…"],
                     "The measured-data menu offers the exact file, folder and web actions");
+            for (const [label, hint] of [["From file…", ".xye .xy .dat .txt .csv · .int .hkl"],
+                                        ["From online database…", "EasyDiffraction"],
+                                        ["From web address…", "Link to a file or folder"]]) {
+                const action = Array.from({length: dataMenu.count}, (_, index) => dataMenu.itemAt(index))
+                    .find(item => item.text === label);
+                verify(action && action.enabled, "The dataset menu offers the named action: " + label);
+                verify(Render.texts(action.contentItem).some(item => item.text === hint),
+                       "The dataset menu shows the format or source for " + label);
+            }
+            dataMenu.close();
+            tryVerify(() => {
+                settle();
+                return !dataMenu.visible;
+            }, 3000, "The dataset menu releases the experiment page");
         }
     }
 
@@ -355,10 +393,7 @@ TestCase {
         const selector = openOnline(data);
         try {
             const sources = Array.from({length: selector.count}, (_, index) => selector.textAt(index));
-            compare(sources.filter(source => source === "Web address").length, 1,
-                    "From web offers one custom address on each route");
-            compare(sources.filter(source => source !== "Web address"),
-                    data.sources, "From web retains the enabled collection sources in order");
+            compare(sources, data.sources, "The database window lists only the enabled collections in order");
             compare(selector.currentText, data.sources[0], "The source selector shows the default database");
             const content = onlineDialog.contentItem;
             const fields = Render.descendants(content).filter(
@@ -698,8 +733,7 @@ TestCase {
             for (const id of disabled)
                 sources.setEnabled(id, false);
             const selector = openOnline(route);
-            compare(selector.count, 1, "Disabling collections leaves only the direct web source");
-            compare(selector.textAt(0), "Web address", "The remaining source takes a typed URL");
+            compare(selector.count, 0, "Disabling collections leaves the database window without a source");
             if (data.dispatch) {
                 search.sourceId = "easydiffraction";
                 search.setField("id", "lbco-hrpt");
@@ -707,8 +741,9 @@ TestCase {
                 verify(!search.busy, "Dispatch refuses a stale disabled id before starting work");
                 compare(search.results.count, 0, "A disabled source cannot return its known matching entry");
             } else {
-                verify(onlineControl("field.address").visible,
-                       "The remaining source requires an address instead of collection filters");
+                verify(!Render.descendants(onlineDialog.contentItem).some(item =>
+                           item.visible && item.objectName === "onlineLoad.field.address"),
+                       "Disabling all collections never exposes an address field in the database dialog");
             }
         } finally {
             for (const id of disabled)

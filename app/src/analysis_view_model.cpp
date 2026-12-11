@@ -16,6 +16,7 @@
 
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
+#include "edi/scan.hpp"
 #include "parameter_item.hpp"
 #include "parameter_registry.hpp"
 #include "edi/edits.hpp"
@@ -115,15 +116,12 @@ bool SequentialExtractListModel::setRequired(int row, bool required) {
 void SequentialExtractListModel::append() {
     // A starting rule for the user to edit: the sample temperature, the value most scans follow, while no rule reads
     // it. Not required, so a file without a match is still read and fitted.
-    edi::SequentialExtractRule rule;
-    rule.id = unusedName("rule_");
+    edi::SequentialExtractRule rule = edi::temperature_rule(unusedName("rule_"));
     const auto& rules = project_.sequential_fit.extract;
-    const std::string temperature = "diffrn.ambient_temperature";
+    const std::string temperature = rule.target.value();
     const bool read = std::any_of(rules.begin(), rules.end(),
                                   [&temperature](const auto& held) { return held->target.value() == temperature; });
-    rule.target = read ? rule.id.value() : temperature;
-    rule.pattern = "^TEMP\\s+([0-9.]+)";
-    rule.required = false;
+    if (read) rule.target = rule.id.value();
     editor_.apply_extract_rules(edi::Edit::append_extract_rule(project_, rule));
 }
 

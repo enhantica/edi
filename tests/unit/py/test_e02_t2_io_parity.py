@@ -12,8 +12,18 @@ from typing import Any
 import edi
 import pytest
 
+from tests.fixtures.loop_parameter_ids.reference_paths import TOF_PHASE_FIELDS
 from tests.fixtures.ncaf_free_flags import canonicalize
 from tests.fixtures.project_save.reference import six_digits
+from tests.fixtures.tof_phase_widths import (
+    FIXED_ZERO,
+    GAUSSIAN_TOKENS,
+    WIDTH_FIELDS,
+    WIDTH_TRIPLETS,
+    linked_width_rows,
+    replace_legacy_widths,
+    width_triplets,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/e02_t2_ncaf_5bank'
@@ -37,13 +47,13 @@ PEAK_PARAMETER_NAMES = (
     'broad_gauss_sigma_0',
     'broad_gauss_sigma_1',
     'broad_gauss_sigma_2',
-    'broad_gauss_size',
-    'broad_gauss_strain',
+    'size_gauss',
+    'strain_gauss',
     'broad_lorentz_gamma_0',
     'broad_lorentz_gamma_1',
     'broad_lorentz_gamma_2',
-    'broad_lorentz_size',
-    'broad_lorentz_strain',
+    'size_lorentz',
+    'strain_lorentz',
 )
 INSTRUMENT_PARAMETER_NAMES = (
     'calib_d_to_tof_offset',
@@ -87,9 +97,9 @@ def _as_sequence(value: object) -> list[object]:
 
 def _peak_type_token(value: object) -> str:
     return {
-        'PeakProfileTypeEnum.TOF_JORGENSEN': 'tof-jorgensen',
-        'PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE': 'tof-jorgensen-von-dreele',
-        'PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT': 'cwl-tch-pseudo-voigt',
+        'PeakProfileTypeEnum.TOF_JORGENSEN': 'tof_jorgensen',
+        'PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE': 'tof_jorgensen_von_dreele',
+        'PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT': 'cwl_tch_pseudo_voigt',
     }[str(value)]
 
 
@@ -121,23 +131,35 @@ def _project_snapshot(project: object) -> dict[str, object]:
     for experiment in _as_sequence(project.experiments):
         name = str(experiment.name)
         prefix = f'experiments[{name}].'
-        metadata[prefix + 'peak.type'] = _peak_type_token(experiment.peak.type)
+        metadata[prefix + 'peak_profile.function'] = _peak_type_token(
+            experiment.peak_profile.function
+        )
         metadata[prefix + 'instrument.setup_twotheta_bank'] = float(
             experiment.instrument.setup_twotheta_bank.value
         )
-        metadata[prefix + 'peak.cutoff_fwhm'] = float(experiment.peak.cutoff_fwhm)
+        metadata[prefix + 'peak_profile.cutoff_widths'] = float(
+            experiment.peak_profile.cutoff_widths
+        )
         metadata[prefix + 'dataset_weight'] = float(experiment.dataset_weight)
         metadata[prefix + 'excluded_regions'] = [
             [float(start), float(end)] for start, end in experiment.excluded_regions
         ]
-        parameters.extend(
-            [
-                prefix + 'peak.' + parameter_name,
-                *_parameter_triplet(getattr(experiment.peak, parameter_name)),
-            ]
-            for parameter_name in PEAK_PARAMETER_NAMES
-            if hasattr(experiment.peak, parameter_name)
-        )
+        phase_rows = linked_width_rows(experiment)
+        instrument_profile = experiment.instrument_profile
+        for name in PEAK_PARAMETER_NAMES:
+            if name in WIDTH_FIELDS:
+                parameters.extend(
+                    [
+                        prefix + f'microstructure[{phase}].{name}',
+                        *_parameter_triplet(getattr(row, name)),
+                    ]
+                    for phase, row in phase_rows
+                )
+            elif hasattr(instrument_profile, name):
+                parameters.append([
+                    prefix + f'instrument_profile.{name}',
+                    *_parameter_triplet(getattr(instrument_profile, name)),
+                ])
         parameters.extend(
             [
                 prefix + 'instrument.' + parameter_name,
@@ -321,14 +343,14 @@ def test_e02_t2_frozen_fixture_and_independent_references_are_locked() -> None:
     ]
 
 
-def test_e02_t2_project_load_matches_pinned_crysta_loader_parameter_sets() -> None:
+def test_e02_t2_project_load_matches_pinned_crysta_loader_parameter_sets(tmp_path: Path) -> None:
     loaded = edi.Project.load(PROJECT)
     actual = _project_snapshot(loaded)
     expected = _canonical_project_reference()
     # The independently compiled pre-hierarchy C++ snapshot carries the JvD-only Lorentz slots as
     # fixed zeros even for pure Jorgensen banks. I15 makes those illegal union members absent from
     # the concrete Python type; derive that exclusion from the reference's own peak selector.
-    jvd_only = {f'peak.{name}' for name in PEAK_PARAMETER_NAMES if 'lorentz_' in name}
+    jvd_only = {f'peak.{name}' for name in PEAK_PARAMETER_NAMES if 'lorentz_gamma_' in name}
     excluded = {
         path
         for path, *_values in expected['parameters']
@@ -339,13 +361,62 @@ def test_e02_t2_project_load_matches_pinned_crysta_loader_parameter_sets() -> No
             for suffix in jvd_only
         )
     }
-    assert not excluded & {row[0] for row in actual['parameters']}, (
-        'pure Jorgensen concrete types must not expose JvD-only Lorentz parameters'
-    )
-    expected['parameters'] = [row for row in expected['parameters'] if row[0] not in excluded]
+    assert not {p.replace('.peak.', '.instrument_profile.') for p in excluded} & {
+        row[0] for row in actual['parameters']
+    }, 'Pure Jorgensen concrete types must omit the JvD-only instrument coefficients'
+    current = []
+    inactive_widths = set()
+    for path, *values in expected['parameters']:
+        if path in excluded:
+            continue
+        if path.partition('.peak.')[2] in TOF_PHASE_FIELDS:
+            assert tuple(values) == FIXED_ZERO, (
+                'Only frozen fixed-zero sample widths may go inactive'
+            )
+            inactive_widths.add(path)
+            continue
+        current.append([path.replace('.peak.', '.instrument_profile.'), *values])
+    assert len(inactive_widths) == 20, 'The frozen snapshot must exercise every fixed-zero slot'
+    expected['parameters'] = current
+    expected['metadata'] = {
+        key.replace('.peak.type', '.peak_profile.function').replace(
+            '.peak.cutoff_fwhm', '.peak_profile.cutoff_widths'
+        ): value.replace('-', '_') if key.endswith('.peak.type') else value
+        for key, value in expected['metadata'].items()
+    }
     assert actual == expected, (
         'the live Edi load must match the independent pre-hierarchy reference after removing only '
-        'reference-proven illegal union members and canonical follower metadata'
+        'reference-proven illegal union members and inactive widths, with canonical followers'
+    )
+    assert all(linked_width_rows(bank) == [] for bank in loaded.experiments), (
+        'The fixed-zero oracle banks must not materialize sample rows'
+    )
+
+    active = edi.Project.load(
+        _mutated_experiment_project(
+            tmp_path, lambda text: replace_legacy_widths(text, GAUSSIAN_TOKENS)
+        )
+    )
+    bank = active.experiments['wish_1_10']
+    phase = bank.linked_structure.structure_id
+    assert [key for key, _ in linked_width_rows(bank)] == [phase], (
+        'The positive width reference must reach the linked phase in the edited bank'
+    )
+    assert width_triplets(bank.microstructure[phase]) == {
+        'size_gauss': WIDTH_TRIPLETS['size_gauss'],
+        'strain_gauss': WIDTH_TRIPLETS['strain_gauss'],
+        'size_lorentz': FIXED_ZERO,
+        'strain_lorentz': FIXED_ZERO,
+    }, 'Active Gaussian terms and unused Lorentzian defaults retain their triplets'
+    observed = _project_snapshot(active)
+    assert {row[0] for row in observed['parameters'] if '.microstructure[' in row[0]} == {
+        f'experiments[wish_1_10].microstructure[{phase}].{field}' for field in WIDTH_FIELDS
+    }, 'The snapshot must see every width on the edited bank and no rows on the other banks'
+    observed['parameters'] = [
+        row for row in observed['parameters'] if '.microstructure[' not in row[0]
+    ]
+    assert observed == expected, (
+        'Activating the phase widths must preserve the rest of the frozen oracle'
     )
 
 
@@ -438,7 +509,9 @@ def test_e02_t2_wrong_format_handoff_is_rejected_without_partial_model() -> None
     'mutate',
     [
         pytest.param(
-            lambda text: text.replace('_peak.type tof-jorgensen', '_peak.type pseudo-voigt', 1),
+            lambda text: text.replace(
+                '_peak.type tof-jorgensen', '_peak_profile.function pseudo-voigt', 1
+            ),
             id='unknown-peak-selector',
         ),
         pytest.param(

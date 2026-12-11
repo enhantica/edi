@@ -149,11 +149,11 @@ steps:
 
     grep ''_fit_result.prof_wr_factor '' lbco/analysis/analysis.edi'
   callouts:
-  - title: Read Rwp
-    text: The line above the chart repeats the fit's **Rwp**, 7.23 %, and **reduced χ²**, 1.30. Rwp, the weighted profile
-      R factor, is lower the closer the calculated pattern follows the measured one.
+  - title: Read reduced χ²
+    text: The status bar repeats the fit's **reduced χ²**, 1.30. **Rwp**, the weighted profile R factor, 7.23 % here, is in
+      the fit results and in the report. Both are lower the closer the calculated pattern follows the measured one.
     page: analysis
-    target: mainArea.blocks
+    target: statusBar.fit.values
   explain: Rwp, the weighted profile R factor, compares the calculated pattern with the measured one, point by point, weighted
     by the measured uncertainties. Here it is 7.23 %; the lower, the closer the fit.
 - id: step-04
@@ -229,7 +229,7 @@ steps:
     text: '**HTML** under **Export** is ticked by default, so the report is saved as an HTML file.'
     page: report
     target: report.writesHtml
-    tab: tools
+    tab: basic
   explain: 'HTML is ticked by default, so this step changes nothing in the report. It shows where the setting lives: step
     8 adds CIF beside it.'
 - id: step-07
@@ -243,7 +243,7 @@ steps:
     page: report
     target: report.writesPdf
     check: checked:report.writesPdf=true
-    tab: tools
+    tab: basic
   explain: 'Only the app writes the PDF. In Python, save the fitted project with `project.save()` first: it writes to the
     `lbco_report` copy of step 1. The command line has saved it in `lbco` already. Then, in the app, open the **Project**
     page, press **Load project** under **Get started**, choose **Open project folder…** and pick that folder, `lbco_report`
@@ -276,7 +276,7 @@ steps:
     page: report
     target: report.writesCif
     check: checked:report.writesCif=true
-    tab: tools
+    tab: basic
 - id: step-09
   action: Save the report with chart libraries embedded.
   interfaces:
@@ -294,13 +294,14 @@ steps:
     page: report
     target: report.embedLibraries
     check: checked:report.embedLibraries=true
-    tab: tools
+    tab: basic
   - title: Save the report
-    text: 'Click **Save report**. On desktop, edi writes the files to the project''s `reports` folder. In the browser, it
-      downloads a ZIP with the three files.'
+    text: Click **Save report**. On desktop, edi writes the files to the project's `reports` folder. In the browser, it downloads
+      a ZIP with the three files.
     page: report
     target: report.save
-    tab: tools
+    tab: basic
+    check: report-saved
   - title: Check the exported files
     text: Wait for the file names beside **HTML**, **PDF** and **CIF** under **Export**. Check that all three files are in
       the `reports` folder or the downloaded ZIP before going on.
@@ -309,7 +310,7 @@ steps:
     reads:
     - report.path.pdf
     - report.path.cif
-    tab: tools
+    tab: basic
   note: Python and the command line save the HTML and the CIF; only the app writes the PDF.
 - id: step-10
   action: Open the HTML file.
@@ -397,7 +398,7 @@ steps:
       reads 1.29685 and `_edi_fit_result.prof_wr_factor` 0.0722913: the report''s reduced χ², 1.30, and Rwp, 7.23 %.'
     page: report
     target: report.path.cif
-    tab: tools
+    tab: basic
   - title: Find the La displacement in the report
     text: Scroll up in the report preview to **Structures › lbco › Atom sites** until the heading and the La row show. Compare
       La with the CIF. Its B iso is 0.52(3) Å² in both.

@@ -334,7 +334,9 @@ EaComponents.ListView {
     // table (the owner, 2026-11-23; the layout check's limit).
     readonly property real contentGap: AppSizes.tableCellMargin * 2 + EaStyle.Sizes.tableColumnSpacing
     readonly property real columnSpacing: EaStyle.Sizes.tableColumnSpacing
-    property var columns: kindModel ? columnKinds.map((kind, index) => typeof kind === "number" ? kind : kind === "index" ? numberColumnWidth : kind === "control" ? controlColumnWidth + (index < columnKinds.length - 1 ? AppSizes.tableCellMargin : 0) : kind === "mark" ? AppSizes.tableControlWidth : -1) : []
+    property var columns: kindModel ? columnKinds.map((kind, index) => typeof kind === "number" ? kind : kind === "index" ? numberColumnWidth : kind === "control" ? (pitchedButtons ? AppSizes.iconButtonPitch - columnSpacing : controlColumnWidth + (index < columnKinds.length - 1 ? AppSizes.tableCellMargin : 0)) : kind === "mark" ? AppSizes.tableControlWidth : -1) : []
+    // A row ending in icon buttons alone: they stand the app bar's pitch apart (AppSizes.iconButtonPitch).
+    property bool pitchedButtons: false
     // A row button's box, as wide as a button in a data cell, and the cell margins that part it from its neighbours; the
     // last one ends at its column's edge (T1, T3). A mark's column is its icon's and the margins.
     readonly property real controlColumnWidth: EaStyle.Sizes.tableRowHeight - 4 + AppSizes.tableCellMargin
@@ -436,8 +438,8 @@ EaComponents.ListView {
     // The column margin is separate from the cell's own measured insets (ADR-0029).
     // A kind-model table's columns are at their content's width with no margin (the cell's inset is its padding).
     autoColumnPadding: kindModel ? 0 : EaStyle.Sizes.tableColumnSpacing * 3
-    // Keep trailing controls at the right edge. Without them the unused width
-    // stays outside the columns, including while a scrolled row is being created.
+    // A final name can use the rest of the row. With trailing controls, the
+    // last data column holds the spare space before them.
     readonly property int fillerIndex: {
         if (equalColumns || spreadColumns.length > 0 || !kindFloors)
             return -1;
@@ -448,7 +450,7 @@ EaComponents.ListView {
                 if (kind === "control")
                     trailingControl = true;
                 else if (typeof kind === "number" ? kind > 0.5 : kind !== "index" && !kindIsControl(kind))
-                    return trailingControl ? index : -1;
+                    return trailingControl || kind === "name" ? index : -1;
             }
             return -1;
         }
@@ -484,7 +486,10 @@ EaComponents.ListView {
     // table of every page (ADR-0102: hidden views do no work, the owner, 2026-11-23); shown again, it takes the width
     // it then has.
     readonly property var ruledWidths: visible ? ApplicationInfo.tableColumnWidths() : columnWidths
-    onRuledWidthsChanged: ApplicationInfo.tableApplyRuledWidths(false)
+    // Hidden, the rule is the widths themselves; applying them would write the value it is read from (a binding loop
+    // after a row load in Experiments).
+    onRuledWidthsChanged: if (visible)
+        ApplicationInfo.tableApplyRuledWidths(false)
     // The spare width the last data column holds after its content, as empty space before the row buttons: its
     // cells keep their text where it fits, a right-aligned number by its neighbours.
     property real fillerWidth: 0
@@ -604,6 +609,14 @@ EaComponents.ListView {
         onTriggered: table.refit()
     }
     property int measureRun: 0
+    // The rows a measure started with. The view reports a new count late, often after they were measured: that report is
+    // no new content.
+    property int measuredCount: -1
+    property int measuredRevision: -1
+    onMeasureRunChanged: {
+        measuredCount = count;
+        measuredRevision = modelRevision;
+    }
     property var measuredWidths: null
     function measureRows(run, from) {
         ApplicationInfo.tableMeasureRows(run, from);
@@ -657,7 +670,8 @@ EaComponents.ListView {
             delegate: table.delegate
         }
     }
-    // A new layout of the flex columns measures the rows again; a fixed column's new width only works out the rule again.
+    // A column that comes, goes or turns flexible measures the rows again, unless it holds only controls; a fixed
+    // column's new width only works out the rule again.
     property string flexLayout: ""
     onColumnsChanged: ApplicationInfo.tableColumnLayoutChanged()
     // The spare width follows the columns: the last data column's cells take it as padding after their content.
@@ -668,7 +682,8 @@ EaComponents.ListView {
     }
     onCountChanged: {
         snapIntoBounds();
-        ApplicationInfo.tableColumnsChanged(false);
+        if (!measureRunning || count !== measuredCount || modelRevision !== measuredRevision)
+            ApplicationInfo.tableColumnsChanged(false);
         Qt.callLater(repairRows);
         // Nothing else asks: the table's own height, which would, waits for its room (T7).
         Qt.callLater(readRowHeights);

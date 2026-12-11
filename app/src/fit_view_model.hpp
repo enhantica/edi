@@ -14,6 +14,7 @@
 #include <QtQml/qqmlregistration.h>
 #include <cstdint>
 #include <deque>
+#include <chrono>
 #include <memory>
 #include <functional>
 #include <map>
@@ -27,6 +28,7 @@
 #include "edi/scan.hpp"
 #include "edi/worker.hpp"
 #include "row_table_model.hpp"
+#include "time_left.hpp"
 
 namespace edi_app {
 
@@ -178,12 +180,20 @@ class FitViewModel : public QObject {
     // is its key (recorded_outcome), empty while a fit runs.
     Q_PROPERTY(QString iterations READ iterations NOTIFY iterationsChanged)
     Q_PROPERTY(QString elapsed READ elapsed NOTIFY elapsedChanged)
+    Q_PROPERTY(QString workStage READ workStage NOTIFY workStageChanged)
+    Q_PROPERTY(int workDone READ workDone NOTIFY workDoneChanged)
+    Q_PROPERTY(int workTotal READ workTotal NOTIFY workTotalChanged)
+    // What the status bar says of a running fit: Preparing, Fitting with its iteration, Finishing, each once and in
+    // order. A stage inside one of them is named, with its count, only while it has run for over two seconds
+    // (longStage).
+    Q_PROPERTY(QString stepText READ stepText NOTIFY stepTextChanged)
+    Q_PROPERTY(bool longStage READ longStage NOTIFY longStageChanged)
     Q_PROPERTY(QString goodnessOfFit READ goodnessOfFit NOTIFY goodnessOfFitChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString outcome READ outcome NOTIFY outcomeChanged)
     Q_PROPERTY(edi_app::FitResultListModel* results READ results CONSTANT)
     // A running scan (S3): the share of its files processed (fitted or skipped), the bar's text (count, percent, the
-    // file just fitted) and the time left at the pace so far.
+    // file just fitted) and the time left at its recent pace.
     Q_PROPERTY(double scanProgress READ scanProgress NOTIFY scanProgressChanged)
     Q_PROPERTY(int scanProcessed READ scanProcessed NOTIFY scanProcessedChanged)
     Q_PROPERTY(int scanFitted READ scanFitted NOTIFY scanFittedChanged)
@@ -210,6 +220,9 @@ class FitViewModel : public QObject {
     bool running() const { return running_; }
     // Internal native adapter: actual worker admission is independent of UI publication.
     bool nativeRunning() const noexcept { return job_ && job_->running(); }
+    bool nativeActive() const noexcept {
+        return nativeRunning() || (waiting_for_data_ && native_completion_) || (scan_ending_ && scan_ending_->completion);
+    }
     void startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt = 0);
     // The assistant's standard fitting sequence (edi ADR-0124): the same native start, adopted once as one fit.
     void startNativeSequence(edi::FitSequenceOptions options, std::function<void(const edi::FitReport&, bool)> completion,
@@ -269,6 +282,11 @@ class FitViewModel : public QObject {
     bool canUndo() const { return can_undo_; }
     QString iterations() const { return iterations_; }
     QString elapsed() const { return elapsed_; }
+    QString workStage() const;
+    int workDone() const { return work_progress_ ? static_cast<int>(work_progress_->done) : 0; }
+    int workTotal() const { return work_progress_ ? static_cast<int>(work_progress_->total) : 0; }
+    QString stepText() const { return step_text_; }
+    bool longStage() const { return work_progress_.has_value(); }
     QString goodnessOfFit() const { return goodness_of_fit_; }
     QString status() const { return status_; }
     QString outcome() const { return outcome_; }
@@ -279,6 +297,7 @@ class FitViewModel : public QObject {
     QString scanFiles() const { return QStringLiteral("%1/%2").arg(scan_.fitted).arg(scan_.files); }
     int scanOk() const { return scan_.ok; }
     int scanFailed() const { return scan_.failed; }
+    const ScanSummary& scanCounts() const { return scan_; }
     // A scan project's results: the status bar's summary and the results window show the run as a whole, unless
     // `scan_last` is false (a single fit on a dataset came after the run, and its own record is shown).
     void showScan(const ScanSummary& summary, bool scan_last);
@@ -333,7 +352,7 @@ class FitViewModel : public QObject {
     // its pending acceptance or a stopped rollback is outstanding. The project refuses every other edit and every
     // save meanwhile (ProjectViewModel::criticalEditRefusal, saveRefusal).
     bool trialOpen() const noexcept {
-        return presenting_ || static_cast<bool>(native_completion_) ||
+        return presenting_ || static_cast<bool>(native_completion_) || (scan_ending_ && scan_ending_->completion) ||
                (accepted_fit_ && ((candidate_ && assistant_busy_) || stop_rollback_ || pending_accept_));
     }
     // Whether the assistant is working a turn: the lock holds a candidate only then. Between turns the user may act,
@@ -370,6 +389,11 @@ class FitViewModel : public QObject {
     void canUndoChanged();
     void iterationsChanged();
     void elapsedChanged();
+    void workStageChanged();
+    void longStageChanged();
+    void workDoneChanged();
+    void workTotalChanged();
+    void stepTextChanged();
     void goodnessOfFitChanged();
     void statusChanged();
     void outcomeChanged();
@@ -406,12 +430,15 @@ class FitViewModel : public QObject {
     void showFrame();
     void ended(const edi::FitReport& report);
     void presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt);
-    void startImpl(std::uint64_t attempt);
+    void startNativeFit(std::optional<edi::FitSequenceOptions> sequence,
+                        std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt);
+    void startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence = std::nullopt);
+    void startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
+    void startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
+    void finishDataWait(edi::FitStatus status, const QString& reason);
     friend class ProjectViewModel;
     // Fixed correlation only: never a history of attempts or a scientific snapshot.
     std::uint64_t beginAttempt() noexcept;
-    // Set by startNativeSequence for the start it makes, and taken by that start.
-    std::optional<edi::FitSequenceOptions> sequence_options_;
     // The project as an adopted sequence found it, until the project's Undo history takes it.
     std::shared_ptr<const edi::Project> sequence_before_;
     void invalidateFitUndo() noexcept { undo_attempt_ = history_attempt_ = 0; }
@@ -453,6 +480,12 @@ class FitViewModel : public QObject {
     std::function<void(const edi::FitReport&, bool)> native_completion_;
     void scanStarted(const edi::ScanPreamble& preamble);
     void fileCompleted(const edi::ScanFileRecord& record);
+    // Every file fitted since the last delivery: each one's row and point taken, then the counts, the progress and the
+    // followed file shown once, for the last.
+    void filesCompleted(const std::vector<edi::ScanFileRecord>& records);
+    // One file's row taken into `counts`; false when the index refused it (nothing more is published then).
+    bool takeFile(const edi::ScanFileRecord& record, ScanSummary& counts);
+    void showFileTaken(const edi::ScanFileRecord& record, const ScanSummary& counts);
     // A followed file's pattern, as its fit left it.
     void scanFrame(const std::string& file, const edi::FitFrame& frame);
     // Follow asks for the next finished file's pattern once the one before is shown and kFollowIntervalMs has
@@ -472,6 +505,7 @@ class FitViewModel : public QObject {
         int projection_dataset = -1;
         std::uint64_t attempt = 0;
         std::uint64_t preview_generation = 0;
+        std::function<void(bool)> completion;
     };
 #if EDI_UI_INSTRUMENTATION
     QJsonObject trace_scan_completion_;
@@ -488,6 +522,7 @@ class FitViewModel : public QObject {
     void setProgress(const QString& iterations, const QString& goodness, const QString& status,
                      const QString& outcome = QString());
     void setElapsed(const QString& elapsed);
+    void setWorkProgress(std::optional<edi::FitWorkProgress> progress);
     // The status bar's fit items and the results table from the result the project records (a project
     // opened with one).
     void showRecord();
@@ -496,7 +531,6 @@ class FitViewModel : public QObject {
     edi::Project& project_;
     std::uint64_t collection_wait_ = 0;  // the newest fit waiting for collection data
     bool waiting_for_data_ = false;
-    bool data_prepared_ = false;  // the start that follows a preparation it asked for
     void setWaitingForData(bool waiting);
     ProjectViewModel& owner_;
     std::unique_ptr<edi::FitJob> job_;
@@ -540,7 +574,25 @@ class FitViewModel : public QObject {
     bool viewReady() const;
     // The running fit's clock, shown once a second.
     QElapsedTimer clock_;
+    int fit_iteration_ = 0;     // the running fit's last iteration, of a run of several fits
+    int past_iterations_ = 0;   // and all those of the run's fits before it
+    std::chrono::steady_clock::time_point scan_began_;  // the files' end times are told on this clock
+    double sinceScanBegan(std::chrono::steady_clock::time_point at) const;
     QTimer clock_timer_;
+    std::optional<edi::FitWorkProgress> work_progress_;  // a long stage's
+    // The fit's step as the status bar names it, and the stage inside it that has run for two seconds.
+    enum class FitStep { Preparing, Fitting, Finishing };
+    void startFitStep(FitStep step);
+    void syncScanText();
+    QString longStageText() const;
+    void syncStepText();
+    FitStep fit_step_ = FitStep::Preparing;
+    QTimer stage_timer_;
+    QString step_text_;
+    // The running scan's time left, told once a second.
+    void showTimeLeft();
+    void clearTimeLeft();
+    TimeLeft time_left_;
     bool running_ = false, available_ = false, can_undo_ = false, following_ = true, measured_ = false;
     bool can_reset_ = false;
     bool scan_mode_ = false;
@@ -548,10 +600,9 @@ class FitViewModel : public QObject {
     bool parametric_ = false;
     int round_done_ = 0;
     bool any_undefined_su_ = false;
-    // The running scan: the files already fitted when it started (a continued scan), for its pace.
-    int scan_resumed_ = 0;
     bool scan_index_refused_ = false;  // this run's index refused and the refusal was shown
     bool scan_refused_ = false;        // the results shown are the last accepted, the read after them refused
+    QString scan_counts_text_;  // the files done and the last one, in scan_text_
     QString scan_text_, eta_;
     double chi_before_ = 0.0;
     QString unavailable_reason_, iterations_, elapsed_, goodness_of_fit_, status_, outcome_;

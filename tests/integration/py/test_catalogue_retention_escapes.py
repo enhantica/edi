@@ -83,7 +83,7 @@ def test_catalogue_projection_refuses_every_retained_input_escape(
             stream.write('\n' + tag + ' "wrong or duplicate"\n')
     elif damage == 'science':
         with experiment.open('a') as stream:
-            stream.write('\n_peak.cutoff_fwhm 3.125\n')
+            stream.write('\n_peak_profile.cutoff_widths 3.125\n')
     elif damage == 'data':
         target = next(project.rglob('*.dat'), experiment)
         with target.open('a') as stream:

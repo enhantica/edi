@@ -52,6 +52,32 @@ struct ScanDatasets {
 /// The datasets of `project`'s declared scan (crysta::sequential_scan_files). Throws with the driver's message on
 /// an undeclared scan, a project with no directory, a missing directory or no matching file.
 ScanDatasets scan_datasets(const Project& project);
+/// Copies a scan's data file into `directory` and returns the copy's name. A GSAS data file becomes a text file
+/// `<stem>.xye` of x, y and s.u., with its title and comments and, where it gives them, the lines
+/// `TEMP <K>` and `# detector_twotheta=<degrees>`; any other file is copied as it is. With `whole_name` the text file is
+/// `<name>.xye`, so files that differ in their extension alone stay apart. `as` stands for
+/// the file's own name in the copy's, when given. Throws IoError naming the file when it cannot be read or copied, holds several banks, or its name is taken in `directory`.
+std::string copy_scan_file(const std::string& from, const std::string& directory, BeamModeEnum beam_mode, bool whole_name = false,
+                           const std::string& as = {});
+/// Why the files are not of one kind, or empty: some are GSAS data files by what they hold, and the others are not. The first
+/// file of the smaller part is named.
+std::string mixed_files_refusal(const std::vector<std::string>& paths);
+/// Why a scan of separate files cannot read the one at `path`, or empty: a GSAS data file (gsas_data_refusal), or a NeXus
+/// or HDF5 file, which is read as one pattern of an experiment or as a series in one file (ADR-0130).
+std::string scan_file_refusal(const std::string& path);
+/// Why the measured files of one folder are no scan, or empty: a scan takes one kind of file, text or GSAS. The file that differs
+/// is named, with scan_file_refusal's reason where it has one. What a file holds counts, not its extension alone.
+std::string scan_folder_refusal(const std::vector<std::string>& paths);
+/// Throws scan_file_refusal's text for the first such file of `project`'s declared scan, every file checked: each way a
+/// project takes a scan asks this before it does, and a fit before it starts. Nothing for a project without a scan, with
+/// an HDF5 series, or whose files cannot be listed, which no reader reaches either. `stop` ends it early.
+void check_scan_files(const Project& project, const std::function<bool()>& stop = {});
+/// check_scan_files for a scan or a series being loaded, and each text file also needs a row the scan can read: a file with
+/// only a header is named here, before the project takes any. A fit does not ask it, so a saved scan keeps fitting the
+/// files before such a one.
+void check_new_scan_files(const Project& project, const std::function<bool()>& stop = {});
+/// The datasets of `project`'s scan as `demand`'s file list names them, before the project reads from it.
+ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand);
 
 /// Finishes or undoes a parametric fit's publication of `directory`'s results that a crash interrupted;
 /// nothing when none was. Throws when the folder cannot be changed.
@@ -256,16 +282,53 @@ std::vector<std::string> declare_series_of_joint_fits(Project& project, const st
                                                       const std::vector<SeriesGroup>& groups,
                                                       const std::string& set_id);
 
-/// The rule crysta's series driver holds each `analysis/results_experiments.csv` row of a recorded point to before it
-/// resumes (crysta::SeriesRowRule), made from the project as fit_scan hands it over: the full read, a live row and every
-/// read of a point's rows hold the file to this one rule, so the app accepts exactly what Continue accepts. Copies share
-/// it; a default one is no rule (not a series).
+/// The files of a series given to the detector banks a project already has (edi ADR-0135): grouped by name as above,
+/// then each group to the bank its GSAS headers' detector angle names (match_detector_banks).
+struct SeriesBank {
+    std::string experiment;
+    std::optional<double> angle;  ///< detector_angle of the experiment
+};
+struct BankSeries {
+    std::vector<SeriesGroup> groups;  ///< one per bank, in the banks' order
+    struct LeftOut {
+        SeriesGroup group;
+        std::optional<double> angle;  ///< empty when the files state none
+    };
+    std::vector<LeftOut> left_out;  ///< the groups of no bank
+};
+/// Throws std::invalid_argument when a bank gets no group, a match is unclear, or the files of one group state
+/// different angles. Only the files' headers are read.
+BankSeries group_series_by_bank(const std::vector<SeriesBank>& banks, const std::string& folder,
+                                const std::vector<std::string>& names);
+
+/// Declares `project` a series over the folder `data_dir`, its experiments as they are, in order, each reading its
+/// group's file pattern. No data file is read.
+void declare_series_on_banks(Project& project, const std::string& data_dir, const std::vector<SeriesGroup>& groups);
+
+/// Writes the one bank of the GSAS file `from` into `directory` as `<stem>.xye` with copy_scan_file, its rows and
+/// uncertainties checked as a scan's, and returns that name: the fit of a series reads plain columns. `whole_name`
+/// keeps the extension, `<name>.xye`, for groups that only their extensions tell apart; `as`, when given, is the name
+/// to write instead of the source's, as in copy_scan_file.
+std::string copy_gsas_point(const std::string& from, const std::string& directory, bool whole_name = false,
+                            const std::string& as = {});
+
+/// The rule that reads each point's temperature from the `TEMP <K>` line of its file, which may be absent.
+SequentialExtractRule temperature_rule(const std::string& id);
+
+/// After measured data replaced `before` in `experiment`: the scales and the background follow when the new intensities
+/// are per µs and the old ones were FullProf's, per ms (ADR-0096). Returns whether they did.
+bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before);
+
+/// Crysta's series layout for the current model and its historical result names. The current header and refusal rule
+/// describe a fit now. Recorded names describe the columns a saved fit actually wrote. Copies share the model layout.
 class SeriesBankRule {
    public:
     SeriesBankRule() = default;
     explicit SeriesBankRule(const Project& project);
     bool empty() const { return rule_ == nullptr; }
     const std::vector<std::string>& header() const;
+    std::vector<std::vector<std::string>> recorded_columns(const std::vector<std::string>& stored_header) const;
+    std::vector<std::string> recorded_point_columns(const std::vector<std::string>& stored_header) const;
     /// Why `row` is refused, empty when it is admitted; `point_files`: the point's file of each experiment, project
     /// order; `succeeded`: the point's results.csv row records success.
     std::string refusal(const std::vector<std::string>& row, const std::vector<std::string>& point_files,
@@ -275,9 +338,8 @@ class SeriesBankRule {
     struct Rule;
     std::shared_ptr<const Rule> rule_;
 };
-/// What a reader of a series point's rows knows from the results index: the rule, the point's files, whether
-/// results.csv records the point and whether its fit succeeded. A recorded point's rows must all be there and keep the
-/// rule; an unrecorded point's rows are a torn tail and are not read.
+/// The model's name resolver, the point's files and its result status. A recorded point must have one valid row for
+/// each bank. Rows of a point that results.csv does not record are a torn tail.
 struct SeriesPointCheck {
     SeriesBankRule rule;
     std::vector<std::string> files;
@@ -376,6 +438,10 @@ const BraggPdExperiment* hdf5_series_experiment(const Project& project);
 /// data cache. Throws std::invalid_argument when the file is missing or not yet downloaded, or does not hold the
 /// member as a series on the experiment's axis.
 std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& project);
+/// A linked scan read on demand, for its fit: its listing from the file list, each file (or each point's files) made
+/// local just before the fit reads it (the owner, 2026-12-09). Null for any other scan.
+std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& project,
+                                                             const std::function<bool()>& cancelled = {});
 
 /// Makes an opened HDF5 series' template hold its template point (the saved key, else the first point), once the
 /// project is whole; nothing for a project without a series, a template that holds data, or a linked series whose file
@@ -397,8 +463,17 @@ SequentialFitConfig scan_runtime_config(const Project& project);
 /// through `online::prepare_files` with the members `members` lists and `fetch` reads. Then every file must be
 /// selected by exactly one of the saved patterns. Sets `Project::linked_scan_folder` and answers it. Throws
 /// online::Unreachable when the files cannot be reached, std::invalid_argument naming the file or field otherwise.
+/// A scan read on demand is given to `listed` once its file list is checked, before any of its files is read.
+/// The demand a project's scan was read through before, with the hold on its folder: a new preparation of the same
+/// checked list carries it on, so the requests already out in its slots are the ones it waits for.
+struct PreviousScanDemand {
+    std::shared_ptr<ScanDemand> demand;
+    std::shared_ptr<const void> hold;
+};
 std::string prepare_scan(Project& project, const std::function<std::vector<online::ListedFile>()>& members,
-                         const online::MemberFetch& fetch);
+                         const online::MemberFetch& fetch,
+                         const std::function<void(const std::shared_ptr<ScanDemand>&)>& listed = {},
+                         const PreviousScanDemand& previous = {});
 
 /// Makes `file` the template dataset: the template experiment's data becomes that file's, read as the driver reads
 /// it, and `_sequential_fit.template_file` names it. No parameter changes; a refusal changes nothing.

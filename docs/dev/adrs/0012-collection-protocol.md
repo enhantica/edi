@@ -61,8 +61,9 @@ lens plane, and upstream R15.
    verbs return `None`; `keys`/`values`/`items` are lazy iterators over live storage; `names` is
    the anchor's **list** — `list(self.keys())`, a fresh projected snapshot of immutable keys on
    every read, so mutating a snapshot never reaches live storage and a fresh projection ignores
-   it. `Experiments.create` delegates to the committed Python
-   `ExperimentFactory.from_scratch`.
+   it. `Experiments.create` delegates to `ExperimentFactory.from_scratch`. Importing a CIF or Edi experiment
+   requires an unused name. The in-place collection operations keep their usual replacement behaviour for
+   experiments without an instrument calibration (ADR-0129).
 3. **The unkeyed vectors stop being copies without becoming keyed.** `background` is a live
    positional view (R12: the upstream id is adapted to list position) with its replacement
    setter kept as the population verb until; `excluded_regions` reads as an immutable tuple
@@ -80,25 +81,27 @@ lens plane, and upstream R15.
 - The construction path `Project(structure, experiment)` is RETIRED: construction is
   `Project(name=…)` on top of this protocol, and population goes through the collections (whose
   singular
-  `structure`/`experiment` setters keep the copy-in value isolation).
+  `structure`/`experiment` setters keep the copy-in value isolation). Use a new experiment to install a file
+  calibration or to keep an existing calibrated experiment alongside it (ADR-0129).
 - A collection mutation never invalidates a held item or leaf; a long-lived view keeps its owner
   alive — retained-reference semantics, not dangling pointers.
-- The copy-out/mutate/write-back idiom (`examples/fit_lbco_hrpt.py`) is retired: mutations
-  through views reach the model directly.
+- Mutations through live views reach the model directly.
 
 
 ### Linked data and reflection getters use the public lifetime policy
 
 FIRST is this ADR's immediate-lender lifetime rule and the existing public
 nb::keep_alive<0,1> registrations for collection views, peak and extinction nodes.
-Experiment.data returns a leaf copy linked to its original experiment/data epoch;
-refln returns either a live single-crystal view or linked powder reflection data.
+Experiment.data returns a leaf copy linked to its original experiment/data epoch. Column writes
+reach the data node while it is current. Assigning `PdCwlData` or `PdTofData` replaces the node and
+leaves any held data views detached. `refln` returns either a live single-crystal view or linked
+powder reflection data.
 All of these borrowers must retain the experiment wrapper, never the reverse.
 
 The data and reflection getters now declare that same public keep_alive policy
 instead of invoking nanobind's internal detail::keep_alive manually. The writable
-data property's annotation is wrapped in for_getter, so its original replacement
-setter gains no new lifetime edge. A None data result retains nothing. The
+data property's annotation is wrapped in for_getter, so the replacement setter gains no lifetime
+edge. A None data result retains nothing. The
 reflection policy covers both beam modes and both single-crystal/powder returns;
 source linking, epoch/current-computation handling, copying and reads are exact.
 

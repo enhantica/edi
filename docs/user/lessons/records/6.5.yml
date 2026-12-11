@@ -125,9 +125,9 @@ steps:
     check: page:analysis
   - title: Find the scan selector
     text: 'The example comes with its scan loaded: the selector above the chart picks one of its 73 files. For your own scan,
-      open **Load** and choose **Folder as a series…** in **Experiments** on the Experiment page.'
+      click **Load experiment** and choose **Folder as a series…** in **Experiments** on the Experiment page.'
     page: analysis
-    target: mainArea.blocks.box
+    target: mainArea.datasets.box
 - id: step-03
   action: Select the template dataset.
   explain: The template is `latp_312.dat`, the last file by name. The scan runs in reverse, from `latp_312.dat` down to `latp_240.dat`.
@@ -143,10 +143,10 @@ steps:
   - cli
   callouts:
   - title: Find the template
-    text: 'The first file, **latp_312.dat**, carries the **Start** mark in the selector: it is the template, whose fitted
-      values the scan starts from. The **Start** column of the **Experiments** table on the Experiment page moves the mark.'
+    text: 'The first file, **latp_312**, carries the **Start** mark in the selector: it is the template, whose fitted values
+      the scan starts from. The **Start** column of the **Experiments** table on the Experiment page moves the mark.'
     page: analysis
-    target: mainArea.blocks
+    target: mainArea.datasets.box
 - id: step-04
   action: Fit the template.
   python: '# Fit the template alone: set the mode to single
@@ -241,7 +241,7 @@ steps:
     page: analysis
     target: fit.results.list
   - title: Judge the template fit
-    text: 'In the **bm01** row, **Rexp**, the best Rwp the uncertainties allow, is about 4×10⁻⁴ %: the uncertainties are tiny,
+    text: 'In the **bm01** row, **Rexp**, the best Rwp the uncertainties allow, is about 0.0004 %: the uncertainties are tiny,
       so the reduced χ² is huge even for a close fit. Judge the fit by **Rwp**, the weighted misfit, about 4.5 %, which one
       common factor on every uncertainty leaves unchanged, and by **Rp**, about 3.9 %.'
     page: analysis
@@ -252,8 +252,8 @@ steps:
     target: fit.results.ok
     check: results-closed
   explain: 'The template fits 3114 of the 3163 points it loads: the others are in the excluded regions, 0° to 3.8° and 62.3°
-    to 180°. The s.u. in these files are tiny, about 1.8×10³ on an intensity near 10⁹. The reduced χ², about 1.42×10⁸, compares
-    the misfit with the s.u.: the typical misfit is about 1.2×10⁴ times the s.u., the square root of 1.42×10⁸. It grows as
+    to 180°. The s.u. in these files are tiny, about 1800 on an intensity near 10⁹. The reduced χ², about 1.42×10⁸, compares
+    the misfit with the s.u.: the typical misfit is about 12000 times the s.u., the square root of 1.42×10⁸. It grows as
     the s.u. shrink, so here it says that the s.u. are much smaller than the misfit, not how good the model is. Rwp, about
     4.5 %, also weighs each point by its s.u., but one common factor on every s.u. cancels in its ratio: it depends only on
     how the s.u. compare from point to point. Rp, about 3.9 %, does not use the s.u.: it is the sum of |measured − calculated|
@@ -352,7 +352,8 @@ steps:
   - title: Read the scan results
     text: 'The scan results open. **Files fitted** reads 73/73, **Converged** 73 and **Failed** 0: every file''s fit ended
       normally. Converged does not mean the model fits. Read **Rwp range**, about 2.8 % to 4.7 %, and **Rp range**, about
-      2.5 % to 4.0 %, for the fit quality. The reduced χ² range is huge because the uncertainties are tiny, as for the template.'
+      2.5 % to 4.0 %, for the fit quality. **Points skipped** counts the points a fit leaves out because their intensity is
+      negative. The reduced χ² range is huge because the uncertainties are tiny, as for the template.'
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -444,7 +445,7 @@ steps:
     tab: basic
     check: menu:project.saveAs.folder
   - title: Save as a project folder
-    text: Choose **As project folder…**.
+    text: Choose **As project folder…**
     page: project
     target: project.saveAs.folder
     tab: basic
@@ -457,9 +458,8 @@ steps:
     tab: basic
     check: saved-as:latp_scan
   - title: Check the location
-    text: '**Location** now ends in `latp_scan`: the open project is that folder on disk, with its scan results. The status
-      bar then reads **Outdated** although no parameter changed; the counts beside it, 73/73 and 73 converged, are still those
-      of this scan. Next: lesson 6.6, Series of joint fits.'
+    text: '**Location** now ends in `latp_scan`: the open project is that folder on disk, with its scan results. The counts
+      in the status bar, 73/73 and 73 converged, are those of this scan. Next: lesson 6.6, Series of joint fits.'
     page: project
     target: project.location
     tab: basic

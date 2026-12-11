@@ -50,16 +50,33 @@ def test_every_selector_caller_has_a_behavior_witness():
         for kind, body in qml_objects(path.read_text()):
             if kind.rsplit('.', 1)[-1] == 'SelectorField':
                 raw = dict(properties(body))['objectName']
-                names.append(
-                    raw[1 : raw.index('${')] + '*' if raw.startswith('`') else json.loads(raw)
-                )
+                if path.stem == 'ExperimentTypeGroup' and raw.startswith('`${row.objectName}.'):
+                    dialog = path.with_name('ExperimentTypeDialog.qml').read_text()
+                    assert 'experiments.typeDialog.type' in dialog, (
+                        'Experiment type caller names use the shared group inside the Type popup'
+                    )
+                    suffix = raw.removeprefix('`${row.objectName}').removesuffix('`')
+                    names.append('experiments.typeDialog.type' + suffix)
+                else:
+                    names.append(
+                        raw[1 : raw.index('${')] + '*' if raw.startswith('`') else json.loads(raw)
+                    )
         if names:
             expected[path.relative_to(ROOT).as_posix()] = sorted(names)
     actual = {record['path']: sorted(record['names']) for record in RECORDS}
+    create_case = (ACTORS / 'tst_experiment_datasets.qml').read_text()
+    structure_names = [
+        'structures.createDialog.type.calculation',
+        'structures.createDialog.type.structure',
+    ]
+    assert 'function test_create_structure_selectors()' in create_case and all(
+        f'"{name}"' in create_case for name in structure_names
+    ), 'The live Create structure popup exercises both named SelectorField callers'
+    actual['app/qml/Pages/Structure/StructureTypeDialog.qml'] = structure_names
     assert actual == expected, (
         'Every SelectorField declaration, including dynamic callers, has an actual caller witness'
     )
-    assert len(actual) == len(RECORDS), (
+    assert len(actual) == len(RECORDS) + 1, (
         'Each caller component has one unambiguous behavior fixture'
     )
 

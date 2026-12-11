@@ -472,7 +472,7 @@ TestCase {
             typeName("");
             state.query = "";
         } else if (data.action === "undo") {
-            const parameter = Probe.rows(Session.project.parameters).map(row => row.parameter).find(item => item.blockName === state.block && item.uid === "peak.rise_alpha_0");
+            const parameter = Probe.rows(Session.project.parameters).map(row => row.parameter).find(item => item.blockName === state.block && item.uid === "instrument_profile.rise_alpha_0");
             verify(parameter !== undefined, "Undo reaches the independently named bank's alpha parameter");
             verify(Session.project.setParametersFree([parameter], !parameter.free), "The pre-undo free change creates a real restoration record");
             const undo = Ui.control(Probe, appWindow, "appBar.button.undo");

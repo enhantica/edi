@@ -46,13 +46,14 @@
     shot("09-experiment-import", "experiment", "Create an experiment for the measurement",
         ["appBar.tab.experiment", "sideBar.tab.basic", "expand:group.experiments"],
         ["experiments.create"]);
+    // Create experiment asks the type in its dialog, then Create makes the experiment.
     shot("09-experiment-type", "experiment", "Choose the sample form, beam mode and probe before loading data",
-        ["experiments.create"].concat(select("experimentType.sampleForm", capture.fixture.values.sampleForm[0]),
-          select("experimentType.beamMode", capture.fixture.values.beamMode[0]),
-          select("experimentType.radiationProbe", capture.fixture.values.probe[0])),
-        ["experimentType"]);
+        ["experiments.create"].concat(select("experiments.createDialog.type.sampleForm", capture.fixture.values.sampleForm[0]),
+          select("experiments.createDialog.type.beamMode", capture.fixture.values.beamMode[0]),
+          select("experiments.createDialog.type.radiationProbe", capture.fixture.values.probe[0])),
+        ["experiments.createDialog.type"]);
     shot("guide-experiment-calculation-range", "experiment", "Set the calculation range before any data are loaded",
-        ["reveal:group.data_range", "expand:group.data_range"], ["group.data_range"]);
+        ["choose:Create", "reveal:group.data_range", "expand:group.data_range"], ["group.data_range"]);
     shot("09-experiment-data", "experiment", "Load the measured angle, intensity and uncertainty columns: the popup asks the wavelength and offers the automatic starting steps",
         ["reveal:group.experiments", "expand:group.experiments", "import-data:" + capture.dataFile],
         ["dataLoad.essential.instrument.setup_wavelength", "dataLoad.excludedRegions", "dataLoad.background", "dataLoad.scale"]);
@@ -130,7 +131,7 @@
     panel("guide-structure-atoms", "structure", "basic", "group.atom_site", "Inspect atom sites, coordinates and occupancies", ["atomSites.list"]);
     panel("guide-structure-displacement", "structure", "basic", "group.atom_site_aniso", "Inspect anisotropic atomic displacement", ["group.atom_site_aniso"]);
     panel("guide-structure-create", "structure", "basic", "group.structures", "Load, create or duplicate a structure", ["structures.load", "structures.create", "structures.duplicate"]);
-    panel("guide-experiment-data", "experiment", "basic", "group.experiments", "Select an experiment or load measured data", ["experiments.list", "experiments.file.0"]);
+    panel("guide-experiment-data", "experiment", "basic", "group.experiments", "Select an experiment or load measured data", ["experiments.list", "experiments.datasets.0"]);
     panel("guide-experiment-data-source", "experiment", "info", "group.data_source", "See which file the measured data were read from", ["group.data_source"]);
     panel("guide-experiment-create", "experiment", "basic", "group.experiments", "Load or create an experiment", ["experiments.load", "experiments.create"]);
     panel("guide-experiment-instrument", "experiment", "basic", "group.instrument", "Inspect instrument parameters", ["group.instrument"]);

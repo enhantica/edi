@@ -5,8 +5,10 @@ import hashlib
 import json
 import subprocess
 import zipfile
+from decimal import Decimal
 from pathlib import Path
 
+from tests.fixtures.experiment_blocks import historical_pin_bytes
 from tests.fixtures.path_keys import repository_key
 
 HERE = Path(__file__).parent
@@ -16,6 +18,69 @@ LATER_INPUT_CASE = 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/expected.json'
 ITERATION_CASE = 'docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/expected.json'
 BEER_CASE = 'docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/expected.json'
 BEER_REVISION = 'f1f8cd3e86a96e718cfe795c10f4daaf64d05b09'
+
+# The complete 26.19 pin documents before the ADR-0150 weight normalization.
+JOINT_WEIGHT_PINS = {
+    'pd-neut-xray-cwl_pbso4-d1a-lab': (
+        2,
+        ('1.957668856', '4.663834173'),
+        '3c7c4564b667c2ced0ee0a66d85ef582c2213632bd691ff4c100cc8b6faa4c19',
+    ),
+    'pd-neut-tof_ferrite-austenite-beer': (
+        2,
+        ('6.891212546',),
+        'f0eac2a0b676de3efd608dd47818622730e1c4d59783806ff553a0f8f09fe67d',
+    ),
+    'pd-neut-tof_ferrite-austenite-beer_joint': (
+        2,
+        ('6.926577942',),
+        'febf8000b815f865d3ab1acd371fcee31efc1943fe8cd6c8d4d60eb405976c4f',
+    ),
+    'pd-neut-tof_ho2bacuo5-wish': (
+        4,
+        ('5.732052006',),
+        '125167e351db33aa1fe492991ae41a1e4b3989745e9c63fb5e6d923fef986d0d',
+    ),
+}
+
+
+# The exact pre-grouping documents at 7ea4f0330^ and 3ebb00f78^.
+BEER_PRE_GROUPING = {
+    'pd-neut-tof_ferrite-austenite-beer': (
+        '8c46d1b83e990157b52c4e41a7b089e55ac1248bca34e94ad998aeedff96ce6f'
+    ),
+    'pd-neut-tof_ferrite-austenite-beer_joint': (
+        '9aad1bc1e560c1521fe1ab12a30ad9052bff00bb83b6583304ad09763ba30731'
+    ),
+}
+
+
+def before_joint_weight_normalization(name, data):
+    """Undo only the exact metric changes authorized by Crysta ADR-0150."""
+    path = Path(repository_key(name))
+    if len(path.parts) != 5 or path.parts[:3] != ('docs', 'user', 'cli'):
+        return data
+    if path.name != 'expected.json':
+        return data
+    change = JOINT_WEIGHT_PINS.get(path.parent.name)
+    if change is None:
+        return data
+    factor, old_values, digest = change
+    prior = data
+    for old in old_values:
+        current = f'"value": {Decimal(old) * factor},'.encode()
+        if prior.count(current) != 1:
+            return data
+        prior = prior.replace(current, f'"value": {old},'.encode(), 1)
+    prior_digest = hashlib.sha256(prior).hexdigest()
+    pre_grouping = BEER_PRE_GROUPING.get(path.parent.name)
+    if pre_grouping is not None and prior_digest == digest:
+        prior = historical_pin_bytes(path, prior)
+        prior_digest = hashlib.sha256(prior).hexdigest()
+    assert prior_digest == (pre_grouping or digest), (
+        'The weight-normalization projection must recover every committed source byte'
+    )
+    return prior
 
 
 def references(value, trail=()):
@@ -101,6 +166,7 @@ def before_beer_retake(name, data):
 def previous_bytes(name, data):
     """Reverse only complete source-qualified before/after documents."""
     name = repository_key(name)
+    data = before_joint_weight_normalization(name, data)
     row = rows().get(name)
     if row is None:
         return data

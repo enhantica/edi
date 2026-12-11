@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 import edi
+from catalogue_common import sample_lorentzian
 from edi import verification as verify
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -85,21 +86,22 @@ def structure() -> edi.Structure:
 
 def experiment_text() -> str:
     """The experiment's scalars as ``.edi`` text; ``()`` marks the two free parameters."""
+    widths = '\n'.join(sample_lorentzian('lif', size=FULLPROF_Y))
     return f"""data_cu_ka
-_edi.schema_version 3
+_edi.schema_version 6
 _experiment_type.sample_form powder
 _experiment_type.radiation_probe xray
 _experiment_type.scattering_type bragg
 _experiment_type.beam_mode "constant wavelength"
 _scattering_source.xray_form_factor it1992
 _scattering_source.xray_dispersion sasaki1989
-_peak.type cwl-tch-pseudo-voigt
-_peak.broad_gauss_u {FULLPROF_U}
-_peak.broad_gauss_v {FULLPROF_V}
-_peak.broad_gauss_w {FULLPROF_W}
-_peak.broad_lorentz_x {FULLPROF_X}
-_peak.broad_lorentz_y {FULLPROF_Y}
-_peak.cutoff_fwhm {FULLPROF_WDT}
+_peak_profile.function cwl_tch_pseudo_voigt
+_instrument_profile.broad_gauss_u {FULLPROF_U}
+_instrument_profile.broad_gauss_v {FULLPROF_V}
+_instrument_profile.broad_gauss_w {FULLPROF_W}
+_instrument_profile.broad_lorentz_x {FULLPROF_X}
+_instrument_profile.broad_lorentz_y 0
+_peak_profile.cutoff_widths {FULLPROF_WDT}
 _instrument.calib_twotheta_offset {FULLPROF_ZERO}
 _instrument.setup_wavelength {FULLPROF_WAVELENGTH}
 _instrument.setup_polarization_coefficient {FULLPROF_POLARIZATION_COEFFICIENT}
@@ -112,6 +114,8 @@ loop_
 _linked_structure.structure_id
 _linked_structure.scale
 lif {FULLPROF_CHARACTERISTIC_FACTOR * FULLPROF_SCALE}
+
+{widths}
 """
 
 

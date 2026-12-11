@@ -33,7 +33,8 @@ project: GSAS-II powder data, Z-Rietveld, SasView, cryspy. NeXus containers read
    sharing the result form one group, one experiment per group. The dialog shows "B experiments × P points" and each
    group's pattern; the user may edit the patterns. Each experiment is a copy of the selected experiment's setup,
    named after its group, and the experiments form an experiment set (ADR-0087). The grouping reads names only, on a
-   worker; the first point's file of each experiment is read as that experiment's template data.
+   worker; the first point's file of each experiment is read as that experiment's template data. A project that already
+   has an experiment per detector bank keeps them, its files matched by detector angle (ADR-0135).
 2. **What is saved.** The scan's `data_dir` and, per experiment, its file pattern; no per-file entry, read or hash at
    Save.
 3. **Copy or link.** The series folder is copied into `scans/<name>` or linked as a folder, by ADR-0069's rules and
