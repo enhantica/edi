@@ -136,13 +136,13 @@ steps:
     files: true
     check: files-saved
   - title: Open the Load menu
-    text: In **Structures**, click **Load**. The button opens a menu.
+    text: In **Structures**, click **Load structure**. The button opens a menu.
     page: structure
     target: structures.load
     tab: basic
     check: menu:structures.load.web
-  - title: Choose From web
-    text: Choose **From web…**.
+  - title: Choose the online database
+    text: Choose **From online database…**
     page: structure
     target: structures.load.web
     tab: basic
@@ -174,22 +174,29 @@ steps:
     check: page:experiment
     tab: basic
   - title: Create the sample's experiment
-    text: Click **Create experiment**. The App adds and selects the new row.
+    text: Click **Create experiment**. A dialog asks the type of the new experiment.
     page: experiment
     target: experiments.create
-    check: rows:experiments.create=1;current:experiments.list=0
+    check: shown:experiments.createDialog.type
     tab: basic
+  - title: Set the radiation
+    text: 'In **Probe**, choose **X-ray**. **Powder** and **Constant wavelength** are already chosen. Leave **Data** and **Instrument
+      file**: the next steps load them.'
+    page: experiment
+    target: experiments.createDialog.type.radiationProbe
+    tab: basic
+    check: token:experiments.createDialog.type.radiationProbe=xray
+  - title: Create it
+    text: Click **Create**. The app adds and selects the new row.
+    page: experiment
+    target: experiments.createDialog.create
+    tab: basic
+    check: rows:experiments.createDialog.create=1;current:experiments.list=0
   - title: Name the sample
     text: Name the new row **sample**.
     page: experiment
     target: experiments.name.0
     check: field:experiments.name.0=sample
-    tab: basic
-  - title: Set the radiation
-    text: In **Experiment type**, choose **X-ray**. The new row is already **Powder** and **Constant wavelength**.
-    page: experiment
-    target: experimentType.radiationProbe
-    check: token:experimentType.radiationProbe=xray
     tab: basic
   - title: Open the instrument menu
     text: Click **Load** in the **Instrument file** cell of the sample's row.
@@ -204,7 +211,7 @@ steps:
     check: menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf
     tab: basic
   - title: Set the peak window
-    text: In **Extras**, set the peak window to **30** FWHM, as in the standard.
+    text: On the **Extra** tab, set **Cutoff widths** to **30**, as in the standard.
     page: experiment
     target: peak_profile.cutoff_widths
     check: field:peak_profile.cutoff_widths=30
@@ -221,8 +228,8 @@ steps:
     target: experiments.loadData.0
     check: menu:experiments.load.dataWeb
     tab: basic
-  - title: Choose From web
-    text: Choose **From web…** to find the sample's pattern.
+  - title: Choose the online database
+    text: Choose **From online database…** to find the sample's pattern.
     page: experiment
     target: experiments.load.dataWeb
     check: web-dialog:data
@@ -270,13 +277,13 @@ steps:
   - app
   - python
   - cli
-  python: "for parameter in project.free_parameters:\n    parameter.free = False\nsize = sample.microstructure['broadened']\n\
-    size.size_model = 'isotropic'\nsize.size_lorentz = 0.1\nsize.size_gauss = 0.03\nfor parameter in [\n    size.size_lorentz,\n    size.size_gauss,\n\
+  python: "for parameter in project.free_parameters:\n    parameter.free = False\nsample.microstructure.create(structure_id='broadened',
+    \ size_model='isotropic', size_lorentz=0.1, size_gauss=0.03)\nsize = sample.microstructure['broadened']\nfor parameter in [\n    size.size_lorentz,\n    size.size_gauss,\n\
         sample.linked_structures['broadened'].scale,\n    sample.instrument.calib_twotheta_offset,\n    project.structures['broadened'].cell.length_a,\n\
     \    *[term.coef for term in sample.background_terms],\n]:\n    parameter.free = True\nproject.display.parameters.free()"
   cli: python -c "import easydiffraction as edi; p = edi.Project.load('ceo2_sample'); s = p.experiments['sample']; [setattr(q,
-    'free', False) for q in p.free_parameters]; m = s.microstructure['broadened']; m.size_model = 'isotropic'; m.size_lorentz = 0.1;
-    m.size_gauss = 0.03; [setattr(q, 'free', True) for q in [m.size_lorentz, m.size_gauss, s.linked_structures['broadened'].scale,
+    'free', False) for q in p.free_parameters]; s.microstructure.create(structure_id='broadened', size_model='isotropic', size_lorentz=0.1, size_gauss=0.03);
+    m = s.microstructure['broadened']; [setattr(q, 'free', True) for q in [m.size_lorentz, m.size_gauss, s.linked_structures['broadened'].scale,
     s.instrument.calib_twotheta_offset, p.structures['broadened'].cell.length_a, *[t.coef for t in s.background_terms]]];
     p.save()"
   callouts:
@@ -327,47 +334,47 @@ steps:
     target: parameters.category
     check: pick:parameters.category=All categories
     tab: basic
-  - title: Start Lₛ
-    text: Set **broadened Lₛ** to **0.1**.
-    page: analysis
-    target: parameters.value@experiments.sample.microstructure.broadened.size_lorentz
-    check: field:parameters.value@experiments.sample.microstructure.broadened.size_lorentz=0.1
-    tab: basic
   - title: Start Gₛ
     text: Set **broadened Gₛ** to **0.03**.
     page: analysis
-    target: parameters.value@experiments.sample.microstructure.broadened.size_gauss
-    check: field:parameters.value@experiments.sample.microstructure.broadened.size_gauss=0.03
+    target: parameters.value@experiment.microstructure.broadened.size_gauss
+    check: field:parameters.value@experiment.microstructure.broadened.size_gauss=0.03
+    tab: basic
+  - title: Start Lₛ
+    text: Set **broadened Lₛ** to **0.1**.
+    page: analysis
+    target: parameters.value@experiment.microstructure.broadened.size_lorentz
+    check: field:parameters.value@experiment.microstructure.broadened.size_lorentz=0.1
     tab: basic
   - title: Free Lₛ
     text: Tick **Free** for **broadened Lₛ**, the Lorentzian width the crystallite size adds.
     page: analysis
-    target: parameters.free@experiments.sample.microstructure.broadened.size_lorentz
-    check: tick:experiments.sample.microstructure.broadened.size_lorentz
+    target: parameters.free@experiment.microstructure.broadened.size_lorentz
+    check: tick:experiment.microstructure.broadened.size_lorentz
     tab: basic
   - title: Free Gₛ
     text: Tick **Free** for **broadened Gₛ**, the square of its Gaussian width.
     page: analysis
-    target: parameters.free@experiments.sample.microstructure.broadened.size_gauss
-    check: tick:experiments.sample.microstructure.broadened.size_gauss
+    target: parameters.free@experiment.microstructure.broadened.size_gauss
+    check: tick:experiment.microstructure.broadened.size_gauss
     tab: basic
   - title: Free the scale
     text: Tick **Free** for **broadened Scale**, the sample's scale.
     page: analysis
-    target: parameters.free@experiments.sample.linked_structures.broadened.scale
-    check: tick:experiments.sample.linked_structures.broadened.scale
+    target: parameters.free@experiment.linked_structures.broadened.scale
+    check: tick:experiment.linked_structures.broadened.scale
     tab: basic
   - title: Free the zero
     text: Tick **Free** for the sample's **2θ offset**. The instrument file holds no zero shift, as each mounting has its own.
     page: analysis
-    target: parameters.free@experiments.sample.instrument.calib_twotheta_offset
-    check: tick:experiments.sample.instrument.calib_twotheta_offset
+    target: parameters.free@experiment.instrument.calib_twotheta_offset
+    check: tick:experiment.instrument.calib_twotheta_offset
     tab: basic
   - title: Free the sample's cell
     text: Tick **Free** for **a** of **broadened**.
     page: analysis
-    target: parameters.free@structures.broadened.cell.length_a
-    check: tick:structures.broadened.cell.length_a
+    target: parameters.free@structure.cell.length_a
+    check: tick:structure.cell.length_a
     tab: basic
   explain: Everything the instrument file set stays fixed. 11 sample parameters
     are free. The atomic displacements stay fixed, as on these data without an absorption correction they would go negative.
@@ -391,7 +398,8 @@ steps:
     page: analysis
     target: fit.results.list
   - title: Close the fit results
-    text: Close the results with **OK** in the dialog.
+    text: 'Close the results with **OK** in the dialog. Next: lesson **4.1. Load reflections and set the experiment**,
+      in **Home › Tutorials**.'
     page: analysis
     target: fit.results.ok
     check: results-closed

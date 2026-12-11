@@ -50,7 +50,7 @@ steps:
     project = edi.Project.load(path)
     print(project.experiments.names)
     # The shared extinction coefficients: one value each for all six banks
-    extinction = project.experiments['senju'].datasets[0].extinction
+    extinction = project.experiments['senju'].banks[0].extinction
     print('coefficient_11', 'shared' if extinction.coefficient_11.shared else 'not shared')
     print('coefficient_22', 'shared' if extinction.coefficient_22.shared else 'not shared')
     print('coefficient_33', 'shared' if extinction.coefficient_33.shared else 'not shared')
@@ -218,8 +218,8 @@ steps:
   - cli
   callouts:
   - title: Check the aliases
-    text: '**Aliases** stays empty (0): sharing needs no aliases. Without sharing, you would name each bank''s coefficient
-      here, such as **x11_2** for bank 2.'
+    text: '**Aliases** stays empty: sharing needs no aliases. Without sharing, you would name each bank''s coefficient here,
+      such as **x11_2** for bank 2.'
     page: analysis
     target: aliases.list
     tab: extras
@@ -237,7 +237,7 @@ steps:
   - cli
   callouts:
   - title: Check the constraints
-    text: '**Constraints** stays empty (0) too. Without sharing, you would write one row for each bank, such as `x11_2 = x11_1`.'
+    text: '**Constraints** stays empty too. Without sharing, you would write one row for each bank, such as `x11_2 = x11_1`.'
     page: analysis
     target: constraints.list
     tab: extras
@@ -271,7 +271,8 @@ steps:
   - title: Read the fit results
     expectChi2: 30.27
     text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6570 before
-      this fit).
+      this fit). **Used** is lower than **Measured** because the fit leaves out the weakest reflections. Rint reads **undefined**
+      because no equivalent reflections are merged.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -284,7 +285,7 @@ steps:
   python: |-
     def extinction_values(project):
         by_bank = {}
-        for bank in project.experiments['senju'].datasets:
+        for bank in project.experiments['senju'].banks:
             extinction = bank.extinction
             by_bank[bank.name] = (
                 extinction.coefficient_11.value,
@@ -331,7 +332,7 @@ steps:
   python: |-
     # Build the manual-tie form from a fresh copy of the start
     ties = edi.Project.load(path)
-    banks = [bank.extinction for bank in ties.experiments['senju'].datasets]
+    banks = [bank.extinction for bank in ties.experiments['senju'].banks]
 
     def tie_coefficients(label, parameters):
         for bank, parameter in enumerate(parameters, start=1):

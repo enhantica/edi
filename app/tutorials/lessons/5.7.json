@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Begin on the Project page",
-          "text": "This lesson follows lessons 5.1 and 6.3. Click **Start** to begin on the Project page.",
+          "text": "This lesson follows lesson 5.1. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -61,8 +61,8 @@
         },
         {
           "title": "Read the fit results",
-          "expectChi2": 5.73,
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.73. Then close the results with **OK** in the dialog.",
+          "expectChi2": 22.93,
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 22.93. Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"

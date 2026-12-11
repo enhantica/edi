@@ -171,8 +171,8 @@ steps:
     target: experiments.loadData.0
     check: menu:experiments.load.dataWeb
     tab: basic
-  - title: Load from the web
-    text: Choose **From the web…**.
+  - title: Choose the online database
+    text: Choose **From online database…**
     page: experiment
     target: experiments.load.dataWeb
     check: web-dialog:data
@@ -418,7 +418,8 @@ steps:
     target: singleCrystal.reflections.fitUse:1 1 1
     tab: extras
   - title: Check the eraser for 4 0 0
-    text: In **Reflections**, scroll to **4 0 0** and check for the eraser in **Fit**. Lesson 4.2 opens a fresh copy and fits all 220 reflections.
+    text: 'In **Reflections**, scroll to **4 0 0** and check for the eraser in **Fit**. Next: lesson **4.2. Your first
+      single-crystal fit**, opens a fresh copy and fits all 220 reflections.'
     page: experiment
     target: singleCrystal.reflections.fitUse:4 0 0
     tab: extras

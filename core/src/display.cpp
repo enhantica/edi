@@ -532,7 +532,7 @@ double display_step(std::string_view uid, double value, std::string_view variant
 }
 
 std::string statistic_text(std::string_view uid, std::optional<double> value, std::string_view variant) {
-    if (!value || !std::isfinite(*value)) return std::string(kUndefinedValue);
+    if (!value || !std::isfinite(*value)) return std::string(kNoValue);
     const std::string units = units_label(uid, variant);
     const std::string number = shown_text(uid, *value, variant);
     return units.empty() ? number : number + " " + units;

@@ -4,7 +4,9 @@
 
 #include <condition_variable>
 #include <cstddef>
+#include <exception>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -47,7 +49,9 @@ class ScanDemand : public std::enable_shared_from_this<ScanDemand> {
     /// Told when a reader that may not wait (the GUI thread) asked for a file that is not local, so it can be fetched
     /// in the background first.
     void set_wanted(std::function<void(const std::string& name)> wanted);
-    void want(const std::string& name) const;
+    void want(const std::string& name);
+    /// Throws, once, why the last fetch of a file asked for with want() failed; the next want() tries it again.
+    void rethrow_refusal(const std::string& name);
     /// Whether this demand reads exactly `members` (names, digests and sizes) for `link`: a preparation that checked
     /// the same list carries this demand on instead of starting a second one beside it.
     bool reads(const online::DataLink& link, const std::vector<online::ListedFile>& members) const;
@@ -73,6 +77,7 @@ class ScanDemand : public std::enable_shared_from_this<ScanDemand> {
     std::size_t local_ = 0;
     std::function<void(const std::string&)> observer_;
     std::function<void(const std::string&)> wanted_;
+    std::map<std::string, std::exception_ptr> asked_;  // by want(), each with its fetch's refusal once there is one
     bool closed_ = false;
     bool busy_[2] = {false, false};  // per Slot
 };

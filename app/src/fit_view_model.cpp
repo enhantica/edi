@@ -205,8 +205,8 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
         const std::string form = edi::token(edi::SampleFormEnum::SINGLE_CRYSTAL);
         column(QString::fromStdString(edi::label("fit_result.prof_r_factor", form)));
         column(QString::fromStdString(edi::label("fit_result.prof_wr_factor", form)));
-        // Then which reflections the fit used (crysta's admission): Rint and R-sigma with their units, the one
-        // undefined text where undefined (edi::statistic_text), the merge mode and the counts.
+        // Then which reflections the fit used (crysta's admission): Rint and R-sigma with their units, a dash
+        // where undefined (edi::statistic_text), the merge mode and the counts.
         column(QStringLiteral("R<sub>int</sub>"));
         column(QStringLiteral("R<sub>sigma</sub>"));
         column(tr("Merge"));

@@ -54,6 +54,7 @@
         },
         {
           "title": "Read the fit results",
+          "expectChi2": 6.69,
           "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.69 (it was 36.23 before this fit).",
           "page": "analysis",
           "target": "fit.results.list"
@@ -75,11 +76,12 @@
           "title": "Zoom in on the magnetic peaks",
           "page": "analysis",
           "target": "chart.view.main",
-          "text": "Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks: peaks that come only from the Co moments, with no part from the atoms' nuclei. The box zoom is on unless you switched to pan in the chart toolbar."
+          "text": "Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks: peaks that come only from the Co moments, with no part from the atoms' nuclei. The box zoom is on unless you switched to pan in the chart toolbar.",
+          "check": "zoomed:10,40"
         },
         {
           "title": "Note candidate A's residual",
-          "text": "Note candidate A's residual from 10° to 40°: small, from about −130 to +170 counts, largest at the first magnetic peak near 10.8°. You compare it with candidate B's later.",
+          "text": "Note candidate A's residual from 10° to 40°: small, from about −130 to +175 counts, largest at the first magnetic peak near 10.8°. You compare it with candidate B's later.",
           "page": "analysis",
           "target": "chart.view.residual"
         },
@@ -122,7 +124,7 @@
         },
         {
           "title": "Check the location",
-          "text": "**Location** now ends in `cosio_candidate_a`: candidate A is saved there and stays on disk after the tutorial ends.",
+          "text": "**Location** now ends in `cosio_candidate_a`: candidate A is saved there and stays on disk after the tutorial ends. The project keeps its name.",
           "page": "project",
           "target": "project.location",
           "tab": "basic"
@@ -158,7 +160,8 @@
         },
         {
           "title": "Read the fit results",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.90 (about 116.32 before this fit).",
+          "expectChi2": 62.91,
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.91 (about 116.32 before this fit).",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -194,7 +197,7 @@
         },
         {
           "title": "Check the location",
-          "text": "**Location** now ends in `cosio_candidate_b`: candidate B is saved there and stays on disk after the tutorial ends.",
+          "text": "**Location** now ends in `cosio_candidate_b`: candidate B is saved there and stays on disk after the tutorial ends. The project keeps its name.",
           "page": "project",
           "target": "project.location",
           "tab": "basic"
@@ -207,14 +210,8 @@
           "check": "page:analysis"
         },
         {
-          "title": "Zoom in on the magnetic peaks",
-          "page": "analysis",
-          "target": "chart.view.main",
-          "text": "Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks. The box zoom is on unless you switched to pan in the chart toolbar."
-        },
-        {
           "title": "Compare the residuals",
-          "text": "Look at the residual from 10° to 40° again. Candidate B leaves large spikes at the magnetic peaks, up to about 1500 counts, where candidate A's residual stayed within about 175 counts.",
+          "text": "The pattern still shows 10° to 40°. Look at its residual again. Candidate B leaves large spikes at the magnetic peaks, up to about 1500 counts, where candidate A's residual stayed within about 175 counts.",
           "page": "analysis",
           "target": "chart.view.residual"
         },
@@ -222,7 +219,8 @@
           "title": "Reset the axes",
           "page": "analysis",
           "target": "chart.toolbar.reset",
-          "text": "Click **Reset axes** in the chart toolbar to show the whole pattern again."
+          "text": "Click **Reset axes** in the chart toolbar to show the whole pattern again.",
+          "check": "zoomed"
         },
         {
           "title": "Open the Structure page",
@@ -233,7 +231,7 @@
         },
         {
           "title": "Compare the moment sizes",
-          "text": "For candidate B, Co1 has **|M|** about 1.55(17) μB and Co2 has **My** about −0.65(34) μB. Single-crystal measurements on Co₂SiO₄ at 2.5 K give 3.87(3) and 3.35(2) μB.",
+          "text": "For candidate B, Co1 has **|M|** about 1.54 μB and Co2 has **My** about −0.67 μB. Single-crystal measurements on Co₂SiO₄ at 2.5 K give 3.87(3) and 3.35(2) μB.",
           "page": "structure",
           "target": "atomSiteMoment.modulus.0",
           "tab": "basic",
@@ -260,7 +258,7 @@
         },
         {
           "title": "Choose the candidate",
-          "text": "Candidate A gives reduced χ² 6.69 rather than 62.90 and leaves smaller residuals at the magnetic peaks. Keep candidate A in `cosio_candidate_a`. Next is lesson 5.5, Type IV.",
+          "text": "Candidate A gives reduced χ² 6.69 rather than 62.91 and leaves smaller residuals at the magnetic peaks. Keep candidate A in `cosio_candidate_a`. Next is lesson 5.5, Type IV.",
           "page": "analysis",
           "target": "statusBar.fit.values"
         }

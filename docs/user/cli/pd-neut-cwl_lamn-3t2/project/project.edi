@@ -1,6 +1,6 @@
 _metadata.name pd-neut-cwl_lamn-3t2
 _metadata.title "LaMnO₃ [Pbnm] · 3T2 @ LLB"
-_metadata.description "Perovskite manganite · Crystallite size and strain · Stephens anisotropic strain"
+_metadata.description "Perovskite manganite · Size and strain · Stephens anisotropic strain"
 _metadata.timestamp        ?
 
 _su_format.rule iucr_99

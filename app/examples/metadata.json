@@ -489,7 +489,7 @@
         "LaMnO₃ [Pbnm]"
       ],
       "origin": "3T2 @ LLB",
-      "detail": "Perovskite manganite · Crystallite size and strain · Stephens anisotropic strain",
+      "detail": "Perovskite manganite · Size and strain · Stephens anisotropic strain",
       "values": {
         "sampleForm": [
           "powder"
@@ -528,7 +528,7 @@
       "searchAliases": [
         "pd-neut-cwl_lamn-3t2",
         "LaMnO₃ [Pbnm] · 3T2 @ LLB",
-        "Perovskite manganite · Crystallite size and strain · Stephens anisotropic strain"
+        "Perovskite manganite · Size and strain · Stephens anisotropic strain"
       ],
       "sources": [
         "docs/user/cli/pd-neut-cwl_lamn-3t2/project/project.edi",

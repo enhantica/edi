@@ -307,8 +307,9 @@ steps:
     check: fit-done
   - title: Read the background-stage result
     expectChi2: 2.95
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95. It was
-      3.87: the five background intensities, added to the free set, lower the base line.'
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95. It started
+      at 3.88, slightly above the last fit's 3.87, as more free parameters leave fewer degrees of freedom. The five background
+      intensities, added to the free set, lower the base line.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -463,7 +464,7 @@ steps:
     check: free-menu
     tab: basic
   - title: Free all displacements
-    text: 'Choose **Free · all**. **Ba** stays fixed: the constraint sets its B iso equal to that of La.'
+    text: 'Choose **Free · all**. **Ba** is not listed: the constraint sets its B iso equal to that of La.'
     page: analysis
     target: parameters.freeHeader.free
     check: free-choice:free:Atomic displacement
@@ -537,8 +538,8 @@ steps:
   callouts:
   - title: Inspect the residual
     text: The lower panel of the **Pattern** view shows the residual, measured minus calculated. After the last stage it stays
-      flat and within about ±250 of zero, with small spikes at the tallest peaks. The line above the chart reads Rwp 7.23
-      % and reduced χ² 1.30.
+      flat and within about ±250 of zero, with small spikes at the tallest peaks. The status bar shows reduced χ² ending at
+      1.30.
     page: analysis
     target: chart.view.residual
   explain: In the lower panel of the pattern chart the residual stays near its zero line, from about −169 to +239 counts.

@@ -545,7 +545,8 @@ steps:
             elif in_ids and fields:
                 # The constrained Ba companion can have its own saved Undo Fit slot.
                 if fields[0] != 'structure.Ba.adp_iso':
-                    ids.append(fields[0])
+                    # A project made in Python can keep Y with the instrument; the reference has it with lbco.
+                    ids.append(fields[0].replace('hrpt.broad_lorentz_y', 'hrpt.lbco.size_lorentz'))
             else:
                 in_ids = False
             if len(fields) == 2 and fields[0].startswith('_fit_result.'):
@@ -622,8 +623,10 @@ steps:
 
 
     def parameter_settings(model):
-        """The live parameter rows, in the same model order for both projects."""
-        return [(p.name, p.free, p.shared) for p in model.parameters]
+        """The parameters that are free or shared, Y under the one name."""
+        one_name = {'broad_lorentz_y': 'size_lorentz'}
+        return sorted((one_name.get(p.name, p.name), p.free, p.shared)
+                      for p in model.parameters if p.free or p.shared)
 
 
     check('one LBCO structure and one HRPT experiment', reopened.structures.names == control.structures.names == ['lbco']
@@ -689,10 +692,15 @@ steps:
         ('W', e.instrument_profile.broad_gauss_w, f.instrument_profile.broad_gauss_w, 0.003),
     ):
         near(f'peak {name}', actual.value, expected.value, tolerance)
-    # TCH X and Y open as the phase's Lorentzian strain and size
-    mine, theirs = e.microstructure['lbco'], f.microstructure['lbco']
-    near('Lorentzian strain', mine.strain_lorentz.value, theirs.strain_lorentz.value, 0)
-    near('Lorentzian size', mine.size_lorentz.value, theirs.size_lorentz.value, 0.002)
+    # TCH X and Y are the Lorentzian strain and size
+    def lorentz(experiment, term, width):
+        """The profile's Lorentzian term with the structure's own, where the project holds it apart."""
+        rows = experiment.microstructure
+        own = [getattr(row, width).value or 0 for row in rows.values()]
+        return getattr(experiment.instrument_profile, term).value + sum(own)
+
+    near('Lorentzian strain', lorentz(e, 'broad_lorentz_x', 'strain_lorentz'), lorentz(f, 'broad_lorentz_x', 'strain_lorentz'), 0)
+    near('Lorentzian size', lorentz(e, 'broad_lorentz_y', 'size_lorentz'), lorentz(f, 'broad_lorentz_y', 'size_lorentz'), 0.002)
     check('linked structures and whether they are enabled',
           [(link.structure_id, link.enabled) for link in e.linked_structures]
           == [(link.structure_id, link.enabled) for link in f.linked_structures])
@@ -770,7 +778,9 @@ steps:
       awk '/^_fit_parameter\.id$/ { rows = 1; next }
            rows && /^_fit_parameter\./ { next }
            rows && NF { if ($1 != "structure.Ba.adp_iso") print $1; next }
-           rows { exit }' "$1/analysis/analysis.edi" | sort
+           rows { exit }' "$1/analysis/analysis.edi" |
+        # a project made in Python can keep Y with the instrument; the reference has it with lbco
+        sed 's/^hrpt.broad_lorentz_y$/hrpt.lbco.size_lorentz/' | sort
     }
     same 'free parameters' free
     # Work on a private copy. First calculate without fitting, so a second fit
@@ -978,7 +988,7 @@ steps:
   - title: Compare the measured data
     text: '**Measured data** has 3098 points. For the [Python check](https://easydiffraction.org/python/tutorials/lessons/7.3/#step-07),
       use the full path to `lbco_ai` on your computer. On the Web App, use the folder you selected with
-      **Open project folder…**. On desktop, copy the path from **Location**. Check that the folder contains `project.edi`.'
+      **Open project folder…** On desktop, copy the path from **Location**. Check that the folder contains `project.edi`.'
     page: experiment
     target: data.list
     tab: info

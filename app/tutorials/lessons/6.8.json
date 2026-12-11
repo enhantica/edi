@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Start on the Project page",
-          "text": "Before this: lesson 6.5. This lesson opens an example of its own. Click **Start** to begin on the Project page.",
+          "text": "Before this: lesson 6.7. This lesson opens an example of its own. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -19,7 +19,7 @@
         },
         {
           "title": "Open the linked D20 example",
-          "text": "Click the **Co₂SiO₄ linked** row to open it: the D20 cooling scan of lesson 6.5's kind, 213 patterns, with none of the files in the project.",
+          "text": "Click the Co₂SiO₄ row to open it: the D20 cooling scan of lesson 6.7, 213 patterns, with none of the files in the project.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_cosio-d20_scan-linked",
           "check": "example:pd-neut-cwl_cosio-d20_scan-linked"
@@ -32,11 +32,10 @@
           "check": "page:experiment"
         },
         {
-          "title": "Read what is missing",
-          "text": "**Not downloaded yet** names the collection entry that publishes the scan. The files are downloaded when a fit starts, or now with **Download**.",
+          "title": "Read what is here",
+          "text": "The status bar counts the scan files already on your computer, out of 213. The app downloads a few at a time, as a view or a fit needs them, so the project opens at once. Each file is checked and kept in edi's data cache, which the app, the command line and Python share.",
           "page": "experiment",
-          "target": "experiments.collectionDataPending",
-          "tab": "basic"
+          "target": "statusBar.fit.progress"
         },
         {
           "title": "Read the link",
@@ -50,33 +49,25 @@
           "text": "Open the **Main** tab of the sidebar again.",
           "page": "experiment",
           "target": "sideBar.tab.basic",
-          "check": "open:sideBar.tab.basic;shown:experiments.collectionDataPending"
-        },
-        {
-          "title": "Download the scan",
-          "text": "Click **Download**. The 213 files are downloaded and each is checked, into edi's data cache, which the app, the command line and Python share.",
-          "page": "experiment",
-          "target": "experiments.downloadData",
-          "tab": "basic",
-          "check": "hidden:experiments.collectionDataPending"
+          "check": "open:sideBar.tab.basic"
         },
         {
           "title": "Open the Analysis page",
-          "text": "Open the **Analysis** page. The selector above the chart lists the 213 patterns from the data cache.",
+          "text": "Open the **Analysis** page. The selector above the chart lists the 213 patterns.",
           "page": "experiment",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
           "title": "Run the scan",
-          "text": "Press **Fit** in the status bar.",
+          "text": "Press **Fit** in the status bar. The fit downloads the files it does not have yet.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
           "title": "Read the scan results",
-          "text": "The scan results open. **Files fitted** reads 213/213 and **Failed** 0, as for the same scan held in the project.",
+          "text": "The scan results open. **Files fitted** reads 213/213 and **Failed** 0, as for the same scan held in the project in lesson 6.7. Next: lesson **7.1. Connect the built-in assistant**, in **Home › Tutorials**.",
           "page": "analysis",
           "target": "fit.results.list"
         },

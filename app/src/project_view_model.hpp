@@ -1291,10 +1291,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void filesHoldGsas(int request);
     // checkFilesTogether's answer; not accepted, the refusal has been announced.
     void filesChecked(int request, bool accepted);
-    // A message for the status bar's Messages (Session lists it): a load's account, a removal's links.
+    // A message for the status bar's Messages (Session lists it): a load's account.
     void message(const QString& text);
-    // An information entry for the Messages: why an estimate with the calculated peaks set to auto subtracted or
-    // ignored them (the owner, 2026-10-20).
+    // An information entry for the Messages: a removed structure's links, or why an estimate with the calculated peaks
+    // set to auto subtracted or ignored them (the owner, 2026-10-20).
     void information(const QString& text);
     // The file warnings of a Text-tab state the project took, an accepted apply of `edited` or its undo, each with its
     // file relative to the project. Another file's warnings do not block an apply; Messages lists them until an apply
@@ -1988,7 +1988,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Shows a dataset: its projection is read off the GUI thread and applied when ready. `refresh`: again, even
     // when it is the shown one (its results row changed).
     bool viewDataset(int index, bool refresh = false);
-    void refuseDatasetView(std::uint64_t request, int index, const QString& refusal);
+    void refuseDatasetView(std::uint64_t request, int index, const QString& refusal, bool awaited = false);
     // A dataset's projection, read off the GUI thread: its data, the values it is shown with and, while a scan
     // runs, its calculated pattern; or the refusal.
     struct DatasetView {

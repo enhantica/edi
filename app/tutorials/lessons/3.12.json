@@ -32,75 +32,55 @@
           "check": "page:experiment"
         },
         {
-          "title": "Open the Load data menu",
-          "text": "Click **Load** in the **Datasets** cell of `hrpt`. The button opens a menu.",
+          "title": "Open the data menu",
+          "text": "In the **Datasets** column, click the **×1** chip on the row of `hrpt`. The chip opens a menu.",
           "page": "experiment",
-          "target": "experiments.loadData.0",
+          "target": "experiments.datasets.0",
           "tab": "basic",
-          "check": "menu:experiments.load.dataWeb"
+          "check": "menu:experiments.load.dataAddress"
         },
         {
-          "title": "Choose From the web",
-          "text": "Choose **From the web…**.",
+          "title": "Choose the web address",
+          "text": "Choose **From web address…** A window asks for an address.",
           "page": "experiment",
-          "target": "experiments.load.dataWeb",
+          "target": "experiments.load.dataAddress",
           "tab": "basic",
-          "check": "web-dialog:data"
-        },
-        {
-          "title": "Choose Web address",
-          "text": "In **Source**, choose **Web address**. It reads what an address you paste holds, instead of searching a collection.",
-          "page": "experiment",
-          "target": "onlineLoad.source",
-          "check": "pick:onlineLoad.source=Web address"
+          "check": "web-dialog:address"
         },
         {
           "title": "Paste the address",
-          "text": "Copy the address of [the HRPT pattern on GitHub](https://github.com/enhantica/edi-data/blob/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye), in EasyDiffraction's data collection, and paste it in **Web address**. A GitHub file page is read from the raw file, and the branch `main` becomes the commit it points to now, so the link keeps naming this same file.",
+          "text": "Copy the address of [the HRPT pattern on GitHub](https://github.com/enhantica/edi-data/blob/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye), in EasyDiffraction's data collection, and paste it in the window. A GitHub file page is read from the raw file, and the branch `main` becomes the commit it points to now, so the link keeps naming this same file.",
           "page": "experiment",
-          "target": "onlineLoad.field.address",
-          "check": "field:onlineLoad.field.address=https://github.com/enhantica/edi-data/blob/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye"
+          "target": "webAddress.address",
+          "check": "field:webAddress.address=https://github.com/enhantica/edi-data/blob/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye"
+        },
+        {
+          "title": "Link the data",
+          "text": "**Copy data into the project** is ticked. Clear it. The experiment then keeps where the data comes from and its checksum, and the project stays small.",
+          "page": "experiment",
+          "target": "webAddress.copy",
+          "check": "checked:webAddress.copy=false"
         },
         {
           "title": "Read the address",
-          "text": "Press **Search**.",
+          "text": "Click **OK**. The app downloads the file, and **Load measured data** opens.",
           "page": "experiment",
-          "target": "onlineLoad.search",
-          "check": "shown:onlineLoad.row.0"
+          "target": "webAddress.ok",
+          "check": "shown:dataLoad.options.ok"
         },
         {
-          "title": "Find the file",
-          "text": "The results list the one file the address holds.",
-          "page": "experiment",
-          "target": "onlineLoad.results"
-        },
-        {
-          "title": "Load the file",
-          "text": "Click the row **pd-neut-cwl_lbco-hrpt-hrpt.xye** to load it into `hrpt`. **Load measured data** opens.",
-          "page": "experiment",
-          "target": "onlineLoad.row.0",
-          "check": "shown:dataLoad.copy"
-        },
-        {
-          "title": "Keep the example's regions",
-          "text": "The example already excludes its regions, so clear **Excluded regions**.",
+          "title": "Clear the automatic regions",
+          "text": "Clear **Automatic excluded regions**, so the regions the example already has stay.",
           "page": "experiment",
           "target": "dataLoad.excludedRegions",
           "check": "checked:dataLoad.excludedRegions=false"
         },
         {
-          "title": "Keep the example's background",
-          "text": "It has its background points too, so clear **Automatic background**.",
+          "title": "Clear the automatic background",
+          "text": "Clear **Automatic background**, so the background points the example already has stay.",
           "page": "experiment",
           "target": "dataLoad.background",
           "check": "checked:dataLoad.background=false"
-        },
-        {
-          "title": "Link the data",
-          "text": "**Copy data into the project**, the last row, is ticked: a file up to 50 MiB is copied by default. Clear it. The experiment then keeps where the data comes from and its checksum, and the project stays small.",
-          "page": "experiment",
-          "target": "dataLoad.copy",
-          "check": "checked:dataLoad.copy=false"
         },
         {
           "title": "Load the data",
@@ -110,14 +90,38 @@
           "check": "hidden:dataLoad.options.ok"
         },
         {
-          "title": "Save the project",
-          "text": "Open the **Project** page and click **Save project as** on the **Main** tab, choose **As project folder…** and save it as a new folder named `lbco_web`.",
+          "title": "Open the Project page",
+          "text": "Open the **Project** page.",
           "page": "experiment",
-          "target": "appBar.tab.project"
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the Save project as menu",
+          "text": "Click **Save project as**.",
+          "page": "project",
+          "target": "project.saveAs",
+          "tab": "basic",
+          "check": "menu:project.saveAs.folder"
+        },
+        {
+          "title": "Save the project",
+          "text": "Choose **As project folder…** and save it as a new folder named `lbco_web`.",
+          "page": "project",
+          "target": "project.saveAs.folder",
+          "tab": "basic",
+          "check": "menu-closed:project.saveAs.folder;saved-as:lbco_web"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page again.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
         },
         {
           "title": "Open the Text tab",
-          "text": "Back on the **Experiment** page, open the **Text** tab of the sidebar. It shows the experiment file as it is saved.",
+          "text": "Open the **Text** tab of the sidebar. It shows the experiment file as it is saved.",
           "page": "experiment",
           "target": "sideBar.tab.text",
           "check": "open:sideBar.tab.text"
@@ -130,8 +134,15 @@
           "target": ""
         },
         {
-          "title": "Fit",
-          "text": "Open the **Analysis** page and press **Fit** in the status bar.",
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
@@ -142,6 +153,13 @@
           "text": "**Goodness-of-fit (reduced χ²)** is about 1.30, as the example gives with its data in the project: the linked file is the same pattern.",
           "page": "analysis",
           "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog. Next: lesson **3.13. Save a project as a NeXus file** in **Home › Tutorials**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
         }
       ]
     }
