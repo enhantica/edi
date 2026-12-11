@@ -10,8 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-11T19:58:12Z
+# measured_utc = 2026-12-11T22:38:38Z
 #
+# Recorded from: tests-seq62/after-smoke-final.log on edi dfa6b7098 (31 changed output nodes)
+# Collected tests: 315931; with a reported duration: 117054
+# Module-scoped fixture costs recorded: 252
 # Recorded from: tests-seq61/after-bank.log on edi 2a0c9b2a4 (34 scoped output nodes)
 # Collected tests: 315932; with a reported duration: 117026
 # Module-scoped fixture costs recorded: 252
@@ -85,12 +88,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315926
+# inventory_python = 315931
 # inventory_cpp = 68
-# inventory_measured = 222339
-# inventory_unmeasured = 93655
+# inventory_measured = 222369
+# inventory_unmeasured = 93630
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119858
+# inventory_pr_python = 119863
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -214671,6 +214674,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_ca
 UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[single-with-authored-suffix]
 UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_calc_replaces_only_the_generated_loop[uppercase-second-header]
 0.050	tests/system/py/test_calc_output_snapshot.py::test_calc_output_cleans_staging_on_failed_publication
+0.030	tests/system/py/test_calc_output_snapshot.py::test_calc_output_keeps_an_empty_folder_arriving_at_the_move
 0.110	tests/system/py/test_calc_output_snapshot.py::test_calc_output_keeps_external_measurements_at_final_depth
 0.020	tests/system/py/test_calc_output_snapshot.py::test_calc_output_refuses_unsafe_targets[archive-hardlink]
 0.020	tests/system/py/test_calc_output_snapshot.py::test_calc_output_refuses_unsafe_targets[archive-symlink]
@@ -214684,6 +214688,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_calc_authored_cif.py::test_ca
 0.090	tests/system/py/test_calc_output_snapshot.py::test_calc_output_refuses_unsafe_targets[same-folder]
 0.070	tests/system/py/test_calc_output_snapshot.py::test_calc_output_uses_authored_precision_and_saves_rounded_values
 UNMEASURED:failed-in-this-run	tests/system/py/test_calc_output_snapshot.py::test_calc_refuses_existing_output_for_a_single_crystal
+0.030	tests/system/py/test_calc_output_snapshot.py::test_fit_output_preserves_a_project_arriving_before_final_save
+0.040	tests/system/py/test_calc_output_snapshot.py::test_fit_output_preserves_a_recovery_sibling_used_as_input
+0.020	tests/system/py/test_calc_output_snapshot.py::test_fit_output_retains_a_write_during_initial_save
 0.030	tests/system/py/test_calc_output_snapshot.py::test_new_calc_output_uses_one_source_snapshot
 0.030	tests/system/py/test_calc_output_snapshot.py::test_output_refuses_a_destination_created_during_the_run[empty-calc]
 0.010	tests/system/py/test_calc_output_snapshot.py::test_output_refuses_a_destination_created_during_the_run[empty-fit]
@@ -214705,6 +214712,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_calc_output_snapshot.py::test
 0.010	tests/system/py/test_calc_output_snapshot.py::test_output_refuses_an_existing_destination[occupied-fit]
 0.010	tests/system/py/test_calc_output_snapshot.py::test_output_refuses_an_existing_destination[project-calc]
 0.010	tests/system/py/test_calc_output_snapshot.py::test_output_refuses_an_existing_destination[project-fit]
+0.150	tests/system/py/test_calc_output_snapshot.py::test_two_concurrent_calcs_publish_exactly_one_complete_output
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[case-only]
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[collection-extras]
 0.000	tests/system/py/test_case_examples.py::test_case_record_cannot_relabel_provenance_as_a_curated_facet[facilities]
@@ -306395,21 +306403,21 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_save_exact_values.py::test_no
 UNMEASURED:failed-in-this-run	tests/system/py/test_save_exact_values.py::test_nonterminating_special_positions_remain_exact_on_every_saved_surface[reopened-save]
 0.020	tests/system/py/test_save_exact_values.py::test_nonterminating_special_positions_remain_exact_on_every_saved_surface[report-save-as]
 0.020	tests/system/py/test_save_exact_values.py::test_nonterminating_special_positions_remain_exact_on_every_saved_surface[report-save]
-UNMEASURED:failed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_adopting_save_of_measured_and_axis_only_banks_never_crashes_or_invents_agreement[cli-output]
+0.440	tests/system/py/test_save_mixed_backgrounds.py::test_adopting_save_of_measured_and_axis_only_banks_never_crashes_or_invents_agreement[cli-output]
 UNMEASURED:failed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_adopting_save_of_measured_and_axis_only_banks_never_crashes_or_invents_agreement[save-as]
 UNMEASURED:failed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_adopting_save_of_measured_and_axis_only_banks_never_crashes_or_invents_agreement[save]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-absent-empty-chebyshev]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-absent-empty-line-segment]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-absent-empty-polynomial]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-absent-points-chebyshev]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-absent-points-line-segment]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-absent-points-polynomial]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-stale-empty-chebyshev]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-stale-empty-line-segment]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-stale-empty-polynomial]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-stale-points-chebyshev]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-stale-points-line-segment]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-stale-points-polynomial]
+0.110	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-absent-empty-chebyshev]
+0.110	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-absent-empty-line-segment]
+0.110	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-absent-empty-polynomial]
+0.110	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-absent-points-chebyshev]
+0.110	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-absent-points-line-segment]
+0.110	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-absent-points-polynomial]
+0.110	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-stale-empty-chebyshev]
+0.110	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-stale-empty-line-segment]
+0.110	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-stale-empty-polynomial]
+0.110	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-stale-points-chebyshev]
+0.110	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-stale-points-line-segment]
+0.110	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[cli-output-stale-points-polynomial]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[save-absent-empty-chebyshev]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[save-absent-empty-line-segment]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[save-absent-empty-polynomial]
@@ -306434,18 +306442,18 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[save-stale-points-chebyshev]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[save-stale-points-line-segment]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_current_bank_inputs_arrays_and_factors_match_independent_rounded_calculation[save-stale-points-polynomial]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-absent-empty-chebyshev]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-absent-empty-line-segment]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-absent-empty-polynomial]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-absent-points-chebyshev]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-absent-points-line-segment]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-absent-points-polynomial]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-stale-empty-chebyshev]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-stale-empty-line-segment]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-stale-empty-polynomial]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-stale-points-chebyshev]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-stale-points-line-segment]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-stale-points-polynomial]
+0.160	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-absent-empty-chebyshev]
+0.160	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-absent-empty-line-segment]
+0.160	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-absent-empty-polynomial]
+0.160	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-absent-points-chebyshev]
+0.410	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-absent-points-line-segment]
+0.400	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-absent-points-polynomial]
+0.160	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-stale-empty-chebyshev]
+0.160	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-stale-empty-line-segment]
+0.160	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-stale-empty-polynomial]
+0.160	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-stale-points-chebyshev]
+0.170	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-stale-points-line-segment]
+0.170	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[cli-output-stale-points-polynomial]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[save-absent-empty-chebyshev]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[save-absent-empty-line-segment]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_save_mixed_backgrounds.py::test_due_background_rounds_and_adopts_without_estimation_beside_a_current_bank[save-absent-empty-polynomial]

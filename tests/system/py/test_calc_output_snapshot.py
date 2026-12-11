@@ -1,11 +1,15 @@
 """Calc and fit output preserve their inputs and require a new destination."""
 
+import ctypes
 import errno
 import os
 import re
 import shlex
 import shutil
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 from zipfile import ZipFile
 
 import edi
@@ -364,7 +368,35 @@ def test_output_refuses_a_destination_created_during_the_run(
     )
 
 
-def test_calc_output_cleans_staging_on_failed_publication(tmp_path, monkeypatch):
+@pytest.fixture
+def interpose_output_move(monkeypatch):
+    def install(before_move):
+        def wrap(move, *, path_index=1):
+            def watched(*args, **kwargs):
+                before_move(Path(os.fsdecode(args[path_index])))
+                return move(*args, **kwargs)
+
+            return watched
+
+        monkeypatch.setattr(os, 'rename', wrap(os.rename))
+        monkeypatch.setattr(os, 'replace', wrap(os.replace))
+        if os.name == 'nt':
+            return
+        load_library = ctypes.CDLL
+
+        def load_with_watched_rename(name, *args, **kwargs):
+            library = load_library(name, *args, **kwargs)
+            if name is None and kwargs.get('use_errno'):
+                symbol, index = ('renamex_np', 1) if sys.platform == 'darwin' else ('renameat2', 3)
+                setattr(library, symbol, wrap(getattr(library, symbol), path_index=index))
+            return library
+
+        monkeypatch.setattr(ctypes, 'CDLL', load_with_watched_rename)
+
+    return install
+
+
+def test_calc_output_cleans_staging_on_failed_publication(tmp_path, interpose_output_move):
     banks = ('east', 'west')
     source = _powder(tmp_path / 'source', cell='3.1', background='7', banks=banks)
     output = tmp_path / 'output'
@@ -373,26 +405,17 @@ def test_calc_output_cleans_staging_on_failed_publication(tmp_path, monkeypatch)
     published_banks = set()
     refused = []
 
-    def reject_output_move(move):
-        def guarded(origin, target, *args, **kwargs):
-            destination = Path(target)
-            # A folder publish can fail as a whole. A bank-by-bank writer can fail after
-            # its first file is already visible.
-            if not refused and (
-                destination == output or (published_banks and destination in bank_paths)
-            ):
-                failure = PermissionError(errno.EACCES, 'publication refused', target)
-                refused.append(failure)
-                raise failure
-            result = move(origin, target, *args, **kwargs)
-            if destination in bank_paths:
-                published_banks.add(destination)
-            return result
+    def reject_output_move(destination):
+        if not refused and (
+            destination == output or (published_banks and destination in bank_paths)
+        ):
+            failure = PermissionError(errno.EACCES, 'publication refused', str(destination))
+            refused.append(failure)
+            raise failure
+        if destination in bank_paths:
+            published_banks.add(destination)
 
-        return guarded
-
-    monkeypatch.setattr(os, 'rename', reject_output_move(os.rename))
-    monkeypatch.setattr(os, 'replace', reject_output_move(os.replace))
+    interpose_output_move(reject_output_move)
 
     try:
         result = _calc(source, output)
@@ -407,3 +430,173 @@ def test_calc_output_cleans_staging_on_failed_publication(tmp_path, monkeypatch)
     assert {path.name for path in tmp_path.iterdir()} == {'source'}, (
         'A failed publish must remove its private staging folder'
     )
+
+
+def test_fit_output_retains_a_write_during_initial_save(tmp_path, monkeypatch, capsys):
+    source = _powder(tmp_path / 'source')
+    output = tmp_path / 'output'
+    before_source = _snapshot(source)
+    measurement = b'5001 42 1\n5002 31 1\n'
+    competing_file = output / 'check' / 'east.xye'
+    save_as = edi.Project._save_as_silent
+    writes = []
+
+    def write_measurement_before_save(project, destination):
+        competing_file.parent.mkdir(parents=True)
+        competing_file.write_bytes(measurement)
+        writes.append(_snapshot(output))
+        return save_as(project, destination)
+
+    monkeypatch.setattr(edi.Project, '_save_as_silent', write_measurement_before_save)
+    monkeypatch.setattr(cli, '_run_human', lambda *_args: 1)
+
+    result = _run('fit', source, output)
+    assert len(writes) == 1, 'The competing writer must run inside initial native Save As'
+    assert _snapshot(output) == writes[0], (
+        'Initial Save As must preserve the measurement and every entry at the competing path'
+    )
+    assert result != 0, 'Fit must refuse to publish over the competing measurement'
+    assert str(output) in capsys.readouterr().err, (
+        'Fit refusal must name the competing destination'
+    )
+    assert _snapshot(source) == before_source, 'Initial Save As must preserve the source inputs'
+    assert {path.name for path in tmp_path.iterdir()} == {'source', 'output'}, (
+        'Refused fit publication must clean its private copy'
+    )
+
+
+def test_fit_output_preserves_a_recovery_sibling_used_as_input(tmp_path, monkeypatch):
+    output = tmp_path / 'output'
+    source = _powder(tmp_path / 'output.edi-save-previous', background='5()')
+    before_source = _snapshot(source)
+    fitted_background = 13.25
+
+    def change_working_model(project, _verbosity, **_report_options):
+        project.experiments['east'].background_terms[0].coef.value = fitted_background
+        return 0
+
+    monkeypatch.setattr(cli, '_run_machine', change_working_model)
+
+    result = cli.main(['fit', str(source), '--output', str(output), '--report', 'machine'])
+    assert _snapshot(source) == before_source, 'Fit must preserve the entire recovery source tree'
+    assert result == 0, 'The recovered project must fit into its absent canonical folder'
+    bank = edi.Project.load(output).experiments['east']
+    assert tuple(bank.data.intensity_meas) == OBSERVED, (
+        'The fitted output must reopen with the measurements from the recovery source'
+    )
+    assert bank.background_terms[0].coef.value == fitted_background, (
+        'The output must include the working model saved after a successful fit'
+    )
+    assert {path.name for path in tmp_path.iterdir()} == {source.name, output.name}, (
+        'Successful fit publication must leave just the recovery source and complete output'
+    )
+
+
+def test_fit_output_preserves_a_project_arriving_before_final_save(tmp_path, monkeypatch, capsys):
+    source = _powder(tmp_path / 'source', background='5()')
+    output = tmp_path / 'output'
+    before_source = _snapshot(source)
+    competitor = _powder(tmp_path / 'competitor', cell='3.2', background='19')
+    before_competitor = _snapshot(competitor)
+    save = edi.Project._save_silent
+    persisted = []
+
+    def move_competing_project_after_fit(project, _verbosity, **_report_options):
+        project.experiments['east'].background_terms[0].coef.value = 13.25
+        if output.exists():
+            output.rename(tmp_path / 'displaced')
+        competitor.rename(output)
+        return 0
+
+    def record_final_save(project):
+        result = save(project)
+        persisted.append(Path(project.location))
+        return result
+
+    monkeypatch.setattr(cli, '_run_machine', move_competing_project_after_fit)
+    monkeypatch.setattr(edi.Project, '_save_silent', record_final_save)
+
+    result = cli.main(['fit', str(source), '--output', str(output), '--report', 'machine'])
+    assert len(persisted) == 1, 'A successful fit must reach its final native save'
+    assert _snapshot(output) == before_competitor, (
+        'Final fit persistence must keep the rival project'
+    )
+    assert persisted[0].parent == output.parent and persisted[0] != output, (
+        'Final fit persistence must write the private sibling copy'
+    )
+    assert result != 0, 'Fit must refuse to publish over the newly arrived project'
+    assert str(output) in capsys.readouterr().err, (
+        'Fit refusal must name the competing project path'
+    )
+    assert _snapshot(source) == before_source, 'Final fit persistence must keep the source inputs'
+    assert {path.name for path in tmp_path.iterdir()} == {'source', 'output'}, (
+        'Fit must keep the destination private and clean its refused stage'
+    )
+
+
+def test_calc_output_keeps_an_empty_folder_arriving_at_the_move(
+    tmp_path, interpose_output_move, capsys
+):
+    source = _powder(tmp_path / 'source')
+    output = tmp_path / 'output'
+    before_source = _snapshot(source)
+    created = []
+
+    def create_competing_folder(destination):
+        if destination == output:
+            if output.exists():
+                output.rmdir()
+            output.mkdir()
+            created.append(output.stat())
+
+    interpose_output_move(create_competing_folder)
+
+    result = _calc(source, output)
+    assert len(created) == 1, 'A competing folder must arrive at the actual publication move'
+    assert output.is_dir() and not list(output.iterdir()), (
+        'Publication must preserve the empty folder created by the other writer'
+    )
+    assert os.path.samestat(output.stat(), created[0]), (
+        'Publication must keep the same directory entry created by the other writer'
+    )
+    assert result != 0, 'Calc must refuse the empty destination created during publication'
+    assert str(output) in capsys.readouterr().err, 'Calc refusal must name the competing path'
+    assert _snapshot(source) == before_source, 'Calc must keep the source on late refusal'
+    assert {path.name for path in tmp_path.iterdir()} == {'source', 'output'}, (
+        'Calc must clean only its private failed stage'
+    )
+
+
+def test_two_concurrent_calcs_publish_exactly_one_complete_output(tmp_path, monkeypatch, capsys):
+    east = _powder(tmp_path / 'east', cell='3.1', background='7', banks=('east', 'west'))
+    west = _powder(tmp_path / 'west', cell='3.2', background='9', banks=('east', 'west'))
+    output = tmp_path / 'output'
+    before = (_snapshot(east), _snapshot(west))
+    ready = Barrier(2, timeout=10)
+    publish = cli._publish
+
+    def meet_at_publication(staged, destination):
+        assert not output.exists(), 'Both completed calculations must await a private publication'
+        ready.wait()
+        return publish(staged, destination)
+
+    monkeypatch.setattr(cli, '_publish', meet_at_publication)
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        east_run = workers.submit(_calc, east, output)
+        west_run = workers.submit(_calc, west, output)
+        exits = (east_run.result(), west_run.result())
+
+    assert sum(code == 0 for code in exits) == 1, 'Exactly one concurrent calc may publish'
+    cell, background = (3.1, 7) if exits[0] == 0 else (3.2, 9)
+    assert _cell_a(output) == cell, 'The output project must contain the winning source model'
+    expected = [(i, x, background) for i, x in enumerate(GRID, 1)]
+    for name in ('east', 'west'):
+        assert _series(output / 'experiments' / f'{name}.edi') == expected, (
+            'Every output bank must contain the complete calculated series of the same winner'
+        )
+    assert (_snapshot(east), _snapshot(west)) == before, 'Both calc source trees must survive'
+    assert {path.name for path in tmp_path.iterdir()} == {'east', 'west', 'output'}, (
+        'The winning and refused calc must leave no private publication folders'
+    )
+    assert str(output) in capsys.readouterr().err, 'The losing calc must name the contested path'
