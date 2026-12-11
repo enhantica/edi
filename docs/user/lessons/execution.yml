@@ -530,12 +530,12 @@
   python:
     result:
       step-04:
-        - '^248 free parameters, reduced χ² 5\.7[34]$'
+        - '^248 free parameters, reduced χ² 22\.9[23]$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05]
     result:
       step-04:
-        - '_fit_result\.reduced_chi_square 5\.7[34]'
+        - '_fit_result\.reduced_chi_square 22\.9[23]'
       step-05:
         - '^2 Pnma\S*mY1\S* 14\.2[0-9]+\('
 

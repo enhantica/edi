@@ -77,7 +77,7 @@ steps:
     '
   callouts:
   - title: Begin on the Project page
-    text: This lesson follows lessons 5.1 and 6.3. Click **Start** to begin on the Project page.
+    text: This lesson follows lesson 5.1. Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
@@ -190,8 +190,7 @@ steps:
     page: analysis
     target: fit.results.list
     check: results-closed
-  explain: The four patterns are fitted together with 248 free parameters. The fit starts at FullProf's values, so it ends
-    after 1 iteration with reduced χ² about 22.93 and Rwp about 3.16 %.
+  explain: The four patterns are fitted together with 248 free parameters. The fit starts at FullProf's values and stops after 1 iteration with reduced χ² about 22.93 and Rwp about 3.16 %.
 - id: step-05
   action: Compare a fitted amplitude with FullProf's.
   interfaces:
