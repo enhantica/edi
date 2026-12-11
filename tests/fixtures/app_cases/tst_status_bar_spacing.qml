@@ -56,13 +56,14 @@ Item {
         }
 
         function test_one_icon_text_spacing() {
-            compare(AppSizes.statusIconSpacing, Math.round(AppSizes.unit * 0.5));
-            compare(gap(plain, plain.contentItem.children[2]), AppSizes.statusIconSpacing);
+            const spacing = Math.round(AppSizes.unit * 0.5);
+            compare(gap(plain, plain.contentItem.children[2]), spacing);
             for (const item of [counted, timed]) {
                 const value = findChild(item, "statusBar.fit.value");
                 verify(value.implicitWidth < item.valueSlot, "the value keeps unused room");
-                compare(gap(item, value), AppSizes.statusIconSpacing, item.keyIcon);
+                compare(gap(item, value), spacing, item.keyIcon);
             }
+            compare(AppSizes.statusIconSpacing, spacing);
         }
 
         function test_the_unused_room_keeps_the_width() {
