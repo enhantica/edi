@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import edi
 import gemmi
 import numpy as np
+import pytest
 
 ERRORS = (edi.IoError, ValueError, RuntimeError)
 HEADER = """data_bank
@@ -403,7 +404,19 @@ def assert_source_items(case, bank, block, fields):
     parameter = getattr(bank.instrument, held.split('.')[1])
     assert parameter.value == fields[held], 'The new source must supply the actual calibration.'
     assert not parameter.free, 'A loaded value must arrive fixed.'
-    parameter.free = True
+    if case.tof:
+        parameter.free = True
+        assert parameter.free, 'The transferred TOF scale must remain fittable.'
+    else:
+        with pytest.raises(ERRORS, match='cromer-liberman'):
+            parameter.free = True
+        assert not parameter.free, 'The primary wavelength stays fixed with X-ray dispersion.'
+        second = bank.instrument.setup_wavelength_2
+        assert second.value == fields[SECOND] and not second.free, (
+            'The file must supply the second wavelength as a fixed calibration value.'
+        )
+        second.free = True
+        assert second.free, 'The second wavelength must remain fittable with X-ray dispersion.'
     supplied = set(map(gemmi.cif.as_string, block.find_values('_instrument_file_item.tag')))
     assert offset not in supplied, 'An imported zero offset must remain outside the file record.'
     if case.source == 'crossover':
