@@ -71,6 +71,10 @@ sites:
     case: cosio-d20-scan-3f
     why: The three corpus patterns are served or staged in disposable projects to exercise link resolution.
     assertion_feed: Independently checked member bytes, HTTP request logs and the completed scan filenames.
+  - file: tests/integration/py/test_nexus_link_calibration.py
+    case: cosio-d20-s1
+    why: The NeXus link checks need the public fit entry to reject projects without measured data.
+    assertion_feed: The missing-data or calibration diagnostic and the absence of published observations after refusal.
   - file: tests/integration/py/test_nexus_online_links.py
     case: cosio-d20-scan-3f
     why: A reduced NeXus layout carrying the corpus patterns exercises series template admission.
