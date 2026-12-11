@@ -5067,6 +5067,15 @@ std::string gsas_data_refusal(const std::string& path, const std::string& name) 
            "intensities are converted when it is loaded: load it with Copy data into the project.";
 }
 
+std::string bruker_data_refusal(const std::string& path, const std::string& name) {
+    if (!is_bruker_data_file(path)) return {};
+    return std::filesystem::path(name.empty() ? path : name).filename().string() +
+           " is a Bruker data file. A project cannot link one or read it in place, because its points are converted when "
+           "it is loaded: load it with Copy data into the project.";
+}
+
+bool is_converted_data_file(const std::string& path) { return is_gsas_data_file(path) || is_bruker_data_file(path); }
+
 namespace {
 std::string lower_extension(const std::string& name) {
     std::string extension = std::filesystem::path(name).extension().string();
@@ -5086,6 +5095,11 @@ const std::vector<std::string>& gsas_data_extensions() {
     return extensions;
 }
 
+const std::vector<std::string>& bruker_data_extensions() {
+    static const std::vector<std::string> extensions{".raw", ".brml"};
+    return extensions;
+}
+
 MeasuredFileType measured_file_type(const std::string& name) {
     const std::string extension = lower_extension(name);
     if (extension == ".int" || extension == ".hkl") return MeasuredFileType::Reflections;
@@ -5093,7 +5107,9 @@ MeasuredFileType measured_file_type(const std::string& name) {
     if (std::find(text.begin(), text.end(), extension) != text.end()) return MeasuredFileType::Text;
     if (nexus::has_hdf5_extension(name)) return MeasuredFileType::Hdf5;
     const std::vector<std::string>& gsas = gsas_data_extensions();
-    return std::find(gsas.begin(), gsas.end(), extension) != gsas.end() ? MeasuredFileType::Gsas : MeasuredFileType::None;
+    if (std::find(gsas.begin(), gsas.end(), extension) != gsas.end()) return MeasuredFileType::Gsas;
+    const std::vector<std::string>& bruker = bruker_data_extensions();
+    return std::find(bruker.begin(), bruker.end(), extension) != bruker.end() ? MeasuredFileType::Bruker : MeasuredFileType::None;
 }
 
 bool is_folder_measurement(const std::string& name, SampleFormEnum sample) {
@@ -5103,17 +5119,28 @@ bool is_folder_measurement(const std::string& name, SampleFormEnum sample) {
 }
 
 bool is_folder_measurement_file(const std::string& path, SampleFormEnum sample) {
-    return is_folder_measurement(path, sample) || (measured_file_type(path) == MeasuredFileType::Gsas && is_gsas_data_file(path));
+    if (is_folder_measurement(path, sample)) return true;
+    return lower_extension(path) == ".raw" && is_converted_data_file(path);
 }
 
 std::string mixed_files_refusal(const std::vector<std::string>& paths) {
-    std::vector<std::string> gsas, plain;
-    for (const std::string& path : paths) (is_gsas_data_file(path) ? gsas : plain).push_back(path);
-    if (gsas.empty() || plain.empty()) return {};
-    const bool gsas_differs = gsas.size() <= plain.size();
-    return std::filesystem::path((gsas_differs ? gsas : plain).front()).filename().string() +
-           (gsas_differs ? " is a GSAS data file (it has a BANK record), and the others are not" :
-                           " is not a GSAS data file (it has no BANK record) like the others") +
+    enum Kind { Plain, Gsas, Bruker };
+    std::vector<std::string> kinds[3];
+    for (const std::string& path : paths)
+        kinds[is_gsas_data_file(path) ? Gsas : is_bruker_data_file(path) ? Bruker : Plain].push_back(path);
+    // The scan's own kind is the one most files have, plain columns when as many; the first other kind is named.
+    Kind own = Plain;
+    for (const Kind kind : {Gsas, Bruker})
+        if (kinds[kind].size() > kinds[own].size()) own = kind;
+    if (kinds[own].size() == paths.size()) return {};
+    Kind named = own;
+    for (const Kind kind : {Plain, Gsas, Bruker})
+        if (named == own && kind != own && !kinds[kind].empty()) named = kind;
+    static const char* const is_kind[] = {"", " is a GSAS data file (it has a BANK record), and the others are not",
+                                          " is a Bruker data file, and the others are not"};
+    static const char* const is_not[] = {"", " is not a GSAS data file (it has no BANK record) like the others",
+                                         " is not a Bruker data file like the others"};
+    return std::filesystem::path(kinds[named].front()).filename().string() + (named == Plain ? is_not[own] : is_kind[named]) +
            ". A scan reads one kind of file. Move it out of the folder, or load the files as separate experiments.";
 }
 
@@ -5133,13 +5160,18 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths) {
         const std::string name = std::filesystem::path(path).filename().string();
         if (extension == own) continue;
         const bool gsas = is_gsas_data_file(path);
-        if (!gsas || own.empty())
+        const bool bruker = !gsas && is_bruker_data_file(path);
+        if (!(gsas || bruker) || own.empty())
             if (const std::string refusal = scan_file_refusal(path); !refusal.empty()) return refusal;
         if (own.empty()) continue;
-        const std::string why = name + (gsas ? " is a GSAS data file (it has a BANK record) and" : " is") + " not a " + own +
+        const std::string why = name +
+                                (gsas     ? " is a GSAS data file (it has a BANK record) and"
+                                 : bruker ? " is a Bruker data file and"
+                                          : " is") +
+                                " not a " + own +
                                 " file like the others, and a scan reads one kind of file. Move it out of the folder, or load "
                                 "the files as separate experiments.";
-        if (gsas) return why;
+        if (gsas || bruker) return why;
         if (other.empty()) other = why;
     }
     if (!other.empty() || own.empty()) return other;
@@ -5148,7 +5180,8 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths) {
 
 std::string scan_file_refusal(const std::string& path) {
     // What the file holds comes first: a GSAS file named .h5 is no NeXus file.
-    if (const std::string refusal = gsas_data_refusal(path); !refusal.empty() || !nexus::has_hdf5_extension(path))
+    if (const std::string refusal = gsas_data_refusal(path); !refusal.empty()) return refusal;
+    if (const std::string refusal = bruker_data_refusal(path); !refusal.empty() || !nexus::has_hdf5_extension(path))
         return refusal;
     return std::filesystem::path(path).filename().string() +
            " is a NeXus or HDF5 file, and a scan of separate files reads text files only. Load the files as separate "
@@ -5182,7 +5215,9 @@ std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::
 
 std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path) {
     const std::string refusal = moving_axis_refusal(experiment, path);
-    return refusal.empty() ? gsas_data_refusal(path) : refusal;
+    if (!refusal.empty()) return refusal;
+    const std::string gsas = gsas_data_refusal(path);
+    return gsas.empty() ? bruker_data_refusal(path) : gsas;
 }
 
 void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
@@ -5752,6 +5787,7 @@ bool persistable_name(const std::string& name) { return crysta::is_persistable_n
 
 PlainDataRows read_plain_data(const std::string& path) {
     if (const std::string refusal = gsas_data_refusal(path); !refusal.empty()) throw IoError(refusal);
+    if (const std::string refusal = bruker_data_refusal(path); !refusal.empty()) throw IoError(refusal);
     crysta::PlainData read;
     try {
         read = crysta::read_plain_data(path, true);
@@ -5976,43 +6012,6 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     return read;
 }
 
-}  // namespace
-
-std::string copy_scan_file(const std::string& from, const std::string& directory, BeamModeEnum beam_mode, bool whole_name,
-                           const std::string& as) {
-    namespace fs = std::filesystem;
-    const fs::path source(from);
-    const std::string name = source.filename().string();
-    const bool gsas = is_gsas_data_file(from);
-    const std::string wanted = as.empty() ? name : as;
-    const std::string copied = gsas ? (whole_name ? wanted : fs::path(wanted).stem().string()) + ".xye" : wanted;
-    const fs::path target = fs::path(directory) / copied;
-    std::error_code error;
-    if (fs::exists(target, error))
-        throw IoError("Two of the files would be named " + copied + " in the project; a scan's files need distinct names");
-    if (!gsas) {
-        if (!fs::copy_file(source, target, error) || error) throw IoError(name + " could not be copied into the project");
-        return copied;
-    }
-    GsasData file = read_gsas_data(from, beam_mode);
-    if (file.patterns.size() > 1)
-        throw IoError(name + " holds " + std::to_string(file.patterns.size()) +
-                      " detector banks, and a scan reads one pattern from each file. Load the files as separate experiments.");
-    const GsasHeader header = file.header;
-    const std::vector<std::string> comments = std::move(file.comments);
-    const PlainDataRows rows = read_gsas_pattern(std::move(file), name);
-    // The scan's reader takes such an uncertainty for a missing one and makes it 1.
-    const auto small = std::find_if(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma < 1e-4; });
-    if (small != rows.sigma.end())
-        throw IoError(name + " has an uncertainty below 0.0001 at x = " +
-                      std::to_string(rows.x[static_cast<std::size_t>(small - rows.sigma.begin())]) +
-                      ", which a scan cannot read. Load the files as separate experiments.");
-    // Written in series_files.cpp: this file reads a fit's results.csv, which only crysta writes.
-    detail::write_plain_copy(target.string(), header, comments, rows.x, rows.y, rows.sigma, name);
-    return copied;
-}
-
-namespace {
 // A Bruker file's ranges or scans (ADR-0137), the first holding the others as a GSAS file's banks do, each with the tube's
 // wavelengths. Their uncertainties are from the counts, so they stay as they are.
 PlainDataRows read_bruker_pattern(BrukerData file, const std::string& where) {
@@ -6034,6 +6033,58 @@ PlainDataRows read_bruker_pattern(BrukerData file, const std::string& where) {
 }
 }  // namespace
 
+std::string copy_scan_file(const std::string& from, const std::string& directory, BeamModeEnum beam_mode, bool whole_name,
+                           const std::string& as) {
+    namespace fs = std::filesystem;
+    const fs::path source(from);
+    const std::string name = source.filename().string();
+    const bool gsas = is_gsas_data_file(from);
+    const bool bruker = !gsas && is_bruker_data_file(from);
+    const std::string wanted = as.empty() ? name : as;
+    const std::string copied = gsas || bruker ? (whole_name ? wanted : fs::path(wanted).stem().string()) + ".xye" : wanted;
+    const fs::path target = fs::path(directory) / copied;
+    std::error_code error;
+    if (fs::exists(target, error))
+        throw IoError("Two of the files would be named " + copied + " in the project; a scan's files need distinct names");
+    if (!gsas && !bruker) {
+        if (!fs::copy_file(source, target, error) || error) throw IoError(name + " could not be copied into the project");
+        return copied;
+    }
+    GsasHeader header;
+    std::vector<std::string> comments;
+    PlainDataRows rows;
+    if (gsas) {
+        GsasData file = read_gsas_data(from, beam_mode);
+        if (file.patterns.size() > 1)
+            throw IoError(name + " holds " + std::to_string(file.patterns.size()) +
+                          " detector banks, and a scan reads one pattern from each file. Load the files as separate experiments.");
+        header = file.header;
+        comments = std::move(file.comments);
+        rows = read_gsas_pattern(std::move(file), name);
+    } else {
+        if (beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH)
+            throw IoError(name + " is a Bruker data file: it holds patterns in 2θ, measured at constant wavelength");
+        BrukerData file = read_bruker_data(from);
+        if (file.scans.size() > 1)
+            throw IoError(name + " holds " + std::to_string(file.scans.size()) +
+                          " scans, and a scan reads one pattern from each file. Load the files as separate experiments.");
+        // The copy is written as a GSAS file's is, with the sample's name for its title.
+        header.title = file.header.sample.empty() ? name : file.header.sample;
+        header.temperature = file.scans.front().temperature;
+        header.banks.emplace_back();
+        rows = read_bruker_pattern(std::move(file), name);
+    }
+    // The scan's reader takes such an uncertainty for a missing one and makes it 1.
+    const auto small = std::find_if(rows.sigma.begin(), rows.sigma.end(), [](double sigma) { return sigma < 1e-4; });
+    if (small != rows.sigma.end())
+        throw IoError(name + " has an uncertainty below 0.0001 at x = " +
+                      std::to_string(rows.x[static_cast<std::size_t>(small - rows.sigma.begin())]) +
+                      ", which a scan cannot read. Load the files as separate experiments.");
+    // Written in series_files.cpp: this file reads a fit's results.csv, which only crysta writes.
+    detail::write_plain_copy(target.string(), header, comments, rows.x, rows.y, rows.sigma, name);
+    return copied;
+}
+
 DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path, const std::string& source_path) {
     DataFileRead read;
     read.source_path = source_path;
@@ -6052,6 +6103,7 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
         if (kind.reflections) throw IoError(name + " is a Bruker data file: it holds powder patterns, not reflections");
         if (kind.beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH)
             throw IoError(name + " is a Bruker data file: it holds patterns in 2θ, measured at constant wavelength");
+        read.bruker = true;
         read.pattern = read_bruker_pattern(read_bruker_data(reader_path, name), name);
         return read;
     }
@@ -6085,7 +6137,7 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
 bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment) {
     const DataKind now = data_kind(experiment);
     if (read.kind.reflections != now.reflections) return false;
-    return (!now.reflections && !read.gsas) || read.kind.beam_mode == now.beam_mode;
+    return (!now.reflections && !read.gsas && !read.bruker) || read.kind.beam_mode == now.beam_mode;
 }
 
 namespace {
