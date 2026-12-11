@@ -150,12 +150,12 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
         )
     if case == 'tests/fixtures/table_display':
         # This project carries its metadata helper as an opaque attachment. Bind
-        # the original fixture to 91d3ed43a and the current attachment to 535c4765b.
+        # the original fixture to 91d3ed43a and the current attachment to 2e029daba.
         assert transitioned['metadata_bytes.py'] == (
             '9afdb46a130cf835eaed3d3b143b81536ee8d58e36b70e2bb93893570d6622cb'
         ), 'Both uncertainty rules retain the original attached helper digest'
         assert actual['metadata_bytes.py'] == (
-            '97c5398e50f87bd976a63297c6aa0a3e423315aa219c0d16daaaa64dc0174d1c'
+            'b3a36aef34b2b8e68aa79b0b9743e0840c9d4019d304ebaa69585ecc01a28af9'
         ), 'Save must copy the complete committed metadata helper verbatim'
         actual['metadata_bytes.py'] = transitioned['metadata_bytes.py']
     check_project_spacing(tmp_path / 'saved')

@@ -14,6 +14,8 @@ from tests.fixtures.stop_defaults import example_inputs, retention
 HERE = Path(__file__).parent
 ROOT = HERE.parents[2]
 
+BANK_BLOCKS = b',\n    "bank_blocks": "project/experiments/wish.edi"'
+
 
 @functools.cache
 def seed_update_rows():
@@ -27,9 +29,19 @@ def previous_bytes(name, data):
     row = seed_update_rows().get(name)
     if row is None:
         return data
-    assert hashlib.sha256(data).hexdigest() == row['current_sha256'], (
+    grouped = row.get('grouped')
+    current_digest = grouped['sha256'] if grouped else row['current_sha256']
+    assert hashlib.sha256(data).hexdigest() == current_digest, (
         'A seed update first authenticates every current scientific and metadata byte'
     )
+    if grouped:
+        assert data.count(BANK_BLOCKS) == 1, (
+            'The grouped WISH pin declares its packed bank file exactly once'
+        )
+        data = data.replace(BANK_BLOCKS, b'', 1)
+        assert hashlib.sha256(data).hexdigest() == row['current_sha256'], (
+            'Removing only the bank-file declaration recovers the complete pre-grouping pin'
+        )
     if row['kind'] == 'regression-and-retired-strategy-update':
         history = json.loads(
             (ROOT / 'tests/fixtures/example_catalogue/retention-adaptations.json').read_text()
@@ -68,7 +80,11 @@ def previous_content(data):
     digest = hashlib.sha256(data).hexdigest()
     rows = seed_update_rows()
     variants = json.loads((HERE / 'variant-name-projection.json').read_text())['files']
-    names = {name for name, row in rows.items() if row['current_sha256'] == digest}
+    names = {
+        name
+        for name, row in rows.items()
+        if row.get('grouped', {}).get('sha256', row['current_sha256']) == digest
+    }
     names.update(name for name, row in variants.items() if row['after_sha256'] == digest)
     results = {previous_bytes(name, data) for name in names}
     assert len(results) <= 1, (

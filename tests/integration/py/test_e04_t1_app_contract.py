@@ -1254,6 +1254,7 @@ def assert_nio_catalogue_input(nio, case):
 
 def registry_order_with_additions(oracle):
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
+        APP_ONLY_IDS,
         CEB6,
         D20_LINKED_SCAN,
         HO_NI,
@@ -1273,6 +1274,7 @@ def registry_order_with_additions(oracle):
         (LBCO_WEB, 'pd-neut-cwl_lbco-hrpt_nexus'),
         ('pd-neut-cwl_lbco-hrpt_nexus', 'pd-neut-cwl_lbco-hrpt_h5'),
         ('pd-neut-cwl_cosio-d20_scan-213f', D20_LINKED_SCAN),
+        APP_ONLY_IDS,
     ]:
         expected_ids.insert(expected_ids.index(predecessor) + 1, addition)
     return expected_ids
@@ -1307,6 +1309,7 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     registry = REGISTRY
     ids = [p['id'] for p in registry['projects']]
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
+        APP_ONLY_IDS,
         D20_LINKED_SCAN,
         LAMN_3T2,
         NEW_PROJECTS,
@@ -1320,9 +1323,9 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
         for case in expected_app_ids
         if case not in {NIO_TYPE_IV, D20_LINKED_SCAN, LAMN_3T2, *NEW_PROJECTS}
     ]
-    app_only_ids = ['pd-neut-tof_ncaf-wish-5bank_synthetic-100p']
+    app_only_ids = list(APP_ONLY_IDS)
     assert oracle['app_only_ids'] == app_only_ids, (
-        'The declared synthetic series is the sole app-only example beside the shared catalogue'
+        'The two declared large series are the app-only examples beside the shared catalogue'
     )
     assert [row['id'] for row in registry['projects'] if row.get('app-only')] == app_only_ids, (
         'The registry must refuse every app-only entry outside the declared list'

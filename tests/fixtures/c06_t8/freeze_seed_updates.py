@@ -1,5 +1,6 @@
 """Seal decided seed updates before the unchanged historical source-byte gates."""
 
+import argparse
 import hashlib
 import json
 import re
@@ -7,11 +8,40 @@ import subprocess
 import zipfile
 from pathlib import Path
 
+from tests.fixtures.c06_t8.seed_updates import BANK_BLOCKS
 from tests.fixtures.c06_t8.variant_name_projection import restore_variant_name
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).parent
 RETIRED = {'fast-descent-linear-snap', 'fast-descent-guarded-linear-snap'}
+GROUPED_WISH = {
+    f'docs/user/cli/{case}/expected.json': commit
+    for case, commit in (
+        ('pd-neut-tof_ncaf-wish-2bank_start-3', '6eaa91d6a678ffb3cda5c4e279da615078e1e554'),
+        ('pd-neut-tof_ncaf-wish-3bank_start-5', 'bae2d64e088ae0db5ffd987a50b40d3f0c10a436'),
+    )
+}
+
+
+def grouped_wish_entry(name, commit, seed):
+    after = subprocess.check_output(['git', 'show', f'{commit}:{name}'], cwd=ROOT)
+    before = subprocess.check_output(['git', 'show', f'{commit}^:{name}'], cwd=ROOT)
+    assert (ROOT / name).read_bytes() == after, (
+        'The live WISH pin matches the complete committed grouping change'
+    )
+    assert after.count(BANK_BLOCKS) == 1 and after.replace(BANK_BLOCKS, b'', 1) == before, (
+        'Grouping adds only the packed bank file declaration to the WISH pin'
+    )
+    assert hashlib.sha256(before).hexdigest() == seed['current_sha256'], (
+        'The grouped WISH receipt starts at the authenticated seed'
+    )
+    return {'source_commit': commit, 'sha256': hashlib.sha256(after).hexdigest()}
+
+
+def capture_grouped_wish(document):
+    entries = document['files']
+    for name, commit in GROUPED_WISH.items():
+        entries[name]['grouped'] = grouped_wish_entry(name, commit, entries[name])
 
 
 def pin_changes(old, new, trail=()):
@@ -85,6 +115,9 @@ def verify(a, b, trail=()):
 
 def seed_entry(name, historical):
     current = restore_variant_name(name, (ROOT / name).read_bytes())
+    grouping_commit = GROUPED_WISH.get(name)
+    if grouping_commit:
+        current = current.replace(BANK_BLOCKS, b'', 1)
     old = historical.encode()
     if current != old:
         left, right = json.loads(old), json.loads(current)
@@ -97,7 +130,17 @@ def seed_entry(name, historical):
             'previous_sha256': hashlib.sha256(old).hexdigest(),
             'changed_paths': changes,
             'source_commits': subprocess.check_output(
-                ['git', 'log', '-5', '--format=%H', '--', name], cwd=ROOT, text=True
+                [
+                    'git',
+                    'log',
+                    '-5',
+                    '--format=%H',
+                    f'{grouping_commit}^' if grouping_commit else 'HEAD',
+                    '--',
+                    name,
+                ],
+                cwd=ROOT,
+                text=True,
             ).splitlines(),
         }
     return None
@@ -176,6 +219,7 @@ def main():
             ['git', 'show', 'HEAD:tests/fixtures/c06_t8/seed-updates.json'], cwd=ROOT, text=True
         )
     )['files']
+    capture_grouped_wish(output)
     for name, row in output['files'].items():
         previous = committed.get(name)
         if previous is not None and {
@@ -187,4 +231,12 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--wish-grouping', action='store_true')
+    if parser.parse_args().wish_grouping:
+        target = HERE / 'seed-updates.json'
+        document = json.loads(target.read_text())
+        capture_grouped_wish(document)
+        target.write_text(json.dumps(document, indent=2) + '\n')
+    else:
+        main()
