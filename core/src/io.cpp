@@ -2959,14 +2959,14 @@ std::vector<std::shared_ptr<LinkedStructure>> read_linked_structures(const Block
                 fail_schema(where, "invalid-fixed-peak-profile", error.what());
             }
         }
-        // The magnetic d limit: automatic unless the row says manual, with its d in Å.
+        // The magnetic d limit: automatic unless the row says manual, with its d in Å, or full, with no limit.
         if (linked->column("_linked_structure.magnetic_d_min_mode") >= 0) {
             const std::string mode = loop_cell(*linked, row, "_linked_structure.magnetic_d_min_mode", where);
-            if (mode != "auto" && mode != "manual" && mode != "." && mode != "?") {
+            if (mode != "auto" && mode != "manual" && mode != "full" && mode != "." && mode != "?") {
                 fail_schema(where, "invalid-magnetic-d-min-mode",
-                            "_linked_structure.magnetic_d_min_mode is '" + mode + "', expected auto or manual");
+                            "_linked_structure.magnetic_d_min_mode is '" + mode + "', expected auto, manual or full");
             }
-            link->magnetic_d_min_mode = std::string(mode == "manual" ? "manual" : "auto");
+            link->magnetic_d_min_mode = std::string(mode == "." || mode == "?" ? "auto" : mode);
         }
         if (linked->column("_linked_structure.magnetic_d_min") >= 0) {
             const std::string token = loop_cell(*linked, row, "_linked_structure.magnetic_d_min", where);

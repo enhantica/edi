@@ -35,7 +35,7 @@
 - Load an instrument resolution file (FullProf .irf, GSAS-II .instprm, GSAS .prm, MAUD .par or CIF) for an experiment, with its values fixed until you free them, so a fit refines only the sample `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Save a calibrated instrument as a FullProf, GSAS-II or CIF instrument file `desktop` `py` <!-- interfaces: desktop,python -->
 - Load an instrument file over an experiment that already has an instrument: what the file states replaces it, and what it does not state stays `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
-- Magnetic reflections whose form factor has fallen below the counting noise are no longer calculated. The Magnetic reflections group on the experiment's Extra tab shows the lowest d in use for each magnetic structure, and Manual takes one by hand, as a FullProf .pcr's DLIM now does when imported `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Magnetic reflections whose form factor has fallen below the counting noise are no longer calculated. The Magnetic reflections group on the experiment's Extra tab shows the lowest d in use for each magnetic structure, Manual takes one by hand, as a FullProf .pcr's DLIM now does when imported, and Full calculates every magnetic reflection `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## Changed
 

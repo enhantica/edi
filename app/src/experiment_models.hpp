@@ -373,9 +373,10 @@ std::string next_link_target(const edi::Project& project, const edi::ExperimentB
 QStringList structure_keys(const edi::Project& project);
 
 // The Extra group Magnetic reflections: one row per linked structure with magnetic moments. Roles `structureId`,
-// `colorIndex` (the structure's colour), `mode` ("auto" or "manual") and `minD`, the lower d in use in Å: the one
-// crysta derives from the magnetic form factors with auto, read-only, the typed one with manual; undefined when nothing
-// is left out. Choosing manual starts from the derived d, in the same undo step.
+// `colorIndex` (the structure's colour), `mode` ("auto", "manual" or "full") and `minD`, the lower d in use in Å: the
+// one crysta derives from the magnetic form factors with auto, the typed one with manual, and the smallest d of the
+// measured range when nothing is left out (always with full); undefined before a calculation. `limited` says whether
+// anything is left out. Choosing manual starts from the derived d, in the same undo step.
 class MagneticReflectionListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT

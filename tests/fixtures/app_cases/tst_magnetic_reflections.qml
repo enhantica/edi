@@ -5,7 +5,8 @@ import QtTest
 import edi.app
 
 // The Magnetic reflections group on Extra (edi ADR-0137): one row per linked structure with moments, Auto showing the
-// d derived from the form factors, Manual starting from it and taking a typed d, each change one Undo step.
+// d derived from the form factors, Manual starting from it and taking a typed d, Full showing the smallest measured d,
+// each change one Undo step.
 TestCase {
     id: test
 
@@ -55,6 +56,24 @@ TestCase {
         Session.project.undo();
         settled();
         compare(rows().text(0, "mode"), "auto", "switching to Manual is one step");
+        compare(rows().text(0, "minD"), derived);
+    }
+    function test_full_shows_the_smallest_measured_d() {
+        const derived = rows().text(0, "minD");
+        verify(rows().setMode(0, "full"));
+        settled();
+        compare(rows().text(0, "mode"), "full");
+        verify(parseFloat(rows().text(0, "minD")) > 0, "Full shows the measured range's smallest d");
+        verify(!rows().setMinD(0, 1.5), "Full takes no typed d");
+        verify(rows().setMode(0, "manual"));
+        settled();
+        compare(rows().text(0, "minD"), derived, "Manual starts from the derived d, also from Full");
+        Session.project.undo();
+        settled();
+        compare(rows().text(0, "mode"), "full");
+        Session.project.undo();
+        settled();
+        compare(rows().text(0, "mode"), "auto");
         compare(rows().text(0, "minD"), derived);
     }
 }

@@ -10929,6 +10929,13 @@ std::optional<double> magnetic_d_min_in_use(const LinkedStructure& link) {
     if (link.magnetic_d_min_mode.value() == "manual") {
         return link.magnetic_d_min.get();
     }
+    if (link.magnetic_d_min_mode.value() == "full") {
+        return std::nullopt;  // every reflection
+    }
+    return derived_magnetic_d_min(link);
+}
+
+std::optional<double> derived_magnetic_d_min(const LinkedStructure& link) {
     if (!links_magnetic_structure(link)) {
         return std::nullopt;
     }

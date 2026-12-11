@@ -11,15 +11,16 @@ import EasyApplication.Gui.Components as EaComponents
 import edi.app
 
 // Magnetic reflections, on Extra while a structure with moments is linked: one row per such structure, down to which d
-// its reflections are calculated (the owner, 2026-12-10). Auto derives the d from the magnetic form factors, below
-// which the magnetic scattering is under the counting noise, and shows it read-only; Manual takes a typed d, as
-// FullProf's DLIM, and starts from the derived one.
+// its reflections are calculated (the owner, 2026-12-10 and 2026-12-11). Auto derives the d from the magnetic form
+// factors, below which the magnetic scattering is under the counting noise, and shows it read-only; Manual takes a
+// typed d, as FullProf's DLIM, and starts from the derived one; Full calculates every reflection and shows the smallest
+// d of the measured range, read-only.
 Column {
     id: group
 
     property ExperimentViewModel experiment: null
     readonly property MagneticReflectionListModel rows: experiment ? experiment.magneticReflections : null
-    readonly property var modes: ["auto", "manual"]
+    readonly property var modes: ["auto", "manual", "full"]
 
     spacing: AppSizes.groupContentSpacing
 
@@ -61,6 +62,7 @@ Column {
             required property string structureId
             required property string mode
             required property var minD
+            required property bool limited
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -101,7 +103,7 @@ Column {
                 value: row.minD === undefined || row.minD === null ? "" : row.mode === "manual" ? row.minD : Number(row.minD).toFixed(4)
                 // Auto shows the derived d, read-only; Manual takes a typed one.
                 locked: row.mode !== "manual"
-                ToolTip.text: row.mode === "manual" ? qsTr("The lowest d calculated for this structure's magnetic reflections, in Å") : row.minD === undefined || row.minD === null ? qsTr("Every reflection is calculated: a form factor with a higher term in use falls too slowly to cut") : qsTr("Derived from the magnetic form factors: below it the magnetic scattering is under the counting noise. Choose Manual to type a d")
+                ToolTip.text: row.mode === "manual" ? qsTr("The lowest d calculated for this structure's magnetic reflections, in Å") : row.mode === "full" ? qsTr("Every magnetic reflection is calculated, down to the smallest d of the measured range. Choose Manual to type a d") : !row.limited ? qsTr("Every reflection is calculated: a form factor with a higher term in use falls too slowly to cut") : qsTr("Derived from the magnetic form factors: below it the magnetic scattering is under the counting noise. Choose Manual to type a d")
                 onCommitted: text => group.rows.setMinD(row.index, Number(text))
             }
         }

@@ -4195,7 +4195,7 @@ struct LinkedStructure : std::enable_shared_from_this<LinkedStructure> {
     Parameter extinction{0.0};
     detail::Written<std::string> fixed_peak_profile;
     // The lower d (Å) of this structure's magnetic reflections in this experiment: "auto" takes the d crysta derives
-    // from the magnetic form factors, "manual" takes magnetic_d_min, as FullProf's DLIM does.
+    // from the magnetic form factors, "manual" takes magnetic_d_min, as FullProf's DLIM does, and "full" sets no limit.
     detail::WrittenText magnetic_d_min_mode = "auto";
     detail::Written<std::optional<double>> magnetic_d_min;
     // This phase's agreement in its experiment at the project's last fit (`_fit_result_phase`, keyed by the
@@ -5659,9 +5659,12 @@ std::optional<WeightFraction> weight_fraction(const LinkedStructure& link);
 /// Whether `link` names a structure with magnetic moments in the project that holds it.
 bool links_magnetic_structure(const LinkedStructure& link);
 /// The lower d (Å) of the magnetic reflections of `link`'s structure in use: the typed one when its mode is
-/// manual, else the one crysta derives from the magnetic form factors. Absent when nothing is left out, the
-/// link belongs to no project, or its structure has no moments.
+/// manual, else the one crysta derives from the magnetic form factors. Absent when nothing is left out (always so
+/// when its mode is full), the link belongs to no project, or its structure has no moments.
 std::optional<double> magnetic_d_min_in_use(const LinkedStructure& link);
+/// The d (Å) crysta derives for `link`'s structure from the magnetic form factors, whatever its mode: where Manual
+/// starts. Absent as magnetic_d_min_in_use is on auto.
+std::optional<double> derived_magnetic_d_min(const LinkedStructure& link);
 
 /// One value of a shape model's crystallite (ADR-0129) and its s.u. from the last fit: "crystallite_volume"
 /// (nm³), "crystallite_diameter" (the equivalent sphere's, nm), and "crystallite_lvol_<n>", "crystallite_larea_<n>"

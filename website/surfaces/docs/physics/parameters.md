@@ -2743,6 +2743,7 @@ How the lowest d of the structure&#x27;s magnetic reflections in this experiment
 | --- | --- |
 | Auto | From the magnetic form factors: below it the magnetic scattering is under the counting noise. |
 | Manual | The d typed in Min d, as FullProf&#x27;s DLIM. |
+| Full | Every magnetic reflection, with no limit. |
 
 [Names across interfaces](../user-guide/parameters.md#names-linked-structure)
 

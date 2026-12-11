@@ -1445,6 +1445,7 @@ void ExperimentViewModel::capturePattern(bool categories) {
     else single_crystal_reflections_->syncChart();
     if (categories) {
         reflections_->sync();
+        magnetic_reflections_->sync();  // its Min d reads the measured range the calculation gave
         syncCategories();
     }
     pattern_source_ = edi::capture_pattern(project_, place());

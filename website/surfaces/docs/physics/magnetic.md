@@ -78,7 +78,7 @@ $$d_{\min}=\frac{1}{2s_c},\qquad |\langle j_0\rangle(s_c)|=0.01\max_{s\le s_c}|\
 
 $s_c$ being the first such $s$, taken for the slowest-falling ion of the structure. The intensity goes with $f^2$, so a reflection left out has at most $10^{-4}$ of the intensity it would have at $s=0$. Even ten of them overlapping stay below the counting noise $\sqrt H$ of a peak of height $H$ up to $10^6$ counts. A reflection that the structure's nuclear part also reaches is kept whole. An ion with a non-zero or fitted $C_2$, $C_4$ or $C_6$ keeps every reflection, as $s^2\langle j_2\rangle$ falls much more slowly; a coefficient fixed at zero adds nothing and does not stop the cut.
 
-In the **Manual** mode the lowest $d$ is typed for each linked structure, as FullProf's `DLIM`. Importing a FullProf `.pcr` with `DLIM` sets it, and exporting writes it back. The Magnetic reflections group on the experiment's Extra tab shows the $d$ in use in both modes.
+In the **Manual** mode the lowest $d$ is typed for each linked structure, as FullProf's `DLIM`. Importing a FullProf `.pcr` with `DLIM` sets it, and exporting writes it back. The **Full** mode calculates every magnetic reflection, with no limit. The Magnetic reflections group on the experiment's Extra tab shows the $d$ in use in each mode: with Full, the smallest $d$ of the measured range.
 
 ## Nuclear and magnetic parts of a pattern {#nuclear-and-magnetic-parts}
 

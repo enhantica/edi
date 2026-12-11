@@ -258,7 +258,12 @@ def test_python_switches_the_d_limit(tmp_path):
     assert (link.magnetic_d_min_mode, link.magnetic_d_min) == ('manual', pytest.approx(0.9))
     with pytest.raises(ValueError, match='positive d'):
         link.magnetic_d_min = -1.0
-    with pytest.raises(ValueError, match='expected auto or manual'):
+    link.magnetic_d_min_mode = 'full'
+    assert (link.magnetic_d_min_mode, link.magnetic_d_min) == ('full', None)
+    project.save_as(tmp_path / 'full')
+    saved = edi.Project.load(tmp_path / 'full').experiments[0].linked_structures['magnetic']
+    assert saved.magnetic_d_min_mode == 'full'
+    with pytest.raises(ValueError, match='expected auto, manual or full'):
         link.magnetic_d_min_mode = 'sometimes'
 
 

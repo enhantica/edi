@@ -4795,16 +4795,23 @@ NB_MODULE(_edi, m) {
         .def_prop_rw(
             "magnetic_d_min_mode", [](const edi::LinkedStructure& self) { return self.magnetic_d_min_mode.value(); },
             [](edi::LinkedStructure& self, const std::string& mode) {
-                if (mode != "auto" && mode != "manual") {
-                    throw nb::value_error(("magnetic_d_min_mode is '" + mode + "', expected auto or manual").c_str());
+                if (mode != "auto" && mode != "manual" && mode != "full") {
+                    throw nb::value_error(
+                        ("magnetic_d_min_mode is '" + mode + "', expected auto, manual or full").c_str());
                 }
                 if (mode == "manual" && !self.magnetic_d_min.get()) {
-                    self.magnetic_d_min = edi::magnetic_d_min_in_use(self);  // start from the derived d
+                    const std::optional<double> derived = edi::derived_magnetic_d_min(self);
+                    if (!derived) {
+                        throw nb::value_error("magnetic_d_min_mode 'manual' needs magnetic_d_min: nothing is derived "
+                                              "to start from");
+                    }
+                    self.magnetic_d_min = derived;  // start from the derived d
                 }
                 self.magnetic_d_min_mode = mode;
             },
             "How the lower d of the phase's magnetic reflections is set: 'auto' derives it from the "
-            "magnetic form factors, 'manual' takes magnetic_d_min, as FullProf's DLIM.")
+            "magnetic form factors, 'manual' takes magnetic_d_min, as FullProf's DLIM, 'full' calculates every "
+            "magnetic reflection.")
         .def_prop_rw(
             "magnetic_d_min", [](const edi::LinkedStructure& self) { return edi::magnetic_d_min_in_use(self); },
             [](edi::LinkedStructure& self, std::optional<double> d) {
@@ -4816,8 +4823,8 @@ NB_MODULE(_edi, m) {
             },
             nb::arg("value").none(),
             "The lower d (Å) of the phase's magnetic reflections in use: derived when the mode is "
-            "'auto', typed when 'manual'; on auto, None for a structure without moments or when nothing is "
-            "left out. Setting a number makes the mode manual, None makes it auto.");
+            "'auto', typed when 'manual'; None when the mode is 'full' and, on auto, for a structure without moments "
+            "or when nothing is left out. Setting a number makes the mode manual, None makes it auto.");
     def_parameter_field(linked_structure, "scale", &edi::LinkedStructure::scale);
     // A time-of-flight phase's Sabine extinction; 0 and fixed is none.
     def_parameter_field(linked_structure, "extinction", &edi::LinkedStructure::extinction);

@@ -6119,6 +6119,11 @@
                     "description": "The d typed in Min d, as FullProf's DLIM.",
                     "label": "Manual",
                     "token": "manual"
+                },
+                {
+                    "description": "Every magnetic reflection, with no limit.",
+                    "label": "Full",
+                    "token": "full"
                 }
             ],
             "parameter": false,
