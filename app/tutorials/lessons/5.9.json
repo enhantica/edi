@@ -36,7 +36,7 @@
           "text": "In **Structures**, select **Ho2BaNiO5_14_80**.",
           "page": "structure",
           "target": "structures.row.1",
-          "check": "current:structures.list=1;magnetic-group:14.80",
+          "check": "magnetic-group:14.80",
           "tab": "basic"
         },
         {
