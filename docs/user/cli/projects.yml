@@ -312,10 +312,14 @@ projects:
     # The 213f scan fitted as one with U, V and W shared; executing once its expected.json is measured.
     executing: false
   - id: pd-neut-tof_ncaf-wish-5bank_synthetic-100p
-    # The six-point five-bank series at 100 points, for local replay and the app.
+    # The six-point five-bank series at 100 points, for local replay and tests.
     executing: true
     offline: true
-    app-only: "a synthetic series for looking at a long series of joint fits in the app"
+  - id: pd-neut-tof_y2cugamn4o12-wish_scan-32p
+    # A measured series of joint fits: 32 temperatures, four detector banks; the template point fitted alone.
+    executing: true
+    offline: true
+    app-only: "a measured series of joint fits on detector banks, without its tutorials yet"
   - id: pd-xray-cwl_latp-bm01_scan
     title: "LATP and AlPO₄ on BM01"
     short-name: "LATP+AlPO₄"

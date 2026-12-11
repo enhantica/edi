@@ -379,7 +379,14 @@ crysta::CellFreedom structure_freedom(const Structure& s, const crysta::SpaceGro
         }
         if (crysta::operator_defined_symmetry(s.magnetic->operations, s.magnetic->centerings,
                                               space_group)) {
-            return {};
+            // A verified BNS group in moved axes still has its ties; crysta decides it on a structure.
+            return crysta::cell_freedom(crysta::Structure(
+                detail::to_crysta_cell(s.cell), space_group, {}, [&s](crysta::Structure& built) {
+                    built.magnetic_group = s.magnetic->group;
+                    built.magnetic_transforms = s.magnetic->transforms;
+                    built.magnetic_operations = s.magnetic->operations;
+                    built.magnetic_centerings = s.magnetic->centerings;
+                }));
         }
     }
     return crysta::cell_freedom(space_group);

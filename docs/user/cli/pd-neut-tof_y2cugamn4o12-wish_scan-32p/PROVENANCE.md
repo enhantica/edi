@@ -1,0 +1,17 @@
+# pd-neut-tof_y2cugamn4o12-wish_scan-32p: provenance
+
+**Data.** Measured on WISH at ISIS and described in A. A. Belik, D. D. Khalyavin, Y. Matsushita and K. Yamaura,
+*Inorg. Chem.* **61**, 14428–14435 (2022), [doi:10.1021/acs.inorgchem.2c02343](https://doi.org/10.1021/acs.inorgchem.2c02343).
+The files are the runs 45350 (1 K), 45351 to 45380 (5 to 150 K in steps of 5 K) and 45381 (200 K). The 160 GSAS files as
+measured, five pairs of banks for each run, are in the data collection as `pd-neut-tof_y2cugamn4o12-wish_measured`.
+
+**Project.** Made in the app. A FullProf input of run 45351 was opened, which gives four experiments, one for each pair of
+banks in use, and the crystal and the magnetic structure. The four were fitted jointly. The 160 files were then loaded
+at once as a series, where edi gave each file to the experiment of its detector angle. The fifth pair, at 27°, has no
+experiment and was left out. Last, the four experiments were put in one dataset and named after their banks. Each file
+in `project/data` holds time of flight, intensity per microsecond and its s.u., with the temperature in a `TEMP` line.
+
+**Expected values.** `expected.json` checks the template point (run 45350) fitted alone on its four banks
+(`"template": true`). `n_free` is the number of parameters the FullProf input frees. The reduced χ² and the number of
+iterations are regression pins. Run 45350 holds about five times the counts of the others, so its χ² is the
+highest of the series.

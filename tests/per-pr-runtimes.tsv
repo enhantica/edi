@@ -210775,9 +210775,6 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_claude_account_journey.py::t
 0.790	tests/system/app/test_claude_account_journey.py::test_refused_conversation_open_keeps_the_account_connected
 0.005	tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_feedback_attachment_typing.py::test_typing_with_a_real_attachment_stays_responsive
-UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_banks_workflow_app.py::test_data_file_column_follows_the_selected_series_run
-UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_banks_workflow_app.py::test_processed_wish_series_load_reaches_the_template
-UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_banks_workflow_app.py::test_single_block_irf_chooser_reads_the_file_once
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-setup-and-widths]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-table-widths]
 UNMEASURED:failed-in-this-run	tests/system/app/test_instrument_cif_source_app.py::test_app_complete_instrument_source[cw-missing-table]

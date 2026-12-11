@@ -3804,6 +3804,25 @@ void ProjectViewModel::noteFirstPattern(const QString& file, std::size_t pattern
     emit information(tr("Only the first pattern of %1 was loaded into '%2'; the file holds %3 patterns").arg(file, experiment).arg(patterns));
 }
 
+namespace {
+QString angle_text(std::optional<double> angle) {
+    if (!angle) return {};
+    return QString::fromStdString(edi::display_text("instrument.setup_twotheta_bank", *angle)) + QChar(0x00b0);
+}
+
+// The groups of files no bank takes, one line each.
+QString unmatched_files_text(const std::vector<edi::BankSeries::LeftOut>& groups) {
+    QStringList lines;
+    for (const auto& [group, angle] : groups) {
+        const QString pattern = QString::fromStdString(group.pattern);
+        const int count = static_cast<int>(group.files.size());
+        lines.append(angle ? ProjectViewModel::tr("%1 (%2, files: %3): no bank at this angle, left out").arg(pattern, angle_text(angle)).arg(count)
+                           : ProjectViewModel::tr("%1 (files: %2): no detector angle, left out").arg(pattern).arg(count));
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+}  // namespace
+
 int ProjectViewModel::previewSeriesGroups(const QList<QUrl>& files) {
     static int requests = 0;
     const int request = ++requests;
@@ -3811,12 +3830,21 @@ int ProjectViewModel::previewSeriesGroups(const QList<QUrl>& files) {
     for (const QUrl& file : files) {
         names.push_back(QFileInfo(file.toLocalFile()).fileName().toStdString());
     }
+    const std::string folder = files.isEmpty() ? std::string() : QFileInfo(files.front().toLocalFile()).absolutePath().toStdString();
     const QPointer<ProjectViewModel> self(this);
-    run_in_background([self, request, names = std::move(names)] {
+    run_in_background([self, request, folder, banks = seriesBanks(), names = std::move(names)] {
         QString text;
         bool valid = false;
         try {
-            const std::vector<edi::SeriesGroup> groups = edi::group_series_files(names);
+            std::vector<edi::SeriesGroup> groups;
+            QString left_out;
+            if (banks.empty()) {
+                groups = edi::group_series_files(names);
+            } else {
+                edi::BankSeries found = edi::group_series_by_bank(banks, folder, names);
+                groups = std::move(found.groups);
+                left_out = unmatched_files_text(found.left_out);
+            }
             if (groups.size() < 2) {
                 text = tr("The file names do not split into one pattern per experiment: name each point's files alike, "
                           "the point as the one number that changes");
@@ -3829,6 +3857,7 @@ int ProjectViewModel::previewSeriesGroups(const QList<QUrl>& files) {
                            .arg(groups.front().files.size())
                            .arg(groups.size())
                            .arg(patterns.join(QStringLiteral(", ")));
+                if (!left_out.isEmpty()) text += QLatin1Char('\n') + left_out;
                 valid = true;
             }
         } catch (const std::exception& problem) {
@@ -3847,6 +3876,17 @@ bool generated_name(const std::string& name);
 QString load_summary(const edi::PlainDataLoad& load, bool reflection_rows, std::size_t datasets);
 }  // namespace
 
+std::vector<edi::SeriesBank> ProjectViewModel::seriesBanks() const {
+    std::vector<edi::SeriesBank> banks;
+    if (project_->experiments.size() < 2) return banks;
+    for (const auto& experiment : project_->experiments) {
+        const auto angle = edi::detector_angle(*experiment);
+        if (!angle) return {};
+        banks.push_back({experiment->name.value(), angle});
+    }
+    return banks;
+}
+
 bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, const QList<QUrl>& files, bool copy) {
     data_join_.clear();  // a folder or a series is its own route, never an addition
     started_load_ = 0;
@@ -3861,8 +3901,11 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     if (index < 0) return refuse(tr("The experiment the data was chosen for is no longer in the project"));
     if (files.isEmpty()) return false;
     if (const QString refusal = editReadinessRefusal(false); !refusal.isEmpty()) return refuse(refusal);
-    if (project_->experiments.size() != 1)
-        return refuse(tr("A series of joint fits starts from a project of one experiment, its template"));
+    const std::vector<edi::SeriesBank> banks = seriesBanks();
+    if (!banks.empty()) copy = true;  // GSAS files are converted into the project
+    if (project_->experiments.size() != 1 && banks.empty())
+        return refuse(tr("A series of joint fits starts from a project of one experiment, its template, or of one "
+                         "time-of-flight experiment for each detector bank"));
     QString folder;
     std::vector<std::string> names;
     QStringList paths;
@@ -3902,19 +3945,35 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     if (!self || retired_) return false;
     auto base = std::make_shared<const edi::Project>(*project_);
     const quint64 revision = revision_;
-    run_in_background([self, base, revision, folder, names = std::move(names), copy, id, cancelled]() mutable {
+    run_in_background([self, base, revision, folder, names = std::move(names), banks, copy, id, cancelled]() mutable {
         auto next = std::make_shared<edi::Project>(*base);
         QString error, freshRoot, target;
         // The series' experiments as the load's options path asks about them (edi ADR-0126).
         std::vector<std::size_t> produced;
         std::vector<std::string> firsts;
         std::vector<ReadPreview> previews;
+        QString left_out;
         const auto discard = [&] {
             if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
             else if (!target.isEmpty()) QDir(target).removeRecursively();
         };
         [&] {
-            std::vector<edi::SeriesGroup> groups = edi::group_series_files(names);
+            // A project of several banks takes the files by detector angle, the files of no bank left out.
+            std::vector<edi::SeriesGroup> groups;
+            try {
+                if (banks.empty()) {
+                    groups = edi::group_series_files(names);
+                } else {
+                    edi::BankSeries found = edi::group_series_by_bank(banks, folder.toStdString(), names);
+                    groups = std::move(found.groups);
+                    left_out = unmatched_files_text(found.left_out);
+                }
+            } catch (const std::exception& problem) {
+                error = tr("The files were not loaded: %1").arg(QString::fromUtf8(problem.what()));
+                return;
+            }
+            names.clear();
+            for (const edi::SeriesGroup& group : groups) names.insert(names.end(), group.files.begin(), group.files.end());
             if (groups.size() < 2) {
                 error = tr("The file names do not split into one pattern per experiment: name each point's files alike, "
                            "the point as the one number that changes");
@@ -3957,6 +4016,15 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                             return;
                         }
                         const QString base_name = QString::fromStdString(file);
+                        if (!banks.empty()) {
+                            try {
+                                file = edi::copy_gsas_point(QDir(from).filePath(base_name).toStdString(), target.toStdString());
+                            } catch (const std::exception& problem) {
+                                error = QString::fromUtf8(problem.what());
+                                return;
+                            }
+                            continue;
+                        }
                         const QString copied = extension.contains(u'*') ? base_name : base_name.chopped(extension.size()) + extension;
                         if (!QFile::copy(QDir(from).filePath(base_name), QDir(target).filePath(copied))) {
                             error = tr("%1 could not be copied into the project").arg(base_name);
@@ -3964,6 +4032,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                         }
                         file = copied.toStdString();
                     }
+                    if (!banks.empty()) group.pattern = std::filesystem::path(group.pattern).stem().string() + ".xye";
                 }
                 from = target;
                 declared = relative;
@@ -3971,8 +4040,14 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
             next->sequential_fit = edi::SequentialFitConfig{};
             if (copy && next->path.empty()) next->scan_data_root = directory.toStdString();
             try {
-                const std::vector<std::string> made = edi::declare_series_of_joint_fits(
-                    *next, next->experiments.front()->name, declared.toStdString(), groups, "series");
+                std::vector<std::string> made;
+                if (banks.empty()) {
+                    made = edi::declare_series_of_joint_fits(*next, next->experiments.front()->name,
+                                                             declared.toStdString(), groups, "series");
+                } else {
+                    edi::declare_series_on_banks(*next, declared.toStdString(), groups);
+                    for (const auto& experiment : next->experiments) made.push_back(experiment->name.value());
+                }
                 // Each experiment shows its first point's pattern; the fit reads every point from the folder.
                 std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
                 for (std::size_t g = 0; g < next->experiments.size(); ++g) {
@@ -3982,6 +4057,8 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     }
                     const std::string path = (std::filesystem::path(from.toStdString()) / groups[g].files.front()).string();
                     edi::PlainDataLoad read = edi::experiment_with_plain_data(*next->experiments[g], path, false);
+                    if (!banks.empty() && next->experiments[g]->data)
+                        edi::follow_intensity_unit(read.experiment, *next->experiments[g]->data);
                     held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment)));
                 }
                 next->experiments.assign(std::move(held));
@@ -4005,7 +4082,8 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
         if (!error.isEmpty()) discard();
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, base, revision, next, error, freshRoot, target, id, produced, firsts, previews, copy]() mutable {
+            [self, base, revision, next, error, freshRoot, target, id, produced, firsts, previews, copy, left_out,
+             on_banks = !banks.empty()]() mutable {
                 const auto discardCopy = [&] {
                     if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
                     else if (!target.isEmpty()) QDir(target).removeRecursively();
@@ -4059,7 +4137,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     plan.next = next;
                     plan.produced = produced;
                     plan.files = firsts;
-                    plan.publish = [self, base](const LoadPlan& done, const LoadNotes& notes) {
+                    plan.publish = [self, base, left_out](const LoadPlan& done, const LoadNotes& notes) {
                         if (!self || self->retired_) return false;
                         const PublicationScope publication(*self);
                         const QString failed = self->apply(edi::Edit::replace_project(*self->project_, edi::Project(*done.next)), true);
@@ -4075,9 +4153,17 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                         if (!self || self->retired_) return true;
                         self->syncLoadState();
                         if (self && !self->retired_) self->noteLoaded(notes);
+                        if (self && !self->retired_ && !left_out.isEmpty()) emit self->information(left_out);
                         return true;
                     };
                     series.plan = std::move(plan);
+                    if (on_banks) {
+                        // The banks keep the model the user made for them: no option starts any of it again.
+                        LoadChoices choices;
+                        choices.excluded_regions = choices.background = choices.scale = false;
+                        self->proceedDataLoad(std::move(series), {}, std::move(choices));
+                        return;
+                    }
                     series.previews = std::move(previews);
                     self->askOrProceed(std::move(series), {});
                     return;
@@ -8094,13 +8180,6 @@ QString ProjectViewModel::pointProblem(int point) const {
     if (point < 0 || at < datasets.files.size() || at >= datasets.files.size() + datasets.incomplete.size()) return {};
     return QString::fromStdString(datasets.incomplete[at - datasets.files.size()].reason);
 }
-
-namespace {
-QString angle_text(std::optional<double> angle) {
-    if (!angle) return {};
-    return QString::fromStdString(edi::display_text("instrument.setup_twotheta_bank", *angle)) + QChar(0x00b0);
-}
-}  // namespace
 
 void ProjectViewModel::syncBanks() {
     QList<BankListModel::Bank> banks;

@@ -1507,12 +1507,12 @@
         "docs/user/cli/pd-neut-cwl_cosio-d20_scan-linked/project/structures/cosio.edi"
       ]
     },
-    "pd-neut-tof_ncaf-wish-5bank_synthetic-100p": {
+    "pd-neut-tof_y2cugamn4o12-wish_scan-32p": {
       "samples": [
-        "Na₂Ca₃Al₂F₁₄ [I2₁3]"
+        "Y₂CuGaMn₄O₁₂ [P4₂/nmc]"
       ],
       "origin": "WISH @ ISIS",
-      "detail": "Fluoride powder · 100 points × 5 simulated banks · Joint fits",
+      "detail": "Magnetic oxide · 32 temperatures × 4 banks · Joint fits",
       "values": {
         "sampleForm": [
           "powder"
@@ -1545,19 +1545,21 @@
           "unpolarised"
         ],
         "structure": [
-          "crystal"
+          "crystal",
+          "magnetic"
         ]
       },
       "searchAliases": [
-        "pd-neut-tof_ncaf-wish-5bank_synthetic-100p",
-        "Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS",
-        "Fluoride powder · 100 points × 5 simulated banks · Joint fits"
+        "pd-neut-tof_y2cugamn4o12-wish_scan-32p",
+        "Y₂CuGaMn₄O₁₂ [P4₂/nmc] · WISH @ ISIS",
+        "Magnetic oxide · 32 temperatures × 4 banks · Joint fits"
       ],
       "sources": [
-        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/project.edi",
-        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/analysis/analysis.edi",
-        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish.edi",
-        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/structures/ncaf.edi"
+        "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project/project.edi",
+        "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project/analysis/analysis.edi",
+        "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project/experiments/wish.edi",
+        "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project/structures/magnetic.edi",
+        "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project/structures/y2cugamn4o12.edi"
       ]
     },
     "pd-xray-cwl_latp-bm01_scan": {

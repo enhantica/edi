@@ -38,7 +38,7 @@ SideBarGroup {
                 for (let row = 0; group.project && modelRevision >= 0 && row < count; ++row) {
                     const experiment = group.project.banks.item(row, "experiment") as ExperimentViewModel;
                     if (experiment !== null && experiment.holdsInstrument)
-                        widest = Math.max(widest, Math.min(advance(experiment.instrumentFile || qsTr("None")), EaStyle.Sizes.fontPixelSize * 14) + EaStyle.Sizes.fontPixelSize * 1.6);
+                        widest = Math.max(widest, Math.min(advance(experiment.instrumentFile || qsTr("Load")), EaStyle.Sizes.fontPixelSize * 14) + EaStyle.Sizes.fontPixelSize * 1.6);
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
             }

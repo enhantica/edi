@@ -13,8 +13,8 @@ import edi.app
 
 // Experiments (N) (easydiffractionbeta Pages/Experiment/SideBarBasic/Experiments.qml; edi ADR-0134): the project's
 // experiments, one current, each a measurement setup with one or more datasets: how the last fit ended on it (Fit), its
-// type's chips, its datasets as ×N (Load… ▾ while it has no measured data) and its Instrument file (its name ▾,
-// or None ▾: edi ADR-0129, its state table). The current one's
+// type's chips, its datasets as ×N (Load ▾ while it has no measured data) and its Instrument file (its name ▾,
+// or Load ▾: edi ADR-0129, its state table). The current one's
 // datasets are listed in the Datasets group below. Under the table: Create experiment (a new experiment without data, a
 // simulation), Load experiment (`.edi` block files, each with its type, data and parameters) and Duplicate experiment.
 // The data menus here serve the Datasets group too. Create, Load and Load data are each one undoable step.
@@ -105,15 +105,15 @@ SideBarGroup {
                     width += Math.ceil(chipFont.advanceWidth(tag.label) + (tag.glyph ? EaStyle.Sizes.smallIconPixelSize + AppSizes.fieldSpacing / 2 : 0) + 2 * AppSizes.fieldSpacing) + AppSizes.fieldSpacing / 2;
                 return width;
             }
-            // The Instrument file cell's text at its narrowest: the file's name cut in its middle, or None; nothing for an
+            // The Instrument file cell's text at its narrowest: the file's name cut in its middle, or Load; nothing for an
             // experiment without an instrument resolution (a single crystal), nor in a scan.
             function instrumentText(experiment: ExperimentViewModel): string {
                 if (!group.holdsInstrument(experiment))
                     return "";
                 const file = experiment.instrumentFile;
-                return file === "" ? qsTr("None") : file.length > 13 ? file.slice(0, 6) + "…" + file.slice(-6) : file;
+                return file === "" ? qsTr("Load") : file.length > 13 ? file.slice(0, 6) + "…" + file.slice(-6) : file;
             }
-            // A Load… button's or a loaded file's text with its ▾, as LoadCellButton draws them.
+            // A Load button's or a loaded file's text with its ▾, as LoadCellButton draws them.
             function loadWidth(text: string): real {
                 return advance(text) + EaStyle.Sizes.fontPixelSize * 1.6;
             }
@@ -123,7 +123,7 @@ SideBarGroup {
                 const rows = group.project ? group.project.experimentGroups : null;
                 for (let row = 0; rows && rowsRevision >= 0 && modelRevision >= 0 && row < rows.count; ++row) {
                     const text = role === "name" ? rows.text(row, role) : role === "instrument" ? instrumentText(rows.item(row, "experiment") as ExperimentViewModel) : "";
-                    widest = Math.max(widest, role === "name" ? (cut && text.length > 12 ? Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) : advance(text)) : role === "instrument" ? (text !== "" ? loadWidth(text) : 0) : role === "datasetsTag" && table.loadsData(row) ? loadWidth(qsTr("Load…")) : chipsWidth(rows.tagsAt(row, role)) + extra);
+                    widest = Math.max(widest, role === "name" ? (cut && text.length > 12 ? Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) : advance(text)) : role === "instrument" ? (text !== "" ? loadWidth(text) : 0) : role === "datasetsTag" && table.loadsData(row) ? loadWidth(qsTr("Load")) : chipsWidth(rows.tagsAt(row, role)) + extra);
                 }
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
             }
@@ -305,7 +305,7 @@ SideBarGroup {
                     toolTip: qsTr("Change type")
                     onClicked: group.openType(row.index, row.experiment)
                 }
-                // ×N in the fitting mode's chip, or Load… ▾ while the experiment has no measured data.
+                // ×N in the fitting mode's chip, or Load ▾ while the experiment has no measured data.
                 Item {
                     property int horizontalAlignment: Text.AlignLeft
                     height: parent ? parent.height : 0
@@ -334,11 +334,11 @@ SideBarGroup {
                         anchors.fill: parent
                         visible: row.loadsData
                         enabled: row.experiment !== null && row.experiment.canLoadData
-                        toolTip: qsTr("Load measured data into %1 from a file, a folder of a series or the web").arg(row.name)
+                        toolTip: qsTr("Without data, edi calculates a pattern")
                         onClicked: anchor => group.openDataMenu(row.experiment, anchor, false)
                     }
                 }
-                // The instrument file (edi ADR-0129): its name as a selector once there is one, otherwise None, each opening
+                // The instrument file (edi ADR-0129): its name as a selector once there is one, otherwise Load, each opening
                 // the instrument menu; nothing for an experiment without an instrument resolution (a single crystal). A
                 // row of several datasets or banks shows and changes the one it has selected, as its type does.
                 InstrumentFileCell {
@@ -1052,13 +1052,16 @@ SideBarGroup {
     function openDatasets(experiment, files, origins, series, copy) {
         // Copied by default for a small set, linked above 20 files or 50 MB (the owner, 2026-11-04). Files from a data
         // collection carry their entry and digest (`origins`): linked, they are downloaded again when a fit needs them.
+        // Several experiments take many files as a series: a scan has one.
+        const banks = group.project.experiments.count > 1 && files.length > 5;
+        const joins = group.project.joinsData(experiment);
         const dialog = datasetsComponent.createObject(Overlay.overlay, {
             experiment: experiment,
             files: files,
             origins: origins,
-            joining: !series && group.project.joinsData(experiment),
-            asScan: !series && !group.project.joinsData(experiment) && files.length > 5,
-            asSeries: series,
+            joining: !series && joins,
+            asScan: !series && !joins && !banks && files.length > 5,
+            asSeries: series || (banks && !joins),
             fromAddress: copy !== null,
             copy: copy ?? (files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024)
         }) as AppDialog;
@@ -1225,7 +1228,7 @@ SideBarGroup {
             // A collection entry of several files (a folder's row) links only whole, as one scan (ADR-0130); so does a
             // web folder's row, by the folder's address (P4, P5).
             readonly property bool oneEntry: datasetsChoice.origins.length > 1 && (datasetsChoice.origins.every(origin => origin.id !== "" && origin.id === datasetsChoice.origins[0].id && origin.url === "") || datasetsChoice.origins.every(origin => (origin.folder ?? "") !== "" && origin.folder === datasetsChoice.origins[0].folder))
-            readonly property bool mustCopy: datasetsChoice.origins.length > 0 && (datasetsChoice.asSeries || (datasetsChoice.asScan && !datasetsChoice.oneEntry))
+            readonly property bool mustCopy: (datasetsChoice.asSeries && group.project !== null && group.project.experiments.count > 1) || datasetsChoice.origins.length > 0 && (datasetsChoice.asSeries || (datasetsChoice.asScan && !datasetsChoice.oneEntry))
             title: qsTr("Load %1 datasets as").arg(files.length)
             standardButtons: Dialog.Ok | Dialog.Cancel
             contentWidth: AppSizes.messagesDialogContentWidth

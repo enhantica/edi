@@ -192,7 +192,7 @@ steps:
     check: token:experimentType.radiationProbe=xray
     tab: basic
   - title: Open the instrument menu
-    text: Click **None** in the **Instrument file** cell of the sample's row.
+    text: Click **Load** in the **Instrument file** cell of the sample's row.
     page: experiment
     target: experiments.loadInstrument.0
     check: menu:experiments.instrument.fromFile
@@ -221,7 +221,7 @@ steps:
     check: token:background.type=chebyshev
     tab: basic
   - title: Open the Load data menu
-    text: Click **Load data…** on the **sample** row.
+    text: Click **Load** in the **Datasets** cell of the **sample** row.
     page: experiment
     target: experiments.loadData.0
     check: menu:experiments.load.dataWeb

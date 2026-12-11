@@ -60,13 +60,13 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    its instrument X, Y and Z are then 0. Both groups lay out as the other sidebar groups do (ADR-0017): the same
    selector rows, field grid, captions and states, and no extra notes.
    The Experiments table's **Instrument file** cell and its menu follow one state table for every row. The cell
-   shows the loaded file's name, or None, as the Data file cell shows its file's name. The menu has the same two
+   shows the loaded file's name, or Load ▾, as the Datasets cell of an experiment without data does. The menu has the same two
    items in every row, under the heading Instrument file.
 
    | Row's instrument | Cell | Load instrument file… | Save instrument file as… |
    | --- | --- | --- | --- |
    | loaded from a file, locked or unlocked | the file's name ▾ | enabled | enabled |
-   | any other powder instrument: a new experiment's, or fitted or edited in the project | None ▾ | enabled | enabled |
+   | any other powder instrument: a new experiment's, or fitted or edited in the project | Load ▾ | enabled | enabled |
    | no instrument resolution (single crystal) | empty, no menu | none | none |
    | a scan's rows | no Instrument file column | none | none |
 

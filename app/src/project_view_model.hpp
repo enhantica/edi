@@ -2137,6 +2137,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The options the experiment made from `file` takes: the popup's choices while there are any, else the defaults.
     static edi::DataLoadOptions optionsFor(const std::optional<LoadChoices>& choices, const std::string& file,
                                            const edi::ExperimentBase& loaded);
+    // The banks a series' files go to by detector angle; none unless every experiment is one, of two or more.
+    std::vector<edi::SeriesBank> seriesBanks() const;
     bool startDataLoad(DataLoadOrder order);
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);
     // After the reads (edi ADR-0126): the popup when the previews ask for it, else straight on.
