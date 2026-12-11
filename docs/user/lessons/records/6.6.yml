@@ -188,8 +188,8 @@ steps:
     tab: basic
 - id: step-05
   action: Run the series of joint fits.
-  explain: 'One point, four banks and 123 free parameters, takes about half a minute in the App on the computer used for its
-    captures, so the whole series of 32 points takes about a quarter of an hour, longer on a slower computer. The lesson fits
+  explain: 'One point, four banks and 123 free parameters, takes several seconds in the App, so the whole series of 32 points takes a few minutes, longer on a slower
+    computer. The lesson fits
     a shorter run. Python and the command line copy the first three points, `45350` to `45352`, into a folder `first3` inside
     the project and fit those; the files in `data/` stay as they are. The fit writes `results.csv` and `results_experiments.csv`
     into the project''s `analysis/` folder. To repeat the lesson from the start, use a new working directory. A download in
@@ -218,8 +218,8 @@ steps:
   - cli
   callouts:
   - title: Start the series
-    text: 'Press **Fit** in the status bar: the series starts with the first point. One point takes about half a minute, so
-      all 32 take about a quarter of an hour, longer on a slower computer. This lesson stops the series after its first points.'
+    text: 'Press **Fit** in the status bar: the series starts with the first point. One point takes several seconds, so all
+      32 take a few minutes, longer on a slower computer. This lesson stops the series after its first points.'
     page: analysis
     target: statusBar.fit.button
     check: fit-running

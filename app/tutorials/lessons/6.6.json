@@ -66,7 +66,7 @@
         },
         {
           "title": "Start the series",
-          "text": "Press **Fit** in the status bar: the series starts with the first point. One point takes about half a minute, so all 32 take about a quarter of an hour, longer on a slower computer. This lesson stops the series after its first points.",
+          "text": "Press **Fit** in the status bar: the series starts with the first point. One point takes several seconds, so all 32 take a few minutes, longer on a slower computer. This lesson stops the series after its first points.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-running"
