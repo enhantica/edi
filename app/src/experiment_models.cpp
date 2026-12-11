@@ -777,7 +777,7 @@ std::string next_link_target(const edi::Project& project, const edi::ExperimentB
 
 MagneticReflectionListModel::MagneticReflectionListModel(edi::Project& project, edi::ExperimentBase& experiment,
                                                          ProjectEditor& editor, QObject* parent)
-    : RowTableModel({"structureId", "colorIndex", "mode", "minD", "limited"}, parent),
+    : RowTableModel({"structureId", "colorIndex", "mode", "minD", "limited", "reflections", "reflectionsAll"}, parent),
       project_(project),
       experiment_(experiment),
       editor_(editor) {
@@ -794,9 +794,12 @@ void MagneticReflectionListModel::sync() {
         std::optional<double> d = edi::magnetic_d_min_in_use(*link);
         const bool limited = d.has_value();
         if (!d) d = edi::smallest_measured_d(*link);  // nothing left out: the smallest measured d
+        const std::optional<edi::MagneticReflectionCount> count = edi::magnetic_reflection_count(*link);
         rows.append({link.get(),
                      {id, static_cast<int>(names.indexOf(id)), QString::fromStdString(link->magnetic_d_min_mode.value()),
-                      d ? QVariant(*d) : QVariant(), limited}});
+                      d ? QVariant(*d) : QVariant(), limited,
+                      count ? QVariant(static_cast<qulonglong>(count->kept)) : QVariant(),
+                      count ? QVariant(static_cast<qulonglong>(count->all)) : QVariant()}});
     }
     setTableRows(rows);
 }

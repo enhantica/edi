@@ -746,6 +746,7 @@ magnetic.clear	Clear		eraser
 magnetic.parentHeader	Parent grey group		
 magnetic.selectAll	Select all		check-double
 magneticParent.confirm	Choose Crystal parent		
+magneticReflections.count	Reflections		
 magneticSpaceGroup.nameBns	Name BNS		
 magneticSpaceGroup.numberBns	Number BNS		
 magneticSpaceGroup.setting	Setting		

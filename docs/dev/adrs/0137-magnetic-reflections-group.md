@@ -18,7 +18,8 @@ change it.
 1. **A group of its own on Extra**, "Magnetic reflections", last in the tab, shown only while the experiment
    links a structure with magnetic moments to a powder pattern; a single crystal lists its measured reflections, so it
    takes no limit and shows no group. One row per such structure: its name, a Mode selector with **Auto |
-   Manual | Full** (Auto and Manual are the words of Background's estimation mode) and **Min d** in Å. The values are columns of the linked
+   Manual | Full** (Auto and Manual are the words of Background's estimation mode), **Min d** in Å and a read-only
+   **Reflections** count (point 5). The mode and d are columns of the linked
    structure, so the group is a view of `_linked_structure`, listed as the pseudo-category `magnetic_reflections`, the
    way the magnetic group symbols are on a structure's Extra.
 2. **Min d always shows the d in use.** With Auto it is the d crysta derives, read-only. With Full, which calculates
@@ -34,6 +35,10 @@ change it.
    makes the link manual when set; `None` returns it to Auto, and the mode `full` sets no limit. Manual with no d starts
    as the group does. A single-crystal link refuses any mode but Auto, in Python and when a project is read. The command
    line uses the project's columns as saved.
+5. **Reflections counts what the limit keeps** (the owner, 2026-12-11): the structure's reflections in the measured
+   range that carry magnetic scattering, as the reflection list enumerates them, with the mode and d in use, in every
+   mode. Its tooltip gives the count with no limit. It is counted from the current model whenever the group refreshes,
+   after each change and each calculation, and never saved. Python reads it as `LinkedStructure.magnetic_reflections`.
 
 ## Consequences
 

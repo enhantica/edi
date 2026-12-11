@@ -4837,6 +4837,14 @@ NB_MODULE(_edi, m) {
     // A time-of-flight phase's Sabine extinction; 0 and fixed is none.
     def_parameter_field(linked_structure, "extinction", &edi::LinkedStructure::extinction);
     linked_structure.def_prop_ro(
+        "magnetic_reflections",
+        [](const edi::LinkedStructure& self) -> std::optional<std::size_t> {
+            const std::optional<edi::MagneticReflectionCount> count = edi::magnetic_reflection_count(self);
+            return count ? std::optional<std::size_t>(count->kept) : std::nullopt;
+        },
+        "How many of the phase's reflections in the measured range carry magnetic scattering with the mode and d "
+        "in use, as the reflection list counts them; None without moments or a measured powder pattern.");
+    linked_structure.def_prop_ro(
         "weight_fraction", [](const edi::LinkedStructure& self) { return edi::weight_fraction(self); },
         "The phase's Hill-Howard weight fraction in its experiment and its uncertainty, derived from the "
         "current model; None when it takes no part or belongs to no project.");

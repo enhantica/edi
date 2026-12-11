@@ -15,6 +15,7 @@ import edi.app
 // from the magnetic form factors, below which the magnetic scattering is under the counting noise, and shows it
 // read-only; Manual takes a typed d, as FullProf's DLIM, and starts from the derived one, or the smallest measured d
 // when nothing is derived; Full calculates every reflection and shows the smallest d of the measured range, read-only.
+// Reflections counts the magnetic reflections each keeps in the measured range, read-only (the owner, 2026-12-11).
 Column {
     id: group
 
@@ -29,7 +30,7 @@ Column {
         defaultInfoText: qsTr("No linked magnetic structure")
         sourceModel: group.rows
 
-        columnKinds: ["index", "mark", "name", "short", "value"]
+        columnKinds: ["index", "mark", "name", "short", "value", "number"]
         columnTexts: ["", "",
             {
                 "role": "structureId"
@@ -58,6 +59,11 @@ Column {
                 uid: "linked_structure.magnetic_d_min"
                 withUnits: true
             }
+            AdaptiveLabel {
+                horizontalAlignment: Text.AlignHCenter
+                key: "magneticReflections.count"
+                ToolTip.text: qsTr("The structure's magnetic reflections in the measured range, with the mode and Min d in use")
+            }
         }
 
         delegate: TableRow {
@@ -68,6 +74,8 @@ Column {
             required property string mode
             required property var minD
             required property bool limited
+            required property var reflections
+            required property var reflectionsAll
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -118,6 +126,14 @@ Column {
                 locked: row.mode !== "manual"
                 ToolTip.text: row.mode === "manual" ? qsTr("The lowest d calculated for this structure's magnetic reflections, in Å") : row.mode === "full" ? qsTr("Every magnetic reflection is calculated, down to the smallest d of the measured range. Choose Manual to type a d") : !row.limited ? qsTr("Every reflection is calculated: a form factor with a higher term in use falls too slowly to cut, and Le Bail or Pawley intensities come from the pattern. Choose Manual to type a d") : qsTr("Derived from the magnetic form factors: below it the magnetic scattering is under the counting noise, down to where a form factor rises again. Choose Manual to type a d")
                 onCommitted: text => group.rows.setMinD(row.index, Number(text))
+            }
+            // Read-only: how many magnetic reflections the mode and d keep, recounted after each calculation.
+            EaComponents.ListViewLabel {
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
+                objectName: `magneticReflections.count.${row.index}`
+                text: row.reflections === undefined || row.reflections === null ? "" : row.reflections
+                ToolTip.text: row.reflectionsAll === undefined || row.reflectionsAll === null ? "" : qsTr("%1 without a limit").arg(row.reflectionsAll)
             }
         }
     }

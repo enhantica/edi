@@ -10982,6 +10982,26 @@ std::optional<double> smallest_measured_d(const LinkedStructure& link) {
     }
 }
 
+std::optional<MagneticReflectionCount> magnetic_reflection_count(const LinkedStructure& link) {
+    const ExperimentBase* experiment = experiment_of(link);
+    if (experiment == nullptr || single_crystal(*experiment) || !experiment->data || !links_magnetic_structure(link)) {
+        return std::nullopt;
+    }
+    try {
+        crysta::BraggPdExperiment converted = detail::to_crysta_experiment(*experiment, false);
+        converted.data = crysta::PdDataBase(experiment->data->axis(), experiment->data->intensity_meas.get(),
+                                            experiment->data->intensity_meas_su.get());
+        const std::optional<crysta::MagneticReflectionCount> count =
+            crysta::magnetic_reflection_count(to_crysta_structure(*linked_structure_of(link)), converted);
+        if (!count) {
+            return std::nullopt;
+        }
+        return MagneticReflectionCount{count->kept, count->all};
+    } catch (const std::exception&) {  // an experiment crysta refuses has no count
+        return std::nullopt;
+    }
+}
+
 std::optional<double> manual_start_d(const LinkedStructure& link) {
     if (const std::optional<double> derived = derived_magnetic_d_min(link)) {
         return derived;

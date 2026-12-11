@@ -401,3 +401,32 @@ def test_every_mode_change_reaches_the_reflection_list(tmp_path):
     for state in states:
         _state(link, state)
         assert _magnetic_rows(project) == expected[state], state
+
+
+def test_below_min_d_a_nuclear_reflection_has_no_magnetic_part(tmp_path):
+    # NiO scatters from its nuclei too: below a manual d its nuclear reflections stay, with no
+    # magnetic part.
+    project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_nio-d20_synthetic'))
+    project.experiments[0].linked_structures['nio'].magnetic_d_min = 1.5
+    project.analysis.calculate()
+    refln = project.experiments[0].refln
+    below = [i for i, d in enumerate(refln.d_spacing) if d < 1.5]
+    assert below
+    assert any(refln.f_squared_total_calc[i] > 0 for i in below)
+    assert all(refln.f_m_perp_squared_calc[i] == 0 for i in below)
+    assert any(
+        m > 0 for d, m in zip(refln.d_spacing, refln.f_m_perp_squared_calc, strict=True) if d > 1.5
+    )
+
+
+def test_the_magnetic_reflection_count_follows_the_limit(tmp_path):
+    project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_nio-d20_synthetic'))
+    link = project.experiments[0].linked_structures['nio']
+    counts = {}
+    for state in [('full', None), ('manual', 1.2), ('manual', 1.5)]:
+        _state(link, state)
+        counts[state] = link.magnetic_reflections
+    assert 0 < counts['manual', 1.5] < counts['manual', 1.2] < counts['full', None]
+    # A d below the measured range keeps every one, as Full does.
+    link.magnetic_d_min = 0.01
+    assert link.magnetic_reflections == counts['full', None]

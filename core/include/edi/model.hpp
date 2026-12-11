@@ -5676,6 +5676,15 @@ std::optional<std::string> magnetic_d_limit_refusal(const LinkedStructure& link)
 std::optional<double> smallest_measured_d(const LinkedStructure& link);
 /// The d (Å) Manual starts from: the derived one, else the smallest measured d.
 std::optional<double> manual_start_d(const LinkedStructure& link);
+/// How many of `link`'s structure's reflections in the measured range carry magnetic scattering, as the reflection
+/// list counts them: `kept` with the mode and d in use, `all` with no limit.
+struct MagneticReflectionCount {
+    std::size_t kept = 0;
+    std::size_t all = 0;
+};
+/// The count for a powder experiment with data and a structure with moments; absent otherwise, or when crysta
+/// refuses the experiment.
+std::optional<MagneticReflectionCount> magnetic_reflection_count(const LinkedStructure& link);
 
 /// One value of a shape model's crystallite (ADR-0129) and its s.u. from the last fit: "crystallite_volume"
 /// (nm³), "crystallite_diameter" (the equivalent sphere's, nm), and "crystallite_lvol_<n>", "crystallite_larea_<n>"
