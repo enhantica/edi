@@ -121,6 +121,7 @@
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
+#include "edi/bruker_data.hpp"
 #include "edi/gsas_data.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
@@ -6011,6 +6012,28 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
     return copied;
 }
 
+namespace {
+// A Bruker file's ranges or scans (ADR-0137), the first holding the others as a GSAS file's banks do, each with the tube's
+// wavelengths. Their uncertainties are from the counts, so they stay as they are.
+PlainDataRows read_bruker_pattern(BrukerData file, const std::string& where) {
+    const bool several = file.scans.size() > 1;
+    std::size_t number = 0;
+    const auto rows_of = [&](BrukerScan& scan) {
+        const std::string label = "scan" + std::to_string(++number);
+        PlainDataRows read = plain_rows_of({std::move(scan.x), std::move(scan.y), std::move(scan.sigma)},
+                                           several ? where + ": " + label : where, true);
+        read.preset.wavelength = file.header.wavelength;
+        read.preset.wavelength_2 = file.header.wavelength_2;
+        read.preset.wavelength_2_to_1_ratio = file.header.wavelength_2_to_1_ratio;
+        if (several) read.bank = label;
+        return read;
+    };
+    PlainDataRows read = rows_of(file.scans.front());
+    for (std::size_t i = 1; i < file.scans.size(); ++i) read.banks.push_back(rows_of(file.scans[i]));
+    return read;
+}
+}  // namespace
+
 DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path, const std::string& source_path) {
     DataFileRead read;
     read.source_path = source_path;
@@ -6022,6 +6045,14 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
             throw IoError(name + " is a GSAS data file (it has a BANK record): it holds powder patterns, not reflections");
         read.gsas = true;
         read.pattern = read_gsas_pattern(read_gsas_data(reader_path, kind.beam_mode, name), name);
+        return read;
+    }
+    if (is_bruker_data_file(reader_path)) {
+        const std::string name = std::filesystem::path(source_path).filename().string();
+        if (kind.reflections) throw IoError(name + " is a Bruker data file: it holds powder patterns, not reflections");
+        if (kind.beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH)
+            throw IoError(name + " is a Bruker data file: it holds patterns in 2θ, measured at constant wavelength");
+        read.pattern = read_bruker_pattern(read_bruker_data(reader_path, name), name);
         return read;
     }
     if (!kind.reflections) {
@@ -6262,6 +6293,16 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         if (preset.wavelength && instrument.setup_wavelength) {
             instrument.setup_wavelength->value = *preset.wavelength;
             instrument.setup_wavelength->placeholder = false;  // the file supplied it
+        }
+        // A tube's second line and its ratio, both 0 for a beam of one wavelength, as an X-ray experiment holds them.
+        if (preset.wavelength_2_to_1_ratio && into.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
+            const bool two = preset.wavelength_2 && *preset.wavelength_2_to_1_ratio > 0.0;
+            Parameter second(two ? *preset.wavelength_2 : 0.0);
+            second.spec = &spec::instrument_wavelength_2;
+            Parameter ratio(two ? *preset.wavelength_2_to_1_ratio : 0.0);
+            ratio.spec = &spec::instrument_wavelength_2_to_1_ratio;
+            instrument.setup_wavelength_2 = second;
+            instrument.setup_wavelength_2_to_1_ratio = ratio;
         }
         if (preset.d_to_tof_offset) instrument.calib_d_to_tof_offset.value = *preset.d_to_tof_offset;
         if (preset.d_to_tof_linear) {

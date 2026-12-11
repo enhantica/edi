@@ -678,6 +678,8 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
 // each preset the loaded experiment's field when present. A plain text file gives none.
 struct InstrumentPreset {
     std::optional<double> wavelength;          // Å
+    std::optional<double> wavelength_2;        // Å, an X-ray tube's second line, given with its ratio
+    std::optional<double> wavelength_2_to_1_ratio;  // 0 when the file says the beam has one wavelength
     std::optional<double> d_to_tof_offset;     // µs
     std::optional<double> d_to_tof_linear;     // µs/Å
     std::optional<double> d_to_tof_quadratic;  // µs/Å²
