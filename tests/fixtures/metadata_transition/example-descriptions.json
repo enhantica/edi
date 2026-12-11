@@ -74,6 +74,11 @@
     "after": "68967cda69cae4501396860496efb73e0a79f7c039445746dff9ece9460e8d5a",
     "description": "Silicon standard · Jorgensen–Von Dreele profile · Time-of-flight neutron powder data"
   },
+  "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project/project.edi": {
+    "before": "5f28c8d191816f7b57e5f318116467ddeec97287cdeb988e2640c0ac7a2f81fb",
+    "after": "2e1e9e04250c3777dea1ef86b0d75d93de5140d019c9c9201a95dc24d2dd2506",
+    "description": "Silicon standard · Ikeda–Carpenter profile · Time-of-flight neutron powder data"
+  },
   "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project/project.edi": {
     "before": "03d9ce2181a7caae5a6b389975142d2d430807eb3bcab98c03f3a716ec875618",
     "after": "34d7f42d395811f1435e7d3c36d3015db7ea9d71f3f78bd30970e6bc8ea33f87",
