@@ -26,16 +26,16 @@
         },
         {
           "title": "Open Structure",
-          "text": "Click **Structure** to see the Immm parent and the magnetic supercell.",
+          "text": "Click **Structure** to see the magnetic supercell.",
           "page": "project",
           "target": "appBar.tab.structure",
           "check": "page:structure"
         },
         {
           "title": "Select the magnetic supercell",
-          "text": "In **Structures**, select **Ho2BaNiO5_14_80**.",
+          "text": "In **Structures**, select **Ho2BaNiO5_14_80**, the magnetic supercell and the only structure.",
           "page": "structure",
-          "target": "structures.row.1",
+          "target": "structures.row.0",
           "check": "magnetic-group:14.80",
           "tab": "basic"
         },
