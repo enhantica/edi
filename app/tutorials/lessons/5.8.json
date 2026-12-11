@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Start from a measured example",
-          "text": "Click **Start** to open the Project page.",
+          "text": "Click **Start** to open the Project page. This lesson builds on lessons 5.1 and 5.3.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -75,7 +75,7 @@
           "check": "page:experiment"
         },
         {
-          "title": "Keep the scale fixed",
+          "title": "See why the scale is fixed",
           "text": "In **Linked structures**, the scale for **ceb6_55_360** is fixed at about 0.03174. In a pattern of magnetic peaks, scaling both moments changes the intensities in the same way as changing this scale.",
           "page": "experiment",
           "target": "linkedStructure.scale.1",
