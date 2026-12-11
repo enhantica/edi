@@ -91,13 +91,17 @@ Item {
     // With the names hidden, each parameter's number in the Analysis table labels its ticks (the owner, 2026-10-27).
     readonly property var numbers: {
         const project = Session.project;
-        tableRows.shownGroups; // a Settings switch renumbers the rows
+        const rows = chart.rowModel;
+        if (!rows)
+            return ApplicationInfo.correlationNumbers();
+        rows.shownGroups; // a Settings switch renumbers the rows
         return labels.map(name => {
-            const row = project ? tableRows.rowOf(project.parameterNamed(name)) : -1;
+            const row = project ? rows.rowOf(project.parameterNamed(name)) : -1;
             return row >= 0 ? String(row + 1) : "";
         });
     }
     // The table's rows before its filters, so the numbers are those it shows.
+    property ParameterFilterModel rowModel: tableRows
     ParameterFilterModel {
         id: tableRows
         sourceModel: Session.project ? Session.project.parameters : null
