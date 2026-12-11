@@ -55,7 +55,9 @@ no database server.
   (the owner, 2026-11-17). Offline the copy serves alone. **A large item is not bundled** (the owner, 2026-11-18,
   after two 30 MB WISH zips made the macOS update archive 115 MB, over the download site's 100 MB file limit): a file
   over `EDI_BUNDLED_ITEM_LIMIT` (5,000,000 bytes) is left out of the installed copy and its index entry kept, so the
-  app downloads it from the online collection when it is opened (it is not kept between sessions). Offline, opening
+  app downloads it from the online collection when it is opened (it is not kept between sessions). A linked scan's
+  files (an entry of several files, ADR-0130) are left out whatever their size, and the app keeps those it downloads
+  in its data cache. Offline, opening
   it says the item is not installed with the app and
   must be downloaded, and the open project stays. The release refuses any repository archive over 95 MB before it
   publishes (`tools/release/promote.py`). A local build takes

@@ -821,7 +821,8 @@ install(FILES ${EDI_APP_LICENCE_FILES} DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPO
 # The EasyDiffraction data collection (enhantica/edi-data), installed with the desktop app: examples open from it at
 # once, and the online collection is asked in the background only for what is new or changed (edi ADR-0068). A file
 # over EDI_BUNDLED_ITEM_LIMIT is left out, its index entry kept: the app downloads it the first time it is opened
-# (two 30 MB WISH zips made the macOS update archive too large to publish). Empty installs none.
+# (two 30 MB WISH zips made the macOS update archive too large to publish). A linked scan's files, a folder of data/,
+# are left out too: the app reads them one by one into its data cache. Empty installs none.
 set(EDI_BUNDLED_COLLECTION "" CACHE PATH "A copy of the edi-data collection to install as the app's offline copy")
 if(EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
     if(NOT EXISTS "${EDI_BUNDLED_COLLECTION}/index.json")
@@ -845,6 +846,9 @@ if(EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
         # collection's root are what finds them, and are always installed.
         file(SIZE "${EDI_BUNDLED_COLLECTION}/${relative}" edi_collection_bytes)
         if(relative MATCHES "^(structures|experiments|data|projects)/" AND edi_collection_bytes GREATER EDI_BUNDLED_ITEM_LIMIT)
+            continue()
+        endif()
+        if(relative MATCHES "^data/[^/]+/")
             continue()
         endif()
         get_filename_component(edi_collection_subdirectory "${relative}" DIRECTORY)
