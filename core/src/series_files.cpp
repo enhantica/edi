@@ -224,13 +224,13 @@ SequentialExtractRule temperature_rule(const std::string& id) {
     return rule;
 }
 
-std::string copy_gsas_point(const std::string& from, const std::string& directory) {
+std::string copy_gsas_point(const std::string& from, const std::string& directory, bool whole_name) {
     const std::string name = std::filesystem::path(from).filename().string();
     const std::size_t banks = read_gsas_header(from).banks.size();
     if (banks != 1)
         throw IoError(name + " holds " + std::to_string(banks) + " detector banks, and a series reads one from each file");
     // The scan's writer, so every series admits the rows and uncertainties a direct load does (ADR-0136).
-    return copy_scan_file(from, directory, BeamModeEnum::TIME_OF_FLIGHT);
+    return copy_scan_file(from, directory, BeamModeEnum::TIME_OF_FLIGHT, whole_name);
 }
 
 bool follow_intensity_unit(BraggPdExperiment& experiment, const PdDataBase& before) {

@@ -1457,6 +1457,38 @@ private slots:
         QCOMPARE(project->project().experiments.size(), std::size_t{2});
     }
 
+    // Two banks whose files only their extensions tell apart: the copies keep the extensions, and each bank reads its own.
+    void aBankSeriesKeepsTheExtensionsThatTellGroupsApart() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const auto& [type, tth] : {std::pair{"gss", 60.0}, std::pair{"fxye", 90.0}})
+            for (const int run : {1, 2}) {
+                const QString path = root.filePath(QStringLiteral("run_%1.%2").arg(run).arg(QLatin1String(type)));
+                QVERIFY(writeGsasPoint(path, tth, tth < 70 ? "    10.0     1.0    20.0     2.0    30.0     3.0"
+                                                           : "    40.0     1.0    80.0     2.0   120.0     3.0"));
+                files.append(QUrl::fromLocalFile(path));
+            }
+        Session session(nullptr);
+        const QString folder = root.filePath(QStringLiteral("project"));
+        ProjectViewModel* project = twoBankProject(session, folder);
+        QVERIFY2(project, qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, false)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(project->series());
+        const auto& experiments = project->project().experiments;
+        QCOMPARE(experiments.size(), std::size_t{2});
+        QCOMPARE(static_cast<const std::vector<double>&>(experiments[0]->data->intensity_meas), (std::vector<double>{5, 10, 15}));
+        QCOMPARE(static_cast<const std::vector<double>&>(experiments[1]->data->intensity_meas), (std::vector<double>{20, 40, 60}));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        const edi::Project reopened = edi::load_project(folder.toStdString());
+        const QDir copies(QString::fromStdString(edi::scan_datasets(reopened).directory));
+        for (const char* name : {"run_1.gss.xye", "run_2.gss.xye", "run_1.fxye.xye", "run_2.fxye.xye"})
+            QCOMPARE(copiedRows(copies.filePath(QString::fromLatin1(name))).size(), 3);
+    }
+
     // Copy, the preset for a small file, works for a series too: a saved project holds the file under scans/ and
     // reads the series there.
     void seriesLoadCopiesIntoTheProject() {

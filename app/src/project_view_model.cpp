@@ -4060,7 +4060,13 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     return;
                 }
                 if (!banks.empty()) {
-                    // Each point of a bank is the one bank of its GSAS file, copied as text.
+                    // Each point of a bank is the one bank of its GSAS file, copied as text. Groups that only their
+                    // extensions tell apart keep them in the copies' names and patterns, as a scan's do.
+                    std::set<std::string> extensions;
+                    for (const edi::SeriesGroup& group : groups)
+                        for (const std::string& file : group.files)
+                            extensions.insert(QString::fromStdString(std::filesystem::path(file).extension().string()).toLower().toStdString());
+                    const bool whole_names = extensions.size() > 1;
                     for (edi::SeriesGroup& group : groups) {
                         for (std::string& file : group.files) {
                             if (cancelled->load()) {  // dropped: the result is only cleaned up
@@ -4069,13 +4075,13 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                             }
                             try {
                                 file = edi::copy_gsas_point(QDir(from).filePath(QString::fromStdString(file)).toStdString(),
-                                                            target.toStdString());
+                                                            target.toStdString(), whole_names);
                             } catch (const std::exception& problem) {
                                 error = QString::fromUtf8(problem.what());
                                 return;
                             }
                         }
-                        group.pattern = std::filesystem::path(group.pattern).stem().string() + ".xye";
+                        group.pattern = (whole_names ? group.pattern : std::filesystem::path(group.pattern).stem().string()) + ".xye";
                     }
                 } else {
                     const edi::BeamModeEnum beam_mode = base->experiments.front()->effective_beam_mode();
