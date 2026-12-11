@@ -408,8 +408,17 @@ private slots:
     // After its last iteration a fit calculates its fitted model once, on the trial copy it proves; the project's own
     // publication takes that result instead of calculating the same model again.
     void fitCalculatesItsFittedModelOnce() {
-        edi::Project project = edi::load_project(
-            (QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/project.edi").toStdString());
+        // A copy: a fit writes its results next to the project.
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
+                                     QStringLiteral("experiments")}) {
+            QVERIFY(QDir(dir.path()).mkpath(folder));
+            for (const QString& name : QDir(source.filePath(folder)).entryList({QStringLiteral("*.edi")}, QDir::Files))
+                QVERIFY(QFile::copy(source.filePath(folder + "/" + name), dir.filePath(folder + "/" + name)));
+        }
+        edi::Project project = edi::load_project(dir.filePath(QStringLiteral("project.edi")).toStdString());
         project.minimizer_max_iterations = 1;
         long long at_last_iteration = -1;
         const edi::FitResultBase result = project.fit(
