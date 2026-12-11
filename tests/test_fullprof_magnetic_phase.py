@@ -196,7 +196,7 @@ def test_a_switched_off_pattern_is_named_and_left_out(tmp_path, capfd):
 def test_a_separate_magnetic_phase_is_read(tmp_path, capfd):
     project = _load(tmp_path)
     out = capfd.readouterr()
-    assert 'DLIM' not in out.out + out.err
+    assert 'DLIM' not in out.out + out.err, 'a project with no DLIM writes none'
     magnetic = project.structures['magnetic']
     sites = magnetic.atom_sites
     assert [(s.id, s.type_symbol) for s in sites] == [('Mn1', 'Mn3+'), ('Mn2', 'Mn2+')]
@@ -208,9 +208,11 @@ def test_a_separate_magnetic_phase_is_read(tmp_path, capfd):
     link = project.experiments[0].linked_structures['magnetic']
     assert link.scale.value == pytest.approx(12.5)
     # DLIM 1 1.3: the lower d of the phase's reflections in pattern 1, set by hand.
-    assert link.magnetic_d_min_mode == 'manual'
-    assert link.magnetic_d_min == pytest.approx(1.3)
-    assert project.experiments[0].linked_structures['nuclear'].magnetic_d_min_mode == 'auto'
+    assert link.magnetic_d_min_mode == 'manual', 'DLIM sets the link to Manual'
+    assert link.magnetic_d_min == pytest.approx(1.3), 'with the DLIM d'
+    assert project.experiments[0].linked_structures['nuclear'].magnetic_d_min_mode == 'auto', (
+        'the nuclear link stays Auto'
+    )
     # One codeword is one parameter: the second moment, the second scale and cell follow the first.
     assert moments[0].crystalaxis_z.free
     assert not moments[1].crystalaxis_z.free
@@ -249,24 +251,26 @@ def test_the_d_limit_is_saved_and_read_back(tmp_path):
     project = _load(tmp_path)
     project.save_as(tmp_path / 'saved')
     link = edi.Project.load(tmp_path / 'saved').experiments[0].linked_structures['magnetic']
-    assert link.magnetic_d_min_mode == 'manual'
-    assert link.magnetic_d_min == pytest.approx(1.3)
+    assert link.magnetic_d_min_mode == 'manual', 'a COMMANDS DLIM sets the link to Manual'
+    assert link.magnetic_d_min == pytest.approx(1.3), 'with the DLIM d'
 
 
 def test_python_switches_the_d_limit(tmp_path):
     project = _load(tmp_path)
     link = project.experiments[0].linked_structures['magnetic']
     link.magnetic_d_min = None
-    assert link.magnetic_d_min_mode == 'auto'
+    assert link.magnetic_d_min_mode == 'auto', 'None returns the link to Auto'
     link.magnetic_d_min = 0.9
-    assert (link.magnetic_d_min_mode, link.magnetic_d_min) == ('manual', pytest.approx(0.9))
+    assert (link.magnetic_d_min_mode, link.magnetic_d_min) == ('manual', pytest.approx(0.9)), (
+        'setting a d makes the link Manual'
+    )
     with pytest.raises(ValueError, match='positive d'):
         link.magnetic_d_min = -1.0
     link.magnetic_d_min_mode = 'full'
-    assert (link.magnetic_d_min_mode, link.magnetic_d_min) == ('full', None)
+    assert (link.magnetic_d_min_mode, link.magnetic_d_min) == ('full', None), 'Full sets no d'
     project.save_as(tmp_path / 'full')
     saved = edi.Project.load(tmp_path / 'full').experiments[0].linked_structures['magnetic']
-    assert saved.magnetic_d_min_mode == 'full'
+    assert saved.magnetic_d_min_mode == 'full', 'Full is saved and read back'
     with pytest.raises(ValueError, match='expected auto, manual or full'):
         link.magnetic_d_min_mode = 'sometimes'
 
@@ -275,7 +279,9 @@ def test_the_d_limit_is_written_back_to_fullprof(tmp_path):
     project = _load(tmp_path)
     project._export_project('FullProf', tmp_path / 'out')
     text = (tmp_path / 'out' / 'project.pcr').read_text(encoding='utf-8')
-    assert re.search(r'(?m)^magnetic\b.* DLIM 1 1\.3$', text)
+    assert re.search(r'(?m)^magnetic\b.* DLIM 1 1\.3$', text), (
+        'export writes DLIM back for the manual link'
+    )
 
 
 _WISH = (
@@ -303,15 +309,19 @@ def test_dlim_in_a_commands_block_limits_each_pattern(tmp_path):
     # The shipped file's magnetic phase: COMMANDS ... DLIM 1 0.6 DLIM 2 0.64 DLIM 3 0.7 DLIM 4 0.8.
     project = _wish(tmp_path)
     links = [experiment.linked_structures['Ho2BaCuO5'] for experiment in project.experiments]
-    assert [link.magnetic_d_min_mode for link in links] == ['manual'] * 4
-    assert [link.magnetic_d_min for link in links] == pytest.approx([0.6, 0.64, 0.7, 0.8])
+    assert [link.magnetic_d_min_mode for link in links] == ['manual'] * 4, (
+        "each pattern's DLIM sets its link Manual"
+    )
+    assert [link.magnetic_d_min for link in links] == pytest.approx([0.6, 0.64, 0.7, 0.8]), (
+        "with that pattern's d"
+    )
 
 
 def test_a_phase_without_dlim_stays_auto(tmp_path):
     project = _wish(tmp_path, keep_limits=False)
     for experiment in project.experiments:
         for link in experiment.linked_structures:
-            assert link.magnetic_d_min_mode == 'auto'
+            assert link.magnetic_d_min_mode == 'auto', 'a link with no DLIM stays Auto'
 
 
 _CLI = Path(__file__).resolve().parents[1] / 'docs' / 'user' / 'cli'
@@ -326,18 +336,20 @@ def test_a_single_crystal_takes_no_d_limit(tmp_path):
     folder = _example(tmp_path, 'sc-neut-cwl_cosio-heidi')
     project = edi.Project.load(folder)  # held: a link left by its project has no experiment
     link = project.experiments['heidi_2k5'].linked_structures['cosio_2k5']
-    assert link.magnetic_d_min is None  # its measured reflections are what it calculates
+    assert link.magnetic_d_min is None, (
+        'a single crystal shows no d'
+    )  # its measured reflections are what it calculates
     for mode in ('manual', 'full'):
         with pytest.raises(ValueError, match='powder patterns'):
             link.magnetic_d_min_mode = mode
     with pytest.raises(ValueError, match='powder patterns'):
         link.magnetic_d_min = 1.0
-    assert link.magnetic_d_min_mode == 'auto'
+    assert link.magnetic_d_min_mode == 'auto', 'a single crystal stays Auto'
     # A file saying otherwise is refused, not reopened as Auto.
     path = folder / 'experiments' / 'heidi_2k5.edi'
     text = path.read_text(encoding='utf-8')
     old = '_linked_structure.scale\ncosio_2k5 10()\n'
-    assert old in text
+    assert old in text, 'the fixture holds the line it edits'
     path.write_text(
         text.replace(
             old,
@@ -361,7 +373,9 @@ def test_manual_with_nothing_derived_starts_from_the_measured_range(tmp_path):
     project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_cosio-d20_2k'))
     experiment = project.experiments[0]
     link = experiment.linked_structures['cosio']
-    assert (link.magnetic_d_min_mode, link.magnetic_d_min) == ('auto', None)
+    assert (link.magnetic_d_min_mode, link.magnetic_d_min) == ('auto', None), (
+        'Co2+ Auto derives no d and cuts nothing'
+    )
     project.analysis.calculate()
     auto = _curve(experiment)
     link.magnetic_d_min_mode = 'manual'
@@ -369,10 +383,12 @@ def test_manual_with_nothing_derived_starts_from_the_measured_range(tmp_path):
     # largest 2theta, where the calculation's tails start.
     largest = max(experiment.data.two_theta)
     smallest = 1.87 / (2 * math.sin(math.radians(largest / 2)))
-    assert 0.9 * smallest < link.magnetic_d_min <= smallest * (1 + 1e-9)
-    assert link.magnetic_d_min_mode == 'manual'
+    assert 0.9 * smallest < link.magnetic_d_min <= smallest * (1 + 1e-9), (
+        'Manual starts at the generator span, just below the smallest measured d'
+    )
+    assert link.magnetic_d_min_mode == 'manual', 'the mode is Manual'
     project.analysis.calculate()
-    assert _curve(experiment) == auto
+    assert _curve(experiment) == auto, 'switching to Manual keeps the pattern'
 
 
 def test_manual_starts_from_the_automatic_d_and_keeps_its_pattern(tmp_path):
@@ -385,10 +401,10 @@ def test_manual_starts_from_the_automatic_d_and_keeps_its_pattern(tmp_path):
     rows = list(experiment.refln.f_m_perp_squared_calc)
     link.magnetic_d_min_mode = 'manual'
     if shown is not None:  # else it starts from the generated range, as above
-        assert link.magnetic_d_min == shown
+        assert link.magnetic_d_min == shown, 'Manual starts from the shown automatic d'
     project.analysis.calculate()
-    assert _curve(experiment) == auto
-    assert list(experiment.refln.f_m_perp_squared_calc) == rows
+    assert _curve(experiment) == auto, 'switching to Manual keeps the pattern'
+    assert list(experiment.refln.f_m_perp_squared_calc) == rows, 'and the reflection list'
 
 
 def _magnetic_rows(project):
@@ -422,7 +438,9 @@ def test_every_mode_change_reaches_the_reflection_list(tmp_path):
         fresh = edi.Project.load(folder)
         _state(fresh.experiments[0].linked_structures['nio'], state)
         expected[state] = _magnetic_rows(fresh)
-    assert expected['manual', 1.5] < expected['manual', 1.2] < expected['full', None]
+    assert expected['manual', 1.5] < expected['manual', 1.2] < expected['full', None], (
+        'a larger d keeps fewer magnetic rows'
+    )
     project = edi.Project.load(folder)
     link = project.experiments[0].linked_structures['nio']
     for state in states:
@@ -438,12 +456,12 @@ def test_below_min_d_a_nuclear_reflection_has_no_magnetic_part(tmp_path):
     project.analysis.calculate()
     refln = project.experiments[0].refln
     below = [i for i, d in enumerate(refln.d_spacing) if d < 1.5]
-    assert below
-    assert any(refln.f_squared_total_calc[i] > 0 for i in below)
-    assert all(refln.f_m_perp_squared_calc[i] == 0 for i in below)
+    assert below, 'reflections below the d are listed'
+    assert any(refln.f_squared_total_calc[i] > 0 for i in below), 'they keep their nuclear part'
+    assert all(refln.f_m_perp_squared_calc[i] == 0 for i in below), 'they have no magnetic part'
     assert any(
         m > 0 for d, m in zip(refln.d_spacing, refln.f_m_perp_squared_calc, strict=True) if d > 1.5
-    )
+    ), 'above the d the magnetic part stays'
 
 
 def test_the_magnetic_reflection_count_follows_the_mode(tmp_path):
@@ -453,18 +471,22 @@ def test_the_magnetic_reflection_count_follows_the_mode(tmp_path):
     for state in [('auto', None), ('full', None), ('manual', 1.2), ('manual', 1.5)]:
         _state(link, state)
         counts[state] = link.magnetic_reflections
-    assert 0 < counts['manual', 1.5] < counts['manual', 1.2] < counts['full', None]
+    assert 0 < counts['manual', 1.5] < counts['manual', 1.2] < counts['full', None], (
+        'a larger d keeps fewer, Full keeps most'
+    )
     # A d below every painted line keeps every one, as Full does.
     link.magnetic_d_min = 0.01
-    assert link.magnetic_reflections == counts['full', None]
+    assert link.magnetic_reflections == counts['full', None], (
+        'a d below every painted line keeps all'
+    )
 
 
 def test_a_disabled_link_counts_no_reflections(tmp_path):
     project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_nio-d20_synthetic'))
     link = project.experiments[0].linked_structures['nio']
-    assert link.magnetic_reflections > 0
+    assert link.magnetic_reflections > 0, 'an enabled link counts'
     link.enabled = False
-    assert link.magnetic_reflections == 0
+    assert link.magnetic_reflections == 0, 'a disabled link counts nothing'
 
 
 def _one_line(project, link, d_low, d_high):
@@ -502,14 +524,20 @@ def test_an_interior_exclusion_over_a_line_leaves_it_out_of_the_count(tmp_path):
     experiment = project.experiments[0]
     link = experiment.linked_structures['nio']
     rows = _rows_between(project, link, 1.40, 1.42)
-    assert rows > 0
-    assert _one_line(project, link, 1.40, 1.42) == (True, rows)
+    assert rows > 0, 'the line has magnetic rows'
+    assert _one_line(project, link, 1.40, 1.42) == (True, rows), (
+        'with nothing excluded the line is painted and counted'
+    )
     # ±4° leaves its tails on included points: still painted, still counted.
     experiment.excluded_regions = [(78.975, 86.975)]
-    assert _one_line(project, link, 1.40, 1.42) == (True, rows)
+    assert _one_line(project, link, 1.40, 1.42) == (True, rows), (
+        'tails on included points: painted and counted'
+    )
     # ±6° covers its whole window.
     experiment.excluded_regions = [(76.975, 88.975)]
-    assert _one_line(project, link, 1.40, 1.42) == (False, 0)
+    assert _one_line(project, link, 1.40, 1.42) == (False, 0), (
+        'a whole window excluded: neither painted nor counted'
+    )
 
 
 def test_a_special_row_centred_outside_the_range_counts_where_it_paints(tmp_path):
@@ -523,13 +551,19 @@ def test_a_special_row_centred_outside_the_range_counts_where_it_paints(tmp_path
     # The calibration of wish.edi: offset, linear and quadratic terms, plus the row's offset.
     centre = -26.2496 + 10413.4 * d + 0.73335 * d * d + 406.912
     rows = _rows_between(project, link, 5.60, 5.70)
-    assert rows > 0
-    assert _one_line(project, link, 5.60, 5.70) == (True, rows)
+    assert rows > 0, 'the line has magnetic rows'
+    assert _one_line(project, link, 5.60, 5.70) == (True, rows), (
+        "with the bank's exclusions the line is painted and counted"
+    )
     experiment.excluded_regions = [(0.0, 12000.0), (centre - 100.0, 300000.0)]
-    assert _one_line(project, link, 5.60, 5.70) == (True, rows)
+    assert _one_line(project, link, 5.60, 5.70) == (True, rows), (
+        'centre outside the range, window reaching data: painted and counted'
+    )
     # Its broad Lorentzian reaches far: 20 ms before the centre it still paints and counts.
     experiment.excluded_regions = [(0.0, 12000.0), (centre - 20000.0, 300000.0)]
-    assert _one_line(project, link, 5.60, 5.70) == (True, rows)
+    assert _one_line(project, link, 5.60, 5.70) == (True, rows), (
+        'its broad tail still reaches data: painted and counted'
+    )
 
 
 def test_a_time_of_flight_window_wholly_excluded_is_not_counted(tmp_path):
@@ -555,6 +589,6 @@ def test_a_phase_with_zero_scale_counts_no_reflections(tmp_path):
     project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_nio-d20_synthetic'))
     link = project.experiments[0].linked_structures['nio']
     link.magnetic_d_min_mode = 'full'
-    assert link.magnetic_reflections > 0
+    assert link.magnetic_reflections > 0, 'an enabled phase counts'
     link.scale.value = 0.0
-    assert link.magnetic_reflections == 0
+    assert link.magnetic_reflections == 0, 'a zero scale counts nothing'

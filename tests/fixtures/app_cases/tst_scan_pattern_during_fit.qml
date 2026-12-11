@@ -29,7 +29,7 @@ TestCase {
     function cleanup() {
         if (Session.project && Session.project.fit.running)
             Session.project.fit.cancel();
-        tryVerify(() => !Session.project || !Session.project.fit.running, 60000);
+        tryVerify(() => !Session.project || !Session.project.fit.running, 60000, "no fit is left running");
         Session.closeProject();
     }
 
@@ -71,12 +71,12 @@ TestCase {
             experiment: Qt.binding(() => Session.project ? Session.project.currentExperiment : null),
             axisProject: project
         });
-        verify(holder !== null);
+        verify(holder !== null, "the chart has a data holder");
         tryVerify(() => controllerOf(holder.chart) !== null, 30000, "the chart is made");
         tryVerify(() => shownCount(holder, "calculatedSeries") > 0, 60000, "the chart shows a calculated curve before the fit");
 
         project.fit.start();
-        tryVerify(() => project.fit.scanFitted >= 13, 900000);
+        tryVerify(() => project.fit.scanFitted >= 13, 900000, "the sequential fit reaches its 13th dataset");
         verify(project.fit.running, "the scan is still running");
 
         // An unfinished dataset first, while the scan surely runs: its starting calculation.
@@ -93,7 +93,7 @@ TestCase {
         tryVerify(() => shownCount(holder, "calculatedSeries") > 0, 60000, "a finished dataset's bank wish_4_7 shows its calculated curve");
         // It stays while later datasets finish.
         const fitted = project.fit.scanFitted;
-        tryVerify(() => project.fit.scanFitted >= fitted + 2 || !project.fit.running, 900000);
+        tryVerify(() => project.fit.scanFitted >= fitted + 2 || !project.fit.running, 900000, "the fit moves on or ends");
         verify(shownCount(holder, "calculatedSeries") > 0, "the calculated curve stays while the scan goes on");
     }
 }
