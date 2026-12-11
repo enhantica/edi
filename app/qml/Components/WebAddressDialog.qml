@@ -25,8 +25,8 @@ AppDialog {
     property string tried: ""
     readonly property string error: dialog.tried === "" || dialog.tried !== address.text || dialog.search.busy ? "" : dialog.search.message !== "" ? dialog.search.message : delivery.message
     readonly property bool canLoad: address.text.trim() !== "" && !dialog.working && dialog.project !== null
-    // A downloaded HDF5 file has its patterns counted before it goes on.
-    readonly property bool reading: delivery.countedFile !== null
+    // A downloaded HDF5 file has its patterns counted, and a structure or experiment is read, before it goes on.
+    readonly property bool reading: delivery.countedFile !== null || delivery.readFiles !== null
     // Downloading or reading: the address and the copy choice stay as they were until it ends.
     readonly property bool working: dialog.search.busy || dialog.reading
     // The work is shown only once it has lasted a moment, so a short download does not flicker.
@@ -51,6 +51,8 @@ AppDialog {
         dialog.tried = "";
     }
 
+    // A new address was asked for, which replaces the one before it.
+    signal submitted
     signal datasetsReady(var files, var experiment, var origins, bool joining, bool copy)
     signal seriesReady(url file, var experiment, int patterns, bool copy)
 
@@ -98,6 +100,7 @@ AppDialog {
             return;
         delivery.message = "";
         dialog.tried = address.text;
+        dialog.submitted();
         dialog.search.kind = dialog.kind;
         dialog.search.loadAddress(address.text, dialog.project, dialog.targetExperiment);
     }
@@ -123,6 +126,10 @@ AppDialog {
         copy: copyBox.checked
         onDelivered: dialog.close()
         onRefused: reason => dialog.showRefusal(reason)
+        onCopyNeeded: reason => {
+            copyBox.checked = true;
+            dialog.showRefusal(reason);
+        }
         onDatasetsReady: (files, experiment, origins) => dialog.datasetsReady(files, experiment, origins, dialog.joining, copyBox.checked)
         onSeriesReady: (file, experiment, patterns) => dialog.seriesReady(file, experiment, patterns, copyBox.checked)
     }

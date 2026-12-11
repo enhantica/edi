@@ -37,6 +37,7 @@ You can still bring in data from other formats for convenience — a crystal str
 | Structure from CIF or `.edi` | Import one crystal structure into the project, for convenience |
 | Experiment from CIF or `.edi` | Import one experiment with its settings and any stored data, for convenience |
 | Measured-pattern text file | Supply observations to an experiment, for convenience |
+| [GSAS data file](#gsas) | Supply one pattern, or one per detector bank, to an experiment |
 | NeXus or HDF5 pattern (`.nxs`, `.nx5`, `.h5`, `.hdf5`) | Supply one pattern, one per bank, or a series of patterns to an experiment |
 | HTML, PDF or CIF report | Export a readable account of the analysis to share |
 
@@ -259,9 +260,31 @@ Powder observations can be supplied as plain text columns for `x`, intensity, an
 - For time-of-flight data, `x` is time of flight in microseconds.
 - A supplied uncertainty is used as the observation's standard uncertainty. Check it as carefully as the intensity.
 
-GSAS data files, which have a `BANK` record, are not read as measured data yet. Export each bank to its own text file with the columns `x`, intensity and standard uncertainty; for time of flight, the intensity per microsecond. One such file among the files of a scan or a series refuses the whole load, and the message names it.
-
 After loading, the measured data are stored in the experiment's `.edi` file. The project keeps the source filename as context but does not depend on that original text file to reopen the stored measurement. In the desktop app you can instead link the file, so the project reads it where it is (see the documentation's guide *Copy or link online data*).
+
+## GSAS data files {#gsas}
+
+A GSAS data file has a title line and a `BANK` record before the points of each detector bank. EasyDiffraction recognises it by that record, whatever the file's extension (`.gss`, `.gsa`, `.gda`, `.gsas`, `.fxye`, `.raw` and `.xra` are common).
+
+| Steps in the `BANK` record | Records read | Experiment |
+| --- | --- | --- |
+| `CONST` or `CONS` | `STD` (or none named), `ESD`, `ALT`, `FXY`, `FXYE` | Constant wavelength or time of flight |
+| `RALF`, `SLOG` | `ALT`, `FXY`, `FXYE` | Time of flight |
+
+- Choose the experiment's beam mode before you load the file. At constant wavelength, `x` becomes 2θ in degrees. For time of flight it becomes the centre of each bin in microseconds, and the intensity and its uncertainty are per microsecond.
+- Time-of-flight intensities in a GSAS file are the counts of each bin, so they are always divided by the bin width. Their uncertainties are divided too. The app tells you so after each load, and Python gives a warning. This is wrong for a file that already holds intensities per microsecond, and for counts that were multiplied by the bin width once more. The file does not show either case, and GSAS and GSAS-II read it wrongly too. In Mantid, save counts with `MultiplyByBinWidth=False` and data already divided by the bin width with `MultiplyByBinWidth=True`, then load the new file.
+- A file of several banks gives one dataset per bank. Bank 0, the incident beam monitor, is left out.
+- Points with an intensity of zero or below, or without an uncertainty, are left out.
+- The detector angle and DIFC are taken from the file when it gives them. They never replace a calibration you already have: a bank keeps the calibration and the peak profile of the bank with the same number, and any other bank takes the file's values and starts with the settings of a new experiment. At constant wavelength it keeps your wavelength and polarisation.
+- If the file gives no DIFC for a bank, the app asks for it, with one field per bank. When you load several files at once, each field also names its file. If it gives no detector angle, the angle starts at 90° and a message tells you.
+- If your experiment is calibrated but has no bank numbers, its calibration goes to the one bank whose DIFC is within 5 % of it. If several banks are that near, or the file gives no DIFC, the data are not replaced: create a new experiment and load the file there. If no bank is that near, each bank takes the file's values, and a message tells you.
+- The data are always copied into the project, never linked. Files loaded as a scan are stored as text files of `x`, intensity and standard uncertainty. They keep the source's comments and add the lines `TEMP` (in kelvin) and `# detector_twotheta=` where the file gives those values. A new extraction rule of the scan reads the temperature as it is.
+- The load dialogs tick **Copy data into the project** for GSAS files, also when you choose many files at once.
+- A scan, and a series of joint fits, takes one pattern from each file. A GSAS file with several banks is refused there: load such files as separate experiments.
+- A scan or series also refuses a GSAS file with an uncertainty below 0.0001 after the conversion, because the sequential fit would replace that uncertainty with 1. Load the files as separate experiments, which keep it.
+- A folder loaded as a scan must hold its patterns in one file type. One with the same patterns as `.dat` and `.gss` files is refused, and the message names a file. A `.raw` file counts only if it is a GSAS file. In a folder at a web address, `.raw` files are downloaded only when the folder has no other data. If there is only one and it is a GSAS file, it is loaded as one experiment.
+
+Any other layout is refused, and so is a truncated bank or a file that does not show how wide its bins are. The message names the file and the reason. Export each bank of such a file to a text file instead, with the intensity per microsecond for time of flight.
 
 ## NeXus pattern files {#nexus}
 

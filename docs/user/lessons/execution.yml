@@ -389,12 +389,10 @@
         - '^1 1 1 d = 5\.8486 Å by index$'
         - '^4 0 0 d = 2\.5325 Å by index$'
   cli:
-    commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
+    commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
-      step-08:
-        - '^_reflns\.number_measured 220$'
-        - '^_reflns\.number_total 210$'
-        - '^_reflns\.number_excluded 10$'
+      step-05:
+        - '^Calculated 220 point\(s\) over 1 experiment\(s\); nothing was written\.$'
 
 '4.2':
   app:

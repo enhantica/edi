@@ -803,6 +803,9 @@ SideBarGroup {
     WebAddressDialog {
         id: webAddress
         project: group.project
+        // The check of an earlier address's files would answer under this one. A choice of local files stays.
+        onSubmitted: if (group.checkedFiles !== null && group.checkedFiles.copy !== null)
+            group.dropWaitingChoice()
         onDatasetsReady: (files, experiment, origins, joining, copy) => {
             if (experiment === null || group.project === null)
                 return;
@@ -946,17 +949,24 @@ SideBarGroup {
     // One chosen file into `experiment`: a file holding a series asks first whether to load all its patterns. The
     // count comes from a worker; a newer choice replaces the one waiting for it.
     property var countedFile: null
-    function loadDataFile(experiment, file) {
+    // The experiment the waiting choice is for, null once it is removed: the choice is then dropped.
+    property ExperimentViewModel waitingExperiment: null
+    function dropWaitingChoice() {
         group.countedFile = null;
+        group.checkedFiles = null;
+        group.waitingExperiment = null;
+    }
+    function loadDataFile(experiment, file) {
+        group.dropWaitingChoice();
         const request = experiment && experiment.sampleForm !== ExperimentViewModel.SingleCrystal ? group.project.countFilePatterns(file) : 0;
         if (request === 0) {
             group.project.loadDataInto(experiment, file);
             return;
         }
+        group.waitingExperiment = experiment;
         group.countedFile = {
             request: request,
             project: group.project,
-            experiment: experiment,
             file: file
         };
     }
@@ -979,13 +989,14 @@ SideBarGroup {
             if (counted === null || request !== counted.request)
                 return;
             group.countedFile = null;
-            if (counted.project !== group.project)
+            const experiment = group.waitingExperiment;
+            if (counted.project !== group.project || experiment === null)
                 return;
             if (patterns < 2) {
-                group.project.loadDataInto(counted.experiment, counted.file);
+                group.project.loadDataInto(experiment, counted.file);
                 return;
             }
-            group.askFileSeries(counted.experiment, counted.file, patterns);
+            group.askFileSeries(experiment, counted.file, patterns);
         }
     }
 
@@ -1012,26 +1023,28 @@ SideBarGroup {
         group.seriesWanted = true;
         group.askDatasets(group.project.currentExperiment, files);
     }
-    // Every choice of several files comes here, from the desktop's or the browser's chooser or the web. NeXus files among
-    // them are checked on a worker first: one holding a series is refused, as these choices take one pattern per file.
+    // Every choice of several files comes here, from the desktop's or the browser's chooser or the web. They are checked on
+    // a worker first: a NeXus file holding a series is refused, as these choices take one pattern per file, and GSAS files
+    // are always copied.
     property var checkedFiles: null
     function askDatasets(experiment, files, origins = [], copy = null) {
         const series = group.seriesWanted;
         group.seriesWanted = false;
-        group.checkedFiles = null;
+        group.dropWaitingChoice();
         const request = group.project.checkFilesTogether(files, copy !== null);
         if (request === 0) {
-            group.openDatasets(experiment, files, origins, series, copy);
+            group.openDatasets(experiment, files, origins, series, copy, false);
             return;
         }
+        group.waitingExperiment = experiment;
         group.checkedFiles = {
             request: request,
             project: group.project,
-            experiment: experiment,
             files: files,
             origins: origins,
             series: series,
-            copy: copy
+            copy: copy,
+            gsas: false
         };
     }
     Connections {
@@ -1040,16 +1053,20 @@ SideBarGroup {
             if (group.checkedFiles !== null && request === group.checkedFiles.request && group.checkedFiles.project === group.project)
                 webAddress.showRefusal(reason);
         }
+        function onFilesHoldGsas(request: int) {
+            if (group.checkedFiles !== null && request === group.checkedFiles.request)
+                group.checkedFiles.gsas = true;
+        }
         function onFilesChecked(request: int, accepted: bool) {
             const checked = group.checkedFiles;
             if (checked === null || request !== checked.request)
                 return;
             group.checkedFiles = null;
-            if (accepted && checked.project === group.project)
-                group.openDatasets(checked.experiment, checked.files, checked.origins, checked.series, checked.copy);
+            if (accepted && checked.project === group.project && group.waitingExperiment !== null)
+                group.openDatasets(group.waitingExperiment, checked.files, checked.origins, checked.series, checked.copy, checked.gsas);
         }
     }
-    function openDatasets(experiment, files, origins, series, copy) {
+    function openDatasets(experiment, files, origins, series, copy, gsas) {
         // Copied by default for a small set, linked above 20 files or 50 MB (the owner, 2026-11-04). Files from a data
         // collection carry their entry and digest (`origins`): linked, they are downloaded again when a fit needs them.
         // Several experiments take many files as a series: a scan has one.
@@ -1063,6 +1080,7 @@ SideBarGroup {
             asScan: !series && !joins && !banks && files.length > 5,
             asSeries: series || (banks && !joins),
             fromAddress: copy !== null,
+            gsas: gsas,
             copy: copy ?? (files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024)
         }) as AppDialog;
         dialog.open();
@@ -1228,7 +1246,9 @@ SideBarGroup {
             // A collection entry of several files (a folder's row) links only whole, as one scan (ADR-0130); so does a
             // web folder's row, by the folder's address (P4, P5).
             readonly property bool oneEntry: datasetsChoice.origins.length > 1 && (datasetsChoice.origins.every(origin => origin.id !== "" && origin.id === datasetsChoice.origins[0].id && origin.url === "") || datasetsChoice.origins.every(origin => (origin.folder ?? "") !== "" && origin.folder === datasetsChoice.origins[0].folder))
-            readonly property bool mustCopy: (datasetsChoice.asSeries && group.project !== null && group.project.experiments.count > 1) || datasetsChoice.origins.length > 0 && (datasetsChoice.asSeries || (datasetsChoice.asScan && !datasetsChoice.oneEntry))
+            // GSAS files are converted when they are loaded, so they are always copied (ADR-0136).
+            property bool gsas: false
+            readonly property bool mustCopy: datasetsChoice.gsas || (datasetsChoice.asSeries && group.project !== null && group.project.experiments.count > 1) || datasetsChoice.origins.length > 0 && (datasetsChoice.asSeries || (datasetsChoice.asScan && !datasetsChoice.oneEntry))
             title: qsTr("Load %1 datasets as").arg(files.length)
             standardButtons: Dialog.Ok | Dialog.Cancel
             contentWidth: AppSizes.messagesDialogContentWidth
@@ -1240,7 +1260,7 @@ SideBarGroup {
                     return;
                 const origins = datasetsChoice.origins;
                 const start = () => datasetsChoice.asSeries ? group.project.loadSeriesOfJointFits(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.copy || datasetsChoice.mustCopy) : group.project.loadDatasets(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.asScan, datasetsChoice.copy || datasetsChoice.mustCopy, origins);
-                const started = datasetsChoice.fromAddress ? webAddress.loadAsked(start, datasetsChoice.copy) : start();
+                const started = datasetsChoice.fromAddress ? webAddress.loadAsked(start, datasetsChoice.copy || datasetsChoice.gsas) : start();
                 group.settleOnlineEntries(started, origins);
             }
 
@@ -1319,13 +1339,20 @@ SideBarGroup {
                     id: copyBox
                     objectName: "datasets.copy"
                     // What the choice means is its tool tip (the owner, 2026-11-04).
-                    ToolTip.text: datasetsChoice.asSeries ? (datasetsChoice.copy ? qsTr("The files are copied into the project's folder, a folder of the series' own.") : qsTr("The series reads the files where they are; the project keeps their folder's location.")) : datasetsChoice.asScan ? (datasetsChoice.copy ? qsTr("The files are copied into the project's folder; the project must be saved and hold this one experiment.") : datasetsChoice.oneEntry ? qsTr("The scan keeps its collection entry and the checksum of its file list; the files stay in the data cache and are downloaded again when a fit needs them.") : qsTr("The scan reads the files where they are; the project keeps their folder's location.")) : (datasetsChoice.copy ? qsTr("Each experiment holds its data in the project.") : datasetsChoice.origins.length > 0 ? qsTr("Each experiment keeps its collection entry and downloads the file again when a fit needs it.") : qsTr("Each experiment reads its file where it is; the project keeps the file's location."))
+                    ToolTip.text: datasetsChoice.asSeries ? (copyBox.checked ? qsTr("The files are copied into the project's folder, a folder of the series' own.") : qsTr("The series reads the files where they are; the project keeps their folder's location.")) : datasetsChoice.asScan ? (copyBox.checked ? qsTr("The files are copied into the project's folder; the project must be saved and hold this one experiment.") : datasetsChoice.oneEntry ? qsTr("The scan keeps its collection entry and the checksum of its file list; the files stay in the data cache and are downloaded again when a fit needs them.") : qsTr("The scan reads the files where they are; the project keeps their folder's location.")) : (copyBox.checked ? qsTr("Each experiment holds its data in the project.") : datasetsChoice.origins.length > 0 ? qsTr("Each experiment keeps its collection entry and downloads the file again when a fit needs it.") : qsTr("Each experiment reads its file where it is; the project keeps the file's location."))
                     // The same spacing as between the two choices.
                     height: jointChoice.height
                     text: qsTr("Copy data into the project")
                     enabled: !datasetsChoice.mustCopy
                     checked: datasetsChoice.copy || datasetsChoice.mustCopy
                     onToggled: datasetsChoice.copy = checked
+                }
+                ChoiceNote {
+                    objectName: "datasets.copy.note"
+                    visible: datasetsChoice.gsas
+                    box: copyBox
+                    width: datasetsColumn.width - indent
+                    text: qsTr("GSAS data files are converted when they are loaded, so they are always copied.")
                 }
             }
         }

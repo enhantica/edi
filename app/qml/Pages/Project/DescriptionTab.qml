@@ -322,7 +322,7 @@ Rectangle {
                             required property int bankCount
                             required property int firstDataset
                             // No ×N without measured data, as in the Experiments table.
-                            readonly property bool counted: tab.project.scan || group.experiment === null || !group.experiment.calculationOnly
+                            readonly property bool counted: (tab.project !== null && tab.project.scan) || group.experiment === null || !group.experiment.calculationOnly
                             objectName: `project.experiments.${index}`
                             // As tall as a chip and a little more, so the lines are evenly apart and chips never touch.
                             height: Math.ceil(EaStyle.Sizes.fontPixelSize * 1.75)

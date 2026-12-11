@@ -49,7 +49,7 @@ def test_crossover_export_keeps_or_names_thermal_offset(tmp_path, surface, suffi
 
 
 @pytest.mark.parametrize('surface', ['python', 'cli'])
-def test_second_instrument_load_replaces_an_unlocked_file(tmp_path, surface):
+def test_second_instrument_load_replaces_the_first_file(tmp_path, surface):
     first_source = proof.write_cw_irf(tmp_path / 'first.irf')
     replacement = proof.write_cw_irf(tmp_path / 'replacement.irf', replacement=True)
     project = native.make_project(
@@ -64,13 +64,17 @@ def test_second_instrument_load_replaces_an_unlocked_file(tmp_path, surface):
     else:
         project.experiment.load_instrument_file(str(first_source))
     bank = project.experiment
-    assert bank.instrument_locked, f'{surface} must lock the loaded instrument.'
-    bank.instrument_locked = False
+    assert bank.instrument_file == first_source.name, (
+        f'{surface} must record the first instrument source.'
+    )
+    assert not bank.instrument_profile.broad_gauss_w.free, (
+        f'{surface} must load the first Gaussian width fixed.'
+    )
     bank.data = edi.PdCwlData(**proof.CW_OBSERVATIONS)
     if surface == 'cli':
         project.save_as(folder)
         repeat = proof.cli('instrument', 'load', folder, 'bank', replacement)
-        assert repeat.returncode == 0, f'CLI must replace the unlocked instrument: {repeat.stderr}'
+        assert repeat.returncode == 0, f'CLI must replace the first instrument: {repeat.stderr}'
         bank = edi.Project.load(folder).experiment
     else:
         bank.load_instrument_file(str(replacement))
@@ -79,13 +83,13 @@ def test_second_instrument_load_replaces_an_unlocked_file(tmp_path, surface):
 
 
 @pytest.mark.parametrize('relation', ['constraint-target', 'constraint-source', 'shared'])
-@pytest.mark.parametrize('effect', ['lock', 'remove'])
-def test_instrument_replacement_refuses_a_live_relation_conflict(tmp_path, relation, effect):
+@pytest.mark.parametrize('effect', ['retain', 'remove'])
+def test_instrument_replacement_checks_live_relations(tmp_path, relation, effect):
     text = native.cif_text(native.CW_LAW | native.sample_terms(False), {})
     project = native.make_project(text, tof=False, grid=native.default_grid(tof=False))
     bank = project.experiment
     bank.data = edi.PdCwlData(**proof.CW_OBSERVATIONS)
-    term = 'broad_gauss_w' if effect == 'lock' else 'broad_lorentz_z'
+    term = 'broad_gauss_w' if effect == 'retain' else 'broad_lorentz_z'
     if relation.startswith('constraint'):
         project.analysis.aliases.create(
             id='file_width', param=getattr(bank.instrument_profile, term)
@@ -124,23 +128,48 @@ def test_instrument_replacement_refuses_a_live_relation_conflict(tmp_path, relat
             'The persisted Shared group must name the canonical instrument parameter'
         )
     project = edi.Project.load(before)
-    bank = project.experiments['bank']
-    if effect == 'lock':
-        source = proof.write_cw_irf(tmp_path / 'replacement.irf', replacement=True)
+    if effect == 'retain':
+        check_replacement_preserves_relations(project, tmp_path, before)
     else:
-        source = (
-            Path(__file__).resolve().parents[2]
-            / 'fixtures/instrument_resolution/fullprof/cw-4/lab6.irf'
-        )
+        check_removal_refuses_atomically(project, term, diagnostic, before)
+
+
+def check_replacement_preserves_relations(project, tmp_path, before):
+    bank = project.experiments['bank']
+    source = proof.write_cw_irf(tmp_path / 'replacement.irf', replacement=True)
+    bank.load_instrument_file(str(source))
+    assert bank.instrument_file == source.name, 'A retained relation allows the new source.'
+    assert not bank.instrument_profile.broad_gauss_w.free, (
+        'The replacement must keep the retained Gaussian width fixed.'
+    )
+    proof.assert_cw_observations(bank)
+    after = tmp_path / 'retained'
+    project.save_as(after)
+    original_relations = (before / 'analysis/analysis.edi').read_bytes()
+    assert (after / 'analysis/analysis.edi').read_bytes() == original_relations, (
+        'Replacing a retained term must preserve every saved relation.'
+    )
+
+
+def check_removal_refuses_atomically(project, term, diagnostic, before):
+    bank = project.experiments['bank']
+    calibration = getattr(bank.instrument_profile, term)
+    original_calibration = calibration.value, calibration.free
+    source = (
+        Path(__file__).resolve().parents[2]
+        / 'fixtures/instrument_resolution/fullprof/cw-4/lab6.irf'
+    )
     with pytest.raises(native.ERRORS, match=diagnostic) as refusal:
         bank.load_instrument_file(str(source))
     assert term in str(refusal.value), 'The refusal must identify the instrument term in conflict'
-    assert not bank.instrument_file and not bank.instrument_locked, (
-        'The refused replacement must leave the live instrument provenance and lock untouched'
+    assert not bank.instrument_file, 'The refused replacement must leave provenance untouched.'
+    retained = getattr(bank.instrument_profile, term)
+    assert (retained.value, retained.free) == original_calibration, (
+        'The refused replacement must preserve the live relation parameter and its Free flag.'
     )
     proof.assert_cw_observations(bank)
 
-    after = tmp_path / 'after'
+    after = before.parent / 'after'
     project.save_as(after)
     for group in ('structures', 'experiments', 'analysis'):
         expected = {
@@ -157,7 +186,7 @@ def test_instrument_replacement_refuses_a_live_relation_conflict(tmp_path, relat
 @pytest.mark.parametrize(
     'recipient', ['bank', 'bank.2'], ids=['unrelated-short-name', 'constrained-dotted-name']
 )
-def test_instrument_lock_follows_the_constraint_terms_experiment(tmp_path, recipient):
+def test_instrument_replacement_checks_the_exact_constraint_owner(tmp_path, recipient):
     text = native.cif_text(native.CW_LAW | native.sample_terms(False), {})
     project = native.make_project(text, tof=False, grid=native.default_grid(tof=False))
     bank = project.experiment
@@ -168,10 +197,13 @@ def test_instrument_lock_follows_the_constraint_terms_experiment(tmp_path, recip
         experiment.data = edi.PdCwlData(**proof.CW_OBSERVATIONS)
 
     source = proof.write_cw_irf(tmp_path / 'replacement.irf', replacement=True)
-    width = dotted_bank.instrument_profile.broad_gauss_w
-    original_width = width.value
-    if recipient == 'bank.2':
-        bank.load_instrument_file(str(source))
+    removal = (
+        Path(__file__).resolve().parents[2]
+        / 'fixtures/instrument_resolution/fullprof/cw-4/lab6.irf'
+    )
+    width = dotted_bank.instrument_profile.broad_lorentz_z
+    original_width = width.value, width.free
+    bank.load_instrument_file(str(source))
 
     sample_width = dotted_bank.microstructure['phase'].size_gauss
     sample_width.free = False
@@ -181,20 +213,20 @@ def test_instrument_lock_follows_the_constraint_terms_experiment(tmp_path, recip
         id='width_rule', expression='sample_width = file_width + 0.006'
     )
     if recipient == 'bank':
-        bank.load_instrument_file(str(source))
+        bank.load_instrument_file(str(removal))
+        assert bank.instrument_file == removal.name, 'The unrelated bank can change source.'
     else:
         with pytest.raises(native.ERRORS, match=r'(?is)constraint.*width_rule') as refusal:
-            dotted_bank.load_instrument_file(str(source))
-        assert 'bank.2.instrument_profile.broad_gauss_w' in str(refusal.value), (
-            'The refusal must identify the locked source by its full experiment name'
+            dotted_bank.load_instrument_file(str(removal))
+        assert 'bank.2.instrument_profile.broad_lorentz_z' in str(refusal.value), (
+            'The refusal must identify the removed term by its full experiment name.'
         )
+        proof.assert_replacement_instrument(bank, source)
 
-    proof.assert_replacement_instrument(bank, source)
-    assert not dotted_bank.instrument_file and not dotted_bank.instrument_locked, (
-        'The constrained experiment keeps its original instrument provenance and unlock state'
-    )
-    assert dotted_bank.instrument_profile.broad_gauss_w.value == original_width, (
-        'The constrained source keeps its original value'
+    assert not dotted_bank.instrument_file, 'The constrained experiment keeps its provenance.'
+    retained = dotted_bank.instrument_profile.broad_lorentz_z
+    assert (retained.value, retained.free) == original_width, (
+        'The constrained source keeps its original value and Free flag.'
     )
     proof.assert_cw_observations(bank)
     proof.assert_cw_observations(dotted_bank)

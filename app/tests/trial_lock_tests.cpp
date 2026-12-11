@@ -467,6 +467,88 @@ private slots:
         QCOMPARE(project.undo_history_.size(), steps);
         QCOMPARE(refused.size(), 1);
     }
+    // A drag is one change: several moves, the last one stopping the calculation, go back together at the release,
+    // with the message and no step left in Undo (before, a later move reused the first move's step but counted from
+    // after it, so the release's refusal neither undid nor said anything).
+    void dragThatStopsTheCalculationIsUndone() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        ExperimentViewModel* model = project.experimentModels().value(0);
+        QVERIFY(model);
+        ParameterItem* item = nullptr;
+        for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject()))
+            if (slot.unique_name.ends_with("broad_gauss_w")) item = project.parameterNamed(QString::fromStdString(slot.unique_name));
+        QVERIFY(item);
+        const double width = item->value();
+        const std::size_t steps = project.undo_history_.size();
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        project.setAdjusting(true);
+        item->setValue(width + 0.05);
+        item->setValue(width - 1.0);
+        item->setValue(-10.0);
+        project.setAdjusting(false);
+        QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("The change was undone")),
+                 qPrintable(refused.at(0).at(0).toString()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCOMPARE(project.project().experiments[0]->peak.broad_gauss_w->value.get(), width);
+        QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
+        QCOMPARE(project.undo_history_.size(), steps);
+    }
+    // Measured data loaded into an open project count as a change: when their first calculation refuses, the load goes
+    // back with the message (before, a load's publication was left out of the rule and the data stayed). The project
+    // calculates up to 50 degrees; the loaded pattern reaches 165, and V tan + W is negative above about 77.
+    void loadThatStopsTheCalculationIsUndone() {
+        const QString root = QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco_simulation/project";
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
+                                     QStringLiteral("experiments")}) {
+            QVERIFY(QDir(dir.path()).mkpath(folder));
+            for (const QString& name : QDir(root + "/" + folder).entryList({QStringLiteral("*.edi")}, QDir::Files))
+                QVERIFY(QFile::copy(root + "/" + folder + "/" + name, dir.filePath(folder + "/" + name)));
+        }
+        QFile file(dir.filePath(QStringLiteral("experiments/hrpt.edi")));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QString text = QString::fromUtf8(file.readAll());
+        file.close();
+        for (const auto& [from, to] : {std::pair{QStringLiteral("_instrument_profile.broad_gauss_u 0.1"), QStringLiteral("_instrument_profile.broad_gauss_u 0")},
+                                       std::pair{QStringLiteral("_instrument_profile.broad_gauss_v -0.1"), QStringLiteral("_instrument_profile.broad_gauss_v -1")},
+                                       std::pair{QStringLiteral("_instrument_profile.broad_gauss_w 0.1"), QStringLiteral("_instrument_profile.broad_gauss_w 0.8")},
+                                       std::pair{QStringLiteral("_data_range.two_theta_max 160"), QStringLiteral("_data_range.two_theta_max 50")}}) {
+            QVERIFY2(text.contains(from), qPrintable(from));
+            text.replace(from, to);
+        }
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(text.toUtf8());
+        file.close();
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        ExperimentViewModel* model = project.experimentModels().value(0);
+        QVERIFY(model);
+        QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
+        QVERIFY(project.project().experiments[0]->calculation_only);
+        const std::size_t steps = project.undo_history_.size();
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        const QUrl data = QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye");
+        QVERIFY(wait_for_load_answered(project, project.loadData(0, data)));
+        QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("The data were not loaded")),
+                 qPrintable(refused.at(0).at(0).toString()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QVERIFY(project.project().experiments[0]->calculation_only);
+        // The undo replaced the experiment's view: read the chart from the one now shown.
+        model = project.experimentModels().value(0);
+        QVERIFY(model);
+        QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
+        QCOMPARE(project.undo_history_.size(), steps);
+    }
     void projectOpenedUnableToCalculateKeepsTheChartText() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

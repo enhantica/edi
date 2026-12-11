@@ -5142,7 +5142,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
                 "_data_range.two_theta_min 10.\n_data_range.two_theta_max 150.\n"
                 "_data_range.two_theta_step 0.05\n";
     } else {
-        text += "_instrument.setup_twotheta_bank 90.\n"
+        text += "_instrument.setup_twotheta_bank " + start_value(kStartTwothetaBank) + "\n"
                 "_instrument.calib_d_to_tof_offset 0.\n_instrument.calib_d_to_tof_linear " + start_value(kStartDtofLinear) + "\n"
                 "_instrument.calib_d_to_tof_quadratic 0.\n\n"
                 "_peak_profile.function tof_jorgensen\n"
@@ -5375,7 +5375,8 @@ bool experiment_edi_is_grouped(const std::string& path) {
 std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                                                          const std::vector<std::string>& paths,
                                                          const WarningSink& on_warning,
-                                                         std::vector<ExperimentDataset>* members) {
+                                                         std::vector<ExperimentDataset>* members,
+                                                         const std::function<bool()>& going) {
     std::vector<BraggPdExperiment> loaded;
     std::set<std::string> names;
     for (const auto& item : project.experiments) {
@@ -5396,6 +5397,7 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
         }
     };
     for (const std::string& path : paths) {
+        if (going && !going()) return loaded;
         const std::vector<std::string> texts =
             reading_file(path, [&] { return dataset_texts(read_file(path), path); });
         if (texts.size() > 1 && members == nullptr) {

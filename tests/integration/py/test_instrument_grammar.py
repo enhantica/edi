@@ -58,8 +58,8 @@ def test_instrument_grammar_admission(tmp_path, specimen):
     assert banks.token(block, '_instrument_file.format') == case.format, (
         f'{case.name} must be admitted by its declared instrument format.'
     )
-    assert banks.token(block, '_instrument_file.locked') == 'yes', (
-        f'{case.name} must lock the loaded calibration.'
+    assert block.find_value('_instrument_file.locked') is None, (
+        f'{case.name} must omit the retired lock from the saved calibration.'
     )
     assert (
         receiver.microstructure['phase'].size_gauss.value == 0.023
