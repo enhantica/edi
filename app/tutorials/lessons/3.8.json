@@ -114,7 +114,7 @@
         },
         {
           "title": "Read the fixed TOF linear",
-          "text": "**TOF linear** was held fixed, so it still reads 7476.91 µs/Å. Next: lesson 3.9, **3.9. Calibrate with a standard**, in **Home › Tutorials**.",
+          "text": "**TOF linear** was held fixed, so it still reads 7476.91 µs/Å. Next: lesson **3.9. Calibrate with a standard**, in **Home › Tutorials**.",
           "page": "experiment",
           "target": "instrument.calib_d_to_tof_linear",
           "tab": "basic"

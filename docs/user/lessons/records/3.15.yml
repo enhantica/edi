@@ -150,7 +150,7 @@ steps:
     tab: basic
   - title: Save the instrument file
     text: 'Choose **Save instrument file as…** and save the file as `lemans.irf`, FullProf''s instrument resolution format.
-      Next: lesson 3.16, **3.16. Crystallite size and strain**, in **Home › Tutorials**.'
+      Next: lesson **3.16. Crystallite size and strain**, in **Home › Tutorials**.'
     page: experiment
     target: experiments.instrument.export
     check: menu-closed:experiments.instrument.export;instrument-exported:lemans.irf

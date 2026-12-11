@@ -35,13 +35,13 @@
           "title": "Find the scan selector",
           "text": "The example comes with its scan loaded: the selector above the chart picks one of its 73 files. For your own scan, click **Load experiment** and choose **Folder as a series…** in **Experiments** on the Experiment page.",
           "page": "analysis",
-          "target": "mainArea.blocks.box"
+          "target": "mainArea.datasets.box"
         },
         {
           "title": "Find the template",
           "text": "The first file, **latp_312**, carries the **Start** mark in the selector: it is the template, whose fitted values the scan starts from. The **Start** column of the **Experiments** table on the Experiment page moves the mark.",
           "page": "analysis",
-          "target": "mainArea.blocks"
+          "target": "mainArea.datasets.box"
         },
         {
           "title": "Choose the single-experiment mode",
@@ -94,7 +94,7 @@
         },
         {
           "title": "Read the scan results",
-          "text": "The scan results open. **Files fitted** reads 73/73, **Converged** 73 and **Failed** 0: every file's fit ended normally. Converged does not mean the model fits. Read **Rwp range**, about 2.8 % to 4.7 %, and **Rp range**, about 2.5 % to 4.0 %, for the fit quality. The reduced χ² range is huge because the uncertainties are tiny, as for the template.",
+          "text": "The scan results open. **Files fitted** reads 73/73, **Converged** 73 and **Failed** 0: every file's fit ended normally. Converged does not mean the model fits. Read **Rwp range**, about 2.8 % to 4.7 %, and **Rp range**, about 2.5 % to 4.0 %, for the fit quality. **Points skipped** counts the points a fit leaves out because their intensity is negative. The reduced χ² range is huge because the uncertainties are tiny, as for the template.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -141,7 +141,7 @@
         },
         {
           "title": "Save as a project folder",
-          "text": "Choose **As project folder…**.",
+          "text": "Choose **As project folder…**",
           "page": "project",
           "target": "project.saveAs.folder",
           "tab": "basic",

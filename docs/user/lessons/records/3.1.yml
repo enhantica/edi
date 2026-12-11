@@ -209,7 +209,7 @@ steps:
     target: experiments.loadData.1
     check: menu:experiments.load.dataWeb
   - title: Choose the online database
-    text: Choose **From online database…**.
+    text: Choose **From online database…**
     page: experiment
     target: experiments.load.dataWeb
     check: web-dialog:data
@@ -379,7 +379,7 @@ steps:
     target: chart.view.main
   - title: Compare the peak heights
     text: '**Scale** 9 sets the height of the calculated pattern: its tallest peak reaches about 5100, the tallest measured
-      one about 3500. Lesson 3.3 fits the scale. Next: lesson 3.2, **3.2. Background and excluded regions**, in **Home
+      one about 3500. Lesson 3.3 fits the scale. Next: lesson **3.2. Background and excluded regions**, in **Home
       › Tutorials**.'
     page: experiment
     tab: basic

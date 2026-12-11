@@ -56,7 +56,7 @@
         },
         {
           "title": "Choose From file",
-          "text": "Choose **From file…**.",
+          "text": "Choose **From file…**",
           "page": "structure",
           "target": "structures.load.file",
           "tab": "basic",
