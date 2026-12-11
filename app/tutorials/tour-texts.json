@@ -64,7 +64,7 @@
     "text": "Extra: the format of numbers with a standard uncertainty."
   },
   "project|group.su_format": {
-    "title": "Uncertainties",
+    "title": "Standard uncertainties",
     "text": "How numbers with a standard uncertainty are written in the project and its report."
   },
   "project|sideBar.tab.text": {
@@ -160,7 +160,7 @@
     "text": "The instrument, such as the wavelength and the zero shift."
   },
   "experiment|group.peak_profile": {
-    "title": "Peak profile · Instrument",
+    "title": "Peak profile",
     "text": "The instrument's part of the peak profile: how the shape and width of the peaks change across the pattern."
   },
   "experiment|group.excluded_region": {
@@ -205,7 +205,7 @@
   },
   "experiment|group.background_estimate": {
     "title": "Background estimation",
-    "text": "Estimates the background from the measured pattern. **Baseline method** chooses the algorithm, arPLS, SNIP or FABC; lesson 3.7 compares the results."
+    "text": "Estimates the background from the measured pattern. **Baseline method** chooses the algorithm, arPLS, SNIP or FABC; lesson 3.7 uses it."
   },
   "analysis|appBar.tab.analysis": {
     "title": "Open Analysis",
@@ -305,7 +305,7 @@
   },
   "report|report.save": {
     "title": "Save the report",
-    "text": "On the **Tools** tab, **Save report** saves the report as HTML, PDF or CIF (lesson 3.4). A saved file's name turns red when the project has changed since or the file is gone; save again to bring it up to date."
+    "text": "On the **Main** tab, **Save report** saves the report as HTML, PDF or CIF (lesson 3.4). A saved file's name turns red when the project has changed since or the file is gone; save again to bring it up to date."
   },
   "report|group.reportContents": {
     "title": "Contents",
@@ -353,7 +353,7 @@
   },
   "experiment|group.performance": {
     "title": "Performance",
-    "text": "How the calculation uses the computer: the number of threads."
+    "text": "How the calculation uses the computer: the number of cores."
   },
   "analysis|group.fit_parameter": {
     "title": "Fitted parameters",
@@ -409,11 +409,11 @@
   },
   "structure|sideBar.tab.basic#more": {
     "title": "",
-    "text": "**Load** in **Structures** adds a structure from a CIF, magnetic CIF (.mcif) or .edi file, or from the web: the Crystallography Open Database or EasyDiffraction's collection (lessons 2.2 and 5.2)."
+    "text": "**Load structure** in **Structures** adds a structure from a CIF, magnetic CIF (.mcif) or .edi file, or from an online database: the Crystallography Open Database or EasyDiffraction's collection (lessons 2.2 and 5.2)."
   },
   "experiment|sideBar.tab.basic#more": {
     "title": "",
-    "text": "**Load** in **Experiments** adds an experiment, or its measured data, from a file, a folder or the web (lesson 3.1). **Profile** in **Peak profile · Instrument** sets the peak shape: Gaussian, pseudo-Voigt or Thompson-Cox-Hastings for constant wavelength, Jorgensen, Jorgensen-Von Dreele or pseudo-Voigt for time of flight (lessons 3.6 and 3.8)."
+    "text": "**Load experiment** in **Experiments** adds an experiment from a file, a folder or the web (lesson 3.2). **Function** in **Peak profile** sets the peak shape: Gaussian, pseudo-Voigt or Thompson-Cox-Hastings for constant wavelength, Jorgensen, Jorgensen-Von Dreele or pseudo-Voigt for time of flight (lessons 3.6 and 3.8)."
   },
   "experiment|sideBar.tab.extras#more": {
     "title": "",
@@ -458,6 +458,10 @@
   "analysis|sideBar.tab.tools#empty": {
     "title": "Tools tab",
     "text": "The Analysis page has no tools. **Fit** in the status bar runs the fit."
+  },
+  "report|sideBar.tab.tools#empty": {
+    "title": "Tools tab",
+    "text": "The Report page has no tools. **Export** on the Main tab saves the report."
   },
   "report|sideBar.tab.info#empty": {
     "title": "Info tab",

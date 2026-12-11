@@ -404,8 +404,6 @@
     "app/tutorials/lessons/6.7.json",
     "app/tutorials/lessons/7.1.json",
     "app/tutorials/lessons/7.2.json",
-    "app/tutorials/tour-texts.json",
-    "app/tutorials/tour.json",
     "core/src/adapter.cpp",
     "core/src/report_json.cpp",
     "core/src/report_model.cpp"
@@ -607,6 +605,7 @@
     "app/src/project_view_model.cpp",
     "app/src/structure_view_controller.cpp",
     "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/6.5.json",
     "core/src/report_html.cpp"
@@ -962,6 +961,7 @@
     "app/tutorials/lessons/2.2.json",
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.15.json",
     "app/tutorials/lessons/3.17.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
@@ -1413,6 +1413,7 @@
     "app/qml/Pages/Structure/MagneticPopup.qml",
     "app/src/app_info.cpp",
     "app/src/fit_view_model.cpp",
+    "core/include/edi/display.hpp",
     "core/include/edi/model.hpp",
     "core/include/edi/selectors.hpp",
     "core/src/adapter.cpp",
@@ -1429,6 +1430,7 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/fit_view_model.cpp",
+    "core/include/edi/display.hpp",
     "core/include/edi/model.hpp",
     "core/include/edi/selectors.hpp",
     "core/src/adapter.cpp",
@@ -1611,6 +1613,16 @@
   {
    "char": "′",
    "code": "U+2032",
+   "font": "Edi Sans",
+   "sites": [
+    "app/tutorials/lessons/6.6.json"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "′",
+   "code": "U+2032",
    "font": "Edi Sans ExtraLight",
    "sites": [
     "crysta:src/core/fittability.cpp"
@@ -1643,8 +1655,12 @@
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.12.json",
+    "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.14.json",
+    "app/tutorials/lessons/3.15.json",
     "app/tutorials/lessons/3.16.json",
+    "app/tutorials/lessons/3.17.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
@@ -1653,6 +1669,11 @@
     "app/tutorials/lessons/3.7.json",
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/3.9.json",
+    "app/tutorials/lessons/5.10.json",
+    "app/tutorials/lessons/5.8.json",
+    "app/tutorials/lessons/5.9.json",
+    "app/tutorials/lessons/6.7.json",
+    "app/tutorials/lessons/6.8.json",
     "app/tutorials/tour-preferences.json",
     "app/tutorials/tour-sidebar.json",
     "app/tutorials/tour.json"
@@ -2013,6 +2034,7 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
@@ -2136,6 +2158,7 @@
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/5.7.json",
+    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/7.1.json",
     "app/tutorials/lessons/7.2.json",
@@ -2528,8 +2551,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/qml/Components/ParameterField.qml",
-    "app/src/parameter_item.cpp",
-    "app/tutorials/lessons/3.16.json"
+    "app/src/parameter_item.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400

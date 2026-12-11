@@ -134,7 +134,7 @@
         },
         {
           "title": "Background estimation",
-          "text": "On the **Tools** tab: Estimates the background from the measured pattern. **Baseline method** chooses the algorithm, arPLS, SNIP or FABC; lesson 3.7 compares the results.",
+          "text": "On the **Tools** tab: Estimates the background from the measured pattern. **Baseline method** chooses the algorithm, arPLS, SNIP or FABC; lesson 3.7 uses it.",
           "page": "experiment",
           "target": "group.background_estimate",
           "tab": "tools"
@@ -148,7 +148,7 @@
         },
         {
           "title": "Performance",
-          "text": "On the **Settings** tab: How the calculation uses the computer: the number of threads.",
+          "text": "On the **Settings** tab: How the calculation uses the computer: the number of cores.",
           "page": "experiment",
           "target": "group.performance",
           "tab": "settings"
@@ -255,11 +255,11 @@
           "open": true
         },
         {
-          "title": "Export",
-          "text": "On the **Tools** tab: Save the report as HTML, PDF or CIF. A file name in red is out of date or gone: save again.",
+          "title": "Tools tab",
+          "text": "The Report page has no tools. **Export** on the Main tab saves the report.",
           "page": "report",
-          "target": "group.reportExport",
-          "tab": "tools"
+          "target": "sideBar.tab.tools",
+          "open": true
         },
         {
           "title": "Settings tab",

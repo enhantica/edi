@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
+import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Components as EaComponents
 
 import edi.app

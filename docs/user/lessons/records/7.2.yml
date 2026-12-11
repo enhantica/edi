@@ -87,7 +87,7 @@ steps:
     check: menu:project.saveAs.folder
     tab: basic
   - title: Save as a project folder
-    text: Choose **As project folder…**.
+    text: Choose **As project folder…**
     page: project
     target: project.saveAs.folder
     check: menu-closed:project.saveAs.folder
@@ -246,7 +246,7 @@ steps:
     target: constraint.expression.0
     tab: extras
   - title: Check the parameter counts
-    text: 'The status bar should read 21 parameters, with 15 free and 6 fixed. Check the cell value and the constraint as
+    text: 'The status bar should read 25 parameters, with 15 free and 10 fixed. Check the cell value and the constraint as
       well. If the fit is still present, go back to **Undo**. Next: lesson 7.3, Use your own assistant.'
     page: analysis
     target: statusBar.parameters

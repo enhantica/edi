@@ -70,10 +70,10 @@
           "check": "results-closed"
         },
         {
-          "title": "Read Rwp",
-          "text": "The line above the chart repeats the fit's **Rwp**, 7.23 %, and **reduced χ²**, 1.30. Rwp, the weighted profile R factor, is lower the closer the calculated pattern follows the measured one.",
+          "title": "Read reduced χ²",
+          "text": "The status bar repeats the fit's **reduced χ²**, 1.30. **Rwp**, the weighted profile R factor, 7.23 % here, is in the fit results and in the report. Both are lower the closer the calculated pattern follows the measured one.",
           "page": "analysis",
-          "target": "mainArea.blocks"
+          "target": "statusBar.fit.values"
         },
         {
           "title": "Show the Atomic displacement parameters",
@@ -102,7 +102,7 @@
           "text": "**HTML** under **Export** is ticked by default, so the report is saved as an HTML file.",
           "page": "report",
           "target": "report.writesHtml",
-          "tab": "tools"
+          "tab": "basic"
         },
         {
           "title": "Tick PDF",
@@ -110,7 +110,7 @@
           "page": "report",
           "target": "report.writesPdf",
           "check": "checked:report.writesPdf=true",
-          "tab": "tools"
+          "tab": "basic"
         },
         {
           "title": "Tick CIF",
@@ -118,7 +118,7 @@
           "page": "report",
           "target": "report.writesCif",
           "check": "checked:report.writesCif=true",
-          "tab": "tools"
+          "tab": "basic"
         },
         {
           "title": "Embed the chart libraries",
@@ -126,14 +126,15 @@
           "page": "report",
           "target": "report.embedLibraries",
           "check": "checked:report.embedLibraries=true",
-          "tab": "tools"
+          "tab": "basic"
         },
         {
           "title": "Save the report",
           "text": "Click **Save report**. On desktop, edi writes the files to the project's `reports` folder. In the browser, it downloads a ZIP with the three files.",
           "page": "report",
           "target": "report.save",
-          "tab": "tools"
+          "tab": "basic",
+          "check": "report-saved"
         },
         {
           "title": "Check the exported files",
@@ -144,7 +145,7 @@
             "report.path.pdf",
             "report.path.cif"
           ],
-          "tab": "tools"
+          "tab": "basic"
         },
         {
           "title": "Preview the HTML report",
@@ -169,7 +170,7 @@
           "text": "Open the file named beside **CIF**, in the project's `reports` folder, in a text editor. `_edi_fit_result.reduced_chi_square` reads 1.29685 and `_edi_fit_result.prof_wr_factor` 0.0722913: the report's reduced χ², 1.30, and Rwp, 7.23 %.",
           "page": "report",
           "target": "report.path.cif",
-          "tab": "tools"
+          "tab": "basic"
         },
         {
           "title": "Find the La displacement in the report",

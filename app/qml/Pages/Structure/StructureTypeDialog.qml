@@ -112,12 +112,16 @@ AppDialog {
     }
 
     title: qsTr("Create structure")
-    modal: true
+    // Modeless in a tutorial, whose card and Next are outside it.
+    modal: !AppState.tutorialRunning
     standardButtons: Dialog.Ok | Dialog.Cancel
     onAboutToShow: {
         const ok = standardButton(Dialog.Ok);
-        if (ok)
+        if (ok) {
             ok.text = qsTr("Create");
+            // Named so a lesson step can point at it.
+            ok.objectName = "structures.createDialog.create";
+        }
     }
     onAccepted: {
         if (!creating || !project || !project.createStructure())

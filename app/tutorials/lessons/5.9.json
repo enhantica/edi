@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Start from the Project page",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "Click **Start** to begin on the Project page. This lesson builds on lessons 5.7 and 5.8.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -55,7 +55,7 @@
         },
         {
           "title": "Read the symmetry modes",
-          "text": "**Magnetic modes** shows amplitudes in μB. Modes 1 and 4 carry the b components of Ho and Ni. The other four carry components in the ac plane.",
+          "text": "**Magnetic modes** shows amplitudes in μB, each for a whole mode over the supercell, not the moment of one atom. Modes 1 and 4 carry the b components of Ho and Ni. The other four carry components in the ac plane.",
           "page": "structure",
           "target": "symmetryModes.list",
           "tab": "basic"
@@ -68,11 +68,10 @@
           "check": "page:analysis"
         },
         {
-          "title": "Show Pattern",
-          "text": "Select **Pattern** in Analysis to see the calculated curve and residual.",
+          "title": "See the pattern",
+          "text": "The **Pattern** view in Analysis shows the calculated curve and the residual.",
           "page": "analysis",
-          "target": "mainArea.tab.pattern",
-          "check": "open:mainArea.tab.pattern"
+          "target": "mainArea.tab.pattern"
         },
         {
           "title": "Fit the two arms",
@@ -83,7 +82,7 @@
         },
         {
           "title": "Read the two-arm result",
-          "text": "**Overall status** shows **Success** and Rwp is about 5.49%. FullProf gives 5.52%. Close the results with **OK**.",
+          "text": "**Overall status** shows **Success** and the fit stops after 1 iteration with Rwp about 5.49%. FullProf gives 5.52%. Close the results with **OK**.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed",
@@ -131,21 +130,20 @@
         },
         {
           "title": "Keep the Pattern view open",
-          "text": "Select **Pattern** to compare the new fit with the same observations.",
+          "text": "The **Pattern** view shows the new curve over the same observations.",
           "page": "analysis",
-          "target": "mainArea.tab.pattern",
-          "check": "open:mainArea.tab.pattern"
+          "target": "mainArea.tab.pattern"
         },
         {
           "title": "Refit with one arm",
-          "text": "Press **Fit** with the two b-component amplitudes held at zero.",
+          "text": "Modes 1 and 4, the b components you set to zero, are what the second arm adds. Press **Fit** without them.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
-          "title": "Compare the residuals",
-          "text": "Rwp is again about 5.49%. Compare it with the first fit, then close the results with **OK**.",
+          "title": "Compare the fits",
+          "text": "Rwp is again about 5.49%, so these data do not need the second arm. Close the results with **OK**. Next: lesson **5.10. Refine four patterns for a W-type hexaferrite**, in **Home › Tutorials**.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed",

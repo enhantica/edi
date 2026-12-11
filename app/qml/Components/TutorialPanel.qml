@@ -185,10 +185,12 @@ Popup {
         if (temporary) {
             if (chosen.start !== "aside" && chosen.start !== "new") {
                 // The example's project downloads first; the tutorial begins once it has opened aside.
-                if (Session.openExampleAside(String(chosen.start).replace(/^example:/, "")))
-                    panel.pendingStart = chosen;
-                else
+                // A bundled one opens within the call, so it is awaited before.
+                panel.pendingStart = chosen;
+                if (!Session.openExampleAside(String(chosen.start).replace(/^example:/, ""))) {
+                    panel.pendingStart = null;
                     panel.close();
+                }
                 return;
             }
             const started = chosen.start === "aside" ? Session.setProjectAside() : Session.createProjectAside("tutorial", chosen.title);
@@ -419,6 +421,7 @@ Popup {
             "background.append": "background.list",
             "excludedRegions.append": "excludedRegions.list",
             "structures.create": "structures.list",
+            "structures.createDialog.create": "structures.list",
             "experiments.create": "experiments.list",
             "experiments.createDialog.create": "experiments.list",
             "background.appendTerm": "background.terms",
@@ -586,7 +589,8 @@ Popup {
                 // "lbco_copy", "lbco.zip" or "lbco.h5": saved as a user saves it in the file dialog, into the
                 // tutorial's own folder, which a later "opened" step reads back (the dialog itself Next cannot fill in).
                 const zip = panel.isArchiveName(argument);
-                Session.saveProjectAs(panel.projectSaveFolder + "/" + argument, zip, false);
+                if (!Session.saveProjectAs(panel.projectSaveFolder + "/" + argument, zip, false) && Session.lastError !== "")
+                    RunLog.note(`tutorial save ${argument}: ${Session.lastError}`);
                 return;
             }
         case "opened-local":
@@ -901,12 +905,13 @@ Popup {
                 // "structures.load.web": the Load ▾ menu holding that entry, opened by its button.
                 const button = panel.menuButton(argument);
                 if (button !== null && button.enabled)
-                    button.click();
+                    panel.press(button);
                 return;
             }
         case "web-dialog":
             {
-                // "structure", "experiment" or "data": the menu's From web… entry chosen. The status bar's Next is a
+                // "structure", "experiment" or "data": the menu's From online database… entry chosen, or "address": the
+                // data menu's From web address…. The status bar's Next is a
                 // press outside the menu, which closes it, so the menu is opened again first when it has closed.
                 const name = panel.webEntries[argument];
                 const entry = panel.locate(name) as T.AbstractButton;
@@ -916,7 +921,7 @@ Popup {
                 }
                 const button = panel.menuButton(name);
                 if (button !== null && button.enabled) {
-                    button.click();
+                    panel.press(button);
                     Qt.callLater(() => {
                         const opened = panel.locate(name) as T.AbstractButton;
                         if (opened !== null && opened.visible)
@@ -971,7 +976,9 @@ Popup {
                 const equals = argument.indexOf("=");
                 const selector = panel.locate(argument.slice(0, equals));
                 const token = argument.slice(equals + 1);
-                if (selector !== null && selector.token !== token)
+                if (selector instanceof ChipMenuCell && selector.token !== token)
+                    selector.chosen(token);
+                else if (selector !== null && selector.token !== token)
                     selector.selected(token);
                 return;
             }
@@ -1160,6 +1167,23 @@ Popup {
                 const adps = structure !== null ? structure.atomSiteAdps : null;
                 for (let row = 0; adps !== null && row < adps.rowCount(); ++row)
                     adps.setType(row, argument);
+                return;
+            }
+        case "zoomed":
+            {
+                const pane = panel.locate("chart.view.main");
+                if (pane !== null) {
+                    const ends = argument.split(",").map(Number);
+                    pane.tutorialChart.showAxisRange(...(argument !== "" ? ends : [NaN, NaN]));
+                }
+                return;
+            }
+        case "report-saved":
+            {
+                // Pressed once: a save under way disables the button.
+                const button = panel.locate("report.save");
+                if (button !== null && button.enabled)
+                    panel.press(button);
                 return;
             }
         case "open":
@@ -1421,6 +1445,8 @@ Popup {
             }
         case "web-dialog":
             {
+                if (argument === "address")
+                    return panel.locate("webAddress.address") !== null;
                 const dialog = panel.onlineDialog();
                 return dialog !== null && dialog.kind === argument;
             }
@@ -1579,6 +1605,23 @@ Popup {
                 }
                 return true;
             }
+        case "zoomed":
+            {
+                // The pattern's axis shows the named range and little more, or all of it.
+                const pane = panel.locate("chart.view.main");
+                if (pane === null)
+                    return false;
+                if (argument === "")
+                    return pane.tutorialChart.wholeAxisShown;
+                const [low, high] = argument.split(",").map(Number), margin = (high - low) / 3;
+                return Math.abs(pane.axisX.min - low) < margin && Math.abs(pane.axisX.max - high) < margin;
+            }
+        case "report-saved":
+            // Every ticked format's file is written and holds the project as it is.
+            return ["html", "pdf", "cif"].every(format => {
+                const path = panel.locate(`report.path.${format}`);
+                return path !== null && (!path.box.checked || (path.shown && path.saved.state === "current"));
+            });
         case "open":
             {
                 // A group unfolded, or a tab chosen.
@@ -1874,7 +1917,9 @@ Popup {
         const reflection = name.startsWith("singleCrystal.reflections.fitUse:");
         const parameter = name.startsWith("parameters.") && name.includes("@");
         // A virtual row may not exist yet. Open the group through its list, then bring the row into that list's viewport.
-        const container = examplesRow ? "examples.list" : reflection ? "singleCrystal.reflections" : parameter ? "parameters.list" : name;
+        // A folded Aliases or Constraints group has no rows to find: it is opened through its Append button.
+        const relation = name.match(/^(alias|constraint)\.remove\./);
+        const container = relation ? (relation[1] === "alias" ? "aliases.append" : "constraints.append") : examplesRow ? "examples.list" : reflection ? "singleCrystal.reflections" : parameter ? "parameters.list" : name;
         const visible = panel.locate(container, false);
         const host = ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`);
         const candidates = host?.parent ? panel.named(host.parent, container) : [];
@@ -1904,7 +1949,7 @@ Popup {
                     }
                 }
             }
-        } else if (reflection || parameter) {
+        } else if (reflection || parameter || relation) {
             target = panel.locate(name, true);
         }
         if (!target || !target.visible)
@@ -1918,7 +1963,9 @@ Popup {
     function scrollToControl(item) {
         for (let parent = item.parent; parent !== null; parent = parent.parent) {
             const viewport = parent as Flickable;
-            if (!viewport || !panel.isWithin(item, viewport.contentItem))
+            // Never a tab view's own list: moved, it would stay between two tabs. Compared with the template type, as
+            // each style's SwipeView is a type of its own.
+            if (!viewport || parent.parent instanceof T.SwipeView || !panel.isWithin(item, viewport.contentItem))
                 continue;
             const point = item.mapToItem(viewport.contentItem, 0, 0);
             const scroll = (current, start, size, view, origin, content) => {
@@ -2065,6 +2112,10 @@ Popup {
             return qsTr("Enter %1 as the scale first.").arg(value);
         case "adp-iso":
             return qsTr("Enter %1 as every site's displacement first.").arg(argument);
+        case "zoomed":
+            return argument === "" ? qsTr("Click Reset axes first.") : qsTr("Drag a box from %1 to %2 first.").arg(...argument.split(","));
+        case "report-saved":
+            return qsTr("Click Save report first.");
         case "adp-type":
             return qsTr("Choose %1 as every site's displacement type first.").arg(argument);
         case "sites":
@@ -2136,7 +2187,9 @@ Popup {
         case "project":
             return qsTr("Create the project with OK first.");
         case "web-dialog":
-            return argument === "data" ? qsTr("Choose From the web… in the Load data menu first.") : qsTr("Choose From web… in the Load menu first.");
+            if (argument === "address")
+                return qsTr("Choose From web address… in the Load menu first.");
+            return qsTr("Choose From online database… in the Load menu first.");
         case "web-search":
             {
                 const id = argument.slice(argument.indexOf(":") + 1);
@@ -2238,7 +2291,10 @@ Popup {
     }
 
     function optionLabel(name, value) {
-        const selector = panel.locate(name, false) as SelectorField;
+        const control = panel.locate(name, false);
+        if (control instanceof ChipMenuCell && control.options)
+            return control.options.labelOf(value) || value;
+        const selector = control as SelectorField;
         const index = selector ? selector.indexOfValue(value) : -1;
         if (index >= 0)
             return selector.textAt(index);
@@ -2259,7 +2315,8 @@ Popup {
     readonly property var webEntries: ({
             structure: "structures.load.web",
             experiment: "experiments.load.experimentWeb",
-            data: "experiments.load.dataWeb"
+            data: "experiments.load.dataWeb",
+            address: "experiments.load.dataAddress"
         })
     // The button whose menu holds `entry`: the group's Load ▾ ("structures.load" of "structures.load.web"); measured
     // Data loads from the selected calculation-only experiment's Load data button.
@@ -2267,13 +2324,14 @@ Popup {
         const row = Session.project ? Session.project.currentExperimentIndex : -1;
         // The Instrument file menu opens from the row's None button, or its file's name once one is loaded.
         if (entry.startsWith("experiments.instrument.")) {
-            const load = panel.locate(`experiments.loadInstrument.${row}`) as T.AbstractButton;
-            return load !== null && load.visible ? load : panel.locate(`experiments.instrument.${row}`) as T.AbstractButton;
+            const load = panel.locate(`experiments.loadInstrument.${row}`);
+            return load !== null && load.visible ? load : panel.locate(`experiments.instrument.${row}`);
         }
         if (!entry.startsWith("experiments.load.data"))
             return panel.locate(entry.split(".").slice(0, 2).join(".")) as T.AbstractButton;
-        const load = panel.locate(`experiments.loadData.${row}`) as T.AbstractButton;
-        return load !== null && load.visible ? load : null;
+        // The Load… button, or the chip of the data already there.
+        const load = panel.locate(`experiments.loadData.${row}`);
+        return load !== null && load.visible ? load : panel.locate(`experiments.datasets.${row}`);
     }
     // The sidebar's tabs, in their order.
     // In the sidebar's order (WorkflowPage), as a SwipeView index reads them.
@@ -2307,7 +2365,12 @@ Popup {
     // A control pressed as a click presses it: a button's click(), or the clicked signal of one drawn by hand (a chart
     // toolbar's ChartToolButton).
     function press(control) {
-        if (typeof control.click === "function")
+        const table = control instanceof TableRow ? control.ListView.view as DataTable : null;
+        if (table !== null) {
+            // As a click on the row does: the page that holds the current row is told too.
+            table.currentIndex = control.index;
+            table.rowActivated(control.index);
+        } else if (typeof control.click === "function")
             control.click();
         else if (typeof control.clicked === "function")
             control.clicked();
@@ -2662,7 +2725,9 @@ Popup {
             if (control)
                 controls.push({
                     name,
-                    rect: ItemLocator.visibleRect(control)
+                    rect: ItemLocator.visibleRect(control),
+                    // A card for one of a bar's own buttons may lie over the rest of the bar.
+                    yields: item !== null && (name === "mainArea.tab.correlations" ? item !== control : panel.isWithin(item, control))
                 });
         }
         // A tab introduces its contents. A cell or field can also be read alongside the other values in its table or grid.
@@ -2675,7 +2740,8 @@ Popup {
         if (context)
             controls.push({
                 name: context.objectName,
-                rect: ItemLocator.visibleRect(context)
+                rect: ItemLocator.visibleRect(context),
+                yields: name.startsWith("sideBar.tab.")
             });
         // Protect the displayed project name. The editable metadata Title is protected when a step uses it.
         const heading = ItemLocator.find(window, "project.name") as TextInput;
@@ -2684,7 +2750,8 @@ Popup {
             const usedWidth = Math.min(rect.width, Math.ceil(heading.contentWidth + heading.leftPadding + heading.rightPadding));
             controls.push({
                 name: "project.name",
-                rect: Qt.rect(rect.x, rect.y, usedWidth, rect.height)
+                rect: Qt.rect(rect.x, rect.y, usedWidth, rect.height),
+                yields: true
             });
         }
         // The assistant replaces the visible sidebar, but the workflow below it remains laid out.
@@ -2701,7 +2768,8 @@ Popup {
                     continue;
                 controls.push({
                     name,
-                    rect
+                    rect,
+                    yields: true
                 });
             }
         }
@@ -2715,7 +2783,8 @@ Popup {
                 if (!coveredByAssistant(rect))
                     controls.push({
                         name: label.objectName || label.text,
-                        rect
+                        rect,
+                        yields: true
                     });
             }
         }
@@ -2907,6 +2976,7 @@ Popup {
             if (!best || (difference >= 0 && rank[difference] < bestRank[difference])) {
                 candidate.covered = covered;
                 candidate.tier = tier;
+                candidate.overControls = overControls;
                 best = candidate;
                 bestRank = rank;
             }
@@ -2996,6 +3066,10 @@ Popup {
     property Item placedTarget: null
     property rect placedTargetRect
     property string targetHelp: ""
+    // The step's control is not on screen; the walk of the lessons stops there (DemoDriver).
+    property bool targetMissing: false
+    // The card lies over controls this step does not use, so that it can point at its target.
+    property bool yielded: false
     property string inspectedControls: ""
     property string inspectedArrowClamp: ""
     property int draggedStep: -1
@@ -3046,7 +3120,7 @@ Popup {
         const outer = ItemLocator.sceneRect(pointer.parent);
         const window = Overlay.overlay.Window.window;
         const protectedRects = panel.introducing ? [] : panel.protectedControls(window, panel.placedTarget);
-        const covered = protectedRects.filter(entry => panel.intersects(entry.rect, outer)).map(entry => `the card covers ${entry.name}`);
+        const covered = protectedRects.filter(entry => !(panel.yielded && entry.yields) && panel.intersects(entry.rect, outer)).map(entry => `the card covers ${entry.name}`);
         for (const name of panel.current.reads ?? []) {
             const control = panel.locate(name, false);
             const rect = control && panel.onCurrentTabs(control) && ItemLocator.shown(control) ? ItemLocator.visibleRect(panel.visualTarget(control)) : null;
@@ -3130,7 +3204,8 @@ Popup {
         panel.placedTarget = item;
         const page = panel.current.page;
         const label = target && !item ? panel.pageLabel(window, page) : "";
-        panel.targetHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : qsTr("Look for the control named in this step.");
+        panel.targetHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
+        panel.targetMissing = !!target && !item;
         panel.hideOutline();
 
         const geometry = item ? panel.targetGeometry(item) : {
@@ -3194,6 +3269,24 @@ Popup {
                     if (candidate.covered === 0 && candidate.side && candidate.tier === 0)
                         break;
                 }
+            }
+        }
+        panel.yielded = false;
+        if (item && !panel.introducing && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
+            // Better over a toolbar, filter or label this step does not use than away from the target without an arrow.
+            const firm = keepClear.filter(entry => !entry.yields);
+            const yielding = controls.concat(keepClear.filter(entry => entry.yields).map(entry => entry.rect));
+            let nearest = null;
+            for (const candidateWidth of [preferredWidth].concat([32, 20, 36, 16].map(size => size * em))) {
+                const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, panel.heightAtWidth(candidateWidth));
+                if (candidate?.side && candidate.covered === 0 && (!nearest || candidate.tier < nearest.tier || (candidate.tier === nearest.tier && candidate.overControls < nearest.overControls))) {
+                    nearest = candidate;
+                    cardWidth = candidateWidth;
+                }
+            }
+            if (nearest) {
+                position = nearest;
+                panel.yielded = true;
             }
         }
         const compact = item && !position ? panel.fitBesideTarget(r, width, height, preferredWidth) : null;
@@ -3566,7 +3659,7 @@ Popup {
                 AppState.open(panel.pages[job.kind === "structure" ? "structure" : "experiment"]);
                 const load = panel.menuButton(panel.webEntries[job.kind]);
                 if (load !== null && load.enabled && ItemLocator.shown(load)) {
-                    load.click();
+                    panel.press(load);
                     RunLog.note(`tutorial download ${job.kind} ${job.entry}: Load menu opened`);
                     job.stage = 1;
                     job.since = tries;
@@ -4007,8 +4100,8 @@ Popup {
             width: parent.width
             wrapMode: Text.WordWrap
             text: {
-                const back = Session.projectSetAsideName !== "" ? qsTr("Choose Close the tutorial and its project to return to yours.") : qsTr("Choose Close the tutorial and its project to close it without saving.");
-                const keep = qsTr("Choose Keep working in this project to leave it open and unsaved.");
+                const back = Session.projectSetAsideName !== "" ? qsTr("Click the cross to close the tutorial and its project and return to yours.") : qsTr("Click the cross to close the tutorial and its project without saving.");
+                const keep = qsTr("Click the check mark to keep working in this project, unsaved.");
                 const unsaved = Session.projectSetAsideModified ? " " + qsTr("Keeping it closes %1 without saving its changes.").arg(Session.projectSetAsideName) : "";
                 return `${back} ${keep}${unsaved}`;
             }

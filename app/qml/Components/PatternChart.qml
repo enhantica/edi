@@ -76,6 +76,18 @@ Item {
     // The open Find k dialog, also while it still searches; it destroys itself on closing.
     property KVectorPopup kVectorPopup: null
 
+    readonly property bool wholeAxisShown: controller.viewRanges.every(end => isNaN(end))
+    // Shows the axis from `low` to `high` as a box drawn over them would, or the whole pattern for NaN.
+    function showAxisRange(low: real, high: real) {
+        if (isNaN(low)) {
+            controller.reset();
+            return;
+        }
+        const area = mainView.plotArea;
+        const pixel = value => (value - controller.xMin) / (controller.xMax - controller.xMin) * area.width;
+        controller.zoomTo(pixel(low), pixel(high), 0, area.height);
+    }
+
     function setPeakMode(on) {
         // Marks are placed and drawn on the pattern's own axis: marking shows it, and the axis box waits until
         // marking stops.
@@ -680,6 +692,7 @@ Item {
 
         objectName: "chart.view.main"
         readonly property Item tutorialFrame: patternFrame
+        readonly property PatternChart tutorialChart: chart
         y: chart.topHeight
         width: parent.width
         height: chart.mainHeight + (chart.bottomView === mainView ? chart.xLabelsHeight : chart.mainAxisHeight)

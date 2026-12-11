@@ -135,7 +135,7 @@
         },
         {
           "title": "Check the new location",
-          "text": "**Location** now ends in `ceo2_calibrated`: the calibrated project is saved there and stays on disk after the tutorial ends. Next: lesson 3.10, **3.10. X-ray data**, in **Home › Tutorials**.",
+          "text": "**Location** now ends in `ceo2_calibrated`: the calibrated project is saved there and stays on disk after the tutorial ends. Next: lesson **3.10. X-ray data**, in **Home › Tutorials**.",
           "page": "project",
           "target": "project.location"
         }
