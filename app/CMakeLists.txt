@@ -125,6 +125,7 @@ qt_add_qml_module(edi_app_module
         src/assistant_step_folds.hpp
         src/assistant_values.hpp
         src/data_load_values.hpp
+        src/instrument_load_values.hpp
         src/magnetic_values.hpp
         src/assistant_panel_presentation.hpp
         src/assistant_data.hpp

@@ -8534,17 +8534,21 @@ QList<int> ProjectViewModel::instrumentBlocks(int group) const {
     return blocks;
 }
 
-QVariantMap ProjectViewModel::planInstrumentLoad(const QString& path, const QList<int>& blocks) {
+InstrumentLoadPlan ProjectViewModel::planInstrumentLoad(const QString& path, const QList<int>& blocks) {
+    InstrumentLoadPlan plan;
     planned_instrument_.reset();
     const auto held = [this](int block) { return block >= 0 && block < static_cast<int>(project_->experiments.size()); };
-    if (blocks.isEmpty() || !std::ranges::all_of(blocks, held))
-        return {{QStringLiteral("error"), tr("The experiment is no longer in the project")}};
+    if (blocks.isEmpty() || !std::ranges::all_of(blocks, held)) {
+        plan.error = tr("The experiment is no longer in the project");
+        return plan;
+    }
     try {
         planned_instrument_ = std::make_shared<const edi::InstrumentFile>(edi::read_instrument_file(path.toStdString()));
     } catch (const std::exception& error) {
         const QString refusal = QString::fromUtf8(error.what());
         setLastError(refusal);
-        return {{QStringLiteral("error"), refusal}};
+        plan.error = refusal;
+        return plan;
     }
     planned_instrument_path_ = path;
     const edi::InstrumentFile& file = *planned_instrument_;
@@ -8554,7 +8558,6 @@ QVariantMap ProjectViewModel::planInstrumentLoad(const QString& path, const QLis
         (void)text.toInt(&numbered);
         return numbered ? tr("Bank %1").arg(text) : text.isEmpty() ? QString::fromStdString(file.name) : text;
     };
-    QVariantList sources;
     QStringList notes;
     std::vector<std::optional<double>> source_angles;
     for (const edi::InstrumentBank& bank : file.banks) {
@@ -8565,12 +8568,13 @@ QVariantMap ProjectViewModel::planInstrumentLoad(const QString& path, const QLis
         const auto angle = edi::detector_angle(bank);
         source_angles.push_back(angle);
         const QString label = bank_label(bank.name);
-        sources.append(QVariantMap{{QStringLiteral("bank"), QString::fromStdString(bank.name)},
-                                   {QStringLiteral("label"), angle ? label + QStringLiteral(" · ") + angle_text(angle) : label}});
+        plan.sources.append({.bank = QString::fromStdString(bank.name),
+                             .label = angle ? label + QStringLiteral(" · ") + angle_text(angle) : label});
     }
-    if (sources.isEmpty() && !notes.isEmpty()) {
+    if (plan.sources.isEmpty() && !notes.isEmpty()) {
         setLastError(notes.front());
-        return {{QStringLiteral("error"), notes.front()}};
+        plan.error = notes.front();
+        return plan;
     }
     // Each dataset's banks are matched among themselves: several datasets of one instrument share a file's banks.
     QList<QList<int>> datasets;
@@ -8586,7 +8590,6 @@ QVariantMap ProjectViewModel::planInstrumentLoad(const QString& path, const QLis
                 if (!members.isEmpty()) datasets.append(members);
             }
     }
-    QVariantList banks;
     for (const QList<int>& members : datasets) {
         std::vector<std::optional<double>> angles;
         for (const int block : members)
@@ -8600,11 +8603,11 @@ QVariantMap ProjectViewModel::planInstrumentLoad(const QString& path, const QLis
         for (qsizetype i = 0; i < members.size(); ++i) {
             const auto& match = matches[static_cast<std::size_t>(i)];
             const ExperimentViewModel* experiment = experiment_models_.value(members[i]);
-            banks.append(QVariantMap{{QStringLiteral("block"), members[i]},
-                                     {QStringLiteral("name"), experiment != nullptr ? experiment->name() : QString()},
-                                     {QStringLiteral("angle"), angle_text(angles[static_cast<std::size_t>(i)])},
-                                     {QStringLiteral("source"), match.source ? static_cast<int>(*match.source) : -1},
-                                     {QStringLiteral("unclear"), match.unclear}});
+            plan.banks.append({.block = members[i],
+                               .name = experiment != nullptr ? experiment->name() : QString(),
+                               .angle = angle_text(angles[static_cast<std::size_t>(i)]),
+                               .source = match.source ? static_cast<int>(*match.source) : -1,
+                               .unclear = match.unclear});
         }
     }
     if (const auto zero = edi::shared_zero(file)) {
@@ -8616,11 +8619,10 @@ QVariantMap ProjectViewModel::planInstrumentLoad(const QString& path, const QLis
                                  : tr("%1, so each bank keeps its own zero offset.").arg(stated));
     }
     setLastError({});
-    return {{QStringLiteral("direct"), blocks.size() == 1 && file.banks.size() == 1},
-            {QStringLiteral("file"), QString::fromStdString(file.name)},
-            {QStringLiteral("sources"), sources},
-            {QStringLiteral("banks"), banks},
-            {QStringLiteral("notes"), notes}};
+    plan.direct = blocks.size() == 1 && file.banks.size() == 1;
+    plan.file = QString::fromStdString(file.name);
+    plan.notes = notes;
+    return plan;
 }
 
 bool ProjectViewModel::loadInstrumentBanks(const QString& path, const QList<int>& blocks, const QStringList& banks) {
