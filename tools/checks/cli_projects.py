@@ -289,13 +289,29 @@ def fit_template_only(project: Path) -> None:
     text = analysis.read_text(encoding='utf-8')
     if not re.search(r'(?m)^_fitting_mode\.type sequential$', text):
         raise ValueError('template: the project is not a scan')
-    # A linked scan keeps its declaration: the template's data come with the scan's files.
-    experiments = [f.read_text(encoding='utf-8') for f in (project / 'experiments').glob('*.edi')]
-    if not any(re.search(r'(?m)^_data_source\.file_count ', each) for each in experiments):
-        text = re.sub(r'(?m)^_sequential_fit\.\S+ .*\n', '', text)
+    text = re.sub(r'(?m)^_sequential_fit\.\S+ .*\n', '', text)
     mode = 'joint' if '_sequential_fit_experiment.' in text else 'single'
     text = re.sub(r'(?m)^_fitting_mode\.type sequential$', f'_fitting_mode.type {mode}', text)
     analysis.write_text(text, encoding='utf-8')
+    for path in (project / 'experiments').glob('*.edi'):
+        path.write_text(_template_file_linked(path.read_text(encoding='utf-8')), encoding='utf-8')
+
+
+_SCAN_LINK = re.compile(
+    r'(?m)^_data_source\.file_name (\S+)\n_data_source\.collection_id (\S+)-scan-files\n'
+    r'(?:_data_source\.(?:digest|bytes|file_count) \S+\n)+'
+)
+
+
+def _template_file_linked(experiment: str) -> str:
+    """The experiment reading its template file from the case's `scan` folder."""
+    return _SCAN_LINK.sub(
+        lambda link: (
+            f'_data_source.file_name {link[1]}\n'
+            f'_data_source.path "{(ROOT / CLI_DIR / link[2] / "scan" / link[1]).as_posix()}"\n'
+        ),
+        experiment,
+    )
 
 
 def form_factor_j0(project: Path) -> None:
