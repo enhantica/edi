@@ -142,11 +142,10 @@ steps:
     page: structure
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Show Pattern
-    text: Select **Pattern** in Analysis to see the calculated curve and residual.
+  - title: See the pattern
+    text: The **Pattern** view in Analysis shows the calculated curve and the residual.
     page: analysis
     target: mainArea.tab.pattern
-    check: open:mainArea.tab.pattern
   - title: Fit the two arms
     text: Press **Fit** in the status bar.
     page: analysis
@@ -228,10 +227,9 @@ steps:
     grep -E '^(n_free|rwp)=' ho2-two.txt ho2-one.txt
   callouts:
   - title: Keep the Pattern view open
-    text: Select **Pattern** to compare the new fit with the same observations.
+    text: The **Pattern** view shows the new curve over the same observations.
     page: analysis
     target: mainArea.tab.pattern
-    check: open:mainArea.tab.pattern
   - title: Refit with one arm
     text: Modes 1 and 4, the b components you set to zero, are what the second arm adds. Press **Fit** without them.
     page: analysis

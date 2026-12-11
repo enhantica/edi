@@ -89,11 +89,10 @@
           "check": "page:analysis"
         },
         {
-          "title": "Show Pattern",
-          "text": "Select **Pattern** in Analysis to see the fit and its residual.",
+          "title": "See the pattern",
+          "text": "The **Pattern** view in Analysis shows the fit and its residual.",
           "page": "analysis",
-          "target": "mainArea.tab.pattern",
-          "check": "open:mainArea.tab.pattern"
+          "target": "mainArea.tab.pattern"
         },
         {
           "title": "Run the fit",
@@ -118,11 +117,10 @@
           "check": "page:structure"
         },
         {
-          "title": "Show crystal-axis components",
-          "text": "In **Magnetic moments**, set the component display to **Crystal axes**.",
+          "title": "Find the crystal-axis components",
+          "text": "**Magnetic moments** shows its components along the **Crystal axes**.",
           "page": "structure",
           "target": "atomSiteMoments.form",
-          "check": "token:atomSiteMoments.form=crystal_axes",
           "tab": "basic"
         },
         {
