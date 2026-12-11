@@ -4,6 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from tests.fixtures import experiment_blocks
+from tests.fixtures.c06_t8.seed_updates import seed_update_rows
 from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.metadata_transition.source_bytes import previous_bytes
 from tests.fixtures.path_keys import repository_key
@@ -12,15 +14,19 @@ HERE = Path(__file__).parent
 
 
 def retained_bytes(relative, data):
+    name = repository_key(relative)
+    # The grouped seed stage authenticates the live bytes before reversing the declaration.
+    if 'grouped' not in seed_update_rows().get(name, {}):
+        data = experiment_blocks.historical_pin_bytes(name, data)
     try:
-        data = schema_six_inputs.previous_bytes(relative, data, require_current=True)
-        data = previous_bytes(relative, data)
+        data = schema_six_inputs.previous_bytes(name, data, require_current=True)
+        data = previous_bytes(name, data)
     except ValueError as error:
         raise AssertionError(
             'Retained inputs require every complete committed source byte'
         ) from error
     entries = json.loads((HERE / 'retention-adaptations.json').read_text())['files']
-    row = entries.get(repository_key(relative))
+    row = entries.get(name)
     if row is None:
         return data
     before, after = row['before'].encode(), row['after'].encode()

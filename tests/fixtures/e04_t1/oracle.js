@@ -288541,7 +288541,8 @@ var frozen = {
     "sc-neut-cwl_cosio-heidi"
   ],
   "app_only_ids": [
-    "pd-neut-tof_ncaf-wish-5bank_synthetic-100p"
+    "pd-neut-tof_ncaf-wish-5bank_synthetic-100p",
+    "pd-neut-tof_y2cugamn4o12-wish_scan-32p"
   ],
   "app_ids": [
     "pd-neut-cwl_lbco_simulation",
@@ -288568,6 +288569,7 @@ var frozen = {
     "pd-neut-xray-cwl_pbso4-d1a-lab",
     "pd-neut-cwl_cosio-d20_scan-213f",
     "pd-neut-tof_ncaf-wish-5bank_synthetic-100p",
+    "pd-neut-tof_y2cugamn4o12-wish_scan-32p",
     "pd-xray-cwl_latp-bm01_scan",
     "sc-neut-cwl_tb2ti2o7-heidi",
     "sc-neut-cwl_pr2nio4-5c2",

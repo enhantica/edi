@@ -151,9 +151,11 @@ def restore_seed_pin(project_id, live_directory, path):
         'Expected regression pins must remain materialized regular files'
     )
     relative = (live_directory / 'expected.json').relative_to(ROOT)
-    raw = experiment_blocks.historical_pin_bytes(relative, path.read_bytes())
-    projected = restore_variant_name(relative, raw)
+    raw = path.read_bytes()
     retained = retained_bytes(relative, raw)
+    projected = restore_variant_name(
+        relative, experiment_blocks.historical_pin_bytes(relative, raw)
+    )
     if retained != projected:
         # The catalogue replacement already restores the original seed, before main's retake.
         path.write_bytes(retained)
