@@ -148,7 +148,7 @@
         },
         {
           "title": "Performance",
-          "text": "On the **Settings** tab: How the calculation uses the computer: the number of threads.",
+          "text": "On the **Settings** tab: How the calculation uses the computer: the number of cores.",
           "page": "experiment",
           "target": "group.performance",
           "tab": "settings"

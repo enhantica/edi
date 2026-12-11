@@ -64,7 +64,7 @@
     "text": "Extra: the format of numbers with a standard uncertainty."
   },
   "project|group.su_format": {
-    "title": "Uncertainties",
+    "title": "Standard uncertainties",
     "text": "How numbers with a standard uncertainty are written in the project and its report."
   },
   "project|sideBar.tab.text": {
@@ -353,7 +353,7 @@
   },
   "experiment|group.performance": {
     "title": "Performance",
-    "text": "How the calculation uses the computer: the number of threads."
+    "text": "How the calculation uses the computer: the number of cores."
   },
   "analysis|group.fit_parameter": {
     "title": "Fitted parameters",

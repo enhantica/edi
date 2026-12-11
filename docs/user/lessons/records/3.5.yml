@@ -211,14 +211,15 @@ steps:
     target: mainArea.tab.correlations
     check: open:mainArea.tab.correlations
   - title: Show parameter names
-    text: If the axes are numbered, turn on **Show the parameter names along the axes** (the letter icon in the chart toolbar
+    text: If the axes are numbered, turn on **Show the parameter names along the axes** (the tag icon in the chart toolbar
       or in **More chart options**).
     page: analysis
     target: correlations.toolbar.names
     check: checked:correlations.toolbar.names=true
   - title: Find the La/Ba correlation
-    text: Find the cell where the La B iso row or column meets the Ba B iso one. It reads **−1.00** to the displayed precision.
-      Raise one and lower the other and the calculated pattern changes too little for these data to separate the two.
+    text: Find the cell where the La B iso row or column meets the Ba B iso one; their names on the axes end in **La.adp_iso**
+      and **Ba.adp_iso**. It reads **−1.00** to the displayed precision. Raise one and lower the other and the calculated
+      pattern changes too little for these data to separate the two.
     page: analysis
     target: correlations.cell@La.adp_iso|Ba.adp_iso
   explain: The La/Ba cell rounds to −1.00, indicating a strong anticorrelation. The calculated pattern changes very little

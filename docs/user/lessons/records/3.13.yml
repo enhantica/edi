@@ -150,7 +150,7 @@ steps:
     tab: basic
     check: menu:project.load.zip
   - title: Open a project file
-    text: Choose **Open project zip…** Its file dialog lists `.zip` and `.h5` projects.
+    text: Choose **Open project zip…** The file dialog also opens `.h5` projects.
     page: project
     target: project.load.zip
     tab: basic

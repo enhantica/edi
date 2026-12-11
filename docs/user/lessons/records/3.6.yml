@@ -78,8 +78,8 @@ steps:
     python -m edi fit hs'
   callouts:
   - title: Start on the Project page
-    text: 'Before this: lesson 3.3. This lesson opens the Herbertsmithite example, so it needs nothing saved from lesson 3.3.
-      Click **Start** to begin on the Project page.'
+    text: This lesson builds on lesson 3.3 and opens the Herbertsmithite example. Click **Start** to begin on the Project
+      page.
     page: home
     target: home.start
     check: page:project

@@ -76,8 +76,8 @@ steps:
     target: examples.search
     check: examples-search:pd-neut-cwl_cosio-d20_scan-linked
   - title: Open the linked D20 example
-    text: 'Click the **Co₂SiO₄ linked** row to open it: the D20 cooling scan of lesson 6.7, 213 patterns, with none of the
-      files in the project.'
+    text: 'Click the Co₂SiO₄ row to open it: the D20 cooling scan of lesson 6.7, 213 patterns, with none of the files in the
+      project.'
     page: project
     target: examples.open.pd-neut-cwl_cosio-d20_scan-linked
     check: example:pd-neut-cwl_cosio-d20_scan-linked
