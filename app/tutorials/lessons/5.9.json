@@ -32,11 +32,10 @@
           "check": "page:structure"
         },
         {
-          "title": "Select the magnetic supercell",
-          "text": "In **Structures**, select **Ho2BaNiO5_14_80**, the magnetic supercell and the only structure.",
+          "title": "Find the magnetic supercell",
+          "text": "**Structures** lists one structure, **Ho2BaNiO5_14_80**: the magnetic supercell.",
           "page": "structure",
           "target": "structures.row.0",
-          "check": "magnetic-group:14.80",
           "tab": "basic"
         },
         {
