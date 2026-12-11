@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Start on the Project page",
-          "text": "Click **Start** to return to the Project page. Have the `lbco_hrpt_fitted` folder from lesson 3.3 ready.",
+          "text": "Click **Start** to return to the Project page. This lesson builds on lessons 2.5 and 3.4. Have the `lbco_hrpt_fitted` folder from lesson 3.3 ready.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"

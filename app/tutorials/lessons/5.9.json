@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Start from the Project page",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "Click **Start** to begin on the Project page. This lesson builds on lessons 5.7 and 5.8.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"

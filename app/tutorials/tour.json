@@ -61,7 +61,7 @@
         },
         {
           "title": "Extra tab",
-          "text": "Extra holds Uncertainties.",
+          "text": "Extra holds Standard uncertainties.",
           "page": "project",
           "target": "sideBar.tab.extras",
           "open": true

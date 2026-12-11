@@ -264,7 +264,8 @@ steps:
     page: analysis
     target: fit.results.list
   - title: Close the fit results
-    text: 'Close the results with **OK** in the dialog. Next: lesson **3.13** in **Home › Tutorials**.'
+    text: 'Close the results with **OK** in the dialog. Next: lesson **3.13. Save a project as a NeXus file** in **Home ›
+      Tutorials**.'
     page: analysis
     target: fit.results.ok
     check: results-closed
