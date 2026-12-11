@@ -1574,7 +1574,7 @@ UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.p
 0.392	tests/integration/cpp/test_ceb6_child_settings.cpp::CeB6 57.387 loads in its quarter-entry magnetic setting
 0.379	tests/integration/cpp/test_ceb6_child_settings.cpp::CeB6 62.450 loads in its quarter-entry magnetic setting
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::A loaded instrument supplies the data-load wavelength after reopen
-UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::Locked instrument identities govern native profile and data-load edits
+UNMEASURED:scoped-native-replay-without-per-case-timing	tests/integration/cpp/test_ceria_instrument_transfer.cpp::Legacy instrument provenance protects the profile and permits calibration edits
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The Birmingham ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ILL ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ISIS ceria calibration transfers to the broadened measurement
