@@ -32,6 +32,8 @@
 #include "edi/background_estimate.hpp"
 #include "edi/data_load.hpp"
 #include "session.hpp"
+#include "structure_view_controller.hpp"
+#include "structure_view_model.hpp"
 
 namespace edi_app {
 class TrialLockTests : public QObject {
@@ -619,6 +621,44 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         QCOMPARE(project.undo_history_.size(), steps);
         QTRY_COMPARE_WITH_TIMEOUT(filesUnder(dir.path()), before, 10000);
+    }
+    // A structure view switched while a fit publishes without the structure's geometry draws that structure's last
+    // frame, shown as not current, and the next publication makes it current (before, the switch showed an empty view
+    // that stayed empty after switching back).
+    void structureShownDuringAFitKeepsItsLastFrame() {
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project")),
+                 qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCOMPARE(project.structureModels().size(), qsizetype(2));
+        StructureViewController view;
+        view.setViewportWidth(400);
+        view.setViewportHeight(400);
+        view.setActive(true);
+        ParameterItem* item = nullptr;
+        for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject()))
+            if (!item && slot.unique_name.ends_with("length_a")) item = project.parameterNamed(QString::fromStdString(slot.unique_name));
+        QVERIFY(item);
+        const double length = item->value();
+        item->setValue(length * 1.001);
+        // The fit's publication of this step: the edited structure's geometry is not computed yet.
+        StructureViewModel* edited = nullptr;
+        StructureViewModel* other = nullptr;
+        for (StructureViewModel* structure : project.structureModels())
+            (structure->structure()->geometry_current() ? other : edited) = structure;
+        QVERIFY(edited);
+        QVERIFY(other);
+        edited->captureScene();
+        QVERIFY(!edited->sceneSource().current);
+        view.setStructure(other);
+        QVERIFY(view.atomCount() > 0);
+        view.setStructure(edited);
+        QVERIFY2(view.atomCount() > 0, "a structure switched to during a fit must draw its last frame");
+        QVERIFY(!view.current());
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(view.current(), 10000);
+        QVERIFY(view.atomCount() > 0);
     }
     void projectOpenedUnableToCalculateKeepsTheChartText() {
         QTemporaryDir dir;
