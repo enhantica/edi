@@ -581,6 +581,7 @@ category-census-check = { cmd = ["python", "tools/checks/category_census.py"] }
 linked-data-owner-check = "python tools/checks/linked_data_owner.py && python tools/checks/linked_data_owner.py --self-test"
 # Only the shared code measures a table's rows, so a long table's widths cost no more than a short one's (ADR-0103 T5).
 table-widths-check = "python tools/checks/table_widths.py && python tools/checks/table_widths.py --self-test"
+category-tiers-check = "python tools/checks/category_tiers.py && python tools/checks/category_tiers.py --self-test"
 parameter-links-check = { cmd = ["python", "tools/checks/parameter_links.py"] }
 docs-links-check = { cmd = ["python", "tools/docs/docs_links.py"] }
 docs-links-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/docs/test_docs_links.py"] }
