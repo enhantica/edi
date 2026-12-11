@@ -264,7 +264,7 @@ data.intensity_meas_su	s.u.		mountain
 data.time_of_flight	TOF		
 data.two_theta	2θ		
 dataLoad.background	Automatic background		
-dataLoad.background.note	Estimates the background from the new data and keeps it estimated. You can remove, re-estimate or adjust it in the sidebar's Background group.		
+dataLoad.background.note	Estimates the background once from the new data. You can remove, re-estimate or adjust it in the sidebar's Background group.		
 dataLoad.copy	Copy data into the project		
 dataLoad.excludedRegions	Automatic excluded regions		
 dataLoad.options	Load measured data		
@@ -517,7 +517,7 @@ geom_bond.expanded_atom_site_id_2	Atom 2
 geom_bond.site_symmetry_1	Symmetry 1	Sym 1	
 geom_bond.site_symmetry_2	Symmetry 2	Sym 2	
 group.examples	Examples		database
-group.getStarted	Get started		rocket
+group.getStarted	Project		ed:project
 group.magnetic_analysis	Magnetic symmetry analysis		magnet
 group.patternUpdates	Pattern updates during a scan		chart-line
 group.performance	Performance		tachometer-alt
@@ -613,6 +613,7 @@ instrument_correction.calib_d_to_tof_thermal_reciprocal	ΔTOF thermal reciprocal
 instrument_file	Instrument file		file-import
 instrument_file.bank	Bank		
 instrument_file.format	File format		
+instrument_file.locked	Locked		
 instrument_file.name	Instrument file		
 instrument_file.note	Note		
 instrument_file_item	Instrument file items		list
@@ -1152,11 +1153,7 @@ special_reflection.index_k	k
 special_reflection.index_l	l		
 special_reflection.structure_id	Structure		
 structure	Calculation		calculator
-structure.appearance.axes	Axes		
-structure.appearance.bonds	Bonds		
 structure.appearance.cell	Cell		
-structure.appearance.labels	Labels		
-structure.appearance.polyhedra	Polyhedra		
 structure.calc_method	Calculation	Calc.	
 structure.calc_method=le_bail	Le Bail		
 structure.calc_method=pawley	Pawley		
