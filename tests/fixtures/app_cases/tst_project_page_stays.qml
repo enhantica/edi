@@ -224,12 +224,17 @@ TestCase {
         const area = rowClick(list.itemAtIndex(index));
         verify(area, `${listName} row ${index} opens on a click`);
         const before = Session.project;
-        const top = group.mapToItem(window.contentItem, 0, 0).y;
+        let flick = group.parent;
+        while (flick && flick.contentY === undefined)
+            flick = flick.parent;
+        verify(flick, `${groupName} scrolls in the sidebar`);
+        const scrolled = flick.contentY;
         area.clicked(null);
         tryVerify(() => Session.project !== null && Session.project !== before, 30000, "the row's project opens");
         wait(300);
         verify(!group.collapsed, `${groupName} stays open`);
-        fuzzyCompare(group.mapToItem(window.contentItem, 0, 0).y, top, 0.5, "the sidebar keeps its scroll");
+        // The scroll stays where it was, or as near as the new project's content allows.
+        fuzzyCompare(flick.contentY, Math.min(scrolled, Math.max(0, flick.contentHeight - flick.height)), 0.5, "the sidebar keeps its scroll");
         return list;
     }
     function test_j_an_example_keeps_its_group() {
