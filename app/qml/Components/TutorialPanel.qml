@@ -2113,7 +2113,7 @@ Popup {
         case "adp-iso":
             return qsTr("Enter %1 as every site's displacement first.").arg(argument);
         case "zoomed":
-            return argument === "" ? qsTr("Click Reset axes first.") : qsTr("Drag a box from %1 to %2 first.").arg(...argument.split(","));
+            return argument === "" ? qsTr("Click Reset axes first.") : qsTr("Drag a box from %1 to %2 first.").arg(argument.split(",")[0]).arg(argument.split(",")[1]);
         case "report-saved":
             return qsTr("Click Save report first.");
         case "adp-type":

@@ -201,10 +201,8 @@ void ParameterItem::refreshFileText() {
             // A mode amplitude by its display format, five decimals, as the Structure page's modes table shows it: the
             // file's six significant digits of a small amplitude would not fit the Value column at the table's size.
             value = QString::fromStdString(edi::table_number(number, edi::display_text(uid_.toStdString(), number), true));
-            su = QString::fromStdString(text.su);
         } else {
             value = QString::fromStdString(edi::table_number(number, text.value, true));
-            su = QString::fromStdString(text.su);
         }
         // An s.u. the fit could not compute reads "undefined", as the report writes it (owner record 2026-11-08).
         if (suUndefined()) su = QString::fromUtf8(edi::kUndefinedSu.data(), static_cast<qsizetype>(edi::kUndefinedSu.size()));
