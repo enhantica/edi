@@ -231,9 +231,9 @@ Item {
             compare(labels.length, data.magnetic ? 2 : 1, "The actual Bragg strip has nuclear and magnetic rows only when the structure is magnetic");
             const icons = [];
             for (const label of labels) {
-                compare(label.segments.filter(part => part.text !== undefined).map(part => part.text).join(""), "cosio", "Every Bragg row uses the structure name without a contribution suffix");
-                const icon = label.segments.find(part => part.icon !== undefined);
-                verify(icon !== undefined, "Each actual Bragg label exposes its powder structure or magnetic icon");
+                compare(label.segments.length, 1, "Each Bragg tick row has exactly one label segment");
+                const icon = label.segments[0];
+                verify(icon.icon !== undefined && icon.text === undefined, "Each Bragg tick row shows only its structure icon");
                 icons.push(icon.icon);
                 verify(Qt.colorEqual(icon.color, colours[icon.icon === "ed:magnetic-form-factors" ? 1 : 0]), "The actual Bragg tick label uses its independently approved powder contribution colour");
             }
