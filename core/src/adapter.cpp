@@ -13749,6 +13749,17 @@ void settle_scan_results(FitResultRecord& record, ScanRunResults& scan, const st
     record.correlations.assign(std::move(rows));
 }
 
+// The record's undefined s.u. by unique names, from the fitted engine project whose labels crysta's notice used.
+void name_undefined_su(Project& project, crysta::Project& fitted) {
+    FitResultRecord& record = project.fit_result;
+    record.undefined_su_names.clear();
+    if (record.undefined_su.empty()) return;
+    if (const auto names = crysta::covariance_unique_names(fitted, record.undefined_su)) {
+        for (const std::string& name : *names)
+            if (!name.empty()) record.undefined_su_names.push_back(name);
+    }
+}
+
 std::vector<FitParameterCorrelation> crysta_correlations(crysta::Project& fitted, const crysta::FitResultBase& result) {
     std::vector<FitParameterCorrelation> rows;
     for (const crysta::FitParameterCorrelation& pair : crysta::fit_correlations(fitted, result)) {
@@ -14302,6 +14313,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             };
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
+            name_undefined_su(*this, project);
             write_engine_fit_record(*this, calculated.value(), result);
             return outcome;
         };
@@ -15478,6 +15490,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             };
             auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
+            name_undefined_su(*this, project);
             write_engine_fit_record(*this, calculated.value(), result);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
             // up that way), so `experiment` never reports stale values after a joint refinement.

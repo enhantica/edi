@@ -6,8 +6,8 @@ _experiment_type.radiation_probe "xray"
 _experiment_type.scattering_type "bragg"
 
 _instrument.setup_wavelength 1.54056
-_instrument.calib_twotheta_offset 0()
-_instrument.calib_sample_displacement 0()
+_instrument.calib_twotheta_offset -0.0169769()
+_instrument.calib_sample_displacement 0.0352548()
 _instrument.setup_polarization_coefficient 0.5
 _instrument.setup_monochromator_twotheta 26.57
 _instrument.setup_wavelength_2 1.5444
@@ -21,12 +21,12 @@ loop_
 _background.id
 _background.order
 _background.coef
-1 0 100()
-2 1 0()
-3 2 0()
-4 3 0()
-5 4 0()
-6 5 0()
+1 0 92.1842()
+2 1 -5.09261()
+3 2 24.9318()
+4 3 -9.0838()
+5 4 0.637303()
+6 5 -5.69136()
 
 loop_
 _linked_structure.structure_id

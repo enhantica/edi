@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "fit_view_model.hpp"
+#include "parameter_item.hpp"
 
 #include <utility>
 #include <QFile>
@@ -148,6 +149,27 @@ void FitResultListModel::setRecord(const edi::Project& project) {
     if (intensities.le_bail > 0)
         row(icon, label, tr("%1 (%2, shared from the data)").arg(intensities.le_bail).arg(method("le_bail")));
     row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(result.reduced_chi_square));
+    // The free parameters the fit left without an s.u.: the data cannot separate them (cosio-d20 with Gs free: U, W and
+    // Gs, as Gs sec² = Gs + Gs tan²), so one of them should be fixed (decision 2026-12-11). Named by crysta's list or by
+    // an s.u. that is not a number.
+    QStringList undetermined;
+    for (const edi::NamedParameter& named : edi::named_parameters(project)) {
+        const edi::Parameter& parameter = *named.parameter;
+        if (!parameter.free.get()) continue;
+        const std::optional<double> su = parameter.uncertainty.get();
+        const bool listed = std::find(result.undefined_su_names.begin(), result.undefined_su_names.end(), named.unique_name) !=
+                            result.undefined_su_names.end();
+        if (!listed && !(su.has_value() && std::isnan(*su))) continue;
+        const QString name = parameter_short_name(parameter);
+        const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name) : name;
+        if (!undetermined.contains(shown)) undetermined << shown;
+    }
+    if (undetermined.size() == 1)
+        row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
+            tr("%1: the data cannot determine it, so it has no s.u.; fix it").arg(undetermined.first()));
+    else if (undetermined.size() > 1)
+        row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
+            tr("%1: the data cannot separate them, so they have no s.u.; fix one of them").arg(undetermined.join(QStringLiteral(", "))));
     setTableRows(rows);
     agreement_->setRecord(project);
 }
@@ -913,11 +935,8 @@ bool FitViewModel::undo() {
     const bool whole = input && target.accepted && target.owned;
     std::optional<edi::Project> back;
     if (whole) {
-        // A restore is scientific state: where the project is saved, and what its last Save recorded, stay.
         back.emplace(*target.accepted);
-        back->path = project.path;
-        back->metadata = project.metadata;
-        back->scan_data_root = project.scan_data_root;
+        owner_.keepSavedPlace(*back);
     }
     auto edit = whole ? edi::Edit::replace_project(project, std::move(*back))
                 : input ? edi::Edit::undo_fit_to(project, target.before, nullptr) : edi::Edit::undo_fit(project);

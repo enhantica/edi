@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <QCoreApplication>
 #include <QDir>
+#include <QDirIterator>
+#include <QFileInfo>
 #include <QEvent>
 #include <QPointer>
 #include <QSignalSpy>
@@ -180,17 +182,19 @@ private slots:
     }
     // The shipped LBCO project (HRPT's 1.494 Å) before any data, its phase scale back at 1 and no background points,
     // as a new experiment starts; `wavelength` replaces the instrument's.
-    // A copy of the LBCO example in `dir`, so a fit, which writes its results next to the project, leaves docs/ as it is.
-    static QString lbcoCopy(const QTemporaryDir& dir) {
-        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
-        for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
-                                     QStringLiteral("experiments")}) {
-            if (!QDir(dir.path()).mkpath(folder)) return QString();
-            for (const QString& name : QDir(source.filePath(folder)).entryList({QStringLiteral("*.edi")}, QDir::Files))
-                if (!QFile::copy(source.filePath(folder + "/" + name), dir.filePath(folder + "/" + name))) return QString();
+    // A copy of an example project under docs/user/cli in `dir`, every file and folder, so a fit, which writes its
+    // results next to the project, leaves docs/ as it is.
+    static QString exampleCopy(const QTemporaryDir& dir, const QString& example) {
+        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/" + example + "/project");
+        QDirIterator files(source.path(), QDir::Files, QDirIterator::Subdirectories);
+        while (files.hasNext()) {
+            const QString from = files.next();
+            const QString to = dir.filePath(source.relativeFilePath(from));
+            if (!QDir().mkpath(QFileInfo(to).path()) || !QFile::copy(from, to)) return QString();
         }
         return dir.path();
     }
+    static QString lbcoCopy(const QTemporaryDir& dir) { return exampleCopy(dir, QStringLiteral("pd-neut-cwl_lbco-hrpt")); }
     static edi::Project lbcoProject(std::optional<double> wavelength) {
         const QString root = QString::fromUtf8(EDI_SOURCE_DIR);
         edi::Project value =
@@ -528,6 +532,76 @@ private slots:
         QCOMPARE(refused.size(), 0);
         QCOMPARE(project.project().experiments[0]->excluded_regions[row]->first.get(), last - 5.0);
         QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
+    }
+    // A structure's text, which a save writes from the calculated project, is made away from the GUI thread: made in the
+    // texts' result handler before, it saved the whole project there and froze the window for 8.5 s after Fit on the
+    // 32-point WISH series.
+    void aStructureTextIsMadeAwayFromTheGuiThread() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        const int before = project.structure_texts_made_off_gui_;
+        edi::Structure& structure = *project.project().structures[0];
+        QVERIFY(project.assign_parameter_value(structure.cell.length_a, structure.cell.length_a.value.get() + 0.01).isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        // The texts as a view's publication asks for them (a fit's start, a tab shown).
+        project.makeTextsLater();
+        const auto held = [&] { return project.project().structures[0]->geometry_source.get(); };
+        QTRY_VERIFY_WITH_TIMEOUT(held() != nullptr && project.structure_text_pending_.empty() &&
+                                     std::ranges::any_of(project.structure_texts_, [&](const auto& kept) { return kept.second.first == held(); }),
+                                 60000);
+        QVERIFY(project.structure_texts_made_off_gui_ > before);
+    }
+    // A fit that leaves free parameters without an s.u. shows "undefined" for each, as the s.u. column and the popup read
+    // it, and its results name them, saying the data cannot separate them and one should be fixed (decision
+    // 2026-12-11). cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.
+    void aFitWithoutSomeUncertaintiesNamesThem() {
+        QTemporaryDir copy;
+        QVERIFY(!exampleCopy(copy, QStringLiteral("pd-neut-cwl_cosio-d20")).isEmpty());
+        QFile file(copy.filePath(QStringLiteral("experiments/d20.edi")));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QString text = QString::fromUtf8(file.readAll());
+        file.close();
+        const QString line = QStringLiteral("cosio isotropic none 0 0.01()");
+        QVERIFY(text.contains(line));
+        text.replace(line, QStringLiteral("cosio isotropic none 0() 0.01()"));
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(text.toUtf8());
+        file.close();
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        auto* fit = project.fit();
+        QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
+        QSignalSpy done(fit, &FitViewModel::finished);
+        fit->start();
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 120000);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && !fit->running(), 60000);
+        QStringList undefined;
+        for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject())) {
+            const bool expected = slot.unique_name.ends_with("broad_gauss_u") || slot.unique_name.ends_with("broad_gauss_w") ||
+                                  slot.unique_name.ends_with("size_gauss");
+            ParameterItem* item = project.parameterNamed(QString::fromStdString(slot.unique_name));
+            if (item == nullptr || !item->isFree()) continue;
+            if (item->suUndefined()) undefined << QString::fromStdString(slot.unique_name);
+            if (expected) {
+                const std::optional<double> su = slot.parameter->uncertainty.get();
+                QString listed;
+                for (const auto& name : project.project().fit_result.undefined_su_names) listed += QString::fromStdString(name) + u' ';
+                QVERIFY2(item->suUndefined(), qPrintable(QStringLiteral("%1: s.u. %2, listed: %3").arg(QString::fromStdString(slot.unique_name),
+                                                                                                       su ? QString::number(*su) : QStringLiteral("none"), listed)));
+                QCOMPARE(item->fileSu(), QStringLiteral("undefined"));
+            }
+        }
+        QCOMPARE(undefined.size(), 3);
+        QString message;
+        for (int row = 0; row < fit->results()->rowCount(); ++row)
+            if (fit->results()->text(row, QStringLiteral("metric")) == QStringLiteral("Undetermined")) message = fit->results()->text(row, QStringLiteral("value"));
+        QCOMPARE(message, QStringLiteral("U, W, G\u209B: the data cannot separate them, so they have no s.u.; fix one of them"));
     }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
     // ADR-0126's defaults), and one Undo takes all of it back.
