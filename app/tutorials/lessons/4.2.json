@@ -102,7 +102,7 @@
         },
         {
           "title": "Read the fit results",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 33.42 (58.90 after the scale stage). Then close the results with **OK** in the dialog.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 33.42 (it started at 59.17). Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"
@@ -140,7 +140,7 @@
         },
         {
           "title": "Read the fit results",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.93 (33.42 after the coordinate stage). Then close the results with **OK** in the dialog.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.93 (it started at 34.69). Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"
@@ -163,7 +163,7 @@
         },
         {
           "title": "Free the mosaic spread",
-          "text": "Tick **Free** for **Mosaic spread**.",
+          "text": "Tick **Free** for **Mosaic spread**. It is in rad⁻¹: a larger value means the blocks are tilted less.",
           "page": "analysis",
           "target": "parameters.free@experiment.extinction.mosaic_spread",
           "check": "tick:experiment.extinction.mosaic_spread",
@@ -178,14 +178,14 @@
         },
         {
           "title": "Read the fit results",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.33 (5.93 after the displacement stage). Then close the results with **OK** in the dialog.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.33 (it started at 5.98). Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"
         },
         {
           "title": "Read the Pattern chart",
-          "text": "The lower part of **Pattern** shows measured minus calculated F or F², as named by the y selector. Find 2 2 0 near 1.75 Å⁻¹ with **x: Q**, or 0.139 Å⁻¹ with **x: sin θ/λ**. The notebook and command line show that it has the largest difference when expressed in standard uncertainties.",
+          "text": "The lower part of **Pattern** shows measured minus calculated F or F², as named by the y selector. Find 2 2 0 near 1.75 Å⁻¹ with **x: Q**, or 0.139 Å⁻¹ with **x: sin θ/λ**.",
           "page": "analysis",
           "target": "chart.view.main"
         },

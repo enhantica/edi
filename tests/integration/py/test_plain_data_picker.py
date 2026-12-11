@@ -57,6 +57,8 @@ def require_picker(text, browser, scenario='accepted', *, sample_form='powder', 
     program = """
 let calls=[];
 const ExperimentViewModel={SingleCrystal:'single crystal'};
+const pickedFile=PICKED_URL;
+const seriesRequest=73;
 const initiator={id:'initiator',canLoadData:true,calculationOnly:true,sampleForm:SAMPLE_FORM};
 const datasetsCell={height:24};
 const dataMenu={target:null,adding:false,popup:()=>{}};
@@ -68,7 +70,7 @@ const original={currentExperimentIndex:4,currentExperiment:initiator,
         original.currentExperiment=initiator;
         return true;
     },
-    countFilePatterns:()=>0,
+    countFilePatterns:file=>file==='chosen.nxs' ? seriesRequest : 0,
     loadDataInto:(experiment,file)=>calls.push(['loaded','original',experiment.id,file]),
     loadDataIntoNewExperiment:file=>calls.push(['loaded-new','original',file]),
     loadExperiments:files=>calls.push(['wrong-action',files])};
@@ -77,6 +79,8 @@ const foreign={currentExperimentIndex:7,
     loadDataIntoNewExperiment:file=>calls.push(['loaded-new','foreign',file])};
 const group={project:original,webRequest:0,webRequestProject:null,webDataExperiment:null,
     pickerLife:{alive:true},
+    dropWaitingChoice:()=>{},
+    askFileSeries:(experiment,file,patterns)=>calls.push(['asked',experiment.id,file,patterns]),
     confirmScanReplacement:proceed=>proceed()};
 const Session={get project(){return group.project}};
 const qsTr=text=>text;
@@ -84,7 +88,7 @@ const DialogFolders={remember:()=>{}};
 const WebFiles={available:BROWSER,
     openFiles:(filter,multiple)=>{calls.push(['web',filter,multiple]);return 41;}};
 const dataDialog={intent:null,experiment:null,project:null,visible:false,
-    selectedFile:'chosen.dat',selectedFiles:['chosen.dat'],
+    selectedFile:pickedFile,selectedFiles:[pickedFile],
     get patterns() { return DIALOG_PATTERNS; },
     open:()=>calls.push(['desktop',dataDialog.experiment.id])};
 group.dataFilter=DATA_FILTER;
@@ -111,6 +115,7 @@ CANCELLED
 function deliver(request,files) { onFilesOpened(request,files); }
 function fail(request) { onFailed(request); }
 function cancel(request) { onCancelled(request); }
+function patternsCounted(request, patterns) COUNTED_BODY
 BEFORE
 click();
 const openingCalls=calls.length;
@@ -119,12 +124,15 @@ SCENARIO
 console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
 """
     route = (
-        'deliver(41,["chosen.dat"]); deliver(41,["duplicate.dat"]);'
+        'deliver(41,[pickedFile]); deliver(41,["duplicate.dat"]);'
         if browser
         else 'accept.call(dataDialog); accept.call(dataDialog);'
     )
+    if scenario == 'series':
+        route += 'patternsCounted(seriesRequest, 3);'
     prefix = {
         'accepted': '',
+        'series': 'original.currentExperiment=other;',
         'foreign-request': 'deliver(42,["foreign.dat"]);',
         'foreign-project': 'group.project=foreign;',
         'closed-project': 'group.project=null;',
@@ -141,6 +149,7 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
 
     substitutions = {
         'BROWSER': json.dumps(browser),
+        'PICKED_URL': json.dumps('chosen.nxs' if scenario == 'series' else 'chosen.dat'),
         'SAMPLE_FORM': json.dumps(sample_form),
         **picker_format_bindings(marker, existing_scope),
         'DIALOG_PATTERNS': property_value(dialog, 'patterns'),
@@ -162,6 +171,7 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
         'RECEIVED': block(existing_scope, 'function onFilesOpened('),
         'FAILED': block(existing_scope, 'function onFailed('),
         'CANCELLED': block(existing_scope, 'function onCancelled('),
+        'COUNTED_BODY': function_body(text, 'onFilePatternsCounted'),
         'FILTERS': property_value(dialog, 'nameFilters'),
         'SCENARIO': prefix + 'try {' + route + '} catch(error) {calls.push(["error"]);}',
     }
@@ -195,7 +205,9 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
         expected = [['desktop', 'initiator']]
     if not no_target:
         expected[:0] = [['join', None], ['join', 'initiator' if grouped else None]]
-    if not no_target and scenario not in {
+    if scenario == 'series':
+        expected.append(['asked', 'initiator', 'chosen.nxs', 3])
+    elif not no_target and scenario not in {
         'foreign-project',
         'closed-project',
         'cancelled',
@@ -208,6 +220,7 @@ console.log(JSON.stringify({calls,openingCalls,desktopFilters}));
         'Load data routing: the real click opens its chooser, targets its initiating row '
         'and project through the retained experiment object after row changes, '
         'and sets the grouped add intent before opening the chooser; '
+        'a multi-pattern file asks the initiating row how to load before any load; '
         'foreign, failed, cancelled, duplicate and empty-target results are refused'
     )
     assert (
@@ -264,6 +277,10 @@ def test_load_data_click_and_result_reach_the_initiating_row(browser, scenario):
     require_picker(source(PATH), browser, scenario)
     if scenario == 'accepted':
         require_picker(source(PATH), browser, scenario, grouped=True)
+
+
+def test_multi_pattern_file_asks_before_loading_into_the_initiating_row():
+    require_picker(source(PATH), browser=False, scenario='series')
 
 
 @pytest.mark.parametrize('damage', ['always-disabled', 'always-enabled', 'simulation-only'])

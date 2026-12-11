@@ -107,10 +107,10 @@ steps:
     '
   callouts:
   - title: Check that bank 1 is current
-    text: 'The **Experiments** table shows one experiment, **senju**. Above the chart, **senju_1** is selected in the bank
-      selector next to the experiment selector. Use it to view another bank.'
+    text: The **Experiments** table shows one experiment, **senju**. Above the chart, **senju_1** is selected in the bank
+      selector. Use it to view another bank.
     page: experiment
-    target: mainArea.datasets.box
+    target: mainArea.series.bank
     tab: basic
   explain: Bank 1 is the bank this lesson inspects. The fit in step 6 still fits all six banks together.
 - id: step-03

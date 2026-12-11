@@ -76,6 +76,18 @@ Item {
     // The open Find k dialog, also while it still searches; it destroys itself on closing.
     property KVectorPopup kVectorPopup: null
 
+    readonly property bool wholeAxisShown: controller.viewRanges.every(end => isNaN(end))
+    // Shows the axis from `low` to `high` as a box drawn over them would, or the whole pattern for NaN.
+    function showAxisRange(low: real, high: real) {
+        if (isNaN(low)) {
+            controller.reset();
+            return;
+        }
+        const area = mainView.plotArea;
+        const pixel = value => (value - controller.xMin) / (controller.xMax - controller.xMin) * area.width;
+        controller.zoomTo(pixel(low), pixel(high), 0, area.height);
+    }
+
     function setPeakMode(on) {
         // Marks are placed and drawn on the pattern's own axis: marking shows it, and the axis box waits until
         // marking stops.
@@ -680,6 +692,7 @@ Item {
 
         objectName: "chart.view.main"
         readonly property Item tutorialFrame: patternFrame
+        readonly property PatternChart tutorialChart: chart
         y: chart.topHeight
         width: parent.width
         height: chart.mainHeight + (chart.bottomView === mainView ? chart.xLabelsHeight : chart.mainAxisHeight)
@@ -1099,26 +1112,13 @@ Item {
             visible: braggView.visible
             height: AppSizes.legendRowHeight
             textColor: ink
-            // A name longer than 20 characters is cut in its middle to about as many, as the legend's, and the full name
-            // shows on hover (C1); the panes' left edge (alignPanes) follows the label.
-            readonly property string named: modelData.text
-            maximumWidth: named.length > 20 ? otherWidth + Math.ceil(braggMetrics.advanceWidth(named.slice(0, 10) + "…" + named.slice(-9))) : 0
-            FontMetrics {
-                id: braggMetrics
-                font.family: EaStyle.Fonts.fontFamily
-                font.pixelSize: EaStyle.Sizes.fontPixelSize
-            }
-            elide: Text.ElideMiddle
+            // The coloured icon alone identifies the structure, as in the Analysis parameters table (the owner,
+            // 2026-12-11): the magnet on a magnetic structure's magnetic row, the gem on the others (edi ADR-0084 §7).
+            // The legend keeps the names; the full name shows on hover. The panes' left edge (alignPanes) follows it.
             segments: [
                 {
-                    // The magnet on a magnetic structure's magnetic row, the gem on the others (edi ADR-0084 §7).
                     "icon": modelData.icon,
                     "color": ink
-                },
-                {
-                    // The name alone; the magnet icon marks the magnetic row (owner, 2026-11-27).
-                    "text": modelData.text,
-                    "elides": true
                 }
             ]
             HoverHandler {
@@ -1126,7 +1126,7 @@ Item {
             }
             EaElements.ToolTip {
                 text: braggLabel.modelData.text
-                visible: braggLabelHover.hovered && braggLabel.fullWidth > braggLabel.width + 0.5
+                visible: braggLabelHover.hovered
             }
             x: Math.max(0, braggView.x + braggView.plotArea.x - width - chart.braggLabelGap)
             y: braggView.y + braggView.plotArea.y + (1 - modelData.centre / Math.max(1, controller.braggRows)) * braggView.plotArea.height - height / 2

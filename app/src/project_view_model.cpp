@@ -5755,7 +5755,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
             // Own the original experiment snapshot/history node before core publication.
             // experimentReplaced updates this same record with the actual new member. The action starts before the
             // step, so a refused first calculation of the data finds the load's one step and takes it back.
-            const PublicationScope publication(*this);
+            const PublicationScope load_action(*this);
             undo_history_.reserve(undo_history_.size() + 1);
             undo_history_.emplace_back(std::move(record));
             const QString error =
@@ -6401,8 +6401,8 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     std::vector<PatternKey> patterns = plannedPatterns(plan);
     pending.plan = std::move(plan);
     pending_load_ = std::move(pending);
-    // Reading already named stays until preparing has taken a second of its own.
-    if (!load_timer_.isActive()) load_timer_.start();
+    // Preparing is named after a second of its own; reading, when named, stays until then.
+    load_timer_.start();
     const QPointer<ProjectViewModel> self(this);
     if (chosen_linked) keepLinkedOnSave();
     if (!self || retired_) return;
@@ -6476,6 +6476,8 @@ void ProjectViewModel::publishLoadPlan(int id, const LoadNotes& notes, const QSt
         try {
             const int outer = std::exchange(publishing_load_, id);
             const auto done = qScopeGuard([self, outer] { if (self) self->publishing_load_ = outer; });
+            // One action: the load, the switch to Joint it makes and its folder are undone together on a refusal.
+            const PublicationScope publication(*this);
             if (plan.publish) (void)plan.publish(plan, notes);
         } catch (const std::exception& problem) {
             releaseLoadCopy(id);  // nothing if the publication had applied: the project holds it then
@@ -6529,6 +6531,7 @@ bool ProjectViewModel::completePlanNow(LoadPlan plan) {
         return false;
     }
     if (!self || retired_) return false;
+    const PublicationScope publication(*this);  // one action with what it switches, as a staged load
     return plan.publish && plan.publish(plan, notes);
 }
 
@@ -9352,7 +9355,7 @@ void ProjectViewModel::scanFilesArrived() {
         if (self && !retired_ && taken) publishPreparedScan();
         if (!self || retired_) return;
     }
-    // The shown dataset's view refused for want of its files: shown again once they are here.
+    // The shown dataset's view refused for want of its files: shown again once they are here, or told why not.
     if (view_waits_download_ >= 0 && view_waits_download_ == current_dataset_ && scan_session_ != nullptr) {
         view_waits_download_ = -1;
         viewDatasetNow(current_dataset_, true);
@@ -9633,7 +9636,7 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
     } catch (const edi::ScanFileNotLocal& waiting) {
         // Asked of the downloader first; shown when it has come (scanFilesArrived).
         view_waits_download_ = index;
-        refuseDatasetView(request, index, QString::fromUtf8(waiting.what()));
+        refuseDatasetView(request, index, QString::fromUtf8(waiting.what()), true);
         return;
     } catch (const std::exception& refusal) {
         refuseDatasetView(request, index, QString::fromUtf8(refusal.what()));
@@ -9905,7 +9908,7 @@ void ProjectViewModel::startViewRead() {
     });
 }
 
-void ProjectViewModel::refuseDatasetView(std::uint64_t request, int index, const QString& refusal) {
+void ProjectViewModel::refuseDatasetView(std::uint64_t request, int index, const QString& refusal, bool awaited) {
     const PublicationScope publication(*this);
     if (retired_ || request != view_request_) return;
 #if EDI_UI_INSTRUMENTATION
@@ -9917,7 +9920,8 @@ void ProjectViewModel::refuseDatasetView(std::uint64_t request, int index, const
     view_applied_ = request;
     setLastError(refusal);
     publishCalculating();
-    if (!retired_ && (fit_ == nullptr || !fit_->finishScanProjection(request, index, false, refusal))) {
+    // A file still downloading is shown when it comes: nothing to tell the user.
+    if (!retired_ && (fit_ == nullptr || !fit_->finishScanProjection(request, index, false, refusal)) && !awaited) {
         announceRefused(refusal);
     }
 }
@@ -9970,7 +9974,9 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
         return;
     }
     if (!view.data && view.series.empty()) {
-        refuseDatasetView(request, index, view.error.isEmpty() ? tr("The chosen dataset could not be shown") : view.error);
+        refuseDatasetView(request, index,
+                          view.error.isEmpty() ? tr("The chosen dataset could not be shown") : view.error,
+                          view.waits_download);
         return;
     }
     edi::Project& project = *project_;
@@ -10873,7 +10879,8 @@ void ProjectViewModel::removeStructure(int index) {
     for (const auto& experiment : project.experiments) {
         for (const auto& link : experiment->linked_structures) {
             const std::string id = link->structure_id.value();
-            if ((id.empty() ? std::string("structure") : id) == spelled) {
+            // A link switched off takes no part in the calculation, so losing it needs no note.
+            if (link->enabled.get() && (id.empty() ? std::string("structure") : id) == spelled) {
                 linking.append(QString::fromStdString(experiment->name));
             }
         }
@@ -10887,9 +10894,9 @@ void ProjectViewModel::removeStructure(int index) {
     undo_history_.emplace_back(std::move(before));
     syncUndo();
     if (!linking.isEmpty()) {
-        emit message(tr("Structure '%1' removed, with its link from %n experiment(s): %2", nullptr,
-                        static_cast<int>(linking.size()))
-                         .arg(QString::fromStdString(name), linking.join(QStringLiteral(", "))));
+        emit information(tr("Structure '%1' removed, with its link from %n experiment(s): %2", nullptr,
+                            static_cast<int>(linking.size()))
+                             .arg(QString::fromStdString(name), linking.join(QStringLiteral(", "))));
     }
     qCInfo(lcApp, "structure removed");
 }
@@ -11342,8 +11349,15 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
         result.applied = *applied;
         // A change the user made to a project that calculates, data loaded into it included: its calculation decides
         // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
-        if (result.applied && !restoring && !applying_view_ && !scan_projection && !calculation_refused_)
-            edit_calculation_ = EditCalculation{action_undo_base_, preview_->newest_request(), load != 0};
+        if (result.applied && !restoring && !applying_view_ && !scan_projection && !calculation_refused_) {
+            // A later edit of the same action, such as the switch to Joint after a load, keeps what the load holds.
+            EditCalculation next{action_undo_base_, preview_->newest_request(), load != 0, nullptr};
+            if (edit_calculation_ && edit_calculation_->undo_base == action_undo_base_) {
+                next.load = next.load || edit_calculation_->load;
+                next.copy = std::move(edit_calculation_->copy);
+            }
+            edit_calculation_ = std::move(next);
+        }
         // A load's publication applied: its copied folder is the project's from here, whatever is announced next
         // (edi ADR-0126, the copy's states).
         if (result.applied && load != 0) settleApplied(load);
@@ -12591,8 +12605,16 @@ QString ProjectViewModel::stageScan(const edi::Project& staged, StagedScan& scan
     ScanSession::Run run = scan_session_->run();
     const bool single = !run.single_file.empty();
     if (single && run.identity.empty()) run.identity = templateIdentityOf(staged);
+    // The save rounds the template's values. Results current for the template stay current for the one saved.
+    bool moved = false;
+    if (!single && scanProcessed() && !run.identity.empty() &&
+        !scan_session_->outOfDate([this] { return templateIdentityOf(scanTemplateOrModel()); })) {
+        std::string identity = ScanSession::templateIdentity(staged);
+        moved = identity != scan.listing->run().identity;
+        run.identity = std::move(identity);
+    }
     if (!run.identity.empty() && !scan.listing->run().invalid &&
-        (single || (scanProcessed() && scan.listing->run().identity.empty()))) {
+        (single || moved || (scanProcessed() && scan.listing->run().identity.empty()))) {
         if (const QString refusal = scan.listing->writeRun(staged, run); !refusal.isEmpty()) {
             return refusal;
         }
@@ -13242,6 +13264,7 @@ void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QStrin
             const bool loaded = edit.load || std::holds_alternative<LoadedData>(self->undo_history_.back());
             self->undo();
             if (!self || self->retired_ || self->undo_history_.size() != edit.undo_base) return;
+            if (edit.copy) edit.copy->copy.release();
             self->announceRefused(
                 loaded ? ProjectViewModel::tr("The data were not loaded, as the pattern cannot be calculated with them: %1")
                              .arg(reason)

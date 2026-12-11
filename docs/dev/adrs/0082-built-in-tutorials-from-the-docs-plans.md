@@ -49,6 +49,8 @@ datablock, choose a fitting mode, fix a group, or set an ADP type, all of which 
      filter, the name filter for a part of one, then the Free column header's Free · all or Fixed · all; holds when
      every fittable parameter the filters show is free (or fixed).
    - `adp-type:<type>`: every atom site's ADP type on the Structure page; holds when each site has it.
+   - `zoomed:<low>,<high>`: the pattern's axis drawn from `low` to `high` as a dragged box draws it, or all of it with
+     neither.
    - `adp-iso:<value>` and `background-points:<position>=<intensity>,…`: the starting displacements and the
      background points of a project built by hand, as the Structure and Experiment tables set them.
 2. **One tutorial per case, generated.** `tools/docs/app_builtin_tutorials.py` turns each case's docs plan into

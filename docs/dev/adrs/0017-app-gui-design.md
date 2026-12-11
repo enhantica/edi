@@ -759,7 +759,8 @@ owner, 2026-11-01). Each view that can be saved drops its own background, and th
 only while it is grabbed.
 
 **Long structure names fit** (the owner, 2026-10-21): the panes' shared left edge moves right far enough for the
-widest tick-row label (the structure's icon and name), so a name never runs into the plot.
+widest tick-row label, so a label never runs into the plot. A tick-row label is the structure's coloured icon
+alone; its name is in the legend and shows on hover (the owner, 2026-12-11).
 
 The Experiment and Analysis pages draw the pattern on Qt Graphs, from the core's one description (ADR-0021). The
 chart computes nothing: it draws the series, bands and axes `edi::present_pattern` returns. Its proportions,

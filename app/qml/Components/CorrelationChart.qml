@@ -89,7 +89,29 @@ Item {
     }
     readonly property int count: labels.length
     // With the names hidden, each parameter's number in the Analysis table labels its ticks (the owner, 2026-10-27).
-    readonly property var numbers: ApplicationInfo.correlationNumbers()
+    readonly property var numbers: {
+        const project = Session.project;
+        const rows = chart.rowModel;
+        if (!rows)
+            return ApplicationInfo.correlationNumbers();
+        rows.shownGroups; // a Settings switch renumbers the rows
+        return labels.map(name => {
+            const row = project ? rows.rowOf(project.parameterNamed(name)) : -1;
+            return row >= 0 ? String(row + 1) : "";
+        });
+    }
+    // The table's rows before its filters, so the numbers are those it shows.
+    property ParameterFilterModel rowModel: tableRows
+    ParameterFilterModel {
+        id: tableRows
+        sourceModel: Session.project ? Session.project.parameters : null
+        readonly property var wanted: [Preferences.analysisShowNotMeasured, Preferences.analysisShowBySymmetry, Preferences.analysisShowByConstraint, Preferences.analysisShowFixedSettings]
+        function follow() {
+            wanted.forEach((shown, i) => tableRows.setShownGroup(i + 1, shown));
+        }
+        onWantedChanged: follow()
+        Component.onCompleted: follow()
+    }
     function edgeText(index: int): string {
         return ApplicationInfo.correlationEdgeText(index);
     }

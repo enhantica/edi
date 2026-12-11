@@ -79,8 +79,8 @@ steps:
     target: examples.search
     check: examples-search:pd-neut-tof_si-sepd
   - title: Open the silicon example
-    text: 'The search shows two **Silicon [Fd-3m] · SEPD @ Argonne** examples. Click the one whose detail reads **Silicon
-      standard · Jorgensen–Von Dreele profile**: the example of lesson 3.8.'
+    text: 'The search shows two **Silicon [Fd-3m] · SEPD @ Argonne** examples. Click the one for the peak-shape fit, not the
+      **Ikeda–Carpenter profile** one: it is the example of lesson 3.8.'
     page: project
     target: examples.open.pd-neut-tof_si-sepd
     check: example:pd-neut-tof_si-sepd
@@ -109,13 +109,12 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Read the present profile
-    text: '**Profile** reads **Jorgensen-Von Dreele**: back-to-back exponentials, a sharp rise and a slower decay, on a
-      pseudo-Voigt.'
+    text: '**Function** reads **Jorgensen-Von Dreele**: back-to-back exponentials, a sharp rise and a slower decay, on a pseudo-Voigt.'
     page: experiment
     target: peak_profile.function
     tab: basic
   - title: Choose Ikeda-Carpenter
-    text: 'Choose **Ikeda-Carpenter** in **Profile**. It describes the neutron pulse leaving the moderator: a fast rise,
+    text: 'Choose **Ikeda-Carpenter** in **Function**. It describes the neutron pulse leaving the moderator: a fast rise,
       a slow decay and a storage term that mixes the two, again on a pseudo-Voigt.'
     page: experiment
     target: peak_profile.function
@@ -139,9 +138,9 @@ steps:
   cli: grep -E '^_(instrument_profile|peak)\.(rise|decay|storage)' si/experiments/sepd.edi
   callouts:
   - title: Read the pulse terms
-    text: 'The first row holds the pulse. The rise rate is α = 1/(α₀ + λ·α₁), with λ the neutron wavelength, the decay rate
-      β = 1/β₀, and **κ** sets the storage term. α₀ reads 0, α₁ 0.5971 and β₀ 0.04: the values the Jorgensen-Von Dreele
-      fields had, which mean something else here. κ starts at 0, which turns the storage term off.'
+    text: 'The second row holds the pulse. The rise rate is α = 1/(α₀ + λ·α₁), with λ the neutron wavelength, the decay rate
+      β = 1/β₀, and **κ** sets the storage term. α₀ reads 0, α₁ 0.5971 and β₀ 0.04: the values the Jorgensen-Von Dreele fields
+      had, which mean something else here. κ starts at 0, which turns the storage term off.'
     page: experiment
     target: instrument_profile.rise_alpha_1
     tab: basic
@@ -237,8 +236,8 @@ steps:
     page: analysis
     target: fit.results.list
   - title: Close the fit results
-    text: 'Close the results with **OK** in the dialog. Next: lesson 4.1, **4.1. Load reflections and set the experiment**,
-      in **Home › Tutorials**.'
+    text: 'Close the results with **OK** in the dialog. Next: lesson **3.15. Instrument from a standard**, in **Home
+      › Tutorials**.'
     page: analysis
     target: fit.results.ok
     check: results-closed

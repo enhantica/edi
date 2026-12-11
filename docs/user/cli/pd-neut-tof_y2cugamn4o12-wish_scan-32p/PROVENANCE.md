@@ -8,7 +8,7 @@ measured, five pairs of banks for each run, are in the data collection as `pd-ne
 **Project.** Made in the app. A FullProf input of run 45351 was opened, which gives four experiments, one for each pair of
 banks in use, and the crystal and the magnetic structure. The magnetic symmetry analysis of the crystal structure then
 gave one structure in the magnetic space group P4₂/nm′c′ (137.513), with k = (0, 0, 0) and moments on the Cu and Mn
-sites, which took the place of the two; the crystal structure stays, without a part in the fit. The four were fitted
+sites, which took the place of the two. The crystal structure, then out of the fit, was removed. The four were fitted
 jointly. The 160 files were then loaded
 at once as a series, where edi gave each file to the experiment of its detector angle. The fifth pair, at 27°, has no
 experiment and was left out. Last, the four experiments were put in one dataset and named after their banks. Each file

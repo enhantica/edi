@@ -964,6 +964,29 @@ private slots:
         QVERIFY2(session->loadWarnings()->rowCount() == before, qPrintable(messages()));
     }
 
+    // Removing a structure that is switched off everywhere lists nothing in the Messages; one in use is noted, with no warning.
+    void removingAStructureRaisesNoWarning() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_ceb6-d20/project"))), qPrintable(session->lastError()));
+        edi_app::ProjectViewModel* project = session->project();
+        QVERIFY(project);
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 30000);
+        const int before = session->loadWarnings()->rowCount();
+        QSignalSpy warned(project, &edi_app::ProjectViewModel::message);
+        QSignalSpy noted(project, &edi_app::ProjectViewModel::information);
+        project->removeStructure(project->structureIndex(QStringLiteral("ceb6")));
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 30000);
+        QCOMPARE(project->structureIndex(QStringLiteral("ceb6")), -1);
+        QCOMPARE(session->loadWarnings()->rowCount(), before);
+        project->removeStructure(project->structureIndex(QStringLiteral("ceb6_55_360")));
+        QCOMPARE(noted.size(), 1);
+        QVERIFY2(noted.constFirst().at(0).toString().contains(QStringLiteral("ceb6_55_360")), qPrintable(noted.constFirst().at(0).toString()));
+        QCOMPARE(warned.size(), 0);
+    }
+
     // A filter that leaves a few rows shows them at once from the table's top, with no blank band easing away.
     void filteredTableShowsItsRowsAtOnceFromTheTop() {
         QQmlApplicationEngine engine;

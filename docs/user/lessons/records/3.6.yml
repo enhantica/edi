@@ -78,8 +78,8 @@ steps:
     python -m edi fit hs'
   callouts:
   - title: Start on the Project page
-    text: 'Before this: lesson 3.3. This lesson opens the Herbertsmithite example, so it needs nothing saved from lesson 3.3.
-      Click **Start** to begin on the Project page.'
+    text: This lesson builds on lesson 3.3 and opens the Herbertsmithite example. Click **Start** to begin on the Project
+      page.
     page: home
     target: home.start
     check: page:project
@@ -155,9 +155,9 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Read the profile type
-    text: '**Profile** is **Pseudo-Voigt + Bérar-Baldinozzi asymmetry**: a pseudo-Voigt peak, a mix of a bell-shaped Gaussian
+    text: '**Function** is **Pseudo-Voigt + Bérar-Baldinozzi asymmetry**: a pseudo-Voigt peak, a mix of a bell-shaped Gaussian
       and a long-tailed Lorentzian curve, with a correction for asymmetry at low angles. The box lists six shapes for constant-wavelength
-      data; step 4 shows how to choose among them.'
+      data; step 19 shows how to choose among them.'
     page: experiment
     target: peak_profile.function
     tab: basic
@@ -335,8 +335,8 @@ steps:
   callouts:
   - title: Compare the peak flanks
     text: 'Look at the peaks near 38° and 40° again, zoomed in with the mouse wheel. The calculated peaks now follow the low-angle
-      tails, and the line above the chart reads reduced χ² 2.15, down from 2.27. Next: lesson 3.7, **3.7. Automatic background
-      estimate**, in **Home › Tutorials**.'
+      tails, and the status bar shows reduced χ² 2.15, down from 2.27. Next: lesson **3.7. Automatic background estimate**,
+      in **Home › Tutorials**.'
     page: analysis
     target: chart.view.main
   explain: 'The calculated peak now follows the low-angle side: the mean residual from 38.5° to 39.5° falls from 38 to 29

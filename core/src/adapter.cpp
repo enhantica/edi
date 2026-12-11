@@ -8472,6 +8472,8 @@ void append_shared_ties(const Project& model, crysta::Project& converted) {
     std::size_t group = 0;
     for (const auto& row : model.sequential_fit.shared) {
         const std::string& leader = row->parameter_unique_name.value();
+        // Shared by the phases of one experiment: its ties are made above, and no other experiment needs a copy.
+        if (shared_by_phases(model, leader)) continue;
         std::string path;
         for (const auto& experiment : model.experiments) {
             const std::string prefix = experiment->name + ".";

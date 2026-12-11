@@ -216,6 +216,25 @@ std::map<std::string, double> calibration_values(
     return values;
 }
 
+void check_calibration_editability(
+    edi::Project& project, const std::map<std::string, edi::Parameter*>& target_slots) {
+    edi::refresh_fittability(project);
+    for (const auto& [tag, parameter] : target_slots) {
+        CAPTURE(tag);
+        if (tag == "_instrument_profile.broad_lorentz_z") {
+            CHECK_MESSAGE((parameter->fit_blocker == edi::FitBlocker::Data &&
+                           !parameter->free.get()),
+                          "The unresolved constant width must keep its value and stay fixed");
+            continue;
+        }
+        REQUIRE_MESSAGE(edi::set_free(*parameter, true),
+                        "The transferred calibration items must remain fittable");
+        CHECK_MESSAGE((parameter->free.get() && parameter->fit_blocker == edi::FitBlocker::None),
+                      "Each native instrument item must admit fitting on the broadened measurement");
+        parameter->free = false;
+    }
+}
+
 void check_transfer(Measurement measurement) {
     const TemporaryProjects temporary;
     const bool tof = measurement.wavelength == 0;
@@ -225,8 +244,10 @@ void check_transfer(Measurement measurement) {
     edi::refresh_fittability(standard);
     for (const auto& [tag, parameter] : standard_slots) {
         CAPTURE(tag);
-        CHECK_MESSAGE(parameter->fit_blocker == edi::FitBlocker::None,
-                      "Every active instrument parameter must be fittable on the sharp standard");
+        const auto expected = tag == "_instrument_profile.broad_lorentz_z"
+                                  ? edi::FitBlocker::Data : edi::FitBlocker::None;
+        CHECK_MESSAGE(parameter->fit_blocker == expected,
+                      "The resolved instrument terms must be fittable on the sharp standard");
     }
     const auto standard_widths = resolution_columns(calibration, tof);
     const std::array start{standard_widths[0]->value.get(), standard_widths[1]->value.get()};
@@ -290,15 +311,7 @@ void check_transfer(Measurement measurement) {
     const auto target_slots = calibration_slots(experiment, tof);
     CHECK_MESSAGE(calibration_values(target_slots) == saved_instrument,
                   "The first measurement must preserve every saved calibration value");
-    edi::refresh_fittability(target);
-    for (const auto& [tag, parameter] : target_slots) {
-        CAPTURE(tag);
-        REQUIRE_MESSAGE(edi::set_free(*parameter, true),
-                        "The transferred calibration items must remain fittable");
-        CHECK_MESSAGE((parameter->free.get() && parameter->fit_blocker == edi::FitBlocker::None),
-                      "Each native instrument item must admit fitting on the broadened measurement");
-        parameter->free = false;
-    }
+    check_calibration_editability(target, target_slots);
     // Seed only the sample's nuisance background from its measured edges.
     experiment.background = measured->background;
     edi::Edit::size_model(experiment, *target.structures[0], "isotropic")();
@@ -344,13 +357,7 @@ void check_transfer(Measurement measurement) {
     CAPTURE(observed);
     CHECK_MESSAGE(std::abs(observed / measurement.domain_size - 1) < 0.10,
                   "The single-line volume-weighted size must agree with the zero-strain table");
-    edi::refresh_fittability(target);
-    for (const auto& [tag, parameter] : target_slots) {
-        CAPTURE(tag);
-        CHECK_MESSAGE(edi::set_free(*parameter, true),
-                      "The specimen fit must leave each instrument item fittable");
-        parameter->free = false;
-    }
+    check_calibration_editability(target, target_slots);
 }
 }  // namespace
 
@@ -398,34 +405,38 @@ TEST_CASE("A loaded instrument supplies the data-load wavelength after reopen") 
 #endif
 }
 
-TEST_CASE("Locked instrument identities govern native profile and data-load edits") {
+TEST_CASE("Legacy instrument provenance protects the profile and permits calibration edits") {
     auto experiment = edi::experiment_from_edi_text(R"(data_cw
-_edi.schema_version 3
+_edi.schema_version 6
 _experiment_type.sample_form powder
 _experiment_type.radiation_probe neutron
 _experiment_type.scattering_type bragg
 _experiment_type.beam_mode 'constant wavelength'
 _instrument.setup_wavelength 1.31
 _instrument.calib_twotheta_offset 0.125
-_peak.type cwl-tch-pseudo-voigt
-_peak.cutoff_fwhm 10
-_peak.broad_gauss_u 0
-_peak.broad_gauss_v 0
-_peak.broad_gauss_w 0.02
-_peak.broad_lorentz_x 0
-_peak.broad_lorentz_y 0.01
+_peak_profile.function cwl_tch_pseudo_voigt
+_peak_profile.cutoff_widths 10
+_instrument_profile.broad_gauss_u 0
+_instrument_profile.broad_gauss_v 0
+_instrument_profile.broad_gauss_w 0.02
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0.01
 _instrument_file.name source.irf
 _instrument_file.locked yes
 loop_
 _instrument_file_item.tag
 _instrument_file_item.value
 '_instrument.setup_wavelength' 1.31
-'_peak.broad_lorentz_y' 0.01
+'_instrument_profile.broad_lorentz_y' 0.01
 )", "legacy instrument lock");
     CHECK_THROWS_WITH_AS_MESSAGE(
         edi::select_peak_profile(experiment, "cwl-gaussian"),
         doctest::Contains("choose a new experiment to change the calibrated peak profile"),
         std::invalid_argument, "A file calibration must protect its peak profile");
+    CHECK_MESSAGE(experiment.instrument_file_name == "source.irf",
+                  "Reading the legacy tag must preserve the instrument file provenance");
+    CHECK_MESSAGE(!experiment.instrument.setup_wavelength->free.get(),
+                  "The saved wavelength must initially be fixed");
     edi::assign_value(*experiment.instrument.setup_wavelength, 1.42);
     const auto values = edi::essential_values(experiment);
     REQUIRE_MESSAGE(!values.empty(), "The wavelength must be available to prefill the data form");

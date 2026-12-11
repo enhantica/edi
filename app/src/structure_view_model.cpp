@@ -1226,6 +1226,7 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, std::shared_ptr<e
 
 void StructureViewModel::captureScene() {
     scene_source_ = edi::capture_scene(structure_);
+    if (scene_source_.current) drawn_scene_ = scene_source_;
 #if EDI_UI_INSTRUMENTATION
     ++trace_scene_revision_;
 #endif

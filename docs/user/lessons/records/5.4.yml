@@ -144,6 +144,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
+    expectChi2: 6.69
     text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.69 (it was 36.23 before
       this fit).
     page: analysis
@@ -163,8 +164,9 @@ steps:
     target: chart.view.main
     text: 'Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks: peaks that come only from
       the Co moments, with no part from the atoms'' nuclei. The box zoom is on unless you switched to pan in the chart toolbar.'
+    check: zoomed:10,40
   - title: Note candidate A's residual
-    text: 'Note candidate A''s residual from 10° to 40°: small, from about −130 to +170 counts, largest at the first magnetic
+    text: 'Note candidate A''s residual from 10° to 40°: small, from about −130 to +175 counts, largest at the first magnetic
       peak near 10.8°. You compare it with candidate B''s later.'
     page: analysis
     target: chart.view.residual
@@ -215,7 +217,8 @@ steps:
     tab: basic
     check: menu-closed:project.saveAs.folder;saved-as:cosio_candidate_a
   - title: Check the location
-    text: '**Location** now ends in `cosio_candidate_a`: candidate A is saved there and stays on disk after the tutorial ends.'
+    text: '**Location** now ends in `cosio_candidate_a`: candidate A is saved there and stays on disk after the tutorial ends.
+      The project keeps its name.'
     page: project
     target: project.location
     tab: basic
@@ -277,7 +280,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.90 (about 116.32 before
+    expectChi2: 62.91
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.91 (about 116.32 before
       this fit).
     page: analysis
     target: fit.results.list
@@ -292,8 +296,8 @@ steps:
     "", m); printf "%s %s %s %s %s %.2f\n", $1, $2, $3, $4, $5, m; next} on {exit}'' cosio_candidate_b/structures/cosio.edi
 
     '
-  explain: The fit starts from the values candidate A fitted, at reduced χ² 116.32, and ends at 62.90. Candidate B gives Co1
-    (−0.18, 0.43, −1.48) μB, 1.55 μB in size, and Co2 My −0.65(34) μB.
+  explain: The fit starts from the values candidate A fitted, at reduced χ² 116.32, and ends at 62.91. Candidate B gives Co1
+    (−0.18, 0.43, −1.48) μB, 1.54 μB in size, and Co2 My −0.67(34) μB.
 - id: step-06
   action: Save candidate B.
   interfaces:
@@ -321,7 +325,8 @@ steps:
     tab: basic
     check: menu-closed:project.saveAs.folder;saved-as:cosio_candidate_b
   - title: Check the location
-    text: '**Location** now ends in `cosio_candidate_b`: candidate B is saved there and stays on disk after the tutorial ends.'
+    text: '**Location** now ends in `cosio_candidate_b`: candidate B is saved there and stays on disk after the tutorial ends.
+      The project keeps its name.'
     page: project
     target: project.location
     tab: basic
@@ -349,20 +354,16 @@ steps:
     page: project
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Zoom in on the magnetic peaks
-    page: analysis
-    target: chart.view.main
-    text: Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks. The box zoom is on unless
-      you switched to pan in the chart toolbar.
   - title: Compare the residuals
-    text: Look at the residual from 10° to 40° again. Candidate B leaves large spikes at the magnetic peaks, up to about 1500
-      counts, where candidate A's residual stayed within about 175 counts.
+    text: The pattern still shows 10° to 40°. Look at its residual again. Candidate B leaves large spikes at the magnetic
+      peaks, up to about 1500 counts, where candidate A's residual stayed within about 175 counts.
     page: analysis
     target: chart.view.residual
   - title: Reset the axes
     page: analysis
     target: chart.toolbar.reset
     text: Click **Reset axes** in the chart toolbar to show the whole pattern again.
+    check: zoomed
   cli: '# Write each candidate''s calculated pattern into its experiment file
 
     python -m edi calc cosio_candidate_a --report human
@@ -405,8 +406,8 @@ steps:
     target: appBar.tab.structure
     check: page:structure
   - title: Compare the moment sizes
-    text: For candidate B, Co1 has **|M|** about 1.55(17) μB and Co2 has **My** about −0.65(34) μB. Single-crystal measurements
-      on Co₂SiO₄ at 2.5 K give 3.87(3) and 3.35(2) μB.
+    text: For candidate B, Co1 has **|M|** about 1.54 μB and Co2 has **My** about −0.67 μB. Single-crystal measurements on
+      Co₂SiO₄ at 2.5 K give 3.87(3) and 3.35(2) μB.
     page: structure
     target: atomSiteMoment.modulus.0
     tab: basic
@@ -434,7 +435,7 @@ steps:
     '
   explain: Both groups allow Mx, My and Mz on Co1 and only My on Co2. In 62.441 the moments of equivalent Co atoms cancel.
     In 62.448 they add up to a net moment. Candidate A gives 3.07 μB for Co1 and 2.540(39) μB for Co2. Candidate B gives
-    1.55(17) and −0.65(34) μB. A fully ordered high-spin Co²⁺ ion has a spin-only reference of about 3 μB. Orbital contributions
+    1.54(17) and −0.67(34) μB. A fully ordered high-spin Co²⁺ ion has a spin-only reference of about 3 μB. Orbital contributions
     and the material affect the measured moment. For comparison, Sazonov et al. measured 3.87(3) and 3.35(2) μB in Co₂SiO₄
     at 2.5 K by single-crystal diffraction. The values from this powder fit differ, but candidate A is closer for both sites.
     The residual and reduced χ² give the direct comparison for this pattern. [Sazonov et al., Acta Cryst. B 65 (2009), Table
@@ -460,24 +461,24 @@ steps:
     target: appBar.tab.analysis
     check: page:analysis
   - title: Choose the candidate
-    text: Candidate A gives reduced χ² 6.69 rather than 62.90 and leaves smaller residuals at the magnetic peaks. Keep candidate
+    text: Candidate A gives reduced χ² 6.69 rather than 62.91 and leaves smaller residuals at the magnetic peaks. Keep candidate
       A in `cosio_candidate_a`. Next is lesson 5.5, Type IV.
     page: analysis
     target: statusBar.fit.values
   cli: 'grep -H _fit_result.reduced_chi_square cosio_candidate_a/analysis/analysis.edi cosio_candidate_b/analysis/analysis.edi
 
     '
-  explain: Candidate A gives reduced χ² 6.69 versus 62.90 for candidate B. The largest absolute residual from 10 to 40° is
+  explain: Candidate A gives reduced χ² 6.69 versus 62.91 for candidate B. The largest absolute residual from 10 to 40° is
     175 counts for A and 1502 for B. These results favor candidate A for the starts used here. It is the known D20 model of
     lesson 5.1.
 results:
 - 'Candidate A, 62.441: reduced χ² 6.69, residual from 10 to 40° between −140 and +175 counts, Co1 3.07 μB and Co2 2.540(39)
   μB.'
-- 'Candidate B, 62.448: reduced χ² 62.90, residual between −151 and +1502 counts, Co1 1.55 μB and Co2 −0.65(34) μB.'
+- 'Candidate B, 62.448: reduced χ² 62.91, residual between −151 and +1502 counts, Co1 1.54 μB and Co2 −0.67(34) μB.'
 - Both fits have 31 free parameters. Candidate A starts from the example, at reduced χ² 36.23; candidate B starts from the
   values A fitted, at 116.32. The choice is candidate A, the model of lesson 5.1.
 - On the command line the candidates are the folders `cosio_candidate_a` and `cosio_candidate_b`, with `_fit_result.reduced_chi_square`
-  about 6.69 and 62.90 in their `analysis/analysis.edi`.
+  about 6.69 and 62.91 in their `analysis/analysis.edi`.
 - Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
   1 in the last digit shown.
 data:

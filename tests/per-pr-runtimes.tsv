@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-10T18:45:49Z
+# measured_utc = 2026-12-11T09:05:20Z
 #
+# Recorded from: picker-durations.log on edi a8a833f0e (one new scoped picker node)
 # Recorded from: final.log (20 scoped catalogue fixed-point nodes; previous bank retained)
 # Recorded from: edi-timings.txt at f5d62ac7b (26 scoped nodes; prior bank retained)
 # Merged task and development runtime inventories by node and fixture key without remeasurement.
@@ -60,6 +61,7 @@
 # Recorded from: focused ADR-0134 grouped WISH calculator round-trip at Edi f165758f4.
 # Recorded from: six scoped Edi CLI cases on a535553ac using the 6f60fd0b9 extension; five expected-red rows await green measurements.
 # Three focused instrument Banks App gates failed on the pre-fix route and remain unmeasured.
+# Recorded from: focused Qt linked-scan progress replay with pytest --durations=0
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -74,12 +76,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315873
+# inventory_python = 315878
 # inventory_cpp = 68
-# inventory_measured = 222285
-# inventory_unmeasured = 93656
+# inventory_measured = 222291
+# inventory_unmeasured = 93655
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119805
+# inventory_pr_python = 119810
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -710,7 +712,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_views
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_embeds_verified_scan_members[False]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_embeds_verified_scan_members[True]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-open]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-progress]
+21.630	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-progress]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[44000-example]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[five-bank-points]
 0.199	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[20-52428800-True]
@@ -1574,7 +1576,7 @@ UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.p
 0.392	tests/integration/cpp/test_ceb6_child_settings.cpp::CeB6 57.387 loads in its quarter-entry magnetic setting
 0.379	tests/integration/cpp/test_ceb6_child_settings.cpp::CeB6 62.450 loads in its quarter-entry magnetic setting
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::A loaded instrument supplies the data-load wavelength after reopen
-UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::Locked instrument identities govern native profile and data-load edits
+UNMEASURED:scoped-native-replay-without-per-case-timing	tests/integration/cpp/test_ceria_instrument_transfer.cpp::Legacy instrument provenance protects the profile and permits calibration edits
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The Birmingham ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ILL ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ISIS ceria calibration transfers to the broadened measurement
@@ -206597,6 +206599,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_phase_scan_class_boundar
 0.470	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-foreign-request]
 0.450	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-reindexed]
 0.480	tests/integration/py/test_plain_data_picker.py::test_load_data_click_and_result_reach_the_initiating_row[True-retargeted-row]
+0.610	tests/integration/py/test_plain_data_picker.py::test_multi_pattern_file_asks_before_loading_into_the_initiating_row
 0.484	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[disconnected-click]
 0.490	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[disconnected-desktop-accept]
 0.470	tests/integration/py/test_plain_data_picker.py::test_picker_observer_rejects_disconnected_and_wrong_target_handlers[disconnected-desktop-open]
@@ -312358,6 +312361,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.000	tests/test_c34_t1a_selector_arity.py::test_unknown_bare_option_refuses_fail_closed
 1.000	tests/test_calc_and_fit_records.py::test_a_fit_records_its_agreement_factors[banks0]
 0.500	tests/test_calc_and_fit_records.py::test_a_fit_records_its_agreement_factors[banks1]
+0.160	tests/test_calc_and_fit_records.py::test_a_refused_calc_creates_no_output
 0.560	tests/test_calc_and_fit_records.py::test_calc_finds_a_bank_as_the_loader_does[  data_]
 0.480	tests/test_calc_and_fit_records.py::test_calc_finds_a_bank_as_the_loader_does[DATA_]
 0.480	tests/test_calc_and_fit_records.py::test_calc_keeps_the_line_ends
@@ -312365,8 +312369,11 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.820	tests/test_calc_and_fit_records.py::test_calc_keeps_what_follows_the_series[_my.note kept\n]
 0.480	tests/test_calc_and_fit_records.py::test_calc_keeps_what_follows_the_series[loop_\n_my.id\n_my.value\n1 2.5\n]
 0.240	tests/test_calc_and_fit_records.py::test_calc_leaves_a_single_crystal_file_alone
+0.270	tests/test_calc_and_fit_records.py::test_calc_saves_its_output_copy_with_only_the_powder_series[folder]
+0.460	tests/test_calc_and_fit_records.py::test_calc_saves_its_output_copy_with_only_the_powder_series[zip]
 0.480	tests/test_calc_and_fit_records.py::test_calc_with_an_estimate_due_writes_only_the_series[grouped]
 0.490	tests/test_calc_and_fit_records.py::test_calc_with_an_estimate_due_writes_only_the_series[single]
+0.210	tests/test_calc_and_fit_records.py::test_calc_with_nothing_to_write_creates_no_output
 1.080	tests/test_calc_and_fit_records.py::test_calc_writes_each_bank_into_its_own_block
 0.340	tests/test_calc_and_fit_records.py::test_independent_fits_leave_no_record_of_one_of_them
 0.490	tests/test_calc_and_fit_records.py::test_the_checksum_skips_excluded_rows

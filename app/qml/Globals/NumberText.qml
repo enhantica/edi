@@ -129,13 +129,13 @@ QtObject {
     }
 
     // A parameter's value as a table cell shows it while it is not edited (the owner, 2026-11-22 and
-    // 2026-12-10): as the project file spells it, unless it has no s.u. to give its digits and more than `digits`
-    // significant ones; then rounded to those. The popup, the hover text and the editor keep every digit.
+    // 2026-12-10): as the project file spells it, unless the file writes no s.u. to give its digits and more than
+    // `digits` significant ones, as for a value tied to a fitted one; then rounded, by its s.u. where it has one. The popup, the hover text and the editor keep every digit.
     function shown(item, digits) {
         if (item === null)
             return "";
         const uncertainty = item.hasUncertainty ? item.uncertainty : 0;
-        return item.fileValue !== "" && (uncertainty > 0 || significantDigitsOf(item.fileValue) <= digits) ? item.fileValue : parameter(item.value, uncertainty, digits);
+        return item.fileValue !== "" && (uncertainty > 0 && item.fileSu !== "" || significantDigitsOf(item.fileValue) <= digits) ? item.fileValue : parameter(item.value, uncertainty, digits);
     }
 
     // Whether `text`, what a cell or a field shows for `item`, is another number than the one stored. A fraction and a size

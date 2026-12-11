@@ -1291,10 +1291,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void filesHoldGsas(int request);
     // checkFilesTogether's answer; not accepted, the refusal has been announced.
     void filesChecked(int request, bool accepted);
-    // A message for the status bar's Messages (Session lists it): a load's account, a removal's links.
+    // A message for the status bar's Messages (Session lists it): a load's account.
     void message(const QString& text);
-    // An information entry for the Messages: why an estimate with the calculated peaks set to auto subtracted or
-    // ignored them (the owner, 2026-10-20).
+    // An information entry for the Messages: a removed structure's links, or why an estimate with the calculated peaks
+    // set to auto subtracted or ignored them (the owner, 2026-10-20).
     void information(const QString& text);
     // The file warnings of a Text-tab state the project took, an accepted apply of `edited` or its undo, each with its
     // file relative to the project. Another file's warnings do not block an apply; Messages lists them until an apply
@@ -1839,10 +1839,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A change the user just made whose calculation has not come back yet. When that calculation is refused and the
     // one before it was not, the change is undone and the reason shown in the message window; a project that cannot
     // be calculated when it opens keeps the text over its chart (the owner, 2026-12-10).
+    struct HeldCopy;
     struct EditCalculation {
         std::size_t undo_base = 0;     // the undo history's length before the action that made the change
         std::uint64_t generation = 0;  // the calculation the change asked for
         bool load = false;             // the change loaded data
+        // The folder a copying load made: removed when the refusal takes the load back, the project's otherwise.
+        std::shared_ptr<HeldCopy> copy;
     };
     std::optional<EditCalculation> edit_calculation_;
     std::size_t action_undo_base_ = 0;
@@ -1985,7 +1988,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Shows a dataset: its projection is read off the GUI thread and applied when ready. `refresh`: again, even
     // when it is the shown one (its results row changed).
     bool viewDataset(int index, bool refresh = false);
-    void refuseDatasetView(std::uint64_t request, int index, const QString& refusal);
+    void refuseDatasetView(std::uint64_t request, int index, const QString& refusal, bool awaited = false);
     // A dataset's projection, read off the GUI thread: its data, the values it is shown with and, while a scan
     // runs, its calculated pattern; or the refusal.
     struct DatasetView {
@@ -2199,6 +2202,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
             owned = false;
         }
     };
+    struct HeldCopy {
+        ScanCopy copy;
+        explicit HeldCopy(ScanCopy&& value) noexcept : copy(std::move(value)) {}
+        HeldCopy(const HeldCopy&) = delete;
+        HeldCopy& operator=(const HeldCopy&) = delete;
+        ~HeldCopy() { copy.transfer(); }  // a calculation that did not refuse leaves it to the project
+    };
     struct PendingLoad {
         int id = 0;
         QString text;
@@ -2316,9 +2326,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     int publishing_load_ = 0;  // the attempt whose publication is running, 0 for none
     int staging_load_ = 0;     // the attempt whose second phase enters the route next; the route takes it once
     // An edit of `load`'s publication applied: its folder is the project's from here, whatever is announced next.
+    // Until its first calculation, the folder rides with that calculation: a refusal undoes the load and removes it.
     void settleApplied(int load) {
         SettlingLoad& settling = settling_loads_[load];
         settling.applied = true;
+        if (settling.copy.owned && edit_calculation_ && edit_calculation_->load && !edit_calculation_->copy)
+            edit_calculation_->copy = std::make_shared<HeldCopy>(std::move(settling.copy));
         settling.copy.transfer();
     }
     void releaseLoadCopy(int load) {

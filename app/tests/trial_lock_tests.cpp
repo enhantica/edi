@@ -32,6 +32,8 @@
 #include "edi/background_estimate.hpp"
 #include "edi/data_load.hpp"
 #include "session.hpp"
+#include "structure_view_controller.hpp"
+#include "structure_view_model.hpp"
 
 namespace edi_app {
 class TrialLockTests : public QObject {
@@ -502,30 +504,44 @@ private slots:
     // Measured data loaded into an open project count as a change: when their first calculation refuses, the load goes
     // back with the message (before, a load's publication was left out of the rule and the data stayed). The project
     // calculates up to 50 degrees; the loaded pattern reaches 165, and V tan + W is negative above about 77.
-    void loadThatStopsTheCalculationIsUndone() {
+    // The LBCO simulation calculating up to 50 degrees, where V tan + W stays positive; the loaded pattern reaches 165, and
+    // above about 77 degrees the width is negative, so the first calculation with the data refuses.
+    static QString refusingSimulationCopy(const QString& dir) {
         const QString root = QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco_simulation/project";
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
         for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
                                      QStringLiteral("experiments")}) {
-            QVERIFY(QDir(dir.path()).mkpath(folder));
+            if (!QDir(dir).mkpath(folder)) return QStringLiteral("cannot make ") + folder;
             for (const QString& name : QDir(root + "/" + folder).entryList({QStringLiteral("*.edi")}, QDir::Files))
-                QVERIFY(QFile::copy(root + "/" + folder + "/" + name, dir.filePath(folder + "/" + name)));
+                if (!QFile::copy(root + "/" + folder + "/" + name, QDir(dir).filePath(folder + "/" + name)))
+                    return QStringLiteral("cannot copy ") + name;
         }
-        QFile file(dir.filePath(QStringLiteral("experiments/hrpt.edi")));
-        QVERIFY(file.open(QIODevice::ReadOnly));
+        QFile file(QDir(dir).filePath(QStringLiteral("experiments/hrpt.edi")));
+        if (!file.open(QIODevice::ReadOnly)) return QStringLiteral("cannot read hrpt.edi");
         QString text = QString::fromUtf8(file.readAll());
         file.close();
         for (const auto& [from, to] : {std::pair{QStringLiteral("_instrument_profile.broad_gauss_u 0.1"), QStringLiteral("_instrument_profile.broad_gauss_u 0")},
                                        std::pair{QStringLiteral("_instrument_profile.broad_gauss_v -0.1"), QStringLiteral("_instrument_profile.broad_gauss_v -1")},
                                        std::pair{QStringLiteral("_instrument_profile.broad_gauss_w 0.1"), QStringLiteral("_instrument_profile.broad_gauss_w 0.8")},
                                        std::pair{QStringLiteral("_data_range.two_theta_max 160"), QStringLiteral("_data_range.two_theta_max 50")}}) {
-            QVERIFY2(text.contains(from), qPrintable(from));
+            if (!text.contains(from)) return QStringLiteral("no line ") + from;
             text.replace(from, to);
         }
-        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return QStringLiteral("cannot write hrpt.edi");
         file.write(text.toUtf8());
-        file.close();
+        return {};
+    }
+    // The files of a folder, by their paths in it.
+    static QStringList filesUnder(const QString& dir) {
+        QStringList out;
+        QDirIterator it(dir, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+        while (it.hasNext()) out << QDir(dir).relativeFilePath(it.next());
+        out.sort();
+        return out;
+    }
+    void loadThatStopsTheCalculationIsUndone() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        if (const QString failed = refusingSimulationCopy(dir.path()); !failed.isEmpty()) QFAIL(qPrintable(failed));
         Session session(nullptr);
         QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
         ProjectViewModel& project = *session.project();
@@ -548,6 +564,101 @@ private slots:
         QVERIFY(model);
         QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
         QCOMPARE(project.undo_history_.size(), steps);
+    }
+    // Several files loaded as separate experiments into a Single-mode project switch Analysis to Joint: a refused
+    // first calculation takes back the experiments and the switch together.
+    void separateLoadThatStopsTheCalculationIsUndone() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        if (const QString failed = refusingSimulationCopy(dir.path()); !failed.isEmpty()) QFAIL(qPrintable(failed));
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const QString pattern = QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye";
+        QVERIFY(QFile::copy(pattern, data.filePath(QStringLiteral("a.xye"))));
+        QVERIFY(QFile::copy(pattern, data.filePath(QStringLiteral("b.xye"))));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCOMPARE(edi::effective_fitting_mode(project.project()), std::string("single"));
+        QCOMPARE(project.project().experiments.size(), std::size_t(1));
+        const std::size_t steps = project.undo_history_.size();
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        QVERIFY(wait_for_load_answered(project, project.loadDatasets(project.experimentModels().value(0),
+            {QUrl::fromLocalFile(data.filePath(QStringLiteral("a.xye"))), QUrl::fromLocalFile(data.filePath(QStringLiteral("b.xye")))},
+            false, false, {})));
+        QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("The data were not loaded")),
+                 qPrintable(refused.at(0).at(0).toString()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCOMPARE(project.project().experiments.size(), std::size_t(1));
+        QCOMPARE(edi::effective_fitting_mode(project.project()), std::string("single"));
+        QCOMPARE(project.undo_history_.size(), steps);
+    }
+    // A scan copied into the project whose first calculation refuses: the load is taken back and its folder removed.
+    void copiedScanThatStopsTheCalculationIsRemoved() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        if (const QString failed = refusingSimulationCopy(dir.path()); !failed.isEmpty()) QFAIL(qPrintable(failed));
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const QString pattern = QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye";
+        QVERIFY(QFile::copy(pattern, data.filePath(QStringLiteral("a.xye"))));
+        QVERIFY(QFile::copy(pattern, data.filePath(QStringLiteral("b.xye"))));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        const QStringList before = filesUnder(dir.path());
+        const std::size_t steps = project.undo_history_.size();
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        QVERIFY(wait_for_load_answered(project, project.loadDatasets(project.experimentModels().value(0),
+            {QUrl::fromLocalFile(data.filePath(QStringLiteral("a.xye"))), QUrl::fromLocalFile(data.filePath(QStringLiteral("b.xye")))},
+            true, true, {})));
+        QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("The data were not loaded")),
+                 qPrintable(refused.at(0).at(0).toString()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCOMPARE(project.undo_history_.size(), steps);
+        QTRY_COMPARE_WITH_TIMEOUT(filesUnder(dir.path()), before, 10000);
+    }
+    // A structure view switched while a fit publishes without the structure's geometry draws that structure's last
+    // frame, shown as not current, and the next publication makes it current (before, the switch showed an empty view
+    // that stayed empty after switching back).
+    void structureShownDuringAFitKeepsItsLastFrame() {
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project")),
+                 qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCOMPARE(project.structureModels().size(), qsizetype(2));
+        StructureViewController view;
+        view.setViewportWidth(400);
+        view.setViewportHeight(400);
+        view.setActive(true);
+        ParameterItem* item = nullptr;
+        for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject()))
+            if (!item && slot.unique_name.ends_with("length_a")) item = project.parameterNamed(QString::fromStdString(slot.unique_name));
+        QVERIFY(item);
+        const double length = item->value();
+        item->setValue(length * 1.001);
+        // The fit's publication of this step: the edited structure's geometry is not computed yet.
+        StructureViewModel* edited = nullptr;
+        StructureViewModel* other = nullptr;
+        for (StructureViewModel* structure : project.structureModels())
+            (structure->structure()->geometry_current() ? other : edited) = structure;
+        QVERIFY(edited);
+        QVERIFY(other);
+        edited->captureScene();
+        QVERIFY(!edited->sceneSource().current);
+        view.setStructure(other);
+        QVERIFY(view.atomCount() > 0);
+        view.setStructure(edited);
+        QVERIFY2(view.atomCount() > 0, "a structure switched to during a fit must draw its last frame");
+        QVERIFY(!view.current());
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(view.current(), 10000);
+        QVERIFY(view.atomCount() > 0);
     }
     void projectOpenedUnableToCalculateKeepsTheChartText() {
         QTemporaryDir dir;
@@ -597,18 +708,18 @@ private slots:
         const std::vector<double>& axis = experiment.data->axis();
         const double last = *std::max_element(axis.begin(), axis.end());
         QSignalSpy refused(&project, &ProjectViewModel::refused);
-        const int row = static_cast<int>(experiment.excluded_regions.size());
+        const std::size_t row = experiment.excluded_regions.size();
         model->excludedRegions()->append();
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
-        QCOMPARE(static_cast<int>(experiment.excluded_regions.size()), row + 1);
+        QCOMPARE(experiment.excluded_regions.size(), row + 1);
         QCOMPARE(experiment.excluded_regions[row]->first.get(), last);
         QCOMPARE(experiment.excluded_regions[row]->second.get(), last);
-        QVERIFY(model->excludedRegions()->setEnd(row, 180.0));
+        QVERIFY(model->excludedRegions()->setEnd(static_cast<int>(row), 180.0));
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         QCoreApplication::processEvents();
         QCOMPARE(refused.size(), 0);
         QCOMPARE(project.project().experiments[0]->excluded_regions[row]->second.get(), 180.0);
-        QVERIFY(model->excludedRegions()->setStart(row, last - 5.0));
+        QVERIFY(model->excludedRegions()->setStart(static_cast<int>(row), last - 5.0));
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         QCoreApplication::processEvents();
         QCOMPARE(refused.size(), 0);

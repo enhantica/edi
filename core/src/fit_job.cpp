@@ -479,12 +479,10 @@ bool FitJob::start(const Project* scan_template) {
             std::optional<FitWorkScope> fit_work;
             const bool whole = kind == "single" || kind == "joint";  // one descent: its statistics end it
             const std::function<void()> unit_ended = [&self] { self->end_work(); };
-            {
-                const FitWorkCallback unit = [&self, &emit, &finishing, whole,
-                                              points = kind == "parametric"](const FitWorkProgress& progress) {
-                    // Of a Joint fit of a scan's points, only what tells its own end.
-                    if (points && progress.total == 0 && progress.stage != FitWorkStage::Jacobian) self->end_work();
-                    else self->note_work(progress);
+            // A scan fitted in parallel shows its file count alone: no one worker's stage tells where the fit is.
+            if (!outcome->scan || (kind != "parametric" && kind != "independent")) {
+                const FitWorkCallback unit = [&self, &emit, &finishing, whole](const FitWorkProgress& progress) {
+                    self->note_work(progress);
                     if (whole && progress.stage == FitWorkStage::Statistics)
                         State::send_finishing(self, emit, finishing);
                 };
