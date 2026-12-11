@@ -534,7 +534,7 @@
     {
       "id": "lesson-3.17",
       "title": "3.17. A sample with an instrument file",
-      "description": "Load a provided instrument file with a sample, locked, and fit only the sample's broadening",
+      "description": "Load a provided instrument file with a sample and fit only the sample's broadening",
       "project": "temporary",
       "start": "aside",
       "completion": [

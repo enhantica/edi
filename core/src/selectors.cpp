@@ -120,7 +120,7 @@ std::vector<std::string> applicable_fitting_modes(const Project& project) {
 }
 
 void select_peak_profile(ExperimentBase& experiment, const std::string& token) {
-    if (std::string refusal = profile_lock_refusal(experiment); !refusal.empty()) {
+    if (std::string refusal = profile_change_refusal(experiment); !refusal.empty()) {
         throw std::invalid_argument(refusal);
     }
     const BeamModeEnum mode = experiment.effective_beam_mode();

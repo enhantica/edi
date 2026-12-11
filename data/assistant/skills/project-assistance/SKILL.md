@@ -66,7 +66,7 @@ the state and go on.
 
 Create an experiment before loading measured data into it (`ui:experiments.create`).
 Create comes first in each Create, Load ▾, Duplicate row. Measured data loads from
-the experiment's own row in the Experiments table: Load data… in its Data file
+the experiment's own row in the Experiments table: Load ▾ in its Datasets
 cell opens Measured data, then From file…
 (`ui:experiments.load.dataFile`). Load ▾ on Experiment (`ui:experiments.load`) loads
 a complete experiment (`ui:experiments.load.experimentFile`), not measured data.

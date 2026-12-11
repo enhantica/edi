@@ -730,7 +730,7 @@ def assert_values(case, fields, block, receiver):
             )
         if tag in OFFSET_TAGS:
             assert tag not in reported, (
-                f'{case.name} must keep the offset {tag} outside source locks.'
+                f'{case.name} must keep the offset {tag} outside the source record.'
             )
             if token(receiver, tag):
                 assert actual.endswith('()') == token(receiver, tag).endswith('()'), (
@@ -791,9 +791,6 @@ def assert_replaced(case, root, accepted, error, saved):
     )
     assert token(block, '_instrument_file.bank') == case.expected_bank, (
         f'{case.name} must record the identifier of the selected source bank.'
-    )
-    assert token(block, '_instrument_file.locked') == 'yes', (
-        f'{case.name} must lock the chosen source.'
     )
     fields = expected_fields(case)
     assert_values(case, fields, block, experiment_block(root / 'before'))

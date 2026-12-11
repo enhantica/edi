@@ -20,7 +20,7 @@ simulation: choose its type, and the start, end and step of the range its patter
 
 ## Its data
 
-**Load data…** in the experiment's File cell reads a plain text file with two or three columns,
+**Load ▾** in the experiment's Datasets cell reads a plain text file with two or three columns,
 `x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
 experiment and time of flight in µs for a time-of-flight one. The file dialog shows `.xye`, `.xy`,
 `.dat`, `.txt` and `.csv` files, NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), or all files.
@@ -48,7 +48,7 @@ reads them too, and both command lines fit projects that use them. The example
 and fits it as the pattern held in the project.
 
 A NeXus file whose signal has two dimensions holds a series, one pattern per row. When you choose one
-with **Load data… → From file…**, edi asks whether to load all its patterns for a sequential fit or the
+with **Load → From file…**, edi asks whether to load all its patterns for a sequential fit or the
 first pattern only. All patterns turn the experiment into a scan with one point per row. This needs a
 project holding only that experiment; with several experiments only the first pattern can be loaded.
 **Copy data into the project** copies the file, under `scans/<name>/` once the project is saved;

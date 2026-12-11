@@ -23,8 +23,8 @@ Grid {
     property int experimentIndex: -1
     // Create experiment's selectors: the type the new experiment will take (ProjectViewModel.setNewExperimentType).
     property bool creating: false
-    // A loaded or locked instrument belongs to its experiment type.
-    readonly property bool calibrated: !creating && experiment !== null && (experiment.instrumentLock === "locked" || experiment.instrumentFile !== "" || experiment.resolutionTable)
+    // A loaded instrument belongs to its experiment type.
+    readonly property bool calibrated: !creating && experiment !== null && (experiment.instrumentFile !== "" || experiment.resolutionTable)
     // The type axes may change while nothing measured is held: a calculation grid, or a single crystal with no
     // reflections loaded yet.
     readonly property bool editable: creating ? project !== null : experiment !== null && experiment.calculationOnly && !calibrated

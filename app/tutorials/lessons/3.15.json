@@ -68,7 +68,7 @@
         },
         {
           "title": "Open the standard's instrument menu",
-          "text": "Click **None** in the **Instrument file** cell of **standard**.",
+          "text": "Click **Load** in the **Instrument file** cell of **standard**.",
           "page": "experiment",
           "target": "experiments.loadInstrument.0",
           "check": "menu:experiments.instrument.export",

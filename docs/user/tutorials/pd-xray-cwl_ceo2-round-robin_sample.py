@@ -3,7 +3,7 @@
 # # A sample with an instrument file: CeO₂ size-strain round robin, laboratory X-ray
 #
 # A user is given the instrument file of the diffractometer and never fits the standard: the file
-# sets the instrument, locked, and only the sample's own terms are fitted. This tutorial starts
+# sets the instrument, fixed, and only the sample's own terms are fitted. This tutorial starts
 # from `lemans.irf`, the file the first part,
 # [pd-xray-cwl_ceo2-round-robin](pd-xray-cwl_ceo2-round-robin.ipynb), exports. It runs on its own:
 # the collection holds that file with this case's entries, as
@@ -47,7 +47,7 @@ broadened = project.structures['broadened']
 # ## Define the experiment
 #
 # A new experiment takes the instrument file before its first observations. The instrument
-# arrives locked.
+# arrives fixed.
 
 # %%
 sample = edi.ExperimentFactory.from_scratch(
@@ -77,7 +77,7 @@ for order in range(6):
     terms.append(term)
 sample.background_terms = terms
 project.experiments.add(sample)
-print(sample.instrument_file, sample.instrument_locked)
+print(sample.instrument_file)
 
 # %% [markdown]
 # ## Fit the sample's scale, zero, cell and background

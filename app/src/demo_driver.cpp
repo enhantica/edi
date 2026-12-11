@@ -249,7 +249,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t2-01-instrument-cw", open_cli_project("pd-neut-cwl_cosio-d20_start-1")
                                                  + QStringList{experiment, basic, "group.instrument"}});
     steps_.push_back({"t2-02-linked-structure", {"group.linked_structure"}});
-    steps_.push_back({"t2-03-experiment-extras-peak", {basic, "expand:group.peak_profile", "peak_profile.cutoff_widths"}});
+    steps_.push_back({"t2-03-experiment-extras-peak", {extras, "expand:group.peak_profile", "peak_profile.cutoff_widths"}});
     steps_.push_back({"t2-04-analysis-slider", {analysis, basic, "parameters.row.0"}});
     // The Report page's Text tab holds the report's own settings, not the project's CIF, so nothing is scrolled to.
     steps_.push_back({"t2-05-report-text",
@@ -829,7 +829,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t17-76-free-header-fixed", {"parameters.freeHeader.fixed"}});
     // Clear returns to Home with no project (ADR-0017 §13).
     steps_.push_back({"t17-77-reset", {"appBar.button.reset"}});
-    // 8: a created experiment's Load data… button, left-aligned under Data file.
+    // 8: a created experiment's Load button, left-aligned under Datasets.
     steps_.push_back({"t17-24-load-data", start + open_example("pd-neut-cwl_cosio-d20")
                                               + QStringList{experiment, basic, "expand:group.experiments", "experiments.create", "choose:Create"}});
     steps_.push_back({"t17-24b-load-data-dark", {"theme:dark"}});
@@ -881,7 +881,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     // The instrument resolution views beside their siblings, in every icon style, light and dark (edi ADR-0129; the
     // owner, 2026-12-05): the experiments table's Instrument file column before and after a FullProf file loads, its
-    // menu, the Peak profile · Instrument group locked and unlocked beside the Instrument and Background groups, and the
+    // menu, the Peak profile · Instrument group beside the Instrument and Background groups, and the
     // TOF group. EDI_DEMO_INSTRUMENT_DIR names the .irf files. Run only when asked (`--demo-only instrument-`).
     if (only.startsWith(QLatin1String("instrument-"))) {
         const QString irf = qEnvironmentVariable("EDI_DEMO_INSTRUMENT_DIR");
@@ -898,16 +898,14 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 steps_.push_back({name + "2-menu", {"experiments.instrument.0"}});
                 steps_.push_back({name + "3-instrument", {"key:Escape", "expand:group.instrument"}});
                 steps_.push_back({name + "4-background", {"expand:group.background"}});
-                steps_.push_back({name + "5-peak-locked", {"expand:group.peak_profile"}});
-                steps_.push_back({name + "6-peak-unlocked", {"peak.instrumentLock", "choose:Unlocked"}});
+                steps_.push_back({name + "5-peak", {"expand:group.peak_profile"}});
                 // Folded again, so the next style's table is on screen.
                 steps_.push_back({name + "x-restore",
-                                  {"peak.instrumentLock", "choose:Locked", "fold:group.peak_profile", "fold:group.background",
-                                   "fold:group.instrument", "wait-settled"},
+                                  {"fold:group.peak_profile", "fold:group.background", "fold:group.instrument", "wait-settled"},
                                   {}, {}, {}, {}, false});
             }
         }
-        // Time of flight: σ, γ and α β rows under a locked FullProf Res=5 file.
+        // Time of flight: σ, γ and α β rows under a FullProf Res=5 file.
         steps_.push_back({"instrument-y-tof", QStringList{"theme:light", "preference:iconStyle=ed-solid"} +
                                                   open_cli_project("pd-neut-tof_si-sepd") +
                                                   QStringList{experiment, basic, "load-instrument:" + irf + "/respol.irf",
@@ -932,6 +930,10 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 steps_.push_back({name + "3-loaded", {"instrumentBanks.ok", "wait-settled", "banks.name.2", "wait-settled"}});
                 steps_.push_back({name + "4-menu", {"banks.loadInstrument.0"}});
                 steps_.push_back({name + "5-undone", {"key:Escape", "appBar.button.undo", "wait-settled"}});
+                // An experiment without data: its empty Datasets and Instrument file cells.
+                steps_.push_back({name + "6-empty", {"expand:group.experiments", "wait-settled", "experiments.create", "choose:Create", "wait-settled"}});
+                steps_.push_back({name + "7-removed", {"appBar.button.undo", "wait-settled"}});
+                steps_.back().capture = false;
                 first = false;
             }
         }
@@ -1478,11 +1480,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     if (only.startsWith(QLatin1String("examplecheck-"))) {
         steps_.push_back({"examplecheck-1-opened",
                           QStringList{"resize:1480x800", "home.start", "expand:group.examples"} +
-                              open_example("pd-neut-tof_ncaf-wish-5bank_synthetic-100p")});
+                              open_example("pd-neut-tof_y2cugamn4o12-wish_scan-32p")});
         steps_.push_back({"examplecheck-2-experiment", {"appBar.tab.experiment", basic}});
         steps_.push_back({"examplecheck-3-stacked", {"mainArea.tab.stacked"}});
     }
-    // An experiment without data shows Load data… in its row: its menu, open, from a fresh start
+    // An experiment without data shows Load in its row: its menu, open, from a fresh start
     // (`--demo-only datamenu-`).
     if (only.startsWith(QLatin1String("datamenu-"))) {
         steps_.push_back({"datamenu-1-open", QStringList{"resize:1480x800", "home.start", "expand:group.examples"} +

@@ -176,7 +176,7 @@ ExperimentWorkflowSession {
         } else if (data.kind === "regions") {
             directBeamRegion(experiment);
         } else if (data.kind === "background") {
-            compare(actual[0], "auto", "Replacing held points enables automatic background");
+            compare(actual[0], held[0], "Estimating new points preserves the prior background mode");
             verify(actual[1].length >= 2 && JSON.stringify(actual[1]) !== JSON.stringify(held[1]),
                    "The checked background step computes a new envelope for the observations");
         } else {
@@ -775,7 +775,8 @@ ExperimentWorkflowSession {
             compare(experiment.backgroundEstimateMode, before.roles.backgroundEstimateMode,
                     "Unchecking background preserves the prior estimate mode");
         } else {
-            compare(experiment.backgroundEstimateMode, "auto", "Automatic background selects the saved Auto mode");
+            compare(experiment.backgroundEstimateMode, before.roles.backgroundEstimateMode,
+                    "The automatic load estimate preserves the experiment's background mode");
             verify(Probe.rows(experiment.background).length >= 2, "Automatic background places a fitted envelope");
         }
         if (data.tag === "scale")
@@ -1042,8 +1043,8 @@ ExperimentWorkflowSession {
                 waitForD20(project);
                 const loaded = project.currentExperiment;
                 directBeamRegion(loaded);
-                compare(loaded.backgroundEstimateMode, "auto",
-                        "The silent initial load computes background for the new observations");
+                compare(loaded.backgroundEstimateMode, before.roles.backgroundEstimateMode,
+                        "The silent initial load preserves the prior background mode");
                 const background = parameters(loaded).background;
                 verify(background.length >= 2 && JSON.stringify(background) !== JSON.stringify(before.roles.background),
                        "The silent initial load computes a new background envelope");
@@ -1059,14 +1060,17 @@ ExperimentWorkflowSession {
                         "The silent batch adds both requested separate experiments");
                 const loaded = Probe.rows(project.experiments).map(row => row.experiment);
                 verify(loaded.some(experiment => !experiment.calculationOnly &&
-                       measured(experiment).length > 1000 && experiment.backgroundEstimateMode === "auto"),
-                       "The silent batch applies automatic background to its D20 pattern");
+                       measured(experiment).length > 1000 && experiment.backgroundEstimateMode === "manual" &&
+                       Probe.rows(experiment.background).length >= 2),
+                       "The silent batch estimates the D20 background once and leaves it in Manual");
                 return;
             }
             const experiment = project.currentExperiment;
             verify(!experiment.calculationOnly, "A silent single-file load installs the measurements");
-            compare(experiment.backgroundEstimateMode, "auto",
-                    "The silent path enables or retains automatic background");
+            compare(experiment.backgroundEstimateMode, "manual",
+                    "The silent single-file load keeps the new experiment in Manual");
+            verify(Probe.rows(experiment.background).length >= 2,
+                   "The silent single-file load still estimates a background envelope");
             if (data.tag !== "file")
                 return;
             compare(Probe.rows(experiment.excludedRegions).length, 1,

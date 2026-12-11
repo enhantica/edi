@@ -342,9 +342,7 @@ int main(int argc, char** argv) {
     if (argc >= 2 && std::string_view(argv[1]) == "instrument") {
         constexpr std::string_view instrument_usage =
             "Usage: edi instrument load PROJECT EXPERIMENT FILE [--bank N]\n"
-            "       edi instrument save PROJECT EXPERIMENT FILE\n"
-            "       edi instrument lock PROJECT EXPERIMENT\n"
-            "       edi instrument unlock PROJECT EXPERIMENT\n";
+            "       edi instrument save PROJECT EXPERIMENT FILE\n";
         if (argc == 3 && std::string_view(argv[2]) == "--help") {
             std::cout << instrument_usage;
             return 0;
@@ -352,15 +350,13 @@ int main(int argc, char** argv) {
         const std::string_view action = argc >= 3 ? std::string_view(argv[2]) : std::string_view();
         const bool load = action == "load" && (argc == 6 || (argc == 8 && std::string_view(argv[6]) == "--bank"));
         const bool save = action == "save" && argc == 6;
-        // The native route (ADR-0129): an experiment's own fitted instrument locked for a sample fit, and unlocked.
-        const bool lock = (action == "lock" || action == "unlock") && argc == 5;
-        if (!load && !save && !lock) {
+        if (!load && !save) {
             std::cerr << instrument_usage;
             return 2;
         }
         try {
-            // Loading or locking changes the project, which is saved in place, so it must be a project folder.
-            if ((load || lock) && edi::is_project_archive(argv[3])) {
+            // Loading changes the project, which is saved in place, so it must be a project folder.
+            if (load && edi::is_project_archive(argv[3])) {
                 throw std::invalid_argument("instrument " + std::string(action) + " needs a project folder, not an archive");
             }
             auto project = edi::load_project(argv[3]);
@@ -376,14 +372,7 @@ int main(int argc, char** argv) {
                 if (experiment == nullptr) {
                     throw std::invalid_argument(std::string("the project has no experiment '") + argv[4] + "'");
                 }
-                if (lock) {
-                    if (action == "lock") {
-                        edi::lock_instrument(*experiment);
-                    } else {
-                        edi::unlock_instrument_file(*experiment);
-                    }
-                    edi::save_project_as(project, project.path);
-                } else if (load) {
+                if (load) {
                     edi::load_initial_instrument(*experiment, edi::read_instrument_file(argv[5]),
                                                  argc == 8 ? std::string(argv[7]) : std::string());
                     edi::save_project_as(project, project.path);
