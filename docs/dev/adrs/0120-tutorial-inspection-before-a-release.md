@@ -48,7 +48,7 @@ same class kept coming back in lessons not yet looked at.
    geometry in both frames.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
    When no arrow fits otherwise, the card may lie over the toolbar, filters, labels and bar buttons its step does not
-   use. When no fixed arrow fits even there, the card stays clear of the highlighted target and keeps its outline. In tight space,
+   use, and then over other rows of the target's table or the empty space of its dialog. When no fixed arrow fits even there, the card stays clear of the highlighted target and keeps its outline. In tight space,
    the card can scroll. The walk records the missing arrow as a placement failure.
    The **Free** and **Fixed** options are clickable across the popup, with the text inset inside the row.
    Empty space inside a modeless tool can hold the card if the tool's title, controls, labels and populated results
