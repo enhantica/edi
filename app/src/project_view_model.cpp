@@ -12605,11 +12605,10 @@ QString ProjectViewModel::stageScan(const edi::Project& staged, StagedScan& scan
     const bool single = !run.single_file.empty();
     if (single && run.identity.empty()) run.identity = templateIdentityOf(staged);
     // The save rounds the template's values. Results current for the template stay current for the one saved.
-    const bool carried = !single && scanProcessed() && !run.identity.empty() && scan.listing->run().identity == run.identity;
     bool moved = false;
-    if (carried && !scan_session_->outOfDate([this] { return templateIdentityOf(scanTemplateOrModel()); })) {
+    if (!single && scanProcessed() && !run.identity.empty() && !scan_session_->outOfDate([this] { return templateIdentityOf(scanTemplateOrModel()); })) {
         std::string identity = ScanSession::templateIdentity(staged);
-        moved = identity != run.identity;
+        moved = identity != scan.listing->run().identity;
         run.identity = std::move(identity);
     }
     if (!run.identity.empty() && !scan.listing->run().invalid &&
