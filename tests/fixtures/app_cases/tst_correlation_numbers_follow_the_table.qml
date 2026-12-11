@@ -60,7 +60,8 @@ Item {
             }
             tryVerify(() => chart.labels.length >= 2, 10000);
             verify(!chart.namesShown);
-            const rows = AppState.analysisRows;
+            // The table's own rows, as it filters them.
+            const rows = findChild(parameters, "parameters.list").sourceModel;
             verify(rows !== null);
 
             // The parameter furthest down the unfiltered table, so filtering renumbers it.
