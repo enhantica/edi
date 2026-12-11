@@ -12057,6 +12057,14 @@ void ProjectViewModel::undo() {
     // removed or renamed since) leaves it in place, with the refusal as the message. A fit's undo can drop
     // its own entry on the way (its start state is gone once restored), so only a record still there goes.
     const std::size_t depth = undo_history_.size();
+    // The change whose calculation is still due is the step going back: set aside, so the edit that puts the step
+    // back does not count it as an earlier action's, which would end its loads as loaded.
+    std::optional<EditCalculation> due;
+    if (edit_calculation_ && depth == edit_calculation_->undo_base + 1) due = std::exchange(edit_calculation_, std::nullopt);
+    // A refused Undo, whichever way it returns, leaves it waiting for its calculation.
+    const auto keep_due = qScopeGuard([self, &due] {
+        if (self && due && !self->edit_calculation_) self->edit_calculation_ = std::move(due);
+    });
     bool undone = false;
     QString edited;  // a Text-tab apply's file, when that is what goes back
     const auto restore = [this](const edi::Edit& edit, bool structural) {
@@ -12280,6 +12288,14 @@ void ProjectViewModel::undo() {
     if (retired_) return;
     if (undone && undo_history_.size() == depth) {
         undo_history_.pop_back();
+    }
+    // That change went back: its loads end here, not loaded, and a copied folder goes with them, so the calculation
+    // of the project put back answers none of them.
+    if (due && undone && undo_history_.size() < depth) {
+        if (due->copy) due->copy->copy.release();
+        QMetaObject::invokeMethod(
+            this, [self, loads = due->loads] { if (self) self->settleLoads(loads, false); }, Qt::QueuedConnection);
+        due.reset();
     }
     syncUndo();
     // A Text-tab edit taken back: the file's warnings are those of the state restored.
