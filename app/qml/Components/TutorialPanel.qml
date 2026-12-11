@@ -2327,9 +2327,11 @@ Popup {
     // toolbar's ChartToolButton).
     function press(control) {
         const table = control instanceof TableRow ? control.ListView.view as DataTable : null;
-        if (table !== null)
+        if (table !== null) {
+            // As a click on the row does: the page that holds the current row is told too.
             table.currentIndex = control.index;
-        else if (typeof control.click === "function")
+            table.rowActivated(control.index);
+        } else if (typeof control.click === "function")
             control.click();
         else if (typeof control.clicked === "function")
             control.clicked();
