@@ -60,6 +60,8 @@ class TestWebServer : public QObject {
     Q_INVOKABLE void hold(const QString& path) { holding_.append(path); }
     // Requests for paths starting with `prefix` get no answer, not even a status, until release.
     Q_INVOKABLE void stall(const QString& prefix) { stalling_.append(prefix); }
+    // Removes the downloaded file at the local address `file`, as if it went after it was read; true when it did.
+    Q_INVOKABLE bool removeLocal(const QString& file) { return QFile::remove(QUrl(file).toLocalFile()); }
     // Finishes every answer waiting, and holds nothing more.
     Q_INVOKABLE void release() {
         holding_.clear();

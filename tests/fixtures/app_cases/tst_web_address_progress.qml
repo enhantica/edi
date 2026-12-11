@@ -42,6 +42,23 @@ TestCase {
     property bool cancelWhenReading: false
     property var reading: null
     property bool everShown: false
+    // The downloaded file, removed once it was read when asked.
+    property string downloaded: ""
+    property bool removeOnRead: false
+    property bool removed: false
+    Connections {
+        target: dialog.search
+        function onFileReady(kind, file) {
+            test.downloaded = file;
+        }
+    }
+    Connections {
+        target: Session.project
+        function onDownloadsRead(request) {
+            if (test.removeOnRead && test.downloaded !== "")
+                test.removed = server.removeLocal(test.downloaded);
+        }
+    }
     Connections {
         target: dialog
         function onReadingChanged() {
@@ -87,6 +104,9 @@ TestCase {
         cancelWhenReading = false;
         reading = null;
         everShown = false;
+        downloaded = "";
+        removeOnRead = false;
+        removed = false;
         server.sendsSize = true;
         seriesSpy.clear();
         counted.clear();
@@ -235,6 +255,18 @@ TestCase {
         loadAfterCancel();
         compare(Session.project.structures.count, structures + 1, "only the later structure was added");
         compare(Session.project.experiments.rowCount(), experiments, "no experiment was added");
+    }
+
+    // A refusal is worded from what the reading found: the downloaded file is gone by the time it is said.
+    function test_a_refusal_is_worded_without_opening_the_file_again() {
+        const experiments = Session.project.experiments.rowCount();
+        server.serveText("/x/thing.edi", madeUpStructure("thing", 4.3));
+        removeOnRead = true;
+        start("experiment", "/x/thing.edi");
+        tryVerify(() => dialog.error !== "", 10000, "the experiment is refused");
+        verify(removed, "the file was removed before the load");
+        verify(dialog.error.indexOf("thing.edi holds a structure.") === 0, dialog.error);
+        compare(Session.project.experiments.rowCount(), experiments);
     }
 
     function test_cancel_while_a_structure_is_read() {
