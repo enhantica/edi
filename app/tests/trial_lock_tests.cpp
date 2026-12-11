@@ -20,6 +20,7 @@
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "engine_setup.hpp"
+#include "experiment_models.hpp"
 #include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
 #include "parameter_item.hpp"
@@ -493,6 +494,40 @@ private slots:
         QCoreApplication::processEvents();
         QCOMPARE(refused.size(), 0);
         QCOMPARE(project.project().experiments[0]->peak.broad_gauss_w->value.get(), -10.0);
+    }
+    // A new excluded region starts with no width at the end of the measured range, so typing either bound first leaves
+    // data to calculate. It started at the previous region's end before, and typing its far end (180°) then excluded
+    // every remaining point and the change was undone.
+    void aNewExcludedRegionStartsAtTheEndOfTheData() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        ExperimentViewModel* model = project.experimentModels().value(0);
+        QVERIFY(model);
+        const edi::ExperimentBase& experiment = *project.project().experiments[0];
+        const std::vector<double>& axis = experiment.data->axis();
+        const double last = *std::max_element(axis.begin(), axis.end());
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        const int row = static_cast<int>(experiment.excluded_regions.size());
+        model->excludedRegions()->append();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCOMPARE(static_cast<int>(experiment.excluded_regions.size()), row + 1);
+        QCOMPARE(experiment.excluded_regions[row]->first.get(), last);
+        QCOMPARE(experiment.excluded_regions[row]->second.get(), last);
+        QVERIFY(model->excludedRegions()->setEnd(row, 180.0));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCoreApplication::processEvents();
+        QCOMPARE(refused.size(), 0);
+        QCOMPARE(project.project().experiments[0]->excluded_regions[row]->second.get(), 180.0);
+        QVERIFY(model->excludedRegions()->setStart(row, last - 5.0));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCoreApplication::processEvents();
+        QCOMPARE(refused.size(), 0);
+        QCOMPARE(project.project().experiments[0]->excluded_regions[row]->first.get(), last - 5.0);
+        QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
     }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
     // ADR-0126's defaults), and one Undo takes all of it back.
