@@ -159,11 +159,72 @@ def test_calc_leaves_a_single_crystal_file_alone(tmp_path: Path) -> None:
     for path in (crystal, powder):
         path.write_text(path.read_text() + AUTHORED)
     before = {path: path.read_bytes() for path in root.rglob('*') if path.is_file()}
-    _edi('calc', root)
+    # Six powder points and the three measured reflections, each calculated.
+    assert _edi('calc', root)['n_points'] == '9'
     after = {path: path.read_bytes() for path in root.rglob('*') if path.is_file()}
     assert after.keys() == before.keys()
     assert {path for path in before if after[path] != before[path]} == {powder}
     assert SERIES.sub('', powder.read_text()) == before[powder].decode()
+
+
+SINGLE = MIXED.parent / 'single'
+
+
+def _tree(root: Path) -> dict[Path, bytes]:
+    return {
+        path.relative_to(root): path.read_bytes() for path in root.rglob('*') if path.is_file()
+    }
+
+
+def _calc_into(source: Path, output: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, '-m', 'edi', 'calc', str(source), '--output', str(output)],
+        env={**os.environ, 'OMP_NUM_THREADS': '2'},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+@pytest.mark.parametrize('form', ['folder', 'zip'])
+def test_calc_saves_its_output_copy_with_only_the_powder_series(tmp_path: Path, form: str) -> None:
+    source = tmp_path / 'mixed'
+    shutil.copytree(MIXED, source)
+    archive = form == 'zip'
+    if archive:
+        command = ['export', str(source), '-o', str(tmp_path / 'mixed.zip')]
+        subprocess.run([sys.executable, '-m', 'edi', *command], check=True, timeout=60)
+        source = tmp_path / 'mixed.zip'
+    before = source.read_bytes() if archive else _tree(source)
+    output = tmp_path / 'kept'
+    result = _calc_into(source, output)
+    assert result.returncode == 0, result.stderr[-500:]
+    assert (source.read_bytes() if archive else _tree(source)) == before
+    assert '_data_calc' in (output / 'experiments/powder.edi').read_text()
+    assert '_data_calc' not in (output / 'experiments/bank.edi').read_text()
+
+
+def test_calc_with_nothing_to_write_creates_no_output(tmp_path: Path) -> None:
+    output = tmp_path / 'kept'
+    result = _calc_into(SINGLE, output)
+    assert result.returncode == 0, result.stderr[-500:]
+    assert not output.exists()
+
+
+def test_a_refused_calc_creates_no_output(tmp_path: Path) -> None:
+    # A 40 40 40 reflection lies beyond the wavelength's reach: the single crystal cannot be
+    # calculated, after the powder was.
+    source = tmp_path / 'mixed'
+    shutil.copytree(MIXED, source)
+    crystal = source / 'experiments/bank.edi'
+    crystal.write_text(crystal.read_text().replace('\n4 1 3 ', '\n40 40 40 '))
+    before = _tree(source)
+    output = tmp_path / 'kept'
+    result = _calc_into(source, output)
+    assert result.returncode != 0
+    assert not output.exists()
+    assert _tree(source) == before
 
 
 @pytest.mark.parametrize('banks', [('east',), ('east', 'west')])
