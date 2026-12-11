@@ -185,11 +185,11 @@ private slots:
     void saveAsLandsAfterASingleFitThenAScan() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
-        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_latp-bm01_scan/project"));
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_latp_scan-4f/project"));
         const QString folder = root.filePath(QStringLiteral("project"));
         for (const auto& relative : {"project.edi", "structures/alpo4_c2221.edi", "structures/alpo4_p63mc.edi",
-                                     "structures/latp.edi", "experiments/bm01.edi", "experiments/bm01_scan/latp_240.dat",
-                                     "experiments/bm01_scan/latp_241.dat", "experiments/bm01_scan/latp_242.dat",
+                                     "structures/latp.edi", "experiments/bm01.edi", "experiments/bm01_scan/latp_288.dat",
+                                     "experiments/bm01_scan/latp_296.dat", "experiments/bm01_scan/latp_304.dat",
                                      "experiments/bm01_scan/latp_312.dat", "analysis/analysis.edi"}) {
             const auto target = QDir(folder).filePath(QString::fromUtf8(relative));
             QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
