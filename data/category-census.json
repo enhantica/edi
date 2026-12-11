@@ -8242,6 +8242,16 @@
       "not_storage": "a linked structure's weight fraction, derived from the model on each read"
     },
     {
+      "member": "MagneticReflectionCount::kept",
+      "type": "std::size_t",
+      "not_storage": "a linked structure's magnetic reflections, counted on each read"
+    },
+    {
+      "member": "MagneticReflectionCount::all",
+      "type": "std::size_t",
+      "not_storage": "a linked structure's magnetic reflections, counted on each read"
+    },
+    {
       "member": "CrystalliteQuantity::item",
       "type": "std::string",
       "not_storage": "a derived result: a shape model's crystallite value with its s.u."
