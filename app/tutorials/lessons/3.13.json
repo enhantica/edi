@@ -42,7 +42,7 @@
         },
         {
           "title": "Save as a NeXus file",
-          "text": "Choose **As NeXus file…**. A NeXus file is one HDF5 file that holds the whole project.",
+          "text": "Choose **As NeXus file…** A NeXus file is one HDF5 file that holds the whole project.",
           "page": "project",
           "target": "project.saveAs.h5",
           "tab": "basic",
@@ -72,7 +72,7 @@
         },
         {
           "title": "Open a project file",
-          "text": "Choose **Open project zip…**. Its file dialog lists `.zip` and `.h5` projects.",
+          "text": "Choose **Open project zip…** Its file dialog lists `.zip` and `.h5` projects.",
           "page": "project",
           "target": "project.load.zip",
           "tab": "basic",
@@ -109,7 +109,7 @@
         },
         {
           "title": "Save the project",
-          "text": "Click **Save** to write the fitted values back into `lbco.h5`. Next: lesson 3.14, **3.14. Ikeda-Carpenter profile**, in **Home › Tutorials**.",
+          "text": "Click **Save** to write the fitted values back into `lbco.h5`. Next: lesson **3.14. Ikeda-Carpenter profile**, in **Home › Tutorials**.",
           "page": "analysis",
           "target": "appBar.button.save"
         }

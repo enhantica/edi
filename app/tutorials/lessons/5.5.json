@@ -192,7 +192,7 @@
         },
         {
           "title": "Save as a project folder",
-          "text": "Choose **As project folder…**. In the file dialog that opens, save the project as a new folder named `nio_type_iv`.",
+          "text": "Choose **As project folder…** In the file dialog that opens, save the project as a new folder named `nio_type_iv`.",
           "page": "project",
           "target": "project.saveAs.folder",
           "check": "menu-closed:project.saveAs.folder;saved-as:nio_type_iv",
@@ -215,7 +215,7 @@
         },
         {
           "title": "Open the saved folder",
-          "text": "Choose **Open project folder…**. In the file dialog that opens, pick the `nio_type_iv` folder you saved and open it.",
+          "text": "Choose **Open project folder…** In the file dialog that opens, pick the `nio_type_iv` folder you saved and open it.",
           "page": "project",
           "target": "project.load.folder",
           "check": "menu-closed:project.load.folder;opened:nio_type_iv",

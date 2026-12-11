@@ -475,7 +475,7 @@ steps:
   callouts:
   - title: Compare the La uncertainty
     text: 'The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against more than 10 Å² before the tie. Ba B iso has left
-      this table: it follows La and is no longer a free parameter. Next: lesson 3.6, **3.6. Peak profile and asymmetry**,
+      this table: it follows La and is no longer a free parameter. Next: lesson **3.6. Peak profile and asymmetry**,
       in **Home › Tutorials**.'
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso

@@ -592,7 +592,7 @@ steps:
   - title: Read the sizes per reflection
     text: 'The **Reflections** table now gives each reflection **LVol** and **LArea**, the volume- and area-weighted sizes
       it sees in nm, and its apparent strain. 2 0 0, along a, sees about 116 nm LVol; 0 2 0, along b, about 60 nm; 0 0 2,
-      along c, about 91 nm. Next: lesson 3.17, **3.17. A sample with an instrument file**, in **Home › Tutorials**.'
+      along c, about 91 nm. Next: lesson **3.17. A sample with an instrument file**, in **Home › Tutorials**.'
     page: experiment
     target: reflections.list
     tab: info

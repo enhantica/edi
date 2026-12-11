@@ -218,8 +218,8 @@ steps:
   - cli
   callouts:
   - title: Check the aliases
-    text: '**Aliases** stays empty (0): sharing needs no aliases. Without sharing, you would name each bank''s coefficient
-      here, such as **x11_2** for bank 2.'
+    text: '**Aliases** stays empty: sharing needs no aliases. Without sharing, you would name each bank''s coefficient here,
+      such as **x11_2** for bank 2.'
     page: analysis
     target: aliases.list
     tab: extras
@@ -237,7 +237,7 @@ steps:
   - cli
   callouts:
   - title: Check the constraints
-    text: '**Constraints** stays empty (0) too. Without sharing, you would write one row for each bank, such as `x11_2 = x11_1`.'
+    text: '**Constraints** stays empty too. Without sharing, you would write one row for each bank, such as `x11_2 = x11_1`.'
     page: analysis
     target: constraints.list
     tab: extras
@@ -271,7 +271,8 @@ steps:
   - title: Read the fit results
     expectChi2: 30.27
     text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6570 before
-      this fit).
+      this fit). **Used** is lower than **Measured** because the fit leaves out the weakest reflections. Rint reads **undefined**
+      because no equivalent reflections are merged.
     page: analysis
     target: fit.results.list
   - title: Close the fit results

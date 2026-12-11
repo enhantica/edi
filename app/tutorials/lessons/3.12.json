@@ -41,7 +41,7 @@
         },
         {
           "title": "Choose the web address",
-          "text": "Choose **From web address…**. A window asks for an address.",
+          "text": "Choose **From web address…** A window asks for an address.",
           "page": "experiment",
           "target": "experiments.load.dataAddress",
           "tab": "basic",

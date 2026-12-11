@@ -34,7 +34,7 @@
         },
         {
           "title": "Save as a project folder",
-          "text": "Choose **As project folder…**.",
+          "text": "Choose **As project folder…**",
           "page": "project",
           "target": "project.saveAs.folder",
           "check": "menu-closed:project.saveAs.folder",

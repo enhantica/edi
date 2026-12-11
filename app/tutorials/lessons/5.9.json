@@ -82,7 +82,7 @@
         },
         {
           "title": "Read the two-arm result",
-          "text": "**Overall status** shows **Success** and Rwp is about 5.49%. FullProf gives 5.52%. Close the results with **OK**.",
+          "text": "**Overall status** shows **Success** and the fit stops after 1 iteration with Rwp about 5.49%. FullProf gives 5.52%. Close the results with **OK**.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed",
@@ -143,7 +143,7 @@
         },
         {
           "title": "Compare the fits",
-          "text": "Rwp is again about 5.49%, so these data do not need the second arm. Close the results with **OK**. Next: lesson 5.10, **5.10. Refine four patterns for a W-type hexaferrite**, in **Home › Tutorials**.",
+          "text": "Rwp is again about 5.49%, so these data do not need the second arm. Close the results with **OK**. Next: lesson **5.10. Refine four patterns for a W-type hexaferrite**, in **Home › Tutorials**.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed",

@@ -144,7 +144,7 @@
         },
         {
           "title": "Open magnetic symmetry analysis",
-          "text": "Under **Magnetic symmetry analysis**, click **Magnetic symmetry analysis…**. The dialog opens on **k: Γ (0, 0, 0)**, the k this lesson supplies, and shows the magnetic groups of cosio for it as a graph of boxes.",
+          "text": "Under **Magnetic symmetry analysis**, click **Magnetic symmetry analysis…** The dialog opens on **k: Γ (0, 0, 0)**, the k this lesson supplies, and shows the magnetic groups of cosio for it as a graph of boxes.",
           "page": "structure",
           "target": "spaceGroup.magneticAnalysis",
           "check": "shown:magnetic.toolbar",
