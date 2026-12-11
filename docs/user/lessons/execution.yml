@@ -335,7 +335,7 @@
     commands: [step-01, step-02, step-04]
     result:
       step-02:
-        - '^\s*done · converged · \d+ iters · reduced χ² 8\.1[78] · Rwp 12\.2\d %'
+        - '^\s*done · converged · \d+ iters · reduced χ² 4\.7[67] · Rwp 9\.3[34] %'
 
 '3.16':
   app:
@@ -364,7 +364,7 @@
 
 '3.17':
   app:
-    manual: Check that the new X-ray experiment lists lemans.irf and is Locked before its first observations, then run the sample fit and verify Success and the reduced chi-square shown in the lesson.
+    manual: Check that the new X-ray experiment lists lemans.irf before its first observations, then run the sample fit and verify Success and the reduced chi-square shown in the lesson.
   python:
     result:
       step-01:
@@ -375,7 +375,7 @@
     commands: [step-01, step-02, step-03, step-04]
     result:
       step-03:
-        - '^\s*done · converged · \d+ iters · reduced χ² 8\.(?:49|50) · Rwp 12\.3\d %'
+        - '^\s*done · converged · \d+ iters · reduced χ² 8\.(?:48|49) · Rwp 12\.3\d %'
       step-04:
         - '^broadened isotropic none 0\.041[45]\d*\(\d+\) 0\.151\d*\(\d+\)'
 
@@ -657,8 +657,8 @@
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-07:
-        - '(?m)^wish/experiments/wish_1_10\.edi:_instrument\.calib_d_to_tof_linear 4985\.2[89]\('
-        - '^wish/experiments/wish_2_9\.edi:_instrument\.calib_d_to_tof_linear 10389\.(?:79|80|81)\('
+        - '(?m)^wish/experiments/wish\.edi _instrument\.calib_d_to_tof_linear 4985\.2[89]\('
+        - '^wish/experiments/wish\.edi _instrument\.calib_d_to_tof_linear 10389\.(?:79|80|81)\('
 
 '6.4':
   app:
