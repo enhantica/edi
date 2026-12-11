@@ -508,3 +508,97 @@ def test_every_output_that_exists_is_refused_alike(
     assert f'--output {output} already exists: give a new folder' in result.stderr
     assert {path: _state(path) for path in before} == before
     assert output.is_symlink() == (kind == 'symlink')
+
+
+def _fit_that(monkeypatch: pytest.MonkeyPatch, during, code: int = 0) -> None:
+    """Stand in for the fit itself: run `during(project)` and end with `code`."""
+
+    def run(project, *_, **__):
+        during(project)
+        return code
+
+    monkeypatch.setattr(cli, '_run_machine', run)
+    monkeypatch.setattr(cli, '_run_human', run)
+
+
+@pytest.mark.parametrize('arrival', ['file', 'empty', 'project'])
+def test_fit_output_keeps_what_appears_while_it_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, arrival: str
+) -> None:
+    # The fit works in a private copy; the output path is only ever written by the final rename,
+    # which refuses whatever appeared there meanwhile and leaves it as it is.
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    output = tmp_path / 'run'
+
+    def arrive(project) -> None:
+        assert not output.exists()
+        assert Path(project.location).parent == tmp_path
+        if arrival == 'project':
+            _saved_as_loaded(source, output)
+        else:
+            output.mkdir()
+            if arrival == 'file':
+                (output / 'check.txt').write_text('kept\n')
+
+    _fit_that(monkeypatch, arrive)
+    expected_before = _tree(source)
+    assert cli.main(['fit', str(source), '--output', str(output)]) != 0
+    arrived = _tree(output)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['one', 'run']
+    assert _tree(source) == expected_before
+    if arrival == 'file':
+        assert arrived == {Path('check.txt'): b'kept\n'}
+    elif arrival == 'empty':
+        assert arrived == {}
+
+
+def test_fit_output_beside_a_recovery_folder_used_as_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A folder a save left as name.edi-save-previous opens as a project; fitting it into `name`
+    # must not touch it.
+    source = _project(tmp_path / 'run.edi-save-previous', ('east',), 'single')
+    before = _tree(source)
+    _fit_that(monkeypatch, lambda _: None)
+    assert cli.main(['fit', str(source), '--output', str(tmp_path / 'run')]) == 0
+    assert _tree(source) == before
+    assert (tmp_path / 'run/project.edi').is_file()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['run', 'run.edi-save-previous']
+
+
+@pytest.mark.parametrize(('scan', 'kept'), [(False, False), (True, True)])
+def test_a_cancelled_fit_keeps_an_output_only_for_a_scan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, scan: bool, kept: bool
+) -> None:
+    # A cancelled scan keeps its finished files in the output to resume from; any other cancelled
+    # fit leaves nothing.
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    monkeypatch.setattr(cli, '_is_scan', lambda _: scan)
+    _fit_that(monkeypatch, lambda _: None, code=cli._EXIT_CANCELLED)
+    assert cli.main(['fit', str(source), '--output', str(tmp_path / 'run')]) == cli._EXIT_CANCELLED
+    assert (tmp_path / 'run').exists() == kept
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['one', 'run'][: 1 + kept]
+
+
+def test_two_calcs_into_one_output_leave_one_whole_project(tmp_path: Path) -> None:
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    output = tmp_path / 'kept'
+    command = [sys.executable, '-m', 'edi', 'calc', str(source), '--output', str(output)]
+    runs = [
+        subprocess.Popen(
+            command,
+            env={**os.environ, 'OMP_NUM_THREADS': '1'},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for _ in range(2)
+    ]
+    results = [(run.wait(timeout=60), run.stderr.read()) for run in runs]
+    codes = sorted(code for code, _ in results)
+    assert codes[0] == 0
+    assert codes[1] != 0
+    assert any(f'--output {output} already exists' in error for _, error in results)
+    assert edi.Project.load(output).experiments['east'].data is not None
+    assert '_data_calc' in (output / 'experiments/east.edi').read_text()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['kept', 'one']

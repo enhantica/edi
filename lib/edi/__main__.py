@@ -38,6 +38,8 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import ctypes
+import errno
 import json
 import math
 import os
@@ -475,8 +477,26 @@ def run_fit(args: argparse.Namespace) -> int:
     # resumes exactly as a real one would). Every dry fit runs there, so whatever a fit writes
     # lands there, and the save below is skipped under --dry. The reports carry numbers and
     # status, never paths; the human header's project name is taken from the original argument.
+    try:
+        return _fit_and_keep(args)
+    finally:
+        _drop_stage(args)
+
+
+def _drop_stage(args: argparse.Namespace) -> None:
+    """Remove fit's private copy if it was not published, and the folders made for it."""
+    staged = getattr(args, 'staged', None)
+    if staged is not None and staged.exists():
+        shutil.rmtree(staged, ignore_errors=True)
+        for folder in getattr(args, 'made', []):
+            if folder.is_dir() and not any(folder.iterdir()):
+                folder.rmdir()
+
+
+def _fit_and_keep(args: argparse.Namespace) -> int:
     with contextlib.ExitStack() as stack:
         project = _open(args)
+        name = Path(args.output if args.staged is not None else args.project).name
         # Linked data is checked, from the cache or downloaded once, by the fit itself (ADR-0130).
         if args.dry:
             project._dry_run_into(
@@ -486,20 +506,33 @@ def run_fit(args: argparse.Namespace) -> int:
 
         with _CancelOnSigint():
             if args.report == 'human':
-                code = _run_human(project, verbosity, Path(args.project).name)
+                code = _run_human(project, verbosity, name)
             else:
                 code = _run_machine(project, verbosity, stream=args.stream)
         if code == _EXIT_CANCELLED:
-            print(_resume_hint(project, dry=args.dry), file=sys.stderr)
+            print(
+                _resume_hint(project, dry=args.dry, output=args.output if args.staged else None),
+                file=sys.stderr,
+            )
         # Persist the fitted project by default (results and the pre-fit snapshot are already in
         # the model). The human channel narrates the save; the machine channel writes silently,
         # keeping stdout the versioned record and nothing else. Under --dry this is skipped. A
         # cancelled fit (exit 130) saves nothing.
         if code == 0 and not args.dry:
-            if args.report == 'human':
+            if args.report == 'human' and args.staged is not None:
+                print(f"Saving project to '{args.output}'")
+                project._save_silent()
+            elif args.report == 'human':
                 project.save()
             else:
                 project._save_silent()
+        # With --output everything was written into the private copy, which becomes the output
+        # now, in one rename that never replaces anything. A cancelled scan keeps its finished
+        # files there to resume from; any other cancelled or failed fit leaves no output.
+        if args.staged is not None and (
+            code == 0 or (code == _EXIT_CANCELLED and _is_scan(project))
+        ):
+            _rename_no_replace(args.staged, str(args.output))
         return code
 
 
@@ -538,12 +571,17 @@ def _exit_code(outcome: object) -> int:
     return _EXIT_CANCELLED if getattr(outcome, 'status', None) == edi.FitStatus.CANCELLED else 0
 
 
-def _resume_hint(project: edi.Project, *, dry: bool) -> str:
+def _resume_hint(project: edi.Project, *, dry: bool, output: str | None = None) -> str:
     """The stderr line a cancelled run ends with: what was kept and how to continue."""
     if not _is_scan(project):
         return 'edi fit: cancelled - the project was left unchanged.'
     if dry:
         return 'edi fit: cancelled - a --dry run keeps nothing; the project was left unchanged.'
+    if output is not None:
+        return (
+            f'edi fit: cancelled - every finished file is kept in {output}; run '
+            f'"python -m edi fit {output}" to resume from the next file.'
+        )
     return (
         'edi fit: cancelled - every finished file is kept; run the same command again to resume '
         'from the next file.'
@@ -876,21 +914,26 @@ def _run_machine(project: edi.Project, verbosity, *, stream: bool) -> int:
 
 
 def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
-    """Load the command's project; with --output, save it there first, so every write lands there.
+    """Load the command's project; with --output, work in a private copy beside it.
 
     A .zip project (edi ADR-0052) is never a command's output: without --output nothing is written
     back, as under --dry, and its archive is left as it was (Project.save() in Python rewrites it).
-    Calc passes ``save_output=False``: it makes its copy privately and publishes it when finished.
+    With --output, fit saves the project into a private folder beside the output and works there;
+    run_fit publishes that folder as the output once, at the end. Calc passes
+    ``save_output=False``: it makes its own copy.
     """
+    args.staged = None
+    args.made = []
+    if getattr(args, 'output', None) and not args.dry:
+        # Before anything is read, and alike whether or not calc has a pattern to keep: a single
+        # crystal writes nothing, but an --output it could not use is still refused.
+        _check_output(str(args.output), args.project)
     project = edi.Project.load(args.project)
     if getattr(args, 'output', None) and not args.dry:
         if save_output:
-            # Only into a new folder, never over an input; saved where it will live.
-            _check_output(str(args.output), args.project)
-            _make_parents(str(args.output))
-            _claim_output(str(args.output))
-            project._save_as_silent(args.output)
-            args.project = args.output
+            args.made = _make_parents(str(args.output))
+            args.staged = _private_folder(str(args.output))
+            project._save_as_silent(str(args.staged))
     elif Path(args.project).suffix.lower() == '.zip' and not args.dry:
         print(
             f'edi {args.command}: {args.project} is an archive; nothing is written back '
@@ -961,7 +1004,7 @@ def run_magnetic(args: argparse.Namespace) -> int:
     if args.output is None:
         project.save()
     else:
-        project.save_as(args.output)
+        _save_as_new(project, args.output)
     for name in result['added']:
         print(f'Added {name}')
     for name in result['without_intensity']:
@@ -1051,15 +1094,58 @@ def _check_output(output: str, source: str) -> None:
 
 _EXISTS = '--output {output} already exists: give a new folder'
 
+_RENAME_NOREPLACE = 1  # Linux renameat2
+_RENAME_EXCL = 4  # macOS renamex_np
+_AT_FDCWD = -100
 
-def _claim_output(output: str) -> Path:
-    """Create the --output folder, refusing a path that appeared since it was checked."""
+
+def _rename_no_replace(source: Path, output: str) -> None:
+    """Move the finished folder to --output, refusing if anything is there by now.
+
+    The rename itself refuses, so nothing at the path is ever replaced, emptied or removed, and
+    on a refusal the path is never touched again.
+    """
     target = Path(output).absolute()
+    if os.name == 'nt':
+        try:
+            source.rename(target)  # Windows never renames over an existing entry
+        except FileExistsError:
+            raise ValueError(_EXISTS.format(output=output)) from None
+        return
+    libc = ctypes.CDLL(None, use_errno=True)
+    paths = (os.fsencode(source), os.fsencode(target))
+    if sys.platform == 'darwin':
+        result = libc.renamex_np(*paths, ctypes.c_uint(_RENAME_EXCL))
+    else:
+        result = libc.renameat2(
+            _AT_FDCWD, paths[0], _AT_FDCWD, paths[1], ctypes.c_uint(_RENAME_NOREPLACE)
+        )
+    if result == 0:
+        return
+    code = ctypes.get_errno()
+    if code in {errno.EEXIST, errno.ENOTEMPTY}:
+        raise ValueError(_EXISTS.format(output=output))
+    raise OSError(code, os.strerror(code), str(target))
+
+
+def _save_as_new(project: edi.Project, output: Path) -> None:
+    """Save As a folder that must not exist: saved privately beside it, then moved there.
+
+    The rename never replaces what appeared at the path meanwhile. A .zip or .h5 is one file,
+    written by Save As itself.
+    """
+    if output.suffix.lower() in {'.zip', '.h5'}:
+        project.save_as(output)
+        return
+    print(f"Saving project to '{output}'")
+    _make_parents(str(output))
+    staged = _private_folder(str(output))
     try:
-        target.mkdir()
-    except FileExistsError:
-        raise ValueError(_EXISTS.format(output=output)) from None
-    return target
+        project._save_as_silent(str(staged))
+        _rename_no_replace(staged, str(output))
+    finally:
+        if staged.exists():
+            shutil.rmtree(staged, ignore_errors=True)
 
 
 def _make_parents(output: str) -> list[Path]:
@@ -1096,24 +1182,6 @@ def _source_state(source: str) -> tuple:
     return tuple((str(path), path.stat().st_size, path.stat().st_mtime_ns) for path in files)
 
 
-def _publish(staged: Path, output: str) -> None:
-    """Make the finished copy the --output folder, which must still not exist.
-
-    The empty folder made here holds the path; the rename then puts the copy in its place, and
-    fails if anything was written into that folder meanwhile.
-    """
-    target = _claim_output(output)
-    try:
-        if os.name == 'nt':
-            # Windows cannot rename over a folder, even an empty one.
-            target.rmdir()
-        staged.replace(target)
-    except BaseException:
-        if target.is_dir() and not any(target.iterdir()):
-            target.rmdir()
-        raise
-
-
 def _calc_written(args: argparse.Namespace, documents: dict) -> str:
     """What calc's human line says it wrote. A single crystal's intensities are never written."""
     if args.dry:
@@ -1127,10 +1195,6 @@ def run_calc(args: argparse.Namespace) -> int:
     # experiment's data.intensity_calc), never computed alongside, so the record and the
     # written series can only describe what the facade actually did.
     started = time.perf_counter()
-    if getattr(args, 'output', None) and not args.dry:
-        # Before anything is read, and alike whether or not there is a pattern to keep: a single
-        # crystal writes nothing, but an --output it could not use is still refused.
-        _check_output(str(args.output), args.project)
     state = _source_state(args.project) if getattr(args, 'output', None) and not args.dry else ()
     project = _open(args, save_output=False)
     output = None if args.dry else getattr(args, 'output', None)
@@ -1245,7 +1309,7 @@ def _calc(
             pending.append((index, experiment.name, values))
     documents = _write_series(project, blocks, targets, pending, staged)
     if staged is not None:
-        _publish(staged, args.output)
+        _rename_no_replace(staged, str(args.output))
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
     if getattr(args, 'report', 'machine') == 'human':
