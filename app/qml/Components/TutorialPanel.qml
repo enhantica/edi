@@ -2725,7 +2725,9 @@ Popup {
             if (control)
                 controls.push({
                     name,
-                    rect: ItemLocator.visibleRect(control)
+                    rect: ItemLocator.visibleRect(control),
+                    // A card for one of a bar's own buttons may lie over the rest of the bar.
+                    yields: item !== null && (name === "mainArea.tab.correlations" ? item !== control : panel.isWithin(item, control))
                 });
         }
         // A tab introduces its contents. A cell or field can also be read alongside the other values in its table or grid.
@@ -2738,7 +2740,8 @@ Popup {
         if (context)
             controls.push({
                 name: context.objectName,
-                rect: ItemLocator.visibleRect(context)
+                rect: ItemLocator.visibleRect(context),
+                yields: name.startsWith("sideBar.tab.")
             });
         // Protect the displayed project name. The editable metadata Title is protected when a step uses it.
         const heading = ItemLocator.find(window, "project.name") as TextInput;
