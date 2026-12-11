@@ -84,7 +84,7 @@ def observe_fallible_core(prefix, output, core_observed, probe_defined):
         replacements = {}
         for spelling in spellings:
             matches = observed_function_symbols(defined, probe_defined, 'edi', spelling)
-            if len(matches) > 1 and spelling != 'load_project':
+            if len(matches) > 1 and spelling not in ('load_project', 'save_project_as'):
                 raise RuntimeError(
                     'Every fallible observation must delegate one actual core boundary'
                 )
@@ -95,6 +95,10 @@ def observe_fallible_core(prefix, output, core_observed, probe_defined):
                     # libc++ demangles with an inline namespace between std and function.
                     callback = signature.partition('function<void (')[2]
                     role = '_sourced_mode' if ' const&, ' in callback else '_mode'
+                if spelling == 'save_project_as' and len(matches) > 1:
+                    signature = run([str(prefix / 'bin/llvm-cxxfilt'), symbol]).strip()
+                    # The overload that reports the results a save migrated.
+                    role = '_migrated' if 'vector<' in signature else ''
                 alias = (
                     ('_' if sys.platform == 'darwin' else '')
                     + 'transaction_real_'
@@ -127,13 +131,18 @@ def observe_fallible_core(prefix, output, core_observed, probe_defined):
         for line in symbols.splitlines()
         if line.split() and line.split()[-1].lstrip('_').startswith('ZN6crysta12save_projectE')
     ]
-    if len(names) != 1:
+    # The plain writer, and the one that also reports the results it migrated.
+    targets = {}
+    for name in names:
+        signature = run([str(prefix / 'bin/llvm-cxxfilt'), name]).strip()
+        role = '_migrated' if 'vector<' in signature else ''
+        targets[name] = ('_' if sys.platform == 'darwin' else '') + 'transaction_native_write' + role
+    if not names or len(set(targets.values())) != len(names):
         raise RuntimeError('The write refusal must reach exactly the delegated SDK writer')
-    target = ('_' if sys.platform == 'darwin' else '') + 'transaction_native_write'
     subprocess.run(
         [
             str(prefix / 'bin/llvm-objcopy'),
-            '--redefine-sym=' + names[0] + '=' + target,
+            *(f'--redefine-sym={old}={new}' for old, new in targets.items()),
             str(adapter),
         ],
         check=True,
@@ -141,7 +150,7 @@ def observe_fallible_core(prefix, output, core_observed, probe_defined):
     subprocess.run(
         [str(prefix / 'bin/llvm-ar'), 'r', str(core_observed), str(adapter)], check=True
     )
-    io_names[names[0]] = target
+    io_names.update(targets)
     return io_names
 
 
@@ -233,6 +242,7 @@ def observe_publication_files(prefix, command, output, observer, native):
     for receiver, method in [
         ('publication_copy', 'copy'),
         ('publication_copy_file', 'copy_file'),
+        ('publication_copy_file_throwing', 'copy_file'),
         ('publication_rename', 'rename'),
         ('publication_hard_link', 'create_hard_link'),
     ]:
@@ -331,6 +341,7 @@ def browser_staging_source(root):
         'void observe_browser_serialization(const QString& kind, const QString& folder,\n'
         '    bool recovery, Image& staged, QString& failure, bool& ready) {\n'
         '    const int job = 0;\n'
+        '    const QString name = QStringLiteral("project.zip");  // a .zip, not a .h5\n'
         '    auto* previous = browserStage; browserStage = &staged;\n'
         '    struct Reset { Image* previous; ~Reset() { browserStage = previous; } };\n'
         '    Reset reset{previous};\n'

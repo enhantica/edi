@@ -590,6 +590,17 @@ extern "C" bool publication_copy_file(const std::filesystem::path& source,
     if (result) sealAfterCopy(QString::fromStdString(target.string()));
     return result;
 }
+// The overload that throws instead of reporting through an error code.
+extern "C" bool publication_copy_file_throwing(const std::filesystem::path& source,
+                                               const std::filesystem::path& target,
+                                               std::filesystem::copy_options options) {
+    ownerCoreAttempt();
+    sealBeforeCopy(QString::fromStdString(source.string()),
+                   QString::fromStdString(target.string()));
+    const bool result = std::filesystem::copy_file(source, target, options);
+    if (result) sealAfterCopy(QString::fromStdString(target.string()));
+    return result;
+}
 extern "C" void publication_copy(const std::filesystem::path& source,
                                  const std::filesystem::path& target,
                                  std::filesystem::copy_options options, std::error_code& error) {

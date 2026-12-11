@@ -1861,8 +1861,10 @@ edi::Project transaction_real_load_project_sourced_mode(const std::string&, edi:
     TRANSACTION_SYMBOL(transaction_real_load_project_sourced_mode);
 extern "C" void transaction_real_save_project(const edi::Project&, const std::string&);
 extern "C" void transaction_real_save_project_as(edi::Project&, const std::string&);
+extern "C" void transaction_real_save_project_as_migrated(edi::Project&, const std::string&,
+                                                         std::vector<std::string>&);
 extern "C" bool transaction_real_adopt_saved_values(edi::Project&, const std::string&);
-extern "C" bool transaction_real_adopt_saved_project(edi::Project&, const std::string&);
+extern "C" bool transaction_real_adopt_saved_project(edi::Project&, const std::string&, std::vector<std::string>*);
 extern "C" bool transaction_real_save_report_settings(const edi::Project&, const std::string&);
 namespace edi {
 Project load_project(const std::string& path, const WarningSink& warnings) {
@@ -1892,17 +1894,24 @@ void save_project_as(Project& p, const std::string& path) {
     transaction_real_save_project_as(p, path);
     sealAfterCore(QString::fromStdString(path));
 }
+void save_project_as(Project& p, const std::string& path, std::vector<std::string>& migrated) {
+    fallibleBoundary("save_project_as");
+    ownerCoreAttempt();
+    sealBeforeCore();
+    transaction_real_save_project_as_migrated(p, path, migrated);
+    sealAfterCore(QString::fromStdString(path));
+}
 bool adopt_saved_values(Project& p, const std::string& path) {
     fallibleBoundary("adopt_saved_values");
     return transaction_real_adopt_saved_values(p, path);
 }
-bool adopt_saved_project(Project& p, const std::string& path) {
+bool adopt_saved_project(Project& p, const std::string& path, std::vector<std::string>* rewritten) {
     fallibleBoundary("adopt_saved_project");
     if (lateFault == "readback") {
         const auto hidden = path + ".held-readback";
         std::filesystem::rename(path, hidden);
         try {
-            const bool answer = transaction_real_adopt_saved_project(p, path);
+            const bool answer = transaction_real_adopt_saved_project(p, path, rewritten);
             std::filesystem::rename(hidden, path);
             return answer;
         } catch (...) {
@@ -1910,7 +1919,7 @@ bool adopt_saved_project(Project& p, const std::string& path) {
             throw;
         }
     }
-    return transaction_real_adopt_saved_project(p, path);
+    return transaction_real_adopt_saved_project(p, path, rewritten);
 }
 bool save_report_settings(const Project& p, const std::string& path) {
     fallibleBoundary("save_report_settings");
@@ -1919,11 +1928,12 @@ bool save_report_settings(const Project& p, const std::string& path) {
 }
 }  // namespace edi
 edi::PdDataBase transaction_real_read_scan_dataset(const std::string&, const std::string&,
-                                                 edi::BeamModeEnum)
+                                                 edi::BeamModeEnum, const edi::InstrumentPreset&)
     TRANSACTION_SYMBOL(transaction_real_read_scan_dataset);
 #undef TRANSACTION_SYMBOL
 namespace edi {
-PdDataBase read_scan_dataset(const std::string& dir, const std::string& file, BeamModeEnum mode) {
+PdDataBase read_scan_dataset(const std::string& dir, const std::string& file, BeamModeEnum mode,
+                             const InstrumentPreset& known) {
     if (QThread::currentThread() != QCoreApplication::instance()->thread()) {
         std::unique_lock lock(readMutex);
         if (holdRead) {
@@ -1933,20 +1943,31 @@ PdDataBase read_scan_dataset(const std::string& dir, const std::string& file, Be
                 throw std::runtime_error("The controlled dataset read was not released");
         }
     }
-    return transaction_real_read_scan_dataset(dir, file, mode);
+    return transaction_real_read_scan_dataset(dir, file, mode, known);
 }
 }  // namespace edi
-extern "C" void transaction_native_write(const crysta::Project& p, const std::string& path) {
+namespace {
+template <class Write>
+void nativeWrite(const std::string& path, const Write& write) {
     ++nativeSaveAttempts;
     if (!lateFault.isEmpty()) {
         ++nativeWrites;
         if (lateFault == "second-write" && nativeWrites == 2)
             throw std::runtime_error("Independent second delegated write refusal");
     }
-    crysta::save_project(p, path);
+    write();
     captureSavePolicy(QString::fromStdString(path));
     if (!lateFault.isEmpty() && nativeWrites == 1)
         firstPublished = image(QString::fromStdString(path));
+}
+}  // namespace
+extern "C" void transaction_native_write(const crysta::Project& p, const std::string& path) {
+    nativeWrite(path, [&] { crysta::save_project(p, path); });
+}
+// The save that also reports the results it migrated.
+extern "C" void transaction_native_write_migrated(const crysta::Project& p, const std::string& path,
+                                                  std::vector<std::string>& migrated) {
+    nativeWrite(path, [&] { crysta::save_project(p, path, migrated); });
 }
 bool boundary_available() { return browser; }
 void boundary_open(WebStorage*, const QString&, const QString& root,
