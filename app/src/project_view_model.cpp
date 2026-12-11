@@ -6476,6 +6476,8 @@ void ProjectViewModel::publishLoadPlan(int id, const LoadNotes& notes, const QSt
         try {
             const int outer = std::exchange(publishing_load_, id);
             const auto done = qScopeGuard([self, outer] { if (self) self->publishing_load_ = outer; });
+            // One action: the load, the switch to Joint it makes and its folder are undone together on a refusal.
+            const PublicationScope publication(*this);
             if (plan.publish) (void)plan.publish(plan, notes);
         } catch (const std::exception& problem) {
             releaseLoadCopy(id);  // nothing if the publication had applied: the project holds it then
@@ -6529,6 +6531,7 @@ bool ProjectViewModel::completePlanNow(LoadPlan plan) {
         return false;
     }
     if (!self || retired_) return false;
+    const PublicationScope publication(*this);  // one action with what it switches, as a staged load
     return plan.publish && plan.publish(plan, notes);
 }
 
@@ -11342,8 +11345,15 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
         result.applied = *applied;
         // A change the user made to a project that calculates, data loaded into it included: its calculation decides
         // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
-        if (result.applied && !restoring && !applying_view_ && !scan_projection && !calculation_refused_)
-            edit_calculation_ = EditCalculation{action_undo_base_, preview_->newest_request(), load != 0};
+        if (result.applied && !restoring && !applying_view_ && !scan_projection && !calculation_refused_) {
+            // A later edit of the same action, such as the switch to Joint after a load, keeps what the load holds.
+            EditCalculation next{action_undo_base_, preview_->newest_request(), load != 0, nullptr};
+            if (edit_calculation_ && edit_calculation_->undo_base == action_undo_base_) {
+                next.load = next.load || edit_calculation_->load;
+                next.copy = std::move(edit_calculation_->copy);
+            }
+            edit_calculation_ = std::move(next);
+        }
         // A load's publication applied: its copied folder is the project's from here, whatever is announced next
         // (edi ADR-0126, the copy's states).
         if (result.applied && load != 0) settleApplied(load);
@@ -13242,6 +13252,7 @@ void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QStrin
             const bool loaded = edit.load || std::holds_alternative<LoadedData>(self->undo_history_.back());
             self->undo();
             if (!self || self->retired_ || self->undo_history_.size() != edit.undo_base) return;
+            if (edit.copy) edit.copy->copy.release();
             self->announceRefused(
                 loaded ? ProjectViewModel::tr("The data were not loaded, as the pattern cannot be calculated with them: %1")
                              .arg(reason)
