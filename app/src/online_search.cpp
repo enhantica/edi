@@ -373,7 +373,7 @@ void OnlineSearch::search() {
         return;
     }
     loadJournals();
-    const int generation = ++generation_;
+    const int generation = nextGeneration();
     message_.clear();
     detail_.clear();
     unreachable_ = false;
@@ -886,12 +886,18 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
 
 void OnlineSearch::cancelLoads() {
     // Every request in flight ends here: it neither writes nor reports (edi ADR-0069 operations).
-    ++generation_;
+    nextGeneration();
     setBusy(false);
 }
 
+int OnlineSearch::nextGeneration() {
+    stop_->stop();
+    stop_ = std::make_shared<FetchStop>();
+    return ++generation_;
+}
+
 void OnlineSearch::reset() {
-    ++generation_;
+    nextGeneration();
     pending_ids_.clear();
     total_ = -1;
     loading_more_ = false;
@@ -973,7 +979,9 @@ void OnlineSearch::loadJournals() {
     const QStringList bases = enabled ? sources_->urlsOf(collection) : QStringList();
     if (bases.isEmpty()) return;
     journals_requested_ = true;
-    fetchFrom(bases, QStringLiteral("journal-abbreviations.json"), [this](const QByteArray& bytes, const QString& error, bool) {
+    // Read once for the session, so no search's Cancel stops it.
+    fetch_from(this, network_, bases, QStringLiteral("journal-abbreviations.json"), edi::online::kMetadataBytes,
+               [this](const QByteArray& bytes, const QString& error, bool) {
         if (!error.isEmpty()) {
             qCInfo(lcSearch, "journal abbreviations not read: %s", qPrintable(error));
             return;
@@ -1091,11 +1099,11 @@ void OnlineSearch::withIndex(const QStringList& bases, const std::function<void(
 }
 
 void OnlineSearch::fetch(const QUrl& url, const Bytes& done, std::uint64_t limit) {
-    fetch_url(this, network_, url, limit, done);
+    fetch_url(this, network_, url, limit, done, {}, stop_);
 }
 void OnlineSearch::fetchFrom(const QStringList& bases, const QString& path, const Bytes& done, std::uint64_t limit,
                              const std::function<void(qint64, qint64)>& progress) {
-    fetch_from(this, network_, bases, path, limit, done, progress);
+    fetch_from(this, network_, bases, path, limit, done, progress, stop_);
 }
 
 // A file checked against the size and digest its index records. One that disagrees may come from a collection
@@ -1114,6 +1122,8 @@ void OnlineSearch::fetchToFile(const QStringList& bases, const QString& path, lo
         const QPointer<OnlineSearch> self(this);
         // Told a few times a second; a closed window or a newer request stops the download.
         const auto wanted = std::make_shared<std::atomic<bool>>(true);
+        // Cancel ends the transfer at its next piece, and nothing is checked or kept after it.
+        const int key = stop_->on_stop([wanted] { *wanted = false; });
         const DownloadGoing going = [self, wanted, name, generation = generation_,
                                      told = std::chrono::steady_clock::time_point{}](qint64 received, qint64 total) mutable {
             const auto now = std::chrono::steady_clock::now();
@@ -1126,10 +1136,15 @@ void OnlineSearch::fetchToFile(const QStringList& bases, const QString& path, lo
             }
             return wanted->load();
         };
-        run_in_background([self, path, bytes, digest, name, into, done, going] {
+        run_in_background([self, path, bytes, digest, name, into, done, going, wanted, key, stop = stop_] {
             const edi::online::FileReply reply = download_watched(path.toStdString(), into, edi::online::body_bound(bytes), going);
             QString problem;
             bool unreachable = false;
+            if (!wanted->load()) {
+                QFile::remove(QString::fromStdString(into));
+                QMetaObject::invokeMethod(QCoreApplication::instance(), [stop, key] { stop->forget(key); }, Qt::QueuedConnection);
+                return;
+            }
             if (!reply.ok) {
                 problem = QString::fromStdString(reply.error);
                 unreachable = reply.outage;
@@ -1140,8 +1155,9 @@ void OnlineSearch::fetchToFile(const QStringList& bases, const QString& path, lo
                 problem = tr("%1 does not match the digest the index records").arg(name);
             }
             if (!problem.isEmpty()) QFile::remove(QString::fromStdString(into));
-            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, problem, unreachable, into, done] {
-                if (!self) return;
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, problem, unreachable, into, done, stop, key] {
+                stop->forget(key);
+                if (!self || stop->stopped()) return;
                 done(problem.isEmpty() ? QString::fromStdString(into) : QString(), problem, unreachable);
             }, Qt::QueuedConnection);
         });

@@ -129,10 +129,12 @@ BraggPdExperiment load_experiment_edi_file(const std::string& path);
 // ADR-0134: a file with several blocks or a declared bank dataset carries file membership.
 bool experiment_edi_is_grouped(const std::string& path);
 // Grouped blocks are loaded in file order. A caller must supply `members` to take their membership.
+// `going` is asked before each file; once it answers false the files read so far are returned, for the caller to drop.
 std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                                                          const std::vector<std::string>& paths,
                                                          const WarningSink& on_warning = {},
-                                                         std::vector<ExperimentDataset>* members = nullptr);
+                                                         std::vector<ExperimentDataset>* members = nullptr,
+                                                         const std::function<bool()>& going = {});
 // ADR-0134: copies of the datasets `datasets` (indices into project.experiments) with fresh names; an experiment of
 // several datasets also gets a fresh experiment name, and `members` its rows.
 std::vector<BraggPdExperiment> experiment_copies(const Project& project, const std::vector<std::size_t>& datasets,

@@ -3,6 +3,13 @@
 
 #include <QString>
 
+#include <cstdint>
+#include <optional>
+
+namespace edi {
+enum class EdiTextKind : std::uint8_t;
+}
+
 namespace edi_app {
 
 // Where a file was given: Load structure, Load experiment, the measured data of an experiment, or opening a project.
@@ -17,8 +24,12 @@ struct WrongPlace {
 
 // The one wording for a file given in the wrong place. Asked once the file was refused there: a CIF can hold a structure,
 // an experiment or both, so its name alone refuses nothing.
-WrongPlace wrong_place(const QString& file, LoadPlace place, FileAt at);
+// `known`: what an .edi file on this computer holds, when it was found already, so the file is not opened again.
+WrongPlace wrong_place(const QString& file, LoadPlace place, FileAt at, std::optional<edi::EdiTextKind> known = std::nullopt);
 // The same for a file on this computer whose load was refused with `refusal`, which stays when it says more.
-QString refusal_in_place(const QString& refusal, const QString& file, LoadPlace place);
+QString refusal_in_place(const QString& refusal, const QString& file, LoadPlace place,
+                         std::optional<edi::EdiTextKind> known = std::nullopt);
+// What the .edi file at `file` holds, read now; Other when it cannot be read.
+edi::EdiTextKind edi_file_kind(const QString& file);
 
 }  // namespace edi_app

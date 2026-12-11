@@ -46,7 +46,50 @@ QtObject {
     }
 
     function forget() {
+        if (delivery.countedFile !== null)
+            delivery.countedFile.project.cancelFilePatterns(delivery.countedFile.request);
         delivery.countedFile = null;
+        if (delivery.readFiles !== null)
+            delivery.readFiles.project.forgetReadDownloads();
+        delivery.readFiles = null;
+    }
+
+    // Downloaded structures and experiments are read on a worker first, so the window shows the reading and Cancel drops
+    // it with the project unchanged; `load` then adds what was read. The read belongs to the request that downloaded the
+    // files: a new search, a source or kind change, Clear or another load drops it.
+    property var readFiles: null
+    function readThen(kind, files, structures, load) {
+        const project = delivery.project;
+        const request = project.readDownloads(kind, files, structures);
+        if (request === 0) {
+            load();
+            return;
+        }
+        delivery.readFiles = {
+            request: request,
+            project: project,
+            generation: delivery.search.generation(),
+            load: load
+        };
+    }
+    readonly property Connections replaced: Connections {
+        target: delivery.readFiles !== null ? delivery.search : null
+        function onBusyChanged() {
+            if (delivery.search.busy)
+                delivery.forget();
+        }
+    }
+    readonly property Connections readAnswer: Connections {
+        target: delivery.readFiles !== null ? delivery.readFiles.project : null
+        function onDownloadsRead(request: int) {
+            const read = delivery.readFiles;
+            if (read === null || request !== read.request)
+                return;
+            delivery.readFiles = null;
+            if (delivery.active && read.project === delivery.project && read.generation === delivery.search.generation())
+                read.load();
+            read.project.forgetReadDownloads();
+        }
     }
 
     // A new experiment's type from the entry: its technique and radiation when it states them, else the page's
@@ -98,19 +141,24 @@ QtObject {
                 delivery.datasetsReady(files, target, origins);
                 return;
             }
+            const kind = delivery.search.kind;
             // A web folder's structures: those that load stay, and the window stays too, naming the others.
-            if (delivery.search.kind === "structure" && delivery.copyAsked) {
-                const reasons = delivery.project.loadStructures(files);
-                if (reasons.length === 0)
-                    delivery.delivered();
-                else
-                    delivery.refused((reasons.length < files.length ? [qsTr("%1 of %2 structures were loaded, the others were not:").arg(files.length - reasons.length).arg(files.length)] : []).concat(reasons).join("\n"));
+            if (kind === "structure" && delivery.copyAsked) {
+                delivery.readThen(kind, files, [], () => {
+                    const reasons = delivery.project.loadStructures(files);
+                    if (reasons.length === 0)
+                        delivery.delivered();
+                    else
+                        delivery.refused((reasons.length < files.length ? [qsTr("%1 of %2 structures were loaded, the others were not:").arg(files.length - reasons.length).arg(files.length)] : []).concat(reasons).join("\n"));
+                });
                 return;
             }
             // A folder's structures or experiments, each file as From file… loads it.
-            const loaded = delivery.attempt(() => delivery.search.kind === "structure" ? files.filter(file => delivery.project.loadStructure(file)).length > 0 : delivery.project.loadExperiments(files));
-            if (loaded)
-                delivery.delivered();
+            delivery.readThen(kind, files, [], () => {
+                const loaded = delivery.attempt(() => kind === "structure" ? files.filter(file => delivery.project.loadStructure(file)).length > 0 : delivery.project.loadExperiments(files));
+                if (loaded)
+                    delivery.delivered();
+            });
         }
         function onFileReady(kind, file, entry, project, target, newTarget) {
             if (!delivery.active || delivery.project === null)
@@ -121,11 +169,19 @@ QtObject {
             }
             // A refused load says why once (the owner, 2026-11-04): under the address, or in the project's dialog.
             let done = false;
-            if (kind === "structure")
-                done = delivery.attempt(() => delivery.project.loadStructure(file));
-            else if (kind === "experiment")
-                done = delivery.attempt(() => delivery.project.loadExperimentWithStructures(file, entry.structureFiles, entry.name !== "" ? entry.name : entry.id));
-            else if (!newTarget && target === null) {
+            if (kind === "structure") {
+                delivery.readThen(kind, [file], [], () => {
+                    if (delivery.attempt(() => delivery.project.loadStructure(file)))
+                        delivery.settleLoaded(kind, entry);
+                });
+                return;
+            } else if (kind === "experiment") {
+                delivery.readThen(kind, [file], entry.structureFiles, () => {
+                    if (delivery.attempt(() => delivery.project.loadExperimentWithStructures(file, entry.structureFiles, entry.name !== "" ? entry.name : entry.id)))
+                        delivery.settleLoaded(kind, entry);
+                });
+                return;
+            } else if (!newTarget && target === null) {
                 delivery.message = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
                 return;
             } else if (!newTarget) {

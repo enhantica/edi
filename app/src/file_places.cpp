@@ -26,12 +26,11 @@ QString measured_data(const QString& name, LoadPlace place, bool any_text) {
 }
 
 // A .cif, .mcif or .edi file.
-QString model_file(const QString& file, const QString& name, const QString& suffix, LoadPlace place, FileAt at) {
+QString model_file(const QString& file, const QString& name, const QString& suffix, LoadPlace place, FileAt at,
+                   std::optional<edi::EdiTextKind> known) {
     const bool edi_file = suffix == QLatin1String("edi");
     if (edi_file && at == FileAt::Disk) {
-        QFile text(file);
-        if (!text.open(QIODevice::ReadOnly)) return {};
-        switch (edi::edi_text_kind(text.readAll().toStdString())) {
+        switch (known ? *known : edi_file_kind(file)) {
             case edi::EdiTextKind::Structure:
                 return place == LoadPlace::Structures
                            ? QString()
@@ -72,12 +71,18 @@ QString model_file(const QString& file, const QString& name, const QString& suff
 
 }  // namespace
 
-WrongPlace wrong_place(const QString& file, LoadPlace place, FileAt at) {
+edi::EdiTextKind edi_file_kind(const QString& file) {
+    QFile text(file);
+    if (!text.open(QIODevice::ReadOnly)) return edi::EdiTextKind::Other;
+    return edi::edi_text_kind(text.readAll().toStdString());
+}
+
+WrongPlace wrong_place(const QString& file, LoadPlace place, FileAt at, std::optional<edi::EdiTextKind> known) {
     const QFileInfo info(file);
     const QString name = info.fileName(), suffix = info.suffix().toLower();
     if (name.compare(QLatin1String("project.edi"), Qt::CaseInsensitive) == 0) return {};
     if (suffix == QLatin1String("cif") || suffix == QLatin1String("mcif") || suffix == QLatin1String("edi"))
-        return {model_file(file, name, suffix, place, at)};
+        return {model_file(file, name, suffix, place, at, known)};
     const edi::MeasuredFileType type = edi::measured_file_type(name.toStdString());
     if (type == edi::MeasuredFileType::None || place == LoadPlace::Datasets) return {};
     // A project can be one HDF5 file: what is wrong with it is said by its own reader.
@@ -86,8 +91,8 @@ WrongPlace wrong_place(const QString& file, LoadPlace place, FileAt at) {
     return {measured_data(name, place, any_text), any_text};
 }
 
-QString refusal_in_place(const QString& refusal, const QString& file, LoadPlace place) {
-    const QString text = wrong_place(file, place, FileAt::Disk).text;
+QString refusal_in_place(const QString& refusal, const QString& file, LoadPlace place, std::optional<edi::EdiTextKind> known) {
+    const QString text = wrong_place(file, place, FileAt::Disk, known).text;
     return text.isEmpty() ? refusal : text;
 }
 
