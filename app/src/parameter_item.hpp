@@ -92,7 +92,7 @@ class ParameterItem : public QObject {
     Q_PROPERTY(QString fileEditValue READ fileEditValue NOTIFY fileEditValueChanged)
     // The value as the parameter popup shows it (the owner, 2026-12-10): with an s.u., rounded as the .edi writes it,
     // without the bracket; without one, every digit as loaded or typed. Plain digits, never ×10.
-    Q_PROPERTY(QString fileSavedValue READ fileSavedValue NOTIFY fileEditValueChanged)
+    Q_PROPERTY(QString fileSavedValue READ fileSavedValue NOTIFY fileSavedValueChanged)
     // The value before the last fit and how far the fit moved it, as the report's fit table writes them (start and
     // change, owner record 2026-11-10); both empty before a fit.
     Q_PROPERTY(QString startText READ startText NOTIFY startTextChanged)
@@ -274,6 +274,7 @@ class ParameterItem : public QObject {
     void displayUnitsChanged();
     void fileValueChanged();
     void fileEditValueChanged();
+    void fileSavedValueChanged();
     void fileSuChanged();
     void startTextChanged();
     void changeTextChanged();
