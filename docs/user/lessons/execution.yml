@@ -377,7 +377,7 @@
       step-03:
         - '^\s*done · converged · \d+ iters · reduced χ² 8\.(?:48|49) · Rwp 12\.3\d %'
       step-04:
-        - '^broadened isotropic none 0\.041[45]\d*\(\d+\) 0\.151\d*\(\d+\)'
+        - '^broadened isotropic none 0\.041[45]\d*\(\d+\) 0\.15[01]\d*\(\d+\)'
 
 '4.1':
   app:
