@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <locale>
 #include <filesystem>
 #include <map>
@@ -19,6 +20,7 @@
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/scan.hpp"
+#include "gsas_records.hpp"
 
 namespace edi {
 
@@ -223,6 +225,35 @@ SequentialExtractRule temperature_rule(const std::string& id) {
     rule.required = false;
     return rule;
 }
+
+namespace detail {
+
+void write_plain_copy(const std::string& path, const GsasHeader& header, const std::vector<std::string>& comments,
+                      const std::vector<double>& x, const std::vector<double>& y, const std::vector<double>& sigma,
+                      const std::string& name) {
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text.precision(std::numeric_limits<double>::max_digits10);
+    text << "# " << header.title << '\n';
+    for (const std::string& comment : comments) text << comment << '\n';
+    // In one form whatever the source's. The temperature's is the one a new extraction rule of a scan looks for; the scan's
+    // reader passes over a line with a word in it.
+    const auto plain = [&text](const char* label, std::optional<double> value) {
+        if (!value) return;
+        const auto digits = text.precision(10);
+        text << label << *value << '\n';
+        text.precision(digits);
+    };
+    plain("TEMP ", header.temperature);
+    plain("# detector_twotheta=", header.banks.front().twotheta);
+    for (std::size_t i = 0; i < x.size(); ++i) text << x[i] << ' ' << y[i] << ' ' << sigma[i] << '\n';
+    std::ofstream out(path, std::ios::binary);
+    out << text.str();
+    out.close();
+    if (!out) throw IoError(name + " could not be copied into the project");
+}
+
+}  // namespace detail
 
 std::string copy_gsas_point(const std::string& from, const std::string& directory, bool whole_name, const std::string& as) {
     const std::string name = std::filesystem::path(from).filename().string();
