@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CENSUS = ROOT / 'data/category-census.json'
 PLACES = ROOT / 'app/src/category_list_model.cpp'
-TABLE = re.compile(r'static const QHash<QString, Place> places\{(.*?)\n    \};', re.S)
+TABLE = re.compile(r'static const QHash<QString, Place> places\{(.*?)\n    \};', re.DOTALL)
 KEY = re.compile(r'\{QStringLiteral\("([a-z0-9_]+)"\),')
 
 
@@ -31,11 +31,15 @@ def problems(census: dict, source: str) -> list[str]:
         return [f'{PLACES.relative_to(ROOT)}: no table of places found']
     placed = set(KEY.findall(table.group(1)))
     names = sorted({c['name'].lstrip('_') for c in census['categories']})
-    return [f'{name}: no sidebar place in {PLACES.relative_to(ROOT)}' for name in names if name not in placed]
+    return [
+        f'{name}: no sidebar place in {PLACES.relative_to(ROOT)}'
+        for name in names
+        if name not in placed
+    ]
 
 
 def self_test(census: dict, source: str) -> int:
-    name = sorted(c['name'].lstrip('_') for c in census['categories'])[0]
+    name = min(c['name'].lstrip('_') for c in census['categories'])
     planted = re.sub(rf'\{{QStringLiteral\("{name}"\), \{{[^}}]*\}}\}},', '', source, count=1)
     found = problems(census, planted)
     if found != [f'{name}: no sidebar place in {PLACES.relative_to(ROOT)}']:
@@ -54,7 +58,8 @@ def main() -> int:
     for line in found:
         print(line, file=sys.stderr)
     if not found:
-        print(f'category_tiers: {len(census["categories"])} census categories all have a sidebar place')
+        count = len(census['categories'])
+        print(f'category_tiers: {count} census categories all have a sidebar place')
     return 1 if found else 0
 
 

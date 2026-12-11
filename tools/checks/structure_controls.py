@@ -9,7 +9,7 @@ StructureToolbar.qml and in each ChartToolbar or toolbar combo box block of app/
 sidebar file (app/qml/Pages) that assigns one of them.
 
 Usage: structure_controls.py               check the tree
-       structure_controls.py --self-test   plants a sidebar copy of a toolbar switch and expects it refused
+       structure_controls.py --self-test   plants a sidebar copy of a toolbar switch to be refused
 """
 
 from __future__ import annotations
@@ -66,9 +66,8 @@ def problems(files: dict[Path, str]) -> list[str]:
         for match in ASSIGNED.finditer(outside):
             if key(match.group(1)) in settings:
                 line = text[: text.find(match.group(0))].count('\n') + 1
-                found.append(
-                    f'{path.relative_to(ROOT)}:{line}: sets {match.group(1)}, which a view toolbar controls'
-                )
+                where = f'{path.relative_to(ROOT)}:{line}'
+                found.append(f'{where}: sets {match.group(1)}, which a view toolbar controls')
     return found
 
 
@@ -82,7 +81,7 @@ def self_test() -> int:
     files[planted] = 'CheckBox {\n    onToggled: group.options.bonds = checked\n}\n'
     found = problems(files)
     if not any(line.startswith(str(planted.relative_to(ROOT))) for line in found):
-        print(f'structure_controls self-test: a planted copy was not refused: {found}', file=sys.stderr)
+        print(f'structure_controls self-test: a planted copy passed: {found}', file=sys.stderr)
         return 1
     print('structure_controls self-test: a sidebar copy of a toolbar switch is refused')
     return 0
@@ -96,7 +95,8 @@ def main() -> int:
     for line in found:
         print(line, file=sys.stderr)
     if not found:
-        print(f'structure_controls: no sidebar control sets one of {len(toolbar_settings(files))} toolbar settings')
+        count = len(toolbar_settings(files))
+        print(f'structure_controls: no sidebar control sets one of {count} toolbar settings')
     return 1 if found else 0
 
 
