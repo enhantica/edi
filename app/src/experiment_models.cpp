@@ -777,7 +777,8 @@ std::string next_link_target(const edi::Project& project, const edi::ExperimentB
 
 MagneticReflectionListModel::MagneticReflectionListModel(edi::Project& project, edi::ExperimentBase& experiment,
                                                          ProjectEditor& editor, QObject* parent)
-    : RowTableModel({"structureId", "colorIndex", "mode", "minD", "limited", "reflections", "reflectionsAll"}, parent),
+    : RowTableModel({"structureId", "colorIndex", "mode", "minD", "limited", "reflections", "reflectionsAll", "extracted"},
+                    parent),
       project_(project),
       experiment_(experiment),
       editor_(editor) {
@@ -793,13 +794,25 @@ void MagneticReflectionListModel::sync() {
         const QString id = QString::fromStdString(link->structure_id.value());
         std::optional<double> d = edi::magnetic_d_min_in_use(*link);
         const bool limited = d.has_value();
-        if (!d) d = edi::smallest_measured_d(*link);  // nothing left out: the smallest measured d
+        if (!d) d = edi::measured_d_min(*link);  // nothing left out: the measured range's smallest d
         const std::optional<edi::MagneticReflectionCount> count = edi::magnetic_reflection_count(*link);
+        // A Le Bail or Pawley structure's stored intensities are never cut, whatever the d.
+        bool extracted = false;
+        const std::string key = edi::datablock_key(link->structure_id, "structure");
+        for (const auto& structure : project_.structures) {
+            if (edi::datablock_key(structure->name, "structure") == key) {
+                try {
+                    extracted = edi::extracts_intensities(*structure);
+                } catch (const std::exception&) {
+                    extracted = false;
+                }
+            }
+        }
         rows.append({link.get(),
                      {id, static_cast<int>(names.indexOf(id)), QString::fromStdString(link->magnetic_d_min_mode.value()),
                       d ? QVariant(*d) : QVariant(), limited,
                       count ? QVariant(static_cast<qulonglong>(count->kept)) : QVariant(),
-                      count ? QVariant(static_cast<qulonglong>(count->all)) : QVariant()}});
+                      count ? QVariant(static_cast<qulonglong>(count->all)) : QVariant(), extracted}});
     }
     setTableRows(rows);
 }

@@ -35,10 +35,16 @@ change it.
    makes the link manual when set; `None` returns it to Auto, and the mode `full` sets no limit. Manual with no d starts
    as the group does. A single-crystal link refuses any mode but Auto, in Python and when a project is read. The command
    line uses the project's columns as saved.
-5. **Reflections counts what the limit keeps** (the owner, 2026-12-11): the reflections the structure's reflection list
-   holds that carry magnetic scattering (the excluded regions left out), with the mode and d in use, in every mode; a
-   disabled structure counts 0, as it is not calculated. Its tooltip gives the count with no limit. It is counted from the current model whenever the group refreshes,
-   after each change and each calculation, and never saved. Python reads it as `LinkedStructure.magnetic_reflections`.
+5. **Reflections counts what the limit keeps** (the owner, 2026-12-11): the reflections crysta's calculated pattern
+   paints with a magnetic part, each over its own peak window, on at least one point outside the excluded regions, with
+   the mode and d in use, in every mode. A Le Bail or Pawley structure's stored intensities hold both parts and are
+   never cut, so there it counts every reflection the pattern paints, and its Manual tooltip says Min d does not apply.
+   A disabled structure counts 0, as it is not calculated. Its tooltip gives the count with no limit. It is counted from
+   the current model whenever the group refreshes, after each change and each calculation, and never saved. Python
+   reads it as `LinkedStructure.magnetic_reflections`.
+6. **The d shown.** Full, and Auto when it cuts nothing, show the measured range's smallest d: Bragg's law at the highest
+   measured angle, or the time-of-flight calibration at the measured end. Manual starts a little lower, from the
+   calculation's own span, so switching to it does not change the pattern.
 
 ## Consequences
 

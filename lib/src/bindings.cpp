@@ -4842,8 +4842,9 @@ NB_MODULE(_edi, m) {
             const std::optional<edi::MagneticReflectionCount> count = edi::magnetic_reflection_count(self);
             return count ? std::optional<std::size_t>(count->kept) : std::nullopt;
         },
-        "How many of the phase's reflections in the measured range carry magnetic scattering with the mode and d "
-        "in use, as the reflection list counts them; None without moments or a measured powder pattern.");
+        "How many reflections the phase's calculated pattern paints on an included point with a magnetic part, "
+        "with the mode and d in use; for a Le Bail or Pawley phase every reflection it paints. 0 for a disabled "
+        "phase; None without moments or a measured powder pattern.");
     linked_structure.def_prop_ro(
         "weight_fraction", [](const edi::LinkedStructure& self) { return edi::weight_fraction(self); },
         "The phase's Hill-Howard weight fraction in its experiment and its uncertainty, derived from the "

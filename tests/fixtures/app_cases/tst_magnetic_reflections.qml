@@ -57,19 +57,26 @@ TestCase {
         verify(!rows().setMinD(0, 1.5));
         compare(rows().text(0, "mode"), "auto");
     }
+    function startsBelow(shown, message) {
+        // Uncut Auto and Full show the measured range's smallest d; Manual starts from the
+        // calculation's own span, a little lower, so the pattern does not change.
+        const start = parseFloat(rows().text(0, "minD"));
+        verify(start <= parseFloat(shown) && start > 0.9 * parseFloat(shown), message);
+    }
     function test_manual_starts_from_the_derived_d() {
+        // NiO derives no d: Auto cuts nothing and shows the measured range's smallest d.
         const derived = rows().text(0, "minD");
         verify(rows().setMode(0, "manual"));
         settled();
         compare(rows().text(0, "mode"), "manual");
-        compare(rows().text(0, "minD"), derived);
+        startsBelow(derived, "Manual starts at the shown d or just below it");
         verify(rows().setMinD(0, 1.5));
         settled();
         compare(parseFloat(rows().text(0, "minD")), 1.5);
         verify(!rows().setMinD(0, -1), "a d is positive");
         Session.project.undo();
         settled();
-        compare(rows().text(0, "minD"), derived);
+        startsBelow(derived, "undo returns to the starting d");
         Session.project.undo();
         settled();
         compare(rows().text(0, "mode"), "auto", "switching to Manual is one step");
@@ -80,11 +87,12 @@ TestCase {
         verify(rows().setMode(0, "full"));
         settled();
         compare(rows().text(0, "mode"), "full");
-        verify(parseFloat(rows().text(0, "minD")) > 0, "Full shows the measured range's smallest d");
+        // Bragg's law at the highest measured angle of d20.edi: 1.87 Å / (2 sin 75°), no 2θ offset.
+        fuzzyCompare(parseFloat(rows().text(0, "minD")), 1.87 / (2 * Math.sin(75 * Math.PI / 180)), 1e-4, "Full shows the measured range's smallest d");
         verify(!rows().setMinD(0, 1.5), "Full takes no typed d");
         verify(rows().setMode(0, "manual"));
         settled();
-        compare(rows().text(0, "minD"), derived, "Manual starts from the derived d, also from Full");
+        startsBelow(derived, "Manual starts as from Auto, also from Full");
         Session.project.undo();
         settled();
         compare(rows().text(0, "mode"), "full");
@@ -107,15 +115,14 @@ TestCase {
         verify(rows().setMode(0, "manual"), "Manual is reachable with nothing derived");
         settled();
         compare(rows().text(0, "mode"), "manual");
-        compare(rows().text(0, "minD"), measured, "it starts from the smallest measured d");
+        startsBelow(measured, "it starts from the calculation's span of the measured range");
         verify(rows().setMinD(0, 1.2));
         settled();
         compare(parseFloat(rows().text(0, "minD")), 1.2);
     }
     function test_a_single_crystal_offers_no_group() {
         reopen(singleCrystal);
-        verify(!Session.project.currentExperiment.categories.contains("magnetic_reflections"),
-               "a single crystal lists its measured reflections: no magnetic d limit");
+        verify(!Session.project.currentExperiment.categories.contains("magnetic_reflections"), "a single crystal lists its measured reflections: no magnetic d limit");
         compare(rows().count, 0);
     }
 }

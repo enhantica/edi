@@ -5675,10 +5675,14 @@ std::optional<std::string> magnetic_d_limit_refusal(const LinkedStructure& link)
 /// for the tails reaching into it, so a manual d there changes nothing. Absent for a single crystal, without data,
 /// without magnetic scattering, or when the axis does not convert.
 std::optional<double> smallest_measured_d(const LinkedStructure& link);
+/// The smallest d (Å) of `link`'s measured powder pattern itself: Bragg's law at the highest measured angle, or the
+/// TOF calibration at the measured end. What Full and an uncut Auto show. Absent as smallest_measured_d is.
+std::optional<double> measured_d_min(const LinkedStructure& link);
 /// The d (Å) Manual starts from: the derived one, else the smallest measured d.
 std::optional<double> manual_start_d(const LinkedStructure& link);
-/// How many of `link`'s structure's reflections in the measured range carry magnetic scattering, as the reflection
-/// list counts them: `kept` with the mode and d in use, `all` with no limit.
+/// How many reflections crysta's calculated pattern of `link`'s structure paints on an included point with a magnetic
+/// part, each by its own profile window: `kept` with the mode and d in use, `all` with no limit. For a Le Bail or
+/// Pawley structure, whose values hold both parts and are never cut, every reflection it paints.
 struct MagneticReflectionCount {
     std::size_t kept = 0;
     std::size_t all = 0;

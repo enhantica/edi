@@ -446,37 +446,17 @@ def test_below_min_d_a_nuclear_reflection_has_no_magnetic_part(tmp_path):
     )
 
 
-def _listed_magnetic(project):
-    """The reflections the calculation lists with a magnetic part."""
-    project.analysis.calculate()
-    return sum(1 for value in project.experiments[0].refln.f_m_perp_squared_calc if value > 0)
-
-
-def test_the_magnetic_reflection_count_is_the_reflection_list(tmp_path):
+def test_the_magnetic_reflection_count_follows_the_mode(tmp_path):
     project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_nio-d20_synthetic'))
     link = project.experiments[0].linked_structures['nio']
     counts = {}
     for state in [('auto', None), ('full', None), ('manual', 1.2), ('manual', 1.5)]:
         _state(link, state)
         counts[state] = link.magnetic_reflections
-        assert counts[state] == _listed_magnetic(project), state
     assert 0 < counts['manual', 1.5] < counts['manual', 1.2] < counts['full', None]
-    # A d below the measured range keeps every one, as Full does.
+    # A d below every painted line keeps every one, as Full does.
     link.magnetic_d_min = 0.01
     assert link.magnetic_reflections == counts['full', None]
-
-
-def test_an_excluded_short_d_end_leaves_the_count(tmp_path):
-    project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_nio-d20_synthetic'))
-    experiment = project.experiments[0]
-    link = experiment.linked_structures['nio']
-    link.magnetic_d_min_mode = 'full'
-    whole = link.magnetic_reflections
-    largest = max(experiment.data.two_theta)
-    experiment.excluded_regions = [(largest - 40.0, largest + 1.0)]
-    counted = link.magnetic_reflections
-    assert 0 < counted < whole
-    assert counted == _listed_magnetic(project)
 
 
 def test_a_disabled_link_counts_no_reflections(tmp_path):
@@ -485,3 +465,68 @@ def test_a_disabled_link_counts_no_reflections(tmp_path):
     assert link.magnetic_reflections > 0
     link.enabled = False
     assert link.magnetic_reflections == 0
+
+
+def _one_line(project, link, d_low, d_high):
+    """Whether the pattern paints the magnetic lines between d_low and d_high, and the count's say.
+
+    A manual d just below them keeps them and one just above cuts them, so the calculated curve
+    changes at an included point exactly when the pattern paints them there.
+    """
+    experiment = project.experiments[0]
+    link.magnetic_d_min = d_low
+    project.analysis.calculate()
+    kept, with_lines = link.magnetic_reflections, _curve(experiment)
+    link.magnetic_d_min = d_high
+    project.analysis.calculate()
+    cut, without = link.magnetic_reflections, _curve(experiment)
+    return with_lines != without, kept - cut
+
+
+def _rows_between(project, link, d_low, d_high):
+    """The magnetic rows the reflection list holds between the two d, with nothing excluded."""
+    link.magnetic_d_min_mode = 'full'
+    project.analysis.calculate()
+    refln = project.experiments[0].refln
+    return sum(
+        1
+        for d, m in zip(refln.d_spacing, refln.f_m_perp_squared_calc, strict=True)
+        if d_low < d < d_high and m > 0
+    )
+
+
+def test_an_interior_exclusion_over_a_line_leaves_it_out_of_the_count(tmp_path):
+    # NiO's magnetic line at d = 1.4114 Å (2θ = 82.98° at 1.87 Å) has no other reflection
+    # within 4°. An excluded region inside the range keeps both of its ends.
+    project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_nio-d20_synthetic'))
+    experiment = project.experiments[0]
+    link = experiment.linked_structures['nio']
+    rows = _rows_between(project, link, 1.40, 1.42)
+    assert rows > 0
+    assert _one_line(project, link, 1.40, 1.42) == (True, rows)
+    # ±4° leaves its tails on included points: still painted, still counted.
+    experiment.excluded_regions = [(78.975, 86.975)]
+    assert _one_line(project, link, 1.40, 1.42) == (True, rows)
+    # ±6° covers its whole window.
+    experiment.excluded_regions = [(76.975, 88.975)]
+    assert _one_line(project, link, 1.40, 1.42) == (False, 0)
+
+
+def test_a_special_row_centred_outside_the_range_counts_where_it_paints(tmp_path):
+    # Ho2BaCuO5's (0 1 0), magnetic only, has its own special row on WISH: a time-of-flight
+    # offset of 406.912 us and a broad Lorentzian. With the range ending 100 us before its
+    # centre, its window still reaches the data.
+    project = edi.Project.load(_example(tmp_path, 'pd-neut-tof_ho2bacuo5-wish'))
+    experiment = project.experiments[0]
+    link = experiment.linked_structures['Ho2BaCuO5']
+    d = 5.6541  # b of the cell
+    # The calibration of wish.edi: offset, linear and quadratic terms, plus the row's offset.
+    centre = -26.2496 + 10413.4 * d + 0.73335 * d * d + 406.912
+    rows = _rows_between(project, link, 5.60, 5.70)
+    assert rows > 0
+    assert _one_line(project, link, 5.60, 5.70) == (True, rows)
+    experiment.excluded_regions = [(0.0, 12000.0), (centre - 100.0, 300000.0)]
+    assert _one_line(project, link, 5.60, 5.70) == (True, rows)
+    # Its broad Lorentzian reaches far: 20 ms before the centre it still paints and counts.
+    experiment.excluded_regions = [(0.0, 12000.0), (centre - 20000.0, 300000.0)]
+    assert _one_line(project, link, 5.60, 5.70) == (True, rows)

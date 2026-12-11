@@ -10959,23 +10959,36 @@ bool takes_magnetic_d_limit(const LinkedStructure& link) {
     return experiment != nullptr && !single_crystal(*experiment) && links_magnetic_structure(link);
 }
 
-std::optional<double> smallest_measured_d(const LinkedStructure& link) {
+namespace {
+// A d crysta reads from `link`'s structure and measured powder pattern; absent without them.
+template <typename Read>
+std::optional<double> measured_range_d(const LinkedStructure& link, Read read) {
     const ExperimentBase* experiment = experiment_of(link);
-    if (experiment == nullptr || single_crystal(*experiment) || !experiment->data) {
-        return std::nullopt;
-    }
-    // crysta's own generator span: a manual d there keeps every reflection the pattern paints.
-    if (!links_magnetic_structure(link)) {
+    if (experiment == nullptr || single_crystal(*experiment) || !experiment->data || !links_magnetic_structure(link)) {
         return std::nullopt;
     }
     try {
         crysta::BraggPdExperiment converted = detail::to_crysta_experiment(*experiment, false);
         converted.data = crysta::PdDataBase(experiment->data->axis(), experiment->data->intensity_meas.get(),
                                             experiment->data->intensity_meas_su.get());
-        return crysta::smallest_measured_d(to_crysta_structure(*linked_structure_of(link)), converted);
+        return read(to_crysta_structure(*linked_structure_of(link)), converted);
     } catch (const std::exception&) {  // an experiment crysta refuses has no range
         return std::nullopt;
     }
+}
+}  // namespace
+
+std::optional<double> smallest_measured_d(const LinkedStructure& link) {
+    // crysta's own generator span: a manual d there keeps every reflection the pattern paints.
+    return measured_range_d(link, [](const crysta::Structure& structure, const crysta::BraggPdExperiment& experiment) {
+        return crysta::smallest_measured_d(structure, experiment);
+    });
+}
+
+std::optional<double> measured_d_min(const LinkedStructure& link) {
+    return measured_range_d(link, [](const crysta::Structure& structure, const crysta::BraggPdExperiment& experiment) {
+        return crysta::measured_d_min(structure, experiment);
+    });
 }
 
 std::optional<MagneticReflectionCount> magnetic_reflection_count(const LinkedStructure& link) {
