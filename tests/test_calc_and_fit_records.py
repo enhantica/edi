@@ -566,18 +566,22 @@ def test_fit_output_beside_a_recovery_folder_used_as_input(
     assert sorted(path.name for path in tmp_path.iterdir()) == ['run', 'run.edi-save-previous']
 
 
-@pytest.mark.parametrize(('scan', 'kept'), [(False, False), (True, True)])
-def test_a_cancelled_fit_keeps_an_output_only_for_a_scan(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, scan: bool, kept: bool
+@pytest.mark.parametrize('code', [0, 1, 130])
+def test_fit_output_appears_once_at_the_end_whatever_the_outcome(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int
 ) -> None:
-    # A cancelled scan keeps its finished files in the output to resume from; any other cancelled
-    # fit leaves nothing.
+    # The copy saved before the fit is published at the end: fitted, failed or cancelled (a
+    # cancelled scan resumes from it).
     source = _project(tmp_path / 'one', ('east',), 'single')
-    monkeypatch.setattr(cli, '_is_scan', lambda _: scan)
-    _fit_that(monkeypatch, lambda _: None, code=cli._EXIT_CANCELLED)
-    assert cli.main(['fit', str(source), '--output', str(tmp_path / 'run')]) == cli._EXIT_CANCELLED
-    assert (tmp_path / 'run').exists() == kept
-    assert sorted(path.name for path in tmp_path.iterdir()) == ['one', 'run'][: 1 + kept]
+    output = tmp_path / 'run'
+
+    def during(_) -> None:
+        assert not output.exists()
+
+    _fit_that(monkeypatch, during, code=code)
+    assert cli.main(['fit', str(source), '--output', str(output)]) == code
+    assert (output / 'project.edi').is_file()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['one', 'run']
 
 
 def test_two_calcs_into_one_output_leave_one_whole_project(tmp_path: Path) -> None:

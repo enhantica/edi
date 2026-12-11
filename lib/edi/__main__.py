@@ -484,8 +484,21 @@ def run_fit(args: argparse.Namespace) -> int:
 
 
 def _drop_stage(args: argparse.Namespace) -> None:
-    """Remove fit's private copy if it was not published, and the folders made for it."""
+    """Publish fit's private copy as the output, whatever the outcome, once it was saved.
+
+    As before the copy was private, the output holds the project as saved before the fit, and
+    whatever the fit saved since: the fitted project, or the finished files of a cancelled scan
+    to resume from. A copy whose first save failed is removed, with the folders made for it.
+    """
     staged = getattr(args, 'staged', None)
+    if staged is not None and getattr(args, 'saved', False):
+        try:
+            _publish(staged, str(args.output))
+        except BaseException:
+            # The copy is still private: only what was ours is removed.
+            shutil.rmtree(staged, ignore_errors=True)
+            raise
+        return
     if staged is not None and staged.exists():
         shutil.rmtree(staged, ignore_errors=True)
         for folder in getattr(args, 'made', []):
@@ -526,13 +539,8 @@ def _fit_and_keep(args: argparse.Namespace) -> int:
                 project.save()
             else:
                 project._save_silent()
-        # With --output everything was written into the private copy, which becomes the output
-        # now, in one rename that never replaces anything. A cancelled scan keeps its finished
-        # files there to resume from; any other cancelled or failed fit leaves no output.
-        if args.staged is not None and (
-            code == 0 or (code == _EXIT_CANCELLED and _is_scan(project))
-        ):
-            _rename_no_replace(args.staged, str(args.output))
+        # With --output everything was written into the private copy; _drop_stage makes it the
+        # output in one rename that never replaces anything.
         return code
 
 
@@ -923,6 +931,7 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
     ``save_output=False``: it makes its own copy.
     """
     args.staged = None
+    args.saved = False
     args.made = []
     if getattr(args, 'output', None) and not args.dry:
         # Before anything is read, and alike whether or not calc has a pattern to keep: a single
@@ -934,6 +943,7 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
             args.made = _make_parents(str(args.output))
             args.staged = _private_folder(str(args.output))
             project._save_as_silent(str(args.staged))
+            args.saved = True
     elif Path(args.project).suffix.lower() == '.zip' and not args.dry:
         print(
             f'edi {args.command}: {args.project} is an archive; nothing is written back '
@@ -1099,7 +1109,7 @@ _RENAME_EXCL = 4  # macOS renamex_np
 _AT_FDCWD = -100
 
 
-def _rename_no_replace(source: Path, output: str) -> None:
+def _publish(source: Path, output: str) -> None:
     """Move the finished folder to --output, refusing if anything is there by now.
 
     The rename itself refuses, so nothing at the path is ever replaced, emptied or removed, and
@@ -1142,7 +1152,7 @@ def _save_as_new(project: edi.Project, output: Path) -> None:
     staged = _private_folder(str(output))
     try:
         project._save_as_silent(str(staged))
-        _rename_no_replace(staged, str(output))
+        _publish(staged, str(output))
     finally:
         if staged.exists():
             shutil.rmtree(staged, ignore_errors=True)
@@ -1309,7 +1319,7 @@ def _calc(
             pending.append((index, experiment.name, values))
     documents = _write_series(project, blocks, targets, pending, staged)
     if staged is not None:
-        _rename_no_replace(staged, str(args.output))
+        _publish(staged, str(args.output))
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
     if getattr(args, 'report', 'machine') == 'human':
