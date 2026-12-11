@@ -8,7 +8,10 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
+#include <memory>
 #include <string>
+#include <utility>
 
 #include "edi/online_fetch.hpp"
 
@@ -18,6 +21,34 @@ namespace edi_app {
 /// The largest body the web app reads into memory: 50 MB loaded three times out of three in Chrome with 43 % of its
 /// memory to spare, 100 MB did not (edi ADR-0110). Every read in the browser is bounded by it.
 inline constexpr std::uint64_t web_read_bytes = 50'000'000;
+
+/// Cancel's hold on the requests in flight: stop() ends each at once, its connection closed and its callback never
+/// called, so nothing it received is kept, checked or written. Used on the GUI thread only.
+class FetchStop {
+   public:
+    bool stopped() const { return stopped_; }
+    /// Calls `abort` on stop, or now when stop was called already; the key forgets it once its request ends.
+    int on_stop(std::function<void()> abort) {
+        if (stopped_) {
+            abort();
+            return 0;
+        }
+        aborts_.emplace(++last_, std::move(abort));
+        return last_;
+    }
+    void forget(int key) { aborts_.erase(key); }
+    void stop() {
+        stopped_ = true;
+        // Taken out first: an abort can end its request, and so call forget, at once.
+        const auto aborts = std::exchange(aborts_, {});
+        for (const auto& [key, abort] : aborts) abort();
+    }
+
+   private:
+    bool stopped_ = false;
+    int last_ = 0;
+    std::map<int, std::function<void()>> aborts_;
+};
 
 /// Transfer counts; an unknown expected size is negative.
 using FetchProgress = std::function<void(qint64 received, qint64 total)>;
@@ -30,9 +61,10 @@ using FetchDone = std::function<void(const QByteArray& bytes, const QString& err
 /// shape), or http(s) through `manager`, created on first use under `owner`. A missing local file counts as
 /// unreachable, the offline stand-in for a host that does not answer. Optional progress
 /// reports transfer bytes; callbacks stop when owner is destroyed. A body past `limit` bytes is refused while it
-/// arrives (edi::online::Transport's rule); in the browser no limit passes web_read_bytes.
+/// arrives (edi::online::Transport's rule); in the browser no limit passes web_read_bytes. Once `stop` is stopped the
+/// request ends and `done` is not called.
 void fetch_url(QObject* owner, QNetworkAccessManager*& manager, const QUrl& url, std::uint64_t limit,
-               const FetchDone& done, const FetchProgress& progress = {});
+               const FetchDone& done, const FetchProgress& progress = {}, const std::shared_ptr<FetchStop>& stop = {});
 
 /// `base` joined with a relative `path`: a URL stays a URL, a bare folder becomes a file URL.
 QUrl joined_url(const QString& base, const QString& path);
@@ -41,7 +73,8 @@ QUrl joined_url(const QString& base, const QString& path);
 /// unavailable (an outage, by class), never for an answer such as a 404; `done` gets the last failure, unreachable
 /// only when every location was. At most `limit` bytes, as fetch_url.
 void fetch_from(QObject* owner, QNetworkAccessManager*& manager, const QStringList& bases, const QString& path,
-                std::uint64_t limit, const FetchDone& done, const FetchProgress& progress = {});
+                std::uint64_t limit, const FetchDone& done, const FetchProgress& progress = {},
+                const std::shared_ptr<FetchStop>& stop = {});
 
 #ifndef Q_OS_WASM
 /// The file at `url` written to `path` as it arrives, at most `limit` bytes (edi::online::FileTransport). Blocks; for

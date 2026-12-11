@@ -18,6 +18,7 @@
 #include "edi/online_fetch.hpp"
 #include "edi/online_index.hpp"
 #include "edi/online_location.hpp"
+#include "online_fetch.hpp"
 #include "online_values.hpp"
 
 class QNetworkAccessManager;
@@ -243,6 +244,8 @@ private:
     void fetchToFile(const QStringList& bases, const QString& path, long long bytes, const QString& digest,
                      const QString& name, const std::shared_ptr<QTemporaryDir>& folder, const Written& done);
     void finish(std::vector<edi::online::Entry> entries);
+    /// Leaves every request under way: each is stopped where it is, its connection closed and its answer never read.
+    int nextGeneration();
     void refreshSources();
     void refreshFields();
     /// The fields of the kind and source, with the selectors' values from `index` when it is a collection's.
@@ -288,6 +291,8 @@ private:
     int progress_file_ = 0, progress_files_ = 0;
     bool busy_ = false, unreachable_ = false, searched_ = false;
     int generation_ = 0;
+    // The requests of the current generation; a new one stops them (nextGeneration).
+    std::shared_ptr<FetchStop> stop_ = std::make_shared<FetchStop>();
     QHash<QString, std::shared_ptr<edi::online::Index>> indexes_;
     struct Remembered {
         QHash<QString, QString> fields;
