@@ -737,11 +737,11 @@ private slots:
             }, Qt::QueuedConnection);
         });
         const QList<QUrl> files{QUrl::fromLocalFile(first), QUrl::fromLocalFile(second)};
-        const bool started = kind == 0 ? project.loadData(0, files.front())
+        const bool started = kind == 0 ? project.loadData(0, QUrl::fromLocalFile(pattern))
                                        : project.loadDatasets(project.experimentModels().value(0), files, kind == 2, kind == 2, {});
         const int load = project.startedDataLoad();
         QVERIFY2(started && load > 0, "The measured load must start with its own receipt");
-        QTRY_VERIFY_WITH_TIMEOUT(!settled.isEmpty(), 60000);
+        const bool reportedLoaded = wait_for_load_answered(project, started, true, 60000);
         QObject::disconnect(undo);
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         QCoreApplication::processEvents();
@@ -749,7 +749,8 @@ private slots:
         QVERIFY2(kind != 2 || sawOwnedCopy, "The copied-file case must see the owned files before Undo");
         QCOMPARE(settled.size(), 1);
         QCOMPARE(settled.at(0).at(0).toInt(), load);
-        QVERIFY2(!settled.at(0).at(1).toBool(), "Undo of a refused load must settle that receipt as not loaded");
+        QVERIFY2(!reportedLoaded && !settled.at(0).at(1).toBool(),
+                 "Undo of a refused load must settle that receipt as not loaded");
         QCOMPARE(project.undo_history_.size(), steps);
         QCOMPARE(project.project().experiments.size(), std::size_t(1));
         QCOMPARE(edi::effective_fitting_mode(project.project()), mode);
