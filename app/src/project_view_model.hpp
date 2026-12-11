@@ -684,6 +684,15 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// project does not hold yet is added, then the experiment, as one undoable change; `label` names the entry in a
     /// refusal, which never names a temporary file.
     Q_INVOKABLE bool loadExperimentWithStructures(const QUrl& file, const QList<QUrl>& structures, const QString& label);
+    /// Downloaded files read on a worker before they are loaded, so the window that downloaded them shows the reading and
+    /// can cancel it, the project unchanged. `kind` "structure" reads each of `files` as a structure; "experiment" reads
+    /// each of `structures`, then `files` as one batch of experiments against a copy of the project holding them. The
+    /// answer comes as downloadsRead with the returned request (0: nothing to wait for), and the loaders above then take
+    /// what was read instead of reading the files again. A file that could not be read is left to its loader, which reads
+    /// it again and says why.
+    Q_INVOKABLE int readDownloads(const QString& kind, const QList<QUrl>& files, const QList<QUrl>& structures);
+    /// Drops what readDownloads read or is reading: its answer does not come.
+    Q_INVOKABLE void forgetReadDownloads();
     // A structure's removal takes every experiment's link to it (and texture row for it) with it, in one undoable
     // step, with a message naming the experiments.
     Q_INVOKABLE void removeStructure(int index);
@@ -909,6 +918,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// How many patterns a NeXus or HDF5 file holds, read on a worker from its layout, never its data: the answer comes
     /// as filePatternsCounted with the returned request number. 0 for a file of any other type, which holds no series.
     Q_INVOKABLE int countFilePatterns(const QUrl& file);
+    /// Ends countFilePatterns' request: a count not begun yet is not read, and its answer does not come.
+    Q_INVOKABLE void cancelFilePatterns(int request);
     /// Whether several files can be loaded together, one pattern each: the answer comes from a worker as filesChecked
     /// with the returned request number, a file holding a series refused by name. 0 when no file is NeXus or HDF5.
     /// `inWindow` has the refusal come as filesRefused, for the window that asked to show.
@@ -1264,6 +1275,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void seriesGroupsPreviewed(int request, const QString& text, bool valid);
     // countFilePatterns' answer: the patterns, 1 for a file that is no series or cannot be read (its load says why).
     void filePatternsCounted(int request, int patterns);
+    // readDownloads' answer: what could be read is held for the loaders.
+    void downloadsRead(int request);
     // In place of `refused` for a checkFilesTogether asked by a window, before its filesChecked.
     void filesRefused(int request, const QString& reason);
     // checkFilesTogether's answer; not accepted, the refusal has been announced.
@@ -1454,6 +1467,29 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     const edi::Structure* heldStructure(const std::string& name) const;
     /// Whether the project holds the structure `file` describes, under its name and with the same content.
     bool holdsStructureOf(const QUrl& file) const;
+    // What readDownloads read, by file, until a loader takes it.
+    struct ReadStructure {
+        edi::Structure structure;
+        std::vector<std::string> notes;
+    };
+    struct ReadExperiments {
+        std::vector<edi::BraggPdExperiment> experiments;
+        std::vector<edi::ExperimentDataset> members;
+        std::vector<std::string> notes;
+    };
+    struct ReadDownloads {
+        std::map<std::string, ReadStructure> structures;
+        std::map<std::vector<std::string>, ReadExperiments> experiments;
+    };
+    ReadDownloads read_downloads_;
+    int read_downloads_request_ = 0;
+    // The counts countFilePatterns has under way, each with whether it is still wanted.
+    std::map<int, std::shared_ptr<std::atomic<bool>>> counting_;
+    /// The structure in `path`, as readDownloads read it when it did, else read now.
+    edi::Structure readStructure(const std::string& path, const edi::WarningSink& show);
+    /// The experiments of `paths`, as readDownloads read them when it did, else read now against `project`.
+    std::vector<edi::BraggPdExperiment> readExperiments(const edi::Project& project, const std::vector<std::string>& paths,
+                                                        const edi::WarningSink& show, std::vector<edi::ExperimentDataset>* members);
     friend class Session;
     friend class FitViewModel;
     friend class ReportViewModel;

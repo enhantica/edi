@@ -1721,7 +1721,7 @@ bool ProjectViewModel::loadStructure(const QUrl& file) {
         attempt.reading(file.toLocalFile());
         auto structure = input ? edi::structure_from_edi_text(std::string(
             reinterpret_cast<const char*>(input->source->bytes.data()), input->source->bytes.size()), "<selected structure>", [this](const std::string& note){emit message(QString::fromStdString(note));})
-            : edi::load_structure_file(file.toLocalFile().toStdString(), [this](const std::string& note) { emit message(QString::fromStdString(note)); });
+            : readStructure(file.toLocalFile().toStdString(), [this](const std::string& note) { emit message(QString::fromStdString(note)); });
         attempt.read();
         if (input && input->bounded_result && !assistant_result_name(structure.name.value())) {
             input->consumed = true; // The original refused input is one-shot before notifying.
@@ -1794,7 +1794,7 @@ bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
         const auto show = [this](const std::string& note) { emit message(QString::fromStdString(note)); };
         // A file of several datasets brings them all, as one experiment (ADR-0134).
         std::vector<edi::ExperimentDataset> members;
-        auto loaded = edi::load_experiment_edi_files(project, paths, show, &members);
+        auto loaded = readExperiments(project, paths, show, &members);
         added = loaded.size();
         error = apply(edi::Edit::add_experiments(project, std::move(loaded), std::move(members)), true);
     } catch (const std::exception& refusal) {
@@ -1887,7 +1887,7 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
     for (const QUrl& url : structures) {
         edi::Structure structure;
         try {
-            structure = edi::load_structure_file(url.toLocalFile().toStdString(), show);
+            structure = readStructure(url.toLocalFile().toStdString(), show);
         } catch (const std::exception& refusal) {
             attempt.reading(url.toLocalFile());
             return refuse(tr("%1 needs the structure %2, which could not be loaded: %3")
@@ -1915,7 +1915,7 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
             const std::vector<std::string> paths{file.toLocalFile().toStdString()};
             attempt.reading(file.toLocalFile());
             std::vector<edi::ExperimentDataset> members;
-            auto loaded = edi::load_experiment_edi_files(project, paths, show, &members);
+            auto loaded = readExperiments(project, paths, show, &members);
             attempt.read();
             error = apply(edi::Edit::add_experiments(project, std::move(loaded), std::move(members)), true);
         }
@@ -1946,6 +1946,96 @@ bool ProjectViewModel::loadExperimentWithStructures(const QUrl& file, const QLis
     }
     qCInfo(lcApp, "experiment loaded from the web with %d structure(s)", static_cast<int>(project.structures.size() - structuresBefore));
     return true;
+}
+
+int ProjectViewModel::readDownloads(const QString& kind, const QList<QUrl>& files, const QList<QUrl>& structures) {
+    read_downloads_ = {};
+    const int request = ++read_downloads_request_;
+    if (retired_) return 0;
+    std::vector<std::string> paths, linked;
+    for (const QUrl& file : files) {
+        if (!file.isLocalFile()) return 0;  // refused by the loader
+        paths.push_back(file.toLocalFile().toStdString());
+    }
+    for (const QUrl& file : structures) {
+        if (!file.isLocalFile()) return 0;
+        linked.push_back(file.toLocalFile().toStdString());
+    }
+    const bool experiments = kind == QLatin1String("experiment");
+    // Experiments are checked against the project: a copy taken here, which the worker reads while the project goes on.
+    auto snapshot = experiments ? std::make_shared<edi::Project>(*project_) : nullptr;
+    const QPointer<ProjectViewModel> self(this);
+    run_in_background([self, request, experiments, paths = std::move(paths), linked = std::move(linked), snapshot] {
+        auto read = std::make_shared<ReadDownloads>();
+        // A file that cannot be read is left out: its loader reads it again and says why.
+        const auto structure = [&read](const std::string& path) -> const edi::Structure* {
+            ReadStructure entry;
+            try {
+                entry.structure = edi::load_structure_file(path, [&entry](const std::string& note) { entry.notes.push_back(note); });
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): said by the loader
+                return nullptr;
+            }
+            return &read->structures.insert_or_assign(path, std::move(entry)).first->second.structure;
+        };
+        if (!experiments) {
+            for (const std::string& path : paths) structure(path);
+        } else {
+            for (const std::string& path : linked) {
+                const edi::Structure* found = structure(path);
+                if (found == nullptr) continue;
+                // As loadExperimentWithStructures adds it: only under a name the project does not hold yet.
+                const std::string key = edi::KeyTraits<edi::Structure>::canonical(found->name.value());
+                const bool held = std::any_of(snapshot->structures.begin(), snapshot->structures.end(), [&key](const auto& own) {
+                    return edi::KeyTraits<edi::Structure>::canonical(own->name.value()) == key;
+                });
+                try {
+                    if (!held) edi::add_loaded_structure(*snapshot, *found);
+                } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): said by the loader
+                }
+            }
+            ReadExperiments batch;
+            try {
+                batch.experiments = edi::load_experiment_edi_files(
+                    *snapshot, paths, [&batch](const std::string& note) { batch.notes.push_back(note); }, &batch.members);
+                read->experiments.emplace(paths, std::move(batch));
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): said by the loader
+            }
+        }
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, read] {
+            if (!self || self->retired_ || request != self->read_downloads_request_) return;
+            self->read_downloads_ = std::move(*read);
+            emit self->downloadsRead(request);
+        }, Qt::QueuedConnection);
+    });
+    return request;
+}
+
+void ProjectViewModel::forgetReadDownloads() {
+    ++read_downloads_request_;
+    read_downloads_ = {};
+}
+
+edi::Structure ProjectViewModel::readStructure(const std::string& path, const edi::WarningSink& show) {
+    if (const auto found = read_downloads_.structures.find(path); found != read_downloads_.structures.end()) {
+        ReadStructure read = std::move(found->second);
+        read_downloads_.structures.erase(found);
+        for (const std::string& note : read.notes) show(note);
+        return std::move(read.structure);
+    }
+    return edi::load_structure_file(path, show);
+}
+
+std::vector<edi::BraggPdExperiment> ProjectViewModel::readExperiments(const edi::Project& project, const std::vector<std::string>& paths,
+                                                                      const edi::WarningSink& show, std::vector<edi::ExperimentDataset>* members) {
+    if (const auto found = read_downloads_.experiments.find(paths); found != read_downloads_.experiments.end()) {
+        ReadExperiments read = std::move(found->second);
+        read_downloads_.experiments.erase(found);
+        for (const std::string& note : read.notes) show(note);
+        if (members != nullptr) members->insert(members->end(), read.members.begin(), read.members.end());
+        // The names and links were checked against the copy; adding them checks them against the project again.
+        return std::move(read.experiments);
+    }
+    return edi::load_experiment_edi_files(project, paths, show, members);
 }
 
 // Checked on a copy: the calculation marks the live model's dependents itself, inside its own change.
@@ -3755,17 +3845,28 @@ int ProjectViewModel::countFilePatterns(const QUrl& file) {
     static int requests = 0;
     const int request = ++requests;
     const QPointer<ProjectViewModel> self(this);
-    run_in_background([self, request, path] {
+    const auto wanted = std::make_shared<std::atomic<bool>>(true);
+    counting_[request] = wanted;
+    run_in_background([self, request, path, wanted] {
         int patterns = 1;
         try {
-            patterns = static_cast<int>(edi::nexus::layout(path).points());
+            if (wanted->load()) patterns = static_cast<int>(edi::nexus::layout(path).points());
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the load reads the file again and says why
         }
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, patterns] {
-            if (self && !self->retired_) emit self->filePatternsCounted(request, patterns);
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, patterns, wanted] {
+            if (!self || self->retired_) return;
+            self->counting_.erase(request);
+            if (wanted->load()) emit self->filePatternsCounted(request, patterns);
         }, Qt::QueuedConnection);
     });
     return request;
+}
+
+void ProjectViewModel::cancelFilePatterns(int request) {
+    const auto found = counting_.find(request);
+    if (found == counting_.end()) return;
+    *found->second = false;
+    counting_.erase(found);
 }
 
 int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files, bool inWindow) {

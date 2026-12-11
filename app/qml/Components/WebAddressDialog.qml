@@ -25,8 +25,8 @@ AppDialog {
     property string tried: ""
     readonly property string error: dialog.tried === "" || dialog.tried !== address.text || dialog.search.busy ? "" : dialog.search.message !== "" ? dialog.search.message : delivery.message
     readonly property bool canLoad: address.text.trim() !== "" && !dialog.working && dialog.project !== null
-    // A downloaded HDF5 file has its patterns counted before it goes on.
-    readonly property bool reading: delivery.countedFile !== null
+    // A downloaded HDF5 file has its patterns counted, and a structure or experiment is read, before it goes on.
+    readonly property bool reading: delivery.countedFile !== null || delivery.readFiles !== null
     // Downloading or reading: the address and the copy choice stay as they were until it ends.
     readonly property bool working: dialog.search.busy || dialog.reading
     // The work is shown only once it has lasted a moment, so a short download does not flicker.
