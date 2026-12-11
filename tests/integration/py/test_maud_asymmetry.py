@@ -185,10 +185,12 @@ def test_maud_conversion_note_survives_without_reapplying_conversion(tmp_path, e
     source.write_text('The original instrument file is no longer available.\n', encoding='ascii')
     reopened = edi.Project.load(saved)
     restored = reopened.experiments['bank']
-    assert restored.instrument_locked and all(p is not None for p in _fcj_parameters(restored)), (
-        'The native experiment must restore the locked profile without its foreign source.'
+    assert all(p is not None and not p.free for p in _fcj_parameters(restored)), (
+        'The native experiment must restore the fixed FCJ terms without its foreign source.'
     )
-    restored.instrument_locked = False
+    assert restored.instrument_file == source.name, (
+        'Reopening without the MAUD source must preserve its provenance.'
+    )
     sentinel = (0.015625, 0.03125)
     for parameter, value in zip(_fcj_parameters(restored), sentinel, strict=True):
         parameter.value = value
