@@ -874,16 +874,18 @@ def _run_machine(project: edi.Project, verbosity, *, stream: bool) -> int:
     return _exit_code(outcome)
 
 
-def _open(args: argparse.Namespace) -> edi.Project:
+def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
     """Load the command's project; with --output, save it there first, so every write lands there.
 
     A .zip project (edi ADR-0052) is never a command's output: without --output nothing is written
     back, as under --dry, and its archive is left as it was (Project.save() in Python rewrites it).
+    Calc passes ``save_output=False``: it saves the copy only once it has a series to write.
     """
     project = edi.Project.load(args.project)
     if getattr(args, 'output', None) and not args.dry:
-        project._save_as_silent(args.output)
-        args.project = args.output
+        if save_output:
+            project._save_as_silent(args.output)
+            args.project = args.output
     elif Path(args.project).suffix.lower() == '.zip' and not args.dry:
         print(
             f'edi {args.command}: {args.project} is an archive; nothing is written back '
@@ -1030,7 +1032,8 @@ def run_calc(args: argparse.Namespace) -> int:
     # experiment's data.intensity_calc), never computed alongside, so the record and the
     # written series can only describe what the facade actually did.
     started = time.perf_counter()
-    project = _open(args)
+    project = _open(args, save_output=False)
+    output = None if args.dry else getattr(args, 'output', None)
     # Every data block: an experiment of several datasets or banks holds one for each.
     blocks = list(edi._experiments_blocks.__get__(project).values())
     # Every experiment's target is resolved (and refused by name when its name cannot be
@@ -1038,11 +1041,17 @@ def run_calc(args: argparse.Namespace) -> int:
     # tree -- and any path outside it -- unchanged.
     # A single crystal has no _data_calc series: its calculated intensities are reported, not
     # written.
+    # With --output the copy is saved only after the calculation, so here only each name's file
+    # name is checked.
     targets = (
         []
         if args.dry
         else [
-            _calc_target(args.project, project, experiment)
+            (
+                edi._experiment_file(project, experiment.name)
+                if output
+                else _calc_target(args.project, project, experiment)
+            )
             if experiment.data is not None
             else None
             for experiment in blocks
@@ -1055,7 +1064,7 @@ def run_calc(args: argparse.Namespace) -> int:
     project.analysis.calculate()
     total_points = 0
     checksum = 0.0
-    series: dict[Path, dict[str, tuple]] = {}
+    pending: list[tuple[int, str, tuple]] = []
     for index, experiment in enumerate(blocks):
         if experiment.data is None:
             calculated = experiment.refln.intensity_calc
@@ -1073,7 +1082,17 @@ def run_calc(args: argparse.Namespace) -> int:
                 checksum += value
         if not args.dry:
             values = (experiment.data.axis(), calculated)
-            series.setdefault(targets[index], {})[experiment.name] = values
+            pending.append((index, experiment.name, values))
+    if output and pending:
+        # Everything is calculated: the copy is saved now, and the series go into its files.
+        project._save_as_silent(output)
+        targets = [
+            _calc_target(output, project, experiment) if experiment.data is not None else None
+            for experiment in blocks
+        ]
+    series: dict[Path, dict[str, tuple]] = {}
+    for index, name, values in pending:
+        series.setdefault(targets[index], {})[name] = values
     # Every document is made before any is written, each replaced whole as project output (edi
     # ADR-0039), as the engine's calc does.
     documents = {

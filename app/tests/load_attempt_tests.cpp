@@ -1720,7 +1720,7 @@ private slots:
         QVERIFY(project->createExperiment());
         const auto difc = [project](const char* bank) {
             for (const auto& block : project->project().experiments)
-                if (QString::fromStdString(block->name.value()).endsWith(QString::fromLatin1(bank))) return block->instrument.calib_d_to_tof_linear.value;
+                if (QString::fromStdString(block->name.value()).endsWith(QString::fromLatin1(bank))) return block->instrument.calib_d_to_tof_linear.value.get();
             return 0.0;
         };
         QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), file("a.gsa", {1, 2}))),
@@ -1881,7 +1881,7 @@ private slots:
         cw.instrument.setup_polarization_coefficient = edi::Parameter(0.7);
         cw.instrument.setup_monochromator_twotheta = edi::Parameter(26.0);
         cw.instrument.calib_twotheta_offset = edi::Parameter(0.3);
-        cw.peak.broad_gauss_u.value = 9;
+        cw.peak.broad_gauss_u = edi::Parameter(9.0);
         cw.instrument_file_name = "detector";
         // The dataset has bank 1 already, and bank 2 is new.
         edi::DatasetBanks held;
@@ -1889,10 +1889,10 @@ private slots:
         const edi::PlainDataLoad next = edi::experiment_with_plain_data(cw, path.toStdString(), path.toStdString(), false, held);
         QCOMPARE(next.more.size(), std::size_t{1});
         QCOMPARE(next.experiment.instrument.calib_twotheta_offset->value, 0.3);
-        QCOMPARE(next.experiment.peak.broad_gauss_u.value, 9.0);
+        QCOMPARE(next.experiment.peak.broad_gauss_u->value.get(), 9.0);
         const edi::BraggPdExperiment& added = next.more.front();
         QCOMPARE(added.instrument.calib_twotheta_offset->value, 0.0);
-        QVERIFY(added.peak.broad_gauss_u.value != 9.0);
+        QVERIFY(!added.peak.broad_gauss_u.has_value() || added.peak.broad_gauss_u->value.get() != 9.0);
         QVERIFY(added.instrument_file_name.empty());
         QCOMPARE(added.instrument.setup_wavelength->value, 1.5);
         QCOMPARE(added.instrument.setup_wavelength_2->value, 1.6);
