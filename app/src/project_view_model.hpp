@@ -883,10 +883,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE bool applyDataLoadDefaults(bool background = true);
     // Why `value` is refused for the essential `item` of the load that is asking (the Main tab's rule, a wavelength the
     // calculation cannot hold included); empty when it is admitted.
-    Q_INVOKABLE QString essentialValueRefusal(const QString& item, double value) const;
+    Q_INVOKABLE QString essentialValueRefusal(const QString& item, double value);
     // The refusals of the popup's whole draft (a list of {item, value}, an empty field left out), by item: each answer
     // alone and the answers together (the X-ray pair), as the apply will check them; an item absent is admitted.
-    Q_INVOKABLE QList<edi_app::DataLoadRefusal> essentialDraftRefusals(const QList<edi_app::DataLoadAnswer>& draft) const;
+    // A pattern whose answers are those of the last call keeps its result.
+    Q_INVOKABLE QList<edi_app::DataLoadRefusal> essentialDraftRefusals(const QList<edi_app::DataLoadAnswer>& draft);
+    // How many patterns these calls checked, and how many times they copied the project.
+    struct DraftChecks {
+        std::size_t patterns = 0;
+        std::size_t project_copies = 0;
+    };
+    DraftChecks draftChecks() const { return draft_checks_; }
     DataLoadQuestion dataLoadQuestion() const { return data_load_question_; }
     bool askDataLoadOptions() const { return ask_data_load_options_; }
     void setAskDataLoadOptions(bool ask);
@@ -921,7 +928,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// Ends countFilePatterns' request: a count not begun yet is not read, and its answer does not come.
     Q_INVOKABLE void cancelFilePatterns(int request);
     /// Whether several files can be loaded together, one pattern each: the answer comes from a worker as filesChecked
-    /// with the returned request number, a file holding a series refused by name. 0 when no file is NeXus or HDF5.
+    /// with the returned request number, a file holding a series refused by name. GSAS data files among them, which a
+    /// project copies and never links (ADR-0136), are told by what they hold, as filesHoldGsas. 0 when there is no file.
     /// `inWindow` has the refusal come as filesRefused, for the window that asked to show.
     Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files, bool inWindow = false);
     /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project;
@@ -1279,6 +1287,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void downloadsRead(int request);
     // In place of `refused` for a checkFilesTogether asked by a window, before its filesChecked.
     void filesRefused(int request, const QString& reason);
+    // One of the files of a checkFilesTogether is a GSAS data file; before its filesChecked.
+    void filesHoldGsas(int request);
     // checkFilesTogether's answer; not accepted, the refusal has been announced.
     void filesChecked(int request, bool accepted);
     // A message for the status bar's Messages (Session lists it): a load's account, a removal's links.
@@ -2070,19 +2080,53 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         }
         std::string reader;  // the file read, the key the second phase asks for
         std::string source;  // the user's file, for its name
+        std::string from{};  // the file read when `reader` is its copy in the project
         edi::DataKind kind;
         // The experiment the file lands on, as the load started (a copy), and whether it takes the file's name: the
         // job previews the load on it for the popup's question (edi ADR-0126), off the GUI thread.
         std::shared_ptr<const edi::BraggPdExperiment> base;
         bool take_file_name = false;
+        edi::DatasetBanks banks{};  // the banks whose calibration a file of several banks keeps
+    };
+    // One pattern of a load: its file and its place among the file's patterns. Everything the popup carries from a preview to
+    // the experiment goes by it: an experiment's name can end as a bank's does, and two files can have a bank of one number.
+    struct PatternKey {
+        std::string file;  // the reader key
+        std::size_t at = 0;
+        auto operator<=>(const PatternKey&) const = default;
     };
     // One experiment a read makes, as the popup asks about it (edi ADR-0126): the regions the detector proposes
     // and the essential values it lacks. Made in the read's job.
     struct ReadPreview {
-        std::string file;  // the reader key
+        PatternKey pattern;
         std::shared_ptr<const edi::BraggPdExperiment> experiment;
         std::vector<std::pair<double, double>> regions;
         std::vector<edi::EssentialValue> missing;
+        bool copy_only = false;  // a GSAS file's pattern, which a project never links
+        // A time-of-flight GSAS pattern is one detector's, so its DIFC has a field of its own in a load of several patterns:
+        bool own_detector = false;
+        QString bank{};       // its bank, in a file of several
+        QString bank_file{};  // its file, in a load of several
+        // The answers last checked for this pattern and what was refused, by field: checked again only for other answers.
+        struct Checked {
+            quint64 revision = 0;
+            std::vector<std::pair<std::string, double>> answers;
+            QMap<QString, QString> refused;
+        };
+        std::optional<Checked> checked{};
+    };
+    // What a load of GSAS files says once, however many it has, after all of them are in (edi ADR-0136).
+    struct GsasNotes {
+        bool bin_counts = false;        // some file was converted as PlainDataLoad::bin_counts
+        QString experiment;             // whose detector the files below did not use
+        QStringList calibration, settings;  // PlainDataLoad::calibration_left_out, settings_left_out
+        QStringList start_angle;        // PlainDataLoad::start_angle
+        void add(const edi::PlainDataLoad& load, const QString& file) {
+            bin_counts = bin_counts || load.bin_counts;
+            if (load.calibration_left_out) calibration.append(file);
+            if (load.settings_left_out) settings.append(file);
+            if (load.start_angle) start_angle.append(file);
+        }
     };
     // What a route's first phase makes of its reads (edi ADR-0126): the project as the load leaves it, before the
     // options, on a copy; `produced` the experiments the load made or reloaded, `files` parallel to it. The options
@@ -2094,12 +2138,15 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<std::string> files;
         quint64 revision = 0;
         std::string path;  // the project's save location the plan was built against
+        GsasNotes gsas;
         std::function<bool(const LoadPlan&, const LoadNotes&)> publish;
     };
     struct PreparedScan {  // a copied scan's folder, made by the first phase and filled by the job
         QString directory;
         QString fresh_root;  // a working folder made for a project not yet saved
         QString folder;      // relative to `directory`
+        QStringList names{};  // the copies' names in the order the files were chosen, once the job has made them
+        bool bin_counts = false;  // some copy was converted from a time-of-flight GSAS file, not only the first
     };
     struct ReadOutcome {
         std::optional<edi::DataFileRead> read;
@@ -2178,16 +2225,25 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     // The popup's choices, parsed, for the options job.
     struct LoadChoices {
-        std::vector<std::pair<std::string, double>> essentials;
+        struct Pattern {
+            std::vector<std::pair<std::string, double>> essentials;
+            std::vector<std::pair<double, double>> regions;
+        };
+        std::map<PatternKey, Pattern> patterns;
         bool excluded_regions = true;
-        std::map<std::string, std::vector<std::pair<double, double>>> regions;  // by file
         bool background = true;
         bool scale = true;
         // ADR-0130: false links the file to where it came from instead of copying it.
         bool copy = true;
     };
-    // The options the experiment made from `file` takes: the popup's choices while there are any, else the defaults.
-    static edi::DataLoadOptions optionsFor(const std::optional<LoadChoices>& choices, const std::string& file,
+    // The popup's field that holds `item` of this preview: the item, or a bank's own field.
+    static QString essentialKey(const ReadPreview& preview, const std::string& item);
+    // The answers to what this preview lacks, as item and value.
+    static std::vector<std::pair<std::string, double>> answersFor(const ReadPreview& preview, const QHash<QString, double>& answers);
+    // The pattern each of the plan's `produced` experiments was made from.
+    static std::vector<PatternKey> plannedPatterns(const LoadPlan& plan);
+    // The options the experiment made from `pattern` takes: the popup's choices while there are any, else the defaults.
+    static edi::DataLoadOptions optionsFor(const std::optional<LoadChoices>& choices, PatternKey pattern,
                                            const edi::ExperimentBase& loaded);
     // The banks a series' files go to by detector angle; none unless every experiment is one, of two or more.
     std::vector<edi::SeriesBank> seriesBanks() const;
@@ -2213,15 +2269,16 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // switch is off.
     DataLoadQuestion dataLoadQuestionFor(const PendingLoad& pending) const;
     std::optional<LoadPlan> staged_plan_;
-    void noteLoaded(const LoadNotes& notes);
+    void noteLoaded(const LoadNotes& notes, const GsasNotes& gsas);
     void noteLoaded(const QString& name, const edi::DataLoadOutcome& outcome);
     DataLoadQuestion data_load_question_;
+    DraftChecks draft_checks_;
     bool ask_data_load_options_ = true;
     // Drops the running load and settles it as not loaded.
     void dropDataLoad();
     // The file's rows as the route's second phase takes them from the job, or read now for a synchronous caller.
     edi::PlainDataLoad readDataFile(const edi::BraggPdExperiment& experiment, const std::string& reader,
-                                    const std::string& source, bool take_file_name);
+                                    const std::string& source, bool take_file_name, const edi::DatasetBanks& banks = {});
     bool loadDataNow(int index, const QUrl& file);
     // Keep where the one file of the load starting now came from, so its storage choice may link it (ADR-0130).
     void rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file);

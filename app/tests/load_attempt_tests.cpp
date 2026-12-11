@@ -11,14 +11,21 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QQmlApplicationEngine>
+#include <QQmlComponent>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 #include <cmath>
+#include <map>
+#include <set>
 
 #include "edi/assistant.hpp"
+#include "edi/gsas_data.hpp"
 #include "edi/io.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/nexus.hpp"
@@ -31,10 +38,10 @@
 #include "example_list_model.hpp"
 #include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
+#include "online_search.hpp"
 #include "file_places.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
-#include "online_search.hpp"
 #include "scan_downloader.hpp"
 #include "session.hpp"
 #include "structure_view_model.hpp"
@@ -160,6 +167,44 @@ WebAnswer web_answer(Session& session, const QString& kind, const QString& addre
     return {ready.constFirst().at(0).value<QList<QUrl>>(), ready.constFirst().at(3).value<QList<CollectionOrigin>>()};
 }
 
+// The window a load's question opens, in an app session of its own.
+struct LoadWindow {
+    LoadWindow() {
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { width: 1000; height: 800; visible: true; DataLoadOptionsDialog {} }", QUrl());
+        root.reset(component.create());
+        error = component.errorString();
+        session = engine.singletonInstance<Session*>("edi.app", "Session");
+        if (root && session) dialog = root->findChild<QObject*>(QStringLiteral("dataLoad.options"));
+    }
+    // Into the field of `item`; false without one.
+    bool type(const QString& item, double value) const {
+        return set(QStringLiteral("dataLoad.essential.") + item, "text", QString::number(value));
+    }
+    bool set(const QString& name, const char* property, const QVariant& value) const {
+        if (!QTest::qWaitFor([this] { return dialog->property("opened").toBool(); }, 5000)) return false;
+        QList<QQuickItem*> items{qobject_cast<QQuickWindow*>(root.data())->contentItem()};
+        if (auto* content = dialog->property("contentItem").value<QQuickItem*>()) items.append(content);
+        while (!items.isEmpty()) {
+            QQuickItem* at = items.takeLast();
+            if (at->objectName() == name) return at->setProperty(property, value);
+            items.append(at->childItems());
+        }
+        return false;
+    }
+    bool accept() const {
+        return QTest::qWaitFor([this] { return dialog->property("opened").toBool(); }, 5000) && dialog->property("acceptable").toBool() &&
+               QMetaObject::invokeMethod(dialog, "accept");
+    }
+    QQmlApplicationEngine engine;
+    QScopedPointer<QObject> root;
+    Session* session = nullptr;
+    QObject* dialog = nullptr;
+    QString error;
+};
+
 QUrl fixture(const QString& relative) { return QUrl::fromLocalFile(kFixtures + u'/' + relative); }
 // A file by name; one that is gone by the time it is checked is marked, as its popup could no longer attach it.
 QString name(const QString& path) {
@@ -206,6 +251,41 @@ class LoadAttemptTests : public QObject {
     static bool write(const QString& path, const QByteArray& text) {
         QFile file(path);
         return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+    }
+
+    // A project of two time-of-flight banks at 60° and 90°, saved in `folder` and opened: a series given to it takes its
+    // files by detector angle (edi ADR-0135).
+    static ProjectViewModel* twoBankProject(Session& session, const QString& folder) {
+        edi::Project held;
+        for (const auto& [name, angle] : {std::pair{"north", 60.0}, std::pair{"south", 90.0}}) {
+            edi::BraggPdExperiment experiment =
+                edi::simulation_experiment(name, {"powder", "time-of-flight", "neutron", "bragg"}, std::vector<std::string>{});
+            experiment.instrument.setup_twotheta_bank.value = angle;
+            experiment.instrument.calib_d_to_tof_linear.value = angle * 50;
+            held.experiments.push_back(experiment);
+        }
+        edi::save_project(held, folder.toStdString());
+        return session.openProject(QUrl::fromLocalFile(folder)) ? session.project() : nullptr;
+    }
+
+    // One GSAS point at the detector angle `tth`: three bins 2 µs wide whose ESD records are `rows`.
+    static bool writeGsasPoint(const QString& path, double tth, const QByteArray& rows) {
+        return write(path, "title\n# Total flight path 42.0m, tth " + QByteArray::number(tth, 'f', 1) +
+                               "deg, DIFC 15000.0\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n" + rows + '\n');
+    }
+
+    // The x of each data row of a copied point, as the fit of a series reads it.
+    static QList<double> copiedRows(const QString& path) {
+        QFile copy(path);
+        QList<double> x;
+        if (!copy.open(QIODevice::ReadOnly)) return x;
+        for (const QByteArray& line : copy.readAll().split('\n')) {
+            const QList<QByteArray> words = line.simplified().split(' ');
+            bool number = false;
+            const double value = words.front().toDouble(&number);
+            if (words.size() == 3 && number) x.append(value);
+        }
+        return x;
     }
 
     // The index.json of a folder whose one entry holds `files`.
@@ -1126,6 +1206,329 @@ private slots:
         QCOMPARE(project->description(), QStringLiteral("LaterDescription"));
     }
 
+    void undoAfterASaveKeepsAGsasScanInTheSavedProject_data() {
+        QTest::addColumn<bool>("untitled");
+        QTest::newRow("never saved before") << true;
+        QTest::newRow("saved elsewhere before") << false;
+    }
+
+    // A GSAS scan is in the project from the start, so a save to a new place copies it there. Undo then brings back the scan
+    // before it, read from the new place, where the project stays.
+    void undoAfterASaveKeepsAGsasScanInTheSavedProject() {
+        QFETCH(bool, untitled);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto scan = [&root](const QString& name, int count) {
+            QList<QUrl> files;
+            for (int i = 1; i <= count; ++i) {
+                const QString path = root.filePath(QStringLiteral("%1_%2.gss").arg(name).arg(i));
+                if (write(path, "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+                                "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"))
+                    files.append(QUrl::fromLocalFile(path));
+            }
+            return files;
+        };
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QString first = root.filePath(QStringLiteral("first")), moved = root.filePath(QStringLiteral("moved"));
+        if (!untitled) QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(first), false, false), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        for (const int count : {2, 3}) {
+            const QList<QUrl> files = scan(QStringLiteral("run%1").arg(count), count);
+            QCOMPARE(files.size(), count);
+            QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, true, true)),
+                     qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QCOMPARE(project->datasets()->rowCount(), count);
+        }
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(moved), false, false), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        if (!untitled) QVERIFY(QDir(first).removeRecursively());
+        const auto inside = [&moved](const edi::Project& held) {
+            return QFileInfo(QString::fromStdString(edi::scan_datasets(held).directory)).canonicalFilePath().startsWith(QFileInfo(moved).canonicalFilePath() + u'/');
+        };
+        QCOMPARE(project->path(), moved);
+        QVERIFY(inside(project->project()));
+
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->path(), moved);
+        QCOMPARE(project->datasets()->rowCount(), 2);
+        QVERIFY(inside(project->project()));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QVERIFY(!QFileInfo::exists(first));
+        const edi::Project reopened = edi::load_project(moved.toStdString());
+        QVERIFY(inside(reopened));
+        const edi::ScanDatasets datasets = edi::scan_datasets(reopened);
+        QCOMPARE(datasets.files.size(), std::size_t{2});
+        // The loaded points: counts over the bins' 2 µs.
+        const edi::PdDataBase data = edi::read_scan_dataset(datasets.directory, datasets.files.back(), edi::BeamModeEnum::TIME_OF_FLIGHT);
+        QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas), (std::vector<double>{5, 10, 15}));
+
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->path(), moved);
+        QVERIFY(!project->project().sequential_fit.declared());
+    }
+
+    // A file of several banks makes an experiment of each. Undo after a save elsewhere takes them back and leaves the project
+    // there.
+    void undoOfGsasBanksKeepsTheSavedPlace() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = root.filePath(QStringLiteral("two.gsa"));
+        const QByteArray rows = "    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        QVERIFY(write(path, "title\n# Total flight path 42.0m, tth 60.0deg, DIFC 2000.0\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n" + rows +
+                                "# Total flight path 42.0m, tth 90.0deg, DIFC 3000.0\nBANK 2 3 1 CONST 1000 2 0 0 ESD\n" + rows));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        const QString first = root.filePath(QStringLiteral("first")), moved = root.filePath(QStringLiteral("moved"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(first), false, false), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(path))),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().experiments.size(), std::size_t{2});
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(moved), false, false), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(QDir(first).removeRecursively());
+
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->path(), moved);
+        QCOMPARE(project->project().experiments.size(), std::size_t{1});
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QVERIFY(!QFileInfo::exists(first));
+        QCOMPARE(edi::load_project(moved.toStdString()).experiments.size(), std::size_t{1});
+    }
+
+    // An instrument file loaded into a series changes the scan's template too. Undo after a save elsewhere gives the shown run
+    // and the template their old calibration, both in the new place and each with its own data.
+    void undoOfASeriesInstrumentKeepsTheSavedPlace() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* type : {"gss", "gsa"}) {
+            const bool first = qstrcmp(type, "gss") == 0;
+            for (const int run : {1, 2}) {
+                const QString path = root.filePath(QStringLiteral("run_%1.%2").arg(run).arg(QLatin1String(type)));
+                QVERIFY(write(path, QByteArray("title\n# Total flight path 42.0m, tth ") + (first ? "60.0deg, DIFC 2000.0" : "90.0deg, DIFC 3000.0") +
+                                        "\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n" +
+                                        (run == 1 ? "    10.0     1.0    20.0     2.0    30.0     3.0\n" : "    20.0     1.0    40.0     2.0    60.0     3.0\n")));
+                files.append(QUrl::fromLocalFile(path));
+            }
+        }
+        const QString instrument = root.filePath(QStringLiteral("bank.instprm"));
+        QVERIFY(write(instrument, "#GSAS-II instrument parameter file; do not add/delete items!\nType:PNT\nBank:1.0\nfltPath:45.0\n2-theta:154.0\n"
+                                  "difC:16000.0\ndifA:0.0\ndifB:0.0\nZero:0.0\nalpha:0.09\nbeta-0:0.025\nbeta-1:0.03\nbeta-q:0.0\n"
+                                  "sig-0:16.0\nsig-1:24.0\nsig-2:1.25\nsig-q:0.0\nX:1.2\nY:2.5\nZ:0.0\n"));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        const QString first = root.filePath(QStringLiteral("first")), moved = root.filePath(QStringLiteral("moved"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(first), false, false), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, true)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(project->series());
+        // The template holds the first run, and the second is shown.
+        project->setCurrentExperimentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && project->templateSnapshot() != nullptr, 15000);
+
+        const auto calibration = [](const edi::Project& held) {
+            QStringList all;
+            for (const auto& each : held.experiments)
+                all.append(QStringLiteral("%1 %2 %3").arg(each->instrument.setup_twotheta_bank.value.get()).arg(each->instrument.calib_d_to_tof_linear.value.get())
+                               .arg(QString::fromStdString(each->instrument_file_name)));
+            return all;
+        };
+        const auto intensities = [](const edi::Project& held) {
+            std::vector<std::vector<double>> all;
+            for (const auto& each : held.experiments)
+                all.push_back(each->data ? static_cast<const std::vector<double>&>(each->data->intensity_meas) : std::vector<double>{});
+            return all;
+        };
+        const auto inside = [&moved](const edi::Project& held) {
+            return QString::fromStdString(held.path) == moved &&
+                   QFileInfo(QString::fromStdString(edi::scan_datasets(held).directory)).canonicalFilePath().startsWith(QFileInfo(moved).canonicalFilePath() + u'/');
+        };
+        // Counts over the bins' 2 µs.
+        const std::vector<std::vector<double>> run1(2, {5, 10, 15}), run2(2, {10, 20, 30});
+        const QStringList old = calibration(project->project());
+        const QStringList loaded(2, QStringLiteral("154 16000 bank.instprm"));
+        QCOMPARE(old.size(), 2);
+        QVERIFY(old[0] != old[1]);
+        QCOMPARE(calibration(*project->templateSnapshot()), old);
+        QCOMPARE(intensities(project->project()), run2);
+        QCOMPARE(intensities(*project->templateSnapshot()), run1);
+
+        const QVariantMap plan = project->planInstrumentLoad(instrument, {0, 1});
+        const QVariantList sources = plan.value(QStringLiteral("sources")).toList();
+        QVERIFY2(sources.size() == 1, qPrintable(plan.value(QStringLiteral("error")).toString()));
+        const QString bank = sources.constFirst().toMap().value(QStringLiteral("bank")).toString();
+        QVERIFY2(project->loadInstrumentBanks(instrument, {0, 1}, {bank, bank}), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(calibration(project->project()), loaded);
+        QCOMPARE(calibration(*project->templateSnapshot()), loaded);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(moved), false, false), qPrintable(session.lastError()));
+        QCOMPARE(session.project(), project);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(QDir(first).removeRecursively());
+
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->currentExperimentIndex(), 1);
+        QVERIFY(project->templateSnapshot() != nullptr);
+        QCOMPARE(calibration(project->project()), old);
+        QCOMPARE(calibration(*project->templateSnapshot()), old);
+        QCOMPARE(intensities(project->project()), run2);
+        QCOMPARE(intensities(*project->templateSnapshot()), run1);
+        QVERIFY(inside(project->project()));
+        QVERIFY(inside(*project->templateSnapshot()));
+        // A save writes the template.
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QVERIFY(!QFileInfo::exists(first));
+        const edi::Project reopened = edi::load_project(moved.toStdString());
+        QCOMPARE(calibration(reopened), old);
+        QVERIFY(inside(reopened));
+    }
+
+    // A series given to detector banks writes its points as a scan's: a zero-count row stays out of the fit as it stays
+    // out of the plot, also after a save and reopening, and an uncertainty a scan cannot read refuses the whole load.
+    void aBankSeriesAdmitsTheRowsAScanDoes() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto points = [&root](const QString& folder, const QByteArray& later) {
+            QList<QUrl> files;
+            QDir().mkpath(root.filePath(folder));
+            for (const auto& [bank, tth] : {std::pair{"north", 60.0}, std::pair{"south", 90.0}})
+                for (const int run : {1, 2}) {
+                    const QString path = root.filePath(QStringLiteral("%1/%2_%3.gss").arg(folder, QLatin1String(bank)).arg(run));
+                    if (writeGsasPoint(path, tth, run == 1 ? "    10.0     1.0    20.0     2.0    30.0     3.0" : later))
+                        files.append(QUrl::fromLocalFile(path));
+                }
+            return files;
+        };
+        const QList<QUrl> files = points(QStringLiteral("zero"), "     0.0     0.0    40.0     2.0    60.0     3.0");
+        QCOMPARE(files.size(), 4);
+        Session session(nullptr);
+        const QString folder = root.filePath(QStringLiteral("project"));
+        ProjectViewModel* project = twoBankProject(session, folder);
+        QVERIFY2(project, qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, false)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(project->series());
+        for (const auto& experiment : project->project().experiments) {
+            QVERIFY(experiment->data);
+            QCOMPARE(static_cast<const std::vector<double>&>(experiment->data->intensity_meas), (std::vector<double>{5, 10, 15}));
+        }
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        const edi::Project reopened = edi::load_project(folder.toStdString());
+        const QDir copies(QString::fromStdString(edi::scan_datasets(reopened).directory));
+        for (const char* bank : {"north", "south"}) {
+            QCOMPARE(copiedRows(copies.filePath(QStringLiteral("%1_1.xye").arg(QLatin1String(bank)))).size(), 3);
+            QCOMPARE(copiedRows(copies.filePath(QStringLiteral("%1_2.xye").arg(QLatin1String(bank)))).size(), 2);
+        }
+
+        // 0.0001 over a bin 2 µs wide is below what a scan's reader takes as an uncertainty.
+        const QList<QUrl> tiny = points(QStringLiteral("tiny"), "    10.0  0.0001    20.0     2.0    30.0     3.0");
+        QCOMPARE(tiny.size(), 4);
+        const QString before = QString::fromStdString(edi::scan_datasets(project->project()).directory);
+        QVERIFY(!wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), tiny, false)));
+        QVERIFY2(project->lastError().contains(QStringLiteral("below 0.0001")), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(QString::fromStdString(edi::scan_datasets(project->project()).directory), before);
+        QCOMPARE(project->project().experiments.size(), std::size_t{2});
+    }
+
+    // Two banks whose files only their extensions tell apart, one later file's extension in capitals: the copies keep the
+    // extensions, spelled as their group's pattern, and every run has one file of each bank.
+    void aBankSeriesKeepsTheExtensionsThatTellGroupsApart() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const auto& [type, tth] : {std::pair{"gss", 60.0}, std::pair{"fxye", 90.0}})
+            for (const int run : {1, 2}) {
+                const QString extension = run == 2 && tth < 70 ? QStringLiteral("GSS") : QString::fromLatin1(type);
+                const QString path = root.filePath(QStringLiteral("run_%1.%2").arg(run).arg(extension));
+                QVERIFY(writeGsasPoint(path, tth, tth < 70 ? "    10.0     1.0    20.0     2.0    30.0     3.0"
+                                                           : "    40.0     1.0    80.0     2.0   120.0     3.0"));
+                files.append(QUrl::fromLocalFile(path));
+            }
+        Session session(nullptr);
+        const QString folder = root.filePath(QStringLiteral("project"));
+        ProjectViewModel* project = twoBankProject(session, folder);
+        QVERIFY2(project, qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, false)),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(project->series());
+        const auto& experiments = project->project().experiments;
+        QCOMPARE(experiments.size(), std::size_t{2});
+        QCOMPARE(static_cast<const std::vector<double>&>(experiments[0]->data->intensity_meas), (std::vector<double>{5, 10, 15}));
+        QCOMPARE(static_cast<const std::vector<double>&>(experiments[1]->data->intensity_meas), (std::vector<double>{20, 40, 60}));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        const edi::Project reopened = edi::load_project(folder.toStdString());
+        const edi::ScanDatasets listed = edi::scan_datasets(reopened);
+        const QDir copies(QString::fromStdString(listed.directory));
+        for (const char* name : {"run_1.gss.xye", "run_2.gss.xye", "run_1.fxye.xye", "run_2.fxye.xye"})
+            QCOMPARE(copiedRows(copies.filePath(QString::fromLatin1(name))).size(), 3);
+        // As the fit lists them: both runs, each with its pair.
+        QVERIFY(listed.incomplete.empty());
+        QCOMPARE(listed.point_files, (std::vector<std::vector<std::string>>{{"run_1.gss.xye", "run_1.fxye.xye"}, {"run_2.gss.xye", "run_2.fxye.xye"}}));
+    }
+
+    // A series of GSAS files says once that their counts were divided by the bin widths, given to detector banks or to
+    // one template.
+    void aGsasSeriesSaysOnceHowItTookTheIntensities() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const auto& [bank, tth] : {std::pair{"north", 60.0}, std::pair{"south", 90.0}})
+            for (const int run : {1, 2}) {
+                const QString path = root.filePath(QStringLiteral("%1_%2.gss").arg(QLatin1String(bank)).arg(run));
+                QVERIFY(writeGsasPoint(path, tth, "    10.0     1.0    20.0     2.0    30.0     3.0"));
+                files.append(QUrl::fromLocalFile(path));
+            }
+        for (const bool banks : {true, false}) {
+            Session session(nullptr);
+            ProjectViewModel* project = nullptr;
+            if (banks) {
+                project = twoBankProject(session, root.filePath(QStringLiteral("project")));
+            } else if ((project = freshProject(session))) {
+                QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+                QVERIFY(project->createExperiment());
+            }
+            QVERIFY2(project, qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QSignalSpy information(project, &ProjectViewModel::information);
+            QVERIFY2(wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, false)),
+                     qPrintable(project->lastError()));
+            QVERIFY(project->series());
+            QCOMPARE(std::ranges::count_if(information, [](const QList<QVariant>& one) {
+                         return one.front().toString().contains(QStringLiteral("divided by the bin widths"));
+                     }),
+                     1);
+        }
+    }
+
     // Copy, the preset for a small file, works for a series too: a saved project holds the file under scans/ and
     // reads the series there.
     void seriesLoadCopiesIntoTheProject() {
@@ -1157,9 +1560,9 @@ private slots:
         QVERIFY2(!text.contains(QStringLiteral("online_links")), qPrintable(text));
     }
 
-    // A GSAS file has a BANK record, whatever its name: refused on its own and as a scan's file. The word bank in a
-    // plain file's comments is no such record.
-    void gsasDataFilesAreRefused() {
+    // A GSAS file has a BANK record, whatever its name: the readers of plain columns, of a scan's folder and of
+    // reflections refuse it. The word bank in a plain file's comments is no such record.
+    void gsasDataFilesAreNotPlainColumns() {
         const QString folder = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/fullprof");
         const QString name = QStringLiteral("44565-2_9raw.gss");
         QTemporaryDir root;
@@ -1203,7 +1606,8 @@ private slots:
         }
         for (const char* name : {"a.dat", "a.h5", "a.gss"}) QVERIFY(edi::is_folder_measurement(name, edi::SampleFormEnum::POWDER));
         for (const char* name : {"a.nxs", "a.nx5", "a.h5", "a.HDF5"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Hdf5);
-        for (const char* name : {"a.gss", "a.GSA", "a.gda", "a.gsas", "a.fxye"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Gsas);
+        for (const char* name : {"a.gss", "a.GSA", "a.gda", "a.gsas", "a.fxye", "a.raw"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Gsas);
+        QVERIFY(!edi::is_folder_measurement("a.raw", edi::SampleFormEnum::POWDER));  // often a diffractometer's binary file
         for (const char* name : {"README.md", "a.irf", "a.cif", "xye"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::None);
 
         QTemporaryDir root;
@@ -1221,6 +1625,18 @@ private slots:
         QCOMPARE(refusal({a, b}), QString());
         QVERIFY(refusal({a, b, c}).startsWith(QStringLiteral("c.dat is not a .xye file")));
         QVERIFY(refusal({a, b, gsas}).startsWith(QStringLiteral("d.gss is a GSAS data file")));
+        // The same patterns in both forms: refused by name, none left out in silence. GSAS files alone are a scan.
+        const std::string twin = held("c.gss", "title\nBANK 1 3 3 RALF 1 1 1 1 FXYE\n" + rows);
+        QVERIFY(refusal({c, twin}).startsWith(QStringLiteral("c.gss is a GSAS data file")));
+        QCOMPARE(refusal({twin, gsas}), QString());
+        // What the files hold counts, not their extension alone.
+        const std::string text = held("f.txt", rows), other = held("g.txt", rows);
+        const std::string named = held("h.txt", "title\nBANK 1 3 3 RALF 1 1 1 1 FXYE\n" + rows);
+        QVERIFY(refusal({text, other, named}).startsWith(QStringLiteral("h.txt is a GSAS data file")));
+        QCOMPARE(refusal({text, other}), QString());
+        const std::string raw = held("i.raw", "title\nBANK 1 3 3 RALF 1 1 1 1 FXYE\n" + rows);
+        QVERIFY(edi::is_folder_measurement_file(raw, edi::SampleFormEnum::POWDER));
+        QVERIFY(!edi::is_folder_measurement_file(held("j.raw", QByteArray("RAW1.01\0\0", 9)), edi::SampleFormEnum::POWDER));
         QVERIFY(refusal({a, b, packed}).startsWith(QStringLiteral("e.h5 is a GSAS data file")));
         QVERIFY(refusal({a, b, nexus}).startsWith(QStringLiteral("q_without_wavelength.h5 is a NeXus or HDF5 file")));
     }
@@ -1247,6 +1663,686 @@ private slots:
         QCOMPARE(refused.size(), 0);
         QCOMPARE(project->project().sequential_fit.file_pattern, std::string("*.dat"));
         QCOMPARE(project->project().sequential_fit.template_file, std::string("a.dat"));
+    }
+
+    // Two GSAS files copied as a scan: each becomes a text file of x, y and s.u. under its own name, the intensity divided
+    // by the 2 µs step, and the template takes the angle and DIFC its file gives. Linked, they are refused.
+    void gsasFilesAreCopiedAsAScan() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* name : {"run_1.gss", "run_2.gss"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(path, "sample T=5K\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+                                "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        QVERIFY(!wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, true, false)));
+        QVERIFY2(project->lastError().contains(QStringLiteral("run_1.gss")), qPrintable(project->lastError()));
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, true, true)),
+                 qPrintable(project->lastError()));
+        const edi::Project& held = project->project();
+        QCOMPARE(edi::scan_datasets(held).files, (std::vector<std::string>{"run_1.xye", "run_2.xye"}));
+        const edi::BraggPdExperiment& experiment = *held.experiments.front();
+        QCOMPARE(experiment.instrument.calib_d_to_tof_linear.value, 15000.0);
+        QCOMPARE(experiment.instrument.setup_twotheta_bank.value, 90.0);
+        const edi::ScanDatasets datasets = edi::scan_datasets(held);
+        const edi::PdDataBase data = edi::read_scan_dataset(datasets.directory, "run_2.xye", edi::BeamModeEnum::TIME_OF_FLIGHT);
+        QCOMPARE(*data.time_of_flight, (std::vector<double>{1001, 1003, 1005}));
+        QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas), (std::vector<double>{5, 10, 15}));
+        QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas_su), (std::vector<double>{0.5, 1, 1.5}));
+        // A new extraction rule of the scan finds the temperature as it stands.
+        QVERIFY(bytes(QString::fromStdString(datasets.directory) + QStringLiteral("/run_2.xye")).contains("\nTEMP 5\n"));
+    }
+
+    // A GSAS file of several banks never replaces a calibration: the dataset's banks keep their own by number, and a new bank
+    // takes the file's.
+    void gsasBanksKeepTheirCalibration() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto file = [&root](const char* name, std::initializer_list<int> banks) {
+            QByteArray text = "title\n";
+            for (const int bank : banks)
+                text += "# Total flight path 42.0m, tth " + QByteArray::number(30 * bank) + ".0deg, DIFC " + QByteArray::number(1000 * bank) +
+                        ".0\nBANK " + QByteArray::number(bank) + " 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n";
+            const QString path = root.filePath(QString::fromLatin1(name));
+            return write(path, text) ? QUrl::fromLocalFile(path) : QUrl();
+        };
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        const auto difc = [project](const char* bank) {
+            for (const auto& block : project->project().experiments)
+                if (QString::fromStdString(block->name.value()).endsWith(QString::fromLatin1(bank))) return block->instrument.calib_d_to_tof_linear.value;
+            return 0.0;
+        };
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), file("a.gsa", {1, 2}))),
+                 qPrintable(project->lastError()));
+        QCOMPARE(difc("_bank1"), 1000.0);
+        QCOMPARE(difc("_bank2"), 2000.0);
+        for (const auto& block : project->project().experiments) {
+            block->instrument.calib_d_to_tof_linear.value = block->instrument.calib_d_to_tof_linear.value + 5;
+            block->instrument.calib_d_to_tof_offset.value = 7;
+        }
+        // The banks in another order, and a third one.
+        QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), file("b.gsa", {2, 3, 1}))),
+                 qPrintable(project->lastError()));
+        QCOMPARE(project->project().experiments.size(), std::size_t{3});
+        QCOMPARE(difc("_bank1"), 1005.0);
+        QCOMPARE(difc("_bank2"), 2005.0);
+        QCOMPARE(difc("_bank3"), 3000.0);
+        for (const auto& block : project->project().experiments)
+            QCOMPARE(block->instrument.calib_d_to_tof_offset.value, QString::fromStdString(block->name.value()).endsWith(QStringLiteral("_bank3")) ? 0.0 : 7.0);
+    }
+
+    // A calibrated experiment without bank numbers gives its calibration to the one bank with a DIFC within 5 %. With several
+    // that near, or no DIFC in the file, its data is not replaced; with none that near, a message says it was not used.
+    void anUnnumberedCalibrationNeedsOneBank() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        struct Case {
+            const char* file;
+            double calibrated;
+            std::vector<int> given;     // the file's DIFC, 0 for none
+            std::vector<double> difc;   // after the load; empty when it is refused
+            std::vector<double> offset;
+        };
+        for (const Case& at : {Case{"near", 2950, {1000, 2000, 3000}, {1000, 2000, 2950}, {0, 0, 7}},
+                               Case{"edge", 2100, {1000, 2000, 3000}, {1000, 2100, 3000}, {0, 7, 0}},
+                               Case{"far", 2500, {1000, 2000, 3000}, {1000, 2000, 3000}, {0, 0, 0}},
+                               Case{"pair", 2010, {1000, 2000, 2040}, {}, {}}, Case{"none", 2950, {0, 0, 0}, {}, {}}}) {
+            QByteArray text = "title\n";
+            for (std::size_t bank = 0; bank < at.given.size(); ++bank) {
+                if (at.given[bank] != 0) text += "# Total flight path 42.0m, tth 30.0deg, DIFC " + QByteArray::number(at.given[bank]) + ".0\n";
+                text += "BANK " + QByteArray::number(static_cast<int>(bank) + 1) + " 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n";
+            }
+            const QString path = root.filePath(QString::fromLatin1(at.file) + QStringLiteral(".gsa"));
+            QVERIFY(write(path, text));
+            Session session(nullptr);
+            ProjectViewModel* project = freshProject(session);
+            QVERIFY(project);
+            QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+            QVERIFY(project->createExperiment());
+            edi::InstrumentBase& instrument = project->project().experiments.front()->instrument;
+            instrument.calib_d_to_tof_linear.value = at.calibrated;
+            instrument.calib_d_to_tof_linear.placeholder = false;
+            instrument.calib_d_to_tof_offset.value = 7;
+            QSignalSpy information(project, &ProjectViewModel::information);
+            const bool loaded = wait_for_load_answered(*project, project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(path)));
+            const auto& blocks = project->project().experiments;
+            if (at.difc.empty()) {
+                QVERIFY(!loaded);
+                QVERIFY2(project->lastError().contains(QStringLiteral("Create a new experiment")), qPrintable(project->lastError()));
+                QCOMPARE(blocks.size(), std::size_t{1});
+                QCOMPARE(blocks.front()->instrument.calib_d_to_tof_linear.value, at.calibrated);
+                QCOMPARE(blocks.front()->instrument.calib_d_to_tof_offset.value, 7.0);
+                // As a new experiment beside it, every bank takes the file's values, and a DIFC it does not give is asked for.
+                const edi::DatasetBanks banks = edi::dataset_banks(project->project(), *blocks.front(), true);
+                const edi::PlainDataLoad load = edi::experiment_with_plain_data(*blocks.front(), path.toStdString(), path.toStdString(), true, banks);
+                QVERIFY(load.calibration_left_out);
+                QCOMPARE(load.more.size(), std::size_t{2});
+                for (std::size_t i = 0; i < at.given.size(); ++i) {
+                    const edi::InstrumentBase& made = i == 0 ? load.experiment.instrument : load.more[i - 1].instrument;
+                    QCOMPARE(made.calib_d_to_tof_linear.placeholder, at.given[i] == 0);
+                    if (at.given[i] != 0) QCOMPARE(made.calib_d_to_tof_linear.value, static_cast<double>(at.given[i]));
+                    QCOMPARE(made.calib_d_to_tof_offset.value, 0.0);
+                }
+                continue;
+            }
+            QVERIFY2(loaded, qPrintable(project->lastError()));
+            QCOMPARE(blocks.size(), std::size_t{3});
+            for (std::size_t i = 0; i < blocks.size(); ++i) {
+                QCOMPARE(blocks[i]->instrument.calib_d_to_tof_linear.value, at.difc[i]);
+                QCOMPARE(blocks[i]->instrument.calib_d_to_tof_offset.value, at.offset[i]);
+            }
+            const auto told = std::ranges::count_if(information, [](const QList<QVariant>& said) { return said.front().toString().contains(QStringLiteral("5 % of it")); });
+            QCOMPARE(told, qstrcmp(at.file, "far") == 0 ? 1 : 0);
+        }
+    }
+
+    // A bank without a match starts as a new detector: nothing of another one's calibration, corrections or profile stays.
+    void anUnmatchedBankTakesNothingOfAnotherDetector() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = root.filePath(QStringLiteral("two.gsa"));
+        QVERIFY(write(path, "title\n# Total flight path 42.0m, tth 30.0deg, DIFC 1000.0\n"
+                            "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"
+                            "# Total flight path 42.0m, tth 60.0deg, DIFC 2000.0\n"
+                            "BANK 2 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+        const edi::BraggPdExperiment fresh = edi::simulation_experiment("run", {"powder", "time-of-flight", "neutron", "bragg"}, std::vector<std::string>{});
+        edi::BraggPdExperiment calibrated(fresh);
+        edi::InstrumentBase& instrument = calibrated.instrument;
+        instrument.calib_d_to_tof_linear.value = 2010;
+        instrument.calib_d_to_tof_linear.placeholder = false;
+        instrument.calib_d_to_tof_quadratic.value = 3;
+        instrument.setup_twotheta_bank.value = 61;
+        instrument.correction_calib_d_to_tof_linear = edi::Parameter(4.0);
+        instrument.correction_calib_d_to_tof_quadratic = edi::Parameter(5.0);
+        calibrated.peak.broad_gauss_sigma_1.value = 999;
+        calibrated.peak.correction_broad_gauss_sigma_1 = edi::Parameter(6.0);
+        calibrated.peak_table.push_back(std::make_shared<edi::PeakTableRow>());
+        calibrated.special_reflections.push_back(std::make_shared<edi::SpecialReflection>());
+        calibrated.instrument_file_name = "detector";
+        const edi::PlainDataLoad load = edi::experiment_with_plain_data(calibrated, path.toStdString(), false);
+        QCOMPARE(load.more.size(), std::size_t{1});
+        const edi::BraggPdExperiment& other = load.experiment;
+        QCOMPARE(other.instrument.calib_d_to_tof_linear.value, 1000.0);
+        QCOMPARE(other.instrument.calib_d_to_tof_quadratic.value, 0.0);
+        QCOMPARE(other.instrument.setup_twotheta_bank.value, 30.0);
+        QVERIFY(!other.instrument.correction_calib_d_to_tof_linear && !other.instrument.correction_calib_d_to_tof_quadratic);
+        QCOMPARE(other.peak.broad_gauss_sigma_1.value, fresh.peak.broad_gauss_sigma_1.value);
+        QVERIFY(!other.peak.correction_broad_gauss_sigma_1);
+        QVERIFY(other.peak_table.empty() && other.special_reflections.empty());
+        QVERIFY(other.instrument_file_name.empty());
+        const edi::BraggPdExperiment& own = load.more.front();
+        QCOMPARE(own.instrument.calib_d_to_tof_linear.value, 2010.0);
+        QCOMPARE(own.instrument.setup_twotheta_bank.value, 61.0);
+        QVERIFY(own.instrument.correction_calib_d_to_tof_linear && own.peak.correction_broad_gauss_sigma_1);
+        QCOMPARE(own.peak.broad_gauss_sigma_1.value, 999.0);
+        QCOMPARE(own.instrument_file_name, std::string("detector"));
+    }
+
+    // So does a bank of an experiment whose DIFC nobody set yet, and one at constant wavelength, which keeps the beam.
+    void everyBankWithoutAMatchStartsAnew() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = root.filePath(QStringLiteral("two.gsa"));
+        const QByteArray rows = "    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        QVERIFY(write(path, "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n" + rows + "BANK 2 3 1 CONST 1000 2 0 0 ESD\n" + rows));
+        const auto made = [](const char* beam, const char* probe) {
+            return edi::simulation_experiment("run", {"powder", beam, probe, "bragg"}, std::vector<std::string>{});
+        };
+        edi::BraggPdExperiment tof = made("time-of-flight", "neutron");
+        QVERIFY(!edi::experiment_with_plain_data(tof, path.toStdString(), false).settings_left_out);
+        tof.instrument.setup_twotheta_bank.value = 61;
+        tof.instrument.calib_d_to_tof_offset.value = 7;
+        tof.peak.broad_gauss_sigma_1.value = 999;
+        const edi::PlainDataLoad banks = edi::experiment_with_plain_data(tof, path.toStdString(), false);
+        QCOMPARE(banks.more.size(), std::size_t{1});
+        QVERIFY(banks.settings_left_out && banks.start_angle && !banks.calibration_left_out);
+        for (const edi::BraggPdExperiment* bank : {&banks.experiment, &banks.more.front()}) {
+            QCOMPARE(bank->instrument.setup_twotheta_bank.value, 90.0);
+            QCOMPARE(bank->instrument.calib_d_to_tof_offset.value, 0.0);
+            QVERIFY(bank->instrument.calib_d_to_tof_linear.placeholder);
+            QVERIFY(bank->peak.broad_gauss_sigma_1.value != 999.0);
+        }
+
+        edi::BraggPdExperiment cw = made("constant wavelength", "xray");
+        cw.instrument.setup_wavelength = edi::Parameter(1.5);
+        cw.instrument.setup_wavelength_2 = edi::Parameter(1.6);
+        cw.instrument.setup_wavelength_2_to_1_ratio = edi::Parameter(0.4);
+        cw.instrument.setup_polarization_coefficient = edi::Parameter(0.7);
+        cw.instrument.setup_monochromator_twotheta = edi::Parameter(26.0);
+        cw.instrument.calib_twotheta_offset = edi::Parameter(0.3);
+        cw.peak.broad_gauss_u.value = 9;
+        cw.instrument_file_name = "detector";
+        // The dataset has bank 1 already, and bank 2 is new.
+        edi::DatasetBanks held;
+        held.blocks["bank1"] = std::make_shared<const edi::BraggPdExperiment>(cw);
+        const edi::PlainDataLoad next = edi::experiment_with_plain_data(cw, path.toStdString(), path.toStdString(), false, held);
+        QCOMPARE(next.more.size(), std::size_t{1});
+        QCOMPARE(next.experiment.instrument.calib_twotheta_offset->value, 0.3);
+        QCOMPARE(next.experiment.peak.broad_gauss_u.value, 9.0);
+        const edi::BraggPdExperiment& added = next.more.front();
+        QCOMPARE(added.instrument.calib_twotheta_offset->value, 0.0);
+        QVERIFY(added.peak.broad_gauss_u.value != 9.0);
+        QVERIFY(added.instrument_file_name.empty());
+        QCOMPARE(added.instrument.setup_wavelength->value, 1.5);
+        QCOMPARE(added.instrument.setup_wavelength_2->value, 1.6);
+        QCOMPARE(added.instrument.setup_wavelength_2_to_1_ratio->value, 0.4);
+        QCOMPARE(added.instrument.setup_polarization_coefficient->value, 0.7);
+        QCOMPARE(added.instrument.setup_monochromator_twotheta->value, 26.0);
+    }
+
+    // Each bank without a DIFC is asked for its own, and the load says that no angle was given.
+    void everyBankIsAskedForItsOwnDifc() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = root.filePath(QStringLiteral("three.gsa"));
+        const QByteArray rows = "    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        QVERIFY(write(path, "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n" + rows + "BANK 2 3 1 CONST 1000 2 0 0 ESD\n" + rows +
+                                "# Total flight path 42.0m, tth 60.0deg, DIFC 2000.0\nBANK 3 3 1 CONST 1000 2 0 0 ESD\n" + rows));
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        QSignalSpy information(project, &ProjectViewModel::information);
+        const bool started = project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(path));
+        const int load = project->startedDataLoad();
+        QVERIFY2(wait_for_load_question(*project, started) == LoadWait::asking, qPrintable(project->lastError()));
+        QStringList asked;
+        for (const DataLoadEssential& value : project->dataLoadQuestion().essentials) asked.append(value.item);
+        const QString difc = QStringLiteral("instrument.calib_d_to_tof_linear");
+        QCOMPARE(asked, (QStringList{difc + QStringLiteral("@bank1"), difc + QStringLiteral("@bank2")}));
+        // A refused value is named at its own bank's field.
+        const QList<DataLoadRefusal> refused = project->essentialDraftRefusals({project->dataLoadAnswer(asked[0], 1500), project->dataLoadAnswer(asked[1], -1)});
+        QCOMPARE(refused.size(), 1);
+        QCOMPARE(refused.front().item, asked[1]);
+        QVERIFY(project->applyDataLoad({project->dataLoadAnswer(asked[0], 1500), project->dataLoadAnswer(asked[1], 2500)}, false, false, false, true));
+        QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+        const auto& experiments = project->project().experiments;
+        QCOMPARE(experiments.size(), std::size_t{3});
+        QCOMPARE(experiments[0]->instrument.calib_d_to_tof_linear.value, 1500.0);
+        QCOMPARE(experiments[1]->instrument.calib_d_to_tof_linear.value, 2500.0);
+        QCOMPARE(experiments[2]->instrument.calib_d_to_tof_linear.value, 2000.0);
+        QCOMPARE(std::ranges::count_if(information, [](const QList<QVariant>& one) { return one.front().toString().contains(QStringLiteral("No detector angle")); }), 1);
+    }
+
+    // A DIFC belongs to one file's bank: another file's bank of the same number has its own field, and so has a plain file
+    // whose name ends as a bank's does. Typed in the window the load opens.
+    void aDifcIsForOneFileAndBank() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QByteArray rows = "    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        const QByteArray bank1 = "BANK 1 3 1 CONST 1000 2 0 0 ESD\n" + rows, bank2 = "BANK 2 3 1 CONST 1000 2 0 0 ESD\n" + rows;
+        const auto file = [&root](const char* name) { return root.filePath(QString::fromLatin1(name)); };
+        QVERIFY(write(file("a.gsa"), "title\n" + bank1 + bank2));
+        QVERIFY(write(file("b.gsa"), "title\n" + bank1 + bank2));
+        QVERIFY(write(file("c.gsa"), "title\n" + bank1));
+        QVERIFY(write(file("run_bank1.xye"), "1001 5 1\n1003 10 1\n1005 15 1\n"));
+        LoadWindow window;
+        QVERIFY2(window.dialog, qPrintable(window.error));
+        ProjectViewModel* project = freshProject(*window.session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        const std::size_t before = project->project().experiments.size();
+        QList<QUrl> files;
+        for (const char* name : {"a.gsa", "b.gsa", "c.gsa", "run_bank1.xye"}) files.append(QUrl::fromLocalFile(file(name)));
+        const bool started = project->loadDatasets(project->experimentModels().constFirst(), files, false, true);
+        const int load = project->startedDataLoad();
+        QVERIFY2(wait_for_load_question(*project, started) == LoadWait::asking, qPrintable(project->lastError()));
+        // Each field's DIFC, by the file and bank its title names.
+        const std::map<std::pair<QString, QString>, double> typed{
+            {{QStringLiteral("a.gsa"), QStringLiteral("bank1")}, 1100}, {{QStringLiteral("a.gsa"), QStringLiteral("bank2")}, 1200},
+            {{QStringLiteral("b.gsa"), QStringLiteral("bank1")}, 2100}, {{QStringLiteral("b.gsa"), QStringLiteral("bank2")}, 2200},
+            {{QStringLiteral("c.gsa"), QString()}, 3100},               {{QString(), QString()}, 4100}};
+        std::set<std::pair<QString, QString>> asked;
+        QString second;
+        for (const DataLoadEssential& value : project->dataLoadQuestion().essentials) {
+            if (value.name != QStringLiteral("instrument.calib_d_to_tof_linear")) continue;
+            const std::pair<QString, QString> detector{value.file, value.bank};
+            QVERIFY2(typed.contains(detector) && asked.insert(detector).second, qPrintable(value.item));
+            QVERIFY2(window.type(value.item, typed.at(detector)), qPrintable(value.item));
+            if (value.file == QStringLiteral("b.gsa") && value.bank == QStringLiteral("bank1")) second = value.item;
+        }
+        QCOMPARE(asked.size(), typed.size());
+        const QList<DataLoadRefusal> refused = project->essentialDraftRefusals({project->dataLoadAnswer(second, -1)});
+        QCOMPARE(refused.size(), 1);
+        QCOMPARE(refused.front().item, second);
+        QVERIFY(window.accept());
+        QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+        const auto& experiments = project->project().experiments;
+        QCOMPARE(experiments.size(), before + 6);
+        const double expected[] = {1100, 1200, 2100, 2200, 3100, 4100};
+        for (std::size_t i = 0; i < 6; ++i) QCOMPARE(experiments[before + i]->instrument.calib_d_to_tof_linear.value.get(), expected[i]);
+    }
+
+    // The window checks each file's starting DIFC once, and after an edit the edited file's alone, without a copy of the
+    // project: counted for 160 files, the first and the last of them edited.
+    void theWindowChecksEachFileOnce() {
+        constexpr int count = 160;
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (int i = 1; i <= count; ++i) {
+            const QString path = root.filePath(QStringLiteral("run_%1.gsa").arg(i, 3, 10, QLatin1Char('0')));
+            QVERIFY(write(path, "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        LoadWindow window;
+        QVERIFY2(window.dialog, qPrintable(window.error));
+        ProjectViewModel* project = freshProject(*window.session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        const std::size_t before = project->project().experiments.size();
+        const bool started = project->loadDatasets(project->experimentModels().constFirst(), files, false, true);
+        const int load = project->startedDataLoad();
+        QVERIFY2(wait_for_load_question(*project, started) == LoadWait::asking, qPrintable(project->lastError()));
+        const QList<DataLoadEssential> asked = project->dataLoadQuestion().essentials;
+        QCOMPARE(asked.size(), count);
+        QCOMPARE(asked.front().file, QStringLiteral("run_001.gsa"));
+        QCOMPARE(asked.back().file, QStringLiteral("run_160.gsa"));
+        // Off, and the window is open: every field has its starting value.
+        for (const char* step : {"dataLoad.excludedRegions", "dataLoad.background", "dataLoad.scale"})
+            QVERIFY(window.set(QString::fromLatin1(step), "checked", false));
+        QCOMPARE(project->draftChecks().patterns, std::size_t{count});
+
+        QVERIFY(window.type(asked.front().item, 1500));
+        QCOMPARE(project->draftChecks().patterns, std::size_t{count + 1});
+        QVERIFY(window.dialog->property("acceptable").toBool());
+        // A refused value stays refused while another field is edited.
+        QVERIFY(window.type(asked.back().item, -1));
+        QCOMPARE(project->draftChecks().patterns, std::size_t{count + 2});
+        QVERIFY(!window.dialog->property("acceptable").toBool());
+        QVERIFY(window.dialog->property("essentialsRefusal").toString().contains(QStringLiteral("run_160.gsa")));
+        QVERIFY(window.type(asked.front().item, 1600));
+        QCOMPARE(project->draftChecks().patterns, std::size_t{count + 3});
+        QVERIFY(!window.dialog->property("acceptable").toBool());
+        QVERIFY(window.type(asked.back().item, 2500));
+        QCOMPARE(project->draftChecks().patterns, std::size_t{count + 4});
+        QCOMPARE(project->draftChecks().project_copies, std::size_t{0});
+
+        QVERIFY(window.accept());
+        QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+        const auto& experiments = project->project().experiments;
+        QCOMPARE(experiments.size(), before + count);
+        QCOMPARE(experiments[before]->instrument.calib_d_to_tof_linear.value.get(), 1600.0);
+        QCOMPARE(experiments[before + 1]->instrument.calib_d_to_tof_linear.value.get(), edi::kStartDtofLinear);
+        QCOMPARE(experiments[before + count - 1]->instrument.calib_d_to_tof_linear.value.get(), 2500.0);
+    }
+
+    // A copied series of joint fits asks for the DIFC of each of its experiments, and saves both.
+    void aSeriesOfJointFitsAsksForEachDifc() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* name : {"a_1.gsa", "a_2.gsa", "b_1.gsa", "b_2.gsa"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(path, "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        LoadWindow window;
+        QVERIFY2(window.dialog, qPrintable(window.error));
+        ProjectViewModel* project = freshProject(*window.session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        const bool started = project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, true);
+        const int load = project->startedDataLoad();
+        QVERIFY2(wait_for_load_question(*project, started) == LoadWait::asking, qPrintable(project->lastError()));
+        const QList<DataLoadEssential> asked = project->dataLoadQuestion().essentials;
+        QCOMPARE(asked.size(), 2);
+        QCOMPARE(asked[0].file, QStringLiteral("a_1.xye"));
+        QCOMPARE(asked[1].file, QStringLiteral("b_1.xye"));
+        QVERIFY(window.type(asked[0].item, 1500));
+        QVERIFY(window.type(asked[1].item, 2500));
+        QVERIFY(window.accept());
+        QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(window.session->saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(window.session->lastError()));
+        const edi::Project reopened = edi::load_project(saved.toStdString());
+        for (const edi::Project* held : {&project->project(), &reopened}) {
+            const auto& members = held->sequential_fit.experiments;
+            QCOMPARE(members.size(), std::size_t{2});
+            QCOMPARE(held->experiments.size(), std::size_t{2});
+            QCOMPARE(members[0]->file_pattern, std::string("a_*.xye"));
+            QCOMPARE(members[1]->file_pattern, std::string("b_*.xye"));
+            QCOMPARE(held->experiments[0]->instrument.calib_d_to_tof_linear.value.get(), 1500.0);
+            QCOMPARE(held->experiments[1]->instrument.calib_d_to_tof_linear.value.get(), 2500.0);
+        }
+    }
+
+    // Bank 1 is noisy over its last points and bank 2 over its first: each is fitted without its own noisy end only. The
+    // window's defaults, for a GSAS file and for a NeXus file of the same rows (written with h5py).
+    void eachBankKeepsItsOwnExcludedRegions() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto bank = [](int number) {
+            QByteArray text = "# Total flight path 42.0m, tth 90.0deg, DIFC " + QByteArray::number(4000 + 1000 * number) + ".0\nBANK " +
+                              QByteArray::number(number) + " 100 20 CONST 9995 10 0 0 ESD";
+            for (int i = 0; i < 100; ++i) {
+                const bool noisy = number == 1 ? i >= 80 : i < 20;
+                if (i % 5 == 0) text += '\n';
+                text += QByteArray::number(noisy ? (i % 2 == 1 ? 1900.0 : 100.0) : 1000.0 + 10 * (i % 5), 'f', 1).rightJustified(8) + "    10.0";
+            }
+            return text + '\n';
+        };
+        const QString gsas = root.filePath(QStringLiteral("run.gsa"));
+        QVERIFY(write(gsas, "title\n" + bank(1) + bank(2)));
+        for (const QString& file : {gsas, QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/tof_noisy_banks.h5")}) {
+            LoadWindow window;
+            QVERIFY2(window.dialog, qPrintable(window.error));
+            ProjectViewModel* project = freshProject(*window.session);
+            QVERIFY(project);
+            QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+            QVERIFY(project->createExperiment());
+            const bool started = project->loadDataInto(project->experimentModels().constFirst(), QUrl::fromLocalFile(file));
+            const int load = project->startedDataLoad();
+            QVERIFY2(wait_for_load_question(*project, started) == LoadWait::asking, qPrintable(project->lastError()));
+            QVERIFY(window.accept());
+            QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+            const auto& experiments = project->project().experiments;
+            QCOMPARE(experiments.size(), std::size_t{2});
+            for (const std::size_t i : {std::size_t{0}, std::size_t{1}}) {
+                QCOMPARE(experiments[i]->excluded_regions.size(), std::size_t{1});
+                const edi::ExcludedRegion& region = *experiments[i]->excluded_regions.front();
+                QVERIFY(i == 0 ? region.first.get() > 10700 && region.second.get() >= 10990 : region.first.get() <= 10000 && region.second.get() < 10300);
+            }
+        }
+    }
+
+    // A worker looks at a downloaded file before it is linked. A new address, or the experiment's removal, comes first: the
+    // file is not loaded, and nothing is said about it under the new address.
+    void aNewAddressEndsTheCheckOfTheOneBefore() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString plain = root.filePath(QStringLiteral("a.xye")), gsas = root.filePath(QStringLiteral("a.gss"));
+        QVERIFY(write(plain, "1001 5 1\n1003 10 1\n1005 15 1\n"));
+        QVERIFY(write(gsas, "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+        FolderServer host;
+        for (const QString& file : {plain, gsas}) {
+            for (const char* meanwhile : {"nothing", "new address", "removed"}) {
+                Session session(nullptr);
+                ProjectViewModel* project = freshProject(session);
+                QVERIFY(project);
+                QVERIFY(project->createExperiment());
+                QQmlApplicationEngine engine;
+                configure_engine(engine);
+                QQmlComponent component(&engine);
+                component.loadFromModule("edi.app", "OnlineDelivery");
+                OnlineSearch* search = session.onlineSearch();
+                QScopedPointer<QObject> delivery(component.createWithInitialProperties({{QStringLiteral("search"), QVariant::fromValue(search)},
+                                                                                        {QStringLiteral("project"), QVariant::fromValue(project)},
+                                                                                        {QStringLiteral("active"), true},
+                                                                                        {QStringLiteral("copyAsked"), true},
+                                                                                        {QStringLiteral("copy"), false}}));
+                QVERIFY2(delivery, qPrintable(component.errorString()));
+                QSignalSpy delivered(delivery.data(), SIGNAL(delivered()));
+                QSignalSpy copyNeeded(delivery.data(), SIGNAL(copyNeeded(QString)));
+                QSignalSpy checked(project, &ProjectViewModel::filesChecked);
+                OnlineEntry entry;
+                entry.origin.url = host.url(QStringLiteral("/a"));
+                ExperimentViewModel* experiment = project->experimentModels().constFirst();
+                emit search->fileReady(QStringLiteral("data"), QUrl::fromLocalFile(file), entry, project, experiment, false);
+                if (qstrcmp(meanwhile, "new address") == 0) search->loadAddress(host.url(QStringLiteral("/missing.xye")), project, experiment);
+                if (qstrcmp(meanwhile, "removed") == 0) {
+                    project->removeExperiment(0);
+                    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+                }
+                QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 1, 15000);
+                QCoreApplication::sendPostedEvents();
+                const bool answered = qstrcmp(meanwhile, "nothing") == 0;
+                QCOMPARE(delivered.size(), answered && file == plain ? 1 : 0);
+                QCOMPARE(copyNeeded.size(), answered && file == gsas ? 1 : 0);
+                QCOMPARE(project->startedDataLoad() != 0, answered && file == plain);
+                project->cancelDataLoad();
+            }
+        }
+    }
+
+    // A folder at a web address whose only data file is a .raw one: a GSAS file is loaded, a diffractometer's binary file is
+    // not. Named by its own address, the file is taken whatever it holds.
+    void aWebFolderWithOneRawFileIsStillAFolder() {
+        const QByteArray gsas = "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        FolderServer host;
+        host.files = {{QStringLiteral("/gsas/run.raw"), gsas}, {QStringLiteral("/gsas/notes.md"), "notes"},
+                      {QStringLiteral("/binary/run.raw"), QByteArray("RAW1.01\0\1\2", 10)}, {QStringLiteral("/binary/notes.md"), "notes"}};
+        for (const auto& [address, taken] : {std::pair{"/gsas/", true}, std::pair{"/binary/", false}, std::pair{"/binary/run.raw", true}}) {
+            Session session(nullptr);
+            ProjectViewModel* project = freshProject(session);
+            QVERIFY(project);
+            QVERIFY(project->createExperiment());
+            OnlineSearch* search = session.onlineSearch();
+            QSignalSpy ready(search, &OnlineSearch::fileReady);
+            search->setKind(QStringLiteral("data"));
+            search->loadAddress(host.url(QString::fromLatin1(address)), project, project->experimentModels().constFirst());
+            QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
+            QCOMPARE(ready.size(), taken ? 1 : 0);
+            QCOMPARE(search->message().contains(QStringLiteral("not a GSAS data file")), !taken);
+        }
+    }
+
+    // However many time-of-flight GSAS files a load has, it says once that they were divided by their bin widths.
+    void aGsasLoadSaysOnceHowItTookTheIntensities() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (int i = 1; i <= 6; ++i) {
+            files.append(QUrl::fromLocalFile(root.filePath(QStringLiteral("run_%1.gss").arg(i))));
+            QVERIFY(write(files.last().toLocalFile(), "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+                                                      "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+        }
+        const auto said = [](const QSignalSpy& information) {
+            return std::ranges::count_if(information, [](const QList<QVariant>& one) { return one.front().toString().contains(QStringLiteral("divided by the bin widths")); });
+        };
+        // Plain text first and a GSAS file later, chosen one by one: the scan converts the later one.
+        const QList<QUrl> mixed{QUrl::fromLocalFile(root.filePath(QStringLiteral("run_0.xye"))), files.constFirst()};
+        QVERIFY(write(mixed.constFirst().toLocalFile(), "1001 5 1\n1003 10 1\n1005 15 1\n"));
+        for (const char* route : {"one", "separate", "scan", "mixed scan", "constant wavelength"}) {
+            Session session(nullptr);
+            ProjectViewModel* project = freshProject(session);
+            QVERIFY(project);
+            const bool cw = qstrcmp(route, "constant wavelength") == 0;
+            if (!cw) QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+            QVERIFY(project->createExperiment());
+            ExperimentViewModel* experiment = project->experimentModels().constFirst();
+            QSignalSpy information(project, &ProjectViewModel::information);
+            const bool later = qstrcmp(route, "mixed scan") == 0;
+            const bool scan = later || qstrcmp(route, "scan") == 0;
+            const bool several = scan || qstrcmp(route, "separate") == 0;
+            QVERIFY2(wait_for_load_answered(*project, several ? project->loadDatasets(experiment, later ? mixed : files, scan, true)
+                                                              : project->loadDataInto(experiment, files.constFirst())),
+                     qPrintable(project->lastError()));
+            QCOMPARE(said(information), cw ? 0 : 1);
+        }
+    }
+
+    // Starts of the bins are taken as written, whole numbers too, and a first bin the BANK record contradicts is refused.
+    void gsasBinStartsAreTakenAsWritten() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto read = [&root](const QByteArray& first_width) {
+            const QString path = root.filePath(QStringLiteral("starts.gsa"));
+            if (!write(path, "title\nBANK 1 4 4 RALF 96000 " + first_width + " 96000 0.0006 FXYE\n"
+                             "3000 20 2\n3002 40 4\n3006 80 8\n3014 1 1\n")) throw std::runtime_error("not written");
+            return edi::read_data_file({false, edi::BeamModeEnum::TIME_OF_FLIGHT, {}}, path.toStdString(), path.toStdString()).pattern;
+        };
+        const edi::PlainDataRows rows = read("64");  // 1/32 us, so 2 us
+        QCOMPARE(rows.x, (std::vector<double>{3001, 3004, 3010}));
+        QCOMPARE(rows.y, (std::vector<double>{10, 10, 10}));
+        QCOMPARE(rows.sigma, (std::vector<double>{1, 1, 1}));
+        QVERIFY_THROWS_EXCEPTION(std::exception, read("128"));
+    }
+
+    // A folder of GSAS files is copied without being asked to, as the folder chooser starts it; a project never links one.
+    void aGsasFolderIsCopiedAsAScan() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* name : {"run_1.gss", "run_2.gss"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(path, "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+                                "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        QSignalSpy refused(project, &ProjectViewModel::refused);
+        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(root.path()));
+        const auto loaded = [project] { return project->project().sequential_fit.declared(); };
+        QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active || loaded() || refused.size() > 0, 15000);
+        QVERIFY2(refused.isEmpty(), qPrintable(project->lastError()));
+        if (project->dataLoadQuestion().active) QVERIFY(project->applyDataLoadDefaults(true));
+        QTRY_VERIFY_WITH_TIMEOUT(loaded(), 15000);
+        QCOMPARE(edi::scan_datasets(project->project()).files, (std::vector<std::string>{"run_1.xye", "run_2.xye"}));
+    }
+
+    // A downloaded folder's .raw files count only when they are GSAS files, as in a folder on this computer.
+    void aDownloadedFolderLeavesOutBinaryRawFiles() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QByteArray gsas = "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        QList<QUrl> files;
+        QList<CollectionOrigin> origins;
+        for (const char* name : {"run_1.raw", "detector.raw", "run_2.RAW"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(path, qstrcmp(name, "detector.raw") == 0 ? QByteArray("RAW1.01\0\0\1\2", 11) : gsas));
+            files.append(QUrl::fromLocalFile(path));
+            origins.append(CollectionOrigin{{}, {}, QString::fromLatin1(name), QStringLiteral("https://example.org/runs")});
+        }
+        const QList<QUrl> kept{files.at(0), files.at(2)};
+        keep_folder_measurements(files, origins);
+        QCOMPARE(files, kept);
+        QCOMPARE(origins.size(), 2);
+        QCOMPARE(origins.at(0).url, QStringLiteral("run_1.raw"));
+        QCOMPARE(origins.at(1).url, QStringLiteral("run_2.RAW"));
+        // What is left loads as a scan.
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        project->project().experiments.front()->instrument.calib_d_to_tof_linear.placeholder = false;
+        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), files, true, true, origins)),
+                 qPrintable(project->lastError()));
+        QCOMPARE(edi::scan_datasets(project->project()).files, (std::vector<std::string>{"run_1.xye", "run_2.xye"}));
+    }
+
+    // A series whose groups differ in their extension alone keeps them: the copies' names hold the extension.
+    void gsasSeriesKeepsItsGroups() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* name : {"run_1.gss", "run_2.GSS", "run_1.gsa", "run_2.gsa"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(path, "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+                                "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+        QVERIFY(project->createExperiment());
+        QVERIFY2(wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, true)),
+                 qPrintable(project->lastError()));
+        const auto& members = project->project().sequential_fit.experiments;
+        QCOMPARE(members.size(), std::size_t{2});
+        QCOMPARE(QString::fromStdString(members[0]->file_pattern), QStringLiteral("run_*.gss.xye"));
+        QCOMPARE(QString::fromStdString(members[1]->file_pattern), QStringLiteral("run_*.gsa.xye"));
+        // run_2.GSS is of the first group, and its copy is spelled as the group's pattern.
+        QCOMPARE(edi::scan_datasets(project->project()).point_files.at(1), (std::vector<std::string>{"run_2.gss.xye", "run_2.gsa.xye"}));
+    }
+
+    // Each bank has the temperature of its own comments, and the incident beam monitor's is nobody's.
+    void gsasBanksHaveTheirOwnTemperature() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString path = root.filePath(QStringLiteral("banks.gsa"));
+        const QByteArray rows = "    10.0     1.0    20.0     2.0    30.0     3.0\n";
+        const auto bank = [&rows](const char* number) { return "BANK " + QByteArray(number) + " 3 1 CONST 1000 2 0 0 ESD\n" + rows; };
+        QVERIFY(write(path, "title\n# Temperature: 300 K\n" + bank("0") + "# Temperature: 10 K\n" + bank("1") +
+                                "# Temperature: 20 K\n" + bank("2") + "# no value\n" + bank("3")));
+        const edi::GsasHeader header = edi::read_gsas_header(path.toStdString());
+        QCOMPARE(header.banks.size(), std::size_t{3});
+        QCOMPARE(header.banks[0].temperature, std::optional<double>(10));
+        QCOMPARE(header.banks[1].temperature, std::optional<double>(20));
+        QCOMPARE(header.banks[2].temperature, std::optional<double>());
+        QCOMPARE(header.temperature, std::optional<double>(10));
     }
 
     // run01.xye and run02.XYE are one kind of file: linked or copied, and opened again, the scan holds both, and nothing
@@ -1318,8 +2414,8 @@ private slots:
         }
     }
 
-    // A good file first and a GSAS file later: the whole scan or series is refused by name, linked or copied, and the
-    // project stays as it was.
+    // A good file first and a GSAS file later that cannot be read (its x do not fit its BANK record): the whole scan or
+    // series is refused by name, linked or copied, and the project stays as it was.
     void aScanWithOneGsasFileIsRefused() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -1486,7 +2582,7 @@ private slots:
     }
 
     // Several files chosen together give one pattern each: a series among them is refused by name with its row count,
-    // files of one pattern are accepted, and a choice of text files is not checked.
+    // files of one pattern and text files are accepted, and a GSAS file among them is told by what it holds.
     void aSeriesAmongSeveralFilesIsRefused() {
         const QString fixtures = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/");
         const auto url = [&](const char* name) { return QUrl::fromLocalFile(fixtures + QString::fromLatin1(name)); };
@@ -1506,11 +2602,31 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 2, 15000);
         QCOMPARE(checked.constLast(), (QVariantList{request, true}));
         QCOMPARE(refused.size(), 1);
-        QCOMPARE(project->checkFilesTogether({url("a.xye"), url("b.xye")}), 0);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> texts;
+        for (int i = 0; i < 200; ++i) {
+            texts.append(QUrl::fromLocalFile(root.filePath(QStringLiteral("run_%1.dat").arg(i))));
+            QVERIFY(write(texts.last().toLocalFile(), "1 10 1\n2 20 2\n3 30 3\n"));
+        }
+        QSignalSpy gsas(project, &ProjectViewModel::filesHoldGsas);
+        request = project->checkFilesTogether(texts);
+        QVERIFY(request != 0);
+        QCOMPARE(checked.size(), 2);  // the answer comes from a worker, never in the call
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 3, 15000);
+        QCOMPARE(checked.constLast(), (QVariantList{request, true}));
+        QVERIFY(gsas.isEmpty());
+        // The last of them.
+        QVERIFY(write(texts.last().toLocalFile(), "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+        request = project->checkFilesTogether(texts);
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 4, 15000);
+        QCOMPARE(gsas.size(), 1);
+        QCOMPARE(gsas.constFirst(), (QVariantList{request}));
+        QCOMPARE(refused.size(), 1);
         // Asked by a window, the refusal goes to it alone.
         QSignalSpy shown(project, &ProjectViewModel::filesRefused);
         request = project->checkFilesTogether({url("centres.h5"), url("series.h5")}, true);
-        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 3, 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 5, 15000);
         QCOMPARE(shown.size(), 1);
         QCOMPARE(shown.constFirst(), (QVariantList{request, message}));
         QCOMPARE(refused.size(), 1);

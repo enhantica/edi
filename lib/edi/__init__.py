@@ -319,6 +319,9 @@ from edi._edi import (  # noqa: E402 - after the __path__ resolution
 from edi._edi import (  # noqa: E402 -: the crysta-vs-edi parity hooks
     _folds_reflections as _folds_reflections,
 )
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    _is_gsas_data_file as _is_gsas_data_file,
+)
 from edi._edi import (  # noqa: E402 -
     _model_dump as _model_dump,
 )
@@ -1865,6 +1868,9 @@ class ExperimentFactory:
         line that is not two or three numbers is skipped, a missing ``sy`` is ``sqrt(max(y, 1))``,
         any ``sy < 1e-4`` becomes ``1.0``, rows with ``y <= 0`` are dropped, and the rows are
         sorted by ``x`` keeping the first of a repeated ``x``.
+
+        A NeXus file or a GSAS data file (one with a ``BANK`` record, whatever its extension) of
+        one pattern is read too; ``banks_from_data_path`` reads one of several banks.
         """
         experiment = cls.from_scratch(
             beam_mode=beam_mode,
@@ -1877,9 +1883,9 @@ class ExperimentFactory:
             # A single crystal reads reflections: a FullProf .int or a plain h k l F2 su
             # [wavelength] file.
             return _single_crystal_with_reflections(experiment, str(data_path))
-        if _Path(data_path).suffix.lower() in _HDF5_SUFFIXES:
+        if _Path(data_path).suffix.lower() in _HDF5_SUFFIXES or _is_gsas_data_file(str(data_path)):
             # A NeXus pattern (edi ADR-0130): 2θ, Q with the file's wavelength, or time of flight,
-            # and the wavelength or bank calibration the file gives.
+            # and the wavelength or bank calibration the file gives. Or a GSAS one (edi ADR-0136).
             return _experiment_with_data_file(experiment, str(data_path))
         rows = _edi_read_plain_data(str(data_path))
         x, y, sy = rows['x'], rows['y'], rows['sigma']
@@ -1907,12 +1913,13 @@ class ExperimentFactory:
         radiation_probe='',
         scattering_type='',
     ) -> list['BraggPdExperiment']:
-        """One from_scratch experiment per pattern of a NeXus file.
+        """One from_scratch experiment per pattern of a NeXus or GSAS file.
 
         A file of several banks (one NXdata each, its calibration under ``instrument/<group>``, or
         ``instrument/bank<k>`` for crysta's ``data_bank<k>``) gives one experiment per bank, named
         ``<name>_bank<k>`` or ``<name>_<group>``, each with its own pattern and d-to-TOF
-        calibration; a file of one pattern gives one experiment.
+        calibration; a file of one pattern gives one experiment. A GSAS file's bank ``<k>`` is
+        named ``<name>_bank<k>``.
         """
         experiment = cls.from_scratch(
             beam_mode=beam_mode,

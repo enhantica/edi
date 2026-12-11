@@ -18,6 +18,7 @@ rows:
   A full experiment from a file: all
   A full experiment from the web: all
   Measured data from a file: all
+  GSAS data files: [pd]
   Measured data from the web: all
   Several datasets as experiments: all
   Several datasets as a scan: [pd]

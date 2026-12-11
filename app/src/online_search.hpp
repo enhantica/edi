@@ -276,8 +276,10 @@ private:
     /// The rows of a resolved address for this kind: each file, and for a folder of measured data one row of all.
     std::vector<edi::online::Entry> webEntries(const edi::online::Location& location) const;
     /// Download `files` for Load N datasets as; `ids` names each file's collection entry, in order. `folder` is the web
-    /// folder whose row they all are, else empty.
-    void downloadFiles(const std::vector<edi::online::File>& files, const QStringList& ids, const QString& folder, QObject* project, QObject* target);
+    /// folder whose row they all are, else empty. With `from_listing` their names alone chose them, and what they hold
+    /// decides after the download; an index's entry keeps all its files.
+    void downloadFiles(const std::vector<edi::online::File>& files, const QStringList& ids, const QString& folder, QObject* project, QObject* target,
+                       bool from_listing = false);
 
     QPointer<OnlineSourcesModel> sources_;
     OnlineResultsModel* results_;
@@ -317,5 +319,9 @@ private:
     // never overwrites it (edi ADR-0069 operations).
     std::vector<std::shared_ptr<QTemporaryDir>> delivered_folders_;
 };
+
+// Leaves out the files of a downloaded folder that hold no measured data: a .raw file without a BANK record is an
+// instrument's own (ADR-0136). Each file's origin goes with it.
+void keep_folder_measurements(QList<QUrl>& files, QList<CollectionOrigin>& origins);
 
 }  // namespace edi_app

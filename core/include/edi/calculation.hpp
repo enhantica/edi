@@ -114,6 +114,9 @@ WorkSnapshot snapshot_for_work(const Project& live);
 // for each experiment whose wavelength that changes. A copy that cannot be prepared answers empty: the
 // calculation then reports why.
 std::string wavelength_refusal(const Project& live, const Parameter& parameter, double value);
+// The same for the first or second wavelength of experiment `holder`, written into `scratch` itself: a copy kept for
+// several such checks (LoadOptionCheck).
+std::string wavelength_refusal_in(Project& scratch, std::size_t holder, bool second, double value);
 
 // Any thread. What `calculated` holds computed now, staged for `publish` under `stamps` (a fitted copy's
 // pattern, which the fit's own last calculation left). Each structure's geometry where it is current.

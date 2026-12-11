@@ -51,6 +51,8 @@ AppDialog {
         dialog.tried = "";
     }
 
+    // A new address was asked for, which replaces the one before it.
+    signal submitted
     signal datasetsReady(var files, var experiment, var origins, bool joining, bool copy)
     signal seriesReady(url file, var experiment, int patterns, bool copy)
 
@@ -98,6 +100,7 @@ AppDialog {
             return;
         delivery.message = "";
         dialog.tried = address.text;
+        dialog.submitted();
         dialog.search.kind = dialog.kind;
         dialog.search.loadAddress(address.text, dialog.project, dialog.targetExperiment);
     }
@@ -123,6 +126,10 @@ AppDialog {
         copy: copyBox.checked
         onDelivered: dialog.close()
         onRefused: reason => dialog.showRefusal(reason)
+        onCopyNeeded: reason => {
+            copyBox.checked = true;
+            dialog.showRefusal(reason);
+        }
         onDatasetsReady: (files, experiment, origins) => dialog.datasetsReady(files, experiment, origins, dialog.joining, copyBox.checked)
         onSeriesReady: (file, experiment, patterns) => dialog.seriesReady(file, experiment, patterns, copyBox.checked)
     }
