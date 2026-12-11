@@ -268,7 +268,7 @@ class ApplicationInfo : public QObject {
     QString docsUrl() const { return QStringLiteral("https://easydiffraction.org/"); }
     QString changesUrl() const { return QStringLiteral("https://easydiffraction.org/changelog/"); }
     QString issuesUrl() const { return QStringLiteral("https://github.com/enhantica/edi/issues"); }
-    QString contactUrl() const { return QStringLiteral("https://easydiffraction.org/#contact"); }
+    QString contactUrl() const { return QStringLiteral("https://easydiffraction.org/about/community/"); }
     // The licence texts are bundled in the app's resources, so the About window shows them without a network:
     // the source code's (BSD 3-Clause), the distributed app's (GPL-3.0: it links Qt Graphs and Qt Quick 3D;
     // ADR-0015 §6), and the notices of every component the app links or bundles.
@@ -913,8 +913,6 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void aboutPopulateComponents() const;
     Q_INVOKABLE QJSValue aboutComponentsWidth() const;
     Q_INVOKABLE QJSValue parameterFieldValue(bool error) const;
-    Q_INVOKABLE void parameterFieldMenu(const QJSValue& parent) const;
-    Q_INVOKABLE void parameterFieldMouse(const QJSValue& mouse, bool hold) const;
 #if EDI_APP_ASSISTANT
     Q_INVOKABLE QJSValue assistantPlanDescription() const;
     Q_INVOKABLE QJSValue assistantSkillsIndex() const;

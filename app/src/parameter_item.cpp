@@ -176,6 +176,7 @@ void ParameterItem::refreshFileText() {
     QString value;
     QString su;
     QString edit;
+    QString saved;
     // Each number in its shorter form, as every parameter table writes it (ADR-0017 §21): a value with an s.u. keeps its
     // rounding, one without has three significant digits outside 0.001 to 1000.
     if (own_ != nullptr) {
@@ -190,8 +191,10 @@ void ParameterItem::refreshFileText() {
                                     category_.endsWith(QLatin1String("mode"));
         // An editor starts from the stored number, also where the file spells it with fewer digits.
         edit = QString::fromStdString(edi::edit_text(number));
+        saved = edit;
         if (uncertainty.has_value() && *uncertainty != 0.0 && std::isfinite(*uncertainty)) {
             const auto [shown, shown_su] = edi::table_value_su(number, text.value, text.su, true, su_rule_);
+            saved = QString::fromStdString(text.value);
             value = QString::fromStdString(shown);
             su = QString::fromStdString(shown_su);
         } else if (mode_amplitude) {
@@ -214,9 +217,11 @@ void ParameterItem::refreshFileText() {
             value = QStringLiteral("∞");
         }
     }
-    if (value != file_value_ || edit != file_edit_value_) {
+    if (saved.isEmpty()) saved = edit;
+    if (value != file_value_ || edit != file_edit_value_ || saved != file_saved_value_) {
         file_value_ = value;
         file_edit_value_ = edit;
+        file_saved_value_ = saved;
         emit fileValueChanged();
         emit fileEditValueChanged();
     }
@@ -351,14 +356,6 @@ void ParameterItem::setEstimated(bool estimated) {
     }
 }
 
-void ParameterItem::setInstrumentLocked(bool locked) {
-    if (instrument_locked_ != locked) {
-        instrument_locked_ = locked;
-        emit instrumentLockedChanged();
-        if (free_) emit freeChanged();
-    }
-}
-
 void ParameterItem::setPlaceholder(bool placeholder) {
     if (placeholder_ != placeholder) {
         placeholder_ = placeholder;
@@ -391,10 +388,6 @@ void ParameterItem::setValue(double value) {
 }
 
 void ParameterItem::setFree(bool free) {
-    if (instrument_locked_) {
-        setLastError(tr("Unlock the instrument to change this refinement selection."));
-        return;
-    }
     // A flag is set only where a fit can vary it; one set before a change that blocked it can still be cleared.
     if (free && !fittable_) {
         setLastError(tr("Cannot be fitted: %1").arg(fit_reason_));
@@ -612,6 +605,12 @@ double ParameterItem::sliderUpper() const {
 }
 
 // A free parameter whose s.u. the last fit could not compute: NaN, or named in the fit's record (crysta's su_undefined).
+QString parameter_short_name(const edi::Parameter& parameter) {
+    if (parameter.spec == nullptr) return QString();
+    const QString uid = QStringLiteral("%1.%2").arg(QString::fromUtf8(parameter.spec->category), QString::fromUtf8(parameter.spec->name));
+    return field_title(uid, label_case(QString::fromStdString(edi::label(uid.toStdString()))));
+}
+
 bool ParameterItem::suUndefined() const {
     if (own_ != nullptr || parameter_ == nullptr || !isFree()) return false;
     const std::optional<double> su = parameter_->uncertainty.get();
@@ -619,7 +618,7 @@ bool ParameterItem::suUndefined() const {
     if (su.has_value()) return false;
     const edi::Project* project = editor_.currentProject();
     if (project == nullptr) return false;
-    const auto& undefined = project->fit_result.undefined_su;
+    const auto& undefined = project->fit_result.undefined_su_names;
     return std::find(undefined.begin(), undefined.end(), full_name_.toStdString()) != undefined.end();
 }
 

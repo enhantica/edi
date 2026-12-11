@@ -69,18 +69,21 @@ background and the scale belong to the loaded data, in the order regions, backgr
    own value fields (title above, unit inside on the right, the boxes sharing the row equally from the check boxes' left
    edge: one for constant-wavelength neutron data, three for X-ray, three for time of flight; the owner, 2026-12-03),
    prefilled with the experiment's current value (selected, so typing replaces it) and
-   checked against every lacking experiment as the Main tab checks a typed value (`essentialValueRefusal` through
-   `check_load_options`: the range, and a wavelength the calculation cannot hold, ADR-0010), then three check boxes,
+   checked against every lacking experiment as the Main tab checks a typed value (`essentialDraftRefusals` through
+   `LoadOptionCheck`: the range, and a wavelength the calculation cannot hold, ADR-0010; the starting values once, and
+   after an edit only the patterns whose answers changed), then three check boxes,
    each with at most two grey lines, aligned with its label's text, saying what it does and that it is removed,
    estimated again or adjusted in its sidebar group:
-   - **Automatic excluded regions**: the regions the detector finds, per file, added as found: the popup shows no
+   - **Automatic excluded regions**: the regions the detector finds in each pattern (each bank of a file has its own), added as found: the popup shows no
      data, so it shows no start and end fields either (the owner, 2026-12-03); checked, the step's result for the new
      data stands in place of the experiment's regions, so with none found the new data starts without excluded
      regions, which the line says. The sidebar's Excluded regions group has the same detector behind an **Estimate**
      button beside Append new region (as Linked structures has one beside Add linked structure): it adds the region
      found, as one undo step, or says why none was added.
-   - **Automatic background**: `_background_estimate.mode auto` and one estimate (ADR-0040), from the data outside
-     the excluded regions.
+   - **Automatic background**: one estimate (ADR-0040) from the data outside the excluded regions, written as plain
+     points or terms. Like the regions it belongs to the loaded data, and it leaves the estimation mode as it was: a
+     new experiment stays manual, and a project saved with `_background_estimate.mode auto` keeps it (the owner,
+     2026-12-10).
    - **Automatic scale**: the common phase-scale factor (ADR-0094), without the starting background point the
      standalone factor adds.
    Every box is a plain check box, checked on every load (the owner, 2026-11-30): the three belong to the loaded data, so a checked step computes its result for the new data in

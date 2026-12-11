@@ -16,7 +16,7 @@ from tests.fixtures import instrument_source_banks as banks
 
 REFUSAL = (
     r'(?i)already exists|already holds|already in the project|existing experiment'
-    r'|new experiment|measured|observations|calibrat|locked'
+    r'|new experiment|measured|observations|calibrat'
 )
 OBSERVATIONS = proof.CW_OBSERVATIONS | {'time_of_flight': [2010.0, 2115.0, 2230.0]}
 
@@ -106,7 +106,6 @@ def test_public_python_experiment_edit_inventory(tof):
         'excluded_reflections',
         'excluded_regions',
         'experiment_type',
-        'instrument_locked',
         'linked_structure',
         'name',
         'neutron_scattering_length',
@@ -398,27 +397,34 @@ def instrument_file(folder, *, tof=False):
     [
         (route, state)
         for route in ('instrument-slot', 'peak-slot', 'type-slot', 'type-leaf')
-        for state in ('file-locked', 'file-unlocked', 'explicit-lock')
+        for state in ('file-fixed', 'file-free', 'legacy-lock')
     ]
     + [
         (route, state)
         for route in ('instrument-value', 'peak-value', 'instrument-free', 'peak-free')
-        for state in ('file-locked', 'explicit-lock')
+        for state in ('file-fixed', 'legacy-lock')
     ],
 )
-def test_public_python_cannot_clear_calibration(tmp_path, state, route):
+def test_public_python_calibration_preserves_other_terms(tmp_path, state, route):
     project = initial()
     bank = project.experiment
-    if state.startswith('file'):
-        bank.load_instrument_file(str(instrument_file(tmp_path)))
-    bank.instrument_locked = state != 'file-unlocked'
+    bank.xray_dispersion = 'none'
+    bank.load_instrument_file(str(instrument_file(tmp_path)))
+    if state == 'legacy-lock':
+        folder = tmp_path / 'legacy'
+        project.save_as(folder)
+        path = folder / 'experiments/bank.edi'
+        path.write_text(path.read_text() + '\n_instrument_file.locked yes\n')
+        project = edi.Project.load(folder)
+        bank = project.experiment
+    if state == 'file-free':
+        bank.instrument_profile.broad_gauss_w.free = True
 
     def calibration():
         wavelength = bank.instrument.setup_wavelength
         width = bank.instrument_profile.broad_gauss_w
         return (
             bank.instrument_file,
-            bank.instrument_locked,
             None if wavelength is None else (wavelength.value, wavelength.free),
             None if width is None else (width.value, width.free),
         )
@@ -446,6 +452,19 @@ def test_public_python_cannot_clear_calibration(tmp_path, state, route):
             other.experiment_type.radiation_probe,
         ),
     }
+    if route.endswith(('-value', '-free')):
+        assert before[1][1] is False and before[2][1] is False, (
+            'Both authored calibration terms must start fixed.'
+        )
+        owner, field, value = operations[route]
+        setattr(owner, field, value)
+        expected = list(before)
+        index = 1 if route.startswith('instrument-') else 2
+        expected[index] = (value, False) if field == 'value' else (before[index][0], True)
+        assert calibration() == tuple(expected), (
+            f'{route} must update only the selected ordinary calibration parameter.'
+        )
+        return
     try:
         setattr(*operations[route])
     except native.ERRORS as refusal:
@@ -458,7 +477,7 @@ def test_public_python_cannot_clear_calibration(tmp_path, state, route):
             f'{route} must name why an authored term cannot be cleared or edited'
         )
     assert calibration() == before, (
-        'A type edit can succeed only when its calibration and lock survive'
+        'A type edit can succeed only when the calibration and Free flags survive'
     )
 
 
@@ -510,8 +529,8 @@ def test_cli_experiment_command_inventory(surface):
     assert actions == expected, (
         'Every listed CLI command must be screened for experiment replacement'
     )
-    assert subcommands == {'load', 'save', 'lock', 'unlock'}, (
-        'Instrument commands offer load, export and explicit Lock/Unlock'
+    assert subcommands == {'load', 'save'}, (
+        'Instrument commands offer calibration loading and export'
     )
 
 

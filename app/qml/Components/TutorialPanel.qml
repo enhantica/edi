@@ -593,7 +593,7 @@ Popup {
             // The learner chooses an outside result. A staged file cannot satisfy this action.
             return;
         // "lemans.irf": the shown experiment's instrument exported as the user exports it, into the tutorial's
-        // folder; "instrument-file:lemans.irf" loads that file back, locked (edi ADR-0129), or the tutorial files'
+        // folder; "instrument-file:lemans.irf" loads that file back (edi ADR-0129), or the tutorial files'
         // copy when this run exported none.
         case "instrument-exported":
             if (experiment !== null)

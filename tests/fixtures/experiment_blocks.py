@@ -16,6 +16,7 @@ PACKED_FILES = {
     'pd-neut-tof_ncaf-wish-5bank_start-5': 'wish.edi',
     'pd-neut-tof_ncaf-wish-5bank_start-fullprof': 'wish.edi',
     'pd-neut-tof_ncaf-wish-5bank_synthetic-100p': 'wish.edi',
+    'pd-neut-tof_y2cugamn4o12-wish_scan-32p': 'wish.edi',
     'sc-neut-tof_taurine-senju': 'senju.edi',
 }
 DATASET_ID = re.compile(rb'^[ \t]*_edi\.dataset_id(?=\s|$)', re.IGNORECASE)

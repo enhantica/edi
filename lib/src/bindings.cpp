@@ -474,12 +474,8 @@ static std::optional<double> incoming_value(const std::optional<ParameterOrNumbe
     return std::get<double>(*incoming);
 }
 
-static void check_instrument_slot_write(const edi::ExperimentBase& experiment, const edi::Parameter& field,
-                                        bool clearing = false) {
-    if (const std::string refusal = edi::lock_refusal(experiment, field); !refusal.empty()) {
-        throw std::invalid_argument(refusal);
-    }
-    if (clearing && field.spec && !field.spec->edi_names.empty() &&
+static void check_instrument_slot_clear(const edi::ExperimentBase& experiment, const edi::Parameter& field) {
+    if (field.spec && !field.spec->edi_names.empty() &&
         !edi::is_zero_offset_tag(field.spec->edi_names.front()) && edi::is_instrument_item(*field.spec) &&
         edi::has_instrument_calibration(experiment)) {
         throw std::invalid_argument("experiment '" + experiment.name + "': choose a new experiment to clear " +
@@ -663,9 +659,6 @@ static void def_view_parameter_field(nb::class_<View, Extra...>& cls, const char
         },
         [member, name](View& self, const ParameterOrNumber& incoming) {
             refuse_detached(self.storage().row.detached(), name);
-            if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View> || std::is_base_of_v<edi::views::PeakNode, View>) {
-                check_instrument_slot_write(*self.experiment, self.storage().*member);
-            }
             if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View>)
                 check_calibration_write(self.experiment, &(self.storage().*member), incoming_value(incoming));
             assign_parameter_slot(self.storage().*member, incoming, name);
@@ -692,9 +685,7 @@ static void def_view_optional_parameter_field(nb::class_<View, Extra...>& cls, c
             refuse_detached(self.storage().row.detached(), name);
             if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View> || std::is_base_of_v<edi::views::PeakNode, View>) {
                 const auto& field = self.storage().*member;
-                edi::Parameter slot;
-                slot.spec = &spec;
-                check_instrument_slot_write(*self.experiment, field ? *field : slot, !incoming && field.has_value());
+                if (!incoming && field) check_instrument_slot_clear(*self.experiment, *field);
             }
             if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View>)
                 check_calibration_write(self.experiment, &(self.storage().*member), incoming_value(incoming));
@@ -1330,6 +1321,16 @@ static void warn_python(const std::string& message) {
         return;
     }
     warn_text(message);
+}
+
+// A data file read into an experiment just made for it.
+static edi::PlainDataLoad load_made_for_file(const edi::BraggPdExperiment& experiment, const std::string& path) {
+    const std::string file = core_path_text(path);
+    edi::DatasetBanks banks;
+    banks.made_for_file = true;
+    edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, file, file, false, banks);
+    if (load.bin_counts) warn_python(edi::kGsasBinCountsNote);
+    return load;
 }
 
 // The project a relation row belongs to, once that project handed its collection out; else null.
@@ -2990,25 +2991,27 @@ NB_MODULE(_edi, m) {
         },
         "name"_a, "beam_mode"_a);
     // An experiment with the data a file holds, read by the reader its kind takes (reflections, a plain pattern, or a
-    // NeXus pattern with the instrument values it gives).
+    // NeXus or GSAS pattern with the instrument values it gives).
     m.def(
         "_experiment_with_data_file",
         [](const edi::BraggPdExperiment& experiment, const std::string& path) {
-            edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, core_path_text(path), false);
+            edi::PlainDataLoad load = load_made_for_file(experiment, path);
             if (!load.more.empty())
                 throw edi::IoError(path + " holds " + std::to_string(load.more.size() + 1) +
-                                   " TOF banks: read them with ExperimentFactory.banks_from_data_path");
+                                   (experiment.effective_beam_mode() == edi::BeamModeEnum::TIME_OF_FLIGHT ? " TOF" : "") +
+                                   " banks: read them with ExperimentFactory.banks_from_data_path");
 #if defined(_WIN32)
             load.experiment.data_file = utf8_text(path_from_utf8(path).filename());
 #endif
             return edi::BraggPdExperiment(load.experiment);
         },
         "experiment"_a, "path"_a);
-    // Every pattern of a NeXus file, one experiment per TOF bank (`<name>_bank<k>`), or the one pattern it holds.
+    m.def("_is_gsas_data_file", [](const std::string& path) { return edi::is_gsas_data_file(core_path_text(path)); }, "path"_a);
+    // Every pattern of a NeXus or GSAS file, one experiment per bank (`<name>_bank<k>`), or the one pattern it holds.
     m.def(
         "_experiments_with_data_file",
         [](const edi::BraggPdExperiment& experiment, const std::string& path) {
-            edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, core_path_text(path), false);
+            edi::PlainDataLoad load = load_made_for_file(experiment, path);
             std::vector<edi::BraggPdExperiment> all{load.experiment};
             for (const edi::BraggPdExperiment& more : load.more) all.push_back(more);
 #if defined(_WIN32)
@@ -3360,7 +3363,6 @@ NB_MODULE(_edi, m) {
             [](edi::Parameter& p, std::optional<double> uncertainty) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
-                if (const auto* experiment = p.category.experiment()) check_instrument_slot_write(*experiment, p);
                 p.uncertainty = uncertainty;
             })
         // The persisted pre-fit snapshot (diffraction-lib spelling); None = disengaged,
@@ -3370,7 +3372,6 @@ NB_MODULE(_edi, m) {
             [](edi::Parameter& p, std::optional<double> start_value) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
-                if (const auto* experiment = p.category.experiment()) check_instrument_slot_write(*experiment, p);
                 p.start_value = start_value;
             })
         .def_prop_rw(
@@ -3378,18 +3379,12 @@ NB_MODULE(_edi, m) {
             [](edi::Parameter& p, std::optional<double> start_uncertainty) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
-                if (const auto* experiment = p.category.experiment()) check_instrument_slot_write(*experiment, p);
                 p.start_uncertainty = start_uncertainty;
             })
         .def_prop_rw(
-            "free", [](const edi::Parameter& p) { return edi::effectively_free(p); },
+            "free", [](const edi::Parameter& p) { return p.free.get(); },
             [](edi::Parameter& p, bool free) {
                 refuse_detached(p);
-                if (const auto* experiment = p.category.experiment()) {
-                    if (const auto refusal = edi::lock_refusal(*experiment, p); !refusal.empty()) {
-                        throw std::invalid_argument(refusal);
-                    }
-                }
                 (void)dependence_now(p);  // the marks as the relations are now
                 fittability_now(p);       // and as the fit rule is now (ADR-0053)
                 if (const std::string refusal = edi::free_refusal(p); free && !refusal.empty()) {
@@ -3458,7 +3453,7 @@ NB_MODULE(_edi, m) {
             if (!shown.units.empty()) {
                 text += " " + shown.units;
             }
-            return text + (edi::effectively_free(p) ? " (free=True)>" : " (free=False)>");
+            return text + (p.free.get() ? " (free=True)>" : " (free=False)>");
         });
 
     nb::class_<edi::AtomSite> atom_site(m, "AtomSite", nb::is_weak_referenceable());
@@ -4466,8 +4461,8 @@ NB_MODULE(_edi, m) {
                 // and the loader refuses a contradiction.
                 edi::PeakBase& peak = self.experiment->peak;
                 const bool fixed_mode = self.experiment->experiment_type.beam_mode.has_value();
-                // A locked instrument keeps its profile, whichever path names the new one (ADR-0129).
-                if (std::string refusal = edi::profile_lock_refusal(*self.experiment); !refusal.empty()) {
+                // A calibrated instrument keeps its profile, whichever path names the new one (ADR-0129).
+                if (std::string refusal = edi::profile_change_refusal(*self.experiment); !refusal.empty()) {
                     const std::string current = edi::effective_peak_type(*self.experiment);
                     const bool same = value && !value.is_none() &&
                                       (nb::isinstance<nb::str>(value)
@@ -5324,17 +5319,6 @@ NB_MODULE(_edi, m) {
                 return self.instrument_file_note;
             },
             "What reading the instrument file converted (a MAUD asymmetry to S/L, D/L), or None.")
-        .def_prop_rw(
-            "instrument_locked",
-            [](const edi::ExperimentBase& self) { return edi::is_instrument_locked(self); },
-            [](edi::ExperimentBase& self, bool locked) {
-                if (locked) {
-                    edi::lock_instrument(self);
-                } else {
-                    edi::unlock_instrument_file(self);
-                }
-            },
-            "Whether the instrument parameters are locked: fixed and not editable until unlocked.")
         .def("_detected_regions", [](const edi::ExperimentBase& self) {
             nb::list out;
             for (const edi::DetectedRegion& found : edi::detect_excluded_regions(self))
@@ -6097,6 +6081,8 @@ NB_MODULE(_edi, m) {
     // `crysta <dir> calc` emit byte-comparable records by construction.
     m.def("_with_calculated_series", &edi::with_calculated_series, "text"_a, "series"_a,
           "An experiment file's text with each block's calculated series (crysta's shared writer).");
+    m.def("_cif_experiment_file", &edi::cif_experiment_file, "folder"_a, "block"_a,
+          "The .cif file of a project's experiments folder that holds an experiment's block, or None.");
     m.def("_calc_report", &edi::calc_report, "n_points"_a, "checksum"_a, "elapsed_ms"_a,
           "verbosity"_a,
           "The machine record=calc for a forward calculation (crysta's shared emitter).");
@@ -6941,7 +6927,7 @@ NB_MODULE(_edi, m) {
         .def(
             "_background_estimates_due",
             [](const edi::Project& self) { return edi::background_estimates_due(self); },
-            "Internal: whether the next calculation estimates a background (the calc verb saves then).")
+            "Internal: whether the next calculation estimates a background.")
         .def(
             "_undo_fit",
             [](edi::Project& self) {

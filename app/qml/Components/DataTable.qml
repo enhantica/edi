@@ -486,7 +486,9 @@ EaComponents.ListView {
     // table of every page (ADR-0102: hidden views do no work, the owner, 2026-11-23); shown again, it takes the width
     // it then has.
     readonly property var ruledWidths: visible ? ApplicationInfo.tableColumnWidths() : columnWidths
-    onRuledWidthsChanged: ApplicationInfo.tableApplyRuledWidths(false)
+    // Hidden, the rule is the widths themselves; applying them would write the value it is read from (a binding loop
+    // after a row load in Experiments).
+    onRuledWidthsChanged: if (visible) ApplicationInfo.tableApplyRuledWidths(false)
     // The spare width the last data column holds after its content, as empty space before the row buttons: its
     // cells keep their text where it fits, a right-aligned number by its neighbours.
     property real fillerWidth: 0

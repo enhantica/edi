@@ -557,6 +557,11 @@ std::string with_calculated_series(const std::string& text,
     return crysta::with_calculated_series(text, blocks);
 }
 
+std::optional<std::string> cif_experiment_file(const std::string& folder, const std::string& block) {
+    const auto file = crysta::cif_experiment_file(folder, block);
+    return file ? std::optional<std::string>(file->string()) : std::nullopt;
+}
+
 std::string calc_report(std::size_t n_points, double checksum, double elapsed_ms,
                         VerbosityEnum verbosity) {
     // The engine's own calc record: make_calc_report + the shared emitter, exactly the path
@@ -1022,12 +1027,14 @@ std::string summary_line(const FitResultBase& outcome, const std::string& varian
     return out.str();
 }
 
+std::string crystallite_text(const CrystalliteQuantity& quantity, const std::string& su_rule) {
+    const std::optional<double>& su = quantity.uncertainty;
+    if (su && std::isfinite(*su) && *su > 0. && std::isfinite(quantity.value)) return value_su_text(quantity.value, *su, su_rule);
+    return display_text("microstructure_shape." + quantity.item, quantity.value);
+}
+
 std::string sample_broadening_summary(const Project& project) {
     std::ostringstream out;
-    const auto number = [&](const std::string& item, double value, const std::optional<double>& su) {
-        if (su && std::isfinite(*su) && *su > 0. && std::isfinite(value)) return value_su_text(value, *su, project.su_rule);
-        return display_text("microstructure_shape." + item, value);
-    };
     for (const auto& experiment : project.experiments) {
         for (const auto& row : experiment->sample_broadening) {
             const std::string& size = row->size_model.value();
@@ -1043,7 +1050,7 @@ std::string sample_broadening_summary(const Project& project) {
             const auto values = crystallite_values(project, *experiment, row->structure_id.value());
             std::map<std::string, std::string> lvol, larea;
             for (const auto& value : values) {
-                const std::string text = number(value.item, value.value, value.uncertainty);
+                const std::string text = crystallite_text(value, project.su_rule);
                 if (value.item.starts_with("crystallite_lvol_")) lvol[value.item.substr(17)] = text;
                 else if (value.item.starts_with("crystallite_larea_")) larea[value.item.substr(18)] = text;
             }

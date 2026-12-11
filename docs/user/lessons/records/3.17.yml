@@ -1,7 +1,7 @@
 id: '3.17'
 section: 3
 title: A sample with an instrument file
-summary: Load a provided instrument file with a sample, locked, and fit only the sample's broadening
+summary: Load a provided instrument file with a sample and fit only the sample's broadening
 level: Advanced
 purpose:
 - refinement
@@ -26,7 +26,7 @@ interfaces:
 - cli
 learn:
 - Start from the instrument file of the diffractometer, as a user is given it, without fitting the standard.
-- Load it into a new experiment before its data, locked, and fit only the sample's terms and its crystallite size.
+- Load it into a new experiment before its data and fit only the sample's terms and its crystallite size.
 start:
   note: 'Start from a new empty project. The nanocrystalline CeO₂ of the size-strain round robin measured in Le Mans with
     the Cu Kα doublet, whose small crystallites broaden its lines. The instrument file `lemans.irf` is the one lesson 3.15
@@ -69,7 +69,7 @@ steps:
         terms.append(term)
     sample.background_terms = terms
     project.experiments.add(sample)
-    print(sample.instrument_file, sample.instrument_locked)
+    print(sample.instrument_file)
   cli: |
     # Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
     # The provided instrument file, saved under the name Part 1 of lesson 3.15 exports.
@@ -192,7 +192,7 @@ steps:
     check: token:experimentType.radiationProbe=xray
     tab: basic
   - title: Open the instrument menu
-    text: Click **None** in the **Instrument file** cell of the sample's row.
+    text: Click **Load** in the **Instrument file** cell of the sample's row.
     page: experiment
     target: experiments.loadInstrument.0
     check: menu:experiments.instrument.fromFile
@@ -201,12 +201,7 @@ steps:
     text: Choose **Load instrument file…** and open `lemans.irf`.
     page: experiment
     target: experiments.instrument.fromFile
-    check: menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf;token:peak.instrumentLock=locked
-    tab: basic
-  - title: See the instrument locked
-    text: In **Peak profile**, **Lock** reads **Locked**. A fit leaves every term the file set as it is.
-    page: experiment
-    target: peak.instrumentLock
+    check: menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf
     tab: basic
   - title: Set the peak window
     text: In **Extras**, set the peak window to **30** FWHM, as in the standard.
@@ -221,7 +216,7 @@ steps:
     check: token:background.type=chebyshev
     tab: basic
   - title: Open the Load data menu
-    text: Click **Load data…** on the **sample** row.
+    text: Click **Load** in the **Datasets** cell of the **sample** row.
     page: experiment
     target: experiments.loadData.0
     check: menu:experiments.load.dataWeb
@@ -257,7 +252,7 @@ steps:
     target: dataLoad.background
     check: checked:dataLoad.background=false;checked:dataLoad.scale=true
   - title: Load the observations
-    text: Click **OK**. The **sample** row now holds the broadened pattern and the locked instrument.
+    text: Click **OK**. The **sample** row now holds the broadened pattern and the instrument.
     page: experiment
     target: dataLoad.options.ok
     check: web-row:data:pd-xray-cwl_ceo2-round-robin_sample-sample-data=sample;data-file:pd-xray-cwl_ceo2-round-robin_sample-sample.xye
@@ -374,7 +369,7 @@ steps:
     target: parameters.free@structures.broadened.cell.length_a
     check: tick:structures.broadened.cell.length_a
     tab: basic
-  explain: Everything the instrument file set stays fixed while the instrument is locked. 11 sample parameters
+  explain: Everything the instrument file set stays fixed. 11 sample parameters
     are free. The atomic displacements stay fixed, as on these data without an absorption correction they would go negative.
 - id: step-03
   action: Fit the sample.
@@ -391,8 +386,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the sample's result
-    expectChi2: 8.49
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.49.
+    expectChi2: 8.48
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.48.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -400,8 +395,8 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit changes only the sample's terms. In the Python and CLI walkthroughs, Lₛ ends near 0.151° and 
-    Gₛ near 0.0415°².
+  explain: The fit changes only the sample's terms. In the Python and CLI walkthroughs, Lₛ ends near 0.150° and 
+    Gₛ near 0.0416°².
 - id: step-04
   action: Turn the size terms into a crystallite size.
   interfaces:
@@ -414,9 +409,9 @@ steps:
   cli: grep '^broadened isotropic' ceo2_sample/experiments/sample.edi
   explain: "The two widths give the size profile's integral breadth, and the volume-weighted size follows as λ/β, the round robin's equation 18 at cos θ = 1: about 228 Å. The round robin found 224 (1) Å on this instrument with the standard's strain, and between 216 Å and 227 Å on the other laboratory instruments."
 results:
-- 'In the App: **Success**, 11 free sample parameters, reduced χ² 8.49.'
-- 'In Python and the CLI: **Success**, 11 free sample parameters, reduced χ² 8.49, Lₛ 0.151°
-  and Gₛ 0.0415°², volume-weighted size 228 Å.'
+- 'In the App: **Success**, 11 free sample parameters, reduced χ² 8.48.'
+- 'In Python and the CLI: **Success**, 11 free sample parameters, reduced χ² 8.48, Lₛ 0.150°
+  and Gₛ 0.0416°², volume-weighted size 228 Å.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters and points match exactly.
 data:
 - The instrument file `pd-xray-cwl_ceo2-round-robin_sample-lemans`, the sample's structure `pd-xray-cwl_ceo2-round-robin_sample-broadened` and its

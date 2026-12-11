@@ -9,7 +9,6 @@ from dataclasses import dataclass
 import edi
 import gemmi
 import numpy as np
-import pytest
 
 ERRORS = (edi.IoError, ValueError, RuntimeError)
 HEADER = """data_bank
@@ -136,7 +135,6 @@ class Case:
     source: str
     missing: tuple[str, ...] = ()
     mixed: bool = False
-    locked: bool = False
 
     @property
     def tof(self):
@@ -151,11 +149,11 @@ PROFILES = {
     'crossover': (CROSSOVER, {}, {QUADRATIC: 0} | dict.fromkeys(TOF_RATES, 0)),
 }
 CASES = (
-    Case('replace-cw-table-with-law', 'cw-table', 'cw-law', locked=True),
-    Case('replace-cw-law-with-table', 'cw-law', 'cw-table', mixed=True, locked=True),
-    Case('replace-tof-crossover-with-law', 'crossover', 'tof-law', locked=True),
-    Case('replace-tof-law-with-crossover', 'tof-law', 'crossover', locked=True),
-    Case('replace-tof-crossover-with-table', 'crossover', 'tof-table', locked=True),
+    Case('replace-cw-table-with-law', 'cw-table', 'cw-law'),
+    Case('replace-cw-law-with-table', 'cw-law', 'cw-table', mixed=True),
+    Case('replace-tof-crossover-with-law', 'crossover', 'tof-law'),
+    Case('replace-tof-law-with-crossover', 'tof-law', 'crossover'),
+    Case('replace-tof-crossover-with-table', 'crossover', 'tof-table'),
     Case(
         'cw-missing-setup-and-widths',
         'cw-law',
@@ -168,7 +166,6 @@ CASES = (
         'cw-law',
         (WAVELENGTH, WIDTH, '_instrument_profile.broad_lorentz_y'),
         mixed=True,
-        locked=True,
     ),
     Case('cw-ratio-without-wavelength', 'cw-law', 'cw-law', (SECOND, WIDTH)),
     Case('cw-missing-table', 'cw-table', 'cw-table', ('_instrument_profile_table', WAVELENGTH)),
@@ -367,8 +364,8 @@ def assert_replaced(case, accepted, error, before, after):
     assert accepted, f'{case.name} must admit the complete instrument source. {error}'
     applied = edi.Project.load(after)
     bank = applied.experiments['bank']
-    assert bank.instrument_file == 'source.cif' and bank.instrument_locked, (
-        'The complete incoming calibration must become the sole locked source on reopen.'
+    assert bank.instrument_file == 'source.cif', (
+        'The complete incoming calibration must become the sole source on reopen.'
     )
     assert (
         bank.microstructure['phase'].size_gauss.value == 0.023
@@ -384,7 +381,7 @@ def assert_replaced(case, accepted, error, before, after):
         assert not block.find('_instrument_profile_table.', ['broad_lorentz_fwhm']), (
             'A complete analytic source must retire the previous tabulated resolution.'
         )
-    assert_source_locks(case, bank, block, fields)
+    assert_source_items(case, bank, block, fields)
     expected = make_project(
         cif_text(inactive | fields | sample_terms(case.tof), knots),
         tof=case.tof,
@@ -401,20 +398,20 @@ def assert_replaced(case, accepted, error, before, after):
     )
 
 
-def assert_source_locks(case, bank, block, fields):
+def assert_source_items(case, bank, block, fields):
     held, offset = (DIFC, TOF_ZERO) if case.tof else (WAVELENGTH, CW_ZERO)
     parameter = getattr(bank.instrument, held.split('.')[1])
     assert parameter.value == fields[held], 'The new source must supply the actual calibration.'
-    with pytest.raises(ERRORS, match=r'(?i)locked.*source\.cif'):
-        parameter.free = True
-    locked = set(map(gemmi.cif.as_string, block.find_values('_instrument_file_item.tag')))
-    assert offset not in locked, 'An imported zero offset must remain outside the file lock.'
+    assert not parameter.free, 'A loaded value must arrive fixed.'
+    parameter.free = True
+    supplied = set(map(gemmi.cif.as_string, block.find_values('_instrument_file_item.tag')))
+    assert offset not in supplied, 'An imported zero offset must remain outside the file record.'
     if case.source == 'crossover':
         for tag in (QUADRATIC, *TOF_RATES):
             token = gemmi.cif.as_string(block.find_value(tag) or '')
             fixed_zero = not token or (float(token.strip('()')) == 0 and not token.endswith('()'))
-            assert fixed_zero and tag not in locked, (
+            assert fixed_zero and tag not in supplied, (
                 f'A complete crossover must retire the previous polynomial calibration item {tag}.'
             )
     if case.source == 'cw-table':
-        assert WIDTH not in locked, 'A complete table must drop the previous law width lock row.'
+        assert WIDTH not in supplied, 'A complete table must drop the previous law width row.'

@@ -67,7 +67,7 @@
         },
         {
           "title": "Note candidate A's reduced χ²",
-          "text": "The fit values in the status bar end with the reduced χ² before and after the fit. Note candidate A's final value, about 6.69.",
+          "text": "The fit values in the status bar start with the reduced χ² before and after the fit. Note candidate A's final value, about 6.69.",
           "page": "analysis",
           "target": "statusBar.fit.values"
         },

@@ -41,6 +41,7 @@ project = edi.Project(name='pd-xray-cwl_ceo2-round-robin')
 path = edi.download_data('pd-xray-cwl_ceo2-round-robin-annealed', destination='data')
 project.structures.add_from_edi_path(path)
 annealed = project.structures['annealed']
+annealed.calc_method = 'le_bail'
 print(annealed.cell.length_a.value, annealed.cell.length_a.free)
 
 # %% [markdown]
@@ -55,11 +56,12 @@ project.experiments.add_from_edi_path(path)
 standard = project.experiments['standard']
 
 # %% [markdown]
-# ## Fit the scale, the background and the angle calibration
+# ## Fit the background and the angle calibration
 #
 # With the wavelengths known and the cell fixed, the zero shift and the sample displacement carry
 # the angle calibration. At a synchrotron or a constant-wavelength neutron source, fit the
-# wavelength against the fixed cell instead.
+# wavelength against the fixed cell instead. The reflections' intensities are extracted (Le Bail),
+# so the fit is of the instrument alone.
 
 # %%
 for parameter in project.free_parameters:
@@ -67,22 +69,22 @@ for parameter in project.free_parameters:
 for parameter in [
     standard.instrument.calib_twotheta_offset,
     standard.instrument.calib_sample_displacement,
-    standard.linked_structures['annealed'].scale,
     *[term.coef for term in standard.background_terms],
 ]:
     parameter.free = True
 
-# %
+# %%
 project.analysis.fit()
 project.display.fit.results()
 
-# %
+# %%
 project.display.pattern('standard')
 
 # %% [markdown]
 # ## Fit the instrument's widths and asymmetry
 #
-# Free the widths U, V, W, X and Y and the asymmetry S/L and D/L, and fit again.
+# Free the widths U, V, W, X and Y and the asymmetry S/L, tie D/L to it and fit again. The profile
+# is the same with S/L and D/L exchanged, so a fit of both could not tell them apart.
 
 # %%
 for parameter in [
@@ -92,9 +94,13 @@ for parameter in [
     standard.instrument_profile.broad_lorentz_x,
     standard.instrument_profile.broad_lorentz_y,
     standard.instrument_profile.asym_fcj_sl,
-    standard.instrument_profile.asym_fcj_dl,
 ]:
     parameter.free = True
+
+profile = standard.instrument_profile
+project.analysis.aliases.create(id='asym_sl', param=profile.asym_fcj_sl)
+project.analysis.aliases.create(id='asym_dl', param=profile.asym_fcj_dl)
+project.analysis.constraints.create(id='1', expression='asym_dl = asym_sl')
 
 # %%
 project.display.parameters.free()

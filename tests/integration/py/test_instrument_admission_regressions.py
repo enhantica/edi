@@ -62,7 +62,7 @@ _instrument_profile.decay_time_thermal_0 27.18
 _instrument_profile.rise_time_thermal_1 4.0124
 _instrument_profile.decay_time_thermal_1 4.733
 """
-LOCKED = """_instrument_file.name source.cif
+LEGACY_SOURCE = """_instrument_file.name source.cif
 _instrument_file.locked yes
 loop_
 _instrument_file_item.tag
@@ -74,19 +74,17 @@ _instrument_file_item.value
     'selection',
     [pytest.param('cwl_gaussian', id='cwl-gaussian'), edi.PeakProfileTypeEnum.CWL_GAUSSIAN, None],
 )
-def test_locked_resolution_rejects_profile_replacement(selection):
-    experiment = edi.ExperimentFactory.from_cif_str(HEADER + CW)
-    experiment.instrument_locked = True
-    fitted = experiment.peak_profile.function, experiment.instrument_profile.asym_fcj_sl.value
-    with pytest.raises((edi.IoError, ValueError, RuntimeError), match=r'(?i)lock'):
-        experiment.peak_profile.function = selection
-    assert (
-        experiment.peak_profile.function,
-        experiment.instrument_profile.asym_fcj_sl.value,
-    ) == fitted, 'A refused profile edit must preserve the original type and locked aperture.'
-    assert experiment.instrument_locked, 'Refusing a profile change must preserve the lock.'
-    experiment.instrument_locked = False
+def test_legacy_locked_profile_can_be_replaced(selection):
+    experiment = edi.ExperimentFactory.from_cif_str(HEADER + CW + '_instrument_file.locked yes\n')
+    aperture = experiment.instrument_profile.asym_fcj_sl
+    assert aperture.value == pytest.approx(0.039) and not aperture.free, (
+        'The old lock must preserve the original fixed aperture when read.'
+    )
+    original = experiment.peak_profile.function
     experiment.peak_profile.function = selection
+    assert experiment.peak_profile.function != original, (
+        'The original FCJ profile must be replaceable immediately after reading the legacy tag.'
+    )
 
 
 @pytest.mark.parametrize(
@@ -119,11 +117,9 @@ def test_locked_resolution_rejects_profile_replacement(selection):
     ],
     ids=['cw-zero', 'tof-zero', 'tof-thermal-zero', 'sample-width', 'unknown'],
 )
-def test_native_lock_admission_refuses_ineligible_provenance(body, tag, value):
-    with pytest.raises(
-        (edi.IoError, ValueError, RuntimeError), match=r'(?i)(instrument|offset|lock)'
-    ):
-        edi.ExperimentFactory.from_cif_str(HEADER + body + LOCKED + f"'{tag}' {value}\n")
+def test_legacy_source_refuses_ineligible_provenance(body, tag, value):
+    with pytest.raises((edi.IoError, ValueError, RuntimeError), match=r'(?i)(instrument|offset)'):
+        edi.ExperimentFactory.from_cif_str(HEADER + body + LEGACY_SOURCE + f"'{tag}' {value}\n")
 
 
 def test_schema_three_instrument_load_writes_schema_six(tmp_path):
@@ -159,9 +155,13 @@ def test_schema_three_instrument_load_writes_schema_six(tmp_path):
     assert values(receiver) == pytest.approx(expected), (
         'A schema 3 instrument file must load each authored coefficient into the live instrument'
     )
-    assert receiver.instrument_file == legacy.name and receiver.instrument_locked, (
-        'Loading a schema 3 file must retain its source and set the instrument lock'
+    assert receiver.instrument_file == legacy.name, (
+        'Loading a schema 3 file must retain its source.'
     )
+    width = receiver.instrument_profile.broad_gauss_w
+    assert width.free is False, 'The schema 3 Gaussian width must arrive fixed.'
+    width.free = True
+    assert width.free is True, 'The imported Gaussian width must remain editable.'
     current = tmp_path / 'current.cif'
     receiver.save_instrument_file(str(current))
     block = gemmi.cif.read_file(str(current)).sole_block()

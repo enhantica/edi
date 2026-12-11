@@ -32,7 +32,7 @@
 - Each phase of a powder experiment has its own size and strain model: isotropic, Stephens strain, a crystallite shape with lengths in nm, or a Laue-class size. FullProf projects with these models open with them `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The reflection table can show the size and strain width of each reflection `desktop` `web` <!-- interfaces: desktop,web -->
 - The Crystallite size and strain lesson fits both on LaMnO₃ `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
-- Load an instrument resolution file (FullProf .irf, GSAS-II .instprm, GSAS .prm, MAUD .par or CIF) for an experiment, so a fit refines only the sample; the experiment keeps the instrument locked until it is unlocked `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Load an instrument resolution file (FullProf .irf, GSAS-II .instprm, GSAS .prm, MAUD .par or CIF) for an experiment, with its values fixed until you free them, so a fit refines only the sample `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Save a calibrated instrument as a FullProf, GSAS-II or CIF instrument file `desktop` `py` <!-- interfaces: desktop,python -->
 - Load an instrument file over an experiment that already has an instrument: what the file states replaces it, and what it does not state stays `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 
@@ -50,7 +50,7 @@
 
 ## Fixed
 
-- A GSAS data file (one with a BANK record) is refused as measured data, with what to export instead. It was read as plain columns, with the intensities still multiplied by the bin width and several banks mixed into one pattern `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A GSAS data file (one with a BANK record) loads as measured data, time of flight or constant wavelength, with one dataset per detector bank. It was read as plain columns, with the intensities still multiplied by the bin width and several banks mixed into one pattern `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Edits during a scan no longer refresh every dataset at once, and the pattern axes stay put when the shown dataset changes `desktop` `web` <!-- interfaces: desktop,web -->
 - Appending a constraint keeps free parameters free `desktop` `web` <!-- interfaces: desktop,web -->
 - The standard fit sequence's result table shows an em dash for a parameter without an uncertainty `desktop` `py` <!-- interfaces: desktop,python -->

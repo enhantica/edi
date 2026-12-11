@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#ifndef EDI_GSAS_RECORDS_HPP
+#define EDI_GSAS_RECORDS_HPP
+
+#include <array>
+#include <cstddef>
+#include <iosfwd>
+#include <string>
+#include <vector>
+
+// The records of a GSAS data file as written, before any unit or normalisation: what read_gsas_data and the FullProf
+// import share, each with its own rules on top.
+namespace edi::detail {
+
+struct GsasBankRecords {
+    std::string record;                 // the BANK line
+    int number = 0;
+    std::size_t channels = 0;           // NCHAN
+    std::string binning;                // BINTYP
+    std::array<std::string, 4> coefficients;  // BCOEF as written; empty when left out
+    std::string type;                   // TYPE, STD when left out
+    std::vector<std::string> comments;  // the # lines before this bank's record
+    std::vector<std::string> lines;     // the data records
+};
+
+struct GsasFileRecords {
+    std::string title;
+    std::vector<std::string> preamble;  // every line between the title and the first bank
+    std::vector<GsasBankRecords> banks;
+    std::vector<std::string> trailing;  // the # lines after the last bank
+};
+
+// Splits the file into its banks. `where` names the file in a refusal (IoError). Without `keep_lines` the data records
+// are passed over.
+GsasFileRecords gsas_records(std::istream& file, const std::string& where, bool keep_lines = true);
+
+struct GsasColumns {
+    std::vector<double> x, y, sigma;
+};
+
+// ALT records: x, y and the uncertainty in columns of 8, 7 and 5, four points to a line, the numbers as written.
+GsasColumns gsas_alt_columns(const GsasBankRecords& bank, const std::string& where);
+// FXY and FXYE records: one point to a line in free format, with or without its uncertainty.
+GsasColumns gsas_free_columns(const GsasBankRecords& bank, bool with_sigma, const std::string& where);
+
+}  // namespace edi::detail
+
+#endif

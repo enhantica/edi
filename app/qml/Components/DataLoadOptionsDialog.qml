@@ -35,10 +35,14 @@ AppDialog {
     property var essentialRefusals: ({})
     // An optional value (an X-ray tube's second line) may stay empty.
     readonly property bool essentialsOk: essentials.every(e => (essentialRefusals[e.item] ?? "") === "" && (e.optional === true || String(essentialTexts[e.item] ?? "").trim() !== ""))
-    // Every field is checked again whenever one changes: the X-ray pair is valid or not only together.
     function checkEssential(item, text) {
         const texts = Object.assign({}, essentialTexts);
         texts[item] = text;
+        checkEssentials(texts);
+    }
+    // The whole draft, as the X-ray pair is valid or not only together. The project checks again only the patterns whose
+    // answers changed.
+    function checkEssentials(texts) {
         essentialTexts = texts;
         const draft = [];
         const refusals = {};
@@ -58,30 +62,29 @@ AppDialog {
                 refusals[refusal.item] = refusal.message;
         essentialRefusals = refusals;
     }
+    function essentialTitle(value) {
+        const detector = value.bank !== "" && value.file !== "" ? qsTr("%1 of %2").arg(value.bank).arg(value.file) : value.bank + value.file;
+        return detector === "" ? Session.label(value.name) : `${Session.label(value.name)}, ${detector}`;
+    }
     // The refusals of the typed values, each named by its field's title when there are several fields.
-    readonly property string essentialsRefusal: essentials.filter(e => (essentialRefusals[e.item] ?? "") !== "").map(e => essentials.length > 1 ? `${Session.label(e.item)}: ${essentialRefusals[e.item]}` : essentialRefusals[e.item]).join("\n")
+    readonly property string essentialsRefusal: essentials.filter(e => (essentialRefusals[e.item] ?? "") !== "").map(e => essentials.length > 1 ? `${essentialTitle(e)}: ${essentialRefusals[e.item]}` : essentialRefusals[e.item]).join("\n")
 
     function openFor(asked) {
         question = asked;
         // Prefilled with the experiment's current value (the start value it was built with when nothing set it), to
         // confirm or replace; selected on focus so typing replaces it.
         const texts = {};
-        const refusals = {};
         for (const value of asked.essentials) {
             // The plain number, so the text the check reads is the number shown (not 7.00×10³).
             texts[value.item] = value.present === true ? String(Number(value.value)) : "";
-            refusals[value.item] = "";
         }
-        essentialTexts = texts;
-        essentialRefusals = refusals;
         // Every step on, on every load (the owner, 2026-11-30).
         regionsBox.checked = true;
         backgroundBox.checked = true;
         scaleBox.checked = true;
         // ADR-0069's preset for data from a collection or a web address (ADR-0130).
         copyBox.checked = asked.copy;
-        for (const value of asked.essentials)
-            checkEssential(value.item, texts[value.item]);
+        checkEssentials(texts);
         answered = false;
         open();
     }
@@ -130,7 +133,7 @@ AppDialog {
             return;
         const chosen = [];
         for (const value of essentials)
-            if (value.source === "" && String(essentialTexts[value.item] ?? "").trim() !== "")
+            if (String(essentialTexts[value.item] ?? "").trim() !== "")
                 chosen.push(project.dataLoadAnswer(value.item, Number(essentialTexts[value.item])));
         project.applyDataLoad(chosen, dialog.powder && regionsBox.checked, dialog.powder && backgroundBox.checked, scaleBox.checked, !dialog.question.linkable || copyBox.checked);
     }
@@ -149,50 +152,71 @@ AppDialog {
 
         // The values the files cannot supply, first (ADR-0126 §1), for the experiments that lack them: one row of the
         // sidebar's fields, title above and unit inside, sharing the row equally from the check boxes' left edge, with no
-        // heading above it (the owner, 2026-12-03).
-        Row {
-            id: essentialRow
-
-            readonly property int boxes: Math.max(1, dialog.essentials.length)
-            readonly property real boxWidth: (width - (boxes - 1) * spacing) / boxes
+        // heading above it (the owner, 2026-12-03). The banks of GSAS
+        // files, one field each, can need more rows, which then scroll; with several files each title names its file.
+        Flickable {
+            id: essentialArea
 
             // Lined up with the check boxes themselves (the owner, 2026-12-03); the scale box shows for every load.
             x: scaleBox.leftPadding
             width: column.width - x
+            height: Math.min(contentHeight, AppSizes.unit * 20)
+            contentHeight: essentialRow.implicitHeight
             visible: dialog.essentials.length > 0
-            spacing: AppSizes.inputSpacing
+            interactive: contentHeight > height
+            clip: interactive
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: EaElements.ScrollBar {
+                id: essentialBar
+                visible: essentialArea.interactive
+                policy: ScrollBar.AsNeeded
+            }
+            function show(top: real, extent: real) {
+                contentY = Math.max(0, Math.min(top, Math.max(contentY, top + extent - height)));
+            }
 
-            Repeater {
-                model: dialog.essentials
-                delegate: EaElements.ParamTextField {
-                    id: essentialField
-                    required property dataLoadEssential modelData
-                    required property int index
-                    readonly property string item: modelData.item
+            Grid {
+                id: essentialRow
 
-                    objectName: `dataLoad.essential.${item}`
-                    width: essentialRow.boxWidth
-                    parameter: ({
-                            "value": dialog.essentialTexts[essentialField.item] ?? "",
-                            "error": 0,
-                            "enabled": true,
-                            "fittable": false,
-                            "shortPrettyName": Session.label(essentialField.item),
-                            "units": Session.units(essentialField.item)
-                        })
-                    placeholderText: essentialField.modelData.optional === true ? qsTr("optional") : ""
-                    // A value an instrument file supplied is shown for an OK, not typed into (edi ADR-0129).
-                    readOnly: essentialField.modelData.source !== ""
-                    ToolTip.text: readOnly ? qsTr("From the instrument file %1").arg(essentialField.modelData.source) : ""
-                    warned: (dialog.essentialRefusals[item] ?? "") !== ""
-                    onTextChanged: if (text !== (dialog.essentialTexts[item] ?? ""))
-                        dialog.checkEssential(item, text)
-                    onActiveFocusChanged: if (activeFocus)
-                        selectAll()
-                    Component.onCompleted: {
-                        FieldTitles.align(essentialField);
-                        if (index === 0)
-                            forceActiveFocus();
+                readonly property int boxes: dialog.essentials.some(e => e.file !== "") ? 1 : Math.max(1, Math.min(3, dialog.essentials.length))
+                columns: boxes
+                readonly property real boxWidth: (width - (boxes - 1) * spacing) / boxes
+
+                width: essentialArea.width - (essentialArea.interactive ? essentialBar.width : 0)
+                spacing: AppSizes.inputSpacing
+
+                Repeater {
+                    model: dialog.essentials
+                    delegate: EaElements.ParamTextField {
+                        id: essentialField
+                        required property dataLoadEssential modelData
+                        required property int index
+                        readonly property string item: modelData.item
+
+                        objectName: `dataLoad.essential.${item}`
+                        width: essentialRow.boxWidth
+                        parameter: ({
+                                "value": dialog.essentialTexts[essentialField.item] ?? "",
+                                "error": 0,
+                                "enabled": true,
+                                "fittable": false,
+                                "shortPrettyName": dialog.essentialTitle(essentialField.modelData),
+                                "units": Session.units(essentialField.modelData.name)
+                            })
+                        placeholderText: essentialField.modelData.optional === true ? qsTr("optional") : ""
+                        ToolTip.text: essentialField.modelData.file !== "" ? dialog.essentialTitle(essentialField.modelData) : ""
+                        warned: (dialog.essentialRefusals[item] ?? "") !== ""
+                        onTextChanged: if (text !== (dialog.essentialTexts[item] ?? ""))
+                            dialog.checkEssential(item, text)
+                        onActiveFocusChanged: if (activeFocus) {
+                            selectAll();
+                            essentialArea.show(essentialField.y, essentialField.height);
+                        }
+                        Component.onCompleted: {
+                            FieldTitles.align(essentialField);
+                            if (index === 0)
+                                forceActiveFocus();
+                        }
                     }
                 }
             }
@@ -240,7 +264,7 @@ AppDialog {
             visible: dialog.powder
             box: backgroundBox
             objectName: "dataLoad.background.note"
-            text: qsTr("Estimates the background from the new data and keeps it estimated. You can remove, re-estimate or adjust it in the sidebar's Background group.")
+            text: qsTr("Estimates the background once from the new data. You can remove, re-estimate or adjust it in the sidebar's Background group.")
         }
 
         EaElements.CheckBox {

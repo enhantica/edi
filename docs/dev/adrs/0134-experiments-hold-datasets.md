@@ -70,7 +70,7 @@ Experiment sets (ADR-0087) tie parameters across experiments of a series point; 
   progress as a fitted/total count, which the table also provides in the status tooltip. The dataset-count chip
   takes its icon from the group's fitting mode. Selecting Single to fit one scan dataset leaves the group's
   last scan mode on the chip. An experiment without measured data has no count chip anywhere: its Datasets cell offers
-  Load….
+  Load ▾.
 
 ## Alternatives considered
 

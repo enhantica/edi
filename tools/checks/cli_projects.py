@@ -284,13 +284,14 @@ def fix_asymmetry_off(project: Path) -> None:
 
 
 def fit_template_only(project: Path) -> None:
-    """Make a scan copy fit its template file alone, as a single fit."""
+    """Make a scan copy fit its template file alone: a single fit, or a joint one of its banks."""
     analysis = project / 'analysis' / 'analysis.edi'
     text = analysis.read_text(encoding='utf-8')
     if not re.search(r'(?m)^_fitting_mode\.type sequential$', text):
         raise ValueError('template: the project is not a scan')
     text = re.sub(r'(?m)^_sequential_fit\.\S+ .*\n', '', text)
-    text = re.sub(r'(?m)^_fitting_mode\.type sequential$', '_fitting_mode.type single', text)
+    mode = 'joint' if '_sequential_fit_experiment.' in text else 'single'
+    text = re.sub(r'(?m)^_fitting_mode\.type sequential$', f'_fitting_mode.type {mode}', text)
     analysis.write_text(text, encoding='utf-8')
 
 

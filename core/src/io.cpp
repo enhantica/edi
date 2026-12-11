@@ -2693,12 +2693,6 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
     if (const std::string* format = block.find("_instrument_file.format")) experiment.instrument_file_format = *format;
     if (const std::string* bank = block.find("_instrument_file.bank")) experiment.instrument_file_bank = *bank;
     if (const std::string* note = block.find("_instrument_file.note")) experiment.instrument_file_note = *note;
-    if (const std::string* locked = block.find("_instrument_file.locked")) {
-        if (*locked != "yes" && *locked != "no" && *locked != "all") {
-            fail_schema(where, "unknown-token", "_instrument_file.locked '" + *locked + "' is not yes, no or all");
-        }
-        experiment.instrument_file_locked = *locked;
-    }
     if (const Loop* supplied = block.loop_with("_instrument_file_item.tag"); supplied != nullptr) {
         std::vector<std::shared_ptr<InstrumentFileItem>> rows;
         for (const auto& cells : supplied->rows) {
@@ -2707,15 +2701,14 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
                 row->id = loop_cell(*supplied, cells, "_instrument_file_item.id", where);
             }
             row->tag = loop_cell(*supplied, cells, "_instrument_file_item.tag", where);
-            // The lock covers instrument terms only, and never a zero offset (ADR-0129, I7): a row naming anything
-            // else would lock what no instrument file supplies.
+            // An instrument file supplies instrument terms only, and never a zero offset (ADR-0129, I7).
             const std::string& tag = row->tag.value();
             if (!detail::is_instrument_dictionary_tag(tag)) {
                 fail_domain(where, "instrument-file-item", "_instrument_file_item.tag '" + tag + "' is not an instrument item");
             }
             if (is_zero_offset_tag(tag)) {
                 fail_domain(where, "instrument-file-item",
-                            "_instrument_file_item.tag '" + tag + "' is a zero offset, which an instrument lock never holds");
+                            "_instrument_file_item.tag '" + tag + "' is a zero offset, which an instrument file never supplies");
             }
             if (supplied->column("_instrument_file_item.value") >= 0) {
                 row->value = loop_cell(*supplied, cells, "_instrument_file_item.value", where);
@@ -2730,10 +2723,12 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
     } else if (block_has_tag(block, "_instrument_file_item.tag")) {
         fail_schema(where, "file-items-not-a-loop", "_instrument_file_item is a loop of the file's items");
     }
-    // Without a file name the record is a lock of the experiment's own instrument terms: its items need the lock.
-    if (experiment.instrument_file_name.empty() && experiment.instrument_file_locked.empty() &&
-        !experiment.instrument_file_items.empty()) {
-        fail_schema(where, "missing-required-tag", "_instrument_file_item needs _instrument_file.name or _instrument_file.locked");
+    // An older project locked an experiment's own instrument terms as items without a file name.
+    if (experiment.instrument_file_name.empty()) {
+        if (!experiment.instrument_file_items.empty() && block.find("_instrument_file.locked") == nullptr) {
+            fail_schema(where, "missing-required-tag", "_instrument_file_item needs _instrument_file.name");
+        }
+        experiment.instrument_file_items.assign({});
     }
     if (experiment.instrument_file_name.empty() &&
         (!experiment.instrument_file_format.empty() || !experiment.instrument_file_bank.empty() ||
@@ -5147,7 +5142,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
                 "_data_range.two_theta_min 10.\n_data_range.two_theta_max 150.\n"
                 "_data_range.two_theta_step 0.05\n";
     } else {
-        text += "_instrument.setup_twotheta_bank 90.\n"
+        text += "_instrument.setup_twotheta_bank " + start_value(kStartTwothetaBank) + "\n"
                 "_instrument.calib_d_to_tof_offset 0.\n_instrument.calib_d_to_tof_linear " + start_value(kStartDtofLinear) + "\n"
                 "_instrument.calib_d_to_tof_quadratic 0.\n\n"
                 "_peak_profile.function tof_jorgensen\n"
@@ -5380,7 +5375,8 @@ bool experiment_edi_is_grouped(const std::string& path) {
 std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
                                                          const std::vector<std::string>& paths,
                                                          const WarningSink& on_warning,
-                                                         std::vector<ExperimentDataset>* members) {
+                                                         std::vector<ExperimentDataset>* members,
+                                                         const std::function<bool()>& going) {
     std::vector<BraggPdExperiment> loaded;
     std::set<std::string> names;
     for (const auto& item : project.experiments) {
@@ -5401,6 +5397,7 @@ std::vector<BraggPdExperiment> load_experiment_edi_files(const Project& project,
         }
     };
     for (const std::string& path : paths) {
+        if (going && !going()) return loaded;
         const std::vector<std::string> texts =
             reading_file(path, [&] { return dataset_texts(read_file(path), path); });
         if (texts.size() > 1 && members == nullptr) {
@@ -8227,6 +8224,13 @@ void require_saved_parameters(const Project& project, const std::string& directo
             const auto& read = (*found)->peak.*member;
             if (read && !(experiment->peak.*member)) defaulted.insert(&*read);
         }
+        // The line shifts too: reading the file gives an absent one at 0, fixed.
+        for (const auto member : {&InstrumentBase::calib_sample_displacement, &InstrumentBase::calib_sample_transparency}) {
+            const auto& read = (*found)->instrument.*member;
+            if (read && !(experiment->instrument.*member) && !read->free.get() && read->value.get() == 0.0) {
+                defaulted.insert(&*read);
+            }
+        }
     }
     std::map<std::string, const Parameter*> written;
     for (const auto& slot : parameter_slots(saved)) {
@@ -8330,7 +8334,14 @@ void adopt_settled_project(Project& project, const Project& settled) {
     mark_calculation_current(project, computed, geometry);
 }
 
-bool adopt_saved_project(Project& project, const std::string& directory) {
+bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten) {
+    // The second write can update a carried file too (a scan's run record names the template it wrote), and the
+    // caller's check of the carried files has to know.
+    const auto write_again = [&project, &directory, rewritten] {
+        std::vector<std::string> changed;
+        save_project_impl(project, directory, &changed);
+        if (rewritten != nullptr) rewritten->insert(rewritten->end(), changed.begin(), changed.end());
+    };
     // edi ADR-0052: the save sequence after its first write. The project takes what its files hold; one holding
     // results, calculated here or read from its file, is calculated again from those values and written once more, so
     // its calculated pattern and R factors describe the values beside them.
@@ -8349,7 +8360,7 @@ bool adopt_saved_project(Project& project, const std::string& directory) {
         // isotropic mirror of an anisotropic ADP) is derived from what the files hold, and the next save writes the
         // same bytes.
         if (changed) {
-            save_project(project, directory);
+            write_again();
             settle_saved_values(project, directory);
             require_saved_parameters(project, directory);
         }
@@ -8361,7 +8372,7 @@ bool adopt_saved_project(Project& project, const std::string& directory) {
     try {
         project.refresh_calculated_pattern(DueEstimates::Defer);
         refresh_agreement_records(project);
-        save_project(project, directory);
+        write_again();
         settle_saved_values(project, directory);
         require_saved_parameters(project, directory);
     } catch (...) {
@@ -8552,7 +8563,6 @@ void protect_experiment_sources(const ExperimentBase& before, const ExperimentBa
         {"_instrument_file.format", &ExperimentBase::instrument_file_format},
         {"_instrument_file.bank", &ExperimentBase::instrument_file_bank},
         {"_instrument_file.note", &ExperimentBase::instrument_file_note},
-        {"_instrument_file.locked", &ExperimentBase::instrument_file_locked},
         {"_data_source.file_name", &ExperimentBase::data_file},
         {"_data_source.path", &ExperimentBase::data_path},
         {"_data_source.collection_id", &ExperimentBase::collection_id},
@@ -8599,28 +8609,14 @@ void protect_calibration(BraggPdExperiment& held, BraggPdExperiment& before, Bra
         }
         return by_tag;
     };
-    const auto fields = [](const Parameter& term) {
-        return std::tie(term.value.get(), term.uncertainty.get(), term.free.get(),
-                        term.start_value.get(), term.start_uncertainty.get());
-    };
     const auto previous = parameters(before);
     const auto edited = parameters(after);
     const bool calibrated_profile = !held.instrument_file_name.empty() || held.peak.resolution_kind == "table";
-    const auto protected_term = [&](const Parameter& term) {
-        return calibrated_profile || instrument_parameter_locked(held, term);
-    };
     for (const auto& [tag, term] : parameters(held)) {
-        const auto was = previous.find(tag);
-        if (was == previous.end()) continue;
-        const auto now = edited.find(tag);
-        if (now == edited.end()) refuse(tag);
-        if (!protected_term(*term)) continue;
-        if (fields(*was->second) != fields(*now->second)) refuse(tag);
-        std::tie(now->second->value, now->second->uncertainty, now->second->free,
-                 now->second->start_value, now->second->start_uncertainty) = fields(*term);
+        if (previous.contains(tag) && !edited.contains(tag)) refuse(tag);
     }
     for (const auto& [tag, term] : edited) {
-        if (protected_term(*term) && !previous.contains(tag)) refuse(tag);
+        if (calibrated_profile && !previous.contains(tag)) refuse(tag);
     }
 }
 

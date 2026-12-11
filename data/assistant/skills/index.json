@@ -7,7 +7,7 @@
       "title": "Work with the displayed Edi project",
       "summary": "Work with the current native project, genuine CIF/data inputs, Estimate, ordinary saves and public scientific research.",
       "path": "project-assistance/SKILL.md",
-      "sha256": "ace3a248c64fcc40a11da55c6a9d35fe5e0aa94247e4af85958734cd3b184866",
+      "sha256": "e26b834c39884569119c27f24c9bdafc3ee58c59a3547e3377ac1680cc928fda",
       "requires": [],
       "capabilities": [
         "inspect_project",

@@ -10,8 +10,8 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// `peak` with `microstructure`, the one Peak profile group (owner, 2026-12-06): untitled at its top the profile, its
-// cutoff and its mixing (η, when the profile has it); then Instrument, the instrument's widths and asymmetry in a
+// `peak` with `microstructure`, the one Peak profile group (owner, 2026-12-06): untitled at its top the profile and its
+// mixing (η, when the profile has it); then Instrument, the instrument's widths and asymmetry in a
 // six-column grid, one row per family (CW U V W X Y, then the asymmetry; TOF σ, then γ, then α β); then Microstructure,
 // a table of the phases and their models, and below it the selected phase's size and strain fields.
 Column {
@@ -41,45 +41,18 @@ Column {
             token: group.experiment ? group.experiment.peakType : ""
             reselect: true
             onSelected: token => group.experiment.peakType = token
-            writable: group.experiment === null || (group.experiment.instrumentLock !== "locked" && group.experiment.instrumentFile === "" && !group.table)
+            writable: group.experiment === null || (group.experiment.instrumentFile === "" && !group.table)
             disabledReason: qsTr("The calibrated instrument fixes the peak profile")
         }
-        ValueField {
-            objectName: "peak_profile.cutoff_widths"
-            uid: "peak_profile.cutoff_widths"
-            fieldValue: group.experiment ? group.experiment.cutoffFwhm : ""
-            accepts: "number"
-            onCommitted: text => group.experiment.cutoffFwhm = Number(text)
-        }
     }
-    // The instrument lock and, when the resolution came from one, the instrument file, each half the row as the Instrument
-    // group's paired selectors (ADR-0129): Locked fixes every instrument parameter, Unlocked lets a calibration fit vary
-    // them again.
-    EaElements.GroupRow {
-        id: lockRow
-
-        readonly property real fieldWidth: (EaStyle.Sizes.sideBarContentWidth - spacing) / 2
-
-        visible: group.experiment !== null && group.experiment.holdsInstrument
-        spacing: AppSizes.inputSpacing
-        SelectorField {
-            width: lockRow.fieldWidth
-            objectName: "peak.instrumentLock"
-            uid: "instrument_file.locked"
-            dictionaryOptions: false
-            options: group.experiment ? group.experiment.instrumentLockOptions : null
-            token: group.experiment ? group.experiment.instrumentLock : ""
-            onSelected: token => group.experiment.instrumentLock = token
-            helpText: qsTr("Locked: every instrument parameter is fixed and a fit refines only the sample. Unlocked: the instrument parameters can be fitted, as on a standard.")
-        }
-        ValueField {
-            width: lockRow.fieldWidth
-            objectName: "peak.instrumentFile"
-            visible: group.experiment !== null && group.experiment.instrumentFile !== ""
-            uid: "instrument_file.name"
-            editable: false
-            fieldValue: group.experiment ? group.experiment.instrumentFile : ""
-        }
+    // The instrument file the resolution came from, half the row as the Instrument group's paired selectors (ADR-0129).
+    ValueField {
+        width: (EaStyle.Sizes.sideBarContentWidth - AppSizes.inputSpacing) / 2
+        objectName: "peak.instrumentFile"
+        visible: group.experiment !== null && group.experiment.instrumentFile !== ""
+        uid: "instrument_file.name"
+        editable: false
+        fieldValue: group.experiment ? group.experiment.instrumentFile : ""
     }
     ParameterGrid {
         visible: fieldCount > 0

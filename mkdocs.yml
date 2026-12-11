@@ -170,6 +170,7 @@ nav:
           - "ADR-0131 One HDF5 build for every platform": dev/adrs/0131-one-hdf5-build-for-every-platform.md
           - "ADR-0132 Text fonts with built-in fallback": dev/adrs/0132-text-fonts-with-built-in-fallback.md
           - "ADR-0133 Reuse dev's Linux native build for focused replays": dev/adrs/0133-focused-native-replays.md
+          - "ADR-0136 GSAS measured data files": dev/adrs/0136-gsas-measured-data-files.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md

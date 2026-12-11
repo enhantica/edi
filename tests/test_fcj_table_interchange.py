@@ -11,9 +11,9 @@ import pytest
 from fixtures import instrument_cif_source as native
 
 _FCJ = {
-    '_peak.type': 'cwl-tch-pseudo-voigt-fcj',
-    '_peak.asym_fcj_1': 0.02,
-    '_peak.asym_fcj_2': 0.03,
+    '_peak_profile.function': 'cwl_tch_pseudo_voigt_fcj',
+    '_instrument_profile.asym_fcj_sl': 0.02,
+    '_instrument_profile.asym_fcj_dl': 0.03,
 }
 _KNOTS = native.CW_KNOTS | {'centre_shift': (0, 0)}
 
@@ -45,8 +45,8 @@ def _assert_fitted_instrument(project, width, ratio):
     assert project.experiment.instrument.setup_wavelength_2_to_1_ratio.value == pytest.approx(
         ratio
     )
-    assert project.experiment.peak.asym_fcj_1.value == pytest.approx(0.02)
-    assert project.experiment.peak.asym_fcj_2.value == pytest.approx(0.03)
+    assert project.experiment.instrument_profile.asym_fcj_sl.value == pytest.approx(0.02)
+    assert project.experiment.instrument_profile.asym_fcj_dl.value == pytest.approx(0.03)
 
 
 @pytest.mark.parametrize('source', ['native', 'cif', 'irf'])
@@ -83,7 +83,7 @@ def test_fullprof_fcj_table_saves_as_native(tmp_path, fullprof_cli, source, rati
     reopened = edi.Project.load(str(saved))
     _assert_fitted_instrument(reopened, wavelength, ratio)
     (bank_file,) = (saved / 'experiments').glob('*.edi')
-    assert '_peak.resolution_kind table' in bank_file.read_text(encoding='utf-8')
+    assert '_instrument_profile.kind table' in bank_file.read_text(encoding='utf-8')
 
 
 @pytest.mark.parametrize(
@@ -140,12 +140,12 @@ def test_fullprof_table_shared_column_keeps_refinement(
     ]
 
 
-@pytest.mark.parametrize('aperture', ['asym_fcj_1', 'asym_fcj_2'])
+@pytest.mark.parametrize('aperture', ['asym_fcj_sl', 'asym_fcj_dl'])
 @pytest.mark.parametrize('value', [None, '?', '.', 0, 0.035])
 def test_cif_fcj_table_requires_both_apertures(tmp_path, aperture, value):
     project = _cw_project(_FCJ)
     instrument = tmp_path / 'bank.cif'
-    tag = f'_peak.{aperture}'
+    tag = f'_instrument_profile.{aperture}'
     fields = native.CW_TABLE | _FCJ | {native.RATIO: 0}
     if value is None:
         del fields[tag]
@@ -155,7 +155,7 @@ def test_cif_fcj_table_requires_both_apertures(tmp_path, aperture, value):
     bank = project.experiment
     if isinstance(value, (int, float)):
         bank.load_instrument_file(str(instrument))
-        assert getattr(bank.peak, aperture).value == pytest.approx(value)
+        assert getattr(bank.instrument_profile, aperture).value == pytest.approx(value)
         return
     before = tmp_path / 'before'
     after = tmp_path / 'after'
@@ -168,19 +168,19 @@ def test_cif_fcj_table_requires_both_apertures(tmp_path, aperture, value):
 
 
 @pytest.mark.parametrize(
-    'missing', ['asym_beba_a0', 'asym_beba_b0', 'asym_beba_a1', 'asym_beba_b1', 'asym_beba_limit']
+    'missing', ['asym_bb_a0', 'asym_bb_b0', 'asym_bb_a1', 'asym_bb_b1', 'asym_bb_limit']
 )
 def test_cif_table_requires_other_active_asymmetry_fields(tmp_path, missing):
     fields = native.CW_TABLE | {
-        '_peak.type': 'cwl-pseudo-voigt-berar-baldinozzi',
-        '_peak.asym_beba_a0': 0.1,
-        '_peak.asym_beba_b0': 0.1,
-        '_peak.asym_beba_a1': 0,
-        '_peak.asym_beba_b1': 0,
-        '_peak.asym_beba_limit': 180,
+        '_peak_profile.function': 'cwl_pseudo_voigt_berar_baldinozzi',
+        '_instrument_profile.asym_bb_a0': 0.1,
+        '_instrument_profile.asym_bb_b0': 0.1,
+        '_instrument_profile.asym_bb_a1': 0,
+        '_instrument_profile.asym_bb_b1': 0,
+        '_instrument_profile.asym_bb_limit': 180,
     }
     source = tmp_path / 'bank.cif'
-    key = f'_peak.{missing}'
+    key = f'_instrument_profile.{missing}'
     source.write_text(
         native.cif_text({k: v for k, v in fields.items() if k != key}, _KNOTS), encoding='utf-8'
     )
@@ -206,8 +206,8 @@ def test_fullprof_table_requires_both_apertures_and_has_no_standalone_export(tmp
 
 @pytest.mark.parametrize('explicit_zero', [False, True])
 def test_cif_fcj_table_distinguishes_omitted_apertures_from_zero(tmp_path, explicit_zero):
-    fields = native.CW_TABLE | {'_peak.type': _FCJ['_peak.type']}
-    tags = ('_peak.asym_fcj_1', '_peak.asym_fcj_2')
+    fields = native.CW_TABLE | {'_peak_profile.function': _FCJ['_peak_profile.function']}
+    tags = ('_instrument_profile.asym_fcj_sl', '_instrument_profile.asym_fcj_dl')
     if explicit_zero:
         fields.update(dict.fromkeys(tags, 0))
     source = tmp_path / 'bank.cif'
@@ -215,9 +215,16 @@ def test_cif_fcj_table_distinguishes_omitted_apertures_from_zero(tmp_path, expli
     bank = _cw_project(_FCJ).experiment
     if explicit_zero:
         bank.load_instrument_file(str(source))
-        assert bank.peak.asym_fcj_1.value == bank.peak.asym_fcj_2.value == 0
+        assert (
+            bank.instrument_profile.asym_fcj_sl.value
+            == bank.instrument_profile.asym_fcj_dl.value
+            == 0
+        )
     else:
-        with pytest.raises(native.ERRORS, match=r'_peak\.asym_fcj_1, _peak\.asym_fcj_2'):
+        with pytest.raises(
+            native.ERRORS,
+            match=r'_instrument_profile\.asym_fcj_sl, _instrument_profile\.asym_fcj_dl',
+        ):
             bank.load_instrument_file(str(source))
-        assert bank.peak.asym_fcj_1.value == pytest.approx(0.02)
-        assert bank.peak.asym_fcj_2.value == pytest.approx(0.03)
+        assert bank.instrument_profile.asym_fcj_sl.value == pytest.approx(0.02)
+        assert bank.instrument_profile.asym_fcj_dl.value == pytest.approx(0.03)

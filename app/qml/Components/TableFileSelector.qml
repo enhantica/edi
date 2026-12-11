@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Templates as T
 
 import EasyApplication.Gui.Style as EaStyle
@@ -9,7 +8,7 @@ import EasyApplication.Gui.Components as EaComponents
 
 // A table cell's file with a caret, the whole of it opening the cell's menu ("d20.edi ▾", the owner, 2026-12-04; edi
 // ADR-0129): the name as the cell's label shows it, cut in its middle so its number and extension show, then the
-// caret the Load data… button draws.
+// caret the Load button draws.
 T.AbstractButton {
     id: control
 
@@ -22,8 +21,6 @@ T.AbstractButton {
     implicitWidth: row.implicitWidth
     implicitHeight: EaStyle.Sizes.tableRowHeight
     width: Math.min(implicitWidth, maxWidth)
-    ToolTip.text: file
-    ToolTip.visible: hovered && name.truncated
     background: null
 
     contentItem: Row {
@@ -52,5 +49,11 @@ T.AbstractButton {
     }
     HoverHandler {
         cursorShape: Qt.PointingHandCursor
+    }
+    // The whole name of a cut-short one is data, shown at every tooltip level.
+    EaElements.ToolTip {
+        text: control.file
+        requested: control.hovered && name.truncated
+        data: true
     }
 }

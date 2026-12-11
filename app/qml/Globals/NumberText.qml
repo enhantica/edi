@@ -77,6 +77,51 @@ QtObject {
         return size === 0 || !isFinite(size) ? text : ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, item.value, undefined, undefined, undefined);
     }
 
+    // A parameter's value in a row of fields while it is not edited, by the owner's digits table (2026-12-10 23:41): the
+    // popup's text (`popup`) where it fits `room` at the field's own font, else fewer significant digits, never fewer
+    // than two and never a digit before the decimal point dropped (563 stays 563); a power of ten only where the plain
+    // form does not fit. The font never shrinks: the rows wrap before that (AppSizes.fieldColumns).
+    function rowValue(item, popup, room, metrics) {
+        const value = item === null ? NaN : Number(item.value);
+        if (!isFinite(value) || value === 0 || !/^[-+]?[0-9]*\.?[0-9]+$/.test(popup))
+            return popup;
+        const fits = text => room <= 0 || renderedWidth(text, metrics) <= room;
+        if (fits(popup))
+            return popup;
+        const most = significantDigitsOf(popup);
+        const least = Math.min(most, Math.max(2, Math.floor(Math.log10(Math.abs(value))) + 1));
+        for (let digits = most - 1; digits >= least; --digits) {
+            const shorter = plainDigits(value, digits);
+            if (fits(shorter))
+                return shorter;
+        }
+        for (let digits = most; digits >= Math.min(most, 2); --digits) {
+            const powered = poweredDigits(value, digits);
+            if (fits(powered))
+                return powered;
+        }
+        const plain = plainDigits(value, least);
+        const powered = poweredDigits(value, Math.min(most, 2));
+        return renderedWidth(powered, metrics) < renderedWidth(plain, metrics) ? powered : plain;
+    }
+
+    // `value` with `digits` significant digits times a power of ten, as the app writes one (5.1×10⁻⁶).
+    function poweredDigits(value, digits) {
+        const text = exponent(value, digits);
+        const parts = /^(.*)[eE]([-+]?)0*([0-9]+)$/.exec(text);
+        if (parts === null)
+            return text;
+        const raised = parts[3].split("").map(digit => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)]).join("");
+        return parts[1] + "×10" + (parts[2] === "-" ? "⁻" : "") + raised;
+    }
+
+    // `value` rounded to `digits` significant digits, in plain decimals.
+    function plainDigits(value, digits) {
+        const rounded = Number(value.toPrecision(digits));
+        const place = Math.floor(Math.log10(Math.abs(rounded)));
+        return rounded.toFixed(Math.min(100, Math.max(0, digits - 1 - place)));
+    }
+
     // The number a shown text stands for: without its s.u. and its unit sign, its power of ten read.
     function numberOf(text) {
         const digits = "⁰¹²³⁴⁵⁶⁷⁸⁹";

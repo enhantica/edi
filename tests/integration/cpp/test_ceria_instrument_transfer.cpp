@@ -22,6 +22,7 @@
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
+#include "edi/parameter_walk.hpp"
 #include "edi/selectors.hpp"
 
 namespace {
@@ -94,22 +95,18 @@ O O c Biso 0.25 0.25 0.25 1 0.14489
         }
         if (tof) {
             experiment << R"(_experiment_type.beam_mode 'time-of-flight'
-_peak.type tof-jorgensen-von-dreele
-_peak.cutoff_fwhm 12
-_peak.rise_alpha_0 0
-_peak.rise_alpha_1 0.1272
-_peak.decay_beta_0 0.025998
-_peak.decay_beta_1 0.007945
-_peak.broad_gauss_sigma_0 25
-_peak.broad_gauss_sigma_1 221.2
-_peak.broad_gauss_sigma_2 0
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.broad_lorentz_gamma_0 4
-_peak.broad_lorentz_gamma_1 0
-_peak.broad_lorentz_gamma_2 0
-_peak.broad_lorentz_size 0
-_peak.broad_lorentz_strain 0
+_peak_profile.function tof_jorgensen_von_dreele
+_peak_profile.cutoff_widths 12
+_instrument_profile.rise_alpha_0 0
+_instrument_profile.rise_alpha_1 0.1272
+_instrument_profile.decay_beta_0 0.025998
+_instrument_profile.decay_beta_1 0.007945
+_instrument_profile.broad_gauss_sigma_0 25
+_instrument_profile.broad_gauss_sigma_1 221.2
+_instrument_profile.broad_gauss_sigma_2 0
+_instrument_profile.broad_lorentz_gamma_0 4
+_instrument_profile.broad_lorentz_gamma_1 0
+_instrument_profile.broad_lorentz_gamma_2 0
 _instrument.calib_d_to_tof_linear 48235.19
 _instrument.calib_d_to_tof_quadratic 1.72
 _instrument.calib_d_to_tof_offset 8()
@@ -117,14 +114,14 @@ _instrument.setup_twotheta_bank 168.33
 )";
         } else {
             experiment << R"(_experiment_type.beam_mode 'constant wavelength'
-_peak.type cwl-tch-pseudo-voigt
-_peak.cutoff_fwhm 12
-_peak.broad_gauss_u 0
-_peak.broad_gauss_v 0
-_peak.broad_gauss_w 0.007
-_peak.broad_lorentz_x 0
-_peak.broad_lorentz_y 0.025
-_peak.broad_lorentz_z 0
+_peak_profile.function cwl_tch_pseudo_voigt
+_peak_profile.cutoff_widths 12
+_instrument_profile.broad_gauss_u 0
+_instrument_profile.broad_gauss_v 0
+_instrument_profile.broad_gauss_w 0.007
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0.025
+_instrument_profile.broad_lorentz_z 0
 _instrument.calib_twotheta_offset 0()
 _instrument.setup_wavelength )"
                        << measurement.wavelength << '\n';
@@ -151,11 +148,12 @@ std::array<edi::Parameter*, 2> resolution_columns(edi::ExperimentBase& experimen
     return {&*peak.broad_gauss_w, &*peak.broad_lorentz_y};
 }
 
-double apparent_size(edi::ExperimentBase& experiment, Measurement measurement) {
+double apparent_size(const edi::ExperimentBase& experiment, const edi::SampleBroadening& size,
+                     Measurement measurement) {
     // Balzar et al., equations (9), (12), (16) and (18).
     constexpr double pi = std::numbers::pi;
-    const double gaussian = std::sqrt(experiment.peak.broad_gauss_size.value.get());
-    const double lorentz = experiment.peak.broad_lorentz_size.value.get();
+    const double gaussian = std::sqrt(size.broad_gauss_size.value.get());
+    const double lorentz = size.broad_lorentz_size.value.get();
     double gaussian_breadth, lorentz_breadth, geometry;
     if (measurement.wavelength == 0) {
         gaussian_breadth = gaussian * std::sqrt(2 * pi);
@@ -180,21 +178,21 @@ std::map<std::string, edi::Parameter*> calibration_slots(edi::ExperimentBase& ex
         tof ? std::vector<std::string>{"_instrument.calib_d_to_tof_offset",
                                        "_instrument.calib_d_to_tof_linear",
                                        "_instrument.calib_d_to_tof_quadratic",
-                                       "_peak.rise_alpha_0",
-                                       "_peak.rise_alpha_1",
-                                       "_peak.decay_beta_0",
-                                       "_peak.decay_beta_1",
-                                       "_peak.broad_gauss_sigma_0",
-                                       "_peak.broad_gauss_sigma_1",
-                                       "_peak.broad_gauss_sigma_2",
-                                       "_peak.broad_lorentz_gamma_0",
-                                       "_peak.broad_lorentz_gamma_1",
-                                       "_peak.broad_lorentz_gamma_2"}
+                                       "_instrument_profile.rise_alpha_0",
+                                       "_instrument_profile.rise_alpha_1",
+                                       "_instrument_profile.decay_beta_0",
+                                       "_instrument_profile.decay_beta_1",
+                                       "_instrument_profile.broad_gauss_sigma_0",
+                                       "_instrument_profile.broad_gauss_sigma_1",
+                                       "_instrument_profile.broad_gauss_sigma_2",
+                                       "_instrument_profile.broad_lorentz_gamma_0",
+                                       "_instrument_profile.broad_lorentz_gamma_1",
+                                       "_instrument_profile.broad_lorentz_gamma_2"}
             : std::vector<std::string>{
                   "_instrument.setup_wavelength", "_instrument.calib_twotheta_offset",
-                  "_peak.broad_gauss_u",          "_peak.broad_gauss_v",
-                  "_peak.broad_gauss_w",          "_peak.broad_lorentz_x",
-                  "_peak.broad_lorentz_y",        "_peak.broad_lorentz_z"};
+                  "_instrument_profile.broad_gauss_u",          "_instrument_profile.broad_gauss_v",
+                  "_instrument_profile.broad_gauss_w",          "_instrument_profile.broad_lorentz_x",
+                  "_instrument_profile.broad_lorentz_y",        "_instrument_profile.broad_lorentz_z"};
     const auto parameters = experiment.parameters();
     std::map<std::string, edi::Parameter*> slots;
     for (const auto& tag : expected) {
@@ -204,9 +202,9 @@ std::map<std::string, edi::Parameter*> calibration_slots(edi::ExperimentBase& ex
                 return parameter->spec != nullptr && !parameter->spec->edi_names.empty() &&
                        parameter->spec->edi_names.front() == tag;
             });
-        CHECK_MESSAGE(found != parameters.end(),
-                      "The standard must hold every active calibration item");
-        if (found != parameters.end()) slots.emplace(tag, *found);
+        REQUIRE_MESSAGE(found != parameters.end(),
+                        "The experiment must hold every active calibration item");
+        slots.emplace(tag, *found);
     }
     return slots;
 }
@@ -216,16 +214,6 @@ std::map<std::string, double> calibration_values(
     std::map<std::string, double> values;
     for (const auto& [tag, parameter] : slots) values.emplace(tag, parameter->value.get());
     return values;
-}
-
-template <class Experiment>
-bool lock_native_calibration(Experiment& experiment) {
-    if constexpr (requires { lock_instrument(experiment); }) {
-        lock_instrument(experiment);
-        return true;
-    } else {
-        return false;
-    }
 }
 
 void check_transfer(Measurement measurement) {
@@ -302,75 +290,65 @@ void check_transfer(Measurement measurement) {
     const auto target_slots = calibration_slots(experiment, tof);
     CHECK_MESSAGE(calibration_values(target_slots) == saved_instrument,
                   "The first measurement must preserve every saved calibration value");
-    for (const auto& [tag, parameter] : target_slots) {
-        CAPTURE(tag);
-        REQUIRE_MESSAGE(
-            edi::set_free(*parameter, true),
-            "Before Lock the experiment's native instrument items must remain fittable");
-    }
-    REQUIRE_MESSAGE(
-        lock_native_calibration(experiment),
-        "Peak profile Instrument must support Lock on the experiment's own calibration");
     edi::refresh_fittability(target);
     for (const auto& [tag, parameter] : target_slots) {
         CAPTURE(tag);
-        if (tag == "_instrument.calib_twotheta_offset" ||
-            tag == "_instrument.calib_d_to_tof_offset") {
-            CHECK_MESSAGE(
-                (parameter->free.get() && parameter->fit_blocker == edi::FitBlocker::None),
-                "I7 requires the measurement zero offset to stay fittable under Lock");
-            parameter->free = false;
-            continue;
-        }
-        CHECK_MESSAGE(
-            (parameter->free.get() && parameter->fit_blocker == edi::FitBlocker::Locked),
-            "Lock must block fitting while retaining the previously selected flag for Unlock");
-        CHECK_THROWS_WITH_AS_MESSAGE(
-            edi::set_free(*parameter, true), doctest::Contains("lock"), std::invalid_argument,
-            "The owner parameter must refuse freeing until calibration is unlocked");
+        REQUIRE_MESSAGE(edi::set_free(*parameter, true),
+                        "The transferred calibration items must remain fittable");
+        CHECK_MESSAGE((parameter->free.get() && parameter->fit_blocker == edi::FitBlocker::None),
+                      "Each native instrument item must admit fitting on the broadened measurement");
+        parameter->free = false;
     }
     // Seed only the sample's nuisance background from its measured edges.
     experiment.background = measured->background;
+    edi::Edit::size_model(experiment, *target.structures[0], "isotropic")();
+    const auto phase = edi::phase_row(experiment.sample_broadening, "ceria");
+    REQUIRE_MESSAGE(phase, "The ceria phase must carry its own sample broadening");
+    auto& size = *phase;
     const double gaussian_start = tof ? 25 : 0.005;
     const double lorentz_start = tof ? 100 : 0.12;
-    experiment.peak.broad_gauss_size.value = gaussian_start;
-    experiment.peak.broad_lorentz_size.value = lorentz_start;
-    experiment.peak.broad_gauss_size.free = true;
-    experiment.peak.broad_lorentz_size.free = true;
+    size.broad_gauss_size.value = gaussian_start;
+    size.broad_lorentz_size.value = lorentz_start;
+    size.broad_gauss_size.free = true;
+    size.broad_lorentz_size.free = true;
     REQUIRE_MESSAGE(edi::apply_common_scale(target, 0, false).applied,
                     "The broadened fit must start from a calculated peak with measured overlap");
     const auto broadened = target.fit();
     REQUIRE_MESSAGE(broadened.status == edi::FitStatus::DONE,
-                    "The broadened specimen fit must converge with the calibration locked");
+                    "The broadened specimen fit must converge with the calibration fixed");
     CHECK_MESSAGE(
         calibration_values(target_slots) == saved_instrument,
         "Fitting the broadened specimen must preserve every saved calibration value exactly");
-    CHECK_MESSAGE((experiment.peak.broad_gauss_size.value.get() != gaussian_start ||
-                   experiment.peak.broad_lorentz_size.value.get() != lorentz_start),
+    CHECK_MESSAGE((size.broad_gauss_size.value.get() != gaussian_start ||
+                   size.broad_lorentz_size.value.get() != lorentz_start),
                   "The broadened specimen must move at least one requested sample-width column");
+    const auto entries = edi::parameter_entries(target);
+    for (const auto* width : {&size.broad_gauss_size, &size.broad_lorentz_size}) {
+        const auto entry = std::ranges::find(entries, width, &edi::ParameterEntry::parameter);
+        REQUIRE_MESSAGE(entry != entries.end(), "Each ceria sample width must have a fit identity");
+        CAPTURE(entry->path);
+        CHECK_MESSAGE(broadened.values.contains(entry->path),
+                      "Both ceria sample widths must enter the broadened specimen fit");
+    }
     for (const auto& [name, value] : broadened.values) {
         (void)value;
         CAPTURE(name);
-        const bool instrument_column = name.find(".instrument.") != std::string::npos;
-        const bool peak_column = name.find(".peak.") != std::string::npos;
-        const bool sample_column = name.find("broad_gauss_size") != std::string::npos ||
-                                   name.find("broad_lorentz_size") != std::string::npos;
         CHECK_MESSAGE(
-            (!instrument_column && (!peak_column || sample_column)),
-            "Only sample widths may enter the broadened specimen's peak and instrument columns");
+            (name.find(".instrument.") == std::string::npos &&
+             name.find(".instrument_profile.") == std::string::npos &&
+             name.find(".peak_profile.") == std::string::npos &&
+             name.find(".peak.") == std::string::npos),
+            "No instrument or peak-profile column may enter the broadened specimen fit");
     }
-    const double observed = apparent_size(experiment, measurement);
+    const double observed = apparent_size(experiment, size, measurement);
     CAPTURE(observed);
     CHECK_MESSAGE(std::abs(observed / measurement.domain_size - 1) < 0.10,
                   "The single-line volume-weighted size must agree with the zero-strain table");
-    edi::unlock_instrument_file(experiment);
-    CHECK_MESSAGE(experiment.instrument_file_locked != "yes",
-                  "Unlock must clear the experiment's native calibration lock");
     edi::refresh_fittability(target);
     for (const auto& [tag, parameter] : target_slots) {
         CAPTURE(tag);
         CHECK_MESSAGE(edi::set_free(*parameter, true),
-                      "Unlock must restore each instrument column's native fit admission");
+                      "The specimen fit must leave each instrument item fittable");
         parameter->free = false;
     }
 }
@@ -407,15 +385,8 @@ TEST_CASE("A loaded instrument supplies the data-load wavelength after reopen") 
                       "The data-load popup must treat a file-supplied wavelength as known");
         CHECK_MESSAGE(wavelength->value == doctest::Approx(2.4062686168735197).epsilon(1e-6),
                       "The data-load popup must prefill the actual GSAS-II instrument wavelength");
-        [](const auto& value) {
-            if constexpr (requires { value.source; }) {
-                CHECK_MESSAGE(value.source == "gsas2_hb2a.instprm",
-                              "The popup must retain the origin of its read-only wavelength");
-            } else {
-                FAIL_CHECK(
-                    "The popup must report the instrument file that supplied the wavelength");
-            }
-        }(*wavelength);
+        CHECK_MESSAGE(wavelength->present,
+                      "The instrument wavelength must be available to prefill the data form");
     };
     check_wavelength(*project.experiments[0]);
     const auto saved = temporary.root / "reopened";
@@ -423,7 +394,7 @@ TEST_CASE("A loaded instrument supplies the data-load wavelength after reopen") 
     const auto reopened = edi::load_project(saved.string());
     check_wavelength(*reopened.experiments[0]);
 #else
-    FAIL_CHECK("The data-load wavelength must carry its loaded instrument provenance");
+    FAIL_CHECK("The data-load form must accept the wavelength supplied by an instrument file");
 #endif
 }
 
@@ -450,14 +421,14 @@ _instrument_file_item.tag
 _instrument_file_item.value
 '_instrument.setup_wavelength' 1.31
 '_peak.broad_lorentz_y' 0.01
-)", "instrument lock control");
+)", "legacy instrument lock");
     CHECK_THROWS_WITH_AS_MESSAGE(
-        edi::select_peak_profile(experiment, "cwl-gaussian"), doctest::Contains("lock"),
-        std::invalid_argument, "A native profile selector must preserve locked carried items");
-    edi::unlock_instrument_file(experiment);
-    experiment.instrument.setup_wavelength->value = 1.42;
+        edi::select_peak_profile(experiment, "cwl-gaussian"),
+        doctest::Contains("choose a new experiment to change the calibrated peak profile"),
+        std::invalid_argument, "A file calibration must protect its peak profile");
+    edi::assign_value(*experiment.instrument.setup_wavelength, 1.42);
     const auto values = edi::essential_values(experiment);
     REQUIRE_MESSAGE(!values.empty(), "The wavelength must be available to prefill the data form");
-    CHECK_MESSAGE((values.front().source.empty() && values.front().value == 1.42),
-                  "An edited wavelength must remain editable without a foreign source label");
+    CHECK_MESSAGE((values.front().known && values.front().value == 1.42),
+                  "The data form must use the edited wavelength from the legacy project");
 }

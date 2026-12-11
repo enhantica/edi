@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <QCoreApplication>
 #include <QDir>
+#include <QDirIterator>
+#include <QFileInfo>
 #include <QEvent>
 #include <QPointer>
 #include <QSignalSpy>
@@ -20,8 +22,11 @@
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "engine_setup.hpp"
+#include "experiment_models.hpp"
+#include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
 #include "parameter_item.hpp"
+#include "pattern_model.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
 #include "edi/background_estimate.hpp"
@@ -177,6 +182,19 @@ private slots:
     }
     // The shipped LBCO project (HRPT's 1.494 Å) before any data, its phase scale back at 1 and no background points,
     // as a new experiment starts; `wavelength` replaces the instrument's.
+    // A copy of an example project under docs/user/cli in `dir`, every file and folder, so a fit, which writes its
+    // results next to the project, leaves docs/ as it is.
+    static QString exampleCopy(const QTemporaryDir& dir, const QString& example) {
+        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/" + example + "/project");
+        QDirIterator files(source.path(), QDir::Files, QDirIterator::Subdirectories);
+        while (files.hasNext()) {
+            const QString from = files.next();
+            const QString to = dir.filePath(source.relativeFilePath(from));
+            if (!QDir().mkpath(QFileInfo(to).path()) || !QFile::copy(from, to)) return QString();
+        }
+        return dir.path();
+    }
+    static QString lbcoCopy(const QTemporaryDir& dir) { return exampleCopy(dir, QStringLiteral("pd-neut-cwl_lbco-hrpt")); }
     static edi::Project lbcoProject(std::optional<double> wavelength) {
         const QString root = QString::fromUtf8(EDI_SOURCE_DIR);
         edi::Project value =
@@ -198,9 +216,10 @@ private slots:
             const edi::ExperimentBase& loaded = *live.experiments[0];
             QVERIFY(std::abs(peakRatioOf(live) - 1.0) < 1e-6);
             QVERIFY(std::abs(loaded.linked_structures[0]->scale.value.get() - 1.0) > 0.01);
-            // The background estimated for the loaded data, in auto mode; peaks that line up raise no warning.
+            // The background estimated once for the loaded data and then left manual (the owner, 2026-12-10: the load's
+            // estimate never switches to Auto; this asserted auto before); peaks that line up raise no warning.
             QVERIFY(loaded.background.size() >= std::size_t(2));
-            QCOMPARE(edi::background_estimate_mode(loaded), std::string("auto"));
+            QCOMPARE(edi::background_estimate_mode(loaded), std::string("manual"));
         }
         bool warned = false;
         for (const auto& note : notes) warned = warned || note.at(0).toString().contains("do not line up");
@@ -235,11 +254,11 @@ private slots:
         QCOMPARE(experiment.background.size(), std::size_t(0));
         QCOMPARE(experiment.linked_structures.size(), std::size_t(1));
         const auto observations = project.assistantProject()->experiments[0]->data->intensity_meas.get();
-        QVERIFY2(!project.loadData(0, data), "A measured row must refuse another load");
-        QVERIFY2(project.lastError().contains("new experiment"),
-                 "The repeat load must explain how to load new observations");
+        // A measured experiment takes another load again (edi 2fe3637f6, 8 Dec 2026); this asserted a refusal before.
+        // The same file loaded again leaves the same observations and the level.
+        QVERIFY(wait_for_load_answered(project, project.loadData(0, data)));
         QVERIFY2(project.assistantProject()->experiments[0]->data->intensity_meas.get() == observations,
-                 "The refused repeat must preserve the measured values");
+                 "The same file loaded again must give the same measured values");
         QVERIFY(std::abs(peakRatioOf(*project.assistantProject()) - 1.0) < 1e-6);
     }
     // A new project declares no minimizer settings and shows the defaults the owner chose (2026-11-17): 50 iterations,
@@ -402,6 +421,270 @@ private slots:
         project.undo();
         QCOMPARE(messages.keys(WarningListModel::fileKey(QStringLiteral("text-apply:"), relative, {})).size(), 1);
     }
+    // After its last iteration a fit calculates its fitted model once, on the trial copy it proves; the project's own
+    // publication takes that result instead of calculating the same model again.
+    void fitCalculatesItsFittedModelOnce() {
+        QTemporaryDir dir;
+        QVERIFY(!lbcoCopy(dir).isEmpty());
+        edi::Project project = edi::load_project(dir.filePath(QStringLiteral("project.edi")).toStdString());
+        project.minimizer_max_iterations = 1;
+        long long at_last_iteration = -1;
+        const edi::FitResultBase result = project.fit(
+            [&at_last_iteration](const edi::IterationRecord&) { at_last_iteration = edi::engine_calculations().load(); });
+        QCOMPARE(result.iterations, 1);
+        QVERIFY(at_last_iteration >= 0);
+        QCOMPARE(edi::engine_calculations().load() - at_last_iteration, 1LL);
+        QVERIFY(project.experiment().computed_current());
+    }
+    // A change that stops the calculation goes back, its reason in the message window and no step left in Undo; a
+    // project that opens unable to calculate keeps the text over its chart (the owner, 2026-12-10).
+    void changeThatStopsTheCalculationIsUndone() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())),
+                 qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        ExperimentViewModel* model = project.experimentModels().value(0);
+        QVERIFY(model);
+        QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
+        edi::BraggPdExperiment& experiment = *project.project().experiments[0];
+        QVERIFY(experiment.peak.broad_gauss_w);
+        const double width = experiment.peak.broad_gauss_w->value.get();
+        const std::size_t steps = project.undo_history_.size();
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        // A negative Caglioti W is inside the field's range, so the edit is made; the calculation then refuses the
+        // negative Gaussian variance it gives.
+        const QString typed = project.assign_parameter_value(*experiment.peak.broad_gauss_w, -10.0);
+        QVERIFY2(typed.isEmpty(), qPrintable(typed));
+        QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("Gaussian width")),
+                 qPrintable(refused.at(0).at(0).toString()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCOMPARE(project.project().experiments[0]->peak.broad_gauss_w->value.get(), width);
+        QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
+        QCOMPARE(project.undo_history_.size(), steps);
+        QCOMPARE(refused.size(), 1);
+    }
+    // A drag is one change: several moves, the last one stopping the calculation, go back together at the release,
+    // with the message and no step left in Undo (before, a later move reused the first move's step but counted from
+    // after it, so the release's refusal neither undid nor said anything).
+    void dragThatStopsTheCalculationIsUndone() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        ExperimentViewModel* model = project.experimentModels().value(0);
+        QVERIFY(model);
+        ParameterItem* item = nullptr;
+        for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject()))
+            if (slot.unique_name.ends_with("broad_gauss_w")) item = project.parameterNamed(QString::fromStdString(slot.unique_name));
+        QVERIFY(item);
+        const double width = item->value();
+        const std::size_t steps = project.undo_history_.size();
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        project.setAdjusting(true);
+        item->setValue(width + 0.05);
+        item->setValue(width - 1.0);
+        item->setValue(-10.0);
+        project.setAdjusting(false);
+        QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("The change was undone")),
+                 qPrintable(refused.at(0).at(0).toString()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCOMPARE(project.project().experiments[0]->peak.broad_gauss_w->value.get(), width);
+        QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
+        QCOMPARE(project.undo_history_.size(), steps);
+    }
+    // Measured data loaded into an open project count as a change: when their first calculation refuses, the load goes
+    // back with the message (before, a load's publication was left out of the rule and the data stayed). The project
+    // calculates up to 50 degrees; the loaded pattern reaches 165, and V tan + W is negative above about 77.
+    void loadThatStopsTheCalculationIsUndone() {
+        const QString root = QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco_simulation/project";
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
+                                     QStringLiteral("experiments")}) {
+            QVERIFY(QDir(dir.path()).mkpath(folder));
+            for (const QString& name : QDir(root + "/" + folder).entryList({QStringLiteral("*.edi")}, QDir::Files))
+                QVERIFY(QFile::copy(root + "/" + folder + "/" + name, dir.filePath(folder + "/" + name)));
+        }
+        QFile file(dir.filePath(QStringLiteral("experiments/hrpt.edi")));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QString text = QString::fromUtf8(file.readAll());
+        file.close();
+        for (const auto& [from, to] : {std::pair{QStringLiteral("_instrument_profile.broad_gauss_u 0.1"), QStringLiteral("_instrument_profile.broad_gauss_u 0")},
+                                       std::pair{QStringLiteral("_instrument_profile.broad_gauss_v -0.1"), QStringLiteral("_instrument_profile.broad_gauss_v -1")},
+                                       std::pair{QStringLiteral("_instrument_profile.broad_gauss_w 0.1"), QStringLiteral("_instrument_profile.broad_gauss_w 0.8")},
+                                       std::pair{QStringLiteral("_data_range.two_theta_max 160"), QStringLiteral("_data_range.two_theta_max 50")}}) {
+            QVERIFY2(text.contains(from), qPrintable(from));
+            text.replace(from, to);
+        }
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(text.toUtf8());
+        file.close();
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        ExperimentViewModel* model = project.experimentModels().value(0);
+        QVERIFY(model);
+        QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
+        QVERIFY(project.project().experiments[0]->calculation_only);
+        const std::size_t steps = project.undo_history_.size();
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        const QUrl data = QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye");
+        QVERIFY(wait_for_load_answered(project, project.loadData(0, data)));
+        QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("The data were not loaded")),
+                 qPrintable(refused.at(0).at(0).toString()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QVERIFY(project.project().experiments[0]->calculation_only);
+        // The undo replaced the experiment's view: read the chart from the one now shown.
+        model = project.experimentModels().value(0);
+        QVERIFY(model);
+        QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
+        QCOMPARE(project.undo_history_.size(), steps);
+    }
+    void projectOpenedUnableToCalculateKeepsTheChartText() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
+                                     QStringLiteral("experiments")}) {
+            QVERIFY(QDir(dir.path()).mkpath(folder));
+            for (const QString& name : QDir(source.filePath(folder)).entryList({QStringLiteral("*.edi")}, QDir::Files))
+                QVERIFY(QFile::copy(source.filePath(folder + "/" + name), dir.filePath(folder + "/" + name)));
+        }
+        QFile file(dir.filePath(QStringLiteral("experiments/hrpt.edi")));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QString text = QString::fromUtf8(file.readAll());
+        file.close();
+        const QString line = QStringLiteral("_instrument_profile.broad_gauss_w 0.1()");
+        QVERIFY(text.contains(line));
+        text.replace(line, QStringLiteral("_instrument_profile.broad_gauss_w -10()"));
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(text.toUtf8());
+        file.close();
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        ExperimentViewModel* model = project.experimentModels().value(0);
+        QVERIFY(model);
+        QTRY_VERIFY_WITH_TIMEOUT(model->pattern()->calculationError().contains(QStringLiteral("Gaussian width")), 10000);
+        QCoreApplication::processEvents();
+        QCOMPARE(refused.size(), 0);
+        QCOMPARE(project.project().experiments[0]->peak.broad_gauss_w->value.get(), -10.0);
+    }
+    // A new excluded region starts with no width at the end of the measured range, so typing either bound first leaves
+    // data to calculate. It started at the previous region's end before, and typing its far end (180°) then excluded
+    // every remaining point and the change was undone.
+    void aNewExcludedRegionStartsAtTheEndOfTheData() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        ExperimentViewModel* model = project.experimentModels().value(0);
+        QVERIFY(model);
+        const edi::ExperimentBase& experiment = *project.project().experiments[0];
+        const std::vector<double>& axis = experiment.data->axis();
+        const double last = *std::max_element(axis.begin(), axis.end());
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        const int row = static_cast<int>(experiment.excluded_regions.size());
+        model->excludedRegions()->append();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCOMPARE(static_cast<int>(experiment.excluded_regions.size()), row + 1);
+        QCOMPARE(experiment.excluded_regions[row]->first.get(), last);
+        QCOMPARE(experiment.excluded_regions[row]->second.get(), last);
+        QVERIFY(model->excludedRegions()->setEnd(row, 180.0));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCoreApplication::processEvents();
+        QCOMPARE(refused.size(), 0);
+        QCOMPARE(project.project().experiments[0]->excluded_regions[row]->second.get(), 180.0);
+        QVERIFY(model->excludedRegions()->setStart(row, last - 5.0));
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCoreApplication::processEvents();
+        QCOMPARE(refused.size(), 0);
+        QCOMPARE(project.project().experiments[0]->excluded_regions[row]->first.get(), last - 5.0);
+        QVERIFY2(model->pattern()->calculationError().isEmpty(), qPrintable(model->pattern()->calculationError()));
+    }
+    // A structure's text, which a save writes from the calculated project, is made away from the GUI thread: made in the
+    // texts' result handler before, it saved the whole project there and froze the window for 8.5 s after Fit on the
+    // 32-point WISH series.
+    void aStructureTextIsMadeAwayFromTheGuiThread() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        const int before = project.structure_texts_made_off_gui_;
+        edi::Structure& structure = *project.project().structures[0];
+        QVERIFY(project.assign_parameter_value(structure.cell.length_a, structure.cell.length_a.value.get() + 0.01).isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        // The texts as a view's publication asks for them (a fit's start, a tab shown).
+        project.makeTextsLater();
+        const auto held = [&] { return project.project().structures[0]->geometry_source.get(); };
+        QTRY_VERIFY_WITH_TIMEOUT(held() != nullptr && project.structure_text_pending_.empty() &&
+                                     std::ranges::any_of(project.structure_texts_, [&](const auto& kept) { return kept.second.first == held(); }),
+                                 60000);
+        QVERIFY(project.structure_texts_made_off_gui_ > before);
+    }
+    // A fit that leaves free parameters without an s.u. shows "undefined" for each, as the s.u. column and the popup read
+    // it, and its results name them, saying the data cannot separate them and one should be fixed (decision
+    // 2026-12-11). cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.
+    void aFitWithoutSomeUncertaintiesNamesThem() {
+        QTemporaryDir copy;
+        QVERIFY(!exampleCopy(copy, QStringLiteral("pd-neut-cwl_cosio-d20")).isEmpty());
+        QFile file(copy.filePath(QStringLiteral("experiments/d20.edi")));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QString text = QString::fromUtf8(file.readAll());
+        file.close();
+        const QString line = QStringLiteral("cosio isotropic none 0 0.01()");
+        QVERIFY(text.contains(line));
+        text.replace(line, QStringLiteral("cosio isotropic none 0() 0.01()"));
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(text.toUtf8());
+        file.close();
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        auto* fit = project.fit();
+        QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
+        QSignalSpy done(fit, &FitViewModel::finished);
+        fit->start();
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 120000);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && !fit->running(), 60000);
+        QStringList undefined;
+        for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject())) {
+            const bool expected = slot.unique_name.ends_with("broad_gauss_u") || slot.unique_name.ends_with("broad_gauss_w") ||
+                                  slot.unique_name.ends_with("size_gauss");
+            ParameterItem* item = project.parameterNamed(QString::fromStdString(slot.unique_name));
+            if (item == nullptr || !item->isFree()) continue;
+            if (item->suUndefined()) undefined << QString::fromStdString(slot.unique_name);
+            if (expected) {
+                const std::optional<double> su = slot.parameter->uncertainty.get();
+                QString listed;
+                for (const auto& name : project.project().fit_result.undefined_su_names) listed += QString::fromStdString(name) + u' ';
+                QVERIFY2(item->suUndefined(), qPrintable(QStringLiteral("%1: s.u. %2, listed: %3").arg(QString::fromStdString(slot.unique_name),
+                                                                                                       su ? QString::number(*su) : QStringLiteral("none"), listed)));
+                QCOMPARE(item->fileSu(), QStringLiteral("undefined"));
+            }
+        }
+        QCOMPARE(undefined.size(), 3);
+        QString message;
+        for (int row = 0; row < fit->results()->rowCount(); ++row)
+            if (fit->results()->text(row, QStringLiteral("metric")) == QStringLiteral("Undetermined")) message = fit->results()->text(row, QStringLiteral("value"));
+        QCOMPARE(message, QStringLiteral("U, W, G\u209B: the data cannot separate them, so they have no s.u.; fix one of them"));
+    }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
     // ADR-0126's defaults), and one Undo takes all of it back.
     void separateExperimentsKeepTheBackgroundPoint() {
@@ -430,7 +713,8 @@ private slots:
             alone.experiments.assign(std::move(held));
             alone.adopt_experiments();
             QVERIFY(alone.experiments[0]->background.size() >= std::size_t(2));
-            QCOMPARE(edi::background_estimate_mode(*alone.experiments[0]), std::string("auto"));
+            // Estimated once at the load, then manual (the owner, 2026-12-10; this asserted auto before).
+            QCOMPARE(edi::background_estimate_mode(*alone.experiments[0]), std::string("manual"));
             QVERIFY(std::abs(peakRatioOf(alone) - 1.0) < 1e-6);
         }
         // The one Undo takes the batch, the joint mode and the shown experiment back (edi ADR-0126).
@@ -572,9 +856,10 @@ private slots:
         QVERIFY(project.assistantProject()->report_files.empty());
     }
     void reportBetweenTurnsRetiresCandidate() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
         Session session(nullptr);
-        QVERIFY(session.openProject(
-            QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")));
+        QVERIFY(session.openProject(QUrl::fromLocalFile(copy.path())));
         ProjectViewModel& project = *session.project();
         project.assistantProject()->report_html_offline = false;
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 30000);
@@ -599,9 +884,10 @@ private slots:
             QVERIFY(QFile::exists(folder.filePath("reports/" + QString::fromStdString(row->name.value()))));
     }
     void assistantFollowupCanFreeAndSave() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
         Session session(nullptr);
-        QVERIFY(session.openProject(
-            QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")));
+        QVERIFY(session.openProject(QUrl::fromLocalFile(copy.path())));
         ProjectViewModel& project = *session.project();
         project.assistantProject()->minimizer_max_iterations = 2;
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 30000);
@@ -641,7 +927,9 @@ private slots:
     void observerCannotSaveCopyDuringOwnEdit() {
         QFETCH(bool, existing);
         Session session(nullptr);
-        const auto source = QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project";
+        QTemporaryDir copy;
+        const auto source = lbcoCopy(copy);
+        QVERIFY(!source.isEmpty());
         QVERIFY(session.openProject(QUrl::fromLocalFile(source)));
         auto* project = session.project();
         QVERIFY(project);
@@ -666,7 +954,9 @@ private slots:
         QVERIFY(!QFile::exists(QDir(destination).filePath("project.edi")));
     }
     void assistantCanAddSharedSiteRelationAndFit() {
-        auto source = edi::load_project(std::string(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        auto source = edi::load_project(copy.path().toStdString());
         source.aliases.clear();
         source.constraints.clear();
         source.minimizer_max_iterations = 2;
@@ -776,9 +1066,10 @@ private slots:
         QVERIFY2(!fit->status().isEmpty(), "the status bar names how the restored fit ended");
     }
     void assistantUndoShowsTheEarlierFit() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
         Session session(nullptr);
-        QVERIFY(session.openProject(
-            QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")));
+        QVERIFY(session.openProject(QUrl::fromLocalFile(copy.path())));
         ProjectViewModel& project = *session.project();
         project.assistantProject()->minimizer_max_iterations = 2;
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 30000);

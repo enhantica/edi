@@ -14,7 +14,8 @@ import edi.app
 // phase with its structure's coloured icon as Linked structures has it, then Size model · Form · Shape axis · Strain
 // model. Form and Shape axis are always there: a shape, a platelet, needle or spheroid, or the frame an import set
 // (read-only); an orthorhombic cylinder's axis; else edi's not-applicable "—". The
-// row last clicked is the phase whose fields show below the table, the first one at the start.
+// row last clicked is the phase whose fields show below the table, the first one at the start. A structure disabled in
+// Linked structures is greyed and its selectors disabled, its values kept (owner, 2026-12-10).
 DataTable {
     id: table
 
@@ -79,6 +80,9 @@ DataTable {
         required property int colorIndex
         required property var choices
         required property var cells
+        // The structure is enabled in Linked structures.
+        required property bool linkEnabled
+        readonly property string disabledHint: linkEnabled ? "" : qsTr("Disabled in Linked structures")
 
         EaComponents.ListViewLabel {
             elide: Text.ElideRight
@@ -91,13 +95,15 @@ DataTable {
             objectName: `${table.prefix}.color.${row.index}`
             icon: ParameterNames.blockIcon("structure", row.colorIndex)
             iconColor: AppColors.structure(row.colorIndex)
-            toolTip: qsTr("Calculated pattern color")
+            toolTip: row.linkEnabled ? qsTr("Calculated pattern color") : row.disabledHint
         }
         EaComponents.ListViewLabel {
             objectName: `${table.prefix}.structureId.${row.index}`
             elide: Text.ElideRight
             horizontalAlignment: Text.AlignLeft
             text: row.structureId
+            color: row.linkEnabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
+            ToolTip.text: row.disabledHint
         }
         // A refused choice keeps the old one and says why, as the other selectors do.
         Repeater {
@@ -116,6 +122,16 @@ DataTable {
                 readonly property string token: row.choices[modelData] ?? ""
                 readonly property string category: itemName === "shape" || itemName === "shape_axis" ? "microstructure_shape" : "microstructure"
 
+                // A disabled box takes no hover, so the reason hangs on the cell.
+                HoverHandler {
+                    id: disabledHover
+                    enabled: !row.linkEnabled
+                }
+                EaElements.ToolTip {
+                    text: row.disabledHint
+                    requested: disabledHover.hovered
+                }
+
                 // An option's words: the selector's own list, else the dictionary's label of the token.
                 function labelOf(value: string): string {
                     if (itemName === "" || value === "")
@@ -131,12 +147,25 @@ DataTable {
                     visible: choice.token === "" && (choice.modelData === "form" || choice.modelData === "shape_axis")
                     anchors.verticalCenter: parent.verticalCenter
                     text: "—"
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: row.linkEnabled ? EaStyle.Colors.themeForegroundMinor : EaStyle.Colors.themeForegroundDisabled
                     HoverHandler {
                         id: noFormHover
                     }
-                    ToolTip.visible: noFormHover.hovered
-                    ToolTip.text: choice.modelData === "form" ? qsTr("This size model has no form") : qsTr("This size model has no axis")
+                    EaElements.ToolTip {
+                        text: choice.modelData === "form" ? qsTr("This size model has no form") : qsTr("This size model has no axis")
+                        requested: noFormHover.hovered && row.linkEnabled
+                    }
+                }
+
+                // A crystallite shape's lengths make it a platelet or a needle.
+                readonly property string hint: modelData === "form" && row.choices.form_hint ? Session.optionLabel("microstructure.size_axial_form", row.choices.form_hint) : ""
+                HoverHandler {
+                    id: hintHover
+                    enabled: choice.hint !== "" && row.linkEnabled
+                }
+                EaElements.ToolTip {
+                    text: choice.hint
+                    requested: hintHover.hovered
                 }
 
                 SearchableComboBox {
@@ -146,8 +175,8 @@ DataTable {
                     inTable: true
                     visible: choice.token !== ""
                     // An import's law shows what it is, never a choice (owner, 2026-12-06).
-                    enabled: !(row.choices[`${choice.modelData}_readonly`] ?? false)
-                    indicator.visible: enabled
+                    enabled: row.linkEnabled && !(row.choices[`${choice.modelData}_readonly`] ?? false)
+                    indicator.visible: !(row.choices[`${choice.modelData}_readonly`] ?? false)
                     horizontalAlignment: Text.AlignLeft
                     anchors.verticalCenter: parent.verticalCenter
                     model: choice.allowed !== null ? choice.allowed.map(token => ({

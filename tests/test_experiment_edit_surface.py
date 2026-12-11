@@ -6,6 +6,7 @@ import inspect
 import operator
 import re
 import shutil
+import subprocess
 from importlib import import_module
 from pathlib import Path
 
@@ -39,18 +40,19 @@ SURFACE = {
     'PdExperimentBase': (
         'ExperimentBase',
         """
-        data+ data_range essential_values excluded_reflections+ excluded_region_ids
-        excluded_regions+ extinction instrument_file instrument_file_note
-        instrument_locked+ load_instrument_file peak refln reflns_absences+ reflns_merge+
-        save_instrument_file
+        apparent_sizes crystallite data+ data_range essential_values excluded_reflections+
+        excluded_region_ids excluded_regions+ extinction instrument_file
+        instrument_file_note instrument_profile load_instrument_file peak_profile refln
+        reflns_absences+ reflns_merge+ save_instrument_file
         """,
     ),
     'BraggPdExperiment': (
         'PdExperimentBase',
         """
         absorption background+ background_estimate background_origin+ background_terms+
-        background_type+ background_x_max+ background_x_min+ instrument
-        preferred_orientation
+        background_type+ background_x_max+ background_x_min+ instrument microstructure
+        microstructure_shape microstructure_size_coefficients
+        microstructure_strain_coefficients preferred_orientation
         """,
     ),
     'ExperimentType': (
@@ -63,8 +65,8 @@ SURFACE = {
     'ExperimentFactory': (
         None,
         """
-        create create_default_for default_tag from_cif_path from_cif_str from_data_path
-        from_dict from_scratch register registry supported_tags
+        banks_from_data_path create create_default_for default_tag from_cif_path
+        from_cif_str from_data_path from_dict from_scratch register registry supported_tags
         """,
     ),
     'PdDataBase': (
@@ -103,7 +105,8 @@ SURFACE = {
         None,
         """
         d_spacing f_calc f_m_perp_squared_calc f_squared_calc f_squared_total_calc id
-        index_h index_k index_l sin_theta_over_lambda structure_id
+        index_h index_k index_l sin_theta_over_lambda size_larea size_lvol strain
+        structure_id
         """,
     ),
     'PowderCwlReflnData': ('PowderReflnDataBase', 'two_theta'),
@@ -139,80 +142,70 @@ SURFACE = {
         create create_default_for default_tag register registry supported_tags
         """,
     ),
-    'PeakBase': (None, 'cutoff_fwhm+ parameters show_supported type+'),
+    'PeakBase': (None, 'parameters'),
     'CwlGaussian': (
         'PeakBase',
         """
-        broad_gauss_size+ broad_gauss_strain+ broad_gauss_u+ broad_gauss_v+ broad_gauss_w+
-        broad_lorentz_size+ broad_lorentz_strain+
+        broad_gauss_u+ broad_gauss_v+ broad_gauss_w+
         """,
     ),
     'CwlLorentzian': (
         'PeakBase',
         """
-        broad_gauss_size+ broad_gauss_strain+ broad_gauss_u+ broad_gauss_v+ broad_gauss_w+
-        broad_lorentz_size+ broad_lorentz_strain+
+        broad_gauss_u+ broad_gauss_v+ broad_gauss_w+
         """,
     ),
     'CwlPseudoVoigt': (
         'PeakBase',
         """
-        broad_gauss_size+ broad_gauss_strain+ broad_gauss_u+ broad_gauss_v+ broad_gauss_w+
-        broad_lorentz_size+ broad_lorentz_strain+ mixing_eta_0+ mixing_eta_1+
+        broad_gauss_u+ broad_gauss_v+ broad_gauss_w+
         """,
     ),
     'CwlTchPseudoVoigt': (
         'PeakBase',
         """
-        broad_gauss_size+ broad_gauss_strain+ broad_gauss_u+ broad_gauss_v+ broad_gauss_w+
-        broad_lorentz_size+ broad_lorentz_strain+ broad_lorentz_x+ broad_lorentz_y+
+        broad_gauss_u+ broad_gauss_v+ broad_gauss_w+ broad_lorentz_x+ broad_lorentz_y+
         broad_lorentz_z+
         """,
     ),
     'CwlTchPseudoVoigtFcj': (
         'PeakBase',
         """
-        asym_fcj_1+ asym_fcj_2+ broad_gauss_size+ broad_gauss_strain+ broad_gauss_u+
-        broad_gauss_v+ broad_gauss_w+ broad_lorentz_size+ broad_lorentz_strain+
+        asym_fcj_dl+ asym_fcj_sl+ broad_gauss_u+ broad_gauss_v+ broad_gauss_w+
         broad_lorentz_x+ broad_lorentz_y+ broad_lorentz_z+
         """,
     ),
     'CwlPseudoVoigtFcj': (
         'PeakBase',
         """
-        asym_fcj_1+ asym_fcj_2+ broad_gauss_size+ broad_gauss_strain+ broad_gauss_u+
-        broad_gauss_v+ broad_gauss_w+ broad_lorentz_size+ broad_lorentz_strain+
-        mixing_eta_0+ mixing_eta_1+
+        asym_fcj_dl+ asym_fcj_sl+ broad_gauss_u+ broad_gauss_v+ broad_gauss_w+
         """,
     ),
     'CwlPseudoVoigtBerarBaldinozzi': (
         'PeakBase',
         """
-        asym_beba_a0+ asym_beba_a1+ asym_beba_b0+ asym_beba_b1+ asym_beba_limit+
-        broad_gauss_size+ broad_gauss_strain+ broad_gauss_u+ broad_gauss_v+ broad_gauss_w+
-        broad_lorentz_size+ broad_lorentz_strain+ mixing_eta_0+ mixing_eta_1+
+        asym_bb_a0+ asym_bb_a1+ asym_bb_b0+ asym_bb_b1+ asym_bb_limit+ broad_gauss_u+
+        broad_gauss_v+ broad_gauss_w+
         """,
     ),
     'TofJorgensen': (
         'PeakBase',
         """
-        broad_gauss_sigma_0+ broad_gauss_sigma_1+ broad_gauss_sigma_2+ broad_gauss_size+
-        broad_gauss_strain+ decay_beta_0+ decay_beta_1+ rise_alpha_0+ rise_alpha_1+
+        broad_gauss_sigma_0+ broad_gauss_sigma_1+ broad_gauss_sigma_2+ decay_beta_0+
+        decay_beta_1+ rise_alpha_0+ rise_alpha_1+
         """,
     ),
     'TofJorgensenVonDreele': (
         'TofJorgensen',
         """
         broad_lorentz_gamma_0+ broad_lorentz_gamma_1+ broad_lorentz_gamma_2+
-        broad_lorentz_size+ broad_lorentz_strain+
         """,
     ),
     'TofPseudoVoigt': (
         'PeakBase',
         """
-        broad_gauss_sigma_0+ broad_gauss_sigma_1+ broad_gauss_sigma_2+ broad_gauss_size+
-        broad_gauss_strain+ broad_lorentz_gamma_0+ broad_lorentz_gamma_1+
-        broad_lorentz_gamma_2+ broad_lorentz_size+ broad_lorentz_strain+
+        broad_gauss_sigma_0+ broad_gauss_sigma_1+ broad_gauss_sigma_2+
+        broad_lorentz_gamma_0+ broad_lorentz_gamma_1+ broad_lorentz_gamma_2+
         """,
     ),
     'Parameter': (
@@ -253,14 +246,16 @@ def test_experiment_edit_surface(name):
     assert members == expected_members(name)
 
 
-def test_locked_standard_cannot_be_overwritten(tmp_path):
+def test_calibrated_standard_cannot_be_overwritten(tmp_path):
     original = shutil.copytree(CERIA, tmp_path / 'ceria')
     project = edi.Project.load(original)
     project.analysis.fit()
     held = project.experiments['standard']
-    fitted_width = held.peak.broad_gauss_w.value
+    fitted_width = held.instrument_profile.broad_gauss_w.value
     counts = list(held.data.intensity_meas)
-    held.instrument_locked = True
+    irf = tmp_path / 'standard.irf'
+    held.save_instrument_file(str(irf))
+    held.load_instrument_file(str(irf))
     incoming = edi.ExperimentFactory.from_cif_path(STANDARD)
     xy = tmp_path / 'incoming.xye'
     xy.write_text('20 100 10\n21 121 11\n22 144 12\n')
@@ -280,10 +275,11 @@ def test_locked_standard_cannot_be_overwritten(tmp_path):
         operator.setitem(project.experiments, 'standard', incoming)
     # The single-row shortcut addresses the first experiment, regardless of its name.
     first_name = project.experiments[0].name
-    project.experiments[0].instrument_locked = True
+    if first_name != held.name:
+        project.experiments[0].load_instrument_file(str(irf))
     with pytest.raises(ValueError, match=rf'{first_name}.*new experiment'):
         project.experiment = incoming
-    assert project.experiments['standard'].peak.broad_gauss_w.value == fitted_width
+    assert project.experiments['standard'].instrument_profile.broad_gauss_w.value == fitted_width
     assert list(project.experiments['standard'].data.intensity_meas) == counts
     fresh = edi.Project(name='fresh')
     fresh.experiment = incoming
@@ -380,72 +376,99 @@ def test_calibrated_type_and_parameter_slots(tmp_path):
     standard = edi.ExperimentFactory.from_cif_path(STANDARD)
     instrument_path = tmp_path / 'lemans.irf'
     standard.save_instrument_file(str(instrument_path))
-    for file_backed in (False, True):
-        sample = edi.ExperimentFactory.from_scratch(
-            name='sample', beam_mode='constant wavelength', radiation_probe='xray'
-        )
-        assert sample.experiment_type.radiation_probe == edi.RadiationProbeEnum.XRAY
-        if file_backed:
-            sample.load_instrument_file(str(instrument_path))
-        else:
-            sample.instrument_locked = True
-        held_type = sample.experiment_type
-        for field, value in (
-            ('radiation_probe', edi.RadiationProbeEnum.NEUTRON),
-            ('beam_mode', edi.BeamModeEnum.TIME_OF_FLIGHT),
-            ('sample_form', edi.SampleFormEnum.SINGLE_CRYSTAL),
-            ('scattering_type', edi.ScatteringTypeEnum.TOTAL),
-        ):
-            with pytest.raises(ValueError, match=r'sample.*calibrated instrument'):
-                setattr(held_type, field, value)
+    sample = edi.ExperimentFactory.from_scratch(
+        name='sample', beam_mode='constant wavelength', radiation_probe='xray'
+    )
+    sample.load_instrument_file(str(instrument_path))
+    held_type = sample.experiment_type
+    for field, value in (
+        ('radiation_probe', edi.RadiationProbeEnum.NEUTRON),
+        ('beam_mode', edi.BeamModeEnum.TIME_OF_FLIGHT),
+        ('sample_form', edi.SampleFormEnum.SINGLE_CRYSTAL),
+        ('scattering_type', edi.ScatteringTypeEnum.TOTAL),
+    ):
         with pytest.raises(ValueError, match=r'sample.*calibrated instrument'):
-            sample.experiment_type = edi.ExperimentType()
-        original = sample.instrument.setup_wavelength.value
-        for value in (1.7, edi.Parameter(1.7, 0.1, True), None):
-            with pytest.raises(ValueError, match=r'setup_wavelength.*locked'):
-                sample.instrument.setup_wavelength = value
-        with pytest.raises(ValueError, match=r'broad_gauss_w.*locked'):
-            sample.peak.broad_gauss_w = 0.2
-        for attribute in ('value', 'free', 'uncertainty', 'start_value', 'start_uncertainty'):
-            with pytest.raises(ValueError, match=r'setup_wavelength.*locked'):
-                setattr(
-                    sample.instrument.setup_wavelength,
-                    attribute,
-                    True if attribute == 'free' else 1.7,
-                )
-        profile_refusal = r'locked.*new experiment' if file_backed else r'locked.*Unlock'
-        with pytest.raises(ValueError, match=profile_refusal):
-            sample.peak.type = edi.PeakProfileTypeEnum.CWL_GAUSSIAN
-        assert sample.instrument.setup_wavelength.value == original
-        sample.instrument_locked = False
-        sample.instrument.setup_wavelength = 1.7
-        assert sample.instrument.setup_wavelength.value == 1.7
-        if file_backed:
-            with pytest.raises(ValueError, match=r'sample.*clear setup_wavelength'):
-                sample.instrument.setup_wavelength = None
-            with pytest.raises(ValueError, match=r'sample.*calibrated peak profile'):
-                sample.peak.type = edi.PeakProfileTypeEnum.CWL_GAUSSIAN
-            with pytest.raises(ValueError, match=r'sample.*calibrated instrument'):
-                held_type.radiation_probe = edi.RadiationProbeEnum.NEUTRON
-            project = edi.Project(name='calibration')
-            project.experiment = sample
-            with pytest.raises(ValueError, match=r'sample.*new experiment'):
-                project.experiment = edi.ExperimentFactory.from_scratch(name='other')
-        else:
-            sample.peak.type = edi.PeakProfileTypeEnum.CWL_GAUSSIAN
-            assert sample.peak.type == edi.PeakProfileTypeEnum.CWL_GAUSSIAN
+            setattr(held_type, field, value)
+    with pytest.raises(ValueError, match=r'sample.*calibrated instrument'):
+        sample.experiment_type = edi.ExperimentType()
+    # A loaded value is an ordinary parameter, fixed until it is freed.
+    assert not sample.instrument.setup_wavelength.free
+    sample.instrument.setup_wavelength = 1.7
+    sample.instrument.setup_wavelength.free = True
+    assert sample.instrument.setup_wavelength.value == 1.7
+    assert sample.instrument.setup_wavelength.free
+    with pytest.raises(ValueError, match=r'sample.*clear setup_wavelength'):
+        sample.instrument.setup_wavelength = None
+    with pytest.raises(ValueError, match=r'sample.*calibrated peak profile'):
+        sample.peak_profile.function = edi.PeakProfileTypeEnum.CWL_GAUSSIAN
+    project = edi.Project(name='calibration')
+    project.experiment = sample
+    with pytest.raises(ValueError, match=r'sample.*new experiment'):
+        project.experiment = edi.ExperimentFactory.from_scratch(name='other')
 
 
-def test_locked_tof_values_refuse_whole_parameter_assignment():
-    sample = edi.ExperimentFactory.from_scratch(name='tof', beam_mode='time-of-flight')
-    sample.instrument.calib_d_to_tof_linear = 10000
-    sample.instrument_locked = True
-    with pytest.raises(ValueError, match=r'calib_d_to_tof_linear.*locked'):
-        sample.instrument.calib_d_to_tof_linear = edi.Parameter(12000, 0.1, True)
-    with pytest.raises(ValueError, match=r'broad_gauss_sigma_1.*locked'):
-        sample.peak.broad_gauss_sigma_1 = edi.Parameter(100, 0.1, True)
-    sample.instrument.calib_d_to_tof_offset = 2
-    assert sample.instrument.calib_d_to_tof_offset.value == 2
+@pytest.mark.parametrize('lock', ['yes', 'all', 'no'])
+@pytest.mark.parametrize('named', [True, False])
+def test_an_older_project_with_a_locked_instrument_opens_editable(tmp_path, lock, named):
+    project = edi.Project.load(shutil.copytree(CERIA, tmp_path / 'ceria'))
+    held = project.experiments['standard']
+    irf = tmp_path / 'lemans.irf'
+    held.save_instrument_file(str(irf))
+    held.load_instrument_file(str(irf))
+    held.instrument_profile.broad_gauss_w.free = True
+    project.save()
+    stored = tmp_path / 'ceria' / 'experiments' / 'standard.edi'
+    lines = stored.read_text().splitlines()
+    record = [line for line in lines if line.startswith('_instrument_file.')]
+    at = lines.index(record[0])
+    lines = [line for line in lines if line not in record]
+    lines[at:at] = [*(record if named else []), f'_instrument_file.locked {lock}']
+    stored.write_text('\n'.join(lines) + '\n')
+
+    project = edi.Project.load(tmp_path / 'ceria')
+    held = project.experiments['standard']
+    assert held.instrument_file == ('lemans.irf' if named else None)
+    assert held.instrument_profile.broad_gauss_w.free
+    held.instrument_profile.broad_gauss_w.value = 0.05
+    held.instrument_profile.broad_gauss_v.free = True
+    project.save()
+    text = stored.read_text()
+    assert '_instrument_file.locked' not in text
+    assert ('_instrument_file_item' in text) is named
+
+
+def test_a_new_experiment_saves_with_a_loaded_instrument(tmp_path):
+    instrument_path = tmp_path / 'lemans.irf'
+    edi.ExperimentFactory.from_cif_path(STANDARD).save_instrument_file(str(instrument_path))
+    sample = edi.ExperimentFactory.from_scratch(
+        name='sample', beam_mode='constant wavelength', radiation_probe='xray'
+    )
+    sample.load_instrument_file(str(instrument_path))
+    axis = [20.0, 20.1, 20.2]
+    sample.data = edi.PdCwlData(two_theta=axis, intensity_meas=axis, intensity_meas_su=axis)
+    project = edi.Project.load(shutil.copytree(CERIA, tmp_path / 'ceria'))
+    sample.linked_structures.create(structure_id=project.structures.names[0], scale=1)
+    project.experiments.add(sample)
+    project.save_as(str(tmp_path / 'project'))
+    reread = edi.Project.load(tmp_path / 'project').experiments['sample']
+    assert reread.instrument_file == 'lemans.irf'
+    assert reread.instrument.setup_wavelength.value == sample.instrument.setup_wavelength.value
+
+
+@pytest.mark.parametrize('action', ['lock', 'unlock'])
+def test_the_native_instrument_command_knows_no_lock(tmp_path, action):
+    project = shutil.copytree(CERIA, tmp_path / 'ceria')
+    cli = Path(edi._edi.__file__).resolve().parents[2] / 'cli' / 'easydiffraction'
+    cli = cli if cli.is_file() else cli.with_suffix('.exe')
+    result = subprocess.run(
+        [cli, 'instrument', action, project, 'standard'],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert result.stderr.startswith('Usage: edi instrument load')
 
 
 def test_instrument_cli_lists_only_the_kept_operations():
@@ -473,43 +496,45 @@ def test_instrument_cli_lists_only_the_kept_operations():
     actions = next(
         action for action in instrument._actions if isinstance(action, argparse._SubParsersAction)
     )
-    assert set(actions.choices) == {'load', 'save', 'lock', 'unlock'}
+    assert set(actions.choices) == {'load', 'save'}
 
 
 APP_CONTROLS = {
     'Pages/Experiment/ExperimentsGroup.qml': """
-        datasets.choice datasets.copy datasets.replaceScan datasets.scan datasets.separate
-        datasets.series datasets.series.groups experiments.color.${row.index}
-        experiments.create experiments.duplicate experiments.file.${row.index}
-        experiments.fit.${row.index} experiments.instrument.${row.index}
-        experiments.instrument.export experiments.instrument.fromFile
-        experiments.instrumentBank.${index} experiments.instrumentBankMenu
-        experiments.instrumentExport.${index} experiments.instrumentExportMenu
-        experiments.instrumentMenu experiments.list experiments.load
-        experiments.load.dataFile experiments.load.dataFolder experiments.load.dataMenu
-        experiments.load.dataSeries experiments.load.dataWeb
-        experiments.load.experimentFile experiments.load.experimentWeb
-        experiments.load.menu experiments.loadData.${row.index}
-        experiments.loadInstrument.${row.index} experiments.name.${row.index}
+        datasets.choice datasets.copy datasets.fileSeries datasets.fileSeries.all
+        datasets.fileSeries.all.note datasets.fileSeries.copy datasets.fileSeries.first
+        datasets.fileSeries.first.note datasets.replaceScan datasets.scan datasets.scan.note
+        datasets.separate datasets.separate.note datasets.series datasets.series.groups
+        datasets.series.note experiments.color.${row.index} experiments.create
+        experiments.datasets.${row.index} experiments.duplicate experiments.fit.${row.index}
+        experiments.header.datasets experiments.header.fitted experiments.header.instrument
+        experiments.header.name experiments.header.type experiments.instrument.export
+        experiments.instrument.fromFile experiments.instrumentExport.${index}
+        experiments.instrumentExportMenu experiments.instrumentMenu experiments.list
+        experiments.load experiments.load.dataAddress experiments.load.dataFile
+        experiments.load.dataFolder experiments.load.dataMenu experiments.load.dataSeries
+        experiments.load.dataWeb experiments.load.experimentAddress
+        experiments.load.experimentFile experiments.load.experimentWeb experiments.load.menu
+        experiments.loadData.${row.index} experiments.name.${row.index}
         experiments.remove.${row.index} experiments.row.${index}
-        experiments.start.${row.index} experiments.template.${row.index} group.experiments
+        experiments.type.${row.index} group.experiments
     """,
     'Pages/Experiment/ExperimentTypeGroup.qml': """
-        experimentType experimentType.beamMode experimentType.dimensionality
-        experimentType.polarisation experimentType.radiationProbe
-        experimentType.sampleForm experimentType.scatteringType
+        ${row.objectName}.beamMode ${row.objectName}.dimensionality
+        ${row.objectName}.polarisation ${row.objectName}.radiationProbe
+        ${row.objectName}.sampleForm ${row.objectName}.scatteringType experimentType
     """,
     'Pages/Experiment/DataStatusRows.qml': """
-        experiments.cancelReading experiments.collectionDataPending
-        experiments.dataFileNotFound experiments.dataNotFound experiments.downloadData
-        experiments.locateFile experiments.locateFolder experiments.readingData
-        experiments.readingData.progress
+        experiments.collectionDataPending experiments.dataFileNotFound
+        experiments.dataNotFound experiments.downloadData experiments.locateFile
+        experiments.locateFolder
     """,
     'Pages/Experiment/PeakGroup.qml': """
-        peak.instrumentFile peak.instrumentLock peak.resolutionTable peak.type
+        peak.instrumentFile peak.resolutionTable peak_profile.function
+        peak_profile.section.instrument peak_profile.section.microstructure
     """,
     'Pages/Experiment/PeakExtrasGroup.qml': """
-        peak.cutoff_fwhm peak.cutoff_fwhm.auto
+        peak_profile.cutoff_widths peak_profile.cutoff_widths.auto
     """,
     'Components/TextTab.qml': """
         text.apply text.discard text.highlighter text.refusal text.show text.view

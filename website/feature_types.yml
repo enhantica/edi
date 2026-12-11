@@ -19,12 +19,13 @@ rows:
   A full experiment from a file: all
   A full experiment from the web: all
   Measured data from a file: all
+  GSAS data files: [pd]
   Measured data from the web: all
   Measured data from a NeXus file: [pd]
   Linked measured data, not copied: all
   Several datasets as experiments: all
   Several datasets as a scan: [pd]
-  Measured data from instrument and GSAS formats: [pd]
+  Measured data from instrument formats: [pd]
   A NeXus series as a scan: [pd]
   Several datasets in one experiment: all
   # Structure model

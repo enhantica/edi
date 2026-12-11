@@ -118,9 +118,15 @@ TestCase {
         for (let i = 0; i < 4; ++i)
             verify(control(i === 0 ? "magnetic.k" : "magnetic.kChip." + i).visible, "The cubic L star exposes every arm");
     }
+    function chooseSymmetryModes() {
+        choose(control("magnetic.parameters"), "Symmetry modes");
+        tryVerify(() => dialog.symmetryModes && !dialog.busy && dialog.found?.irrepsFound,
+                  15000, "The requested graph publishes its irreps in Symmetry modes");
+    }
     function test_view_filter_keeps_the_request() {
         openDialog("unlinked", "0,0,0");
         tryVerify(() => !dialog.busy && dialog.found !== null, 3000, "The gamma graph finishes before view filtering: " + dialog.refusal);
+        chooseSymmetryModes();
         const before = dialog.graphRequest;
         choose(control("magnetic.isotropy"), "Only");
         compare(dialog.graphRequest, before, "Filtering isotropy uses the already computed graph");
@@ -151,6 +157,7 @@ TestCase {
     function test_cubic_order_choices(data) {
         openDialog("cubic_order_choices", data.waves[0], data.waves);
         tryVerify(() => !dialog.busy && dialog.found !== null, 15000, "The cubic graph settles for the exact selected arms: " + dialog.refusal);
+        chooseSymmetryModes();
         choose(control("magnetic.levels"), "All");
         const first = data.first.slice().sort().join(" ");
         const wanted = data.coupled.slice().sort().join(" ");
@@ -207,6 +214,7 @@ TestCase {
     function test_chosen_order_uses_the_existing_start_selector() {
         openDialog("unlinked", "0,0,0");
         tryVerify(() => !dialog.busy && dialog.found !== null, 3000, "The real graph supplies a primary class before choosing a restricted start");
+        chooseSymmetryModes();
         const cards = Render.descendants(control("magnetic.graph")).filter(item => item.visible && /^magnetic\.node\.\d+$/.test(item.objectName));
         const card = cards.find(item => (dialog.found.nodes[item.index].isotropy ?? []).length > 0);
         verify(card !== undefined, "The independent Pnma parent has a visible gamma primary class");

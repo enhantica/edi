@@ -857,8 +857,9 @@ SideBarGroup {
                         elide: Text.ElideMiddle
                         segments: ParameterNames.segments(row.parameter)
                     }
+                    // A click on the name opens the value's popup, as a click on the value does (the owner, 2026-11-22: no
+                    // right click needed).
                     TapHandler {
-                        acceptedButtons: Qt.RightButton
                         onTapped: valueCell.openContextMenu(valueCell)
                     }
                     HoverHandler {

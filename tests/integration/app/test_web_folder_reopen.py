@@ -1,14 +1,19 @@
 """Verify web folder completions, remembered origins and cold opens over loopback."""
 
 import json
+import os
 import shutil
 import threading
+from pathlib import Path, PurePosixPath
+from zipfile import ZipFile
 
+import gemmi
 import pytest
 
 from tests.fixtures.online_links.http import serve_online_files
 from tests.fixtures.online_links.project import (
     FIXTURE,
+    SCAN,
     cubic_lbco,
     digest,
     file_list_digest,
@@ -76,7 +81,7 @@ def web_fixture(tmp_path, monkeypatch):
         yield base, payloads, requests, cache
 
 
-def folder_host(mailbox, base, project, *, collection=None):
+def folder_host(mailbox, base, project, *, collection=None, collection_url=None):
     mailbox.mkdir(exist_ok=True)
     (mailbox / 'web-address-origin').write_text(base, encoding='utf-8')
     (mailbox / 'saved-project-url').write_text(project.as_uri(), encoding='utf-8')
@@ -86,6 +91,7 @@ def folder_host(mailbox, base, project, *, collection=None):
         session_type='WebFolderReopenSession',
         failure_entries=False,
         collection_root=collection,
+        collection_url=collection_url,
     )
 
 
@@ -150,6 +156,195 @@ def test_remembered_web_folder_keeps_its_own_saved_address(tmp_path, web_fixture
     assert tag_value(project, '_data_source.url') == base + '/mixed/', (
         'The recalled scan saves the first folder URL after a later search at another address'
     )
+
+
+def saved_scan_link(project):
+    if project.is_dir():
+        files = list((project / 'experiments').glob('*.edi'))
+        assert len(files) == 1, 'A saved scan has one experiment declaration for its template'
+        block = gemmi.cif.read_file(str(files[0])).sole_block()
+    else:
+        with ZipFile(project) as archive:
+            files = [
+                member
+                for member in map(PurePosixPath, archive.namelist())
+                if member.parent.name == 'experiments' and member.suffix == '.edi'
+            ]
+            assert len(files) == 1, 'The saved archive has one experiment declaration for its scan'
+            block = gemmi.cif.read_string(archive.read(files[0].as_posix()).decode()).sole_block()
+    return {key: values[0] for key, values in block.get_mmcif_category('_data_source.').items()}
+
+
+def check_original_scan_link(link, route, base, series):
+    if route == 'nexus':
+        checksum = digest(series)
+        table = f'edi-blocks/1\n{len(series)} {checksum} 4194304\n{checksum}\n'
+        assert (
+            link['url'] == base + '/series_two_theta.h5' and link['member'] == '/entry/data/I'
+        ), 'The original declaration identifies the exact web file and NeXus signal'
+        assert link['digest'] == checksum and link['bytes'] == str(len(series)), (
+            'The original web link records the independently measured file size and digest'
+        )
+        assert link['blocks'].strip().splitlines() == table.splitlines(), (
+            'The saved block table independently matches the single authored block'
+        )
+        assert link['blocks_digest'] == digest(table.encode()), (
+            'The original link binds the exact table bytes'
+        )
+    else:
+        identity = ('url', base + '/mixed/') if route == 'web' else ('collection_id', 'undo-scan')
+        assert link[identity[0]] == identity[1], (
+            'The scan keeps the selected folder or database entry'
+        )
+        assert link['digest'] == file_list_digest(PATTERNS) and link['file_count'] == '2', (
+            'The original link binds the names and bytes of both authored patterns'
+        )
+
+
+@pytest.mark.parametrize('route', ['nexus', 'web', 'database'])
+def test_undo_save_as_copy_restores_the_complete_link(tmp_path, web_fixture, route):
+    tmp_path = tmp_path.resolve()
+    base, payloads, requests, cache = web_fixture
+    collection = base + '/undo-database/'
+    series_path = '/series_two_theta.h5'
+    series = (FIXTURE / series_path.lstrip('/')).read_bytes()
+    payloads[series_path] = series
+    payloads['/undo-database/index.json'] = json.dumps({
+        'schema': 'edi-data-index/1',
+        'entries': [powder_entry('undo-scan', 'data', PATTERNS)],
+    }).encode()
+    payloads.update({f'/undo-database/data/{leaf}': body for leaf, body in PATTERNS.items()})
+
+    original = tmp_path / 'original-link'
+    copied = tmp_path / 'saved-as'
+    offline_copy = tmp_path / 'offline-copy'
+    with folder_host(tmp_path / 'editing', base, original, collection_url=collection) as qt:
+        (qt.mailbox / 'copied-project-url').write_text(copied.as_uri(), encoding='utf-8')
+        qt.check('save_linked_scan_as_copy', route)
+        link = saved_scan_link(original)
+        check_original_scan_link(link, route, base, series)
+        assert not {'url', 'collection_id'} & saved_scan_link(copied).keys(), (
+            'Save As with Copy stores a local scan without an online source'
+        )
+        shutil.copytree(copied, offline_copy)
+        qt.check('undo_linked_scan_copy')
+    assert saved_scan_link(copied) == link, (
+        'Saving after Undo records every field of the original link'
+    )
+    for tag in ('_sequential_fit.template_file', '_sequential_fit.file_pattern'):
+        assert tag_value(copied, tag) == tag_value(original, tag), (
+            'Undo preserves the saved scan template and its file selection'
+        )
+
+    shutil.rmtree(cache)
+    if route == 'nexus':
+        members = {series_path}
+    else:
+        directory = '/mixed/' if route == 'web' else '/undo-database/data/'
+        members = {directory + leaf for leaf in PATTERNS}
+    before_open = len(requests)
+    with folder_host(tmp_path / 'cold-link', base, copied, collection_url=collection) as qt:
+        qt.check('reopen_scan_after_copy_undo', route)
+    assert members <= {path for path, _ in requests[before_open:]}, (
+        'Cold opening the restored link reads every original data member from its source'
+    )
+
+    shutil.rmtree(cache)
+    payloads.clear()  # The source cannot supply any data to the saved copy.
+    before_open = len(requests)
+    with folder_host(
+        tmp_path / 'offline-copy-host', base, offline_copy, collection_url=collection
+    ) as qt:
+        qt.check('reopen_scan_after_copy_undo', route)
+    assert not members & {path for path, _ in requests[before_open:]}, (
+        'The copied scan reads every pattern without a request to its data source'
+    )
+
+
+def project_bytes(project):
+    if project.is_file():
+        return project.read_bytes()
+    return {
+        path.relative_to(project): path.read_bytes()
+        for path in project.rglob('*')
+        if path.is_file()
+    }
+
+
+def stage_relative_scan(project, source):
+    scan_project(project, template='run01.xye', pattern='*.xye')
+    source.mkdir(parents=True)
+    for leaf, body in PATTERNS.items():
+        (source / leaf).write_bytes(body)
+    analysis = project / 'analysis/analysis.edi'
+    relative = Path(os.path.relpath(source, project)).as_posix()
+    analysis.write_text(
+        analysis.read_text().replace(
+            f'_sequential_fit.data_dir {SCAN}', f'_sequential_fit.data_dir {relative}'
+        )
+    )
+
+
+@pytest.mark.parametrize('mode', ['web-folder', 'web-archive', 'relative-folder', 'in-place'])
+def test_undo_copy_save_keeps_the_last_destination(tmp_path, web_fixture, mode):
+    tmp_path = tmp_path.resolve()
+    base, _, requests, cache = web_fixture
+    in_place = mode == 'in-place'
+    archive = mode == 'web-archive'
+    route = 'local' if mode == 'relative-folder' else 'web'
+    original = tmp_path / 'original'
+    first = original if in_place else tmp_path / ('A.zip' if archive else 'A')
+    last = first if in_place else tmp_path / 'chosen' / ('B.zip' if archive else 'B')
+    last.parent.mkdir(exist_ok=True)
+    source = tmp_path / 'external' / 'patterns'
+    if route == 'local':
+        stage_relative_scan(original, source)
+    with folder_host(tmp_path / 'editing-locations', base, original) as qt:
+        (qt.mailbox / 'copied-project-url').write_text(first.as_uri(), encoding='utf-8')
+        (qt.mailbox / 'scan-save-locations.json').write_text(
+            json.dumps({
+                'inPlace': in_place,
+                'archive': archive,
+                'next': None if in_place else last.as_uri(),
+            }),
+            encoding='utf-8',
+        )
+        qt.check('save_linked_scan_as_copy', route)
+        first_bytes = None if in_place else project_bytes(first)
+        if not in_place:
+            assert first_bytes, 'The first destination contains a real saved project'
+            qt.check('move_copied_scan')
+        last_copied_bytes = project_bytes(last)
+        assert last_copied_bytes, 'The chosen destination contains a real saved copy before Undo'
+        qt.check('undo_linked_scan_copy')
+    assert project_bytes(last) != last_copied_bytes, (
+        'The ordinary Save after Undo writes the restored state to the last chosen destination'
+    )
+    if not in_place:
+        assert project_bytes(first) == first_bytes, (
+            'Every byte of the first save remains unchanged'
+        )
+    if route == 'local':
+        declaration = tag_value(last, '_sequential_fit.data_dir')
+        assert declaration is not None and not Path(declaration).is_absolute(), (
+            'The restored external scan has a relative path'
+        )
+        assert (last / declaration).resolve() == source.resolve(), (
+            'The restored relative path reaches the original source when resolved from B'
+        )
+    else:
+        check_original_scan_link(saved_scan_link(last), route, base, None)
+
+    if cache.exists():
+        shutil.rmtree(cache)
+    assert not cache.exists(), 'A fresh process reads the last destination without the old cache'
+    requests.clear()
+    with folder_host(tmp_path / 'cold-last-destination', base, last) as qt:
+        qt.check('reopen_scan_after_copy_undo', route)
+    if route == 'web':
+        assert {f'/mixed/{leaf}' for leaf in PATTERNS} <= {path for path, _ in requests}, (
+            'The fresh process reads both original web pattern bodies'
+        )
 
 
 @pytest.mark.parametrize(

@@ -21,6 +21,8 @@ namespace edi {
 /// placeholders (Parameter::placeholder) until somebody sets them.
 inline constexpr double kStartWavelength = 1.0;
 inline constexpr double kStartDtofLinear = 7000.0;
+/// A new time-of-flight experiment's starting detector angle, in degrees. A load says when a detector keeps it.
+inline constexpr double kStartTwothetaBank = 90.0;
 
 /// One value an experiment's type needs that a measured-data file cannot supply (ADR-0126 §1). A type's values are a
 /// set read from one source (an X-ray tube's lines, a bank's d-to-TOF conversion): the first is the one a calculation
@@ -33,7 +35,6 @@ struct EssentialValue {
     bool known = false;  ///< somebody set it (the user, a file, a project): present, positive and not a placeholder
     bool present = true;    ///< the experiment holds a value for it, so the popup has one to prefill
     bool optional = false;  ///< may be left empty: an X-ray tube's second line, absent for a single line
-    std::string source;     ///< the instrument file that supplied the value (ADR-0129), empty when none did
 };
 
 /// The essential values of `experiment`'s type, each with whether it is known: the wavelength of constant-wavelength
@@ -122,6 +123,20 @@ void check_load_options(const Project& project, std::size_t index, const DataLoa
 /// which shows each at its field. Each answer alone (range, reach), then the answers together (calibration_refusals).
 std::vector<std::pair<std::string, std::string>> load_option_refusals(const Project& project, std::size_t index,
                                                                       const DataLoadOptions& options);
+/// The same check for the patterns of one load, each as the load would make it: in `project` in place of the experiment
+/// of its name, or beside the others. `project` is not changed, and is copied once at most, when the first wavelength's
+/// reach is checked.
+class LoadOptionCheck {
+   public:
+    explicit LoadOptionCheck(const Project& project) : project_(project) {}
+    std::vector<std::pair<std::string, std::string>> refusals(const BraggPdExperiment& pattern, const DataLoadOptions& options);
+    std::size_t project_copies() const { return scratch_ ? 1 : 0; }
+
+   private:
+    std::string reach_refusal(const BraggPdExperiment& pattern, bool second, double value);
+    const Project& project_;
+    std::optional<Project> scratch_;
+};
 /// Applies `options` to experiment `index` of `project`, in this order: the essential values, the excluded regions,
 /// the background, the scale. Meant for the detached project a load prepares off the GUI thread; the caller publishes
 /// the result as one edit, so a refusal here (std::invalid_argument, as check_load_options) leaves the live project
