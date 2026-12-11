@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-11T09:05:20Z
+# measured_utc = 2026-12-11T15:17:42Z
 #
 # Recorded from: picker-durations.log on edi a8a833f0e (one new scoped picker node)
 # Recorded from: final.log (20 scoped catalogue fixed-point nodes; previous bank retained)
@@ -76,12 +76,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315882
+# inventory_python = 315897
 # inventory_cpp = 68
-# inventory_measured = 222295
+# inventory_measured = 222310
 # inventory_unmeasured = 93655
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119814
+# inventory_pr_python = 119829
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -312402,15 +312402,14 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.070	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_files
 0.080	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_title
 0.020	tests/test_experiment_cif_blocks.py::test_the_blocks_around_the_measurement_are_passed_over
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-yes]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-all]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-no]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-yes]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_a_new_experiment_saves_with_a_loaded_instrument
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-all]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-no]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_a_new_experiment_saves_with_a_loaded_instrument
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[lock]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[unlock]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-yes]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-all]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-no]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-yes]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_calibrated_standard_cannot_be_overwritten
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_calibrated_type_and_parameter_slots
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_existing_experiment_accepts_measured_data[constant wavelength-two_theta-PdCwlData-points0]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_existing_experiment_accepts_measured_data[time-of-flight-time_of_flight-PdTofData-points1]
@@ -312462,10 +312461,11 @@ UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_experiment_edit_surface[TofReflnData]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_instrument_cli_lists_only_the_kept_operations
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_linked_observations_remain_linked_on_save
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_calibrated_standard_cannot_be_overwritten
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_native_text_import_keeps_the_held_experiments_source[add_from_cif_path]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_native_text_import_keeps_the_held_experiments_source[add_from_cif_str]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_native_text_import_keeps_the_held_experiments_source[add_from_edi_path]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[lock]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[unlock]
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_cif_fcj_table_distinguishes_omitted_apertures_from_zero[False]
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_cif_fcj_table_distinguishes_omitted_apertures_from_zero[True]
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_cif_fcj_table_requires_both_apertures[.-asym_fcj_1]
