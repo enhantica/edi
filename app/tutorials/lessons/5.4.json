@@ -210,15 +210,8 @@
           "check": "page:analysis"
         },
         {
-          "title": "Zoom in on the magnetic peaks",
-          "page": "analysis",
-          "target": "chart.view.main",
-          "text": "Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks. The box zoom is on unless you switched to pan in the chart toolbar.",
-          "check": "zoomed:10,40"
-        },
-        {
           "title": "Compare the residuals",
-          "text": "Look at the residual from 10° to 40° again. Candidate B leaves large spikes at the magnetic peaks, up to about 1500 counts, where candidate A's residual stayed within about 175 counts.",
+          "text": "The pattern still shows 10° to 40°. Look at its residual again. Candidate B leaves large spikes at the magnetic peaks, up to about 1500 counts, where candidate A's residual stayed within about 175 counts.",
           "page": "analysis",
           "target": "chart.view.residual"
         },
