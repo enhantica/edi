@@ -555,28 +555,6 @@ private slots:
                                  60000);
         QVERIFY(project.structure_texts_made_off_gui_ > before);
     }
-    // A structure's text, which a save writes from the calculated project, is made away from the GUI thread: made in the
-    // texts' result handler before, it saved the whole project there and froze the window for 8.5 s after Fit on the
-    // 32-point WISH series.
-    void aStructureTextIsMadeAwayFromTheGuiThread() {
-        QTemporaryDir copy;
-        QVERIFY(!lbcoCopy(copy).isEmpty());
-        Session session(nullptr);
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
-        ProjectViewModel& project = *session.project();
-        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
-        const int before = project.structure_texts_made_off_gui_;
-        edi::Structure& structure = *project.project().structures[0];
-        QVERIFY(project.assign_parameter_value(structure.cell.length_a, structure.cell.length_a.value.get() + 0.01).isEmpty());
-        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
-        // The texts as a view's publication asks for them (a fit's start, a tab shown).
-        project.makeTextsLater();
-        const auto held = [&] { return project.project().structures[0]->geometry_source.get(); };
-        QTRY_VERIFY_WITH_TIMEOUT(held() != nullptr && project.structure_text_pending_.empty() &&
-                                     std::ranges::any_of(project.structure_texts_, [&](const auto& kept) { return kept.second.first == held(); }),
-                                 60000);
-        QVERIFY(project.structure_texts_made_off_gui_ > before);
-    }
     // A fit that leaves free parameters without an s.u. shows "undefined" for each, as the s.u. column and the popup read
     // it, and its results name them, saying the data cannot separate them and one should be fixed (decision
     // 2026-12-11). cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.

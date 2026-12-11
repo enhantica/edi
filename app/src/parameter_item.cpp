@@ -605,6 +605,12 @@ double ParameterItem::sliderUpper() const {
 }
 
 // A free parameter whose s.u. the last fit could not compute: NaN, or named in the fit's record (crysta's su_undefined).
+QString parameter_short_name(const edi::Parameter& parameter) {
+    if (parameter.spec == nullptr) return QString();
+    const QString uid = QStringLiteral("%1.%2").arg(QString::fromUtf8(parameter.spec->category), QString::fromUtf8(parameter.spec->name));
+    return field_title(uid, label_case(QString::fromStdString(edi::label(uid.toStdString()))));
+}
+
 bool ParameterItem::suUndefined() const {
     if (own_ != nullptr || parameter_ == nullptr || !isFree()) return false;
     const std::optional<double> su = parameter_->uncertainty.get();
@@ -612,7 +618,7 @@ bool ParameterItem::suUndefined() const {
     if (su.has_value()) return false;
     const edi::Project* project = editor_.currentProject();
     if (project == nullptr) return false;
-    const auto& undefined = project->fit_result.undefined_su;
+    const auto& undefined = project->fit_result.undefined_su_names;
     return std::find(undefined.begin(), undefined.end(), full_name_.toStdString()) != undefined.end();
 }
 

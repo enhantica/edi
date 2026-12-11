@@ -6048,6 +6048,9 @@ struct FitResultRecord {
     std::vector<std::string> start_adjustments;
     // The free parameters whose s.u. the fit could not compute, by crysta's names (`Co1.crystalaxis_x`); not saved.
     std::vector<std::string> undefined_su;
+    // The same parameters by edi's unique names (`d20.instrument_profile.broad_gauss_u`), what the fields look up; not
+    // saved, empty when crysta could not name them.
+    std::vector<std::string> undefined_su_names;
     std::optional<double> prof_wr_factor;
     // The profile and expected R factors over every fitted point, and the two with the background taken out;
     // absent in a result written before them.
