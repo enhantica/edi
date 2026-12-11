@@ -6277,6 +6277,18 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             list.write(QStringLiteral("%1\t%2\t%3\n").arg(now + 1 - first, 3, 10, QLatin1Char('0')).arg(shown.title, shown.text).toUtf8());
         shot_step_ = now;
     }
+    if (target_checked_ != card && !introduction) {
+        if (panel->property("targetMissing").toBool()) {
+            if (waited_ms > 8000) {
+                fail(QStringLiteral("tutorial %1 step %2 (%3): its control %4 is not on screen")
+                         .arg(id).arg(now + 1 - first).arg(shown.title, shown.target));
+                return;
+            }
+            QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] { tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms); });
+            return;
+        }
+        target_checked_ = card;
+    }
     if (!tutorial_fit_check(panel, now)) return;
     const QString prepared = qEnvironmentVariable("EDI_DEMO_PREPARED_PROJECT");
     if (!prepared.isEmpty() && shown.check.startsWith(QLatin1String("opened-local:"))) {
