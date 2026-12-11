@@ -595,11 +595,18 @@ steps:
     check: rows:excludedRegions.append=1
     tab: basic
   - title: End it at 12°
-    text: The new region starts at 0°. Enter `12` as its **End**, in degrees 2θ. The data start at 10°, so this region leaves
-      out the measured points from 10° to 12°.
+    text: 'The new region is empty: it starts and ends at 164.85°, where the data end. Enter `12` as its **End** first. Until
+      its start is set, the region leaves out everything above 12°.'
     page: experiment
     target: excludedRegion.end.0
     check: field:excludedRegion.end.0=12
+    tab: basic
+  - title: Start it at 0°
+    text: Enter `0` as its **Start**, in degrees 2θ. The data start at 10°, so this region leaves out the measured points
+      from 10° to 12°.
+    page: experiment
+    target: excludedRegion.start.0
+    check: field:excludedRegion.start.0=0
     tab: basic
   explain: The data start at 10°, so this region leaves out the 41 measured points from 10° to 12°. Here they are left out
     to show what an exclusion does. In your own data, exclude a range the model cannot describe, such as a peak from the sample
@@ -621,22 +628,14 @@ steps:
     target: excludedRegions.append
     check: rows:excludedRegions.append=2
     tab: basic
-  - title: Start it at 100° for now
-    text: The new region copies 12° to 12°. Enter `100` as its **Start**. The app undoes an edit that leaves no point to calculate,
-      so the region's ends move in steps that always leave some.
-    page: experiment
-    target: excludedRegion.start.1
-    check: field:excludedRegion.start.1=100
-    tab: basic
   - title: End it at 180°
-    text: Enter `180` as its **End**. The region now leaves out everything from 100° for a moment.
+    text: The new region is again empty, at the end of the data. Enter `180` as its **End**.
     page: experiment
     target: excludedRegion.end.1
     check: field:excludedRegion.end.1=180
     tab: basic
   - title: Start it at 165°
-    text: Enter `165` as its **Start**. The region now covers 165° to 180° and the rest of the calculated curve comes back.
-      The data end at 164.85°, so this region holds no measured points.
+    text: Enter `165` as its **Start**. The region covers 165° to 180°. The data end at 164.85°, so it holds no measured points.
     page: experiment
     target: excludedRegion.start.1
     check: field:excludedRegion.start.1=165
