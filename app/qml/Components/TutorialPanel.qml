@@ -2725,7 +2725,8 @@ Popup {
             const usedWidth = Math.min(rect.width, Math.ceil(heading.contentWidth + heading.leftPadding + heading.rightPadding));
             controls.push({
                 name: "project.name",
-                rect: Qt.rect(rect.x, rect.y, usedWidth, rect.height)
+                rect: Qt.rect(rect.x, rect.y, usedWidth, rect.height),
+                yields: true
             });
         }
         // The assistant replaces the visible sidebar, but the workflow below it remains laid out.
@@ -2742,7 +2743,8 @@ Popup {
                     continue;
                 controls.push({
                     name,
-                    rect
+                    rect,
+                    yields: true
                 });
             }
         }
@@ -2756,7 +2758,8 @@ Popup {
                 if (!coveredByAssistant(rect))
                     controls.push({
                         name: label.objectName || label.text,
-                        rect
+                        rect,
+                        yields: true
                     });
             }
         }
@@ -2948,6 +2951,7 @@ Popup {
             if (!best || (difference >= 0 && rank[difference] < bestRank[difference])) {
                 candidate.covered = covered;
                 candidate.tier = tier;
+                candidate.overControls = overControls;
                 best = candidate;
                 bestRank = rank;
             }
@@ -3039,6 +3043,8 @@ Popup {
     property string targetHelp: ""
     // The step's control is not on screen; the walk of the lessons stops there (DemoDriver).
     property bool targetMissing: false
+    // The card lies over controls this step does not use, so that it can point at its target.
+    property bool yielded: false
     property string inspectedControls: ""
     property string inspectedArrowClamp: ""
     property int draggedStep: -1
@@ -3089,7 +3095,7 @@ Popup {
         const outer = ItemLocator.sceneRect(pointer.parent);
         const window = Overlay.overlay.Window.window;
         const protectedRects = panel.introducing ? [] : panel.protectedControls(window, panel.placedTarget);
-        const covered = protectedRects.filter(entry => panel.intersects(entry.rect, outer)).map(entry => `the card covers ${entry.name}`);
+        const covered = protectedRects.filter(entry => !(panel.yielded && entry.yields) && panel.intersects(entry.rect, outer)).map(entry => `the card covers ${entry.name}`);
         for (const name of panel.current.reads ?? []) {
             const control = panel.locate(name, false);
             const rect = control && panel.onCurrentTabs(control) && ItemLocator.shown(control) ? ItemLocator.visibleRect(panel.visualTarget(control)) : null;
@@ -3238,6 +3244,24 @@ Popup {
                     if (candidate.covered === 0 && candidate.side && candidate.tier === 0)
                         break;
                 }
+            }
+        }
+        panel.yielded = false;
+        if (item && !panel.introducing && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
+            // Better over a toolbar, filter or label this step does not use than away from the target without an arrow.
+            const firm = keepClear.filter(entry => !entry.yields);
+            const yielding = controls.concat(keepClear.filter(entry => entry.yields).map(entry => entry.rect));
+            let nearest = null;
+            for (const candidateWidth of [preferredWidth].concat([32, 20, 36, 16].map(size => size * em))) {
+                const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, panel.heightAtWidth(candidateWidth));
+                if (candidate?.side && candidate.covered === 0 && (!nearest || candidate.tier < nearest.tier || (candidate.tier === nearest.tier && candidate.overControls < nearest.overControls))) {
+                    nearest = candidate;
+                    cardWidth = candidateWidth;
+                }
+            }
+            if (nearest) {
+                position = nearest;
+                panel.yielded = true;
             }
         }
         const compact = item && !position ? panel.fitBesideTarget(r, width, height, preferredWidth) : null;
