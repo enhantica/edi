@@ -114,6 +114,7 @@
         {
           "tab": "sideBar.tab.extras",
           "groups": [
+            "group.peak_profile",
             "group.absorption",
             "group.preferred_orientation",
             "group.scattering_source"
