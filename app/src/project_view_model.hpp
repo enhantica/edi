@@ -1850,6 +1850,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<int> loads;
     };
     std::optional<EditCalculation> edit_calculation_;
+    // A change whose calculation refused, until its queued reversal runs or the user's Undo takes it back first.
+    std::optional<EditCalculation> refused_edit_;
+    std::uint64_t refused_serial_ = 0;
     std::size_t action_undo_base_ = 0;
     bool calculation_refused_ = false;
     void undoRefusedEdit(const EditCalculation& edit, const QString& reason);

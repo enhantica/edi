@@ -12060,10 +12060,18 @@ void ProjectViewModel::undo() {
     // The change whose calculation is still due is the step going back: set aside, so the edit that puts the step
     // back does not count it as an earlier action's, which would end its loads as loaded.
     std::optional<EditCalculation> due;
-    if (edit_calculation_ && depth == edit_calculation_->undo_base + 1) due = std::exchange(edit_calculation_, std::nullopt);
-    // A refused Undo, whichever way it returns, leaves it waiting for its calculation.
-    const auto keep_due = qScopeGuard([self, &due] {
-        if (self && due && !self->edit_calculation_) self->edit_calculation_ = std::move(due);
+    bool refused = false;  // its calculation refused, and its reversal is queued
+    if (edit_calculation_ && depth == edit_calculation_->undo_base + 1) {
+        due = std::exchange(edit_calculation_, std::nullopt);
+    } else if (refused_edit_ && depth == refused_edit_->undo_base + 1) {
+        due = std::exchange(refused_edit_, std::nullopt);
+        refused = true;
+    }
+    // A refused Undo, whichever way it returns, leaves it waiting for its calculation or its reversal.
+    const auto keep_due = qScopeGuard([self, &due, refused] {
+        if (!self || !due) return;
+        auto& held = refused ? self->refused_edit_ : self->edit_calculation_;
+        if (!held) held = std::move(due);
     });
     bool undone = false;
     QString edited;  // a Text-tab apply's file, when that is what goes back
@@ -13298,10 +13306,15 @@ void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QStrin
     // own goes back, and only if nothing changed the project since; otherwise the chart says why it is empty.
     const QPointer<ProjectViewModel> self(this);
     const quint64 revision = revision_;
+    refused_edit_ = edit;
+    const std::uint64_t serial = ++refused_serial_;
     QMetaObject::invokeMethod(
         this,
-        [self, edit, reason, revision] {
+        [self, edit, reason, revision, serial] {
             if (!self || self->retired_) return;
+            // The user's Undo took the change back first and ended its loads.
+            if (self->refused_serial_ == serial && !self->refused_edit_) return;
+            if (self->refused_serial_ == serial) self->refused_edit_.reset();
             // The project changed since, so the load stays: its data are in the project.
             if (self->revision_ != revision || self->undo_history_.size() != edit.undo_base + 1) {
                 self->settleLoads(edit.loads, true);

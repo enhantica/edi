@@ -1,4 +1,4 @@
-"""Calc output keeps its inputs intact and publishes the completed calculation."""
+"""Calc and fit output preserve their inputs and require a new destination."""
 
 import errno
 import os
@@ -41,11 +41,23 @@ def _snapshot(path):
     return path.read_bytes() if path.is_file() else None
 
 
-def _calc(source, output=None):
-    args = ['calc', str(source), '--threads', '2']
+def _run(command, source, output=None):
+    args = [command, str(source), '--threads', '2']
     if output is not None:
         args += ['--output', str(output)]
     return cli.main(args)
+
+
+def _calc(source, output=None):
+    return _run('calc', source, output)
+
+
+@pytest.fixture
+def refuse_before_fit(monkeypatch):
+    def unexpected_fit(*_args, **_kwargs):
+        raise ValueError('The solver must not run when opening its output is refused')
+
+    monkeypatch.setattr(cli, '_fit', unexpected_fit)
 
 
 def _zip(project, archive):
@@ -78,7 +90,7 @@ def _symlink(target, name):
         'existing-archive',
     ],
 )
-def test_calc_output_refuses_unsafe_targets(tmp_path, case):
+def test_calc_output_refuses_unsafe_targets(tmp_path, case, capsys):
     project = source = _powder(tmp_path / 'source')
     parent_alias = None
     if case == 'same-folder':
@@ -111,6 +123,7 @@ def test_calc_output_refuses_unsafe_targets(tmp_path, case):
     before_source, before_output = _snapshot(source), _snapshot(output)
     before_project = _snapshot(project)
     result = _calc(source, output)
+    assert str(output) in capsys.readouterr().err, 'The refusal must name the supplied output path'
     assert _snapshot(source) == before_source, 'Refusal must preserve the input path and content'
     assert _snapshot(output) == before_output, (
         'Refusal must preserve the destination type and bytes'
@@ -137,14 +150,19 @@ def _cell_a(project):
     return float(match[1])
 
 
-def test_calc_output_keeps_external_measurements_at_final_depth(tmp_path):
-    source = _powder(tmp_path / 'source')
-    data = tmp_path / 'measurements' / 'east.xye'
-    data.parent.mkdir()
+def _link_measurements(source, data):
+    data.parent.mkdir(parents=True)
     data.write_text(''.join(f'{x} {y} 1\n' for x, y in zip(GRID, OBSERVED, strict=True)))
     bank = source / BANK
     body = bank.read_text().split('loop_\n_data.time_of_flight\n', 1)[0]
-    bank.write_text(body + '_data_source.path ../measurements/east.xye\n')
+    link = data.relative_to(source.parent).as_posix()
+    bank.write_text(body + f'_data_source.path ../{link}\n')
+
+
+def test_calc_output_keeps_external_measurements_at_final_depth(tmp_path):
+    source = _powder(tmp_path / 'source')
+    data = tmp_path / 'measurements' / 'east.xye'
+    _link_measurements(source, data)
     before = _snapshot(source), data.read_bytes()
     output = tmp_path / 'runs' / 'today' / 'kept'
 
@@ -216,9 +234,9 @@ def test_calc_output_uses_authored_precision_and_saves_rounded_values(tmp_path):
     assert _snapshot(source) == before, 'Calculating a copy must preserve the authored input files'
 
 
-def test_calc_output_reuses_existing_folder_from_one_snapshot(tmp_path, monkeypatch):
+def test_new_calc_output_uses_one_source_snapshot(tmp_path, monkeypatch):
     source = _powder(tmp_path / 'source', cell='3.1', background='7')
-    output = _powder(tmp_path / 'output', cell='3.2', background='8')
+    output = tmp_path / 'output'
     calculate = edi.Analysis.calculate
     later_cell = '5.002'
     edits = []
@@ -232,21 +250,125 @@ def test_calc_output_reuses_existing_folder_from_one_snapshot(tmp_path, monkeypa
         edits.append(_cell_a(source))
 
     monkeypatch.setattr(edi.Analysis, 'calculate', edit_source_after_calculation)
-    assert _calc(source, output) == 0, 'Calc must replace an existing project output folder'
+    assert _calc(source, output) == 0, 'Calc must publish to the new output folder'
     assert edits == [float(later_cell)], 'The source edit must reach disk after the calculation'
     assert _series(output / BANK) == [(i, x, 7) for i, x in enumerate(GRID, 1)], (
-        'The replacement must contain the series from the loaded model'
+        'The output must contain the series from the loaded model'
     )
     assert _cell_a(output) == 3.1, 'The published model must come from the same source snapshot'
     assert _cell_a(source) == float(later_cell), 'Publishing must preserve the later source edit'
 
 
-def test_calc_output_rolls_back_existing_folder_on_publication_failure(tmp_path, monkeypatch):
+@pytest.mark.parametrize('command', ['calc', 'fit'])
+@pytest.mark.parametrize(
+    'kind', ['file', 'archive', 'empty', 'occupied', 'project', 'dangling-link']
+)
+@pytest.mark.usefixtures('refuse_before_fit')
+def test_output_refuses_an_existing_destination(tmp_path, command, kind, capsys):
+    source = _powder(tmp_path / 'source')
+    output = tmp_path / 'previous'
+    if kind == 'file':
+        output.write_bytes(b'Previous result\n')
+    elif kind == 'archive':
+        output = _zip(source, output.with_suffix('.zip'))
+    elif kind == 'project':
+        _powder(output, cell='3.2', background='8')
+    elif kind == 'dangling-link':
+        _symlink(tmp_path / 'missing', output)
+    else:
+        output.mkdir()
+        if kind == 'occupied':
+            (output / 'notes.txt').write_bytes(b'Previous notes\n')
+
+    before = _snapshot(tmp_path)
+    result = _run(command, source, output)
+    assert _snapshot(tmp_path) == before, (
+        'Refusal must preserve the inputs and existing destination'
+    )
+    assert result != 0, 'An existing destination must be refused'
+    assert str(output) in capsys.readouterr().err, 'The refusal must name the supplied output path'
+
+
+def test_calc_refuses_existing_output_for_a_single_crystal(tmp_path, capsys):
+    fixture = Path(__file__).parents[2] / 'fixtures' / 'fittability' / 'projects' / 'single'
+    source = shutil.copytree(fixture, tmp_path / 'source')
+    output = tmp_path / 'previous'
+    output.write_bytes(b'Previous result\n')
+    before = _snapshot(tmp_path)
+
+    result = _calc(source, output)
+    assert _snapshot(tmp_path) == before, 'Refusal must preserve the reflections and destination'
+    assert result != 0, 'An explicit calc output must be new even for a single-crystal project'
+    assert str(output) in capsys.readouterr().err, 'The refusal must name the supplied output path'
+
+
+@pytest.mark.parametrize('command', ['calc', 'fit'])
+@pytest.mark.usefixtures('refuse_before_fit')
+def test_output_refuses_a_project_holding_source_measurements(tmp_path, command, capsys):
+    source = _powder(tmp_path / 'source', cell='3.1', background='7')
+    output = _powder(tmp_path / 'previous', cell='3.2', background='8')
+    data = output / 'measurements' / 'east.xye'
+    _link_measurements(source, data)
+    measured = edi.Project.load(source).experiments['east'].data
+    assert (tuple(measured.axis()), tuple(measured.intensity_meas)) == (GRID, OBSERVED), (
+        'The source must read its measurements from inside the existing output project'
+    )
+    before = _snapshot(tmp_path)
+
+    result = _run(command, source, output)
+    assert _snapshot(tmp_path) == before, (
+        'Refusal must keep the entire destination, source project and linked measurement'
+    )
+    assert result != 0, 'An existing project folder must be refused'
+    assert str(output) in capsys.readouterr().err, 'The refusal must name the supplied output path'
+    measured = edi.Project.load(source).experiments['east'].data
+    assert (tuple(measured.axis()), tuple(measured.intensity_meas)) == (GRID, OBSERVED), (
+        'The source must reopen with the same linked observations after refusal'
+    )
+
+
+@pytest.mark.parametrize('command', ['calc', 'fit'])
+@pytest.mark.parametrize('kind', ['file', 'empty', 'occupied'])
+@pytest.mark.usefixtures('refuse_before_fit')
+def test_output_refuses_a_destination_created_during_the_run(
+    tmp_path, monkeypatch, capsys, command, kind
+):
+    source = _powder(tmp_path / 'source')
+    output = tmp_path / 'output'
+    before_source = _snapshot(source)
+    method = '_write_series' if command == 'calc' else '_make_parents'
+    finish = getattr(cli, method)
+    created = []
+
+    def finish_with_competing_output(*args, **kwargs):
+        result = finish(*args, **kwargs)
+        assert not output.exists(), 'The destination must remain absent until the competing write'
+        if kind == 'file':
+            output.write_bytes(b'Arrived during the run\n')
+        else:
+            output.mkdir()
+            if kind == 'occupied':
+                (output / 'notes.txt').write_bytes(b'Arrived during the run\n')
+        created.append(_snapshot(output))
+        return result
+
+    monkeypatch.setattr(cli, method, finish_with_competing_output)
+    result = _run(command, source, output)
+    assert len(created) == 1, 'The destination must remain absent until the competing write'
+    assert _snapshot(output) == created[0], 'The destination created during the run must survive'
+    assert result != 0, 'Publication must refuse a destination created during the run'
+    assert str(output) in capsys.readouterr().err, 'The late refusal must name the output path'
+    assert _snapshot(source) == before_source, 'The late refusal must preserve all source inputs'
+    assert {path.name for path in tmp_path.iterdir()} == {'source', 'output'}, (
+        'The late refusal must remove private staging files'
+    )
+
+
+def test_calc_output_cleans_staging_on_failed_publication(tmp_path, monkeypatch):
     banks = ('east', 'west')
     source = _powder(tmp_path / 'source', cell='3.1', background='7', banks=banks)
-    output = _powder(tmp_path / 'output', cell='3.2', background='8', banks=banks)
-    assert _calc(output) == 0, 'The prior destination must contain a complete calculated snapshot'
-    before_source, before_output = _snapshot(source), _snapshot(output)
+    output = tmp_path / 'output'
+    before_source = _snapshot(source)
     bank_paths = {output / 'experiments' / f'{name}.edi' for name in banks}
     published_banks = set()
     refused = []
@@ -278,12 +400,10 @@ def test_calc_output_rolls_back_existing_folder_on_publication_failure(tmp_path,
         if not refused or failure is not refused[0]:
             raise
         result = 1
-    assert refused, 'The injected failure must reach a rename into the existing destination'
+    assert refused, 'The injected failure must reach publication into the new destination'
     assert result != 0, 'Calc must report the publication failure'
-    assert _snapshot(output) == before_output, (
-        'A failed publish must preserve the previous snapshot'
-    )
+    assert not output.exists(), 'A failed publish must leave no partial output'
     assert _snapshot(source) == before_source, 'A failed publish must preserve the source'
-    assert {path.name for path in tmp_path.iterdir()} == {'source', 'output'}, (
-        'A failed publish must remove its private staging and backup folders'
+    assert {path.name for path in tmp_path.iterdir()} == {'source'}, (
+        'A failed publish must remove its private staging folder'
     )

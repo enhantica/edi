@@ -697,6 +697,66 @@ private slots:
         QVERIFY(project.project().experiments[0]->calculation_only);
         QTRY_COMPARE_WITH_TIMEOUT(filesUnder(dir.path()), before, 10000);
     }
+    void undoBeforeTheRefusalIsTakenBackEndsTheLoad_data() {
+        undoBeforeTheFirstCalculationEndsTheLoad_data();
+    }
+    void undoBeforeTheRefusalIsTakenBackEndsTheLoad() {
+        QFETCH(int, kind);
+        QTemporaryDir dir;
+        QVERIFY2(dir.isValid(), "The refusing project needs a separate folder");
+        if (const QString failed = refusingSimulationCopy(dir.path()); !failed.isEmpty()) QFAIL(qPrintable(failed));
+        QTemporaryDir data;
+        QVERIFY2(data.isValid(), "The incoming files must live outside the project");
+        const QString pattern = QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye";
+        const QString first = data.filePath(QStringLiteral("a.xye"));
+        const QString second = data.filePath(QStringLiteral("b.xye"));
+        QVERIFY2(QFile::copy(pattern, first), "The first measured input must be available");
+        QVERIFY2(QFile::copy(pattern, second), "The second measured input must be available");
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        const QStringList before = filesUnder(dir.path());
+        const auto mode = edi::effective_fitting_mode(project.project());
+        const std::size_t steps = project.undo_history_.size();
+        QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
+        bool queued = false;
+        bool tookBackLoad = false;
+        bool sawOwnedCopy = false;
+        const QMetaObject::Connection undo = QObject::connect(&project, &ProjectViewModel::recalculated, &project, [&] {
+            const auto* model = project.experimentModels().value(0);
+            if (queued || !model || model->pattern()->calculationError().isEmpty() ||
+                project.undo_history_.size() != steps + 1) return;
+            queued = true;
+            // The UI can queue Undo on the published result before the automatic reversal is queued.
+            QMetaObject::invokeMethod(&project, [&] {
+                if (!settled.isEmpty() || project.undo_history_.size() != steps + 1) return;
+                sawOwnedCopy = filesUnder(dir.path()) != before;
+                project.undo();
+                tookBackLoad = project.undo_history_.size() == steps;
+            }, Qt::QueuedConnection);
+        });
+        const QList<QUrl> files{QUrl::fromLocalFile(first), QUrl::fromLocalFile(second)};
+        const bool started = kind == 0 ? project.loadData(0, QUrl::fromLocalFile(pattern))
+                                       : project.loadDatasets(project.experimentModels().value(0), files, kind == 2, kind == 2, {});
+        const int load = project.startedDataLoad();
+        QVERIFY2(started && load > 0, "The measured load must start with its own receipt");
+        const bool reportedLoaded = wait_for_load_answered(project, started, true, 60000);
+        QObject::disconnect(undo);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCoreApplication::processEvents();
+        QVERIFY2(tookBackLoad, "Manual Undo must reverse the step after refusal and before automatic reversal");
+        QVERIFY2(kind != 2 || sawOwnedCopy, "The copied-file case must see the owned files before Undo");
+        QCOMPARE(settled.size(), 1);
+        QCOMPARE(settled.at(0).at(0).toInt(), load);
+        QVERIFY2(!reportedLoaded && !settled.at(0).at(1).toBool(),
+                 "Undo of a refused load must settle that receipt as not loaded");
+        QCOMPARE(project.undo_history_.size(), steps);
+        QCOMPARE(project.project().experiments.size(), std::size_t(1));
+        QCOMPARE(edi::effective_fitting_mode(project.project()), mode);
+        QVERIFY2(project.project().experiments[0]->calculation_only, "Undo must restore the simulation");
+        QTRY_COMPARE_WITH_TIMEOUT(filesUnder(dir.path()), before, 10000);
+    }
     // A structure view switched while a fit publishes without the structure's geometry draws that structure's last
     // frame, shown as not current, and the next publication makes it current (before, the switch showed an empty view
     // that stayed empty after switching back).
