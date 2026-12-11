@@ -122,11 +122,10 @@ std::string display_text(std::string_view uid, double value, std::string_view va
 std::string shown_text(std::string_view uid, double value, std::string_view variant = {}, bool display = true);
 /// A stored value as an editor starts from it: the fewest digits, 15 to 17, that read back the same number.
 std::string edit_text(double value);
-/// The one text every surface shows for a value the data leave undefined: an s.u. the fit cannot compute, an agreement
-/// factor over no merged group.
-inline constexpr std::string_view kUndefinedValue = "undefined";
+/// What every surface shows for an agreement factor the data leave undefined, as over no merged group (ADR-0095).
+inline constexpr std::string_view kNoValue = "—";
 /// A statistic of item `uid` as a summary line shows it: the number by its dictionary format with the item's units
-/// ("1.23 %"), or kUndefinedValue when it has no finite value.
+/// ("1.23 %"), or kNoValue when it has no finite value.
 std::string statistic_text(std::string_view uid, std::optional<double> value, std::string_view variant = {});
 /// A single crystal's reflection as its chart's hover reads it (edi ADR-0049): its Miller indices, the measured value
 /// with its s.u. by `su_rule` (alone, by its format, without one) and the calculated value by its format, each named by
