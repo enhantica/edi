@@ -17,6 +17,7 @@ inline QString irrep_label(QString text) {
         const QString unavailable =
             QCoreApplication::translate("IrrepLabels", "Label unavailable");
         text.replace(unpublished, unavailable);
+        text.replace(unavailable + QLatin1Char('('), unavailable + QStringLiteral(" ("));
         if (text.contains(QLatin1Char('~'))) return unavailable;
     }
     text.replace(QStringLiteral("GM"), QStringLiteral("Γ"))
