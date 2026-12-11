@@ -32,6 +32,9 @@ namespace {
 
 // Files read per background turn: few enough that the views fill in steadily, many enough to keep the turns cheap.
 constexpr std::size_t kBatch = 8;
+// A second batch is read while the first waits for the GUI thread to take it: a view drawing every delivery would
+// otherwise pace the reads.
+constexpr int kBatchesOut = 2;
 // The datasets read before any view has asked for its own: an even sample, enough for Stacked's most curves and a first
 // Map, after which each view asks for what it shows.
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
@@ -515,7 +518,7 @@ void ScanViewModel::start() {
     }
     started_ = true;
     stop_ = std::make_shared<std::atomic<bool>>(false);
-    reading_ = false;
+    batches_out_ = 0;
     reading_patterns_ = 0;
     planReads();
     readNext();
@@ -527,7 +530,7 @@ void ScanViewModel::resetReads() {
     value_reading_.assign(units(), false);
     requests_.clear();
     queue_.clear();
-    reading_ = false;
+    batches_out_ = 0;
     reading_patterns_ = 0;
     values_known_ = 0;
     value_queue_.clear();
@@ -654,7 +657,7 @@ void ScanViewModel::stop() {
 }
 
 void ScanViewModel::readNext() {
-    if (reading_ || !started_ || (stop_ && stop_->load()) || shown_.empty()) {
+    if (batches_out_ >= kBatchesOut || !started_ || (stop_ && stop_->load()) || shown_.empty()) {
         return;
     }
     std::vector<Unit> chosen_units;
@@ -673,7 +676,7 @@ void ScanViewModel::readNext() {
             chosen_units.push_back({unit, false, with_value});
         }
     }
-    reading_patterns_ = static_cast<int>(chosen_units.size());
+    reading_patterns_ += static_cast<int>(chosen_units.size());
     // The last missing coordinate taken from the session here places the rows now: no delivery will see it arrive.
     if (took_at_admission && values_known_ == count()) {
         placeRows();
@@ -695,7 +698,7 @@ void ScanViewModel::readNext() {
     if (chosen_units.empty()) {
         return;
     }
-    reading_ = true;
+    ++batches_out_;
     const QPointer<ScanViewModel> self(this);
     const std::uint64_t generation = generation_;
     const std::shared_ptr<std::atomic<bool>> stop = stop_;
@@ -808,13 +811,15 @@ void ScanViewModel::readNext() {
             },
             Qt::QueuedConnection);
     });
+    readNext();  // the other batch, while this one is read
 }
 
 // A batch's reads, in scan order from `first`: each dataset keeps its points, placed on the axis shown, and the x range
 // grows to hold them.
 void ScanViewModel::deliver(const std::vector<Unit>& units, std::vector<Read>& done) {
-    reading_ = false;
-    reading_patterns_ = 0;
+    batches_out_ = std::max(0, batches_out_ - 1);
+    const auto patterns = std::ranges::count_if(units, [](const Unit& unit) { return !unit.value_only; });
+    reading_patterns_ = std::max(0, reading_patterns_ - static_cast<int>(patterns));
     const bool values_were_known = values_known_ == count();
     for (std::size_t i = 0; i < done.size() && i < units.size(); ++i) {
         Read& read = done[i];

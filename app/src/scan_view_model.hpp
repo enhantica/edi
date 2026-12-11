@@ -306,9 +306,9 @@ class ScanViewModel : public QObject {
     std::map<const void*, std::vector<std::size_t>> requests_;
     std::set<const void*> shown_;  // the views that show the scan now: nothing is read while there are none  // a view has asked since the reads were last reset: no request then means all are hidden
     std::deque<std::size_t> queue_;  // patterns to read, in order
-    bool reading_ = false;           // a batch is out
+    int batches_out_ = 0;            // batches being read
     int pending_ = 0;
-    int reading_patterns_ = 0;  // patterns in the batch out
+    int reading_patterns_ = 0;  // patterns in the batches out
     int values_known_ = 0;  // datasets whose scan value was looked for (read whole or for the value alone)
     std::vector<bool> value_seen_;
     std::deque<std::size_t> value_queue_;  // the files whose scan value the rows' placement still needs
