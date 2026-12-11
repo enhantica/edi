@@ -182,6 +182,8 @@ public:
     Q_INVOKABLE void reset();
     /// The load window closed: the searches and downloads in flight neither write nor report.
     Q_INVOKABLE void cancelLoads();
+    /// The number of the current request: a new search, a source or kind change, Clear and Cancel each change it.
+    Q_INVOKABLE int generation() const { return generation_; }
     /// The next chunk of a long answer (also the retry after a failed one); nothing while one is loading.
     Q_INVOKABLE void loadMore();
     /// Reads the chosen collection's index ahead of a search, so the selectors (radiation, technique) offer its values.

@@ -55,7 +55,8 @@ QtObject {
     }
 
     // Downloaded structures and experiments are read on a worker first, so the window shows the reading and Cancel drops
-    // it with the project unchanged; `load` then adds what was read.
+    // it with the project unchanged; `load` then adds what was read. The read belongs to the request that downloaded the
+    // files: a new search, a source or kind change, Clear or another load drops it.
     property var readFiles: null
     function readThen(kind, files, structures, load) {
         const project = delivery.project;
@@ -67,8 +68,16 @@ QtObject {
         delivery.readFiles = {
             request: request,
             project: project,
+            generation: delivery.search.generation(),
             load: load
         };
+    }
+    readonly property Connections replaced: Connections {
+        target: delivery.readFiles !== null ? delivery.search : null
+        function onBusyChanged() {
+            if (delivery.search.busy)
+                delivery.forget();
+        }
     }
     readonly property Connections readAnswer: Connections {
         target: delivery.readFiles !== null ? delivery.readFiles.project : null
@@ -77,7 +86,7 @@ QtObject {
             if (read === null || request !== read.request)
                 return;
             delivery.readFiles = null;
-            if (delivery.active && read.project === delivery.project)
+            if (delivery.active && read.project === delivery.project && read.generation === delivery.search.generation())
                 read.load();
             read.project.forgetReadDownloads();
         }
