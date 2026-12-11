@@ -5,7 +5,7 @@
 # Fit the amino-sulfonic acid taurine to six time-of-flight neutron single-crystal datasets from
 # SENJU at J-PARC together, each reflection measured at its own wavelength.
 #
-# It opens the catalogue case `sc-neut-tof_taurine-senju`: the same project the
+# It builds the catalogue case `sc-neut-tof_taurine-senju` step by step: the same project the
 # command line fits and the app's Examples open. Banks 2 to 6 share bank 1's three extinction
 # terms.
 
@@ -16,31 +16,148 @@
 import easydiffraction as edi
 
 # %% [markdown]
-# ## Load the project
+# ## Define the project
 #
-# Open the catalogue project and identify the banks inside its one experiment.
-#
-# SENJU holds six bank datasets. Bank 1's three extinction coefficients are shared
-# across all six banks, which keep their own scales and reflection data.
+# A new project is empty: it holds no structure and no experiment until you add them. The joint
+# fitting mode fits every experiment at once, against one set of structures.
 
 # %%
-project_path = edi.download_data('sc-neut-tof_taurine-senju', destination='data')
-project = edi.Project.load(project_path)
+project = edi.Project(name='sc-neut-tof_taurine-senju')
+project.analysis.fitting_mode = 'joint'
 
+# %% [markdown]
+# ## Define the structure
+#
+# Load the structure from EasyDiffraction's collection. Its CIF gives the space group, the cell and
+# the atom sites.
+
+# %%
+path = edi.download_data('sc-neut-tof_taurine-senju-taurine', destination='data')
+project.structures.add_from_cif_path(path)
 structure = project.structures['taurine']
-senju = project.experiments['senju']
-senju_1, *_ = senju.datasets
 
 # %%
 project.display.structure('taurine')
-project.display.pattern('senju_1')
 
 # %% [markdown]
-# Start with the loaded values and hold the free parameters. Release them in stages below.
+# ## Define the experiments
+#
+# Create the six experiments from their measured data in EasyDiffraction's collection, then
+# describe each one's instrument, peak profile, background and the structures it links.
 
 # %%
-for parameter in project.free_parameters:
-    parameter.free = False
+data_path = edi.download_data('sc-neut-tof_taurine-senju-senju_1-data', destination='data')
+project.experiments.add_from_data_path(
+    name='senju_1',
+    data_path=data_path,
+    sample_form='single crystal',
+    beam_mode='time-of-flight',
+    radiation_probe='neutron',
+    scattering_type='bragg',
+)
+senju_1 = project.experiments['senju_1']
+senju_1.neutron_scattering_length = 'sears1992'
+senju_1.extinction.type = 'larson-anisotropic'
+senju_1.instrument.name = 'SENJU'
+senju_1.instrument.facility = 'J-PARC'
+senju_1.linked_structures.create(structure_id='taurine', scale=2.762)
+
+# %%
+data_path = edi.download_data('sc-neut-tof_taurine-senju-senju_2-data', destination='data')
+project.experiments.add_from_data_path(
+    name='senju_2',
+    data_path=data_path,
+    sample_form='single crystal',
+    beam_mode='time-of-flight',
+    radiation_probe='neutron',
+    scattering_type='bragg',
+)
+senju_2 = project.experiments['senju_2']
+senju_2.neutron_scattering_length = 'sears1992'
+senju_2.extinction.type = 'larson-anisotropic'
+senju_2.instrument.name = 'SENJU'
+senju_2.instrument.facility = 'J-PARC'
+senju_2.linked_structures.create(structure_id='taurine', scale=3.829)
+
+# %%
+data_path = edi.download_data('sc-neut-tof_taurine-senju-senju_3-data', destination='data')
+project.experiments.add_from_data_path(
+    name='senju_3',
+    data_path=data_path,
+    sample_form='single crystal',
+    beam_mode='time-of-flight',
+    radiation_probe='neutron',
+    scattering_type='bragg',
+)
+senju_3 = project.experiments['senju_3']
+senju_3.neutron_scattering_length = 'sears1992'
+senju_3.extinction.type = 'larson-anisotropic'
+senju_3.instrument.name = 'SENJU'
+senju_3.instrument.facility = 'J-PARC'
+senju_3.linked_structures.create(structure_id='taurine', scale=3.211)
+
+# %%
+data_path = edi.download_data('sc-neut-tof_taurine-senju-senju_4-data', destination='data')
+project.experiments.add_from_data_path(
+    name='senju_4',
+    data_path=data_path,
+    sample_form='single crystal',
+    beam_mode='time-of-flight',
+    radiation_probe='neutron',
+    scattering_type='bragg',
+)
+senju_4 = project.experiments['senju_4']
+senju_4.neutron_scattering_length = 'sears1992'
+senju_4.extinction.type = 'larson-anisotropic'
+senju_4.instrument.name = 'SENJU'
+senju_4.instrument.facility = 'J-PARC'
+senju_4.linked_structures.create(structure_id='taurine', scale=2.809)
+
+# %%
+data_path = edi.download_data('sc-neut-tof_taurine-senju-senju_5-data', destination='data')
+project.experiments.add_from_data_path(
+    name='senju_5',
+    data_path=data_path,
+    sample_form='single crystal',
+    beam_mode='time-of-flight',
+    radiation_probe='neutron',
+    scattering_type='bragg',
+)
+senju_5 = project.experiments['senju_5']
+senju_5.neutron_scattering_length = 'sears1992'
+senju_5.extinction.type = 'larson-anisotropic'
+senju_5.instrument.name = 'SENJU'
+senju_5.instrument.facility = 'J-PARC'
+senju_5.linked_structures.create(structure_id='taurine', scale=2.739)
+
+# %%
+data_path = edi.download_data('sc-neut-tof_taurine-senju-senju_6-data', destination='data')
+project.experiments.add_from_data_path(
+    name='senju_6',
+    data_path=data_path,
+    sample_form='single crystal',
+    beam_mode='time-of-flight',
+    radiation_probe='neutron',
+    scattering_type='bragg',
+)
+senju_6 = project.experiments['senju_6']
+senju_6.neutron_scattering_length = 'sears1992'
+senju_6.extinction.type = 'larson-anisotropic'
+senju_6.instrument.name = 'SENJU'
+senju_6.instrument.facility = 'J-PARC'
+senju_6.linked_structures.create(structure_id='taurine', scale=2.936)
+
+# %% [markdown]
+# Bank 1's three extinction terms are shared: each has one value for all six banks, refined
+# against every bank's reflections. Sharing adds no constraint.
+
+# %%
+senju_1.extinction.coefficient_11.shared = True
+senju_1.extinction.coefficient_22.shared = True
+senju_1.extinction.coefficient_33.shared = True
+
+# %%
+project.display.pattern('senju_1')
 
 # %% [markdown]
 # ## Perform the analysis
@@ -57,8 +174,8 @@ for parameter in project.free_parameters:
 # %%
 for site in structure.atom_sites:
     site.adp_type = 'Biso'
-for bank in senju.datasets:
-    bank.linked_structures['taurine'].scale.free = True
+for experiment in project.experiments:
+    experiment.linked_structures['taurine'].scale.free = True
 
 # %%
 project.display.parameters.free()
