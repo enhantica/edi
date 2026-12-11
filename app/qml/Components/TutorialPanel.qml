@@ -1169,6 +1169,15 @@ Popup {
                     adps.setType(row, argument);
                 return;
             }
+        case "zoomed":
+            {
+                const pane = panel.locate("chart.view.main");
+                if (pane !== null) {
+                    const ends = argument.split(",").map(Number);
+                    pane.tutorialChart.showAxisRange(...(argument !== "" ? ends : [NaN, NaN]));
+                }
+                return;
+            }
         case "report-saved":
             {
                 // Pressed once: a save under way disables the button.
@@ -1595,6 +1604,17 @@ Popup {
                         return false;
                 }
                 return true;
+            }
+        case "zoomed":
+            {
+                // The pattern's axis shows the named range and little more, or all of it.
+                const pane = panel.locate("chart.view.main");
+                if (pane === null)
+                    return false;
+                if (argument === "")
+                    return pane.tutorialChart.wholeAxisShown;
+                const [low, high] = argument.split(",").map(Number), margin = (high - low) / 3;
+                return Math.abs(pane.axisX.min - low) < margin && Math.abs(pane.axisX.max - high) < margin;
             }
         case "report-saved":
             // Every ticked format's file is written and holds the project as it is.
@@ -2092,6 +2112,8 @@ Popup {
             return qsTr("Enter %1 as the scale first.").arg(value);
         case "adp-iso":
             return qsTr("Enter %1 as every site's displacement first.").arg(argument);
+        case "zoomed":
+            return argument === "" ? qsTr("Click Reset axes first.") : qsTr("Drag a box from %1 to %2 first.").arg(...argument.split(","));
         case "report-saved":
             return qsTr("Click Save report first.");
         case "adp-type":
