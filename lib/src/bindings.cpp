@@ -4821,7 +4821,7 @@ NB_MODULE(_edi, m) {
             },
             nb::arg("value").none(),
             "The lower d (Å) of the phase's magnetic reflections in use: derived when the mode is "
-            "'auto', typed when 'manual'; None for a structure without moments or when nothing is "
+            "'auto', typed when 'manual'; on auto, None for a structure without moments or when nothing is "
             "left out. Setting a number makes the mode manual, None makes it auto.");
     def_parameter_field(linked_structure, "scale", &edi::LinkedStructure::scale);
     // A time-of-flight phase's Sabine extinction; 0 and fixed is none.

@@ -10651,11 +10651,12 @@ bool links_magnetic_structure(const LinkedStructure& link) {
 }
 
 std::optional<double> magnetic_d_min_in_use(const LinkedStructure& link) {
-    if (!links_magnetic_structure(link)) {
-        return std::nullopt;
-    }
+    // A typed d is the link's own, so it reads also when the link is no longer held by its project.
     if (link.magnetic_d_min_mode.value() == "manual") {
         return link.magnetic_d_min.get();
+    }
+    if (!links_magnetic_structure(link)) {
+        return std::nullopt;
     }
     try {
         const double d = crysta::automatic_magnetic_d_min(to_crysta_structure(*linked_structure_of(link)));
