@@ -82,6 +82,17 @@ TestCase {
         verify(!Session.project.canUndo);
     }
 
+    function test_a_series_is_named_by_its_experiment() {
+        Session.closeProject();
+        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project")), Session.lastError);
+        const project = Session.project;
+        tryVerify(() => !project.calculating, 60000);
+        verify(project.series);
+        compare(project.seriesName, "wish");
+        compare(project.experimentGroups.count, 1);
+        compare(project.experimentGroups.text(0, "name"), "wish");
+    }
+
     // A series with results: a run shows its fitted values, and the file goes to what the next fit starts from.
     function test_a_fitted_series_takes_the_file_data() {
         return [

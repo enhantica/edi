@@ -8138,6 +8138,7 @@ QStringList ProjectViewModel::bankLabels() const {
 
 QString ProjectViewModel::seriesName() const {
     if (!project_->experiment_sets.empty()) return QString::fromStdString(project_->experiment_sets.front()->id.value());
+    if (const auto groups = edi::experiment_groups(*project_); groups.size() == 1) return QString::fromStdString(groups.front().name);
     if (!project_->structures.empty()) return QString::fromStdString(project_->structures.front()->name.value());
     return QString::fromStdString(project_->experiment().name);
 }
