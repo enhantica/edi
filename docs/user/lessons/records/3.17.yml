@@ -386,8 +386,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the sample's result
-    expectChi2: 8.54
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.54.
+    expectChi2: 8.48
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.48.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -395,8 +395,8 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit changes only the sample's terms. In the Python and CLI walkthroughs, Lₛ ends near 0.151° and 
-    Gₛ near 0.0414°².
+  explain: The fit changes only the sample's terms. In the Python and CLI walkthroughs, Lₛ ends near 0.150° and 
+    Gₛ near 0.0416°².
 - id: step-04
   action: Turn the size terms into a crystallite size.
   interfaces:
@@ -409,9 +409,9 @@ steps:
   cli: grep '^broadened isotropic' ceo2_sample/experiments/sample.edi
   explain: "The two widths give the size profile's integral breadth, and the volume-weighted size follows as λ/β, the round robin's equation 18 at cos θ = 1: about 228 Å. The round robin found 224 (1) Å on this instrument with the standard's strain, and between 216 Å and 227 Å on the other laboratory instruments."
 results:
-- 'In the App: **Success**, 11 free sample parameters, reduced χ² 8.54.'
-- 'In Python and the CLI: **Success**, 11 free sample parameters, reduced χ² 8.54, Lₛ 0.151°
-  and Gₛ 0.0414°², volume-weighted size 228 Å.'
+- 'In the App: **Success**, 11 free sample parameters, reduced χ² 8.48.'
+- 'In Python and the CLI: **Success**, 11 free sample parameters, reduced χ² 8.48, Lₛ 0.150°
+  and Gₛ 0.0416°², volume-weighted size 228 Å.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters and points match exactly.
 data:
 - The instrument file `pd-xray-cwl_ceo2-round-robin_sample-lemans`, the sample's structure `pd-xray-cwl_ceo2-round-robin_sample-broadened` and its

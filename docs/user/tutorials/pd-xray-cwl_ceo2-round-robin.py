@@ -56,11 +56,12 @@ project.experiments.add_from_edi_path(path)
 standard = project.experiments['standard']
 
 # %% [markdown]
-# ## Free the background and the angle calibration
+# ## Fit the background and the angle calibration
 #
 # With the wavelengths known and the cell fixed, the zero shift and the sample displacement carry
 # the angle calibration. At a synchrotron or a constant-wavelength neutron source, fit the
-# wavelength against the fixed cell instead.
+# wavelength against the fixed cell instead. The reflections' intensities are extracted (Le Bail),
+# so the fit is of the instrument alone.
 
 # %%
 for parameter in project.free_parameters:
@@ -72,12 +73,18 @@ for parameter in [
 ]:
     parameter.free = True
 
+# %%
+project.analysis.fit()
+project.display.fit.results()
+
+# %%
+project.display.pattern('standard')
+
 # %% [markdown]
-# ## Free the instrument's widths and asymmetry and fit
+# ## Fit the instrument's widths and asymmetry
 #
-# Free the widths U, V, W, X and Y and the asymmetry S/L, and tie D/L to it: the profile is the
-# same with S/L and D/L exchanged, so a fit of both could not tell them apart. The reflections'
-# intensities are extracted (Le Bail), so the fit is of the instrument alone.
+# Free the widths U, V, W, X and Y and the asymmetry S/L, tie D/L to it and fit again. The profile
+# is the same with S/L and D/L exchanged, so a fit of both could not tell them apart.
 
 # %%
 for parameter in [
