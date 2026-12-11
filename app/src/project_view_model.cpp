@@ -12297,7 +12297,8 @@ QString ProjectViewModel::stageScan(const edi::Project& staged, StagedScan& scan
     if (single && run.identity.empty()) run.identity = templateIdentityOf(staged);
     // The save rounds the template's values. Results current for the template stay current for the one saved.
     bool moved = false;
-    if (!single && scanProcessed() && !run.identity.empty() && !scan_session_->outOfDate([this] { return templateIdentityOf(scanTemplateOrModel()); })) {
+    if (!single && scanProcessed() && !run.identity.empty() &&
+        !scan_session_->outOfDate([this] { return templateIdentityOf(scanTemplateOrModel()); })) {
         std::string identity = ScanSession::templateIdentity(staged);
         moved = identity != scan.listing->run().identity;
         run.identity = std::move(identity);
