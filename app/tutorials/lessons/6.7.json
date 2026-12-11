@@ -33,9 +33,9 @@
         },
         {
           "title": "Find the template",
-          "text": "The selector above the chart picks one of the 213 files. The first, **01_213_002p3440.dat**, measured at 2.3 K, carries the **Start** mark: it is the template, and the scan runs from it up in temperature.",
+          "text": "The selector above the chart picks one of the 213 files. The first, **01_213_002p3440**, measured at 2.3 K, carries the **Start** mark: it is the template, and the scan runs from it up in temperature.",
           "page": "analysis",
-          "target": "mainArea.blocks.box"
+          "target": "mainArea.datasets.box"
         },
         {
           "title": "Choose the single-experiment mode",
@@ -116,8 +116,8 @@
           "check": "results-closed"
         },
         {
-          "title": "Resume the scan",
-          "text": "Press **Fit** in the status bar again.",
+          "title": "Continue the scan",
+          "text": "Press **Continue** in the status bar.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"

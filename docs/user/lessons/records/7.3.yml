@@ -978,7 +978,7 @@ steps:
   - title: Compare the measured data
     text: '**Measured data** has 3098 points. For the [Python check](https://easydiffraction.org/python/tutorials/lessons/7.3/#step-07),
       use the full path to `lbco_ai` on your computer. On the Web App, use the folder you selected with
-      **Open project folder…**. On desktop, copy the path from **Location**. Check that the folder contains `project.edi`.'
+      **Open project folder…** On desktop, copy the path from **Location**. Check that the folder contains `project.edi`.'
     page: experiment
     target: data.list
     tab: info

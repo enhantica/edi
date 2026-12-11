@@ -210,7 +210,7 @@ steps:
     tab: basic
     check: menu:project.saveAs.zip
   - title: Save as a project ZIP
-    text: Choose **As project zip…**.
+    text: Choose **As project zip…**
     page: project
     target: project.saveAs.zip
     tab: basic
@@ -254,7 +254,7 @@ steps:
     tab: basic
     check: menu:project.load.zip
   - title: Open a project ZIP
-    text: Choose **Open project zip…**.
+    text: Choose **Open project zip…**
     page: project
     target: project.load.zip
     tab: basic

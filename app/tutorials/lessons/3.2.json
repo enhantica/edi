@@ -48,7 +48,7 @@
         },
         {
           "title": "Choose the online database",
-          "text": "Choose **From online database…**.",
+          "text": "Choose **From online database…**",
           "page": "structure",
           "target": "structures.load.web",
           "tab": "basic",
@@ -130,7 +130,7 @@
         },
         {
           "title": "Choose the online database",
-          "text": "Choose **From online database…**.",
+          "text": "Choose **From online database…**",
           "page": "experiment",
           "target": "experiments.load.dataWeb",
           "tab": "basic",
@@ -368,7 +368,7 @@
         },
         {
           "title": "Count the excluded points",
-          "text": "The **Excluded regions** table holds 0° to 12° and 165° to 180°. The first leaves out the 41 measured points from 10° to 12°, the grey band at the left edge of the chart: the fit does not use them. The second lies above the last measured point, at 164.85°, and holds none. Next: lesson 3.3, **3.3. Your first fit**, in **Home › Tutorials**.",
+          "text": "The **Excluded regions** table holds 0° to 12° and 165° to 180°. The first leaves out the 41 measured points from 10° to 12°, the grey band at the left edge of the chart: the fit does not use them. The second lies above the last measured point, at 164.85°, and holds none. Next: lesson **3.3. Your first fit**, in **Home › Tutorials**.",
           "page": "experiment",
           "tab": "basic",
           "target": "excludedRegions.list"

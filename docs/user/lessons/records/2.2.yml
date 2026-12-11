@@ -125,7 +125,7 @@ steps:
     tab: basic
     check: menu:structures.load.file
   - title: Choose From file
-    text: Choose **From file…**.
+    text: Choose **From file…**
     page: structure
     target: structures.load.file
     tab: basic

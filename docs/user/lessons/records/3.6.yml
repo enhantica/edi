@@ -335,7 +335,7 @@ steps:
   callouts:
   - title: Compare the peak flanks
     text: 'Look at the peaks near 38° and 40° again, zoomed in with the mouse wheel. The calculated peaks now follow the low-angle
-      tails, and the status bar shows reduced χ² 2.15, down from 2.27. Next: lesson 3.7, **3.7. Automatic background estimate**,
+      tails, and the status bar shows reduced χ² 2.15, down from 2.27. Next: lesson **3.7. Automatic background estimate**,
       in **Home › Tutorials**.'
     page: analysis
     target: chart.view.main
