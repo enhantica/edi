@@ -370,30 +370,21 @@ class SymmetryModeListModel : public RowTableModel {
     QML_UNCREATABLE("Belongs to a structure")
     Q_PROPERTY(QString refusal READ refusal NOTIFY refusalChanged)
     Q_PROPERTY(int modeCount READ modeCount NOTIFY modeCountChanged)
-    Q_PROPERTY(QStringList species READ species NOTIFY speciesChanged)
 
    public:
-    SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor, ParameterRegistry& registry, QObject* parent);
+    SymmetryModeListModel(edi::Structure& structure, ParameterRegistry& registry, QObject* parent);
     void sync();
     QString refusal() const { return refusal_; }
     int modeCount() const { return count(); }
-    QStringList species() const { return species_; }
-    Q_INVOKABLE int speciesFree(const QString& species) const;
-    Q_INVOKABLE QString setSpeciesFree(const QString& species, bool free);
 
    signals:
     void refusalChanged();
     void modeCountChanged();
-    void speciesChanged();
 
    private:
-    std::vector<edi::Parameter*> speciesParameters(const QString& species) const;
     edi::Structure& structure_;
-    ProjectEditor& editor_;
     ParameterRegistry& registry_;
     QString refusal_;
-    QStringList species_;
-    std::map<QString, std::vector<std::string>> species_modes_;
 };
 
 // Displacive, occupancy or strain modes with their ISODISTORT labels and amplitude parameters (ADR-0078).
