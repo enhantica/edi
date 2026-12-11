@@ -150,6 +150,10 @@ std::string metric_variant(const Project& project);
 // With `project`, each ADP is labelled and rounded by its site's type and values with an s.u. by the project's rule.
 std::string parameter_table(const FitResultBase& outcome, const Project* project = nullptr);
 
+// One value of a shape model's crystallite as the fit summary and the report write it: rounded by its s.u. under
+// `su_rule`, or by its dictionary format without one.
+std::string crystallite_text(const CrystalliteQuantity& quantity, const std::string& su_rule);
+
 // Per experiment and linked phase with a size or strain model (ADR-0129): the models, and a shape's LVol and
 // LArea along each axis with their s.u. by the project's rule. Empty when no phase has such a model.
 std::string sample_broadening_summary(const Project& project);

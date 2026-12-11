@@ -312453,6 +312453,7 @@ UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries
 0.960	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[lbco]
 0.730	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[mnte]
 1.900	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[nio]
+1.500	tests/test_report_crystallite.py::test_the_report_lists_the_sizes_along_each_axis
 0.170	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[False]
 0.160	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[True]
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
