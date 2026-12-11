@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-11T09:05:20Z
+# measured_utc = 2026-12-11T17:22:18Z
 #
 # Recorded from: picker-durations.log on edi a8a833f0e (one new scoped picker node)
 # Recorded from: final.log (20 scoped catalogue fixed-point nodes; previous bank retained)
@@ -76,12 +76,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315878
+# inventory_python = 315872
 # inventory_cpp = 68
-# inventory_measured = 222291
-# inventory_unmeasured = 93655
+# inventory_measured = 222286
+# inventory_unmeasured = 93654
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119810
+# inventory_pr_python = 119804
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -202477,7 +202477,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_cosio-d20]
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_cosio-d20_2k]
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_cosio-d20_scan-213f]
-0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_cosio-d20_scan-linked]
 0.030	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_ho2banio5-d1b]
 0.000	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_hs-hrpt]
 UNMEASURED:not-measured-in-this-join	tests/integration/py/test_example_catalogue.py::test_committed_data_has_a_source_and_content_digest[pd-neut-cwl_lamn-3t2]
@@ -202508,7 +202507,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_example_catalogue.py::te
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_cosio-d20]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_cosio-d20_2k]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_cosio-d20_scan-213f]
-0.000	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_cosio-d20_scan-linked]
 0.000	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_ho2banio5-d1b]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_hs-hrpt]
 0.000	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_lamn-3t2]
@@ -209314,7 +209312,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_interface_subse
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_cosio-d20]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_cosio-d20_2k]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_cosio-d20_scan-213f]
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_cosio-d20_scan-linked]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_ho2banio5-d1b]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_hs-hrpt]
 0.050	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_lamn-3t2]
@@ -213949,7 +213946,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.p
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-cwl_cosio-d20_scan-213f]
 0.280	tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-cwl_cosio-d20_scan-324f]
 0.190	tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-cwl_cosio-d20_scan-3f]
-0.150	tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-cwl_cosio-d20_scan-linked]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-cwl_cosio-d20_scan]
 0.190	tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-cwl_cosio-d20_start-1]
 0.190	tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-cwl_cosio-d20_start-4]
@@ -214023,7 +214019,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.p
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_scan-213f-0]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_scan-324f-0]
 0.750	tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_scan-3f-0]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_scan-linked-0]
 0.650	tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-1-0]
 0.630	tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-1-1]
 0.510	tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-4-0]
@@ -214522,7 +214517,6 @@ UNMEASURED:not-measured-in-this-join	tests/system/py/test_c34_t28_saved_bytes.py
 1.010	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project0]
 1.100	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project1]
 UNMEASURED:not-measured-in-this-join	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project]
-0.120	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan-linked/project]
 1.010	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan/project]
 0.600	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project]
 0.280	tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-cwl_hs-hrpt/project]
@@ -309314,7 +309308,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_cosio-d20]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_cosio-d20_2k]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_cosio-d20_scan-213f]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_cosio-d20_scan-linked]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_ho2banio5-d1b]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_hs-hrpt]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_lamn-3t2]
@@ -309348,7 +309341,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_cosio-d20]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_cosio-d20_2k]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_cosio-d20_scan-213f]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_cosio-d20_scan-linked]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_ho2banio5-d1b]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_hs-hrpt]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_lamn-3t2]
@@ -312398,15 +312390,14 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.070	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_files
 0.080	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_title
 0.020	tests/test_experiment_cif_blocks.py::test_the_blocks_around_the_measurement_are_passed_over
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-yes]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-all]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-no]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-yes]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_a_new_experiment_saves_with_a_loaded_instrument
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-all]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-no]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_a_new_experiment_saves_with_a_loaded_instrument
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[lock]
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[unlock]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[False-yes]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-all]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-no]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_an_older_project_with_a_locked_instrument_opens_editable[True-yes]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_calibrated_standard_cannot_be_overwritten
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_calibrated_type_and_parameter_slots
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_existing_experiment_accepts_measured_data[constant wavelength-two_theta-PdCwlData-points0]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_existing_experiment_accepts_measured_data[time-of-flight-time_of_flight-PdTofData-points1]
@@ -312458,10 +312449,11 @@ UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_experiment_edit_surface[TofReflnData]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_instrument_cli_lists_only_the_kept_operations
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_linked_observations_remain_linked_on_save
-UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_calibrated_standard_cannot_be_overwritten
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_native_text_import_keeps_the_held_experiments_source[add_from_cif_path]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_native_text_import_keeps_the_held_experiments_source[add_from_cif_str]
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_native_text_import_keeps_the_held_experiments_source[add_from_edi_path]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[lock]
+UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_the_native_instrument_command_knows_no_lock[unlock]
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_cif_fcj_table_distinguishes_omitted_apertures_from_zero[False]
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_cif_fcj_table_distinguishes_omitted_apertures_from_zero[True]
 UNMEASURED:not-measured-in-this-join	tests/test_fcj_table_interchange.py::test_cif_fcj_table_requires_both_apertures[.-asym_fcj_1]
@@ -312644,6 +312636,8 @@ UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries
 0.100	tests/test_line_shifts_in_files.py::test_a_shift_the_user_changed_is_written[change1-calib_sample_displacement]
 0.090	tests/test_line_shifts_in_files.py::test_a_shift_the_user_changed_is_written[change1-calib_sample_transparency]
 0.070	tests/test_line_shifts_in_files.py::test_a_zero_the_file_gave_stays
+UNMEASURED:not-measured-in-this-join	tests/test_linked_bank_series.py::test_a_linked_example_takes_its_template_data_from_the_collection[banks]
+UNMEASURED:not-measured-in-this-join	tests/test_linked_bank_series.py::test_a_linked_example_takes_its_template_data_from_the_collection[one-experiment]
 1.860	tests/test_magnetic_child_reflections.py::test_a_child_has_the_size_broadening_of_its_parent
 2.120	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[cosio]
 0.960	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[lbco]

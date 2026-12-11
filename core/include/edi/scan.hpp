@@ -479,6 +479,14 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
 /// it, and `_sequential_fit.template_file` names it. No parameter changes; a refusal changes nothing.
 void set_scan_template_file(Project& project, const std::string& file);
 
+/// The scan file a linked scan's experiment takes its data from: the template file, or with several experiments, of
+/// which one links the files of all, the file its own `_data_source.file_name` names. Empty when it holds data already
+/// or names no file.
+std::string linked_template_file(const Project& project);
+
+/// Makes the linked experiment hold `linked_template_file`'s data, read from the prepared folder.
+void read_linked_template(Project& project);
+
 /// The `analysis/results.csv` column of a parameter's unique name: the same name, except that an instrument
 /// parameter drops its `calib_` or `setup_` prefix, as diffraction-lib's results name it (`d20.instrument.twotheta_offset`).
 std::string scan_results_column(const std::string& unique_name);

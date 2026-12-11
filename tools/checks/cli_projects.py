@@ -289,7 +289,10 @@ def fit_template_only(project: Path) -> None:
     text = analysis.read_text(encoding='utf-8')
     if not re.search(r'(?m)^_fitting_mode\.type sequential$', text):
         raise ValueError('template: the project is not a scan')
-    text = re.sub(r'(?m)^_sequential_fit\.\S+ .*\n', '', text)
+    # A linked scan keeps its declaration: the template's data come with the scan's files.
+    experiments = [f.read_text(encoding='utf-8') for f in (project / 'experiments').glob('*.edi')]
+    if not any(re.search(r'(?m)^_data_source\.file_count ', each) for each in experiments):
+        text = re.sub(r'(?m)^_sequential_fit\.\S+ .*\n', '', text)
     mode = 'joint' if '_sequential_fit_experiment.' in text else 'single'
     text = re.sub(r'(?m)^_fitting_mode\.type sequential$', f'_fitting_mode.type {mode}', text)
     analysis.write_text(text, encoding='utf-8')

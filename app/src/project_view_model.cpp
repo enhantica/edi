@@ -3698,18 +3698,16 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
     watchScanDemand(prepared.scan_demand);
     // The scan was prepared on a copy: the template experiment here reads its dataset from the prepared folder, as
     // a copied scan's does.
-    if (const edi::BraggPdExperiment* scan = edi::linked_scan_experiment(target);
-        scan != nullptr && !prepared.scan_folder.empty() && target.experiments.size() == 1 &&
-        !target.sequential_fit.template_file.empty() && !edi::holds_measured_data(*scan)) {
+    if (!prepared.scan_folder.empty() && !edi::linked_template_file(target).empty()) {
         // Read on demand, the template's file is read ahead first, in the read-ahead slot so a view's request never
         // waits behind it, and taken when it comes (scanFilesArrived). One here that cannot be read is reported, and
         // the scan's other files stay open.
         const auto& demand = prepared.scan_demand;
-        if (demand && !demand->local(target.sequential_fit.template_file)) {
-            scan_downloader_->readFirst(target.sequential_fit.template_file);
+        if (demand && !demand->local(edi::linked_template_file(target))) {
+            scan_downloader_->readFirst(edi::linked_template_file(target));
         } else {
             try {
-                edi::set_scan_template_file(target, target.sequential_fit.template_file);
+                edi::read_linked_template(target);
             } catch (const std::exception& refusal) {
                 if (!demand) return QString::fromUtf8(refusal.what());
                 template_refused_ = demand;
@@ -9339,14 +9337,13 @@ void ProjectViewModel::watchScanDemand(const std::shared_ptr<edi::ScanDemand>& d
 void ProjectViewModel::scanFilesArrived() {
     // A template file that could not be had when the scan opened is taken once it is here.
     edi::Project& target = scan_template_ ? *scan_template_ : *project_;
-    if (const edi::BraggPdExperiment* scan = edi::linked_scan_experiment(target);
-        scan != nullptr && target.linked_scan_demand && target.linked_scan_demand != template_refused_ &&
-        target.experiments.size() == 1 && !target.sequential_fit.template_file.empty() &&
-        !edi::holds_measured_data(*scan) && target.linked_scan_demand->local(target.sequential_fit.template_file)) {
+    if (const std::string file = edi::linked_template_file(target);
+        !file.empty() && target.linked_scan_demand && target.linked_scan_demand != template_refused_ &&
+        target.linked_scan_demand->local(file)) {
         const QPointer<ProjectViewModel> self(this);
         bool taken = true;
         try {
-            edi::set_scan_template_file(target, target.sequential_fit.template_file);
+            edi::read_linked_template(target);
         } catch (const std::exception& refusal) {
             // Reported once; a file that came in the same batch is still shown below.
             template_refused_ = target.linked_scan_demand;
