@@ -184,7 +184,7 @@ steps:
     text: The magnetic structure, in P4₂/nm′c′, with its cell length **a**, is one set for the four banks of a point. Each
       bank keeps its own scale, calibration and background.
     page: analysis
-    target: parameters.name@structure.cell.length_a
+    target: parameters.name@cell.length_a
     tab: basic
 - id: step-05
   action: Run the series of joint fits.
