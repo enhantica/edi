@@ -23,6 +23,9 @@ QtObject {
     // The Experiment page's pattern chart while it is shown: its k search's marks, which the sidebar's Propagation vector
     // (k) search group lists and edits (owner, 2026-11-27).
     property Item kChart: null
+    // The Analysis table's rows as it shows them, every filter applied, while the table exists: the correlation chart
+    // numbers its ticks from them, so a tick's number is the one the table prints beside that parameter.
+    property ParameterFilterModel analysisRows: null
 
     // The Continue area at the bottom of every page's sidebar, hidden for now (the owner, 2026-10-06), so the
     // sidebar's content runs down to its bottom. The one switch: true brings Continue back as it was.
