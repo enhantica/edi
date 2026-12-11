@@ -1673,7 +1673,6 @@ private slots:
         calibrated.peak_table.push_back(std::make_shared<edi::PeakTableRow>());
         calibrated.special_reflections.push_back(std::make_shared<edi::SpecialReflection>());
         calibrated.instrument_file_name = "detector";
-        calibrated.instrument_file_locked = "yes";
         const edi::PlainDataLoad load = edi::experiment_with_plain_data(calibrated, path.toStdString(), false);
         QCOMPARE(load.more.size(), std::size_t{1});
         const edi::BraggPdExperiment& other = load.experiment;
@@ -1684,7 +1683,7 @@ private slots:
         QCOMPARE(other.peak.broad_gauss_sigma_1.value, fresh.peak.broad_gauss_sigma_1.value);
         QVERIFY(!other.peak.correction_broad_gauss_sigma_1);
         QVERIFY(other.peak_table.empty() && other.special_reflections.empty());
-        QVERIFY(other.instrument_file_name.empty() && other.instrument_file_locked.empty());
+        QVERIFY(other.instrument_file_name.empty());
         const edi::BraggPdExperiment& own = load.more.front();
         QCOMPARE(own.instrument.calib_d_to_tof_linear.value, 2010.0);
         QCOMPARE(own.instrument.setup_twotheta_bank.value, 61.0);

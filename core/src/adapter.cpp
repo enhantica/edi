@@ -6075,7 +6075,6 @@ void clear_detector(BraggPdExperiment& experiment) {
     experiment.instrument_file_format.clear();
     experiment.instrument_file_bank.clear();
     experiment.instrument_file_note.clear();
-    experiment.instrument_file_locked.clear();
     experiment.instrument_file_items.assign({});
     experiment.special_reflections.assign({});
     for (const auto& link : experiment.linked_structures) link->fixed_peak_profile = std::string{};
