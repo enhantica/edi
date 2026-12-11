@@ -53,7 +53,7 @@ steps:
 
     wish = project.experiments[''wish'']
 
-    banks = {bank.name: bank for bank in wish.datasets}'
+    banks = {bank.name: bank for bank in wish.banks}'
   cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
     python -m edi download-data pd-neut-tof_ncaf-wish -d downloads

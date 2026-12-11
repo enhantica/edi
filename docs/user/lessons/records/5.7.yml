@@ -65,7 +65,7 @@ steps:
 
     print(project.structures.names)
 
-    print([bank.name for bank in project.experiments[''wish''].datasets])'
+    print([bank.name for bank in project.experiments[''wish''].banks])'
   cli: '# In a new empty folder, as in lesson 1.1.
 
     python -m edi download-data pd-neut-tof_ho2bacuo5-wish -d downloads && mv downloads/*/pd-neut-tof_ho2bacuo5-wish hbco

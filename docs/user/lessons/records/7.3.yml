@@ -689,10 +689,15 @@ steps:
         ('W', e.instrument_profile.broad_gauss_w, f.instrument_profile.broad_gauss_w, 0.003),
     ):
         near(f'peak {name}', actual.value, expected.value, tolerance)
-    # TCH X and Y open as the phase's Lorentzian strain and size
-    mine, theirs = e.microstructure['lbco'], f.microstructure['lbco']
-    near('Lorentzian strain', mine.strain_lorentz.value, theirs.strain_lorentz.value, 0)
-    near('Lorentzian size', mine.size_lorentz.value, theirs.size_lorentz.value, 0.002)
+    # TCH X and Y are the Lorentzian strain and size
+    def lorentz(experiment, term, width):
+        """The profile's Lorentzian term with the structure's own, where the project holds it apart."""
+        rows = experiment.microstructure
+        own = [getattr(row, width).value or 0 for row in rows.values()]
+        return getattr(experiment.instrument_profile, term).value + sum(own)
+
+    near('Lorentzian strain', lorentz(e, 'broad_lorentz_x', 'strain_lorentz'), lorentz(f, 'broad_lorentz_x', 'strain_lorentz'), 0)
+    near('Lorentzian size', lorentz(e, 'broad_lorentz_y', 'size_lorentz'), lorentz(f, 'broad_lorentz_y', 'size_lorentz'), 0.002)
     check('linked structures and whether they are enabled',
           [(link.structure_id, link.enabled) for link in e.linked_structures]
           == [(link.structure_id, link.enabled) for link in f.linked_structures])

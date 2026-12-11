@@ -277,13 +277,13 @@ steps:
   - app
   - python
   - cli
-  python: "for parameter in project.free_parameters:\n    parameter.free = False\nsize = sample.microstructure['broadened']\n\
-    size.size_model = 'isotropic'\nsize.size_lorentz = 0.1\nsize.size_gauss = 0.03\nfor parameter in [\n    size.size_lorentz,\n    size.size_gauss,\n\
+  python: "for parameter in project.free_parameters:\n    parameter.free = False\nsample.microstructure.create(structure_id='broadened',
+    \ size_model='isotropic', size_lorentz=0.1, size_gauss=0.03)\nsize = sample.microstructure['broadened']\nfor parameter in [\n    size.size_lorentz,\n    size.size_gauss,\n\
         sample.linked_structures['broadened'].scale,\n    sample.instrument.calib_twotheta_offset,\n    project.structures['broadened'].cell.length_a,\n\
     \    *[term.coef for term in sample.background_terms],\n]:\n    parameter.free = True\nproject.display.parameters.free()"
   cli: python -c "import easydiffraction as edi; p = edi.Project.load('ceo2_sample'); s = p.experiments['sample']; [setattr(q,
-    'free', False) for q in p.free_parameters]; m = s.microstructure['broadened']; m.size_model = 'isotropic'; m.size_lorentz = 0.1;
-    m.size_gauss = 0.03; [setattr(q, 'free', True) for q in [m.size_lorentz, m.size_gauss, s.linked_structures['broadened'].scale,
+    'free', False) for q in p.free_parameters]; s.microstructure.create(structure_id='broadened', size_model='isotropic', size_lorentz=0.1, size_gauss=0.03);
+    m = s.microstructure['broadened']; [setattr(q, 'free', True) for q in [m.size_lorentz, m.size_gauss, s.linked_structures['broadened'].scale,
     s.instrument.calib_twotheta_offset, p.structures['broadened'].cell.length_a, *[t.coef for t in s.background_terms]]];
     p.save()"
   callouts:
