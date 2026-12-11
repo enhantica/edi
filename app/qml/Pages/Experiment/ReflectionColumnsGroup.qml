@@ -20,7 +20,6 @@ SideBarGroup {
     objectName: "group.reflectionColumns"
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
-    last: SideBarGroups.isLast(group)
     title: qsTr("Reflection columns")
     icon: ParameterNames.categoryIcon("refln", "")
 

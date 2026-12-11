@@ -10,8 +10,9 @@ import edi.app
 // last child, which in a column with a Repeater is the last delegate whether or not it is shown
 // (gui-components#55), so edi's groups set `last` from here. A group is a sibling with the base GroupBox's
 // `collapsible`. A category group says whether its tab lists it in `listed` (CategoryGroup); a group without one
-// is always listed. Neither `visible` nor a group's own `shown` (the Report page's mean "the page is on screen"):
-// both change as the page is shown, one group before another, and the order must not change with that.
+// is always listed, unless its page hides it with its own `visible: false`. Never the visibility a group takes from
+// its page, nor its `shown` (the Report page's "the page is on screen"): both change as the page is shown, one group
+// before another, and the order must not change with that.
 QtObject {
     // Each group's open or closed state, by its tab and key, once the user has opened or closed it. Showing another
     // block rebuilds the page's groups, and each new group opens or stays closed as its predecessor was left.

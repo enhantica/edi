@@ -25,7 +25,6 @@ SideBarGroup {
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     title: qsTr("Polyhedra")
     icon: "ed:polyhedra"
-    last: SideBarGroups.isLast(group)
 
     Grid {
         id: grid

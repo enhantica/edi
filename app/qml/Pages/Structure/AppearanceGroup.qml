@@ -29,7 +29,6 @@ SideBarGroup {
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     title: Session.categoryTitle("structure_view")
     icon: "ed:appearance"
-    last: SideBarGroups.isLast(group)
 
     component Switch: EaElements.CheckBox {
         width: (EaStyle.Sizes.sideBarContentWidth - AppSizes.inputSpacing) / 2
