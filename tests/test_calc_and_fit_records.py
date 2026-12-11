@@ -342,3 +342,129 @@ def test_the_report_names_the_file_that_holds_a_bank(tmp_path: Path) -> None:
     text = page.read_text(encoding='utf-8')
     assert text.count('experiments/pair.edi') >= len(OBSERVED)
     assert not any(f'experiments/{bank}.edi' in text for bank in OBSERVED)
+
+
+CERIA = Path(__file__).parents[1] / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin/project'
+LINKED = '20 100 10\n21 121 11\n22 144 12\n'
+
+
+def _state(path: Path) -> object:
+    return path.read_bytes() if path.is_file() else _tree(path) if path.is_dir() else None
+
+
+@pytest.mark.parametrize('kind', ['itself', 'archive', 'file', 'folder', 'inside'])
+def test_calc_never_writes_over_an_input_or_a_path_that_is_not_a_project(
+    tmp_path: Path, kind: str
+) -> None:
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    if kind == 'archive':
+        command = ['export', str(source), '-o', str(tmp_path / 'one.zip')]
+        subprocess.run([sys.executable, '-m', 'edi', *command], check=True, timeout=60)
+        source = output = tmp_path / 'one.zip'
+    elif kind == 'itself':
+        output = source
+    elif kind == 'file':
+        output = tmp_path / 'notes.txt'
+        output.write_text('kept\n')
+    elif kind == 'folder':
+        output = tmp_path / 'other'
+        output.mkdir()
+        (output / 'notes.txt').write_text('kept\n')
+    else:
+        output = source / 'kept'
+    before = {path: _state(path) for path in (source, output)}
+    result = _calc_into(source, output)
+    assert result.returncode != 0
+    assert '--output' in result.stderr
+    assert {path: _state(path) for path in before} == before
+
+
+def test_calc_output_in_new_folders_keeps_linked_data_readable(tmp_path: Path) -> None:
+    # The measurement is a sibling of the project, and --output names folders that do not exist
+    # yet: the copy must read it from where it is published, not from where it was prepared.
+    folder = shutil.copytree(CERIA, tmp_path / 'source/linked')
+    (tmp_path / 'source/standard.xye').write_text(LINKED)
+    native = folder / 'experiments/standard.edi'
+    setup = native.read_text().partition('\nloop_\n_data.two_theta\n')[0]
+    native.write_text(f'{setup}\n_data_source.path ../standard.xye\n')
+    output = tmp_path / 'runs/today/kept'
+    result = _calc_into(folder, output)
+    assert result.returncode == 0, result.stderr[-500:]
+    reread = edi.Project.load(output).experiments['standard'].data
+    assert list(reread.intensity_meas) == [100, 121, 144]
+    assert sorted(path.name for path in (tmp_path / 'runs/today').iterdir()) == ['kept']
+
+
+def test_calc_output_calculates_the_project_as_loaded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A save writes a value without an s.u. to six significant digits and the saved project takes
+    # it back; the model calc calculates must keep the eight digits it was given.
+    source = shutil.copytree(CERIA, tmp_path / 'ceria')
+    structure = source / 'structures/annealed.edi'
+    structure.write_text(structure.read_text().replace('5.41153', '5.4115317'))
+    seen = []
+    original = cli._write_series
+
+    def write_series(project, *rest):
+        # After the calculation: the model it calculated.
+        seen.append(project.structures['annealed'].cell.length_a.value)
+        return original(project, *rest)
+
+    monkeypatch.setattr(cli, '_write_series', write_series)
+    assert cli.main(['calc', str(source), '--output', str(tmp_path / 'kept')]) == 0
+    assert seen == [5.4115317]
+    assert '_data_calc' in (tmp_path / 'kept/experiments/standard.edi').read_text()
+
+
+def test_a_failed_calc_leaves_an_existing_output_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The existing output is never saved over piece by piece, and a failure as the finished copy
+    # takes its place puts it back.
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    output = _saved_as_loaded(source, tmp_path / 'kept')
+    before = _tree(output)
+    # The source moved on since that output was made, so any save into it would show.
+    native = source / 'experiments/east.edi'
+    native.write_text(
+        native.read_text().replace('_background.origin 5001', '_background.origin 5002')
+    )
+    original_write = cli._output.write_project_file
+    original_replace = Path.replace
+
+    def write(root, path, *rest, **options):
+        if output.absolute() in Path(path).absolute().parents:
+            raise OSError('the disk is full')
+        return original_write(root, path, *rest, **options)
+
+    def replace(self, target):
+        if self.name.startswith('.kept.') and not self.name.startswith('.kept.previous.'):
+            raise OSError('the disk is full')
+        return original_replace(self, target)
+
+    monkeypatch.setattr(cli._output, 'write_project_file', write)
+    monkeypatch.setattr(Path, 'replace', replace)
+    with pytest.raises(OSError, match='disk is full'):
+        cli.main(['calc', str(source), '--output', str(output)])
+    assert _tree(output) == before
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['kept', 'one']
+
+
+def test_calc_refuses_a_source_changed_between_its_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    original = edi.Project.load
+    reads = []
+
+    def load(path, *rest):
+        reads.append(path)
+        if len(reads) == 2:
+            note = source / 'analysis/analysis.edi'
+            note.write_text(note.read_text() + '# saved meanwhile\n')
+        return original(path, *rest)
+
+    monkeypatch.setattr(edi.Project, 'load', staticmethod(load))
+    assert cli.main(['calc', str(source), '--output', str(tmp_path / 'kept')]) != 0
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['one']

@@ -7,6 +7,7 @@
 #include <QPointer>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QtTest/QtTest>
 #include <algorithm>
 #include <cmath>
@@ -506,7 +507,7 @@ private slots:
     // calculates up to 50 degrees; the loaded pattern reaches 165, and V tan + W is negative above about 77.
     // The LBCO simulation calculating up to 50 degrees, where V tan + W stays positive; the loaded pattern reaches 165, and
     // above about 77 degrees the width is negative, so the first calculation with the data refuses.
-    static QString refusingSimulationCopy(const QString& dir) {
+    static QString refusingSimulationCopy(const QString& dir, bool refusing = true) {
         const QString root = QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco_simulation/project";
         for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
                                      QStringLiteral("experiments")}) {
@@ -515,6 +516,7 @@ private slots:
                 if (!QFile::copy(root + "/" + folder + "/" + name, QDir(dir).filePath(folder + "/" + name)))
                     return QStringLiteral("cannot copy ") + name;
         }
+        if (!refusing) return {};
         QFile file(QDir(dir).filePath(QStringLiteral("experiments/hrpt.edi")));
         if (!file.open(QIODevice::ReadOnly)) return QStringLiteral("cannot read hrpt.edi");
         QString text = QString::fromUtf8(file.readAll());
@@ -636,6 +638,63 @@ private slots:
                  qPrintable(refused.at(0).at(0).toString()));
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
         QCOMPARE(project.undo_history_.size(), steps);
+        QTRY_COMPARE_WITH_TIMEOUT(filesUnder(dir.path()), before, 10000);
+    }
+    // Undo pressed once the load's step is there, and again while it is refused (a scan's first dataset is still
+    // being read), until it goes back or the load has ended.
+    static void undoUntilTakenBack(ProjectViewModel& project, std::size_t steps, const QSignalSpy& settled) {
+        if (project.undo_history_.size() != steps + 1 || !settled.isEmpty()) return;
+        project.undo();
+        if (project.undo_history_.size() == steps + 1 && settled.isEmpty())
+            QTimer::singleShot(1, &project, [&project, steps, &settled] { undoUntilTakenBack(project, steps, settled); });
+    }
+    static QMetaObject::Connection undoOnceLoaded(ProjectViewModel& project, std::size_t steps, const QSignalSpy& settled) {
+        return QObject::connect(&project, &ProjectViewModel::canUndoChanged, &project, [&project, steps, &settled] {
+            if (project.undo_history_.size() == steps + 1)
+                QMetaObject::invokeMethod(&project, [&project, steps, &settled] { undoUntilTakenBack(project, steps, settled); },
+                                          Qt::QueuedConnection);
+        });
+    }
+    // The user's Undo of a load whose first calculation is still due ends the load once, not loaded: the calculation
+    // of the project put back does not report it loaded, and a copied folder goes.
+    void undoBeforeTheFirstCalculationEndsTheLoad_data() {
+        QTest::addColumn<int>("kind");
+        QTest::newRow("data") << 0;
+        QTest::newRow("separate experiments") << 1;
+        QTest::newRow("copied files") << 2;
+    }
+    void undoBeforeTheFirstCalculationEndsTheLoad() {
+        QFETCH(int, kind);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        if (const QString failed = refusingSimulationCopy(dir.path(), false); !failed.isEmpty()) QFAIL(qPrintable(failed));
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const QString pattern = QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye";
+        QVERIFY(QFile::copy(pattern, data.filePath(QStringLiteral("a.xye"))));
+        QVERIFY(QFile::copy(pattern, data.filePath(QStringLiteral("b.xye"))));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(dir.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QVERIFY(project.project().experiments[0]->calculation_only);
+        const QStringList before = filesUnder(dir.path());
+        const std::size_t steps = project.undo_history_.size();
+        QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
+        const QMetaObject::Connection undo = undoOnceLoaded(project, steps, settled);
+        const QList<QUrl> files{QUrl::fromLocalFile(data.filePath(QStringLiteral("a.xye"))),
+                                QUrl::fromLocalFile(data.filePath(QStringLiteral("b.xye")))};
+        const bool started = kind == 0 ? project.loadData(0, QUrl::fromLocalFile(pattern))
+                                       : project.loadDatasets(project.experimentModels().value(0), files, kind == 2, kind == 2, {});
+        QVERIFY(!wait_for_load_answered(project, started));
+        QObject::disconnect(undo);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        QCoreApplication::processEvents();
+        QCOMPARE(settled.size(), 1);
+        QCOMPARE(settled.at(0).at(1).toBool(), false);
+        QCOMPARE(project.undo_history_.size(), steps);
+        QCOMPARE(project.project().experiments.size(), std::size_t(1));
+        QVERIFY(project.project().experiments[0]->calculation_only);
         QTRY_COMPARE_WITH_TIMEOUT(filesUnder(dir.path()), before, 10000);
     }
     // A structure view switched while a fit publishes without the structure's geometry draws that structure's last

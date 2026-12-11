@@ -885,6 +885,9 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
     project = edi.Project.load(args.project)
     if getattr(args, 'output', None) and not args.dry:
         if save_output:
+            # Never over an input or a path that is not a project folder; saved where it will live.
+            _check_output(str(args.output), args.project)
+            _make_parents(str(args.output))
             project._save_as_silent(args.output)
             args.project = args.output
     elif Path(args.project).suffix.lower() == '.zip' and not args.dry:
@@ -899,6 +902,11 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
 
 def run_export(args: argparse.Namespace) -> int:
     """Write the project's folder as one .zip archive, the same archive every surface writes."""
+    found = Path(args.output).absolute().resolve()
+    for given in {Path(args.project).absolute(), Path(_project_folder(args.project)).absolute()}:
+        item = given.resolve()
+        if found == item or item in found.parents:
+            raise ValueError(f'--output {args.output} is the input project or lies inside it')
     edi.Project.load(args.project).export_zip(args.output)
     return 0
 
@@ -1026,33 +1034,82 @@ def _project_folder(project: str) -> str:
     return str(path.parent) if path.is_file() and path.suffix.lower() == '.edi' else project
 
 
-def _private_folder(output: str) -> Path:
-    """An empty folder for calc's copy beside its --output, so publishing it is a rename."""
+def _check_output(output: str, source: str) -> None:
+    """Refuse an --output that would replace an input or a path that is not a project folder.
+
+    The output may be a new path, an empty folder or a project folder. It may not be the input
+    (an alias of it included), hold it or lie inside it, and it may not be an existing file or
+    archive (the guide: an explicit output is a folder, and a supplied archive stays unchanged).
+    """
+    target = Path(output).absolute()
+    found = target.resolve()
+    for given in {Path(source).absolute(), Path(_project_folder(source)).absolute()}:
+        item = given.resolve()
+        if found == item or item in found.parents or found in item.parents:
+            raise ValueError(
+                f'--output {output} is the input project or overlaps it: give a new folder'
+            )
+    if target.is_symlink() or (target.exists() and not target.is_dir()):
+        raise ValueError(f'--output {output} exists and is not a folder: give a new folder')
+    if target.is_dir() and any(target.iterdir()) and not (target / 'project.edi').is_file():
+        raise ValueError(f'--output {output} is a folder holding no project: give a new folder')
+
+
+def _make_parents(output: str) -> list[Path]:
+    """Create the folders --output needs, so the copy is staged where it lives; returns them."""
+    made = []
     parent = Path(output).absolute().parent
-    while not parent.is_dir():
+    while not parent.exists():
+        made.append(parent)
         parent = parent.parent
+    for folder in reversed(made):
+        folder.mkdir()
+    return made
+
+
+def _private_folder(output: str) -> Path:
+    """An empty folder for calc's copy in the same folder as its --output.
+
+    The writer makes linked data paths relative to the folder it saves into; a sibling of the
+    final folder gives the same relative paths, and publishing it is a rename.
+    """
+    parent = Path(output).absolute().parent
     return Path(tempfile.mkdtemp(prefix=f'.{Path(output).name}.', dir=parent))
 
 
-def _publish(staged: Path, output: str, source: str, written: list[Path]) -> None:
-    """Make the finished copy the --output folder.
+def _source_state(source: str) -> tuple:
+    """Every file of the source with its size and change time.
 
-    A new or empty folder is the staged copy, renamed. A folder already holding files is saved
-    over by the project writer from the project as loaded, as a save there would be, and the
-    documents calc wrote go into it.
+    Equal before and after two reads, so both reads saw one state of the source.
     """
-    target = Path(output)
+    root = Path(_project_folder(source))
+    files = (
+        [root] if root.is_file() else sorted(path for path in root.rglob('*') if path.is_file())
+    )
+    return tuple((str(path), path.stat().st_size, path.stat().st_mtime_ns) for path in files)
+
+
+def _publish(staged: Path, output: str) -> None:
+    """Make the finished copy the --output folder, in one rename.
+
+    An existing output folder is moved aside first and removed only once the copy is in its
+    place; if that rename fails it is put back, so a failed calc leaves it as it was.
+    """
+    target = Path(output).absolute()
     if target.is_dir() and not any(target.iterdir()):
         target.rmdir()
     if not target.exists():
-        target.absolute().parent.mkdir(parents=True, exist_ok=True)
         staged.replace(target)
         return
-    edi.Project.load(source)._save_as_silent(str(target))
-    for path in written:
-        text = path.read_bytes().decode('utf-8')
-        _output.write_project_file(target, target / path.relative_to(staged), text, newline='')
-    shutil.rmtree(staged, ignore_errors=True)
+    previous = Path(tempfile.mkdtemp(prefix=f'.{target.name}.previous.', dir=target.parent))
+    previous.rmdir()
+    target.replace(previous)
+    try:
+        staged.replace(target)
+    except BaseException:
+        previous.replace(target)
+        raise
+    shutil.rmtree(previous, ignore_errors=True)
 
 
 def _calc_written(args: argparse.Namespace, documents: dict) -> str:
@@ -1068,6 +1125,7 @@ def run_calc(args: argparse.Namespace) -> int:
     # experiment's data.intensity_calc), never computed alongside, so the record and the
     # written series can only describe what the facade actually did.
     started = time.perf_counter()
+    state = _source_state(args.project) if getattr(args, 'output', None) and not args.dry else ()
     project = _open(args, save_output=False)
     output = None if args.dry else getattr(args, 'output', None)
     # Every data block: an experiment of several datasets or banks holds one for each.
@@ -1093,16 +1151,34 @@ def run_calc(args: argparse.Namespace) -> int:
         ]
     )
     staged = None
-    if output and any(experiment.data is not None for experiment in blocks):
-        # The copy holds the project as loaded: it is saved before the calculation, in a private
-        # folder that becomes --output only once its series are written, so a refusal at any
-        # point leaves no --output.
-        staged = _private_folder(output)
+    made: list[Path] = []
+    published = False
+    copying = bool(output) and any(experiment.data is not None for experiment in blocks)
+    if copying:
+        _check_output(output, args.project)
     try:
-        return _calc(args, project, blocks, targets, started, staged)
+        if copying:
+            # The copy holds the project as loaded, saved from a second read of the source: a save
+            # rounds values as it writes them and the saved project takes them back, which must not
+            # reach the model calculated here. Both reads saw one state of the source, or calc
+            # refuses. The copy goes into a private folder beside --output that becomes --output
+            # only once its series are written: a refusal at any point leaves --output as it was.
+            made = _make_parents(output)
+            staged = _private_folder(output)
+            copy = edi.Project.load(args.project)
+            if _source_state(args.project) != state:
+                raise ValueError(f'{args.project} changed while calc read it: run calc again')
+            copy._save_as_silent(str(staged))
+        code = _calc(args, project, blocks, targets, started, staged)
+        published = staged is not None
+        return code
     finally:
         if staged is not None and staged.exists():
             shutil.rmtree(staged, ignore_errors=True)
+        if not published:
+            for folder in made:
+                if folder.is_dir() and not any(folder.iterdir()):
+                    folder.rmdir()
 
 
 def _write_series(
@@ -1137,8 +1213,6 @@ def _calc(
     staged: Path | None,
 ) -> int:
     """Calculate, write the series, publish a staged --output copy, and report."""
-    if staged is not None:
-        project._save_as_silent(str(staged))
     # ADR-0040: an experiment in auto background mode estimates its points or terms first when
     # its data or settings changed. The estimate is used in memory only, as crysta's calc does:
     # calc writes nothing but the calculated series, so authored text in the experiment files
@@ -1167,7 +1241,7 @@ def _calc(
             pending.append((index, experiment.name, values))
     documents = _write_series(project, blocks, targets, pending, staged)
     if staged is not None:
-        _publish(staged, args.output, args.project, list(documents))
+        _publish(staged, args.output)
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
     if getattr(args, 'report', 'machine') == 'human':
