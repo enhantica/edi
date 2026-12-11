@@ -312638,6 +312638,13 @@ UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_pdcif_calibration_items_belong_to_the_coefficient_rows[True-coeff_su]
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_pdcif_calibration_items_belong_to_the_coefficient_rows[True-diffractogram_id]
 UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries.py::test_pdcif_calibration_items_belong_to_the_coefficient_rows[True-id]
+0.010	tests/test_instrument_shared_terms.py::test_a_law_loads_over_a_shared_law_term[0.028]
+0.010	tests/test_instrument_shared_terms.py::test_a_law_loads_over_a_shared_law_term[0.051]
+0.040	tests/test_instrument_shared_terms.py::test_a_table_does_not_replace_a_shared_law_term[broad_gauss_u-bank]
+0.010	tests/test_instrument_shared_terms.py::test_a_table_does_not_replace_a_shared_law_term[broad_gauss_u-second]
+0.010	tests/test_instrument_shared_terms.py::test_a_table_does_not_replace_a_shared_law_term[broad_lorentz_z-bank]
+0.010	tests/test_instrument_shared_terms.py::test_a_table_does_not_replace_a_shared_law_term[broad_lorentz_z-second]
+0.010	tests/test_instrument_shared_terms.py::test_a_table_loads_when_the_shared_group_has_no_effect
 0.110	tests/test_line_shifts_in_files.py::test_a_shift_no_one_gave_is_a_fixed_zero_and_is_not_written
 0.160	tests/test_line_shifts_in_files.py::test_a_shift_the_user_changed_is_written[change0-calib_sample_displacement]
 0.140	tests/test_line_shifts_in_files.py::test_a_shift_the_user_changed_is_written[change0-calib_sample_transparency]
