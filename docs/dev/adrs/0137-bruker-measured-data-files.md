@@ -2,8 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-12
-- **Implementation:** 🟡 `core/src/bruker_data.cpp`, read by `read_data_file` and Python; the shared file-type list, the
-  app's dialogs and folders, and copying into the project are pending
+- **Implementation:** ✅ `core/src/bruker_data.cpp`, read by `read_data_file`; the shared file-type list, the folder rule
+  and the scan copy in `core/src/adapter.cpp`, used by the app, the web app and Python
 - **Priority:** High
 - **Forward constraint (binding on new features):** a reader of `.raw` files goes by the magic bytes, never by the name.
   A Bruker file whose x, intensity or counting cannot be decided is refused.
@@ -42,12 +42,22 @@ specification. The sources for the rules below are the open readers, read as doc
    archive missing a listed scan are refused.
 6. **Not read.** The version 4 and BRML temperatures: GSAS-II reads a version 4 value at a place no other reader names, and
    guesses BRML columns, and no sample gives one.
-7. **pugixml.** The XML of BRML (and of the XML formats that follow) is read with pugixml 1.15 (MIT), compiled into the core
-   like miniz (ADR-0052), without XPath.
+7. **pugixml and miniz.** BRML's zip archive is opened with miniz, which the core already compiles in for project archives
+   (`core/src/project_archive.cpp`). Its XML (and that of the XML formats that follow) is read with pugixml 1.15 (MIT),
+   compiled into the core the same way, without XPath. The Expat that `DEPENDENCIES.md` lists is a shared library that Qt
+   links into the desktop app only: the core, the Python package, the command line and the web app have no copy of it.
+8. **Copied, never linked**, as GSAS data (ADR-0136, point 10). A project cannot link a Bruker file or read it in place,
+   and the load dialogs tick and lock **Copy data into the project** for one. A scan's Bruker files are written into the
+   project as `.xye` text with the sample's name as their title. A Bruker file of several ranges is refused in a scan.
+9. **Files and folders.** `.brml` joins the shared file-type list that the dialogs, the web search and the assistant read.
+   `.raw` is listed already. The folder rule (ADR-0068) takes a `.raw` file only when it holds a Bruker magic or a GSAS
+   `BANK` record, so an unknown `.raw` file stays out of a folder and is refused when chosen. A folder mixing Bruker files
+   with other data is refused as a scan by name, as one mixing GSAS files is.
 
 ## Consequences
 
-- A Bruker file loads with edi's x and counts from Python and every route that reads measured data.
+- A Bruker file loads with edi's x and counts from the app, the web app and Python. The command lines load no measured
+  data, as for GSAS data.
 - The same counts and angles as xylib and geddes on the real files checked (the task's comparison summary).
 - Processed exports are refused; the user loads the raw measurement or a column export.
 
@@ -60,3 +70,4 @@ specification. The sources for the rules below are the open readers, read as doc
 | Ignore BRML's absorber factor, as GSAS-II does | Rejected: the stored values are the counts times it, so the uncertainty would be too small by √f |
 | Read version 4 records of 8 bytes by their first `float32`, as openreadout does | Rejected: the second value is undocumented, and the one sample is a processed export |
 | A hand-written XML reader | Rejected: more code to own than a small, widely used parser |
+| Expat, which the desktop app links through Qt | Rejected: the core, the Python package, the command line and the web app would have to link or compile it too, and its callbacks need more code than pugixml's tree |

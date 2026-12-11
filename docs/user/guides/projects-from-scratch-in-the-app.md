@@ -26,6 +26,9 @@ experiment and time of flight in µs for a time-of-flight one. The file dialog s
 `.dat`, `.txt` and `.csv` files, NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), or all files.
 It also shows GSAS data files (`.gss`, `.gsa`, `.gda` and others), which are always copied into the project. A
 file of several detector banks gives one dataset per bank.
+Bruker data files (`.raw` versions 1 to 4, and `.brml`) are always copied too. A file of several ranges gives one dataset
+per range, and the tube's Kα1 and Kα2 fill the experiment's wavelengths. A `.raw` file is read by what it holds, so one
+written by another program is refused, and a file of processed values, which are not counts, is refused too.
 In the web app the browser's file chooser opens; it lists the text formats only, and reads a chosen file
 whole, up to 50 MB. To use a NeXus pattern in the web app, load it from the data collection
 (**From online database…**) or a web address (**From web address…**), or open a project that already holds it.

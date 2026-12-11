@@ -47,6 +47,7 @@
 - Tooltips, help and refusals use one tooltip style throughout the app `desktop` `web` <!-- interfaces: desktop,web -->
 - Fit reports show magnetic intensities and the magnetic tick row, also from python -m edi report `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
 - Multi-bank examples now group detector banks under one experiment, with each bank keeping its own calibration and background. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Bruker `.raw` (versions 1 to 4) and `.brml` files load as measured data, one dataset per range, with the tube's wavelengths, and are copied into the project `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 
 ## Fixed
 
