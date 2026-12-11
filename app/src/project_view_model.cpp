@@ -10876,7 +10876,8 @@ void ProjectViewModel::removeStructure(int index) {
     for (const auto& experiment : project.experiments) {
         for (const auto& link : experiment->linked_structures) {
             const std::string id = link->structure_id.value();
-            if ((id.empty() ? std::string("structure") : id) == spelled) {
+            // A link switched off takes no part in the calculation, so losing it needs no note.
+            if (link->enabled.get() && (id.empty() ? std::string("structure") : id) == spelled) {
                 linking.append(QString::fromStdString(experiment->name));
             }
         }
@@ -10890,9 +10891,9 @@ void ProjectViewModel::removeStructure(int index) {
     undo_history_.emplace_back(std::move(before));
     syncUndo();
     if (!linking.isEmpty()) {
-        emit message(tr("Structure '%1' removed, with its link from %n experiment(s): %2", nullptr,
-                        static_cast<int>(linking.size()))
-                         .arg(QString::fromStdString(name), linking.join(QStringLiteral(", "))));
+        emit information(tr("Structure '%1' removed, with its link from %n experiment(s): %2", nullptr,
+                            static_cast<int>(linking.size()))
+                             .arg(QString::fromStdString(name), linking.join(QStringLiteral(", "))));
     }
     qCInfo(lcApp, "structure removed");
 }
