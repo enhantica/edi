@@ -342,8 +342,8 @@
           "title": "Free the sample's cell",
           "text": "Tick **Free** for **a** of **broadened**.",
           "page": "analysis",
-          "target": "parameters.free@structures.broadened.cell.length_a",
-          "check": "tick:structures.broadened.cell.length_a",
+          "target": "parameters.free@structure.cell.length_a",
+          "check": "tick:structure.cell.length_a",
           "tab": "basic"
         },
         {

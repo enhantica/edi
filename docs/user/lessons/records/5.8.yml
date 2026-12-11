@@ -157,11 +157,10 @@ steps:
     page: experiment
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Show Pattern
-    text: Select **Pattern** in Analysis to see the fit and its residual.
+  - title: See the pattern
+    text: The **Pattern** view in Analysis shows the fit and its residual.
     page: analysis
     target: mainArea.tab.pattern
-    check: open:mainArea.tab.pattern
   - title: Run the fit
     text: Press **Fit** in the status bar.
     page: analysis
@@ -189,11 +188,10 @@ steps:
     page: analysis
     target: appBar.tab.structure
     check: page:structure
-  - title: Show crystal-axis components
-    text: In **Magnetic moments**, set the component display to **Crystal axes**.
+  - title: Find the crystal-axis components
+    text: '**Magnetic moments** shows its components along the **Crystal axes**.'
     page: structure
     target: atomSiteMoments.form
-    check: token:atomSiteMoments.form=crystal_axes
     tab: basic
   - title: Read the fitted moments
     text: 'Read **My** on **Ce_1** and **Ce_2**. The values are about 0.38 and 0.30 μB. Symmetry gives Mx = −My and Mz = 0
