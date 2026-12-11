@@ -697,10 +697,10 @@ private slots:
         QVERIFY(project.project().experiments[0]->calculation_only);
         QTRY_COMPARE_WITH_TIMEOUT(filesUnder(dir.path()), before, 10000);
     }
-    void undoAfterTheFirstCalculationRefusesTheLoad_data() {
+    void undoBeforeTheRefusalIsTakenBackEndsTheLoad_data() {
         undoBeforeTheFirstCalculationEndsTheLoad_data();
     }
-    void undoAfterTheFirstCalculationRefusesTheLoad() {
+    void undoBeforeTheRefusalIsTakenBackEndsTheLoad() {
         QFETCH(int, kind);
         QTemporaryDir dir;
         QVERIFY2(dir.isValid(), "The refusing project needs a separate folder");
