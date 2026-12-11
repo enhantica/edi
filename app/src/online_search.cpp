@@ -979,7 +979,9 @@ void OnlineSearch::loadJournals() {
     const QStringList bases = enabled ? sources_->urlsOf(collection) : QStringList();
     if (bases.isEmpty()) return;
     journals_requested_ = true;
-    fetchFrom(bases, QStringLiteral("journal-abbreviations.json"), [this](const QByteArray& bytes, const QString& error, bool) {
+    // Read once for the session, so no search's Cancel stops it.
+    fetch_from(this, network_, bases, QStringLiteral("journal-abbreviations.json"), edi::online::kMetadataBytes,
+               [this](const QByteArray& bytes, const QString& error, bool) {
         if (!error.isEmpty()) {
             qCInfo(lcSearch, "journal abbreviations not read: %s", qPrintable(error));
             return;
