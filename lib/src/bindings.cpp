@@ -6915,7 +6915,7 @@ NB_MODULE(_edi, m) {
         .def(
             "_background_estimates_due",
             [](const edi::Project& self) { return edi::background_estimates_due(self); },
-            "Internal: whether the next calculation estimates a background (the calc verb saves then).")
+            "Internal: whether the next calculation estimates a background.")
         .def(
             "_undo_fit",
             [](edi::Project& self) {

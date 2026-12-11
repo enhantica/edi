@@ -258,13 +258,9 @@ steps:
 
     grep -E ''_reflns.(merge|absences)'' tb/experiments/heidi.edi || echo ''merge and absences at their defaults''
 
-    # A calculation writes the reflection counts into the experiment file
+    # A calculation reports how many reflections it calculated and leaves the files as they are
 
     python -m edi calc tb --report human
-
-    # number_total: the unique count, here the rows kept; number_gt: those with F² above 2 s.u. (the threshold line)
-
-    grep -E ''_reflns.(threshold_expression|number)'' tb/experiments/heidi.edi
 
     '
   callouts:
@@ -399,21 +395,11 @@ steps:
   interfaces:
   - app
   - python
-  - cli
   python: "admission = project.reflection_admission('heidi')\ncounts = admission['measured'], admission['used'], admission['excluded']\n\
     print('{} measured, {} used, {} excluded:'.format(*counts))\nfor row, status in enumerate(admission['status']):\n    if\
     \ status == 'x':\n        hkl = reflections.index_h[row], reflections.index_k[row], reflections.index_l[row]\n       \
     \ reason = 'by index' if hkl in experiment.excluded_reflections else 'by d range'\n        print(*hkl, f'd = {reflections.d_spacing[row]:.4f}\
     \ Å', reason)"
-  cli: 'python -m edi calc tb --report human
-
-    grep -E ''_reflns.number_(measured|total|excluded)'' tb/experiments/heidi.edi
-
-    # Rows left out of the fit end in x: h k l, d in Å, then why
-
-    awk ''$NF == "x" {why = ($7 >= 0.85 && $7 <= 0.90) ? "by d range" : "by index"; print $2, $3, $4, "d =", $7, why}'' tb/experiments/heidi.edi
-
-    '
   callouts:
   - title: Check the excluded reflections
     text: '**Excluded reflections** now lists the two reflections you left out by index: 4 0 0 and 1 1 1.'

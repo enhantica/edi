@@ -12,6 +12,7 @@ import math
 import os
 import re
 import runpy
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -117,6 +118,52 @@ def test_the_checksum_skips_excluded_rows(tmp_path: Path) -> None:
     assert float(_edi('calc', root, '--dry')['checksum']) == pytest.approx(4 * 5)
     path.write_text(path.read_text().replace('loop_\n_data.', EXCLUDED + 'loop_\n_data.', 1))
     assert float(_edi('calc', root, '--dry')['checksum']) == pytest.approx(3 * 5)
+
+
+# What calc adds: one marked series block per bank. Anything else in the file is the user's.
+SERIES = re.compile(
+    r'# --- calculated series[^\n]*\nloop_\n(?:_data_calc\.[^\n]*\n)+(?:\d[^\n]*\n?)*'
+)
+AUTHORED = '# a note on this bank\n_my.note kept\nloop_\n_my.id\n_my.value\n1 2.5\n'
+MIXED = Path(__file__).parent / 'fixtures' / 'fittability' / 'projects' / 'mixed'
+
+
+def _auto(text: str) -> str:
+    """Auto background with an estimate due (no record of its source), and authored lines."""
+    origin = '_background.origin 5001\n'
+    assert text.count(origin) == text.count('data_')
+    return text.replace(origin, origin + '_background_estimate.mode auto\n' + AUTHORED)
+
+
+@pytest.mark.parametrize('layout', ['single', 'grouped'])
+def test_calc_with_an_estimate_due_writes_only_the_series(tmp_path: Path, layout: str) -> None:
+    if layout == 'single':
+        root = _project(tmp_path / 'one', ('east',), 'single')
+        path = root / 'experiments/east.edi'
+    else:
+        root = _grouped(tmp_path / 'grouped')
+        path = root / 'experiments/pair.edi'
+    authored = _auto(path.read_text())
+    path.write_text(authored)
+    for _ in range(2):  # the estimate stays due: it is used in memory, never saved
+        _edi('calc', root)
+        written = path.read_text()
+        assert written.count('_data_calc.intensity_calc') == authored.count('data_')
+        assert SERIES.sub('', written) == authored
+
+
+def test_calc_leaves_a_single_crystal_file_alone(tmp_path: Path) -> None:
+    root = tmp_path / 'mixed'
+    shutil.copytree(MIXED, root)
+    crystal, powder = root / 'experiments/bank.edi', root / 'experiments/powder.edi'
+    for path in (crystal, powder):
+        path.write_text(path.read_text() + AUTHORED)
+    before = {path: path.read_bytes() for path in root.rglob('*') if path.is_file()}
+    _edi('calc', root)
+    after = {path: path.read_bytes() for path in root.rglob('*') if path.is_file()}
+    assert after.keys() == before.keys()
+    assert {path for path in before if after[path] != before[path]} == {powder}
+    assert SERIES.sub('', powder.read_text()) == before[powder].decode()
 
 
 @pytest.mark.parametrize('banks', [('east',), ('east', 'west')])
