@@ -64,7 +64,7 @@ TestCase {
             const experiment = project.banks.item(bank, "experiment");
             const term = experiment.instrument.parameterNamed("calib_d_to_tof_linear");
             const width = experiment.peak.parameterNamed("broad_gauss_sigma_2");
-            return [term.value, experiment.instrumentFile, experiment.instrumentLock, width.value];
+            return [term.value, experiment.instrumentFile, width.free, width.value];
         });
     }
 
@@ -152,7 +152,8 @@ Item {
             const blocks = project.instrumentBlocks(project.currentExperimentGroup);
             group.openInstrumentFile(project.currentExperiment, blocks, path);
             tryCompare(project.currentExperiment, "instrumentFile", "authored.irf", 5000);
-            tryCompare(project.currentExperiment, "instrumentLock", "locked", 5000);
+            const width = project.currentExperiment.peak.parameterNamed("broad_gauss_w");
+            verify(width !== null && !width.free, "The loaded Gaussian width must start fixed");
             tryCompare(project, "calculating", false, 5000);
             verify(Session.saveAs(Probe.referenceUrl("loaded")), Session.lastError);
             group.destroy();
@@ -255,10 +256,13 @@ def assert_template(root, difc, widths, files):
         assert experiment.instrument_profile.broad_gauss_sigma_2.value == widths[ordinal], (
             f'{bank} must save its intended template width at {root.name}'
         )
-        assert (experiment.instrument_file, experiment.instrument_locked) == (
-            file or None,
-            bool(file),
-        ), f'{bank} must save its intended instrument provenance and lock at {root.name}'
+        assert experiment.instrument_file == (file or None), (
+            f'{bank} must save its intended instrument provenance at {root.name}'
+        )
+        if file:
+            assert not experiment.instrument_profile.broad_gauss_sigma_2.free, (
+                f'{bank} must reopen with the imported width fixed at {root.name}'
+            )
         assert tuple(
             map(
                 list,
@@ -297,9 +301,9 @@ def test_processed_wish_series_load_reaches_the_template(tmp_path):
         assert tuple(row[1] for row in result[state]) == LOADED, (
             f'File provenance must follow the loaded banks in {state}'
         )
-        assert tuple(row[2] == 'locked' for row in result[state]) == (False, True, True), (
-            f'Only the loaded banks must lock their calibration in {state}'
-        )
+        assert result[state][0][2] == result['initial'][0][2] and all(
+            not row[2] for row in result[state][1:]
+        ), f'Imported widths stay fixed and the omitted bank keeps its Free flag in {state}'
     assert tuple(row[0] for row in result['undone']) == TEMPLATE, (
         'One undo must restore the original template calibration for every bank'
     )

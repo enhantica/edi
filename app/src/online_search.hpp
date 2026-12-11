@@ -18,6 +18,7 @@
 #include "edi/online_fetch.hpp"
 #include "edi/online_index.hpp"
 #include "edi/online_location.hpp"
+#include "online_fetch.hpp"
 #include "online_values.hpp"
 
 class QNetworkAccessManager;
@@ -181,6 +182,8 @@ public:
     Q_INVOKABLE void reset();
     /// The load window closed: the searches and downloads in flight neither write nor report.
     Q_INVOKABLE void cancelLoads();
+    /// The number of the current request: a new search, a source or kind change, Clear and Cancel each change it.
+    Q_INVOKABLE int generation() const { return generation_; }
     /// The next chunk of a long answer (also the retry after a failed one); nothing while one is loading.
     Q_INVOKABLE void loadMore();
     /// Reads the chosen collection's index ahead of a search, so the selectors (radiation, technique) offer its values.
@@ -243,6 +246,8 @@ private:
     void fetchToFile(const QStringList& bases, const QString& path, long long bytes, const QString& digest,
                      const QString& name, const std::shared_ptr<QTemporaryDir>& folder, const Written& done);
     void finish(std::vector<edi::online::Entry> entries);
+    /// Leaves every request under way: each is stopped where it is, its connection closed and its answer never read.
+    int nextGeneration();
     void refreshSources();
     void refreshFields();
     /// The fields of the kind and source, with the selectors' values from `index` when it is a collection's.
@@ -271,8 +276,10 @@ private:
     /// The rows of a resolved address for this kind: each file, and for a folder of measured data one row of all.
     std::vector<edi::online::Entry> webEntries(const edi::online::Location& location) const;
     /// Download `files` for Load N datasets as; `ids` names each file's collection entry, in order. `folder` is the web
-    /// folder whose row they all are, else empty.
-    void downloadFiles(const std::vector<edi::online::File>& files, const QStringList& ids, const QString& folder, QObject* project, QObject* target);
+    /// folder whose row they all are, else empty. With `from_listing` their names alone chose them, and what they hold
+    /// decides after the download; an index's entry keeps all its files.
+    void downloadFiles(const std::vector<edi::online::File>& files, const QStringList& ids, const QString& folder, QObject* project, QObject* target,
+                       bool from_listing = false);
 
     QPointer<OnlineSourcesModel> sources_;
     OnlineResultsModel* results_;
@@ -288,6 +295,8 @@ private:
     int progress_file_ = 0, progress_files_ = 0;
     bool busy_ = false, unreachable_ = false, searched_ = false;
     int generation_ = 0;
+    // The requests of the current generation; a new one stops them (nextGeneration).
+    std::shared_ptr<FetchStop> stop_ = std::make_shared<FetchStop>();
     QHash<QString, std::shared_ptr<edi::online::Index>> indexes_;
     struct Remembered {
         QHash<QString, QString> fields;
@@ -310,5 +319,9 @@ private:
     // never overwrites it (edi ADR-0069 operations).
     std::vector<std::shared_ptr<QTemporaryDir>> delivered_folders_;
 };
+
+// Leaves out the files of a downloaded folder that hold no measured data: a .raw file without a BANK record is an
+// instrument's own (ADR-0136). Each file's origin goes with it.
+void keep_folder_measurements(QList<QUrl>& files, QList<CollectionOrigin>& origins);
 
 }  // namespace edi_app

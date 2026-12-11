@@ -1272,15 +1272,13 @@ const creating=false,project={};
 const row={experimentIndex:3,project};
 function canChoose(options, token) AVAILABILITY
 row.canChoose=canChoose;
-const empty={calculationOnly:true,canLoadData:true,instrumentLock:'unlocked',
-             instrumentFile:'',resolutionTable:false};
+const empty={calculationOnly:true,canLoadData:true,instrumentFile:'',resolutionTable:false};
 const measured=Object.assign({},empty,{calculationOnly:false});
 const states=[
     [empty, [true], 1],
     [empty, [true, false], 1],
     [empty, [true, true], 2],
     [measured, [true, true], 2],
-    [Object.assign({},empty,{instrumentLock:'locked'}), [true, true], 2],
     [Object.assign({},empty,{instrumentFile:'standard.irf'}), [true, true], 2],
     [Object.assign({},empty,{resolutionTable:true}), [true, true], 2],
     [null, [true, true], 2],
@@ -1319,10 +1317,10 @@ console.log(JSON.stringify([availability,calls,currentIndex]));"""
         .replace('ACTIVATION', activation)
     )
     observed, calls, current_index = javascript(program)
-    assert observed == [False, False, True, False, False, False, False, False, False, False], (
+    assert observed == [False, False, True, False, False, False, False, False, False], (
         'ADR-0054: a data-free selector enables only with an available alternative in a ready '
-        'option model. Measured data, an instrument lock or source, and a resolution table '
-        'each fix the experiment type.'
+        'option model. Measured data, an instrument source, and a resolution table each fix '
+        'the experiment type.'
     )
     assert [calls, current_index] == [[[3, axis, 'chosen']], 0], (
         'Type wiring: activation forwards the selected experiment, axis '

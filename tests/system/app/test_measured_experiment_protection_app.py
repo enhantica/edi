@@ -8,6 +8,7 @@ import edi
 import gemmi
 import pytest
 
+from tests.fixtures import calibration_transitions as proof
 from tests.integration.py.test_measured_experiment_protection import (
     REFUSAL,
     columns,
@@ -74,7 +75,7 @@ TestCase {
             accepted = project.setExperimentType(0, "radiationProbe", "neutron");
             break;
         case "peak-profile":
-            experiment.peakType = "cwl-gaussian";
+            experiment.peakType = "cwl_gaussian";
             diagnostic = experiment.lastError;
             accepted = diagnostic === "";
             break;
@@ -116,15 +117,14 @@ TestCase {
 
 def calibration(bank):
     wavelength = getattr(bank.instrument, 'setup_wavelength', None)
-    width = getattr(bank.peak, 'broad_gauss_w', None)
+    width = getattr(bank.instrument_profile, 'broad_gauss_w', None)
     monochromator = getattr(bank.instrument, 'setup_monochromator_twotheta', None)
     difc = getattr(bank.instrument, 'calib_d_to_tof_linear', None)
-    sigma = getattr(bank.peak, 'broad_gauss_sigma_2', None)
+    sigma = getattr(bank.instrument_profile, 'broad_gauss_sigma_2', None)
     return (
         bank.instrument_file,
-        bank.instrument_locked,
         tuple(
-            None if parameter is None else parameter.value
+            None if parameter is None else (parameter.value, parameter.free)
             for parameter in (wavelength, width, monochromator, difc, sigma)
         ),
     )
@@ -186,7 +186,7 @@ def test_app_public_actions_preserve_measured_experiment(tmp_path, route):
     (tmp_path / 'datasets').mkdir()
     for name in ('1_a', '1_b', '2_a', '2_b'):
         (tmp_path / f'datasets/{name}.xy').write_text('65 29 1\n66 25 2\n67 27 3\n')
-    source = instrument_file(tmp_path)
+    source = proof.write_cw_irf(tmp_path / 'replacement.irf', replacement=True)
     (tmp_path / 'result.json').touch()
     run_app(
         tmp_path,
@@ -194,18 +194,28 @@ def test_app_public_actions_preserve_measured_experiment(tmp_path, route):
         'protected_observations',
     )
     result = json.loads((tmp_path / 'result.json').read_text())
+    assert result['count'] == 1, f'{route} must keep the original experiment and row count'
+    reopened = edi.Project.load(tmp_path / 'after').experiment
+    if route == 'loadInstrumentFile':
+        assert result['accepted'], 'Measured experiments may replace calibration.'
+        proof.assert_replacement_instrument(reopened, source)
+        assert not reopened.instrument_profile.broad_gauss_w.free, (
+            'The replaced Gaussian width must remain fixed after reopening.'
+        )
+        assert columns(reopened) == columns(project.experiment), (
+            'Instrument replacement must preserve all observations after Save and reopen.'
+        )
+        return
     assert re.search(REFUSAL + r'|no missing data file', result['diagnostic']), (
         f'{route} must name why an ordinary measured experiment cannot be changed: {result}'
     )
-    assert result['count'] == 1, f'{route} must keep the original experiment and row count'
-    reopened = edi.Project.load(tmp_path / 'after').experiment
     assert (columns(reopened), calibration(reopened)) == (
         columns(project.experiment),
         calibration(project.experiment),
     ), f'{route} must preserve all observations and calibration after Save and reopen'
 
 
-@pytest.mark.parametrize('state', ['loaded-instrument', 'explicit-lock'])
+@pytest.mark.parametrize('state', ['loaded-instrument', 'legacy-lock'])
 @pytest.mark.parametrize(
     'route', ['radiationProbe', 'beamMode', 'sampleForm', 'peak-profile', 'text-clear-calibration']
 )
@@ -214,14 +224,14 @@ def test_app_public_type_and_text_actions_preserve_calibration(tmp_path, state, 
     project = initial(tof=tof)
     source = instrument_file(tmp_path, tof=tof)
     bank = project.experiment
-    if state == 'loaded-instrument':
-        bank.load_instrument_file(str(source))
-    else:
-        if route == 'text-clear-calibration':
-            bank.instrument.setup_monochromator_twotheta.value = 37.5
-        bank.instrument_locked = True
+    bank.load_instrument_file(str(source))
+    if route == 'text-clear-calibration':
+        bank.instrument.setup_monochromator_twotheta.value = 37.5
     project.save_as(tmp_path / 'before')
     text_candidate(tmp_path, route)
+    if state == 'legacy-lock':
+        path = tmp_path / 'before/experiments/bank.edi'
+        path.write_text(path.read_text() + '\n_instrument_file.locked yes\n')
     (tmp_path / 'result.json').touch()
     run_app(
         tmp_path,
@@ -236,5 +246,5 @@ def test_app_public_type_and_text_actions_preserve_calibration(tmp_path, state, 
     assert result['count'] == 1, f'{route} must retain the existing experiment'
     reopened = edi.Project.load(tmp_path / 'after').experiment
     assert calibration(reopened) == calibration(bank), (
-        f'{route} can only succeed if the authored instrument and its lock survive'
+        f'{route} can only succeed if the authored instrument and its Free flags survive'
     )

@@ -294,6 +294,7 @@ data_source.member	Data member
 data_source.path	Data path		
 data_source.url	Data address		
 datasets.copy	Copy data into the project		
+datasets.copy.note	GSAS data files are converted when they are loaded, so they are always copied.		
 datasets.fileSeries.all	Sequential fit: one experiment for all patterns		
 datasets.fileSeries.copy	Copy data into the project		
 datasets.fileSeries.first	First pattern only		

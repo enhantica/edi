@@ -52,11 +52,21 @@ struct ScanDatasets {
 /// The datasets of `project`'s declared scan (crysta::sequential_scan_files). Throws with the driver's message on
 /// an undeclared scan, a project with no directory, a missing directory or no matching file.
 ScanDatasets scan_datasets(const Project& project);
+/// Copies a scan's data file into `directory` and returns the copy's name. A GSAS data file becomes a text file
+/// `<stem>.xye` of x, y and s.u., with its title and comments and, where it gives them, the lines
+/// `TEMP <K>` and `# detector_twotheta=<degrees>`; any other file is copied as it is. With `whole_name` the text file is
+/// `<name>.xye`, so files that differ in their extension alone stay apart. `as` stands for
+/// the file's own name in the copy's, when given. Throws IoError naming the file when it cannot be read or copied, holds several banks, or its name is taken in `directory`.
+std::string copy_scan_file(const std::string& from, const std::string& directory, BeamModeEnum beam_mode, bool whole_name = false,
+                           const std::string& as = {});
+/// Why the files are not of one kind, or empty: some are GSAS data files by what they hold, and the others are not. The first
+/// file of the smaller part is named.
+std::string mixed_files_refusal(const std::vector<std::string>& paths);
 /// Why a scan of separate files cannot read the one at `path`, or empty: a GSAS data file (gsas_data_refusal), or a NeXus
 /// or HDF5 file, which is read as one pattern of an experiment or as a series in one file (ADR-0130).
 std::string scan_file_refusal(const std::string& path);
-/// Why the measured files of one folder are no scan, or empty: a scan takes one kind of text file. The file that differs
-/// is named, with scan_file_refusal's reason where it has one. Only the files that differ are read.
+/// Why the measured files of one folder are no scan, or empty: a scan takes one kind of file, text or GSAS. The file that differs
+/// is named, with scan_file_refusal's reason where it has one. What a file holds counts, not its extension alone.
 std::string scan_folder_refusal(const std::vector<std::string>& paths);
 /// Throws scan_file_refusal's text for the first such file of `project`'s declared scan, every file checked: each way a
 /// project takes a scan asks this before it does, and a fit before it starts. Nothing for a project without a scan, with
@@ -295,9 +305,12 @@ BankSeries group_series_by_bank(const std::vector<SeriesBank>& banks, const std:
 /// group's file pattern. No data file is read.
 void declare_series_on_banks(Project& project, const std::string& data_dir, const std::vector<SeriesGroup>& groups);
 
-/// Writes the one bank of the GSAS file `from` into `directory` as `<stem>.xye`, per µs at the bin centres, with its
-/// temperature (`TEMP <K>`), and returns that name: the fit of a series reads plain columns.
-std::string copy_gsas_point(const std::string& from, const std::string& directory);
+/// Writes the one bank of the GSAS file `from` into `directory` as `<stem>.xye` with copy_scan_file, its rows and
+/// uncertainties checked as a scan's, and returns that name: the fit of a series reads plain columns. `whole_name`
+/// keeps the extension, `<name>.xye`, for groups that only their extensions tell apart; `as`, when given, is the name
+/// to write instead of the source's, as in copy_scan_file.
+std::string copy_gsas_point(const std::string& from, const std::string& directory, bool whole_name = false,
+                            const std::string& as = {});
 
 /// The rule that reads each point's temperature from the `TEMP <K>` line of its file, which may be absent.
 SequentialExtractRule temperature_rule(const std::string& id);

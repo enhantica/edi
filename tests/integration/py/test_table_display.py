@@ -163,8 +163,11 @@ def assert_sequential_count_state(summary, ok, failed, actual):
             'when the caller provides room for every key'
         )
     keys = [row['key'] for row in actual]
-    assert keys.index('OK') < keys.index('Failed') < keys.index('Time') < keys.index('χ²'), (
-        'The displayed sequential consumer retains count, time and goodness-of-fit order'
+    assert next(key for key in keys if key) == 'χ²' and (
+        keys.index('OK') < keys.index('Failed') < keys.index('Time')
+    ), (
+        'The first sequential fit metric is reduced chi-square, with OK, Failed and Time '
+        'in their existing order'
     )
     assert rows['Time']['value'] == '1s' and rows['χ²']['value'] == '1.4', (
         'The actual shared status cells display the supplied time and goodness of fit'
