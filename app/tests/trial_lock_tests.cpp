@@ -179,6 +179,17 @@ private slots:
     }
     // The shipped LBCO project (HRPT's 1.494 Å) before any data, its phase scale back at 1 and no background points,
     // as a new experiment starts; `wavelength` replaces the instrument's.
+    // A copy of the LBCO example in `dir`, so a fit, which writes its results next to the project, leaves docs/ as it is.
+    static QString lbcoCopy(const QTemporaryDir& dir) {
+        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
+                                     QStringLiteral("experiments")}) {
+            if (!QDir(dir.path()).mkpath(folder)) return QString();
+            for (const QString& name : QDir(source.filePath(folder)).entryList({QStringLiteral("*.edi")}, QDir::Files))
+                if (!QFile::copy(source.filePath(folder + "/" + name), dir.filePath(folder + "/" + name))) return QString();
+        }
+        return dir.path();
+    }
     static edi::Project lbcoProject(std::optional<double> wavelength) {
         const QString root = QString::fromUtf8(EDI_SOURCE_DIR);
         edi::Project value =
@@ -408,16 +419,8 @@ private slots:
     // After its last iteration a fit calculates its fitted model once, on the trial copy it proves; the project's own
     // publication takes that result instead of calculating the same model again.
     void fitCalculatesItsFittedModelOnce() {
-        // A copy: a fit writes its results next to the project.
         QTemporaryDir dir;
-        QVERIFY(dir.isValid());
-        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
-        for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
-                                     QStringLiteral("experiments")}) {
-            QVERIFY(QDir(dir.path()).mkpath(folder));
-            for (const QString& name : QDir(source.filePath(folder)).entryList({QStringLiteral("*.edi")}, QDir::Files))
-                QVERIFY(QFile::copy(source.filePath(folder + "/" + name), dir.filePath(folder + "/" + name)));
-        }
+        QVERIFY(!lbcoCopy(dir).isEmpty());
         edi::Project project = edi::load_project(dir.filePath(QStringLiteral("project.edi")).toStdString());
         project.minimizer_max_iterations = 1;
         long long at_last_iteration = -1;
@@ -431,9 +434,10 @@ private slots:
     // A change that stops the calculation goes back, its reason in the message window and no step left in Undo; a
     // project that opens unable to calculate keeps the text over its chart (the owner, 2026-12-10).
     void changeThatStopsTheCalculationIsUndone() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
         Session session(nullptr);
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) +
-                                                         "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")),
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())),
                  qPrintable(session.lastError()));
         ProjectViewModel& project = *session.project();
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
@@ -661,9 +665,10 @@ private slots:
         QVERIFY(project.assistantProject()->report_files.empty());
     }
     void reportBetweenTurnsRetiresCandidate() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
         Session session(nullptr);
-        QVERIFY(session.openProject(
-            QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")));
+        QVERIFY(session.openProject(QUrl::fromLocalFile(copy.path())));
         ProjectViewModel& project = *session.project();
         project.assistantProject()->report_html_offline = false;
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 30000);
@@ -688,9 +693,10 @@ private slots:
             QVERIFY(QFile::exists(folder.filePath("reports/" + QString::fromStdString(row->name.value()))));
     }
     void assistantFollowupCanFreeAndSave() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
         Session session(nullptr);
-        QVERIFY(session.openProject(
-            QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")));
+        QVERIFY(session.openProject(QUrl::fromLocalFile(copy.path())));
         ProjectViewModel& project = *session.project();
         project.assistantProject()->minimizer_max_iterations = 2;
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 30000);
@@ -730,7 +736,9 @@ private slots:
     void observerCannotSaveCopyDuringOwnEdit() {
         QFETCH(bool, existing);
         Session session(nullptr);
-        const auto source = QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project";
+        QTemporaryDir copy;
+        const auto source = lbcoCopy(copy);
+        QVERIFY(!source.isEmpty());
         QVERIFY(session.openProject(QUrl::fromLocalFile(source)));
         auto* project = session.project();
         QVERIFY(project);
@@ -755,7 +763,9 @@ private slots:
         QVERIFY(!QFile::exists(QDir(destination).filePath("project.edi")));
     }
     void assistantCanAddSharedSiteRelationAndFit() {
-        auto source = edi::load_project(std::string(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        auto source = edi::load_project(copy.path().toStdString());
         source.aliases.clear();
         source.constraints.clear();
         source.minimizer_max_iterations = 2;
@@ -865,9 +875,10 @@ private slots:
         QVERIFY2(!fit->status().isEmpty(), "the status bar names how the restored fit ended");
     }
     void assistantUndoShowsTheEarlierFit() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
         Session session(nullptr);
-        QVERIFY(session.openProject(
-            QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")));
+        QVERIFY(session.openProject(QUrl::fromLocalFile(copy.path())));
         ProjectViewModel& project = *session.project();
         project.assistantProject()->minimizer_max_iterations = 2;
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 30000);
