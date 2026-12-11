@@ -67,7 +67,10 @@ Control {
     // The padding before a framed item's icon: the Fit button's is wider (the owner, 2026-11-16).
     property real iconLeftPadding: sidePadding
     readonly property real framedLeftPadding: keyIcon === "" ? afterWordPadding : iconLeftPadding
-    readonly property real valueWidth: framed ? word.implicitWidth : valueSlot
+    // The room a value keeps and does not use goes before the icon, so icon and value are always one status spacing
+    // apart (the owner, 2026-12-11).
+    readonly property real unusedRoom: !framed && keyIcon !== "" ? valueSlot - value.implicitWidth : 0
+    readonly property real valueWidth: framed ? word.implicitWidth : valueSlot - unusedRoom
     readonly property real labelledWidth: !framed && keyText === "" ? compactWidth : framed ? framedIconWidth + word.implicitWidth + framedLeftPadding + afterWordPadding : iconLabel.implicitWidth + keyLabel.implicitWidth + valueWidth + 2 * contentRow.spacing + leftPadding + rightPadding
     readonly property real compactWidth: !framed ? iconLabel.implicitWidth + valueWidth + contentRow.spacing + leftPadding + rightPadding : dropsWord ? frameHeight : framedIconWidth + valueWidth + framedLeftPadding + afterWordPadding
     signal clicked
@@ -129,7 +132,7 @@ Control {
 
     contentItem: Row {
         id: contentRow
-        spacing: control.framed ? Math.round(control.font.pixelSize * 0.4) : control.font.pixelSize * 0.5
+        spacing: control.framed ? Math.round(control.font.pixelSize * 0.4) : AppSizes.statusIconSpacing
 
         EaElements.Label {
             id: iconLabel
@@ -138,6 +141,7 @@ Control {
             anchors.verticalCenter: parent.verticalCenter
             height: font.pixelSize
             verticalAlignment: Text.AlignVCenter
+            leftPadding: control.unusedRoom
             readonly property var resolvedIcon: EaStyle.Fonts.icon(control.keyIcon)
             font.family: resolvedIcon.family
             font.styleName: resolvedIcon.style
@@ -166,7 +170,7 @@ Control {
         Item {
             visible: !control.framed
             anchors.verticalCenter: parent.verticalCenter
-            width: control.valueSlot
+            width: control.valueWidth
             height: value.height
 
             DigitText {

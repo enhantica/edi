@@ -54,11 +54,10 @@ WorkflowPage {
         EaComponents.SideBarColumn {
             id: analysisSidebar
             // The table fills the sidebar down to its value slider: fitting is run from the status bar (the owner,
-            // 2026-10-26). The fitted inputs are not edited while a fit runs.
+            // 2026-10-26). While a fit runs the table reads only and still scrolls (ParametersGroup.fitRunning).
             ParametersGroup {
                 tableViewportHeight: analysisSidebar.height
                 project: page.project
-                enabled: !(page.project && page.project.fit.running)
             }
         }
     }
