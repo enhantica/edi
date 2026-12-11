@@ -305,8 +305,8 @@ def build_parser() -> argparse.ArgumentParser:
     fit.add_argument(
         '--output',
         metavar='DIR',
-        help='save the project into DIR and write the results there; a .zip project is written '
-        'back only this way: an input archive is never written as the output',
+        help='save the project into DIR, a folder that must not exist yet, and write the results '
+        'there; a .zip project is written back only this way',
     )
     # The forward calculation, mirroring `crysta <project-dir> calc`. The output is the
     # versioned record=calc machine record, byte-comparable with crysta's by construction
@@ -342,8 +342,8 @@ def build_parser() -> argparse.ArgumentParser:
     calc.add_argument(
         '--output',
         metavar='DIR',
-        help='save the project into DIR and write the results there; a .zip project is written '
-        'back only this way: an input archive is never written as the output',
+        help='save the project into DIR, a folder that must not exist yet, and write the results '
+        'there; a .zip project is written back only this way',
     )
     export = subcommands.add_parser(
         'export', help='write a project folder as one .zip archive (edi ADR-0052)'
@@ -885,9 +885,10 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
     project = edi.Project.load(args.project)
     if getattr(args, 'output', None) and not args.dry:
         if save_output:
-            # Never over an input or a path that is not a project folder; saved where it will live.
+            # Only into a new folder, never over an input; saved where it will live.
             _check_output(str(args.output), args.project)
             _make_parents(str(args.output))
+            _claim_output(str(args.output))
             project._save_as_silent(args.output)
             args.project = args.output
     elif Path(args.project).suffix.lower() == '.zip' and not args.dry:
@@ -1035,12 +1036,7 @@ def _project_folder(project: str) -> str:
 
 
 def _check_output(output: str, source: str) -> None:
-    """Refuse an --output that would replace an input or a path that is not a project folder.
-
-    The output may be a new path, an empty folder or a project folder. It may not be the input
-    (an alias of it included), hold it or lie inside it, and it may not be an existing file or
-    archive (the guide: an explicit output is a folder, and a supplied archive stays unchanged).
-    """
+    """Refuse an --output that exists or overlaps the input: only a new folder is written."""
     target = Path(output).absolute()
     found = target.resolve()
     for given in {Path(source).absolute(), Path(_project_folder(source)).absolute()}:
@@ -1049,10 +1045,21 @@ def _check_output(output: str, source: str) -> None:
             raise ValueError(
                 f'--output {output} is the input project or overlaps it: give a new folder'
             )
-    if target.is_symlink() or (target.exists() and not target.is_dir()):
-        raise ValueError(f'--output {output} exists and is not a folder: give a new folder')
-    if target.is_dir() and any(target.iterdir()) and not (target / 'project.edi').is_file():
-        raise ValueError(f'--output {output} is a folder holding no project: give a new folder')
+    if target.exists() or target.is_symlink():
+        raise ValueError(_EXISTS.format(output=output))
+
+
+_EXISTS = '--output {output} already exists: give a new folder'
+
+
+def _claim_output(output: str) -> Path:
+    """Create the --output folder, refusing a path that appeared since it was checked."""
+    target = Path(output).absolute()
+    try:
+        target.mkdir()
+    except FileExistsError:
+        raise ValueError(_EXISTS.format(output=output)) from None
+    return target
 
 
 def _make_parents(output: str) -> list[Path]:
@@ -1090,26 +1097,21 @@ def _source_state(source: str) -> tuple:
 
 
 def _publish(staged: Path, output: str) -> None:
-    """Make the finished copy the --output folder, in one rename.
+    """Make the finished copy the --output folder, which must still not exist.
 
-    An existing output folder is moved aside first and removed only once the copy is in its
-    place; if that rename fails it is put back, so a failed calc leaves it as it was.
+    The empty folder made here holds the path; the rename then puts the copy in its place, and
+    fails if anything was written into that folder meanwhile.
     """
-    target = Path(output).absolute()
-    if target.is_dir() and not any(target.iterdir()):
-        target.rmdir()
-    if not target.exists():
-        staged.replace(target)
-        return
-    previous = Path(tempfile.mkdtemp(prefix=f'.{target.name}.previous.', dir=target.parent))
-    previous.rmdir()
-    target.replace(previous)
+    target = _claim_output(output)
     try:
+        if os.name == 'nt':
+            # Windows cannot rename over a folder, even an empty one.
+            target.rmdir()
         staged.replace(target)
     except BaseException:
-        previous.replace(target)
+        if target.is_dir() and not any(target.iterdir()):
+            target.rmdir()
         raise
-    shutil.rmtree(previous, ignore_errors=True)
 
 
 def _calc_written(args: argparse.Namespace, documents: dict) -> str:
