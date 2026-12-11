@@ -160,6 +160,59 @@
         "docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"
       ]
     },
+    "pd-neut-cwl_lbco-hrpt_le-bail": {
+      "samples": [
+        "La₀.₅Ba₀.₅CoO₃ [Pm-3m]"
+      ],
+      "origin": "HRPT @ PSI",
+      "detail": "Cubic perovskite · Le Bail fit · Atoms kept for Rietveld",
+      "values": {
+        "sampleForm": [
+          "powder"
+        ],
+        "beamMode": [
+          "constant wavelength"
+        ],
+        "probe": [
+          "neutron"
+        ],
+        "scatteringType": [
+          "bragg"
+        ],
+        "purpose": [
+          "refinement"
+        ],
+        "fittingMode": [
+          "single"
+        ],
+        "facilities": [
+          "PSI"
+        ],
+        "instruments": [
+          "HRPT"
+        ],
+        "dimensionality": [
+          "1d"
+        ],
+        "polarisation": [
+          "unpolarised"
+        ],
+        "structure": [
+          "crystal"
+        ]
+      },
+      "searchAliases": [
+        "pd-neut-cwl_lbco-hrpt_le-bail",
+        "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
+        "Cubic perovskite · Le Bail fit · Atoms kept for Rietveld"
+      ],
+      "sources": [
+        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/project.edi",
+        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/analysis/analysis.edi",
+        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/experiments/hrpt.edi",
+        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/structures/lbco.edi"
+      ]
+    },
     "pd-neut-cwl_hs-hrpt": {
       "samples": [
         "ZnCu₃(OD)₆Cl₂ [R-3m]"
@@ -1179,6 +1232,59 @@
         "docs/user/cli/pd-xray-cwl_pbso4-lab/project/analysis/analysis.edi",
         "docs/user/cli/pd-xray-cwl_pbso4-lab/project/experiments/lab.edi",
         "docs/user/cli/pd-xray-cwl_pbso4-lab/project/structures/pbso4.edi"
+      ]
+    },
+    "pd-xray-cwl_pbso4-lab_pawley": {
+      "samples": [
+        "PbSO₄ [Pnma]"
+      ],
+      "origin": "Laboratory X-ray",
+      "detail": "Rietveld round-robin data · Pawley fit · Cell and space group, no atoms",
+      "values": {
+        "sampleForm": [
+          "powder"
+        ],
+        "beamMode": [
+          "constant wavelength"
+        ],
+        "probe": [
+          "xray"
+        ],
+        "scatteringType": [
+          "bragg"
+        ],
+        "purpose": [
+          "refinement"
+        ],
+        "fittingMode": [
+          "single"
+        ],
+        "facilities": [
+          ""
+        ],
+        "instruments": [
+          ""
+        ],
+        "dimensionality": [
+          "1d"
+        ],
+        "polarisation": [
+          "__not_applicable__"
+        ],
+        "structure": [
+          "crystal"
+        ]
+      },
+      "searchAliases": [
+        "pd-xray-cwl_pbso4-lab_pawley",
+        "PbSO₄ [Pnma] · Laboratory X-ray",
+        "Rietveld round-robin data · Pawley fit · Cell and space group, no atoms"
+      ],
+      "sources": [
+        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/project.edi",
+        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/analysis/analysis.edi",
+        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/experiments/lab.edi",
+        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/structures/pbso4.edi"
       ]
     },
     "pd-xray-cwl_ceo2-round-robin": {

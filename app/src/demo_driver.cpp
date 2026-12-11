@@ -1484,6 +1484,17 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"examplecheck-2-experiment", {"appBar.tab.experiment", basic}});
         steps_.push_back({"examplecheck-3-stacked", {"mainArea.tab.stacked"}});
     }
+    // The Le Bail or the Pawley example, from a fresh start, in its mode and away from the optimum, so Fit lowers χ²
+    // (`--demo-only modecheck-le-bail-` or `modecheck-pawley-`).
+    if (only.startsWith(QLatin1String("modecheck-"))) {
+        const QString id = only.contains(QLatin1String("pawley")) ? QStringLiteral("pd-xray-cwl_pbso4-lab_pawley")
+                                                                   : QStringLiteral("pd-neut-cwl_lbco-hrpt_le-bail");
+        const QString step = QStringLiteral("modecheck-") + id.section(QLatin1Char('_'), -1) + QStringLiteral("-%1");
+        steps_.push_back({step.arg("1-structure"), QStringList{"resize:1480x800", "home.start", "expand:group.examples"} +
+                                                       open_example(id) + QStringList{"appBar.tab.structure", basic}});
+        steps_.push_back({step.arg("2-before-fit"), {analysis, basic}});
+        steps_.push_back({step.arg("3-fitted"), {"statusBar.fit.button", "wait-fit"}});
+    }
     // An experiment without data shows Load in its row: its menu, open, from a fresh start
     // (`--demo-only datamenu-`).
     if (only.startsWith(QLatin1String("datamenu-"))) {
