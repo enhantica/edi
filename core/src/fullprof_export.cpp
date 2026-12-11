@@ -81,7 +81,7 @@ public:
             if (extracting && !fitted.contains(entry.parameter)) {
                 continue;
             }
-            if (entry.refinable && effectively_free(*entry.parameter) && !directions_.contains(entry.parameter)) {
+            if (entry.refinable && entry.parameter->free.get() && !directions_.contains(entry.parameter)) {
                 directions_.emplace(entry.parameter, Direction{++count_, entry.path, 1.});
             }
         }
@@ -255,8 +255,14 @@ struct Bank {
     std::string resolution_file{};
 
     // Whether the instrument file supplied this item: it is in the `.irf`, so the pcr carries only the correction.
+    // A wavelength the fit varies is the pcr's, which carries its refinement.
     bool from_file(const char* tag) const {
-        if (res == 0 || model->instrument_file_name.empty() || !is_instrument_locked(*model)) return false;
+        const InstrumentBase& instrument = model->instrument;
+        const auto varied = [](const OptionalParameter& slot) { return slot && slot->free.get(); };
+        if (res == 0 || model->instrument_file_name.empty() || varied(instrument.setup_wavelength) ||
+            varied(instrument.setup_wavelength_2) || varied(instrument.setup_wavelength_2_to_1_ratio)) {
+            return false;
+        }
         return std::any_of(model->instrument_file_items.begin(), model->instrument_file_items.end(),
                            [&](const auto& row) { return row->tag.value() == tag; });
     }
@@ -410,10 +416,10 @@ Bank bank_for(BraggPdExperiment& experiment, std::size_t index) {
     const bool table = profile.resolution_kind == "table";
     const bool g2 = profile.gauss_law == "two_theta", l2 = profile.lorentz_law == "two_theta";
     const bool cw_needs_irf = !tof && (g2 || l2 || value(profile.broad_lorentz_z) != 0. ||
-                                      (profile.broad_lorentz_z && effectively_free(*profile.broad_lorentz_z)));
+                                      (profile.broad_lorentz_z && profile.broad_lorentz_z->free.get()));
     bool has_corrections = false;
     for (const OptionalParameter* correction : instrument_corrections(experiment)) {
-        if (*correction && (value(*correction) != 0. || effectively_free(**correction))) {
+        if (*correction && (value(*correction) != 0. || (*correction)->free.get())) {
             has_corrections = true;
             break;
         }
@@ -1685,7 +1691,7 @@ void write_fit_results(Project& project, const fs::path& folder) {
     out << "\nFree parameters, value(s.u.):\n";
     for (const auto& entry : parameter_entries(project)) {
         const auto& parameter = *entry.parameter;
-        if (!effectively_free(parameter)) {
+        if (!parameter.free.get()) {
             continue;
         }
         const auto su = parameter.uncertainty.get();

@@ -1,15 +1,15 @@
 {
   "program": "edi",
-  "crysta_sdk": "crysta e80340942512e7e3b8cf47084a746472477de33f",
+  "crysta_sdk": "crysta 958ba619cbb63b23efca073f31cc105bf454a2f2",
   "banks": [
     "standard"
   ],
-  "n_free": 16,
+  "n_free": 14,
   "status": "done",
   "converged": true,
-  "iterations": 4,
-  "rwp": 0.12239600643736669,
-  "reduced_chi_square": 8.181501931619238,
+  "iterations": 3,
+  "rwp": 0.09343120255057,
+  "reduced_chi_square": 4.76667489534407,
   "cells": {
     "annealed": {
       "a": [
@@ -27,6 +27,6 @@
     }
   },
   "artifacts_sha256": {
-    "standard.csv": "e2c297e03be86cf677ef648637553aa5ebc371ffe8ac87527e0dda0338cfa577"
+    "standard.csv": "3fbc338f517da6e3fdad62fcf46c518cea2737f9ac2d3fba259ebcef1d9cc1a1"
   }
 }

@@ -77,8 +77,9 @@ void put_text(Output& out, std::string_view value) {
 
 // What an encoding covers: everything a calculation or a fit can read (the stale-source guard), or
 // a calculation's inputs alone (a parameter's VALUE is an input, its uncertainty and free flag
-// never are, nor is a bank's joint-fit weight).
-enum class Scope { Everything, CalculationInputs };
+// never are, nor is a bank's joint-fit weight), or those inputs' values without the identity of any
+// write, so a copy of a project encodes as the project does.
+enum class Scope { Everything, CalculationInputs, CalculationValues };
 
 // A bare number is never a parameter here: an implicit Parameter(double) temporary would carry a
 // fresh identity (detail::Epoch) on every call, so no two encodings could ever be equal.
@@ -809,13 +810,13 @@ std::string conversion_text(const Structure& structure) {
 
 template<class Output>
 void calculation_inputs_write(Output& out, const ItemVec<Structure>& structures,
-                             const ExperimentBase& experiment) {
+                             const ExperimentBase& experiment, Scope scope = Scope::CalculationInputs) {
     out.clear();
     put_u64(out, structures.size());
     for (const auto& structure_item : structures) {
-        put_structure(out, *structure_item, Scope::CalculationInputs);
+        put_structure(out, *structure_item, scope);
     }
-    put_experiment(out, experiment, Scope::CalculationInputs);
+    put_experiment(out, experiment, scope);
     out += experiment.calculation_only ? 'C' : 'M';
     // The data node: its grid is the calculation's grid (crysta: `PdDataBase.grid`), and its
     // measured intensities and uncertainties are part of the `_data` category the computed columns
@@ -842,6 +843,7 @@ void calculation_inputs_write(Output& out, const ItemVec<Structure>& structures,
         put_values(experiment.data->intensity_meas);
         put_values(experiment.data->intensity_meas_su);
     }
+    if (scope == Scope::CalculationValues) return;
     // Identities: every object's epoch, so replacing a structure, a row, a category or
     // the data node, or assigning one whole, is a write even when every value is equal.
     for (const auto& structure_item : structures) {
@@ -905,6 +907,12 @@ std::size_t calculation_inputs_size(const ItemVec<Structure>& structures, const 
     EncodingSize out(limit); calculation_inputs_write(out, structures, experiment); return out.size();
 }
 
+std::string calculation_values(const ItemVec<Structure>& structures, const ExperimentBase& experiment) {
+    std::string out;
+    calculation_inputs_write(out, structures, experiment, Scope::CalculationValues);
+    return out;
+}
+
 std::string calculation_inputs(const ItemVec<Structure>& structures, const ExperimentBase& experiment) {
     std::string out;
     out.reserve(4096);
@@ -951,6 +959,31 @@ void relation_inputs_write(Output& out, const ItemVec<ParameterAlias>& aliases,
             }
         }
     }
+}
+
+std::string relation_values(const ItemVec<ParameterAlias>& aliases, const ItemVec<ParameterConstraint>& constraints) {
+    std::string out;
+    put_u64(out, aliases.size());
+    for (const auto& alias : aliases) {
+        put_text(out, alias->id.value());
+        put_text(out, alias->parameter_unique_name.value());
+    }
+    put_u64(out, constraints.size());
+    for (const auto& constraint : constraints) {
+        put_text(out, constraint->id.value());
+        put_text(out, constraint->expression.value());
+        put_u64(out, constraint->enabled.get() ? 1 : 0);
+    }
+    if (const Project* project = aliases.host(); project != nullptr && !aliases.empty()) {
+        std::map<std::string, const Parameter*> by_name;
+        for (const NamedParameter& named : named_parameters(*project)) by_name.emplace(named.unique_name, named.parameter);
+        for (const auto& alias : aliases) {
+            const auto found = by_name.find(alias->parameter_unique_name.value());
+            put_u64(out, found != by_name.end() ? 1 : 0);
+            if (found != by_name.end()) put_double(out, found->second->value.get());
+        }
+    }
+    return out;
 }
 
 std::string relation_inputs(const ItemVec<ParameterAlias>& aliases,

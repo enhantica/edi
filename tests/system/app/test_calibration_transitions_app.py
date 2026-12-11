@@ -80,7 +80,7 @@ Item {
                 const data = findChild(group, "experiments.loadData.0");
                 compare(data !== null && data.visible && data.enabled, fresh,
                         "The initial observation button is offered only for an empty row");
-                const replacement = findChild(group, "experiments.dataMore.0");
+                const replacement = findChild(group, "experiments.datasets.0");
                 compare(replacement !== null && replacement.visible && replacement.enabled, !fresh,
                         "A measured row offers ordinary observation replacement");
                 menu.close();
@@ -90,7 +90,12 @@ Item {
                     verify(project.currentExperiment.loadInstrumentFile(INSTRUMENT_PATH, ""),
                            project.currentExperiment.lastError);
                     tryCompare(project.currentExperiment, "instrumentFile", "replacement.irf");
-                    tryCompare(project.currentExperiment, "instrumentLock", "locked");
+                    const width = project.currentExperiment.peak.parameterNamed("broad_gauss_w");
+                    verify(width !== null && !width.free,
+                           "The imported Gaussian width starts fixed");
+                    width.free = true;
+                    compare(width.free, true, "The imported Gaussian width can be freed");
+                    width.free = false;
                     tryCompare(project, "calculating", false, 5000, "The replacement settles");
                     verify(Session.saveAs(Probe.referenceUrl("replaced")), Session.lastError);
                 }

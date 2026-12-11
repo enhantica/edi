@@ -95,8 +95,7 @@ inline PreparedScanView prepare_scan_view(Project& project, ExperimentBase& expe
         const auto found = by_name.find(value.unique_name);
         if (found == by_name.end()) continue;
         const NamedSlot& slot = found->second;
-        const bool held = slot.experiment != nullptr && instrument_parameter_locked(*slot.experiment, *slot.parameter);
-        if (!held) prepared.targets.push_back({slot.parameter, value.value, value.uncertainty, value.start});
+        prepared.targets.push_back({slot.parameter, value.value, value.uncertainty, value.start});
     }
     // The values the dataset is shown with, over its grid, are held to the profile's domain as any
     // grid's arrival is, on a copy: the live parameters keep their values and write identities.
@@ -1005,8 +1004,7 @@ class Edit {
             experiment.instrument.name = instrument;
         });
     }
-    // ADR-0129: one bank of an instrument file taken into the experiment, locked (apply_instrument_file), and the
-    // instrument lock set or cleared (lock_instrument, unlock_instrument_file).
+    // ADR-0129: one bank of an instrument file taken into the experiment (apply_instrument_file).
     static Edit instrument_file(ExperimentBase& experiment, std::shared_ptr<const InstrumentFile> file, std::string bank) {
         return Edit([&experiment, file = std::move(file), bank = std::move(bank)] {
             load_initial_instrument(experiment, *file, bank);
@@ -1014,15 +1012,6 @@ class Edit {
     }
     static Edit instrument_banks(std::vector<InstrumentBankLoad> loads, std::shared_ptr<const InstrumentFile> file) {
         return Edit([loads = std::move(loads), file = std::move(file)] { load_instrument_banks(loads, *file); });
-    }
-    static Edit instrument_lock(ExperimentBase& experiment, bool locked) {
-        return Edit([&experiment, locked] {
-            if (locked) {
-                lock_instrument(experiment);
-            } else {
-                unlock_instrument_file(experiment);
-            }
-        });
     }
     static Edit peak_profile(ExperimentBase& experiment, std::string token) {
         return Edit([&experiment, token = std::move(token)] { select_peak_profile(experiment, token); });

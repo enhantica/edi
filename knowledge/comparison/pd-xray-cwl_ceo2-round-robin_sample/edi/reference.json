@@ -1,6 +1,6 @@
 {
   "program": "edi",
-  "crysta_sdk": "crysta e80340942512e7e3b8cf47084a746472477de33f",
+  "crysta_sdk": "crysta 958ba619cbb63b23efca073f31cc105bf454a2f2",
   "banks": [
     "sample"
   ],
@@ -8,25 +8,25 @@
   "status": "done",
   "converged": true,
   "iterations": 3,
-  "rwp": 0.12316899086192952,
-  "reduced_chi_square": 8.491841040438112,
+  "rwp": 0.12307394600561224,
+  "reduced_chi_square": 8.47874043127695,
   "cells": {
     "broadened": {
       "a": [
-        5.413599697474562,
-        4.4496466847088916e-05
+        5.413558098628763,
+        4.445748016170727e-05
       ],
       "b": [
-        5.413599697474562,
-        4.4496466847088916e-05
+        5.413558098628763,
+        4.445748016170727e-05
       ],
       "c": [
-        5.413599697474562,
-        4.4496466847088916e-05
+        5.413558098628763,
+        4.445748016170727e-05
       ]
     }
   },
   "artifacts_sha256": {
-    "sample.csv": "8de79605a64fbaa4ff74c224195d9fca85bed9e86767d93f3d557eb8add73ba9"
+    "sample.csv": "1e1e3e423a4ae45a3a02fdb018b583c075c27221ca751edccf51c4198788a1b1"
   }
 }

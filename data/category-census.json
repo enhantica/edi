@@ -3066,13 +3066,6 @@
           "items": [
             "note"
           ]
-        },
-        {
-          "member": "ExperimentBase::instrument_file_locked",
-          "type": "std::string",
-          "items": [
-            "locked"
-          ]
         }
       ],
       "owner": "ExperimentBase"
@@ -7689,11 +7682,6 @@
       "category": "_instrument_file"
     },
     {
-      "member": "ExperimentBase::instrument_file_locked",
-      "type": "std::string",
-      "category": "_instrument_file"
-    },
-    {
       "member": "ExperimentBase::instrument_file_items",
       "type": "ItemVec<InstrumentFileItem>",
       "holds": [
@@ -8650,6 +8638,11 @@
       "member": "FitResultRecord::undefined_su",
       "type": "std::vector<std::string>",
       "not_storage": "the free parameters without a computed s.u., not saved"
+    },
+    {
+      "member": "FitResultRecord::undefined_su_names",
+      "type": "std::vector<std::string>",
+      "not_storage": "the same parameters by unique name, not saved"
     },
     {
       "member": "FitResultRecord::prof_wr_factor",

@@ -124,7 +124,7 @@
         },
         {
           "title": "Open the instrument menu",
-          "text": "Click **None** in the **Instrument file** cell of the sample's row.",
+          "text": "Click **Load** in the **Instrument file** cell of the sample's row.",
           "page": "experiment",
           "target": "experiments.loadInstrument.0",
           "check": "menu:experiments.instrument.fromFile",
@@ -135,14 +135,7 @@
           "text": "Choose **Load instrument file…** and open `lemans.irf`.",
           "page": "experiment",
           "target": "experiments.instrument.fromFile",
-          "check": "menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf;token:peak.instrumentLock=locked",
-          "tab": "basic"
-        },
-        {
-          "title": "See the instrument locked",
-          "text": "In **Peak profile**, **Lock** reads **Locked**. A fit leaves every term the file set as it is.",
-          "page": "experiment",
-          "target": "peak.instrumentLock",
+          "check": "menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf",
           "tab": "basic"
         },
         {
@@ -163,7 +156,7 @@
         },
         {
           "title": "Open the Load data menu",
-          "text": "Click **Load data…** on the **sample** row.",
+          "text": "Click **Load** in the **Datasets** cell of the **sample** row.",
           "page": "experiment",
           "target": "experiments.loadData.0",
           "check": "menu:experiments.load.dataWeb",
@@ -213,7 +206,7 @@
         },
         {
           "title": "Load the observations",
-          "text": "Click **OK**. The **sample** row now holds the broadened pattern and the locked instrument.",
+          "text": "Click **OK**. The **sample** row now holds the broadened pattern and the instrument.",
           "page": "experiment",
           "target": "dataLoad.options.ok",
           "check": "web-row:data:pd-xray-cwl_ceo2-round-robin_sample-sample-data=sample;data-file:pd-xray-cwl_ceo2-round-robin_sample-sample.xye"
@@ -354,8 +347,8 @@
         },
         {
           "title": "Read the sample's result",
-          "expectChi2": 8.49,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.49.",
+          "expectChi2": 8.48,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.48.",
           "page": "analysis",
           "target": "fit.results.list"
         },

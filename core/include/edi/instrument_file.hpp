@@ -22,13 +22,13 @@ namespace edi {
 // as a whole before anything changes. `part` holds the instrument part the file states or replaces: the peak type,
 // laws, resolution kind, calibration law, every instrument item and slot, and the table. An item in `kept` is not
 // stated by the file and stays the experiment's own: an offset or setup item (`own`), or a term the file leaves
-// unknown, which stays but leaves the fit (`own_fixed`). `locked` is the record's list: the items the file states,
+// unknown, which stays but leaves the fit (`own_fixed`). `stated` is the record's list: the items the file states,
 // except the offsets.
 struct InstrumentProfile {
     enum class Keep { own, own_fixed };
     BraggPdExperiment part;
     std::map<std::string, Keep> kept;
-    std::vector<std::pair<std::string, double>> locked;
+    std::vector<std::pair<std::string, double>> stated;
 };
 
 struct InstrumentBank {
@@ -76,7 +76,7 @@ std::optional<InstrumentFormat> instrument_format_for(const std::string& path);
 // Reads the file with its format. Throws IoError when no format reads it, and whatever the reader refuses.
 InstrumentFile read_instrument_file(const std::string& path);
 // Applies one bank of the file to the experiment: the peak type, laws, instrument items and table become the file's,
-// locked, and the file record names it. A zero offset the file states as the instrument's (GSAS, GSAS-II) is taken
+// fixed, and the file record names it. A zero offset the file states as the instrument's (GSAS, GSAS-II) is taken
 // and left free; FullProf's is not instrumental and is not taken. `bank` may be empty only for a one-bank file. Refuses a beam-mode or probe
 // mismatch and a bank the file does not hold.
 void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank = {});
@@ -121,21 +121,14 @@ std::optional<SharedZero> shared_zero(const InstrumentFile& file);
 // standard uncertainties or free flags (a calibration, not a fit state).
 void write_instrument_file(const ExperimentBase& experiment, const std::string& path, const std::string& format);
 
-// Lock: every instrument parameter is fixed and cannot be edited or freed. With an instrument file the lock covers the
-// items it supplied; without one it lists every instrument item the experiment holds, with its value, except the zero
-// offsets, which are never locked. Unlock is unlock_instrument_file (model.hpp).
 // ADR-0129: every correction a project keeps to an instrument file's terms (`_peak_correction`,
 // `_instrument_correction`), which a newly applied file clears.
 std::vector<OptionalParameter*> instrument_corrections(ExperimentBase& experiment);
 
-void lock_instrument(ExperimentBase& experiment);
-
-// The experiment's instrument terms, every one a lock may cover plus the zero offset it never does, by tag, with
-// each value and whether it is locked now (lock_refusal).
+// The experiment's instrument terms by tag, each with its value.
 struct InstrumentTerm {
     std::string tag;
     double value = 0.;
-    bool locked = false;
 };
 std::vector<InstrumentTerm> instrument_terms(ExperimentBase& experiment);
 

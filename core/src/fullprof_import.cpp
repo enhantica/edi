@@ -35,6 +35,7 @@
 #include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
 #include "fullprof_broadening.hpp"
+#include "gsas_records.hpp"
 #include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
 
@@ -281,7 +282,7 @@ struct Pattern {
     int format = 0;
     int scattering_count = 0;
     int resolution_format = 0;
-    // The resolution file (Res), one bank: its part is the instrument resolution, locked (ADR-0129).
+    // The resolution file (Res), one bank: its part is the instrument resolution (ADR-0129).
     std::optional<InstrumentFile> resolution;
     std::map<std::string, double> neutron_lengths;
     int absorption = 0;
@@ -657,61 +658,41 @@ Data dmc_data(const fs::path& path) {
 
 Data gsas_data(const fs::path& path, bool isis) {
     auto file = input(path);
-    std::string line;
-    std::getline(file, line);
-    if (isis) {
-        while (std::getline(file, line)) {
-            const auto row = trim(line);
-            if (!row.empty() && !row.starts_with('#')) {
-                break;
-            }
-        }
-    } else {
-        std::getline(file, line);
-    }
-    const auto header = words(line);
-    if (header.size() < 9 || header[0] != "BANK" ||
+    const GsasFileRecords records = gsas_records(file, path.string());
+    const auto header = records.banks.size() == 1 ? words(records.banks.front().record) : Words{};
+    // FullProf takes comments before an ISIS bank, and the bank straight after the title in the other form.
+    const bool bank_expected = std::all_of(records.preamble.begin(), records.preamble.end(), [isis](const std::string& line) {
+        const auto text = trim(line);
+        return isis && (text.empty() || text.starts_with('#'));
+    });
+    if (!bank_expected || header.size() < 9 || header[0] != "BANK" ||
         (isis ? (header[4] != "RALF" || header.back() != "FXYE")
               : ((header[4] != "CONST" && header[4] != "RALF") || header.back() != "ALT"))) {
         throw IoError(path.string() + (isis ? ": expected a single ISIS GSAS RALF/FXYE bank"
                                             : ": expected a single GSAS CONST/ALT or RALF/ALT bank"));
     }
-    const auto count = integer(number(header[2], path.string()), path.string());
+    const GsasBankRecords& bank = records.banks.front();
+    const auto count = bank.channels;
     const bool ralf = header[4] == "RALF";
-    Data raw;
-    if (ralf && !isis) {
-        while (std::getline(file, line)) {
-            for (std::size_t start = 0; start < line.size(); start += 20) {
-                const auto field = std::string_view(line).substr(start, 20);
-                if (trim(field).empty()) {
-                    continue;
-                }
-                if (field.size() != 20) {
-                    throw IoError(path.string() + ": incomplete GSAS RALF/ALT record");
-                }
-                raw.push(number(trim(field.substr(0, 8)), path.string()), number(trim(field.substr(8, 7)), path.string()),
-                         number(trim(field.substr(15)), path.string()));
-            }
-        }
-    } else if (isis) {
-        while (std::getline(file, line)) {
-            const auto row = numbers(words(line), path.string());
-            if (row.empty()) {
-                continue;
-            }
-            if (row.size() != 3) {
-                throw IoError(path.string() + ": expected ISIS GSAS X Y sigma rows");
-            }
-            raw.push(row[0], row[1], row[2]);
-        }
+    GsasColumns raw;
+    if (ralf) {
+        raw = isis ? gsas_free_columns(bank, true, path.string()) : gsas_alt_columns(bank, path.string());
     } else {
-        for (std::string x, y, sigma; file >> x;) {
-            if (!(file >> y >> sigma)) throw IoError(path.string() + ": incomplete GSAS X Y sigma row");
-            const auto where = path.string();
-            raw.push(number(x, where), number(y, where), number(sigma, where));
+        // FullProf reads this form as a run of numbers, not in GSAS's columns.
+        Row run;
+        for (const auto& line : bank.lines) {
+            for (const auto value : numbers(words(line), path.string())) {
+                run.push_back(value);
+            }
+        }
+        if (run.size() % 3 != 0) throw IoError(path.string() + ": incomplete GSAS X Y sigma row");
+        for (std::size_t i = 0; i < run.size(); i += 3) {
+            raw.x.push_back(run[i]);
+            raw.y.push_back(run[i + 1]);
+            raw.sigma.push_back(run[i + 2]);
         }
     }
-    if (count < (ralf ? 2 : 1) || raw.x.size() != static_cast<std::size_t>(count)) {
+    if (count < (ralf ? 2U : 1U) || raw.x.size() != count || !records.trailing.empty()) {
         throw IoError(path.string() + ": truncated or additional GSAS bank data");
     }
     Data result;
@@ -1429,7 +1410,7 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
         }
         if (const InstrumentBank* file = pattern.resolution_bank()) {
             // FullProf adds the pcr's calibration to the file's. The zero is never the instrument's, so the two zeros
-            // add; the file's Dtt1 and Dtt2 stay locked and the pcr's are the correction (ADR-0129).
+            // add; the file's Dtt1 and Dtt2 stay as they are and the pcr's are the correction (ADR-0129).
             refine.set(instrument.calib_d_to_tof_offset,
                        {zero[0] + file->experiment.instrument.calib_d_to_tof_offset.value.get(), zero[1]});
             // FullProf 8.50 ignores a Res=6 file's epithermal Dtt1 (measured with fp2k), so Npr 10's pcr Dtt1 is the
@@ -1514,7 +1495,7 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
     }
 }
 
-// The resolution file's part becomes the experiment's instrument resolution, locked and named (ADR-0129). FullProf
+// The resolution file's part becomes the experiment's instrument resolution, fixed and named (ADR-0129). FullProf
 // refining a term the file supplies has nothing to refine in EDI: the file's term is fixed and the pcr's is the
 // correction, so a code on the file's own item is refused.
 void apply_resolution(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp, Refinement& refine) {
@@ -1541,10 +1522,10 @@ void apply_resolution(const PCR& pcr, const Pattern& pattern, BraggPdExperiment&
     } catch (const std::invalid_argument& error) {
         pcr.fail(error.what());
     }
-    std::set<std::string> locked;
-    for (const auto& row : exp.instrument_file_items) locked.insert(row->tag.value());
+    std::set<std::string> supplied;
+    for (const auto& row : exp.instrument_file_items) supplied.insert(row->tag.value());
     for (const auto& [parameter, coded] : refine.codes) {
-        if (parameter->spec != nullptr && locked.contains(parameter->spec->edi_names[0])) {
+        if (parameter->spec != nullptr && supplied.contains(parameter->spec->edi_names[0])) {
             pcr.fail("FullProf refines " + std::string(parameter->spec->edi_names[0]) + ", which the resolution file " +
                      pattern.resolution->name + " supplies");
         }
@@ -1688,7 +1669,7 @@ void tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
     pcr.zero(sigma.codes, 3, 4, "TOF Sigma-Q code");
     // FullProf adds each isotropic size and strain column to the width row on the same power of d (fp2k 8.50: Iso-GStrain
     // 12 draws as Sigma-1 + 12, likewise Iso-GSize, Iso-LorStrain and Iso-LorSize), so the rows are the instrument's and
-    // the columns the sample's. Beside a resolution file the file's terms are locked and the pcr's rows are the
+    // the columns the sample's. Beside a resolution file the file's terms are fixed and the pcr's rows are the
     // corrections, never added to them (ADR-0129).
     const InstrumentBank* file = pattern.resolution_bank();
     if (file != nullptr) apply_resolution(pcr, pattern, exp, refine);

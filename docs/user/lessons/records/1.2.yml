@@ -134,7 +134,7 @@ steps:
     \ && $3 > max {max = $3; x = $2}\n     END {print \"tallest point: 2θ =\", x, \"intensity =\", max}' sim/experiments/hrpt.edi"
   callouts:
   - title: Check the empty data slot
-    text: 'In **Experiments**, the **Data file** of hrpt reads **Load data…**: the slot stays empty, as this project has no
+    text: 'In **Experiments**, the **Datasets** cell of hrpt reads **Load**: it stays empty, as this project has no
       measured data.'
     page: experiment
     target: experiments.loadData.0

@@ -528,7 +528,8 @@ class ScatteringSourceViewModel : public RowTableModel {
 };
 
 
-// A microstructure loop as a table (owner, 2026-12-06): one row per phase, `structureId`, `choices` (the row's
+// A microstructure loop as a table (owner, 2026-12-06): one row per phase, `structureId`, `linkEnabled` (whether its
+// linked structure is enabled in the experiment), `choices` (the row's
 // selector tokens by item name, and what each may be set to) and `cells`, one per column of `columns`, a
 // ParameterItem or nothing where the row has no such field. The columns are the fields any row uses, in the order
 // first met, so a column no row uses is not shown.
@@ -547,6 +548,7 @@ class MicrostructureTableModel : public RowTableModel {
         int color = -1;  // the structure's place in the project, its colour (AppColors.structure)
         QVariantMap choices;
         std::vector<std::pair<QString, const void*>> cells;
+        bool enabled = true;
     };
     MicrostructureTableModel(std::function<std::vector<Line>()> source, ParameterRegistry& registry, QObject* parent);
     void sync();

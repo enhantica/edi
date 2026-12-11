@@ -75,12 +75,10 @@ struct SavedInstrumentTerm {
     Q_PROPERTY(QString experimentName MEMBER experimentName CONSTANT)
     Q_PROPERTY(QString tag MEMBER tag CONSTANT)
     Q_PROPERTY(double value MEMBER value CONSTANT)
-    Q_PROPERTY(bool locked MEMBER locked CONSTANT)
 
    public:
     QString experimentName, tag;
     double value = 0.0;
-    bool locked = false;
     bool operator==(const SavedInstrumentTerm&) const = default;
 };
 

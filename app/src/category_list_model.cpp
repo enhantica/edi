@@ -41,9 +41,9 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("iso_rotationalmode"), {T::Basic}},
         {QStringLiteral("atom_site_moment"), {T::Basic}},
         {QStringLiteral("data_range"), {T::Basic}},       {QStringLiteral("instrument"), {T::Basic}},
-        // Peak profile: the profile and its cutoff, the instrument's part and each phase's microstructure in one group
-        // (owner, 2026-12-06).
-        {QStringLiteral("peak_profile"), {T::Basic}},
+        // Peak profile: the profile, the instrument's part and each phase's microstructure in one group (owner,
+        // 2026-12-06). Its Extra part: the cutoff (owner, 2026-12-10).
+        {QStringLiteral("peak_profile"), {T::Basic, true}},
         {QStringLiteral("background"), {T::Basic}},
         // The estimate's settings, of use only with measured data (the owner, 2026-10-27).
         {QStringLiteral("background_estimate"), {T::Extras, false, true}},
@@ -121,19 +121,23 @@ std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
     return {0, order, declared};
 }
 
-// The sidebar's order (sidebar_order), so the app keeps no order of its own beyond the magnetic groups'. A category
-// shown elsewhere has no sidebar group: the experiment type is edited in the Experiments explorer, and a
-// structure's saved view (`_structure_view`) in Extra's Appearance group, and the microstructure loops in the
-// Peak profile group.
-std::vector<const edi::Category*> presentation_order(const std::vector<edi::Category>& categories) {
-    // A Magnetic structure's parent space group has its own group on Extra (edi ADR-0078).
-    static const char* const kShownElsewhere[] = {
-        "experiment_type", "structure_view", "instrument_profile", "microstructure",
-        "microstructure_shape", "microstructure_size_coefficient", "microstructure_strain_coefficient"};
+// A category another group shows: the experiment type is edited in the Experiments explorer, a structure's saved view
+// (`_structure_view`) in Extra's Appearance group, and the instrument profile and the microstructure loops in the Peak
+// profile group.
+bool shown_elsewhere(std::string_view id) {
+    static constexpr std::string_view kShownElsewhere[] = {
+        "experiment_type",    "structure_view",       "instrument_profile",
+        "microstructure",     "microstructure_shape", "microstructure_size_coefficient",
+        "microstructure_strain_coefficient"};
+    return std::find(std::begin(kShownElsewhere), std::end(kShownElsewhere), id) != std::end(kShownElsewhere);
+}
 
+// The sidebar's order (sidebar_order), so the app keeps no order of its own beyond the magnetic groups'. A category
+// shown elsewhere has no sidebar group.
+std::vector<const edi::Category*> presentation_order(const std::vector<edi::Category>& categories) {
     std::vector<const edi::Category*> ordered;
     for (const edi::Category& category : categories) {
-        if (std::find(std::begin(kShownElsewhere), std::end(kShownElsewhere), category.id) == std::end(kShownElsewhere)) {
+        if (!shown_elsewhere(category.id)) {
             ordered.push_back(&category);
         }
     }
@@ -226,17 +230,16 @@ void CategoryListModel::setCategories(const std::vector<edi::Category>& categori
     // Only what a user sets or reads gets a group (the owner, 2026-10-27): not the file header, the Cartesian
     // transform, the calculator (there is one), the curves' presentation order, the block list or the correlations,
     // which the Correlations tab shows. The bond settings and the bonds they give have a designed group of their own
-    // (the structure lists `geom`), and the type is shown elsewhere.
-    // Nor what another group shows: a structure's saved view (Appearance). The magnetic form factors have their own
-    // group, which the core lists for a magnetic structure. The parent group gets a group in Extra with both its
-    // transforms, the one to the magnetic cell included; Main shows it only when it differs from the space group.
+    // (the structure lists `geom`). Nor what another group shows (shown_elsewhere). The magnetic form factors have
+    // their own group, which the core lists for a magnetic structure. The parent group gets a group in Extra with both
+    // its transforms, the one to the magnetic cell included; Main shows it only when it differs from the space group.
     // A structure's calculation method is chosen in the Structures table (edi ADR-0114).
-    static const char* const kNotGenerated[] = {"geom",     "experiment_type",           "edi",
-                                                "calculator", "atom_sites_cartn_transform", "pd_calc_overall",
-                                                "pd_block", "fit_parameter_correlation", "structure_view",
-                                                "magnetic_form_factor", "geom_bond", "structure", "instrument_profile"};
+    static const char* const kNotGenerated[] = {"geom", "edi", "calculator", "atom_sites_cartn_transform",
+                                                "pd_calc_overall", "pd_block", "fit_parameter_correlation",
+                                                "magnetic_form_factor", "geom_bond", "structure"};
     const auto generates = [this](const std::string& id) {
-        return std::find(std::begin(kNotGenerated), std::end(kNotGenerated), id) == std::end(kNotGenerated) &&
+        return !shown_elsewhere(id) &&
+               std::find(std::begin(kNotGenerated), std::end(kNotGenerated), id) == std::end(kNotGenerated) &&
                std::find(hidden_.begin(), hidden_.end(), id) == hidden_.end() && !edi::category_label(id).empty();
     };
     if (text) {

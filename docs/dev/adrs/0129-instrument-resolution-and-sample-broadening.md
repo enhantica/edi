@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-05
-- **Implementation:** 🟡 Partially implemented — the model, its `.edi` items, the roles, the lock and the adapter are
+- **Implementation:** 🟡 Partially implemented — the model, its `.edi` items, the roles and the adapter are
   in core; the instrument file formats, Python, the command line and the app follow
 - **Priority:** High
 - **Forward constraint (binding on new features):** a peak width enters an experiment either as instrument resolution
@@ -32,27 +32,22 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    `_peak_correction` and `_instrument_correction` corrections. The sample broadening is the `role: sample` items and
    the per-phase rows of ADR-0128. Item names, units and tokens are crysta's dictionary rows.
 2. **Role.** `ParameterSpec` carries the dictionary's `role` (`instrument`, `sample` or none), read from crysta's
-   dictionary, so one vocabulary decides what an instrument file holds, what the lock covers and which sidebar group
+   dictionary, so one vocabulary decides what an instrument file holds and which sidebar group
    shows an item.
-3. **Instrument file and lock.** `_instrument_file` records the file a resolution came from (name, format, bank,
-   locked) and `_instrument_file_item` lists exactly the items it supplied. While `locked` is `yes`, a listed item
-   cannot be edited or freed: core refuses the edit, `Parameter.free = True` raises in Python, the app draws it
-   locked, and a fit refuses it. Zero offsets are never listed. Unlocking sets `locked` to `no` and keeps the file
-   name. Explicit Lock uses `all` and fixes every `role: instrument` parameter except the measurement zeros.
-   This includes any saved calibration corrections. It suspends free selections through save and reload
-   so Unlock can restore them. Incoming constraints suspend after the current calibration is evaluated.
-   Their declarations and uncertainties are saved. An outgoing relation reads the held instrument
-   value. A joint Shared group pauses while any copy is manually locked and keeps its member values
-   on reopen. Unlock restores each group's listed value and free selection before calculation or save.
-   Pending starts and older scan results leave locked calibration at the template value. A named file keeps its
-   original inventory. Without a file, the inventory lists the experiment's own locked terms.
+3. **Instrument file.** `_instrument_file` records the file a resolution came from (name, format, bank, note) and
+   `_instrument_file_item` lists the items it supplied, with the values it gave. The values are ordinary parameters:
+   loading fixes them, and they are then edited and freed as any other. The file's name stays recorded whatever is
+   changed later, with no mark on a changed value. A calibrated experiment keeps its peak profile: another profile
+   takes another instrument file or a new experiment.
+   **Amended 2026-12-10:** there is no instrument lock. `_instrument_file.locked` from an older project is read and
+   ignored, and its items without a file name are dropped, so the project opens editable.
 4. **No folding.** A file's part is kept as the file gave it, on its own law or table. A project-local change to the
    instrument is a correction, added by crysta as FullProf adds pcr and IRF values, and exists only beside a file.
 5. **Adapter.** The adapter passes the instrument items, the laws, the table, the corrections, the crossover items
    and the instrument file record to crysta as they are, and the sample terms separately; it never adds one to
    another. A pure CW profile carries only its own Gaussian or Lorentzian sample pair.
 6. **App.** The experiment sidebar shows two groups, "Peak profile · Instrument" (the profile selector and the
-   resolution terms; the group an instrument file fills and locks, with its name and Unlock) and "Peak profile ·
+   resolution terms; the group an instrument file fills, with its name) and "Peak profile ·
    Sample" (ADR-0128's per-phase size and strain models). The instrument group is a six-column grid with one row
    per component family: CW U V W X Y Z (X, Y and Z are instrument terms, filled from a file and fitted on a
    standard), the asymmetry, the free mixing; TOF σ, γ, then α β, then the crossover terms. A table kind shows its
@@ -60,13 +55,13 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    its instrument X, Y and Z are then 0. Both groups lay out as the other sidebar groups do (ADR-0017): the same
    selector rows, field grid, captions and states, and no extra notes.
    The Experiments table's **Instrument file** cell and its menu follow one state table for every row. The cell
-   shows the loaded file's name, or None, as the Data file cell shows its file's name. The menu has the same two
+   shows the loaded file's name, or Load ▾, as the Datasets cell of an experiment without data does. The menu has the same two
    items in every row, under the heading Instrument file.
 
    | Row's instrument | Cell | Load instrument file… | Save instrument file as… |
    | --- | --- | --- | --- |
-   | loaded from a file, locked or unlocked | the file's name ▾ | enabled | enabled |
-   | any other powder instrument: a new experiment's, or fitted or edited in the project | None ▾ | enabled | enabled |
+   | loaded from a file | the file's name ▾ | enabled | enabled |
+   | any other powder instrument: a new experiment's, or fitted or edited in the project | Load ▾ | enabled | enabled |
    | no instrument resolution (single crystal) | empty, no menu | none | none |
    | a scan's rows | no Instrument file column | none | none |
 
@@ -75,7 +70,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
 
    "Load instrument file…" is enabled whenever the core allows a file (`can_load_instrument_file`: a powder Bragg
    experiment). A file loaded over an instrument replaces it, whether it came from another file or a fit, and keeps
-   the measured data, for example to start a new calibration from last month's file. A load that would lock or
+   the measured data, for example to start a new calibration from last month's file. A load that would
    remove a term an enabled constraint or a Shared group still uses is refused, naming them, and changes nothing:
    the file is first loaded into a copy of the project, checked by crysta's relation check and the Shared check. "Save instrument file as…" is
    enabled whenever the row holds an instrument resolution.
@@ -83,10 +78,10 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    observations, or to replace an experiment's instrument.
    The supported sources are other programs' files and a CIF with an instrument block, of which edi takes only the instrument part
    (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),
-   recorded and locked as in item 3. Every instrument file states the whole resolution and every format takes one path.
+   recorded as in item 3. Every instrument file states the whole resolution and every format takes one path.
    Reading a bank works out, once, its **profile**: the
    instrument part loading it sets (peak type, laws, kind, calibration law, every instrument item and slot, the
-   table), the items it leaves the experiment's own, and the items its lock lists. The profile is checked as a
+   table), the items it leaves the experiment's own, and the items its record lists. The profile is checked as a
    project's reader checks an experiment, with the same function its load runs (`check_instrument_readable`: the line
    shifts' sum finite; under the crossover law the polynomial quadratic and rates are 0 and fixed). The SDK's
    table rule also applies when a whole experiment enters the project, when it is calculated or fitted, and
@@ -94,14 +89,14 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    be zero. Loading applies the checked profile to the experiment and preserves its other settings.
    Each instrument field has one role in the profile:
    - **Offset**: the 2θ, d→TOF and thermal zeros and the CW line shifts, where the sample sits in the beam. One the
-     file states is taken, its free state the experiment's, never locked; one it does not (absent, `?` or `.`) stays
+     file states is taken, its free state the experiment's; one it does not (absent, `?` or `.`) stays
      the experiment's own, each shift on its own, so what the result holds is checked whole before it is taken.
      A FullProf `.irf` export leaves the sample displacement and transparency out, as FullProf keeps them with the
      sample (its `.pcr`): a standard fitted with them exports its resolution, and each sample fits its own. A GSAS-II
      `.instprm` export still refuses an experiment that has either, naming it.
-   - **Setup**: the X-ray polarization and monochromator angle. One the file states is taken and locked; one it does
+   - **Setup**: the X-ray polarization and monochromator angle. One the file states is taken and fixed; one it does
      not stays the experiment's own, since a FullProf `.irf` has no place for them and its `.pcr` does.
-   - **Resolution**: everything else. A stated term is taken and locked. A term the file leaves unknown (`?`, or a
+   - **Resolution**: everything else. A stated term is taken and fixed. A term the file leaves unknown (`?`, or a
      tag its reader had to fill in) stays the experiment's own value and leaves the fit. Any other is the file's own
      value, out of the fit: 0 for the epithermal reciprocal (never drawn), under the crossover law for the polynomial
      quadratic and rates, and for the second wavelength's ratio of a file stating one line.
@@ -115,7 +110,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    monochromator angle no GSAS file holds, a blank ICONS zero) is not stated, so the experiment keeps its own. A term
    a reader holds at the model's zero because the file does not reach it (a GSAS-II Z or difA left out, the reciprocal
    and α₀ GSAS has no place for, the Caglioti and mixing terms past a MAUD loop's end) is written but never counted as
-   supplied, so the record, the popup and the lock tell it from a file value.
+   supplied, so the record tells it from a file value.
    A term the profile cannot hold (a nonzero Res=6 reciprocal) is carried to the check and refused, never zeroed.
    Every reader of CIF text, MAUD's included, reads it with edi's one CIF lexer, the project reader's own
    (`cif_lexer::tokenize`), refusing what it refuses (an unterminated quoted string, text field or list), a line
@@ -264,11 +259,10 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    are read when opening their native project. Measurement swaps and cross-project calibration transfer are left
    to a later change. To fit another sample, export the standard's fitted instrument and
    load it into a new experiment before loading the sample's observations.
-   Set the experiment type before loading its instrument or observations. Unlock allows refinement of instrument
-   values. Changing the profile of a file calibration or clearing a calibrated term takes another instrument file or a
+   Set the experiment type before loading its instrument or observations. Changing the profile of a file calibration or clearing a calibrated term takes another instrument file or a
    new experiment.
 8. **FullProf.** A standalone IRF reads its heading's Res or IRESO declaration, including the
-   equals and colon spellings. A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
+   equals and colon spellings. A pcr beside an `.irf` imports as the file plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes
    them back the same way, with the `.irf` beside it. Every table gets a companion `.irf` on export, including
    native tables without a source filename. An active CW Z or two-theta width law needs a law companion
@@ -276,7 +270,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    that the pair cannot express. A CW Res=4 table has no aperture record, so the pair writes S/L
    and D/L in the pcr. For a Gaussian-only Jorgensen table, the IRF writes zero Lorentzian width because
    NPROF 9 would apply any value in that column. The PCR and a CW law companion have one owner for
-   the complete wavelength record. A locked spectrum from the instrument file goes in WAVE. An unlocked
+   the complete wavelength record. A fixed spectrum from the instrument file goes in WAVE. A free
    spectrum or one taken from the project goes in the PCR, which carries its Lambda refinement. A law
    with split file and project ownership of an active doublet is refused. A paired Res=4 table
    uses the PCR wavelength. A standalone Res=4 IRF puts its single-line WAVE and any declared JOBT
@@ -332,12 +326,11 @@ resolution tables, the instrument file record, corrections and the TOF crossover
 - A project without an instrument file reads, calculates and saves as before.
 - An imported FullProf or GSAS-II project keeps the instrument and sample parts apart, so its windows and fits
   follow the source program more closely, and a calibrated standard can be reused for another sample.
-- Every surface that edits a parameter checks the lock through core.
 
 ## Alternatives considered
 
 | Alternative | Verdict (why rejected / deferred) |
 |---|---|
-| Keep folding the instrument into the widths (ADR-0098) | Reversed by the owner: the split is lost on save, and the instrument cannot be reused or locked. |
+| Keep folding the instrument into the widths (ADR-0098) | Reversed by the owner: the split is lost on save, and the instrument cannot be reused. |
 | A list of instrument items in edi | Rejected: the dictionary's `role` already says it, and two lists would drift. |
 | Merge a project-local change into the file's values | Rejected: the file's values could no longer be compared with the file, and a law and a table do not add. |

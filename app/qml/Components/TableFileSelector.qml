@@ -8,7 +8,7 @@ import EasyApplication.Gui.Components as EaComponents
 
 // A table cell's file with a caret, the whole of it opening the cell's menu ("d20.edi ▾", the owner, 2026-12-04; edi
 // ADR-0129): the name as the cell's label shows it, cut in its middle so its number and extension show, then the
-// caret the Load data… button draws.
+// caret the Load button draws.
 T.AbstractButton {
     id: control
 

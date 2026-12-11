@@ -867,8 +867,20 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
                     }
                 }
             };
-            if (shape) fields(experiment.microstructure_shape);
-            else fields(experiment.sample_broadening);
+            if (shape) {
+                fields(experiment.microstructure_shape);
+                // What the shape's lengths give: the crystallite's volume, diameter and sizes along each axis.
+                for (const auto& row : experiment.microstructure_shape) {
+                    const std::string& structure = row->structure_id.value();
+                    for (const CrystalliteQuantity& quantity : crystallite_values(project, experiment, structure)) {
+                        next.table.rows.push_back(
+                            {structure, header(names::label(quantity.item)),
+                             table_text(quantity.value, crystallite_text(quantity, rule), true)});
+                    }
+                }
+            } else {
+                fields(experiment.sample_broadening);
+            }
         } else if (listed.id == edi::microstructure::kSizeCoefficientCategory ||
                    listed.id == edi::microstructure::kStrainCoefficientCategory) {
             const std::string category_id(listed.id);

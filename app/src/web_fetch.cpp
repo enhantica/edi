@@ -26,6 +26,9 @@ EM_JS(void, edi_web_fetch_start, (int id, const char* url, const char* range, do
     const target = UTF8ToString(url);
     const asked = UTF8ToString(range);
     const control = new AbortController();
+    // Kept by id, so the app's Cancel can reach it (edi_web_fetch_cancel).
+    if (!globalThis.ediWebFetches) globalThis.ediWebFetches = new Map();
+    globalThis.ediWebFetches.set(id, control);
     let stalled = null;
     const stall = () => {
         clearTimeout(stalled);
@@ -53,6 +56,7 @@ EM_JS(void, edi_web_fetch_start, (int id, const char* url, const char* range, do
             const reader = response.body.getReader();
             for (;;) {
                 const part = await reader.read();
+                if (control.cancelled) return;
                 if (part.done) break;
                 stall();
                 const value = part.value;
@@ -72,6 +76,8 @@ EM_JS(void, edi_web_fetch_start, (int id, const char* url, const char* range, do
             }
         }
         clearTimeout(stalled);
+        globalThis.ediWebFetches.delete(id);
+        if (control.cancelled) return;
         if (!over) {
             const at = _edi_web_fetch_body(id, got);
             let offset = 0;
@@ -86,8 +92,19 @@ EM_JS(void, edi_web_fetch_start, (int id, const char* url, const char* range, do
         _edi_web_fetch_done(id, status, over, cut, 0);
     }).catch(() => {
         clearTimeout(stalled);
+        globalThis.ediWebFetches.delete(id);
+        if (control.cancelled) return;
         _edi_web_fetch_done(id, 0, 0, 0, 1);
     });
+});
+
+EM_JS(void, edi_web_fetch_cancel, (int id), {
+    const requests = globalThis.ediWebFetches;
+    const control = requests ? requests.get(id) : undefined;
+    if (!control) return;
+    requests.delete(id);
+    control.cancelled = true;
+    control.abort();
 });
 // clang-format on
 
@@ -128,13 +145,19 @@ EMSCRIPTEN_KEEPALIVE void edi_web_fetch_done(int id, int status, int over, int c
 
 namespace edi_app {
 
-void web_fetch(const QString& url, const QByteArray& range, qint64 limit, qint64 error_limit,
-               std::function<void(qint64, qint64)> progress, std::function<void(const WebAnswer&)> done) {
+int web_fetch(const QString& url, const QByteArray& range, qint64 limit, qint64 error_limit,
+              std::function<void(qint64, qint64)> progress, std::function<void(const WebAnswer&)> done) {
     static int next = 0;
     const int id = ++next;
     pending()[id] = Pending{{}, std::move(progress), std::move(done)};
     edi_web_fetch_start(id, url.toUtf8().constData(), range.constData(), static_cast<double>(limit),
                         static_cast<double>(error_limit));
+    return id;
+}
+
+void web_fetch_abort(int id) {
+    pending().erase(id);
+    edi_web_fetch_cancel(id);
 }
 
 }  // namespace edi_app
@@ -143,12 +166,15 @@ void web_fetch(const QString& url, const QByteArray& range, qint64 limit, qint64
 
 namespace edi_app {
 
-void web_fetch(const QString&, const QByteArray&, qint64, qint64, std::function<void(qint64, qint64)>,
-               std::function<void(const WebAnswer&)> done) {
+int web_fetch(const QString&, const QByteArray&, qint64, qint64, std::function<void(qint64, qint64)>,
+              std::function<void(const WebAnswer&)> done) {
     WebAnswer answer;
     answer.error = QStringLiteral("the browser's fetch is only in the browser build");
     if (done) done(answer);
+    return 0;
 }
+
+void web_fetch_abort(int) {}
 
 }  // namespace edi_app
 

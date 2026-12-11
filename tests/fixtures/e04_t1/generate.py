@@ -389,8 +389,8 @@ def report_cell(file):
 
 def app_only_ids(registry):
     identities = [row['id'] for row in registry if row.get('app-only')]
-    if identities != ['pd-neut-tof_ncaf-wish-5bank_synthetic-100p']:
-        message = 'Only the declared synthetic series belongs exclusively to the app catalogue'
+    if identities != ['pd-neut-tof_y2cugamn4o12-wish_scan-32p']:
+        message = 'Only the declared series belongs exclusively to the app catalogue'
         raise ValueError(message)
     return identities
 

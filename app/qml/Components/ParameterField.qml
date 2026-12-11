@@ -46,15 +46,15 @@ EaElements.ParamTextField {
     readonly property string idleText: shownValue + valueBadge.glyph
 
     enabled: refinable
-    // An item of a locked instrument is shown and fixed, not typed into, until the instrument is unlocked (ADR-0129).
-    readOnly: !refinable || item !== null && item.instrumentLocked
+    readOnly: !refinable
     // The value and its uncertainty as the project file and the Text tab spell them (edi ADR-0051); a parameter the
     // dictionary does not know by the app's rule for numbers (NumberText).
     readonly property bool written: item !== null && item.fileValue !== ""
     readonly property string exactValue: written ? item.fileValue : item !== null ? NumberText.parameter(item.value, item.hasUncertainty ? item.uncertainty : 0) : ""
-    // On a page at most six significant digits without an s.u., at every size. In the popup every digit stored, but
-    // a value symmetry fixes as its fraction and a size without broadening as ∞.
-    readonly property string pageValue: opensPopup ? NumberText.entered(item) : exactValue !== "∞" && (refinable || NumberText.hidesDigits(item, exactValue)) ? editText : exactValue
+    // On a page, as every row of fields shows a value: the popup's text, fewer digits where it does not fit, never a
+    // smaller font (NumberText.rowValue; the owner's digits table, 2026-12-10). In the popup the value as the .edi
+    // writes it (editText), but a value symmetry fixes as its fraction and a size without broadening as ∞.
+    readonly property string pageValue: item === null ? "" : opensPopup ? NumberText.rowValue(item, written ? item.fileSavedValue : NumberText.full(item.value), room, fullMetrics) : exactValue !== "∞" && (refinable || NumberText.hidesDigits(item, exactValue)) ? editText : exactValue
     parameter: item ? {
         "value": pageValue,
         "error": written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
@@ -69,7 +69,8 @@ EaElements.ParamTextField {
         "units": item.displayUnits
     } : ({})
 
-    // A value wider than the field is drawn smaller while it is not edited, its text unchanged (ADR-0017 §21).
+    // In the popup's editor a value wider than the field is drawn smaller while it is not edited, its text unchanged
+    // (ADR-0017 §21); a page field keeps its font and shows fewer digits instead (pageValue).
     readonly property string valueText: value
     readonly property real room: width - leftPadding - rightPadding - badgeSpace
     property string shownValue: valueText
@@ -78,15 +79,17 @@ EaElements.ParamTextField {
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         font.bold: field.font.bold
     }
-    font.pixelSize: activeFocus ? EaStyle.Sizes.fontPixelSize : NumberText.fittedPixelSize(shownValue, room, fullMetrics)
+    font.pixelSize: activeFocus || opensPopup ? EaStyle.Sizes.fontPixelSize : NumberText.fittedPixelSize(shownValue, room, fullMetrics)
     function refit() {
         ApplicationInfo.parameterFieldRefit();
     }
     onRoomChanged: refit()
     onValueTextChanged: refit()
 
-    // The value as edited, every digit stored; a field left as it was changes nothing.
-    readonly property string editText: written ? item.fileEditValue : item !== null ? NumberText.full(item.value) : value
+    // The value as edited; a field left as it was changes nothing, so opening and closing the popup keeps every digit
+    // stored. The popup starts from the value as the .edi writes it, rounded by its s.u., or in full without one (the
+    // owner, 2026-12-10); a page field from every digit stored.
+    readonly property string editText: written ? (opensPopup ? item.fileEditValue : item.fileSavedValue) : item !== null ? NumberText.full(item.value) : value
 
     onActiveFocusChanged: {
         ApplicationInfo.parameterEditorFocusChanged(ApplicationInfo.ParameterFieldEditor);
@@ -103,8 +106,7 @@ EaElements.ParamTextField {
     warned: warningText !== ""
     // The popup opens under the field, where the tooltips would cover it.
     readonly property bool popupOpen: (popupCell.item as EaComponents.ListViewParameter)?.contextMenu?.visible ?? false
-    // A locked instrument item says which file or lock holds it (ADR-0129).
-    ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? (item.instrumentLocked && item.fitReason !== "" ? item.fitReason : item.toolTip) : ""
+    ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? item.toolTip : ""
     fullText: item !== null ? NumberText.plainFull(item.value) : valueText
     shortened: !popupOpen && !activeFocus && (NumberText.hidesDigits(item, pageValue) || font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room + badgeSpace)
     // Where the tooltip level hides the base's popup, the value in full still shows, alone: it is data.

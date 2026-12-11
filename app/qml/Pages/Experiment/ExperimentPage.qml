@@ -32,7 +32,6 @@ WorkflowPage {
             "data_range": rangeContent,
             "instrument": instrumentContent,
             "peak_profile": peakContent,
-            "microstructure": peakSampleContent,
             "background": backgroundContent,
             "linked_structure": linkedStructureContent,
             "excluded_region": excludedRegionsContent,
@@ -208,12 +207,6 @@ WorkflowPage {
     Component {
         id: peakContent
         PeakGroup {
-            experiment: page.experiment
-        }
-    }
-    Component {
-        id: peakSampleContent
-        PeakSampleGroup {
             experiment: page.experiment
         }
     }

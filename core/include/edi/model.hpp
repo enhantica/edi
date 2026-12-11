@@ -1214,9 +1214,8 @@ enum class Dependence : std::uint8_t { Independent, SymmetryFixed, SymmetryTied,
 
 // What keeps a fit from varying a parameter (ADR-0053), the first that applies: a descriptor,
 // symmetry, a declared constraint, no fitted experiment using it that measures what it needs, or no derivative for
-// it in crysta. Set by refresh_fittability (fittability.hpp) from crysta's one rule; never saved. Locked is edi's own:
-// an item a locked instrument file supplied (ADR-0129), which is neither edited nor fitted until it is unlocked.
-enum class FitBlocker : std::uint8_t { None, Descriptor, Symmetry, Constraint, Data, Capability, Locked };
+// it in crysta. Set by refresh_fittability (fittability.hpp) from crysta's one rule; never saved.
+enum class FitBlocker : std::uint8_t { None, Descriptor, Symmetry, Constraint, Data, Capability };
 
 // A user-facing scalar with refinement state: value, standard uncertainty (absolute), and a
 // free/fit flag. Maps 1:1 onto the engine's ParameterState.
@@ -1407,9 +1406,6 @@ class OptionalParameter {
 // otherwise. A dependent's flag is ignored instead (edi ADR-0024).
 inline std::string free_refusal(const Parameter& parameter) {
     const FitBlocker blocker = parameter.fit_blocker;
-    if (blocker == FitBlocker::Locked) {
-        return parameter.fit_reason;
-    }
     if (blocker != FitBlocker::Descriptor && blocker != FitBlocker::Data && blocker != FitBlocker::Capability) {
         return {};
     }
@@ -3541,7 +3537,6 @@ struct RowTraits<PeakTableRow> {
 };
 
 // ADR-0129: an item an instrument file supplied (`_instrument_file_item`), its tag and the value the file gave.
-// The rows are exactly what the lock covers.
 struct InstrumentFileItem : std::enable_shared_from_this<InstrumentFileItem> {
     ItemKey id;
     detail::WrittenText tag;
@@ -4936,6 +4931,10 @@ struct ComputedSource {
 };
 }  // namespace detail
 
+// The crysta calculations edi has run, counted for checks (a fit calculates its fitted model once after its last
+// iteration).
+std::atomic<long long>& engine_calculations();
+
 struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // Datablock id, e.g. "wish_1_10";: owned by Project::experiments, which compares its canonical
     // key (an empty name is `experiment`).
@@ -5048,13 +5047,11 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // ADR-0129: the instrument resolution table, used when `peak.resolution_kind` is `table`.
     ItemVec<PeakTableRow> peak_table;
     // ADR-0129: the instrument file the resolution came from, empty without one, and exactly the items it supplied.
-    // A source lock holds its listed items. A manual lock holds all instrument terms except zero offsets.
     std::string instrument_file_name;
     std::string instrument_file_format;
     std::string instrument_file_bank;
     // What reading the file converted (a MAUD asymmetry to S/L, D/L), so a reopened project does not convert again.
     std::string instrument_file_note;
-    std::string instrument_file_locked;
     ItemVec<InstrumentFileItem> instrument_file_items;
     // The intensities a Le Bail or Pawley fit holds for the structures of this powder experiment, one row per Laue
     // orbit (`_extracted_intensity`, edi ADR-0114). Fit state, saved only when there are rows; empty for a project
@@ -6063,6 +6060,9 @@ struct FitResultRecord {
     std::vector<std::string> start_adjustments;
     // The free parameters whose s.u. the fit could not compute, by crysta's names (`Co1.crystalaxis_x`); not saved.
     std::vector<std::string> undefined_su;
+    // The same parameters by edi's unique names (`d20.instrument_profile.broad_gauss_u`), what the fields look up; not
+    // saved, empty when crysta could not name them.
+    std::vector<std::string> undefined_su_names;
     std::optional<double> prof_wr_factor;
     // The profile and expected R factors over every fitted point, and the two with the background taken out;
     // absent in a result written before them.
@@ -7031,9 +7031,8 @@ struct InstrumentFileCategory {
     using Owner = ExperimentBase;
     static constexpr const char* name = "_instrument_file";
     static constexpr auto columns = std::tuple{&ExperimentBase::instrument_file_name, &ExperimentBase::instrument_file_format,
-                                               &ExperimentBase::instrument_file_bank, &ExperimentBase::instrument_file_note,
-                                               &ExperimentBase::instrument_file_locked};
-    static constexpr std::array items{"name", "format", "bank", "note", "locked"};
+                                               &ExperimentBase::instrument_file_bank, &ExperimentBase::instrument_file_note};
+    static constexpr std::array items{"name", "format", "bank", "note"};
 };
 static_assert(detail::one_entry_per_column(InstrumentFileCategory::columns, InstrumentFileCategory::items));
 
@@ -7658,49 +7657,21 @@ inline std::vector<Parameter*> AbsorptionBase::parameters() {
 }
 // The blocks in category order (peak, instrument, linked_structure, absorption), then the
 // background points — the same elements in the same order as before the blocks carried their own.
-// A zero offset is never locked: it belongs to each measurement (ADR-0129, I7).
+// A zero offset: it belongs to each measurement (ADR-0129, I7).
 inline bool is_zero_offset_tag(std::string_view tag) {
     return tag == "_instrument.calib_twotheta_offset" || tag == "_instrument.calib_d_to_tof_offset" ||
            tag == "_instrument.calib_d_to_tof_thermal_offset";
 }
 
-inline bool is_instrument_locked(const ExperimentBase& experiment) {
-    return experiment.instrument_file_locked == "yes" || experiment.instrument_file_locked == "all";
-}
-
 inline bool has_instrument_calibration(const ExperimentBase& experiment) {
-    return is_instrument_locked(experiment) || !experiment.instrument_file_name.empty() ||
-           !experiment.instrument_file_items.empty() || experiment.peak.resolution_kind == "table";
+    return !experiment.instrument_file_name.empty() || !experiment.instrument_file_items.empty() || experiment.peak.resolution_kind == "table";
 }
 
-bool instrument_parameter_locked(const ExperimentBase& experiment, const Parameter& parameter);
-std::string lock_refusal(const ExperimentBase& experiment, const Parameter& parameter);
-
-inline bool effectively_free(const Parameter& parameter) {
-    const auto* experiment = parameter.category.experiment();
-    return parameter.free.get() && (experiment == nullptr || !instrument_parameter_locked(*experiment, parameter));
+// A profile change can drop or reinterpret instrument slots, so an instrument file or table keeps its profile.
+inline std::string profile_change_refusal(const ExperimentBase& experiment) {
+    if (!has_instrument_calibration(experiment)) return {};
+    return "experiment '" + experiment.name + "': choose a new experiment to change the calibrated peak profile";
 }
-
-// A profile change can drop or reinterpret instrument slots. File and table calibrations keep their profile;
-// an ordinary fileless lock keeps it until Unlock.
-inline std::string profile_lock_refusal(const ExperimentBase& experiment) {
-    if (!is_instrument_locked(experiment)) {
-        if (!has_instrument_calibration(experiment)) return {};
-        return "experiment '" + experiment.name + "': choose a new experiment to change the calibrated peak profile";
-    }
-    if (!experiment.instrument_file_name.empty()) {
-        return "the peak profile is locked by the instrument file " + experiment.instrument_file_name +
-               ". Choose a new experiment to change the profile";
-    }
-    if (experiment.peak.resolution_kind == "table") {
-        return "experiment '" + experiment.name + "': choose a new experiment to change the locked calibration profile";
-    }
-    return "the peak profile is locked with the instrument. Unlock the instrument to change it";
-}
-
-// Unlocking keeps the file's name and its list of items, so the record still says where the values came from. A lock
-// of the experiment's own instrument terms (no file) leaves nothing behind.
-void unlock_instrument_file(ExperimentBase& experiment);
 
 inline std::vector<Parameter*> ExperimentBase::parameters() {
     std::vector<Parameter*> out = peak.parameters();
@@ -7967,7 +7938,6 @@ inline std::vector<Parameter*> ExperimentBase::free_parameters() {
     canonicalize_peak_specs(peak);
     require_peak_slots_fit_type(*this);
     std::vector<Parameter*> out = detail::free_of(parameters());
-    std::erase_if(out, [this](const Parameter* parameter) { return instrument_parameter_locked(*this, *parameter); });
     // The limit angle is a descriptor (ADR-0053), known by its slot whatever it carries.
     if (peak.asym_beba_limit) {
         std::erase(out, &*peak.asym_beba_limit);
@@ -8059,11 +8029,6 @@ inline std::vector<Parameter*> Project::free_parameters() {
         }
     }
     for (const std::shared_ptr<BraggPdExperiment>& experiment : experiments) {
-        if (is_instrument_locked(*experiment)) {
-            for (const Parameter* parameter : experiment->parameters()) {
-                if (instrument_parameter_locked(*experiment, *parameter)) idle.push_back(parameter);
-            }
-        }
         if (experiment->peak.asym_beba_limit) {  // a fixed setting, known by its slot
             idle.push_back(&*experiment->peak.asym_beba_limit);
         }

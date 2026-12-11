@@ -679,7 +679,7 @@ Bank tof_bank(const Source& file, const std::vector<Record>& records, std::size_
         bank.item("_instrument.calib_d_to_tof_quadratic", d.size() > 1 ? d[1] : 0., d.size() > 1);
         bank.item("_instrument.calib_d_to_tof_reciprocal", d.size() == 4 ? d[2] : 0., d.size() == 4);
         // The zero is never an instrument item (FullProf: "the global zero-shift is not accepted as instrumental"); it
-        // is kept for the pcr importer, which adds it to the pcr's zero as FullProf does, and never locked.
+        // is kept for the pcr importer, which adds it to the pcr's zero as FullProf does.
         bank.item("_instrument.calib_d_to_tof_offset", d.size() >= 3 ? d.back() : 0., false);
         put("_instrument_profile.rise_alpha_0", alfbe, 0);
         put("_instrument_profile.decay_beta_0", alfbe, 1);

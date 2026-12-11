@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "59307b600a68e5793cd3033c6385a2289c92fced"
+CRYSTA_COMMIT = "3e83b87278058a1fbba97ea71efd38583a23816e"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -582,6 +582,8 @@ linked-data-owner-check = "python tools/checks/linked_data_owner.py && python to
 # Only the shared code measures a table's rows, so a long table's widths cost no more than a short one's (ADR-0103 T5).
 table-widths-check = "python tools/checks/table_widths.py && python tools/checks/table_widths.py --self-test"
 parameter-links-check = { cmd = ["python", "tools/checks/parameter_links.py"] }
+docs-links-check = { cmd = ["python", "tools/docs/docs_links.py"] }
+docs-links-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/docs/test_docs_links.py"] }
 # ADR-0104: every visible label has a registry row, and the rows match their sources, crysta's dictionary among them,
 # which core-build fetches at the pinned commit — in verify-quick, verify-full and CI's checks after the native build.
 label-registry-check = { cmd = "python tools/checks/label_registry.py && python tools/data/build_labels.py --check", depends-on = ["core-build"] }

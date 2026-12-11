@@ -204,6 +204,18 @@ void add_coefficient_fields(std::vector<edi::CategoryField>& fields, const Rows&
     }
 }
 
+// A crystallite's platelet or needle: flat when its shortest length is under half the next, long when the longest is
+// over twice the next. `count` is how many lengths its shape has.
+QString length_hint(const edi::MicrostructureShape& shape, int count) {
+    std::array<double, 3> lengths{shape.length_1.value.get(), shape.length_2.value.get(), shape.length_3.value.get()};
+    if (count == 1) lengths = {lengths[0], lengths[0], lengths[0]};
+    if (count == 2) lengths[1] = lengths[0];
+    std::sort(lengths.begin(), lengths.end());
+    if (lengths[0] > 0. && lengths[0] < 0.5 * lengths[1]) return QStringLiteral("platelet");
+    if (lengths[1] > 0. && lengths[2] > 2. * lengths[1]) return QStringLiteral("needle");
+    return {};
+}
+
 }  // namespace
 
 ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& project, std::shared_ptr<edi::ExperimentBase> held,
@@ -319,8 +331,6 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     }
     peak_type_options_->setItemOptions("peak_profile.function", edi::supported_peak_profiles(mode), edi::default_peak_profile(mode));
     absorption_type_options_->setItemOptions("absorption.type", edi::supported_absorption_families(mode));
-    instrument_lock_options_ = new OptionListModel(this);
-    instrument_lock_options_->setOptions({"unlocked", "locked"}, "unlocked", {tr("Unlocked").toStdString(), tr("Locked").toStdString()});
     extinction_type_options_->setOptions(edi::extinction_type_tokens(), "none", edi::extinction_type_choice_labels());
     mosaic_distribution_options_->setOptions(edi::mosaic_distribution_tokens(), "gaussian",
                                              edi::mosaic_distribution_labels());
@@ -415,7 +425,8 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
             for (const auto& link : experiment_.linked_structures) {
                 const std::string phase = link->structure_id.value();
                 const edi::SampleBroadening* row = phase_broadening(phase);
-                MicrostructureTableModel::Line line{link.get(), QString::fromStdString(phase), -1, {}, {}};
+                MicrostructureTableModel::Line line{
+                    link.get(), QString::fromStdString(phase), -1, {}, {}, link->enabled.get()};
                 // The structure's colour, as Linked structures has it: its place among the project's structures.
                 line.color = static_cast<int>(structure_keys(project_).indexOf(
                     QString::fromStdString(edi::datablock_key(link->structure_id, "structure"))));
@@ -442,14 +453,17 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                 if (size_model == "shape" && shape != nullptr && structure != nullptr) {
                     // Only the shapes the phase's Laue class has, each asked of crysta.
                     QStringList shapes;
+                    int lengths = 3;
                     for (const std::string& token : option_tokens(edi::microstructure::label("shape"))) {
                         try {
-                            edi::crystallite_shape_fields(*structure, token);
+                            const int fields = edi::crystallite_shape_fields(*structure, token)[0];
+                            if (token == shape->shape.value()) lengths = fields;
                             shapes.append(QString::fromStdString(token));
                         } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — not this class's shape
                         }
                     }
                     form("shape", shape->shape.value(), shapes, false);
+                    line.choices["form_hint"] = length_hint(*shape, lengths);
                     if (shape->shape.value() == "cylinder" &&
                         edi::crystal_system_name(structure->space_group) == "orthorhombic") {
                         line.choices["shape_axis"] =
@@ -557,20 +571,7 @@ void ExperimentViewModel::syncBroadening() {
     shape_axis_ = shape_row && !shape_row->shape_axis.value().empty()
                       ? QString::fromStdString(shape_row->shape_axis.value())
                       : QStringLiteral("c");
-    // Flat when the shortest length is under half the next, long when the longest is over twice the next.
-    shape_hint_.clear();
-    if (shaped && shape_row != nullptr) {
-        std::array<double, 3> lengths{shape_row->length_1.value.get(), shape_row->length_2.value.get(),
-                                      shape_row->length_3.value.get()};
-        if (counts[0] == 1) lengths = {lengths[0], lengths[0], lengths[0]};
-        if (counts[0] == 2) lengths[1] = lengths[0];
-        std::sort(lengths.begin(), lengths.end());
-        if (lengths[0] > 0. && lengths[0] < 0.5 * lengths[1]) {
-            shape_hint_ = QStringLiteral("platelet");
-        } else if (lengths[1] > 0. && lengths[2] > 2. * lengths[1]) {
-            shape_hint_ = QStringLiteral("needle");
-        }
-    }
+    shape_hint_ = shaped && shape_row != nullptr ? length_hint(*shape_row, counts[0]) : QString();
     shape_fields_->sync();
     broadening_fields_->sync();
     size_coefficients_->sync();
@@ -1312,8 +1313,6 @@ void ExperimentViewModel::sync() {
     update(absorption_type_, QString::fromStdString(experiment_.absorption.type.value_or("none")),
            &ExperimentViewModel::absorptionTypeChanged);
     update(instrument_file_, QString::fromStdString(experiment_.instrument_file_name), &ExperimentViewModel::instrumentFileChanged);
-    update(instrument_lock_, QString(edi::is_instrument_locked(experiment_) ? "locked" : "unlocked"),
-           &ExperimentViewModel::instrumentLockChanged);
     update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::resolutionTableChanged);
     update(can_load_instrument_, edi::can_load_instrument_file(experiment_), &ExperimentViewModel::canLoadInstrumentChanged);
     // One predicate for the cell and the load it offers: an experiment holding an instrument resolution takes a file.
@@ -1425,19 +1424,6 @@ void ExperimentViewModel::syncCategories() {
             category.is_loop = true;
             category.rows = static_cast<std::size_t>(measured_range_->points());
         }
-    }
-    // A powder's Peak profile · Microstructure group shows while it links a phase, before any phase has a size or strain row:
-    // choosing a model makes one.
-    const std::string microstructure(edi::microstructure::kCategory);
-    const bool sampled =
-        std::any_of(categories.begin(), categories.end(),
-                    [&microstructure](const edi::Category& category) { return category.id == microstructure; });
-    if (!sampled && !experiment_.reflections.has_value() && !experiment_.linked_structures.empty()) {
-        categories.push_back({microstructure, true, 0});
-    }
-    // Its header counts nothing, as Peak profile's: the phase is a selector inside it.
-    for (edi::Category& category : categories) {
-        if (category.id == microstructure) category.is_loop = false;
     }
     // The Extra group Magnetic reflections, while a structure with moments is linked (the owner, 2026-12-10).
     if (std::any_of(experiment_.linked_structures.begin(), experiment_.linked_structures.end(),
@@ -1635,13 +1621,6 @@ void ExperimentViewModel::markPatternStale() {
         pattern_source_.current = false;
         emit patternWentStale();  // the series are the same: the chart changes its `current` and nothing else
     }
-}
-
-void ExperimentViewModel::setInstrumentLock(const QString& token) {
-    if (token == instrument_lock_) return;
-    const QPointer<ExperimentViewModel> self(this);
-    const QString refusal = editor_.apply(edi::Edit::instrument_lock(experiment_, token == "locked"), true);
-    if (self) setLastError(refusal);
 }
 
 namespace {

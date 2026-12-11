@@ -216,16 +216,6 @@ std::map<std::string, double> calibration_values(
     return values;
 }
 
-template <class Experiment>
-bool lock_native_calibration(Experiment& experiment) {
-    if constexpr (requires { lock_instrument(experiment); }) {
-        lock_instrument(experiment);
-        return true;
-    } else {
-        return false;
-    }
-}
-
 void check_transfer(Measurement measurement) {
     const TemporaryProjects temporary;
     const bool tof = measurement.wavelength == 0;
@@ -300,32 +290,14 @@ void check_transfer(Measurement measurement) {
     const auto target_slots = calibration_slots(experiment, tof);
     CHECK_MESSAGE(calibration_values(target_slots) == saved_instrument,
                   "The first measurement must preserve every saved calibration value");
-    for (const auto& [tag, parameter] : target_slots) {
-        CAPTURE(tag);
-        REQUIRE_MESSAGE(
-            edi::set_free(*parameter, true),
-            "Before Lock the experiment's native instrument items must remain fittable");
-    }
-    REQUIRE_MESSAGE(
-        lock_native_calibration(experiment),
-        "Peak profile Instrument must support Lock on the experiment's own calibration");
     edi::refresh_fittability(target);
     for (const auto& [tag, parameter] : target_slots) {
         CAPTURE(tag);
-        if (tag == "_instrument.calib_twotheta_offset" ||
-            tag == "_instrument.calib_d_to_tof_offset") {
-            CHECK_MESSAGE(
-                (parameter->free.get() && parameter->fit_blocker == edi::FitBlocker::None),
-                "I7 requires the measurement zero offset to stay fittable under Lock");
-            parameter->free = false;
-            continue;
-        }
-        CHECK_MESSAGE(
-            (parameter->free.get() && parameter->fit_blocker == edi::FitBlocker::Locked),
-            "Lock must block fitting while retaining the previously selected flag for Unlock");
-        CHECK_THROWS_WITH_AS_MESSAGE(
-            edi::set_free(*parameter, true), doctest::Contains("lock"), std::invalid_argument,
-            "The owner parameter must refuse freeing until calibration is unlocked");
+        REQUIRE_MESSAGE(edi::set_free(*parameter, true),
+                        "The transferred calibration items must remain fittable");
+        CHECK_MESSAGE((parameter->free.get() && parameter->fit_blocker == edi::FitBlocker::None),
+                      "Each native instrument item must admit fitting on the broadened measurement");
+        parameter->free = false;
     }
     // Seed only the sample's nuisance background from its measured edges.
     experiment.background = measured->background;
@@ -343,7 +315,7 @@ void check_transfer(Measurement measurement) {
                     "The broadened fit must start from a calculated peak with measured overlap");
     const auto broadened = target.fit();
     REQUIRE_MESSAGE(broadened.status == edi::FitStatus::DONE,
-                    "The broadened specimen fit must converge with the calibration locked");
+                    "The broadened specimen fit must converge with the calibration fixed");
     CHECK_MESSAGE(
         calibration_values(target_slots) == saved_instrument,
         "Fitting the broadened specimen must preserve every saved calibration value exactly");
@@ -372,14 +344,11 @@ void check_transfer(Measurement measurement) {
     CAPTURE(observed);
     CHECK_MESSAGE(std::abs(observed / measurement.domain_size - 1) < 0.10,
                   "The single-line volume-weighted size must agree with the zero-strain table");
-    edi::unlock_instrument_file(experiment);
-    CHECK_MESSAGE(experiment.instrument_file_locked != "yes",
-                  "Unlock must clear the experiment's native calibration lock");
     edi::refresh_fittability(target);
     for (const auto& [tag, parameter] : target_slots) {
         CAPTURE(tag);
         CHECK_MESSAGE(edi::set_free(*parameter, true),
-                      "Unlock must restore each instrument column's native fit admission");
+                      "The specimen fit must leave each instrument item fittable");
         parameter->free = false;
     }
 }
@@ -416,15 +385,8 @@ TEST_CASE("A loaded instrument supplies the data-load wavelength after reopen") 
                       "The data-load popup must treat a file-supplied wavelength as known");
         CHECK_MESSAGE(wavelength->value == doctest::Approx(2.4062686168735197).epsilon(1e-6),
                       "The data-load popup must prefill the actual GSAS-II instrument wavelength");
-        [](const auto& value) {
-            if constexpr (requires { value.source; }) {
-                CHECK_MESSAGE(value.source == "gsas2_hb2a.instprm",
-                              "The popup must retain the origin of its read-only wavelength");
-            } else {
-                FAIL_CHECK(
-                    "The popup must report the instrument file that supplied the wavelength");
-            }
-        }(*wavelength);
+        CHECK_MESSAGE(wavelength->present,
+                      "The instrument wavelength must be available to prefill the data form");
     };
     check_wavelength(*project.experiments[0]);
     const auto saved = temporary.root / "reopened";
@@ -432,7 +394,7 @@ TEST_CASE("A loaded instrument supplies the data-load wavelength after reopen") 
     const auto reopened = edi::load_project(saved.string());
     check_wavelength(*reopened.experiments[0]);
 #else
-    FAIL_CHECK("The data-load wavelength must carry its loaded instrument provenance");
+    FAIL_CHECK("The data-load form must accept the wavelength supplied by an instrument file");
 #endif
 }
 
@@ -459,14 +421,14 @@ _instrument_file_item.tag
 _instrument_file_item.value
 '_instrument.setup_wavelength' 1.31
 '_peak.broad_lorentz_y' 0.01
-)", "instrument lock control");
+)", "legacy instrument lock");
     CHECK_THROWS_WITH_AS_MESSAGE(
-        edi::select_peak_profile(experiment, "cwl-gaussian"), doctest::Contains("lock"),
-        std::invalid_argument, "A native profile selector must preserve locked carried items");
-    edi::unlock_instrument_file(experiment);
-    experiment.instrument.setup_wavelength->value = 1.42;
+        edi::select_peak_profile(experiment, "cwl-gaussian"),
+        doctest::Contains("choose a new experiment to change the calibrated peak profile"),
+        std::invalid_argument, "A file calibration must protect its peak profile");
+    edi::assign_value(*experiment.instrument.setup_wavelength, 1.42);
     const auto values = edi::essential_values(experiment);
     REQUIRE_MESSAGE(!values.empty(), "The wavelength must be available to prefill the data form");
-    CHECK_MESSAGE((values.front().source.empty() && values.front().value == 1.42),
-                  "An edited wavelength must remain editable without a foreign source label");
+    CHECK_MESSAGE((values.front().known && values.front().value == 1.42),
+                  "The data form must use the edited wavelength from the legacy project");
 }
