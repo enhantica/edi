@@ -119,7 +119,7 @@ def main() -> None:
         experiment.instrument.name = 'D1B'
         experiment.instrument.facility = 'ILL'
         experiment.linked_structures[name].scale.free = True
-        # The example keeps only the magnetic child: its parent group and k vectors are in its record.
+        # Keep only the magnetic child: its record holds the parent group and k vectors.
         experiment.linked_structures.remove(PARENT)
         for constraint in [c.id for c in project.analysis.constraints]:
             project.analysis.constraints.remove(constraint)
