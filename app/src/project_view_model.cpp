@@ -6499,6 +6499,9 @@ void ProjectViewModel::publishLoadPlan(int id, const LoadNotes& notes, const QSt
     } else {
         settled.copy.release();
     }
+    // A load that applied and still waits for its first calculation ends with it (settleLoads).
+    if (settled.applied && edit_calculation_ && std::ranges::find(edit_calculation_->loads, id) != edit_calculation_->loads.end())
+        return;
     emit dataLoadSettled(id, settled.applied);
 }
 
@@ -11351,10 +11354,17 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
         // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
         if (result.applied && !restoring && !applying_view_ && !scan_projection && !calculation_refused_) {
             // A later edit of the same action, such as the switch to Joint after a load, keeps what the load holds.
-            EditCalculation next{action_undo_base_, preview_->newest_request(), load != 0, nullptr};
+            EditCalculation next{action_undo_base_, preview_->newest_request(), load != 0, nullptr, {}};
             if (edit_calculation_ && edit_calculation_->undo_base == action_undo_base_) {
                 next.load = next.load || edit_calculation_->load;
                 next.copy = std::move(edit_calculation_->copy);
+                next.loads = std::move(edit_calculation_->loads);
+            } else if (edit_calculation_ && !edit_calculation_->loads.empty()) {
+                // Another action followed before the load's calculation: nothing takes the load back now.
+                const QPointer<ProjectViewModel> owner(this);
+                QMetaObject::invokeMethod(
+                    this, [owner, loads = std::move(edit_calculation_->loads)] { if (owner) owner->settleLoads(loads, true); },
+                    Qt::QueuedConnection);
             }
             edit_calculation_ = std::move(next);
         }
@@ -13215,8 +13225,13 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     if (view) refreshSpellingLater();
     // The calculation of a change the user just made, refused: the change goes back once this is published.
     std::optional<EditCalculation> refused_edit;
+    std::vector<int> calculated_loads;  // loads this calculation keeps
     if (edit_calculation_ && result.generation >= edit_calculation_->generation) {
-        if (!result.refusal.empty() && !finishing_scan) refused_edit = edit_calculation_;
+        if (!result.refusal.empty() && !finishing_scan) {
+            refused_edit = edit_calculation_;
+        } else {
+            calculated_loads = std::move(edit_calculation_->loads);
+        }
         edit_calculation_.reset();
     }
     calculation_refused_ = !result.refusal.empty();
@@ -13249,6 +13264,15 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     if (finishing_scan)
         fit_->finishScanProjection(view_request, projected_dataset_, error.isEmpty(), error);
     if (refused_edit) undoRefusedEdit(*refused_edit, error);
+    settleLoads(calculated_loads, true);
+}
+
+void ProjectViewModel::settleLoads(const std::vector<int>& loads, bool loaded) {
+    const QPointer<ProjectViewModel> self(this);
+    for (const int load : loads) {
+        if (!self || retired_) return;
+        emit dataLoadSettled(load, loaded);
+    }
 }
 
 void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QString& reason) {
@@ -13259,17 +13283,27 @@ void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QStrin
     QMetaObject::invokeMethod(
         this,
         [self, edit, reason, revision] {
-            if (!self || self->retired_ || self->revision_ != revision) return;
-            if (self->undo_history_.size() != edit.undo_base + 1) return;
+            if (!self || self->retired_) return;
+            // The project changed since, so the load stays: its data are in the project.
+            if (self->revision_ != revision || self->undo_history_.size() != edit.undo_base + 1) {
+                self->settleLoads(edit.loads, true);
+                return;
+            }
             const bool loaded = edit.load || std::holds_alternative<LoadedData>(self->undo_history_.back());
             self->undo();
-            if (!self || self->retired_ || self->undo_history_.size() != edit.undo_base) return;
+            if (!self || self->retired_) return;
+            if (self->undo_history_.size() != edit.undo_base) {
+                self->settleLoads(edit.loads, true);
+                return;
+            }
             if (edit.copy) edit.copy->copy.release();
             self->announceRefused(
                 loaded ? ProjectViewModel::tr("The data were not loaded, as the pattern cannot be calculated with them: %1")
                              .arg(reason)
                        : ProjectViewModel::tr("The change was undone, as the pattern cannot be calculated with it: %1")
                              .arg(reason));
+            // Each load ends here, on its own receipt: taken back, with its folder removed.
+            if (self) self->settleLoads(edit.loads, false);
         },
         Qt::QueuedConnection);
 }

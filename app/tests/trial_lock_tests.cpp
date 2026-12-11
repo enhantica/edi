@@ -552,9 +552,14 @@ private slots:
         QVERIFY(project.project().experiments[0]->calculation_only);
         const std::size_t steps = project.undo_history_.size();
         QSignalSpy refused(&project, &ProjectViewModel::refused);
+        QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
         const QUrl data = QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye");
-        QVERIFY(wait_for_load_answered(project, project.loadData(0, data)));
-        QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
+        // The load ends once, not loaded, after its first calculation refused it and the undo took it back.
+        QVERIFY(!wait_for_load_answered(project, project.loadData(0, data)));
+        QCOMPARE(settled.size(), 1);
+        QCOMPARE(settled.at(0).at(1).toBool(), false);
+        QCOMPARE(refused.size(), 1);
+        QCOMPARE(project.undo_history_.size(), steps);
         QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("The data were not loaded")),
                  qPrintable(refused.at(0).at(0).toString()));
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
@@ -584,10 +589,16 @@ private slots:
         QCOMPARE(project.project().experiments.size(), std::size_t(1));
         const std::size_t steps = project.undo_history_.size();
         QSignalSpy refused(&project, &ProjectViewModel::refused);
-        QVERIFY(wait_for_load_answered(project, project.loadDatasets(project.experimentModels().value(0),
+        QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
+        QVERIFY(!wait_for_load_answered(project, project.loadDatasets(project.experimentModels().value(0),
             {QUrl::fromLocalFile(data.filePath(QStringLiteral("a.xye"))), QUrl::fromLocalFile(data.filePath(QStringLiteral("b.xye")))},
             false, false, {})));
-        QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
+        // Ended not loaded, with the experiments and the Joint switch already taken back.
+        QCOMPARE(settled.size(), 1);
+        QCOMPARE(settled.at(0).at(1).toBool(), false);
+        QCOMPARE(refused.size(), 1);
+        QCOMPARE(project.project().experiments.size(), std::size_t(1));
+        QCOMPARE(edi::effective_fitting_mode(project.project()), std::string("single"));
         QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("The data were not loaded")),
                  qPrintable(refused.at(0).at(0).toString()));
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
@@ -612,10 +623,15 @@ private slots:
         const QStringList before = filesUnder(dir.path());
         const std::size_t steps = project.undo_history_.size();
         QSignalSpy refused(&project, &ProjectViewModel::refused);
-        QVERIFY(wait_for_load_answered(project, project.loadDatasets(project.experimentModels().value(0),
+        QSignalSpy settled(&project, &ProjectViewModel::dataLoadSettled);
+        QVERIFY(!wait_for_load_answered(project, project.loadDatasets(project.experimentModels().value(0),
             {QUrl::fromLocalFile(data.filePath(QStringLiteral("a.xye"))), QUrl::fromLocalFile(data.filePath(QStringLiteral("b.xye")))},
             true, true, {})));
-        QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 60000);
+        // Ended not loaded, with the copied folder already removed.
+        QCOMPARE(settled.size(), 1);
+        QCOMPARE(settled.at(0).at(1).toBool(), false);
+        QCOMPARE(refused.size(), 1);
+        QCOMPARE(filesUnder(dir.path()), before);
         QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("The data were not loaded")),
                  qPrintable(refused.at(0).at(0).toString()));
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
