@@ -1344,7 +1344,6 @@
    "code": "U+2013",
    "font": "Edi Sans",
    "sites": [
-    "app/examples/metadata.json",
     "app/qml/Components/AppPreferencesDialog.qml",
     "app/qml/Components/SurveyBar.qml",
     "app/qml/Pages/Home/HomePage.qml",
@@ -1353,7 +1352,6 @@
     "app/src/assistant_native_create.cpp",
     "app/src/assistant_native_tools.cpp",
     "app/src/fit_view_model.cpp",
-    "app/tutorials/lessons/3.14.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/5.1.json",
     "app/tutorials/lessons/5.3.json",
