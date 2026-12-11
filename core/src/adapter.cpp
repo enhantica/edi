@@ -10964,13 +10964,9 @@ std::optional<double> smallest_measured_d(const LinkedStructure& link) {
     if (experiment == nullptr || single_crystal(*experiment) || !experiment->data) {
         return std::nullopt;
     }
-    // The last calculation's d of each point, else the measured axis converted by crysta.
-    std::optional<double> smallest;
-    for (const double d : experiment->data->d_spacing) {
-        if (std::isfinite(d) && d > 0.0 && (!smallest || d < *smallest)) smallest = d;
-    }
-    if (smallest || !links_magnetic_structure(link)) {
-        return smallest;
+    // crysta's own generator span: a manual d there keeps every reflection the pattern paints.
+    if (!links_magnetic_structure(link)) {
+        return std::nullopt;
     }
     try {
         crysta::BraggPdExperiment converted = detail::to_crysta_experiment(*experiment, false);

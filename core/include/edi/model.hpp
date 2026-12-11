@@ -5671,8 +5671,9 @@ std::optional<double> derived_magnetic_d_min(const LinkedStructure& link);
 bool takes_magnetic_d_limit(const LinkedStructure& link);
 /// Why `link` cannot take a manual or full magnetic d limit (it is a single crystal's), or nothing.
 std::optional<std::string> magnetic_d_limit_refusal(const LinkedStructure& link);
-/// The smallest d (Å) of the measured range of `link`'s powder experiment: the last calculation's, else the axis
-/// converted with the instrument. Absent for a single crystal, without data, or when the axis does not convert.
+/// The smallest d (Å) the calculation of `link`'s measured powder pattern generates, a little below its last point
+/// for the tails reaching into it, so a manual d there changes nothing. Absent for a single crystal, without data,
+/// without magnetic scattering, or when the axis does not convert.
 std::optional<double> smallest_measured_d(const LinkedStructure& link);
 /// The d (Å) Manual starts from: the derived one, else the smallest measured d.
 std::optional<double> manual_start_d(const LinkedStructure& link);

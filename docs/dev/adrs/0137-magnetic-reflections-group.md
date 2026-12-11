@@ -7,8 +7,8 @@
 
 ## Context
 
-crysta leaves out a magnetic structure's reflections below a d it derives from the magnetic form factors, where their
-scattering is under the counting noise, and lets each linked structure set that d by hand instead
+crysta leaves out a magnetic structure's reflections below a d it derives from the magnetic form factors, below which
+every form factor stays under 1 % of its largest value, and lets each linked structure set that d by hand instead
 (`_linked_structure.magnetic_d_min_mode` and `magnetic_d_min`). FullProf sets the same limit per phase and pattern with
 `DLIM` on the phase's name line, which edi's `.pcr` import used to note and ignore. Users need to see the d in use and
 change it.
@@ -35,9 +35,9 @@ change it.
    makes the link manual when set; `None` returns it to Auto, and the mode `full` sets no limit. Manual with no d starts
    as the group does. A single-crystal link refuses any mode but Auto, in Python and when a project is read. The command
    line uses the project's columns as saved.
-5. **Reflections counts what the limit keeps** (the owner, 2026-12-11): the structure's reflections in the measured
-   range that carry magnetic scattering, as the reflection list enumerates them, with the mode and d in use, in every
-   mode. Its tooltip gives the count with no limit. It is counted from the current model whenever the group refreshes,
+5. **Reflections counts what the limit keeps** (the owner, 2026-12-11): the reflections the structure's reflection list
+   holds that carry magnetic scattering (the excluded regions left out), with the mode and d in use, in every mode; a
+   disabled structure counts 0, as it is not calculated. Its tooltip gives the count with no limit. It is counted from the current model whenever the group refreshes,
    after each change and each calculation, and never saved. Python reads it as `LinkedStructure.magnetic_reflections`.
 
 ## Consequences
@@ -51,4 +51,4 @@ change it.
 |---|---|
 | A Min d column in Linked structures, blank for automatic | The owner chose the separate group, which shows the derived value |
 | A "Min d" choice label instead of Manual | The owner chose Background's Auto and Manual words |
-| A user setting for the automatic fraction | The fraction follows from the counting noise; nothing to choose |
+| A user setting for the automatic fraction | Manual already sets the d itself; a second knob adds nothing |

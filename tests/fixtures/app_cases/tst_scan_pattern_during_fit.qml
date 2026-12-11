@@ -5,20 +5,24 @@ import QtTest
 
 import edi.app
 
-// While a sequential fit runs, choosing a finished dataset shows its fitted calculated curve with the measured one, and
-// an unfinished one its starting calculation: never the measured curve alone.
+// During a sequential fit, choosing a dataset and a bank on Analysis → Pattern shows that bank's calculated curve on
+// the chart itself (its calculated series), never the measured curve alone: the reported WISH case, bank wish_4_7
+// of the scan-32p example.
 TestCase {
     id: test
     name: "ScanPatternDuringFit"
     when: windowShown
+    width: 1200
+    height: 800
 
-    // Stands in for the Analysis page's pattern chart, shown, as when the owner switched datasets: the experiment
-    // counts it as a shown chart, and each pattern it is handed counts as drawn.
-    Connections {
-        target: Session.project ? Session.project.currentExperiment : null
+    // The Analysis page's chart, as MainView makes it.
+    Component {
+        id: chartComponent
 
-        function onPatternSourceChanged() {
-            target.notePresented();
+        ProjectPatternChart {
+            width: 1200
+            height: 800
+            settingsPage: "pattern"
         }
     }
 
@@ -26,17 +30,34 @@ TestCase {
         if (Session.project && Session.project.fit.running)
             Session.project.fit.cancel();
         tryVerify(() => !Session.project || !Session.project.fit.running, 60000);
-        if (Session.project && Session.project.currentExperiment)
-            Session.project.currentExperiment.showChart(test, false);
         Session.closeProject();
     }
 
-    function calculated() {
-        const experiment = Session.project.currentExperiment;
-        return experiment ? experiment.measCalcPoints().calc.length : 0;
+    // The chart's controller: the child that holds its series.
+    function controllerOf(chart) {
+        if (!chart)
+            return null;
+        for (let i = 0; i < chart.data.length; ++i) {
+            const child = chart.data[i];
+            if (child && child.calculatedSeries !== undefined)
+                return child;
+        }
+        return null;
     }
 
-    function test_a_chosen_dataset_shows_its_calculation_while_the_scan_runs() {
+    function shownCount(holder, series) {
+        const controller = controllerOf(holder.chart);
+        return controller && controller[series] ? controller[series].count : 0;
+    }
+
+    function chooseBank(project, name) {
+        const bank = project.bankLabels.indexOf(name);
+        verify(bank >= 0, `bank ${name} among ${project.bankLabels}`);
+        project.currentBank = bank;
+        tryCompare(project, "currentBank", bank, 30000);
+    }
+
+    function test_the_chosen_bank_shows_its_calculation_while_the_scan_runs() {
         const source = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project");
         verify(Session.openProject(source), Session.lastError);
         const project = Session.project;
@@ -45,24 +66,34 @@ TestCase {
         verify(Session.saveAs(folder), Session.lastError);
         tryVerify(() => !project.calculating && project.fit.available, 60000, project.fit.unavailableReason);
 
-        project.currentExperiment.showChart(test, true);
-        project.currentExperiment.notePresented();
+        // In the window itself: the TestCase item is not visible, and a hidden chart draws nothing.
+        const holder = createTemporaryObject(chartComponent, test.Window.contentItem, {
+            experiment: Qt.binding(() => Session.project ? Session.project.currentExperiment : null),
+            axisProject: project
+        });
+        verify(holder !== null);
+        tryVerify(() => controllerOf(holder.chart) !== null, 30000, "the chart is made");
+        tryVerify(() => shownCount(holder, "calculatedSeries") > 0, 60000, "the chart shows a calculated curve before the fit");
 
         project.fit.start();
-        tryVerify(() => project.fit.scanFitted >= 13, 600000);
+        tryVerify(() => project.fit.scanFitted >= 13, 900000);
         verify(project.fit.running, "the scan is still running");
 
-        // A finished dataset: its fitted calculation, and it stays while later datasets finish.
+        // An unfinished dataset first, while the scan surely runs: its starting calculation.
+        project.currentExperimentIndex = 31;
+        tryCompare(project, "currentDatasetIndex", 31, 30000);
+        chooseBank(project, "wish_4_7");
+        verify(project.fit.running, "the scan still runs at the unfinished check");
+        tryVerify(() => shownCount(holder, "calculatedSeries") > 0, 60000, "an unfinished dataset's bank wish_4_7 shows its calculated curve");
+
+        // A finished dataset: its fitted calculation, on the same bank.
         project.currentExperimentIndex = 5;
-        tryVerify(() => project.currentDatasetIndex === 5 && calculated() > 0, 60000, "a finished dataset shows its calculated curve during the scan");
+        tryCompare(project, "currentDatasetIndex", 5, 30000);
+        chooseBank(project, "wish_4_7");
+        tryVerify(() => shownCount(holder, "calculatedSeries") > 0, 60000, "a finished dataset's bank wish_4_7 shows its calculated curve");
+        // It stays while later datasets finish.
         const fitted = project.fit.scanFitted;
-        tryVerify(() => project.fit.scanFitted >= fitted + 2 || !project.fit.running, 600000);
-        compare(project.currentDatasetIndex, 5);
-        verify(calculated() > 0, "the calculated curve stays while the scan goes on");
-        // An unfinished one: its starting calculation.
-        if (project.fit.running) {
-            project.currentExperimentIndex = 31;
-            tryVerify(() => project.currentDatasetIndex === 31 && calculated() > 0, 60000, "an unfinished dataset shows its starting calculation during the scan");
-        }
+        tryVerify(() => project.fit.scanFitted >= fitted + 2 || !project.fit.running, 900000);
+        verify(shownCount(holder, "calculatedSeries") > 0, "the calculated curve stays while the scan goes on");
     }
 }

@@ -350,18 +350,45 @@ def test_a_single_crystal_takes_no_d_limit(tmp_path):
         edi.Project.load(folder)
 
 
+def _curve(experiment):
+    """The calculated curve, its excluded points (NaN) spelled out so they compare equal."""
+    return [repr(float(y)) for y in experiment.data.intensity_calc]
+
+
 def test_manual_with_nothing_derived_starts_from_the_measured_range(tmp_path):
-    # Co2+ with a free dipole coefficient: Auto derives no d and leaves nothing out.
+    # Co2+ with a free dipole coefficient: Auto derives no d and leaves nothing out, its lower
+    # lobe included. Switching to Manual must keep exactly that pattern.
     project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_cosio-d20_2k'))
     experiment = project.experiments[0]
     link = experiment.linked_structures['cosio']
     assert (link.magnetic_d_min_mode, link.magnetic_d_min) == ('auto', None)
+    project.analysis.calculate()
+    auto = _curve(experiment)
     link.magnetic_d_min_mode = 'manual'
-    # The smallest d of the measured range: lambda / (2 sin theta) at the largest 2theta.
+    # At or just below the smallest d of the measured range, lambda / (2 sin theta) at the
+    # largest 2theta, where the calculation's tails start.
     largest = max(experiment.data.two_theta)
-    expected = 1.87 / (2 * math.sin(math.radians(largest / 2)))
-    assert link.magnetic_d_min == pytest.approx(expected, rel=2e-3)
+    smallest = 1.87 / (2 * math.sin(math.radians(largest / 2)))
+    assert 0.9 * smallest < link.magnetic_d_min <= smallest * (1 + 1e-9)
     assert link.magnetic_d_min_mode == 'manual'
+    project.analysis.calculate()
+    assert _curve(experiment) == auto
+
+
+def test_manual_starts_from_the_automatic_d_and_keeps_its_pattern(tmp_path):
+    project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_nio-d20_synthetic'))
+    experiment = project.experiments[0]
+    link = experiment.linked_structures['nio']
+    shown = link.magnetic_d_min
+    project.analysis.calculate()
+    auto = _curve(experiment)
+    rows = list(experiment.refln.f_m_perp_squared_calc)
+    link.magnetic_d_min_mode = 'manual'
+    if shown is not None:  # else it starts from the generated range, as above
+        assert link.magnetic_d_min == shown
+    project.analysis.calculate()
+    assert _curve(experiment) == auto
+    assert list(experiment.refln.f_m_perp_squared_calc) == rows
 
 
 def _magnetic_rows(project):
@@ -419,14 +446,42 @@ def test_below_min_d_a_nuclear_reflection_has_no_magnetic_part(tmp_path):
     )
 
 
-def test_the_magnetic_reflection_count_follows_the_limit(tmp_path):
+def _listed_magnetic(project):
+    """The reflections the calculation lists with a magnetic part."""
+    project.analysis.calculate()
+    return sum(1 for value in project.experiments[0].refln.f_m_perp_squared_calc if value > 0)
+
+
+def test_the_magnetic_reflection_count_is_the_reflection_list(tmp_path):
     project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_nio-d20_synthetic'))
     link = project.experiments[0].linked_structures['nio']
     counts = {}
-    for state in [('full', None), ('manual', 1.2), ('manual', 1.5)]:
+    for state in [('auto', None), ('full', None), ('manual', 1.2), ('manual', 1.5)]:
         _state(link, state)
         counts[state] = link.magnetic_reflections
+        assert counts[state] == _listed_magnetic(project), state
     assert 0 < counts['manual', 1.5] < counts['manual', 1.2] < counts['full', None]
     # A d below the measured range keeps every one, as Full does.
     link.magnetic_d_min = 0.01
     assert link.magnetic_reflections == counts['full', None]
+
+
+def test_an_excluded_short_d_end_leaves_the_count(tmp_path):
+    project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_nio-d20_synthetic'))
+    experiment = project.experiments[0]
+    link = experiment.linked_structures['nio']
+    link.magnetic_d_min_mode = 'full'
+    whole = link.magnetic_reflections
+    largest = max(experiment.data.two_theta)
+    experiment.excluded_regions = [(largest - 40.0, largest + 1.0)]
+    counted = link.magnetic_reflections
+    assert 0 < counted < whole
+    assert counted == _listed_magnetic(project)
+
+
+def test_a_disabled_link_counts_no_reflections(tmp_path):
+    project = edi.Project.load(_example(tmp_path, 'pd-neut-cwl_nio-d20_synthetic'))
+    link = project.experiments[0].linked_structures['nio']
+    assert link.magnetic_reflections > 0
+    link.enabled = False
+    assert link.magnetic_reflections == 0
