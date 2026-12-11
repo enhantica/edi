@@ -6,11 +6,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cctype>
 #include <cstdlib>
 #include <set>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include <QScopeGuard>
@@ -19,21 +17,6 @@
 #include "edi/display.hpp"
 
 namespace edi_app {
-
-namespace {
-// The item a whole CIF tag names (a mode CIF's `_iso_magneticmodenorm_ID`), compared as CIF compares names.
-const crysta::DictionaryItem* item_by_cif_name(std::string_view tag) {
-    const auto same = [tag](std::string_view name) {
-        return std::equal(name.begin(), name.end(), tag.begin(), tag.end(), [](char a, char b) {
-            return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
-        });
-    };
-    for (const crysta::DictionaryItem& item : crysta::dictionary_items()) {
-        if (std::any_of(item.cif_names.begin(), item.cif_names.end(), same)) return &item;
-    }
-    return nullptr;
-}
-}  // namespace
 
 void GeneratedRows::setRows(QList<QStringList> rows) {
     beginResetModel();
@@ -230,9 +213,9 @@ void GeneratedCategory::read() {
     for (const std::string& name : category.names) {
         // A file spells some names as CIF does (`name_H-M_alt`, `IT_number`), so the item is found by its `.edi` name,
         // compared as CIF compares names, and the dictionary's uid is used from there; the name is kept as written.
-        // A mode CIF's ISODISTORT names are whole tags (`iso_magneticmodenorm_ID`), found among the items' CIF names.
+        // A mode CIF's ISODISTORT names are whole tags (`_iso_magneticmodenorm_ID`), found as written.
         const crysta::DictionaryItem* item = crysta::find_dictionary_item_by_edi_name(std::string("_").append(id).append(".").append(name));
-        if (item == nullptr) item = item_by_cif_name(std::string("_").append(name));
+        if (item == nullptr && name.starts_with('_')) item = crysta::find_dictionary_item_by_edi_name(name);
         const std::string uid = item != nullptr ? item->uid : std::string(id).append(".").append(name);
         const bool known = edi::has_item(uid);
         names_.append(QString::fromStdString(name));
