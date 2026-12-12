@@ -2431,7 +2431,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 // Ten presses on a 100 ms schedule (run_step), each without a capture or a wait.
                 for (int i = 0; i < 10; ++i) {
                     steps_.push_back({QStringLiteral("e58-pattern-%1-%2-%3-%4").arg(++n, 2, 10, QLatin1Char('0')).arg(page, direction).arg(i),
-                                      {next ? "mainArea.blocks.down" : "mainArea.blocks.up"}});
+                                      {next ? "mainArea.datasets.down" : "mainArea.datasets.up"}});
                     steps_.back().capture = false;
                     steps_.back().page = page;
                     named(QStringLiteral("%1-%2-%3").arg(page, direction).arg(i), next ? 1 : -1);
