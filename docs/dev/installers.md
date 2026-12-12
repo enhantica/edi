@@ -1,7 +1,7 @@
 # Desktop installers
 
 The packaging path consumes the qualified native crysta SDK, links the C++ application, deploys its Qt/QML
-runtime, then wraps the result with Qt Installer Framework 4.11.1. Python is a build tool only.
+runtime, then wraps the result with Qt Installer Framework 4.11.1 (4.11.0 on macOS, see ADR-0071). Python is a build tool only.
 The installed application includes its native assistant runtime and lifetime guard.
 
 The `Desktop installers` workflow runs each platform independently and attaches installers plus the
