@@ -19,8 +19,10 @@ committed scattering tables. Neutrons cover Rauch's extended table and Sears (19
 
 `generate_polyhedra.py` enumerates declared lattice translations using only Python Cartesian
 arithmetic. Orthogonal cells have axes 2,20,20 Å; skew cells have columns (2,0,0),
-(6,2,0),(0,0,20) Å. Explicit radii are 5 and 2.5 Å; bond-derived radii are the
-actual centre-to-corner Euclidean lengths. The largest radius is below 19 Å.
+(6,2,0),(0,0,20) Å. Explicit radii are 5 and 2.5 Å. The cases without a radius take the
+first shell of crysta ADR-0074 A5: every corner image within 1.3 times the nearest, 5.025 Å,
+so 6.532 Å. Both shells are solids (12 and 42 corners), and the nearest image inside and
+outside lies 0.04 Å or more from 6.532 Å. The largest radius is below 19 Å.
 For the orthogonal examples |b|≤2 and |c|≤2 suffice, with |a|≤10; for the skew
 examples |b|≤3 and |c|≤1 suffice and x=2a+6b+x_site bounds |a|≤12.
 The enumeration box |a|≤20, |b|≤3, |c|≤2 therefore contains every qualifying image,
