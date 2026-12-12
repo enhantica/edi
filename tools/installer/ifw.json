@@ -6,9 +6,8 @@
       "sha256": "99da2da1ea1ada93e2e7229007b78a5bb4b9015c0a2f17bf6aa72e957114e044"
     },
     "macos": {
-      "version": "4.11.0",
-      "url": "https://github.com/enhantica/edi-download/releases/download/qt-ifw-4.11.0/4.11.0-0-202603311245ifw-mac-universal.7z",
-      "sha256": "140397cb4776a00a8efb76e5b8a362f8e6adc9a213da7a074e81b9b912f0c8f3"
+      "url": "https://github.com/enhantica/third-party-builds/releases/download/qt-ifw-4.11.1-macos-arm64/qt-ifw-4.11.1-macos-arm64.7z",
+      "sha256": "ac507210e3c091a40441c00f904e78db01b1fe3a3c62afe5e4cc13358a3d58cc"
     },
     "windows": {
       "url": "https://download.qt.io/online/qtsdkrepository/windows_x86/ifw/tools_ifw_411/qt.tools.ifw.411/4.11.1-0-202612021339ifw-win-x64.7z",

@@ -303,6 +303,11 @@ Silicon, without Rosetta (owner). macOS therefore stays on 4.11.0, downloaded fr
 copy of Qt's file in the `edi-download` releases; its SHA-256 matches the pin Qt's own download
 satisfied. Windows and Linux use 4.11.1.
 
+Later the same day macOS moved to 4.11.1 as well: the public repository
+[enhantica/third-party-builds](https://github.com/enhantica/third-party-builds) builds a static Qt 6.9.3 and,
+with it, the Installer Framework tools for arm64 from Qt's published sources, each source pinned by its checksum.
+The edi pin names that release's archive and checksum.
+
 ## Downloadable component compression
 
 The online component repository uses Qt Installer Framework's normal compression
