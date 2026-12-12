@@ -729,6 +729,10 @@ class Session : public QObject {
         ProjectViewModel::StagedScan scan;             // what a scan project reads there, read before publication
         QStringList written;  // what the save wrote itself into the stage (included data), not a carried file
     };
+    // After a zip is written the project works on from its stage: moved to where an opened zip's folder is, so nothing of
+    // it is left beside the zip in the user's folder (a crash would leave it there for good). A stage whose linked data
+    // is declared relative to it stays where it is, since those declarations would name other files elsewhere.
+    void moveZipStageToTemporary(Staged& staged);
     // The stage checked again against the save's receipt right before it is published, by whichever writer publishes
     // it: false (with `lastError`, the stage removed) when a carried file or a link's target changed since.
     bool sealed(const SaveOperation& operation, const Staged& staged);

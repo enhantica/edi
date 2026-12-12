@@ -275,6 +275,36 @@ private slots:
         QVERIFY(QFileInfo::exists(QDir(root.filePath(QStringLiteral("a copy"))).filePath("project.edi")));
     }
 
+    void zipSaveLeavesOnlyTheZip() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"));
+        const QString folder = root.filePath(QStringLiteral("project"));
+        for (const auto& relative : {"project.edi", "structures/cosio.edi", "experiments/d20.edi", "analysis/analysis.edi"}) {
+            const QString target = QDir(folder).filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QVERIFY(QFile::copy(source.filePath(QString::fromUtf8(relative)), target));
+        }
+        const QDir out(root.filePath(QStringLiteral("out")));
+        QVERIFY(QDir().mkpath(out.path()));
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(out.filePath(QStringLiteral("as.zip"))), true, false),
+                 qPrintable(session->lastError()));
+        // The project works on from a folder of its own elsewhere, as an opened zip does: the user's folder holds the zip.
+        const auto beside = [&out] { return out.entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden); };
+        QCOMPARE(beside(), QStringList{QStringLiteral("as.zip")});
+        QVERIFY2(session->save(), qPrintable(session->lastError()));
+        QCOMPARE(beside(), QStringList{QStringLiteral("as.zip")});
+        session->closeProject();
+        QCoreApplication::processEvents();
+        QCOMPARE(beside(), QStringList{QStringLiteral("as.zip")});
+    }
+
     // ADR-0017 §21: plain decimals unless the power of ten is strictly shorter, lengths counted by hand.
     void numbersTakeTheirShorterForm_data() {
         QTest::addColumn<double>("value");

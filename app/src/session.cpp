@@ -1346,6 +1346,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
         if(zip) {
             if(!readyToWrite(operation,staged))return false;
             edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString());
+            if(!copy)moveZipStageToTemporary(staged);
         } else {
             // What the stage declares must read the same from the destination, before anything is published: nothing
             // is rewritten after the folder is in place.
@@ -1642,6 +1643,46 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     staged.scan.includedData = includedAny;
     staged.written = written;
     return true;
+}
+
+void Session::moveZipStageToTemporary(Staged& staged) {
+    if (!staged.project) return;
+    const std::string from = staged.folder.toStdString();
+    const auto inside = QDir::cleanPath(staged.folder) + QLatin1Char('/');
+    const auto stays = [&](const std::string& declared) {
+        if (declared.empty() || QDir::isAbsolutePath(QString::fromStdString(declared))) return false;
+        const auto file = QString::fromStdString(edi::linked_data_file(from, declared));
+        return !QDir::cleanPath(file).startsWith(inside);
+    };
+    bool linked = stays(staged.project->sequential_fit.data_dir);
+    for (const auto& experiment : staged.project->experiments) linked = linked || stays(experiment->data_path);
+    if (linked) return;
+    const QString root = QString::fromStdString(edi::fresh_archive_directory("saved"));
+    const QString folder = QDir(root).filePath(QFileInfo(staged.folder).fileName());
+    const std::string to = folder.toStdString();
+    try {
+        edi::detail::rename_directory_no_replace(from, to);
+    } catch (const std::exception&) {
+        // Another drive: copied, and the stage removed below with its root.
+        std::error_code error;
+        std::filesystem::copy(std::filesystem::path(from), std::filesystem::path(to),
+                              std::filesystem::copy_options::recursive, error);
+        if (error) {
+            edi::remove_archive_directory(root.toStdString());
+            return;  // the project works on from the stage, as before
+        }
+    }
+    edi::remove_archive_directory(staged.root.toStdString());
+    auto& project = *staged.project;
+    const auto moved = [&](std::string& path) {
+        if (path == from) path = to;
+    };
+    moved(project.path);
+    moved(project.metadata.path);
+    moved(project.scan_data_root);
+    if (staged.scan.listing) staged.scan.listing->relocate(staged.project, staged.folder, folder);
+    staged.root = root;
+    staged.folder = folder;
 }
 
 bool Session::sealed(const SaveOperation& operation, const Staged& staged) {
