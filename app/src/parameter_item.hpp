@@ -328,7 +328,7 @@ class ParameterItem : public QObject {
     int change_direction_ = 0;
 };
 
-// A parameter's short name, as its field's title (U, Gs): empty for one the dictionary does not know.
+// A parameter's short name, as the Analysis table shows it (U, Size G): empty for one the dictionary does not know.
 QString parameter_short_name(const edi::Parameter& parameter);
 
 }  // namespace edi_app

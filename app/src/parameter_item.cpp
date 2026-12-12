@@ -614,7 +614,9 @@ double ParameterItem::sliderUpper() const {
 QString parameter_short_name(const edi::Parameter& parameter) {
     if (parameter.spec == nullptr) return QString();
     const QString uid = QStringLiteral("%1.%2").arg(QString::fromUtf8(parameter.spec->category), QString::fromUtf8(parameter.spec->name));
-    return field_title(uid, label_case(QString::fromStdString(edi::label(uid.toStdString()))));
+    const QString base = label_case(QString::fromStdString(edi::label(uid.toStdString())));
+    const ParameterNames* names = find_parameter_names(uid);
+    return names != nullptr ? QString(names->table).replace(QLatin1String("%1"), base) : base;
 }
 
 bool ParameterItem::suUndefined() const {
