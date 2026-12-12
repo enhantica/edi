@@ -23,10 +23,12 @@
 #include "edi/scan.hpp"
 #include "edi/selectors.hpp"
 #include "edi/threading.hpp"
+#include "fit_policy.hpp"
 
 namespace edi {
 namespace {
 const char* const kChannel = "fit";
+const char* const kPreviewChannel = "fit-preview";
 std::atomic<WorkerFileObserver> worker_file_observer{nullptr};
 
 // Every input of a fit that the calculation stamps (WorkStamps) do not carry, when the fit was snapshotted.
@@ -175,6 +177,49 @@ struct FitJob::State {
     // The solver's unit of work, noted by the worker and read by the owner.
     std::mutex work_mutex;
     FitWorkUnit work;
+    // Owner thread, when frames are calculated on a worker of their own (`preview_on`): the running fit's preview
+    // copy, the newest values not yet calculated, and the preview job on its way (0 when none). Each fit takes a new
+    // number, so a frame of an earlier fit is never shown.
+    work::Worker* preview_worker = nullptr;
+    std::shared_ptr<Project> preview_copy;
+    std::optional<std::map<std::string, double>> preview_values;
+    work::Ticket preview_ticket = 0;
+    std::uint64_t fit_number = 0;
+
+    // Owner thread: the newest values go to the preview worker once the last frame is shown and none is on its way.
+    static void request_preview(const std::shared_ptr<State>& self) {
+        if (!self->open || self->ticket == 0 || self->preview_worker == nullptr || self->preview_ticket != 0 ||
+            !self->preview_copy || !self->preview_values || !self->frame_wanted.load(std::memory_order_acquire)) {
+            return;
+        }
+        auto values = std::move(*self->preview_values);
+        self->preview_values.reset();
+        const std::uint64_t fit = self->fit_number;
+        self->preview_ticket = self->preview_worker->submit(
+            kPreviewChannel, [self, copy = self->preview_copy, values = std::move(values), fit](
+                                 const work::CancelToken& token, const work::Emit&) -> work::Delivery {
+                FitFrame frame = token.cancelled() ? FitFrame{} : frame_of(*copy, values);
+                return [self, fit, frame = std::move(frame)] {
+                    if (self->fit_number != fit) return;  // dropped with its fit
+                    self->preview_ticket = 0;
+                    if (self->open && self->ticket != 0 && !frame.empty() && self->hooks.frame) {
+                        self->frame_wanted.store(false, std::memory_order_release);
+                        self->hooks.frame(frame);
+                    }
+                    request_preview(self);
+                };
+            });
+    }
+    // Owner thread: what waits for the preview worker goes, and a frame on its way is never shown.
+    static void drop_preview(const std::shared_ptr<State>& self) {
+        if (self->preview_ticket != 0 && self->preview_worker != nullptr) {
+            self->preview_worker->cancel(self->preview_ticket);
+        }
+        self->preview_ticket = 0;
+        self->preview_values.reset();
+        self->preview_copy.reset();
+        ++self->fit_number;
+    }
 
     void note_work(const FitWorkProgress& progress) {
         const std::scoped_lock lock(work_mutex);
@@ -198,6 +243,7 @@ struct FitJob::State {
         if (!self->open) {
             return;
         }
+        drop_preview(self);
         self->ticket = 0;
         FitReport report;
         report.result = std::move(outcome.result);
@@ -276,6 +322,7 @@ FitJob::FitJob(Project& live, work::Worker& worker, Hooks hooks, Seams seams, Ca
 
 FitJob::~FitJob() {
     state_->open = false;
+    State::drop_preview(state_);
     if (state_->ticket != 0) {
         state_->worker.cancel(state_->ticket);
     }
@@ -295,9 +342,16 @@ bool FitJob::start(const Project* scan_template) {
     const CoresBudget budget = cores_budget_for_mode(fit_kind(snapshot->project));
     state_->solver_clock.reset();
     state_->frame_wanted.store(true, std::memory_order_release);
+    State::drop_preview(state_);
+    const std::uint64_t fit = state_->fit_number;
+#if EDI_WORKER_OWNER_THREAD
+    const bool offload = false;  // one thread: the frame is calculated between iterations, as it always was
+#else
+    const bool offload = state_->preview_worker != nullptr;
+#endif
     const std::shared_ptr<State> self = state_;
     state_->ticket = state_->worker.submit(
-        kChannel, [self, snapshot, inputs, budget, starts_before = std::move(starts_before)](
+        kChannel, [self, snapshot, inputs, budget, starts_before = std::move(starts_before), fit, offload](
                       const work::CancelToken& token, const work::Emit& emit) -> work::Delivery {
             auto outcome = std::make_shared<Outcome>();
             outcome->stamps = snapshot->stamps;
@@ -308,6 +362,13 @@ bool FitJob::start(const Project* scan_template) {
             std::shared_ptr<Project> preview;
             if (self->hooks.frame && !outcome->scan) {
                 preview = std::make_shared<Project>(snapshot->project);
+                if (offload) {
+                    // The copy goes to the owner, which hands it to the preview worker; this thread no longer reads it.
+                    emit([self, preview, fit] {
+                        if (self->fit_number == fit) self->preview_copy = preview;
+                    });
+                    preview.reset();
+                }
             }
             const PreambleCallback on_start = [&self, &emit](const FitPreamble& preamble) {
                 // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
@@ -317,13 +378,24 @@ bool FitJob::start(const Project* scan_template) {
                     }
                 });
             };
-            const IterationCallback on_iteration = [&self, &emit, &preview](const IterationRecord& record) {
+            const IterationCallback on_iteration = [&self, &emit, &preview, fit, offload,
+                                                    framed = self->hooks.frame && !outcome->scan](
+                                                       const IterationRecord& record) {
                 // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
                 emit([self, record] {
                     if (self->open && self->hooks.iterated) {
                         self->hooks.iterated(record);
                     }
                 });
+                if (offload && framed && !record.values.empty()) {
+                    // NOLINTNEXTLINE(bugprone-exception-escape): as above
+                    emit([self, values = record.values, fit] {
+                        if (self->fit_number != fit) return;
+                        self->preview_values = values;  // the newest replaces any still waiting
+                        State::request_preview(self);
+                    });
+                    return;
+                }
                 if (preview && self->frame_wanted.load(std::memory_order_acquire)) {
                     FitFrame frame = frame_of(*preview, record.values);
                     if (!frame.empty()) {
@@ -512,6 +584,7 @@ bool FitJob::start(const Project* scan_template) {
                     },
                     unit_ended, self->solver_clock);
             }
+            detail::FitRecordLater record_later;
             try {
                 outcome->result = fit_by_mode(snapshot->project, on_iteration, on_start, should_cancel, on_scan_start,
                                               on_file_complete, on_file_fitted, on_iterate, budget);
@@ -535,7 +608,13 @@ bool FitJob::start(const Project* scan_template) {
                     if (!left.contains(start)) outcome->used_starts.push_back(start);
                 }
             }
-            return [self, outcome] { State::finish(self, *outcome); };
+            const auto deliver = [self, outcome] { State::finish(self, *outcome); };
+            if (!record_later.pending()) return deliver;
+            // The fit is shown first; its record (crysta's results files) is written after, still on this worker, so
+            // the next job waits for it and two records never cross.
+            emit(deliver);
+            record_later.write();
+            return {};
         });
     return true;
 }
@@ -596,10 +675,13 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
 }
 
 void FitJob::cancel() {
+    State::drop_preview(state_);
     if (state_->ticket != 0) {
         state_->worker.cancel(state_->ticket);
     }
 }
+
+void FitJob::preview_on(work::Worker* worker) { state_->preview_worker = worker; }
 
 void FitJob::frame_shown() {
     {
@@ -607,6 +689,7 @@ void FitJob::frame_shown() {
         state_->frame_wanted.store(true, std::memory_order_release);
     }
     state_->shown.notify_all();
+    State::request_preview(state_);
 }
 
 void FitJob::follow(bool on) { state_->following.store(on, std::memory_order_release); }

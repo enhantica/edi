@@ -242,7 +242,8 @@ def sidebar(layout: dict, words: Words) -> list[dict]:
             if name in {'basic', 'extras'}:
                 continue
             if name == 'text':
-                steps.append(card(words, page, side['tab'], 'tabs|sideBar.tab.text', open=True))
+                keys = (f'{page}|{side["tab"]}#edit', 'tabs|sideBar.tab.text')
+                steps.append(card(words, page, side['tab'], *keys, open=True))
                 continue
             if not side['groups']:
                 # An empty tab says so and where its kind of control is instead, so every tab of

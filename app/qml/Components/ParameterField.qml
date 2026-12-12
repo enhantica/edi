@@ -127,6 +127,8 @@ EaElements.ParamTextField {
     // 2026-11-22, "a click on a parameter cell opens the full parameter popup, in every table"; 2026-11-23 for field
     // rows). The popup's own editor sets this false.
     property bool opensPopup: true
+    // While a fit runs the field reads only, as a parameter cell does (the owner, 2026-12-11).
+    readonly property bool fitRunning: Session.project !== null && Session.project.fit !== null && Session.project.fit.running
     activeFocusOnPress: !opensPopup
     // Loaded by its file, not its type: the cell's popup edits in a ParameterField, and naming each other's types
     // is a cycle the engine refuses.
@@ -212,6 +214,10 @@ EaElements.ParamTextField {
     // Return's second signal and cannot acquire a successor draft.
     onEditingFinished: commit()
     function commit() {
+        if (field.fitRunning) {
+            resetEditorText();
+            return;
+        }
         ApplicationInfo.editorCommit(ApplicationInfo.ParameterFieldEditor);
     }
 }

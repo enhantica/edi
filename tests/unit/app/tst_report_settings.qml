@@ -609,14 +609,14 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
             });
             verify(page !== null && waitForPolish(page), "The real Project page lays out its creation workflow");
             const started = findChild(page, "group.getStarted");
-            verify(started !== null, "The production Project page exposes Get started");
+            verify(started !== null, "The production Project page exposes Project");
             if (started.collapsed)
                 mouseClick(started.titleArea, started.titleArea.width / 2, started.titleArea.height / 2);
             let create = null;
             tryVerify(() => {
                 create = findChild(started, "project.create");
                 return create !== null && Ui.exposed(create);
-            }, 2000, "The open Get started group materializes its real Create button");
+            }, 2000, "The open Project group materializes its real Create button");
             mouseClick(create, create.width / 2, create.height / 2);
             const dialog = SettingsProof.creationDialog(page);
             verify(dialog !== null, "project.create opens the real dialog with projectName and projectParentDirectory");
@@ -628,7 +628,7 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
             verify(name !== null, "Create project exposes createProject.name; actual " + name);
             mouseClick(name, name.width / 2, name.height / 2);
             keyClick(Qt.Key_Return);
-            tryVerify(() => Session.project !== null && Session.project.name === "created_report", 2000, "Return in createProject.name reaches the Get started creation handler; actual project " + Session.project + "; lastError " + Session.lastError);
+            tryVerify(() => Session.project !== null && Session.project.name === "created_report", 2000, "Return in createProject.name reaches the Project creation handler; actual project " + Session.project + "; lastError " + Session.lastError);
             compare(Session.project.report.embedLibraries, true, "After Return in the actual Create project dialog, ReportViewModel.embedLibraries reads true with Preferences.newReportLibraries=embedded; actual " + Session.project.report.embedLibraries);
             const url = SettingsProof.emptyDirectory();
             verify(Session.saveAs(url), "The created project's seeded report option is saved for an independent reopen");

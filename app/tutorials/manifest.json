@@ -1003,7 +1003,7 @@
       "tags": [
         "tutorial:Lesson",
         "sampleForm:powder",
-        "probe:neutron",
+        "probe:xray",
         "beamMode:constant wavelength",
         "purpose:refinement",
         "fittingMode:sequential"

@@ -788,7 +788,10 @@ std::string mode_amplitude_refusal(const Project* project, const Project& trial)
         baseline.emplace(*project);
         if (apply_relations(*baseline)) before = &*baseline;
     }
-    BlockTexts trial_texts(trial);
+    // A copy is never calculated, so its save writes no computed column: whether the mode family reopens reads the
+    // structure as written, and the calculated patterns made this save seconds long.
+    const Project uncalculated(trial);
+    BlockTexts trial_texts(uncalculated);
     std::optional<BlockTexts> before_texts;
     for (const auto& structure : trial.structures) {
         const Structure* previous = nullptr;
@@ -7021,7 +7024,7 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
             if (e >= datasets.point_files[place->second].size()) {
                 refuse(where + " has no file for its experiment");
             }
-            const auto filename = project.sequential_fit.data_dir + "/" + datasets.point_files[place->second][e];
+            const auto filename = scan_rows_directory(project) + datasets.point_files[place->second][e];
             if (const std::string why = recorded_bank_refusal(recorded_header.names.at(cells[1]), cells, filename,
                                                              index.rows[place->second].converged);
                 !why.empty()) {
@@ -7553,7 +7556,7 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
         if (e >= check.files.size()) {
             refuse("has no file for experiment '" + bank + "'");
         }
-        const auto file = project.sequential_fit.data_dir + "/" + check.files[e];
+        const auto file = scan_rows_directory(project) + check.files[e];
         if (const std::string why = recorded_bank_refusal(names, cells, file, check.succeeded); !why.empty()) {
             refuse("'s row for " + bank + " " + why);
         }
@@ -8250,9 +8253,9 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     project.linked_scan_folder = view.path;
     project.linked_scan_folder_hold = view.lease;
     project.linked_scan_demand = demand;
-    const std::string chosen = project.sequential_fit.template_file;
+    const std::string chosen = linked_template_file(project);
     try {
-        if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked)) {
+        if (!chosen.empty()) {
             if (demand) {
                 // The checked list is the scan. The template's file is asked for by what shows or fits it, so a slow
                 // or unreadable one holds up none of the other files; one already here is read now.
@@ -8260,14 +8263,14 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
                     throw std::invalid_argument("'" + chosen + "' is not one of the linked scan's files");
                 if (demand->local(chosen)) {
                     try {
-                        set_scan_template_file(project, chosen);
+                        read_linked_template(project);
                     } catch (const std::exception&) {
                         // Left without data: the app reports why when it reads the file itself.
                     }
                 }
                 return view.path;
             }
-            set_scan_template_file(project, chosen);
+            read_linked_template(project);
         }
     } catch (...) {
         project.linked_scan_folder = before;
@@ -8331,6 +8334,28 @@ void set_scan_template_file(Project& project, const std::string& file) {
     project.experiment().data = std::move(data);
     project.experiment().calculation_only = false;
     project.sequential_fit.template_file = file;
+}
+
+std::string linked_template_file(const Project& project) {
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    if (linked == nullptr || holds_measured_data(*linked)) return {};
+    return project.experiments.size() == 1 ? project.sequential_fit.template_file : linked->data_file;
+}
+
+void read_linked_template(Project& project) {
+    const std::string file = linked_template_file(project);
+    if (file.empty()) return;
+    if (project.experiments.size() == 1) return set_scan_template_file(project, file);
+    if (!plain_file_name(file)) throw std::invalid_argument("_data_source.file_name '" + file + "' is not a file name");
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    for (const auto& experiment : project.experiments) {
+        if (experiment.get() != linked) continue;
+        PdDataBase data = read_scan_dataset(scan_runtime_config(project).data_dir, file, experiment->effective_beam_mode(),
+                                            experiment_calibration(*experiment));
+        refuse_ikeda_carpenter_grid(*experiment, data, file);
+        experiment->data = std::move(data);
+        experiment->calculation_only = false;
+    }
 }
 
 std::string scan_results_column(const std::string& unique_name) {
@@ -8907,6 +8932,64 @@ void remember_saved_scan_names(Project& model) {
     }
 }
 
+void replace_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
+                           const std::vector<std::string>& based_on,
+                           const std::function<std::string(std::size_t, const std::string&)>& rebase,
+                           const std::function<void()>& check) {
+    crysta::output::replace_files(root, files, based_on, rebase, check);
+}
+
+std::shared_ptr<void> lock_project(const std::string& root) {
+    return std::make_shared<crysta::output::ProjectLock>(std::filesystem::path(root));
+}
+
+std::shared_ptr<void> lock_projects(const std::vector<std::string>& roots) {
+    std::vector<std::string> keys;
+    std::vector<std::filesystem::path> ordered;
+    for (const std::string& root : roots) {
+        if (root.empty()) continue;
+        const std::string key = crysta::output::ProjectLock::key(root);
+        if (std::find(keys.begin(), keys.end(), key) != keys.end()) continue;
+        keys.push_back(key);
+        ordered.emplace_back(root);
+    }
+    std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) {
+        return crysta::output::ProjectLock::key(a) < crysta::output::ProjectLock::key(b);
+    });
+    auto held = std::make_shared<std::vector<std::unique_ptr<crysta::output::ProjectLock>>>();
+    held->reserve(ordered.size());
+    for (const auto& root : ordered) held->push_back(std::make_unique<crysta::output::ProjectLock>(root));
+    return held;
+}
+
+void publish_folder(const std::string& staged, const std::string& root,
+                    const std::function<void(const std::string&)>& check_previous) {
+    crysta::output::FolderSwap swap{std::filesystem::path(root)};
+    swap.adopt(std::filesystem::path(staged));
+    swap.publish([&check_previous](const std::filesystem::path& previous) {
+        if (check_previous) check_previous(previous.string());
+    });
+}
+
+void change_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
+                          const std::vector<std::string>& removed) {
+    crysta::output::change_files(root, files, removed);
+}
+
+std::shared_ptr<void> set_project_aside(const std::string& root) {
+    auto swap = std::make_shared<crysta::output::FolderSwap>(std::filesystem::path(root));
+    swap->set_aside();
+    return swap;
+}
+
+void finish_project_aside(const std::shared_ptr<void>& aside) {
+    if (aside) static_cast<crysta::output::FolderSwap*>(aside.get())->finish();
+}
+
+void recover_project_writes(const std::string& root) {
+    crysta::output::recover_project_writes(std::filesystem::path(root));
+}
+
 bool write_staged_scan_file(const Project& model, const std::filesystem::path& path,
                             const std::string& text, SavedScanFile kind) {
     const auto& saved = model.link()->saved_scan_names;
@@ -8915,6 +8998,14 @@ bool write_staged_scan_file(const Project& model, const std::filesystem::path& p
             path, crysta::canonical_saved_scan_csv(*saved->native, kind == SavedScanFile::BankResults, text));
     }
     return crysta::output::write_temporary_file(path, text);
+}
+
+std::string scan_file_text(const Project& model, const std::string& text, SavedScanFile kind) {
+    const auto& saved = model.link()->saved_scan_names;
+    if (saved && kind != SavedScanFile::Other) {
+        return crysta::canonical_saved_scan_csv(*saved->native, kind == SavedScanFile::BankResults, text);
+    }
+    return text;
 }
 
 void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,
@@ -10879,6 +10970,25 @@ RelationProject relation_project(const Project& model, const SetAside& aside = {
 
 }  // namespace
 
+// The model's relations as crysta's project with the correlations between scales the last fit stored, by the unique
+// names crysta resolves.
+namespace {
+RelationProject fraction_project(const Project& model) {
+    RelationProject converted = relation_project(model);
+    std::vector<crysta::FitParameterCorrelation> rows;
+    for (const auto& row : model.fit_result.correlations) {
+        crysta::FitParameterCorrelation& copy = rows.emplace_back();
+        copy.id = row->id.value();
+        copy.parameter_unique_name_i = row->parameter_unique_name_i.value();
+        copy.parameter_unique_name_j = row->parameter_unique_name_j.value();
+        copy.correlation = row->correlation.get();
+        copy.file_path = row->file_path.value();
+    }
+    converted.project->fit_result.correlations.assign(rows);
+    return converted;
+}
+}  // namespace
+
 std::optional<WeightFraction> weight_fraction(const LinkedStructure& link) {
     const detail::Membership* membership = link.row.record();
     const detail::KeyedBase* owner = membership != nullptr ? membership->owner : nullptr;
@@ -10898,24 +11008,33 @@ std::optional<WeightFraction> weight_fraction(const LinkedStructure& link) {
     if (!found) {
         return std::nullopt;
     }
-    RelationProject converted = relation_project(*model);
-    // The correlations between scales the last fit stored, by the unique names crysta resolves.
-    std::vector<crysta::FitParameterCorrelation> rows;
-    for (const auto& row : model->fit_result.correlations) {
-        crysta::FitParameterCorrelation& copy = rows.emplace_back();
-        copy.id = row->id.value();
-        copy.parameter_unique_name_i = row->parameter_unique_name_i.value();
-        copy.parameter_unique_name_j = row->parameter_unique_name_j.value();
-        copy.correlation = row->correlation.get();
-        copy.file_path = row->file_path.value();
-    }
-    converted.project->fit_result.correlations.assign(rows);
+    RelationProject converted = fraction_project(*model);
     const std::optional<crysta::WeightFraction> fraction = crysta::weight_fraction(
         *converted.project, converted.project->experiments[index], link.structure_id.value());
     if (!fraction) {
         return std::nullopt;
     }
     return WeightFraction{fraction->value, fraction->uncertainty};
+}
+
+std::vector<std::optional<WeightFraction>> weight_fractions(const Project& model, std::size_t experiment) {
+    if (experiment >= model.experiments.size()) throw std::invalid_argument("the project has no such experiment");
+    const auto& links = model.experiments[experiment]->linked_structures;
+    std::vector<std::optional<WeightFraction>> out(links.size());
+    RelationProject converted = fraction_project(model);
+    crysta::Project& project = *converted.project;
+    // The seeds' covariance once for every link, not once per link.
+    std::optional<crysta::SeedCovariance> sigma;
+    for (std::size_t i = 0; i < links.size(); ++i) {
+        try {
+            if (!sigma) sigma = crysta::seed_covariance(project);
+            const std::optional<crysta::WeightFraction> fraction = crysta::weight_fraction(
+                project, project.experiments[experiment], links[i]->structure_id.value(), *sigma);
+            if (fraction) out[i] = WeightFraction{fraction->value, fraction->uncertainty};
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — that link shows no fraction
+        }
+    }
+    return out;
 }
 
 namespace {
@@ -14279,6 +14398,11 @@ void write_engine_fit_record(const Project& model, crysta::Project& engine, cons
     engine.path = root;
     engine.fitting_mode = model.fitting_mode.empty() ? std::string("single") : model.fitting_mode;
     engine.minimizer_max_iterations = model.minimizer_max_iterations;
+    if (detail::FitRecordLater::active()) {
+        auto kept = std::make_shared<std::pair<crysta::Project, crysta::FitResultBase>>(std::move(engine), result);
+        detail::FitRecordLater::keep([kept] { crysta::write_fit_record(kept->first, kept->second); });
+        return;
+    }
     crysta::write_fit_record(engine, result);
 }
 }  // namespace

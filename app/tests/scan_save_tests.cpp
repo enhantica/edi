@@ -96,7 +96,8 @@ private slots:
         QCOMPARE(tokens(session->project()->structureAt(0)->text()->text()), expected);
     }
 
-    void fitProgressAndResultsUseSolverTime() {
+    // The time shown is the wait from Start until the results arrive; the results' Fitting time is the solver's own.
+    void fitShowsTheWaitAndResultsTheSolverTime() {
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
@@ -136,9 +137,15 @@ private slots:
         QVERIFY(!runningTimes.isEmpty());
         const auto& result = session->project()->project().fit_result;
         const QString duration = QString::fromStdString(edi::duration_text(result.fitting_time));
-        QCOMPARE(fit->elapsed(), duration + "s");
         QCOMPARE(fit->results()->text(1, "value"), duration + " s");
-        for (const double time : runningTimes) QVERIFY(time <= duration.toDouble());
+        QString shown = fit->elapsed();
+        QVERIFY(shown.endsWith(QLatin1Char('s')));
+        shown.chop(1);
+        bool ok = false;
+        const double waited = shown.toDouble(&ok);
+        QVERIFY(ok);
+        QVERIFY2(waited >= duration.toDouble(), qPrintable(QStringLiteral("%1 s shown, %2 s solving").arg(waited).arg(duration)));
+        for (const double time : runningTimes) QVERIFY(time <= waited);
     }
     void nativeScanCompletesAfterResultsArePublished() {
         QTemporaryDir root;
@@ -185,11 +192,11 @@ private slots:
     void saveAsLandsAfterASingleFitThenAScan() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
-        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_latp-bm01_scan/project"));
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_latp_scan-4f/project"));
         const QString folder = root.filePath(QStringLiteral("project"));
         for (const auto& relative : {"project.edi", "structures/alpo4_c2221.edi", "structures/alpo4_p63mc.edi",
-                                     "structures/latp.edi", "experiments/bm01.edi", "experiments/bm01_scan/latp_240.dat",
-                                     "experiments/bm01_scan/latp_241.dat", "experiments/bm01_scan/latp_242.dat",
+                                     "structures/latp.edi", "experiments/bm01.edi", "experiments/bm01_scan/latp_288.dat",
+                                     "experiments/bm01_scan/latp_296.dat", "experiments/bm01_scan/latp_304.dat",
                                      "experiments/bm01_scan/latp_312.dat", "analysis/analysis.edi"}) {
             const auto target = QDir(folder).filePath(QString::fromUtf8(relative));
             QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
@@ -222,6 +229,87 @@ private slots:
         QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session->lastError()));
         QCOMPARE(QFileInfo(session->projectLocation()).canonicalFilePath(), QFileInfo(saved).canonicalFilePath());
         QVERIFY(QFileInfo::exists(QDir(saved).filePath("analysis/scan-run.json")));
+    }
+
+    // A magnetic structure keeps its view settings in its own file and the project record has none, as in projects
+    // made before the view moved to the record (#242): every save writes them into the record, which is not a change
+    // made while saving. Windows line endings in the entity files and apostrophes in the folder name, as reported.
+    void projectWithoutAViewRecordSavesEveryWay() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"));
+        const QString folder = root.filePath(QStringLiteral("P6_3c'm'_example"));
+        for (const auto& relative : {"structures/cosio.edi", "experiments/d20.edi", "analysis/analysis.edi"}) {
+            QFile in(source.filePath(QString::fromUtf8(relative)));
+            QVERIFY(in.open(QIODevice::ReadOnly));
+            QByteArray text = in.readAll().replace("\r\n", "\n").replace("\n", "\r\n");
+            QVERIFY(text.contains("_structure_view.") || QByteArray(relative) != "structures/cosio.edi");
+            const QString target = QDir(folder).filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QFile out(target);
+            QVERIFY(out.open(QIODevice::WriteOnly) && out.write(text) == text.size());
+        }
+        const auto write = [&](const char* relative, const QByteArray& text) {
+            const QString target = QDir(folder).filePath(QString::fromUtf8(relative));
+            QDir().mkpath(QFileInfo(target).absolutePath());
+            QFile out(target);
+            return out.open(QIODevice::WriteOnly) && out.write(text) == text.size();
+        };
+        QVERIFY(write("project.edi", "_metadata.name             example\n"
+                                     "_metadata.title            \"Untitled Project\"\n"
+                                     "_metadata.description      ?\n"
+                                     "_metadata.created          \"1 Dec 2026 10:00:00\"\n"
+                                     "_metadata.last_modified    \"1 Dec 2026 10:30:00\"\n"
+                                     "_metadata.timestamp        ?\n\n"
+                                     "_su_format.rule iucr_99\n\n"
+                                     "_edi.schema_version 3\n"
+                                     "_report.html_offline false\n"));
+        QVERIFY(write("reports/report.edi", "_edi.schema_version 3\n"));
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QVERIFY2(session->save(), qPrintable(session->lastError()));
+        QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("as folder"))), false, false),
+                 qPrintable(session->lastError()));
+        QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("as.zip"))), true, false),
+                 qPrintable(session->lastError()));
+        QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("a copy"))), false, true),
+                 qPrintable(session->lastError()));
+        QVERIFY(QFileInfo(root.filePath(QStringLiteral("as.zip"))).size() > 0);
+        QVERIFY(QFileInfo::exists(QDir(root.filePath(QStringLiteral("a copy"))).filePath("project.edi")));
+    }
+
+    void zipSaveLeavesOnlyTheZip() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"));
+        const QString folder = root.filePath(QStringLiteral("project"));
+        for (const auto& relative : {"project.edi", "structures/cosio.edi", "experiments/d20.edi", "analysis/analysis.edi"}) {
+            const QString target = QDir(folder).filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QVERIFY(QFile::copy(source.filePath(QString::fromUtf8(relative)), target));
+        }
+        const QDir out(root.filePath(QStringLiteral("out")));
+        QVERIFY(QDir().mkpath(out.path()));
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(out.filePath(QStringLiteral("as.zip"))), true, false),
+                 qPrintable(session->lastError()));
+        // The project works on from a folder of its own elsewhere, as an opened zip does: the user's folder holds the zip.
+        const auto beside = [&out] { return out.entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden); };
+        QCOMPARE(beside(), QStringList{QStringLiteral("as.zip")});
+        QVERIFY2(session->save(), qPrintable(session->lastError()));
+        QCOMPARE(beside(), QStringList{QStringLiteral("as.zip")});
+        session->closeProject();
+        QCoreApplication::processEvents();
+        QCOMPARE(beside(), QStringList{QStringLiteral("as.zip")});
     }
 
     // ADR-0017 §21: plain decimals unless the power of ten is strictly shorter, lengths counted by hand.

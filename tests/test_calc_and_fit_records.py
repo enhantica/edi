@@ -508,3 +508,138 @@ def test_every_output_that_exists_is_refused_alike(
     assert f'--output {output} already exists: give a new folder' in result.stderr
     assert {path: _state(path) for path in before} == before
     assert output.is_symlink() == (kind == 'symlink')
+
+
+def _fit_that(monkeypatch: pytest.MonkeyPatch, during, code: int = 0) -> None:
+    """Stand in for the fit itself: run `during(project)` and end with `code`."""
+
+    def run(project, *_, **__):
+        during(project)
+        return code
+
+    monkeypatch.setattr(cli, '_run_machine', run)
+    monkeypatch.setattr(cli, '_run_human', run)
+
+
+@pytest.mark.parametrize('arrival', ['file', 'empty', 'project'])
+def test_fit_output_keeps_what_appears_while_it_runs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    arrival: str,
+) -> None:
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    output = tmp_path / 'run'
+    fitted_background = 13.25
+    working: list[Path] = []
+    arrived: dict[Path, bytes] = {}
+
+    def arrive(project) -> None:
+        assert not output.exists(), 'A running fit must keep the requested output path absent'
+        staged = Path(project.location)
+        assert staged.parent == tmp_path and staged not in {source, output}, (
+            'The fit must write to a private sibling of its requested output'
+        )
+        working.append(staged)
+        project.experiments['east'].background_terms[0].coef.value = fitted_background
+        if arrival == 'project':
+            _saved_as_loaded(source, output)
+        else:
+            output.mkdir()
+            if arrival == 'file':
+                (output / 'check.txt').write_text('kept\n')
+        arrived.update(_tree(output))
+
+    _fit_that(monkeypatch, arrive)
+    expected_before = _tree(source)
+    result = cli.main(['fit', str(source), '--output', str(output)])
+    assert result != 0, 'Fit must refuse to publish over a destination created during the run'
+    assert len(working) == 1, 'The competing writer must run during the fit'
+    (recovery,) = working
+    assert set(tmp_path.iterdir()) == {source, output, recovery}, (
+        'Publication refusal must leave the source, the competing output and the recovery copy'
+    )
+    assert _tree(source) == expected_before, 'Publication refusal must preserve the source bytes'
+    assert output.is_dir() and _tree(output) == arrived, (
+        'Publication refusal must preserve the competing destination and its bytes'
+    )
+    diagnostic = capsys.readouterr().err
+    assert any(
+        line.endswith(f'; this run is kept in {recovery}') for line in diagnostic.splitlines()
+    ), 'Publication refusal must identify the actual recovery location'
+    bank = edi.Project.load(recovery).experiments['east']
+    assert bank.background_terms[0].coef.value == fitted_background, (
+        'The reported recovery copy must reopen with the model from the final fit save'
+    )
+
+
+def test_fit_output_beside_a_recovery_folder_used_as_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A folder a save left as name.edi-save-previous opens as a project; fitting it into `name`
+    # must not touch it.
+    source = _project(tmp_path / 'run.edi-save-previous', ('east',), 'single')
+    before = _tree(source)
+    _fit_that(monkeypatch, lambda _: None)
+    assert cli.main(['fit', str(source), '--output', str(tmp_path / 'run')]) == 0
+    assert _tree(source) == before
+    assert (tmp_path / 'run/project.edi').is_file()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['run', 'run.edi-save-previous']
+
+
+@pytest.mark.parametrize('code', [0, 1, 130])
+def test_fit_output_appears_once_at_the_end_whatever_the_outcome(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
+    # The copy saved before the fit is published at the end: fitted, failed or cancelled (a
+    # cancelled scan resumes from it).
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    output = tmp_path / 'run'
+
+    def during(_) -> None:
+        assert not output.exists()
+
+    _fit_that(monkeypatch, during, code=code)
+    assert cli.main(['fit', str(source), '--output', str(output)]) == code
+    assert (output / 'project.edi').is_file()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['one', 'run']
+
+
+def test_two_calcs_into_one_output_leave_one_whole_project(tmp_path: Path) -> None:
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    output = tmp_path / 'kept'
+    command = [sys.executable, '-m', 'edi', 'calc', str(source), '--output', str(output)]
+    runs = [
+        subprocess.Popen(
+            command,
+            env={**os.environ, 'OMP_NUM_THREADS': '1'},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for _ in range(2)
+    ]
+    results = [(run.wait(timeout=60), run.stderr.read()) for run in runs]
+    codes = sorted(code for code, _ in results)
+    assert codes[0] == 0
+    assert codes[1] != 0
+    assert any(f'--output {output} already exists' in error for _, error in results)
+    assert edi.Project.load(output).experiments['east'].data is not None
+    assert '_data_calc' in (output / 'experiments/east.edi').read_text()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['kept', 'one']
+
+
+def test_export_to_a_bare_file_name_writes_it_in_the_working_folder(tmp_path: Path) -> None:
+    # Lessons 1.2 and 3.13 write `edi export sim -o name.zip`: the output has no folder part.
+    _project(tmp_path / 'one', ('east',), 'single')
+    result = subprocess.run(
+        [sys.executable, '-m', 'edi', 'export', 'one', '-o', 'one.zip'],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr[-500:]
+    assert edi.Project.load(tmp_path / 'one.zip').experiments['east'].data is not None
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['one', 'one.zip']

@@ -246,7 +246,7 @@ steps:
     tab: basic
   explain: 'Only the app writes the PDF. In Python, save the fitted project with `project.save()` first: it writes to the
     `lbco_report` copy of step 1. The command line has saved it in `lbco` already. Then, in the app, open the **Project**
-    page, press **Load project** under **Get started**, choose **Open project folder…** and pick that folder, `lbco_report`
+    page, press **Load project** under **Project**, choose **Open project folder…** and pick that folder, `lbco_report`
     or `lbco`. On the **Report** page, tick **PDF** under **Export** and press **Save report**.'
 - id: step-08
   action: Select CIF output.

@@ -3698,18 +3698,16 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
     watchScanDemand(prepared.scan_demand);
     // The scan was prepared on a copy: the template experiment here reads its dataset from the prepared folder, as
     // a copied scan's does.
-    if (const edi::BraggPdExperiment* scan = edi::linked_scan_experiment(target);
-        scan != nullptr && !prepared.scan_folder.empty() && target.experiments.size() == 1 &&
-        !target.sequential_fit.template_file.empty() && !edi::holds_measured_data(*scan)) {
+    if (!prepared.scan_folder.empty() && !edi::linked_template_file(target).empty()) {
         // Read on demand, the template's file is read ahead first, in the read-ahead slot so a view's request never
         // waits behind it, and taken when it comes (scanFilesArrived). One here that cannot be read is reported, and
         // the scan's other files stay open.
         const auto& demand = prepared.scan_demand;
-        if (demand && !demand->local(target.sequential_fit.template_file)) {
-            scan_downloader_->readFirst(target.sequential_fit.template_file);
+        if (demand && !demand->local(edi::linked_template_file(target))) {
+            scan_downloader_->readFirst(edi::linked_template_file(target));
         } else {
             try {
-                edi::set_scan_template_file(target, target.sequential_fit.template_file);
+                edi::read_linked_template(target);
             } catch (const std::exception& refusal) {
                 if (!demand) return QString::fromUtf8(refusal.what());
                 template_refused_ = demand;
@@ -7523,14 +7521,21 @@ QString ProjectViewModel::magneticAddProgress(int request) const {
 
 void ProjectViewModel::recordFitAdoption() {
     fit_stamps_.clear();
-    for (std::size_t i = 0; i < project_->experiments.size(); ++i) {
-        const auto& experiment = project_->experiments[i];
-        if (!experiment->data.has_value() || experiment->data->intensity_calc.empty()) continue;
-        try {
-            fit_stamps_[experiment->name] = edi::magnetic_fit_inputs_hash(*project_, i);
-        } catch (const std::exception&) {
+    fit_stamps_source_ = modelSnapshot();
+}
+
+const std::map<std::string, std::uint64_t>& ProjectViewModel::fitStamps() const {
+    if (const auto source = std::exchange(fit_stamps_source_, nullptr)) {
+        for (std::size_t i = 0; i < source->experiments.size(); ++i) {
+            const auto& experiment = source->experiments[i];
+            if (!experiment->data.has_value() || experiment->data->intensity_calc.empty()) continue;
+            try {
+                fit_stamps_[experiment->name] = edi::magnetic_fit_inputs_hash(*source, i);
+            } catch (const std::exception&) {
+            }
         }
     }
+    return fit_stamps_;
 }
 
 int ProjectViewModel::magneticParentOf(int experiment) const {
@@ -7565,10 +7570,11 @@ QList<MagneticDataChoice> ProjectViewModel::magneticDataChoices(int index) const
             linked = linked || (link->structure_id.value() == parent && link->enabled.get());
         if (!linked) continue;
         QString reason;
-        const auto stamp = fit_stamps_.find(experiment->name);
+        const auto& stamps = fitStamps();
+        const auto stamp = stamps.find(experiment->name);
         if (experiment->experiment_type.effective_sample_form() != edi::SampleFormEnum::POWDER) {
             reason = tr("a single-crystal experiment");
-        } else if (stamp == fit_stamps_.end()) {
+        } else if (stamp == stamps.end()) {
             reason = tr("fit this experiment with this structure and keep the fit first");
         } else {
             try {
@@ -8220,7 +8226,8 @@ void ProjectViewModel::loadScan() {
         const ParameterItem* item = find_column(column, bank);
         if (item == nullptr) return QString();
         const QString row = item->rowLabel().isEmpty() ? QString() : item->rowLabel() + QLatin1Char(' ');
-        return row + item->shortName() + QStringLiteral(" · ") + item->fullName();
+        const QString units = item->displayUnits().isEmpty() ? QString() : QStringLiteral(" (%1)").arg(item->displayUnits());
+        return row + item->shortName() + units + QStringLiteral(" · ") + item->fullName();
     });
     scan_views_ = new ScanViewModel(this);
     // A series' charts follow the chosen point and bank (the owner, 2026-11-16).
@@ -9343,14 +9350,13 @@ void ProjectViewModel::watchScanDemand(const std::shared_ptr<edi::ScanDemand>& d
 void ProjectViewModel::scanFilesArrived() {
     // A template file that could not be had when the scan opened is taken once it is here.
     edi::Project& target = scan_template_ ? *scan_template_ : *project_;
-    if (const edi::BraggPdExperiment* scan = edi::linked_scan_experiment(target);
-        scan != nullptr && target.linked_scan_demand && target.linked_scan_demand != template_refused_ &&
-        target.experiments.size() == 1 && !target.sequential_fit.template_file.empty() &&
-        !edi::holds_measured_data(*scan) && target.linked_scan_demand->local(target.sequential_fit.template_file)) {
+    if (const std::string file = edi::linked_template_file(target);
+        !file.empty() && target.linked_scan_demand && target.linked_scan_demand != template_refused_ &&
+        target.linked_scan_demand->local(file)) {
         const QPointer<ProjectViewModel> self(this);
         bool taken = true;
         try {
-            edi::set_scan_template_file(target, target.sequential_fit.template_file);
+            edi::read_linked_template(target);
         } catch (const std::exception& refusal) {
             // Reported once; a file that came in the same batch is still shown below.
             template_refused_ = target.linked_scan_demand;
@@ -12801,10 +12807,11 @@ void ProjectViewModel::publish(bool structural) {
     // the GUI thread (refreshTextsLater, refreshSpellingLater).
     const bool view = applying_view_ && !structural;
     view_calculation_ = view;
-    registry_->setSpellingDeferred(view);
+    const bool fitted = fit_publication_ && !structural;
+    registry_->setSpellingDeferred(view || fitted);
     publishRegistry();
     registry_->setSpellingDeferred(false);
-    if (view) refreshSpellingLater();
+    if (view || fitted) refreshSpellingLater();
     followScanDeclaration();
     for (StructureViewModel* structure : structure_models_) {
         structure->sync();
@@ -12845,7 +12852,8 @@ void ProjectViewModel::publish(bool structural) {
         // The discovered files give the sidebar its generated groups, which only a structural change adds or removes:
         // a fit's result for each followed run changes values, and remaking them saved the whole project on the GUI
         // thread once a run.
-        if (structural || fit_ == nullptr || !fit_->running()) discovered_files_.reset();
+        if (fitted) makeDiscoveredLater();
+        else if (structural || fit_ == nullptr || !fit_->running()) discovered_files_.reset();
         refreshTextsAndReport();
     }
     if (retired_) return;
@@ -12975,7 +12983,16 @@ void ProjectViewModel::publishFit() {
     const PublicationScope publication(*this);
     if (retired_) return;
     // The fitted values, uncertainties and fit start, and the pattern of the fitted state the fit's own last
-    // calculation left (edi::FitJob): the parameter table, the blocks and the texts, then the patterns.
+    // calculation left (edi::FitJob): the parameter table, the blocks and the texts, then the patterns. The edit's and
+    // the calculation's publications run as one, as a release's: the fields, texts and report once.
+    const QPointer<ProjectViewModel> self(this);
+    releasing_ = true;
+    released_registry_ = false;
+    released_texts_due_ = false;
+    fit_publication_ = true;
+    const auto released = qScopeGuard([self] {
+        if (self) self->releasing_ = self->fit_publication_ = false;
+    });
     publish(false);
     if (retired_) return;
     QString error;
@@ -12995,6 +13012,9 @@ void ProjectViewModel::publishFit() {
         }
     }
     published(edi::PreviewResult{preview_->newest_request(), error.toStdString()});
+    if (retired_) return;
+    releasing_ = fit_publication_ = false;
+    if (std::exchange(released_texts_due_, false)) refreshTextsAndReport();
     if (retired_) return;
     setModified(true);
     if (retired_) return;
@@ -13557,6 +13577,40 @@ void ProjectViewModel::makeTextsLater() {
     });
 }
 
+void ProjectViewModel::makeDiscoveredLater() {
+    // Until they come the groups found before the fit stay: they name the same categories.
+    const auto copy = modelSnapshot();
+    const edi::WorkStamps stamps = edi::work_stamps(*project_);
+    const std::uint64_t request = ++discovered_request_;
+    const QPointer<ProjectViewModel> self(this);
+    run_in_background([self, copy, stamps = stamps, request] {
+        try {
+        SavedFiles files;
+        try {
+            files = SavedFiles{edi::project_edi_files(*copy), {}};
+        } catch (const std::exception& refusal) {
+            files = refused_save(*copy, refusal.what());
+        }
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, stamps = stamps, request, files = std::move(files)]() mutable {
+                try {
+                    if (self.isNull() || self->retired_ || request != self->discovered_request_) return;
+                    if (!edi::unchanged_since(*self->project_, stamps)) {
+                        self->discovered_files_.reset();  // changed meanwhile: made when next read
+                        return;
+                    }
+                    self->discovered_files_ = std::move(files);
+                    self->refreshCategories();
+                } catch (...) {
+                }
+            },
+            Qt::QueuedConnection);
+        } catch (...) {
+        }
+    });
+}
+
 void ProjectViewModel::makeStructureTextLater(const std::string& file, const std::string& structure, const void* source) {
     if (const auto pending = structure_text_pending_.find(file); pending != structure_text_pending_.end() && pending->second == source)
         return;
@@ -13626,6 +13680,9 @@ void ProjectViewModel::makeSpellingLater() {
                         !edi::unchanged_since(*self->project_, stamps)) {
                         return;
                     }
+                    // As publishRegistry: why a field cannot be shared is answered from one walk, not one per field.
+                    self->share_refusals_ = edi::share_refusals(*self->project_);
+                    const auto forget = qScopeGuard([self] { if (self) self->share_refusals_.reset(); });
                     self->registry_->applySpelling(*self->project_, *spelling);
                 } catch (...) {
                 }

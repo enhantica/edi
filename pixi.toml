@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "87167fffc195324b13357f126250418311260118"
+CRYSTA_COMMIT = "04c41e542d329b52c3b1e6fa709c177185dd6c84"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -581,6 +581,8 @@ category-census-check = { cmd = ["python", "tools/checks/category_census.py"] }
 linked-data-owner-check = "python tools/checks/linked_data_owner.py && python tools/checks/linked_data_owner.py --self-test"
 # Only the shared code measures a table's rows, so a long table's widths cost no more than a short one's (ADR-0103 T5).
 table-widths-check = "python tools/checks/table_widths.py && python tools/checks/table_widths.py --self-test"
+category-tiers-check = "python tools/checks/category_tiers.py && python tools/checks/category_tiers.py --self-test"
+structure-controls-check = "python tools/checks/structure_controls.py && python tools/checks/structure_controls.py --self-test"
 parameter-links-check = { cmd = ["python", "tools/checks/parameter_links.py"] }
 docs-links-check = { cmd = ["python", "tools/docs/docs_links.py"] }
 docs-links-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/docs/test_docs_links.py"] }

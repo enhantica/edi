@@ -38,7 +38,6 @@ start:
     - project.edi
     - analysis/analysis.edi
     - experiments/pattern.edi
-    - structures/Ho2BaNiO5.edi
     - structures/Ho2BaNiO5_14_80.edi
 steps:
 - id: step-01
@@ -54,7 +53,7 @@ steps:
   - fill:examples.search=pd-neut-cwl_ho2banio5-d1b
   - examples.open.pd-neut-cwl_ho2banio5-d1b
   - appBar.tab.structure
-  - structures.row.1
+  - structures.row.0
   python: |-
     path = edi.download_data('pd-neut-cwl_ho2banio5-d1b', destination='data')
     project = edi.Project.load(path)
@@ -80,15 +79,14 @@ steps:
     target: examples.open.pd-neut-cwl_ho2banio5-d1b
     check: example:pd-neut-cwl_ho2banio5-d1b
   - title: Open Structure
-    text: Click **Structure** to see the Immm parent and the magnetic supercell.
+    text: Click **Structure** to see the magnetic supercell.
     page: project
     target: appBar.tab.structure
     check: page:structure
-  - title: Select the magnetic supercell
-    text: In **Structures**, select **Ho2BaNiO5_14_80**.
+  - title: Find the magnetic supercell
+    text: '**Structures** lists one structure, **Ho2BaNiO5_14_80**: the magnetic supercell.'
     page: structure
-    target: structures.row.1
-    check: magnetic-group:14.80
+    target: structures.row.0
     tab: basic
 - id: step-02
   action: Read the two arms and their symmetry modes.
@@ -136,7 +134,7 @@ steps:
     project.display.fit.results()
   cli: |-
     python -m edi fit ho2 --report machine --verbosity full > ho2-two.txt
-    grep -E '^(status|n_free|rwp|param\.Ho2BaNiO5_14_80\.iso_magneticmode\.3\.value\.value)=' ho2-two.txt
+    grep -E '^(status|n_free|rwp|param\.iso_magneticmode\.3\.value\.value)=' ho2-two.txt
   callouts:
   - title: Open Analysis
     text: Click **Analysis** to fit the six mode amplitudes already marked free.

@@ -152,7 +152,7 @@ class DemoDriver : public QObject {
     // The tutorial and step whose card the replay has checked for covering what it names ("<id>/<step>").
     QString coverage_checked_;
     QString target_checked_;  // the card whose control was found on screen
-    QString layout_checked_, layout_problem_;
+    QString layout_checked_, layout_problem_, layout_settled_;
     bool fit_seen_running_ = false;
     void fail(const QString& message);
     void print_status_messages();

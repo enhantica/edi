@@ -5650,6 +5650,8 @@ struct WeightFraction {
 /// the only enabled structure. Otherwise absent when the link belongs to no project, takes no part,
 /// or a structure's cell mass is unknown.
 std::optional<WeightFraction> weight_fraction(const LinkedStructure& link);
+/// The same for every link of experiment `experiment`, in link order, from one conversion of the project.
+std::vector<std::optional<WeightFraction>> weight_fractions(const Project& project, std::size_t experiment);
 
 /// One value of a shape model's crystallite (ADR-0129) and its s.u. from the last fit: "crystallite_volume"
 /// (nm³), "crystallite_diameter" (the equivalent sphere's, nm), and "crystallite_lvol_<n>", "crystallite_larea_<n>"

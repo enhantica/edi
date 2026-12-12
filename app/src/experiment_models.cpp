@@ -705,26 +705,6 @@ void ExcludedRegionListModel::remove(int row) {
 
 // ---- LinkedStructureListModel --------------------------------------------------------------------
 
-namespace {
-
-// A weight fraction for its read-only cell: `value` and `uncertainty` (0 without one), written by the app's
-// number rule in QML, or an empty map when there is none or the model cannot be calculated mid-edit.
-QVariantMap weight_fraction_cell(const edi::LinkedStructure& link) {
-    std::optional<edi::WeightFraction> fraction;
-    try {
-        fraction = edi::weight_fraction(link);
-    } catch (const std::exception&) {
-        return {};
-    }
-    if (!fraction) {
-        return {};
-    }
-    return {{QStringLiteral("value"), fraction->value},
-            {QStringLiteral("uncertainty"), fraction->uncertainty.value_or(0.0)}};
-}
-
-}  // namespace
-
 std::string link_refusal(const edi::Project& project, const edi::ExperimentBase& experiment,
                          const std::string& structure_id) {
     const std::string key = edi::datablock_key(structure_id, "structure");
@@ -832,12 +812,25 @@ void LinkedStructureListModel::sync() {
     // crysta gives none (edi ADR-0114), and the cell marks it so (`extracted`).
     const auto enabled_links = std::count_if(experiment_.linked_structures.begin(), experiment_.linked_structures.end(),
                                              [](const auto& link) { return link->enabled.get(); });
-    const auto fraction = [enabled_links, extracting](const edi::LinkedStructure& link) {
+    // With several, one conversion of the project gives every link's.
+    std::vector<std::optional<edi::WeightFraction>> fractions;
+    if (!extracting && enabled_links > 1) {
+        for (std::size_t i = 0; i < project_.experiments.size(); ++i) {
+            if (project_.experiments[i].get() != &experiment_) continue;
+            try {
+                fractions = edi::weight_fractions(project_, i);
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — no fractions shown
+            }
+        }
+    }
+    const auto fraction = [&, enabled_links, extracting](const edi::LinkedStructure& link, std::size_t at) {
         if (extracting) {
             return QVariantMap{{QStringLiteral("extracted"), true}};
         }
         if (enabled_links > 1) {
-            return weight_fraction_cell(link);
+            if (at >= fractions.size() || !fractions[at]) return QVariantMap();
+            return QVariantMap{{QStringLiteral("value"), fractions[at]->value},
+                               {QStringLiteral("uncertainty"), fractions[at]->uncertainty.value_or(0.0)}};
         }
         if (link.enabled.get()) {
             return QVariantMap{{QStringLiteral("value"), 1.0}, {QStringLiteral("uncertainty"), 0.0}};
@@ -845,13 +838,14 @@ void LinkedStructureListModel::sync() {
         return QVariantMap();
     };
     QList<Row> rows;
+    std::size_t at = 0;
     for (const auto& link : experiment_.linked_structures) {
         const QString id = QString::fromStdString(link->structure_id.value());
         const QString method = method_of(*link);
         rows.append({link.get(),
                      {id, parameter_role(registry_, &link->scale), link->enabled.get(),
                       static_cast<int>(names.indexOf(id)),
-                      fraction(*link), method, method != QLatin1String("rietveld")}});
+                      fraction(*link, at++), method, method != QLatin1String("rietveld")}});
     }
     setTableRows(rows);
     if (extracting != extracting_) {

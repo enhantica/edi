@@ -36,3 +36,7 @@ No `reference` value moved.
 The SENJU experiment is stored in `project/experiments/senju.edi`. Its bank blocks are
 `senju_1`, `senju_2`, `senju_3`, `senju_4`, `senju_5`, `senju_6`. Their block IDs still identify the bank-specific settings
 and parameters in the analysis and fit results.
+
+**Descent named 2026-12-12.** Fast descent became the default descent. From this start it stops at reduced chi-square
+163.06, above the 138.73 the two-trial descent reaches, so the project names `_minimizer.descent auto` and fits as
+before (measured with `crysta fit --descent` on crysta `47566c4b`).

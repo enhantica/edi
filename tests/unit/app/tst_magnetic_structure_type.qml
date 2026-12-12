@@ -112,7 +112,8 @@ TestCase {
         return cell;
     }
     function openCellMenu(cell) {
-        press(cell, false);
+        tryVerify(() => !Ui.moving(Ui.page(app)), 2000, "The Structure sidebar settles before opening the cell menu");
+        press(cell);
         const menu = findChild(cell, cell.objectName + ".menu");
         verify(menu, "The current structure cell owns a menu: " + cell.objectName);
         tryCompare(menu, "opened", true, 2000, "The visible structure cell opens its own menu");
@@ -370,7 +371,8 @@ TestCase {
         const owner = group(category, "basic", false);
         const visible = Render.descendants(owner).filter(item => item.visible);
         verify(!visible.some(item => /\.free\.\d+$/.test(item.objectName) || item.text === "Free"), "Structure leaves the individual mode Free checkboxes to Analysis");
-        verify(visible.filter(item => item.objectName.includes(".species.")).every(item => category === "iso_magneticmode" && item.objectName.startsWith("symmetryModes.species.")), "Only magnetic modes offer species controls on Structure");
+        verify(!visible.some(item => item.objectName.startsWith("symmetryModes.species.") || item.text === "Fit modes moving"),
+               "Structure has no bulk species fitting controls");
         return owner;
     }
 
@@ -394,27 +396,35 @@ TestCase {
         tryVerify(() => Ui.exposed(cell), 2000, "The numbered " + kind + " amplitude editor is reachable");
     }
 
-    function checkMagneticSpeciesControl(owner, species, numbers) {
-        const controls = Render.descendants(owner).filter(item => item.visible && item.objectName.startsWith("symmetryModes.species.") && item.text === species);
-        compare(controls.length, 1, "The magnetic table has one visible control for " + species);
-        const box = controls[0];
-        const freeModePaths = () => modeRows().filter(row => row.parameter.free).map(row => row.path).sort();
+    function checkMagneticRowsUseIndividualFreeFlags(numbers) {
+        const owner = structureModeGroup("iso_magneticmode");
+        const model = findChild(owner, "symmetryModes.list").sourceModel;
+        for (const member of ["species", "speciesFree", "setSpeciesFree"])
+            compare(typeof model[member], "undefined", "The magnetic mode model has no bulk species API: " + member);
+
+        Ui.click(test, Probe, app, "appBar.tab.analysis", true);
+        Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        Ui.expandGroup(test, Probe, app, "group.parameters");
+        const table = Ui.control(Probe, app, "parameters.list");
+        verify(table && table.sourceModel, "Analysis exposes the real parameter table for individual mode changes");
         const magnetic = modeRows().filter(row => row.category === "iso_magneticmode");
-        const targets = numbers.map(number => magnetic.find(row => row.path.endsWith("[" + number + "].value")));
-        verify(targets.every(row => !!row), "The captured species has each of its published mode numbers");
-        const previouslyFree = targets.filter(row => row.parameter.free);
-        for (const row of previouslyFree)
-            row.parameter.free = false;
-        const before = freeModePaths();
-        tryCompare(box, "checkState", Qt.Unchecked, 1000, "The control reflects the fixed species flags");
-        press(box, false);
-        tryCompare(box, "checkState", Qt.Checked, 1000, "A pointer action frees the selected magnetic species");
-        compare(freeModePaths(), before.concat(targets.map(row => row.path)).sort(), "The species control frees exactly its numbered magnetic modes");
-        press(box, false);
-        tryCompare(box, "checkState", Qt.Unchecked, 1000, "A second pointer action fixes the same species");
-        compare(freeModePaths(), before, "Fixing the species preserves every other mode flag");
-        for (const row of previouslyFree)
-            row.parameter.free = true;
+        const freePaths = () => modeRows().filter(row => row.parameter.free).map(row => row.path).sort();
+        for (const number of numbers) {
+            const row = magnetic.find(item => item.path.endsWith("[" + number + "].value"));
+            verify(row && row.parameter.fittable, "Analysis exposes each independently numbered magnetic amplitude");
+            const before = freePaths();
+            const wasFree = row.parameter.free;
+            const value = row.parameter.value;
+            press(analysisCell(table, row.path, "free"), false);
+            tryCompare(row.parameter, "free", !wasFree, 2000, "One row's Free checkbox changes that amplitude");
+            const changed = wasFree ? before.filter(path => path !== row.path) : before.concat(row.path).sort();
+            compare(freePaths(), changed, "Changing one row preserves every other mode flag");
+            compare(row.parameter.value, value, "Changing the Free flag preserves the amplitude");
+            press(analysisCell(table, row.path, "free"), false);
+            tryCompare(row.parameter, "free", wasFree, 2000, "The same row restores its original Free flag");
+            compare(freePaths(), before, "Restoring one row preserves every original mode flag");
+        }
+        Ui.click(test, Probe, app, "appBar.tab.structure", true);
     }
 
     function toggleStructureFamily(token, enabled) {
@@ -449,8 +459,10 @@ TestCase {
         const unchanged = siblings();
         const before = item.value;
 
-        press(analysisCell(table, row.path, "name"), false);
-        tryCompare(parameters, "selected", item, 2000, "Pointer selection addresses the expected amplitude");
+        const valueCell = analysisCell(table, row.path, "value");
+        Ui.scrollIntoView(valueCell);
+        valueCell.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(parameters, "selected", item, 2000, "Focusing the value editor selects the expected amplitude");
         compare(item.free, false, "The captured Analysis amplitude starts fixed");
         press(analysisCell(table, row.path, "free"), false);
         tryCompare(item, "free", true, 2000, "The actual Analysis checkbox frees only the selected amplitude");
@@ -501,7 +513,9 @@ TestCase {
         Ui.expandGroup(test, Probe, app, "group.parameters");
         const parameters = Ui.control(Probe, app, "group.parameters");
         const table = Ui.control(Probe, app, "parameters.list");
-        press(analysisCell(table, row.path, "name"), false);
+        const valueCell = analysisCell(table, row.path, "value");
+        Ui.scrollIntoView(valueCell);
+        valueCell.forceActiveFocus(Qt.TabFocusReason);
         tryCompare(parameters, "selected", item, 3000, "The Analysis slider selects the same mode as the table");
         const slider = Ui.control(Probe, app, "parameters.slider");
         verify(slider && slider.enabled, "The selected amplitude has a live Analysis slider");
@@ -635,7 +649,7 @@ TestCase {
         const magnetic = modeRows().filter(row => row.category === "iso_magneticmode");
         compare(magnetic.length, 4, "The imported cobalt family retains all four mode parameters");
         verify(magnetic.every(row => !row.parameter.free), "The imported cobalt modes start fixed");
-        checkMagneticSpeciesControl(structureModeGroup("iso_magneticmode"), "Co", [1, 2, 3, 4]);
+        checkMagneticRowsUseIndividualFreeFlags([1, 2, 3, 4]);
         checkPublishedMagneticModeRows();
         analysisAmplitudes([["magnetic", 2, 1.5, 4]]);
         Ui.click(test, Probe, app, "appBar.tab.structure", true);
@@ -645,7 +659,7 @@ TestCase {
         checkFamilyTables([]);
         checkModesCell([]);
         const pane = Ui.selectSidebarTab(test, Ui.page(app), "basic");
-        verify(!Ui.find(pane, "group.iso_magneticmode", true), "The Atom-based magnetic family hides its amplitude table and species controls");
+        verify(!Ui.find(pane, "group.iso_magneticmode", true), "The Atom-based magnetic family hides its amplitude table");
         Session.project.undo();
         checkFamilyTables(["mag"]);
         compare(modeState(), moved, "One Undo restores the adjusted magnetic amplitude and complete basis");
@@ -656,7 +670,7 @@ TestCase {
         checkFamilyTables(["mag"]);
         checkModesCell(["mag"]);
         structureAmplitude("magnetic", "symmetryModes.list", "symmetryMode", 2);
-        verify(Render.descendants(pane).some(item => item.visible && Ui.inPane(item) && item.objectName.startsWith("symmetryModes.species.") && item.text === "Co"), "Restoring Magnetic reveals the cobalt species control again");
+        compare(modeRows().filter(row => row.category === "iso_magneticmode").length, 4, "Restoring Magnetic restores each cobalt amplitude to Analysis");
         Session.project.undo();
         checkFamilyTables([]);
         compare(modeState(), cleared, "One Undo of activation restores the per-atom moment representation");
@@ -676,7 +690,7 @@ TestCase {
         checkModesCell(["displ", "mag"]);
         structureAmplitude("magnetic", "symmetryModes.list", "symmetryMode", 2);
         structureAmplitude("displacive", "distortionModes.displacive.list", "distortionMode.displacive", 1);
-        checkMagneticSpeciesControl(structureModeGroup("iso_magneticmode"), "Cu", [7, 8, 9, 12, 17, 18]);
+        checkMagneticRowsUseIndividualFreeFlags([7, 8, 9, 12, 17, 18]);
         const displacive = () => modeRows().filter(row => row.category === "iso_displacivemode").map(row => [row.path, row.parameter.value, row.parameter.free]).sort();
         const before = displacive();
 
@@ -685,7 +699,7 @@ TestCase {
         compare(displacive(), before, "Changing Magnetic preserves every displacive amplitude and flag");
         const pane = Ui.selectSidebarTab(test, Ui.page(app), "basic");
         verify(!Ui.find(pane, "group.iso_magneticmode", true), "The Atom-based magnetic family has no visible mode table");
-        verify(!Render.descendants(pane).some(item => item.visible && Ui.inPane(item) && (item.objectName.startsWith("symmetryMode.amplitude.") || item.objectName.startsWith("symmetryModes.species."))), "The mixed structure has no reachable magnetic amplitude or species control after conversion");
+        verify(!Render.descendants(pane).some(item => item.visible && Ui.inPane(item) && item.objectName.startsWith("symmetryMode.amplitude.")), "The mixed structure has no reachable magnetic amplitude after conversion");
         structureAmplitude("displacive", "distortionModes.displacive.list", "distortionMode.displacive", 1);
     }
 

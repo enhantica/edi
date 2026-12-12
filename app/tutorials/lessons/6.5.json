@@ -33,7 +33,7 @@
         },
         {
           "title": "Find the scan selector",
-          "text": "The example comes with its scan loaded: the selector above the chart picks one of its 73 files. For your own scan, click **Load experiment** and choose **Folder as a series…** in **Experiments** on the Experiment page.",
+          "text": "The example comes with its scan: the selector above the chart picks one of its 73 files. For your own scan, click **Load experiment** and choose **Folder as a series…** in **Experiments** on the Experiment page.",
           "page": "analysis",
           "target": "mainArea.datasets.box"
         },

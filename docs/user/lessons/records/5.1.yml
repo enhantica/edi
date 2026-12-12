@@ -93,7 +93,8 @@ steps:
     target: examples.open.pd-neut-cwl_cosio-d20_2k
     check: example:pd-neut-cwl_cosio-d20_2k
   - title: Open the Structure page
-    text: Open the **Structure** page.
+    text: Open the **Structure** page. The message counted in the status bar says that three points of the pattern fall outside
+      0° to 180° and are not used.
     page: project
     target: appBar.tab.structure
     check: page:structure

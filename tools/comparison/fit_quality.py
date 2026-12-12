@@ -142,7 +142,7 @@ def read_prf(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 def measured_cases(root: Path) -> list[str]:
-    """The catalogue's powder cases with measured data (a `_data` loop), in registry order.
+    """The catalogue's powder cases with measured data, its own or linked, in registry order.
 
     A single-crystal case fits structure factors, not a profile; its ``expected.json`` compares it
     with FullProf's fit from the same start instead.
@@ -156,7 +156,7 @@ def measured_cases(root: Path) -> list[str]:
         text = ''.join(path.read_text('utf-8') for path in (project / 'experiments').glob('*.edi'))
         if re.search(r'(?m)^_experiment_type\.sample_form "single crystal"$', text):
             continue
-        if re.search(r'(?m)^_data\.', text):
+        if re.search(r'(?m)^_data(\.|_source\.collection_id )', text):
             cases.append(str(row['id']))
     return cases
 

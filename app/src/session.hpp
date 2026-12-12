@@ -655,6 +655,9 @@ class Session : public QObject {
     bool replanning_ = false;
     bool saveWith(const SaveOperation& operation);
     bool saveAsWith(const SaveOperation& operation, const QUrl& directory);
+    // ADR-0137: settles what a stopped save of `path` left (its earlier project comes back) before a save decides
+    // whether the destination is fresh; false with the error set when it cannot.
+    bool settleDestination(const QString& path);
     void noteLocalProjectSaved(const QString& path);
     bool saveProjectAsWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy);
     // `untitled`: an untitled operation's write (ADR-0100), which may replace the folder it approved and leaves naming
@@ -726,6 +729,10 @@ class Session : public QObject {
         ProjectViewModel::StagedScan scan;             // what a scan project reads there, read before publication
         QStringList written;  // what the save wrote itself into the stage (included data), not a carried file
     };
+    // After a zip is written the project works on from its stage: moved to where an opened zip's folder is, so nothing of
+    // it is left beside the zip in the user's folder (a crash would leave it there for good). A stage whose linked data
+    // is declared relative to it stays where it is, since those declarations would name other files elsewhere.
+    void moveZipStageToTemporary(Staged& staged);
     // The stage checked again against the save's receipt right before it is published, by whichever writer publishes
     // it: false (with `lastError`, the stage removed) when a carried file or a link's target changed since.
     bool sealed(const SaveOperation& operation, const Staged& staged);

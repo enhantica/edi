@@ -1258,16 +1258,21 @@ def assert_nio_catalogue_input(nio, case):
 def registry_order_with_additions(oracle):
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
         CEB6,
-        D20_LINKED_SCAN,
         HO_NI,
         LAMN_3T2,
         LBCO_WEB,
+        LE_BAIL_APP,
         NIO_TYPE_IV,
+        PAWLEY_APP,
         SYNTHETIC_WISH_SERIES,
         WISH_SERIES,
     )
 
-    expected_ids = [project['id'] for project in oracle['projects']]
+    expected_ids = [
+        project['id']
+        for project in oracle['projects']
+        if project['id'] not in {LE_BAIL_APP, PAWLEY_APP}
+    ]
     for predecessor, addition in [
         ('pd-neut-cwl_cosio-d20_2k', NIO_TYPE_IV),
         (NIO_TYPE_IV, CEB6),
@@ -1277,7 +1282,8 @@ def registry_order_with_additions(oracle):
         ('pd-neut-cwl_lbco-hrpt', LBCO_WEB),
         (LBCO_WEB, 'pd-neut-cwl_lbco-hrpt_nexus'),
         ('pd-neut-cwl_lbco-hrpt_nexus', 'pd-neut-cwl_lbco-hrpt_h5'),
-        ('pd-neut-cwl_cosio-d20_scan-213f', D20_LINKED_SCAN),
+        ('pd-neut-cwl_lbco-hrpt_h5', LE_BAIL_APP),
+        ('pd-xray-cwl_pbso4-lab', PAWLEY_APP),
         (SYNTHETIC_WISH_SERIES, WISH_SERIES),
     ]:
         expected_ids.insert(expected_ids.index(predecessor) + 1, addition)
@@ -1314,7 +1320,6 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     ids = [p['id'] for p in registry['projects']]
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
         APP_ONLY_IDS,
-        D20_LINKED_SCAN,
         LAMN_3T2,
         NEW_PROJECTS,
         NIO_TYPE_IV,
@@ -1323,13 +1328,11 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
 
     expected_app_ids = public_case_ids()
     historic_app_ids = [
-        case
-        for case in expected_app_ids
-        if case not in {NIO_TYPE_IV, D20_LINKED_SCAN, LAMN_3T2, *NEW_PROJECTS}
+        case for case in expected_app_ids if case not in {NIO_TYPE_IV, LAMN_3T2, *NEW_PROJECTS}
     ]
     app_only_ids = list(APP_ONLY_IDS)
     assert oracle['app_only_ids'] == app_only_ids, (
-        'The measured WISH series is the sole app-only example beside the shared catalogue'
+        'The oracle retains the declared app-only cases beside the shared catalogue'
     )
     assert [row['id'] for row in registry['projects'] if row.get('app-only')] == app_only_ids, (
         'The registry must refuse every app-only entry outside the declared list'
@@ -1391,8 +1394,12 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
         if project.get('series'):
             assert_series_oracle_sources(project)
         for dataset in project.get('datasets', []):
-            directory = project['analysis']['_sequential_fit.data_dir']
-            source = ROOT / project['path'] / directory / dataset['file']
+            folder = ROOT / project['path']
+            if project['id'] == 'pd-xray-cwl_latp-bm01_scan':
+                folder = folder.parent / 'scan'
+            else:
+                folder /= project['analysis']['_sequential_fit.data_dir']
+            source = folder / dataset['file']
             assert hashlib.sha256(source.read_bytes()).hexdigest() == dataset['sha256'], (
                 'Dataset catalogue and ranges retain independent measured ASCII provenance'
             )

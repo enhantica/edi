@@ -95,7 +95,7 @@ steps:
     target: examples.search
     check: examples-search:pd-neut-cwl_lbco-hrpt
   - title: Open the LBCO fitting example
-    text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure
+    text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **fitting** to open it: the example with its structure
       and measured data already set up.'
     page: project
     target: examples.open.pd-neut-cwl_lbco-hrpt
