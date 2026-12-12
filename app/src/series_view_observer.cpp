@@ -736,7 +736,9 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
             }
         } else if (view.type == QLatin1String("PatternChart")) {
             const auto* chart = view.item->findChild<PatternChartController*>();
-            consumed_requested_input = chart && chart->experiment() && !chart->traceConsumedWork().isEmpty() &&
+            // Drawn from the experiment's newest source. After a fit the source is captured, not computed by a job,
+            // so no job names this chart.
+            consumed_requested_input = chart && chart->experiment() && chart->current() &&
                 chart->traceSourceGeneration() == static_cast<qint64>(chart->experiment()->patternGeneration());
             settled = chart && chart->current();
         } else if (view.type == QLatin1String("DataTable")) {
