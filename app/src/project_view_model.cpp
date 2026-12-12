@@ -4116,7 +4116,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
         names.push_back(info.fileName().toStdString());
     }
     // A linked series would hand the fit a GSAS or Bruker file's own records, so its files are converted into the project
-    // (ADR-0136, ADR-0137).
+    // (ADR-0136, ADR-0138).
     if (std::ranges::any_of(paths, [](const QString& path) { return edi::is_converted_data_file(path.toStdString()); })) copy = true;
     // Grouping, copying every file and reading each experiment's first pattern take as long as the series is large:
     // they run on a worker over a copy of the project, and the result is applied here if nothing changed meanwhile

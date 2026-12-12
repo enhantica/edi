@@ -162,7 +162,7 @@ in the same change — see `AGENTS.md` §ADRs.
 | [0134](0134-experiments-hold-datasets.md) | Experiments hold datasets | Accepted | 🟡 | High | A dataset is a data_ block; an experiment is its file in experiments/, holding one block per dataset |
 | [0135](0135-instrument-files-per-bank.md) | Instrument files per bank | Accepted | ✅ | High | The Banks group lists a dataset's banks; one instrument file fills them all, matched by detector angle within 1° and shown before it is loaded |
 | [0136](0136-gsas-measured-data-files.md) | GSAS measured data files | Accepted | ✅ | High | Which GSAS layouts are read, what their x and intensity mean, and which files are refused; always copied, never linked |
-| [0137](0137-bruker-measured-data-files.md) | Bruker measured data files | Accepted | ✅ | High | Bruker RAW versions 1 to 4 and BRML, known by their content: 2θ, counts and the tube's wavelengths, copied into the project; processed data and frames refused |
+| [0138](0138-bruker-measured-data-files.md) | Bruker measured data files | Accepted | ✅ | High | Bruker RAW versions 1 to 4 and BRML, known by their content: 2θ, counts and the tube's wavelengths, copied into the project; processed data and frames refused |
 
 New cross-cutting decisions that should also bind crysta are authored as **(shared)** and, once the
 Copier agent-OS template exists (ADR-0004), live in its shared-ADR range so `copier update`

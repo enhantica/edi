@@ -929,7 +929,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void cancelFilePatterns(int request);
     /// Whether several files can be loaded together, one pattern each: the answer comes from a worker as filesChecked
     /// with the returned request number, a file holding a series refused by name. GSAS and Bruker data files among them,
-    /// which a project copies and never links (ADR-0136, ADR-0137), are told by what they hold, as filesHoldGsas. 0 when there is no file.
+    /// which a project copies and never links (ADR-0136, ADR-0138), are told by what they hold, as filesHoldGsas. 0 when there is no file.
     /// `inWindow` has the refusal come as filesRefused, for the window that asked to show.
     Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files, bool inWindow = false);
     /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project;

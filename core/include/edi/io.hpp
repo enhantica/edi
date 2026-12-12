@@ -372,7 +372,7 @@ bool is_gsas_data_file(const std::string& path);
 /// converted when they are loaded and kept in the project. The text names the file `name`, when the one at `path` is a
 /// copy of it.
 std::string gsas_data_refusal(const std::string& path, const std::string& name = {});
-/// The same for a Bruker data file (edi/bruker_data.hpp, ADR-0137), which is binary or a zip archive.
+/// The same for a Bruker data file (edi/bruker_data.hpp, ADR-0138), which is binary or a zip archive.
 std::string bruker_data_refusal(const std::string& path, const std::string& name = {});
 /// Whether the file at `path` is converted when it is loaded, so a project copies it and never links it: a GSAS or a
 /// Bruker data file, by what it holds.

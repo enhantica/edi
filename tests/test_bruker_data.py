@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Bruker RAW and BRML files load as measured data (ADR-0137).
+"""Bruker RAW and BRML files load as measured data (ADR-0138).
 
 Each file is written here byte by byte from the layout in the ADR, and every expected value is
 worked out by hand from what was written: x from the start and step, the uncertainty the square

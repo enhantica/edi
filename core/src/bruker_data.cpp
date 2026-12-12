@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Bruker RAW (versions 1 to 4) and BRML measured data files. Bruker publishes no specification: the offsets are the ones
 // xylib, GSAS-II, geddes and openreadout read, checked against real files. Which layouts are read, and what their x and
-// intensities mean, is ADR-0137.
+// intensities mean, is ADR-0138.
 #include "edi/bruker_data.hpp"
 
 #include <algorithm>

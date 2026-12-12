@@ -6012,7 +6012,7 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     return read;
 }
 
-// A Bruker file's ranges or scans (ADR-0137), the first holding the others as a GSAS file's banks do, each with the tube's
+// A Bruker file's ranges or scans (ADR-0138), the first holding the others as a GSAS file's banks do, each with the tube's
 // wavelengths. Their uncertainties are from the counts, so they stay as they are.
 PlainDataRows read_bruker_pattern(BrukerData file, const std::string& where) {
     const bool several = file.scans.size() > 1;
