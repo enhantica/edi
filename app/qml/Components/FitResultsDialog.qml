@@ -78,16 +78,6 @@ AppDialog {
         });
         return Math.ceil(widest + 2 * AppSizes.tableCellMargin);
     }
-    // The longest dataset name, with the cell margins.
-    readonly property real naturalDatasetWidth: {
-        let widest = 0;
-        for (let row = 0; dialog.valuesRevision >= 0 && row < factorValues.count; ++row) {
-            const texts = factorValues.objectAt(row) as FactorTexts;
-            if (texts)
-                widest = Math.max(widest, valueMetrics.advanceWidth(texts.label));
-        }
-        return Math.ceil(widest + 2 * AppSizes.tableCellMargin);
-    }
     readonly property var columnWidths: dialog.factorColumns.map(() => agreementArea.factorWidth)
     // A phase factor's header: its structure's icon and the gap before the factor.
     readonly property real structureIconWidth: EaStyle.Sizes.mediumIconPixelSize
@@ -98,7 +88,6 @@ AppDialog {
 
     component FactorTexts: QtObject {
         required property var values
-        required property string label
     }
     Instantiator {
         id: factorValues
@@ -292,7 +281,7 @@ AppDialog {
 
         // The table at its full width: the dataset column as wide as its title or longest name, every factor column
         // one width (the owner, 2026-12-12).
-        readonly property real datasetWidth: Math.max(agreementTable.typeColumnWidth("text", qsTr("Dataset")) + agreementTable.autoColumnPadding, dialog.naturalDatasetWidth)
+        readonly property real datasetWidth: dialog.valuesRevision >= 0 ? agreementTable.naturalTextColumnWidth("label", qsTr("Dataset")) : 0
         readonly property real datasetColumnWidth: datasetWidth
         // Any room beyond the natural table width is shared by the factor columns, which stay one width.
         readonly property real factorWidth: dialog.naturalFactorWidth + (dialog.factorColumns.length > 0 ? Math.floor(Math.max(0, width - naturalWidth) / dialog.factorColumns.length) : 0)
