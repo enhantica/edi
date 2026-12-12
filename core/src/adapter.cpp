@@ -14156,6 +14156,23 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
 // The R factors of the fit that ran on `fitted` (its engine project, at the fitted values), over the measured
 // patterns the fit read, one per bank: the caller's, which need not be the model's embedded data. A deque, because
 // crysta's data node can't be moved and a vector may relocate its elements.
+// The project a fit's trial publication calculated (publish_fit_transaction), when its banks hold the patterns the fit
+// read, point for point, and each has its calculation: null otherwise.
+const crysta::Project* published_calculation(const std::deque<crysta::PdDataBase>& measured) {
+    if (kept_engine == nullptr || !kept_engine->engine) return nullptr;
+    const crysta::Project& engine = *kept_engine->engine;
+    if (engine.experiments.size() != measured.size()) return nullptr;
+    for (std::size_t bank = 0; bank < measured.size(); ++bank) {
+        const crysta::BraggPdExperiment& experiment = engine.experiments[bank];
+        if (!experiment.data.has_value() || !experiment.computed().present()) return nullptr;
+        if (experiment.data->grid.values() != measured[bank].grid.values() ||
+            experiment.data->intensity.values() != measured[bank].intensity.values() ||
+            experiment.data->sigma.values() != measured[bank].sigma.values())
+            return nullptr;
+    }
+    return &engine;
+}
+
 crysta::FitQuality fitted_quality(crysta::Project& fitted, const std::deque<crysta::PdDataBase>& measured,
                                   std::size_t n_free) {
     for (std::size_t bank = 0; bank < fitted.experiments.size() && bank < measured.size(); ++bank) {
@@ -14797,12 +14814,18 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             };
             std::optional<crysta::Project> calculated;  // the fitted project with its patterns, for the record
             const auto measure = [&] {
+                const std::deque<crysta::PdDataBase> fitted_patterns =
+                    single_crystal ? std::deque<crysta::PdDataBase>{}
+                                   : std::deque<crysta::PdDataBase>{crysta::PdDataBase(grid, observed, sigma)};
+                // The quality describes the pattern the fit publishes (published_calculation), else a recalculation.
+                if (const crysta::Project* published = published_calculation(fitted_patterns)) {
+                    calculated.emplace(*published);
+                    return std::make_pair(crysta_correlations(project, result),
+                                          crysta::fit_quality(*calculated, fitted_columns(outcome)));
+                }
                 crysta::Project& engine_copy = calculated.emplace(project);  // `project` stays as the trial left it
                 return std::make_pair(crysta_correlations(project, result),
-                                      fitted_quality(engine_copy,
-                                                     single_crystal ? std::deque<crysta::PdDataBase>{}
-                                                                    : std::deque<crysta::PdDataBase>{crysta::PdDataBase(grid, observed, sigma)},
-                                                     fitted_columns(outcome)));
+                                      fitted_quality(engine_copy, fitted_patterns, fitted_columns(outcome)));
             };
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
@@ -15977,6 +16000,13 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             };
             std::optional<crysta::Project> calculated;  // the fitted project with its patterns, for the record
             const auto measure = [&] {
+                // The quality describes the pattern the fit publishes: the trial's calculation at the published
+                // values, when it holds every pattern the fit read. Otherwise the fitted project is calculated again.
+                if (const crysta::Project* published = published_calculation(fitted_patterns)) {
+                    calculated.emplace(*published);
+                    return std::make_pair(crysta_correlations(project, result),
+                                          crysta::fit_quality(*calculated, fitted_columns(outcome)));
+                }
                 crysta::Project& engine_copy = calculated.emplace(project);  // `project` stays as the trial left it
                 return std::make_pair(crysta_correlations(project, result),
                                       fitted_quality(engine_copy, fitted_patterns, fitted_columns(outcome)));
