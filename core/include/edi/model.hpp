@@ -4194,6 +4194,10 @@ struct LinkedStructure : std::enable_shared_from_this<LinkedStructure> {
     // A time-of-flight phase's Sabine extinction; 0 and fixed is none.
     Parameter extinction{0.0};
     detail::Written<std::string> fixed_peak_profile;
+    // The lower d (Å) of this structure's magnetic reflections in this experiment: "auto" takes the d crysta derives
+    // from the magnetic form factors, "manual" takes magnetic_d_min, as FullProf's DLIM does, and "full" sets no limit.
+    detail::WrittenText magnetic_d_min_mode = "auto";
+    detail::Written<std::optional<double>> magnetic_d_min;
     // This phase's agreement in its experiment at the project's last fit (`_fit_result_phase`, keyed by the
     // experiment and the structure; crysta's LinkedStructure carries the same): R_Bragg and R_F as fractions.
     // Absent when the project holds no fit result.
@@ -4706,8 +4710,10 @@ template <>
 struct RowSchema<edi::LinkedStructure> {
     static constexpr const char* name = "_linked_structure";
     static constexpr auto fields = std::tuple{&edi::LinkedStructure::structure_id, &edi::LinkedStructure::scale, &edi::LinkedStructure::enabled,
-                                              &edi::LinkedStructure::extinction, &edi::LinkedStructure::fixed_peak_profile};
-    static constexpr std::array items{"structure_id", "scale", "enabled", "extinction", "fixed_peak_profile"};
+                                              &edi::LinkedStructure::extinction, &edi::LinkedStructure::fixed_peak_profile,
+                                              &edi::LinkedStructure::magnetic_d_min_mode, &edi::LinkedStructure::magnetic_d_min};
+    static constexpr std::array items{"structure_id", "scale", "enabled", "extinction", "fixed_peak_profile",
+                                      "magnetic_d_min_mode", "magnetic_d_min"};
     static constexpr std::array legacy{"_easydiffraction_sc_crystal_block", "_sc_crystal_block", "_pd_phase_block"};
 };
 }  // namespace crysta
@@ -5650,6 +5656,40 @@ struct WeightFraction {
 /// the only enabled structure. Otherwise absent when the link belongs to no project, takes no part,
 /// or a structure's cell mass is unknown.
 std::optional<WeightFraction> weight_fraction(const LinkedStructure& link);
+/// Whether `link` names a structure with magnetic moments in the project that holds it.
+bool links_magnetic_structure(const LinkedStructure& link);
+/// The lower d (Å) of the magnetic reflections of `link`'s structure in use: the typed one when its mode is
+/// manual, else the one crysta derives from the magnetic form factors. Absent when nothing is left out (always so
+/// when its mode is full or the experiment is a single crystal), the link belongs to no project, or its structure
+/// has no moments.
+std::optional<double> magnetic_d_min_in_use(const LinkedStructure& link);
+/// The d (Å) crysta derives for `link`'s structure from the magnetic form factors, whatever its mode: where Manual
+/// starts. Absent as magnetic_d_min_in_use is on auto.
+std::optional<double> derived_magnetic_d_min(const LinkedStructure& link);
+/// Whether `link` can take a magnetic d limit: a structure with moments in a powder experiment. A single crystal
+/// lists its measured reflections, so it takes none.
+bool takes_magnetic_d_limit(const LinkedStructure& link);
+/// Why `link` cannot take a manual or full magnetic d limit (it is a single crystal's), or nothing.
+std::optional<std::string> magnetic_d_limit_refusal(const LinkedStructure& link);
+/// The smallest d (Å) the calculation of `link`'s measured powder pattern generates, a little below its last point
+/// for the tails reaching into it, so a manual d there changes nothing. Absent for a single crystal, without data,
+/// without magnetic scattering, or when the axis does not convert.
+std::optional<double> smallest_measured_d(const LinkedStructure& link);
+/// The smallest d (Å) of `link`'s measured axis, as the chart's d axis converts it: Bragg's law on the raw angle (no zero
+/// offset), or the TOF calibration. What Full and an Auto that derives no d show. Absent as smallest_measured_d is.
+std::optional<double> measured_d_min(const LinkedStructure& link);
+/// The d (Å) Manual starts from: the derived one, else the smallest measured d.
+std::optional<double> manual_start_d(const LinkedStructure& link);
+/// How many reflections crysta's calculated pattern of `link`'s structure paints on an included point with a magnetic
+/// part, each by its own profile window: `kept` with the mode and d in use, `all` with no limit. For a Le Bail or
+/// Pawley structure, whose values hold both parts and are never cut, every reflection it paints.
+struct MagneticReflectionCount {
+    std::size_t kept = 0;
+    std::size_t all = 0;
+};
+/// The count for a powder experiment with data and a structure with moments; absent otherwise, or when crysta
+/// refuses the experiment.
+std::optional<MagneticReflectionCount> magnetic_reflection_count(const LinkedStructure& link);
 
 /// One value of a shape model's crystallite (ADR-0129) and its s.u. from the last fit: "crystallite_volume"
 /// (nm³), "crystallite_diameter" (the equivalent sphere's, nm), and "crystallite_lvol_<n>", "crystallite_larea_<n>"

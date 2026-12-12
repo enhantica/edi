@@ -266,6 +266,7 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(edi_app::ParameterListModel* extinction READ extinction CONSTANT)
     Q_PROPERTY(edi_app::PrefOrientListModel* preferredOrientation READ preferredOrientation CONSTANT)
     Q_PROPERTY(edi_app::LinkedStructureListModel* linkedStructures READ linkedStructures CONSTANT)
+    Q_PROPERTY(edi_app::MagneticReflectionListModel* magneticReflections READ magneticReflections CONSTANT)
     Q_PROPERTY(edi_app::ScatteringSourceViewModel* scatteringSource READ scatteringSource CONSTANT)
     Q_PROPERTY(edi_app::RangeViewModel* measuredRange READ measuredRange CONSTANT)
     Q_PROPERTY(edi_app::PatternModel* pattern READ pattern CONSTANT)
@@ -458,6 +459,7 @@ class ExperimentViewModel : public QObject {
     ReflectionListModel* reflections() const { return reflections_; }
     PrefOrientListModel* preferredOrientation() const { return preferred_orientation_; }
     LinkedStructureListModel* linkedStructures() const { return linked_structures_; }
+    MagneticReflectionListModel* magneticReflections() const { return magnetic_reflections_; }
     ScatteringSourceViewModel* scatteringSource() const { return scattering_source_; }
     RangeViewModel* measuredRange() const { return measured_range_; }
     PatternModel* pattern() const { return pattern_; }
@@ -775,6 +777,7 @@ class ExperimentViewModel : public QObject {
     SingleCrystalReflectionModel* single_crystal_reflections_;
     PrefOrientListModel* preferred_orientation_;
     LinkedStructureListModel* linked_structures_;
+    MagneticReflectionListModel* magnetic_reflections_;
     ScatteringSourceViewModel* scattering_source_;
     RangeViewModel* measured_range_;
     PatternModel* pattern_;

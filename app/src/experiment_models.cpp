@@ -775,6 +775,78 @@ std::string next_link_target(const edi::Project& project, const edi::ExperimentB
     return {};
 }
 
+MagneticReflectionListModel::MagneticReflectionListModel(edi::Project& project, edi::ExperimentBase& experiment,
+                                                         ProjectEditor& editor, QObject* parent)
+    : RowTableModel({"structureId", "colorIndex", "mode", "minD", "limited", "reflections", "reflectionsAll", "extracted"},
+                    parent),
+      project_(project),
+      experiment_(experiment),
+      editor_(editor) {
+    sync();
+}
+
+void MagneticReflectionListModel::sync() {
+    const QStringList names = structure_keys(project_);
+    QList<Row> rows;
+    for (const auto& link : experiment_.linked_structures) {
+        // A powder pattern's links only: a single crystal lists its measured reflections.
+        if (!edi::takes_magnetic_d_limit(*link)) continue;
+        const QString id = QString::fromStdString(link->structure_id.value());
+        std::optional<double> d = edi::magnetic_d_min_in_use(*link);
+        const bool limited = d.has_value();
+        if (!d) d = edi::measured_d_min(*link);  // Full, or Auto deriving no d: the smallest d of the measured axis
+        const std::optional<edi::MagneticReflectionCount> count = edi::magnetic_reflection_count(*link);
+        // A Le Bail or Pawley structure's stored intensities are never cut, whatever the d.
+        bool extracted = false;
+        const std::string key = edi::datablock_key(link->structure_id, "structure");
+        for (const auto& structure : project_.structures) {
+            if (edi::datablock_key(structure->name, "structure") == key) {
+                try {
+                    extracted = edi::extracts_intensities(*structure);
+                } catch (const std::exception&) {
+                    extracted = false;
+                }
+            }
+        }
+        rows.append({link.get(),
+                     {id, static_cast<int>(names.indexOf(id)), QString::fromStdString(link->magnetic_d_min_mode.value()),
+                      d ? QVariant(*d) : QVariant(), limited,
+                      count ? QVariant(static_cast<qulonglong>(count->kept)) : QVariant(),
+                      count ? QVariant(static_cast<qulonglong>(count->all)) : QVariant(), extracted}});
+    }
+    setTableRows(rows);
+}
+
+edi::LinkedStructure* MagneticReflectionListModel::linkAt(int row) const {
+    const auto key = keyAt(row);
+    for (const auto& held : experiment_.linked_structures)
+        if (held.get() == key) return held.get();
+    return nullptr;
+}
+
+bool MagneticReflectionListModel::setMode(int row, const QString& mode) {
+    edi::LinkedStructure* link = linkAt(row);
+    if (link == nullptr ||
+        (mode != QLatin1String("auto") && mode != QLatin1String("manual") && mode != QLatin1String("full")))
+        return false;
+    if (mode.toStdString() == link->magnetic_d_min_mode.value()) return true;
+    edi::Edit change = edi::Edit::assign(link->magnetic_d_min_mode, mode.toStdString());
+    // Manual starts from the derived d, so coming from Auto the pattern does not change until a d is typed;
+    // with nothing derived it starts from the smallest measured d, where nothing is left out yet.
+    if (mode == QLatin1String("manual") && !link->magnetic_d_min.get()) {
+        const std::optional<double> start = edi::manual_start_d(*link);
+        if (!start) return false;  // no pattern measured: there is no range to start in
+        change = edi::Edit::then(edi::Edit::assign(link->magnetic_d_min, start), std::move(change));
+    }
+    return editor_.apply_undoable(change).isEmpty();
+}
+
+bool MagneticReflectionListModel::setMinD(int row, double d) {
+    edi::LinkedStructure* link = linkAt(row);
+    if (link == nullptr || link->magnetic_d_min_mode.value() != "manual" || !std::isfinite(d) || d <= 0.0) return false;
+    return editor_.apply_undoable(edi::Edit::assign(link->magnetic_d_min, std::optional<double>(d))).isEmpty();
+}
+
 LinkedStructureListModel::LinkedStructureListModel(edi::Project& project, edi::ExperimentBase& experiment,
                                                    ProjectEditor& editor, ParameterRegistry& registry,
                                                    QObject* parent)

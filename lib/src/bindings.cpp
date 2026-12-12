@@ -4831,10 +4831,60 @@ NB_MODULE(_edi, m) {
             "enabled", [](const edi::LinkedStructure& self) { return self.enabled.get(); },
             [](edi::LinkedStructure& self, bool value) { self.enabled = value; },
             "Whether the phase takes part: a disabled link is kept and saved, but neither calculated "
-            "nor fitted.");
+            "nor fitted.")
+        .def_prop_rw(
+            "magnetic_d_min_mode", [](const edi::LinkedStructure& self) { return self.magnetic_d_min_mode.value(); },
+            [](edi::LinkedStructure& self, const std::string& mode) {
+                if (mode != "auto" && mode != "manual" && mode != "full") {
+                    throw nb::value_error(
+                        ("magnetic_d_min_mode is '" + mode + "', expected auto, manual or full").c_str());
+                }
+                if (mode != "auto") {
+                    if (const auto why = edi::magnetic_d_limit_refusal(self)) throw nb::value_error(why->c_str());
+                }
+                if (mode == "manual" && !self.magnetic_d_min.get()) {
+                    // Start from the derived d, else the smallest measured d.
+                    const std::optional<double> start = edi::manual_start_d(self);
+                    if (!start) {
+                        throw nb::value_error("magnetic_d_min_mode 'manual' needs magnetic_d_min: nothing is derived "
+                                              "and no pattern is measured to start from");
+                    }
+                    self.magnetic_d_min = start;
+                }
+                self.magnetic_d_min_mode = mode;
+            },
+            "How the lower d of the phase's magnetic reflections is set: 'auto' derives it from the "
+            "magnetic form factors, 'manual' takes magnetic_d_min, as FullProf's DLIM, 'full' calculates every "
+            "magnetic reflection. Manual starts from the derived d, or the smallest measured d when nothing is "
+            "derived. Powder patterns only: a single crystal refuses any mode but 'auto'.")
+        .def_prop_rw(
+            "magnetic_d_min", [](const edi::LinkedStructure& self) { return edi::magnetic_d_min_in_use(self); },
+            [](edi::LinkedStructure& self, std::optional<double> d) {
+                if (d && (!std::isfinite(*d) || *d <= 0.0)) {
+                    throw nb::value_error("magnetic_d_min must be a positive d in Å");
+                }
+                if (d) {
+                    if (const auto why = edi::magnetic_d_limit_refusal(self)) throw nb::value_error(why->c_str());
+                }
+                self.magnetic_d_min = d;
+                self.magnetic_d_min_mode = std::string(d ? "manual" : "auto");
+            },
+            nb::arg("value").none(),
+            "The lower d (Å) of the phase's magnetic reflections in use: derived when the mode is "
+            "'auto', typed when 'manual'; None when the mode is 'full' and, on auto, for a structure without moments "
+            "or when nothing is left out. Setting a number makes the mode manual, None makes it auto.");
     def_parameter_field(linked_structure, "scale", &edi::LinkedStructure::scale);
     // A time-of-flight phase's Sabine extinction; 0 and fixed is none.
     def_parameter_field(linked_structure, "extinction", &edi::LinkedStructure::extinction);
+    linked_structure.def_prop_ro(
+        "magnetic_reflections",
+        [](const edi::LinkedStructure& self) -> std::optional<std::size_t> {
+            const std::optional<edi::MagneticReflectionCount> count = edi::magnetic_reflection_count(self);
+            return count ? std::optional<std::size_t>(count->kept) : std::nullopt;
+        },
+        "How many reflections the phase's calculated pattern paints on an included point with a magnetic part, "
+        "with the mode and d in use; for a Le Bail or Pawley phase every reflection it paints. 0 for a disabled "
+        "phase; None without moments or a measured powder pattern.");
     linked_structure.def_prop_ro(
         "weight_fraction", [](const edi::LinkedStructure& self) { return edi::weight_fraction(self); },
         "The phase's Hill-Howard weight fraction in its experiment and its uncertainty, derived from the "

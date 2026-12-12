@@ -127,6 +127,13 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             out += 'P';
             put_text(out, link->fixed_peak_profile.get());
         }
+        // A manual or full magnetic d limit changes which reflections are calculated.
+        if (link->magnetic_d_min_mode.value() == "manual") {
+            out += 'M';
+            put_double(out, link->magnetic_d_min.get().value_or(0.0));
+        } else if (link->magnetic_d_min_mode.value() == "full") {
+            out += 'F';
+        }
     }
     put_u64(out, experiment.background.size());
     for (const auto& point_item : experiment.background) {

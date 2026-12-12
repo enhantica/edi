@@ -2733,6 +2733,34 @@ The structure&#x27;s weight fraction in the sample, from the scales (Hill and Ho
 
 </section>
 
+<section class="ed-parameter-entry" markdown="1" aria-labelledby="linked-structure-magnetic-d-min-mode">
+
+### Mode {#linked-structure-magnetic-d-min-mode}
+
+How the lowest d of the structure&#x27;s magnetic reflections in this experiment is set.
+
+| Option | Meaning |
+| --- | --- |
+| Auto | From the magnetic form factors: below it the magnetic scattering is under the counting noise. |
+| Manual | The d typed in Min d, as FullProf&#x27;s DLIM. |
+| Full | Every magnetic reflection, with no limit. |
+
+[Names across interfaces](../user-guide/parameters.md#names-linked-structure)
+
+</section>
+
+<section class="ed-parameter-entry" markdown="1" aria-labelledby="linked-structure-magnetic-d-min">
+
+### Min d {#linked-structure-magnetic-d-min}
+
+The lowest d of the structure&#x27;s magnetic reflections in this experiment when its mode is manual.
+
+**Units:** Å.
+
+[Names across interfaces](../user-guide/parameters.md#names-linked-structure)
+
+</section>
+
 ## <span class="ed-reference-icon" data-reference-category="absorption" aria-hidden="true">&#61507;</span> Absorption {#absorption}
 
 The absorption correction.

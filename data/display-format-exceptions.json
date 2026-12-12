@@ -758,6 +758,11 @@
    "reason": "the name of a sidebar width mode, a choice of the window and not an item's option"
   },
   {
+   "file": "app/qml/Components/SideBarWidthButton.qml",
+   "literal": "Full",
+   "reason": "the name of a sidebar width mode, a choice of the window and not an item's option"
+  },
+  {
    "file": "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
    "literal": "θ",
    "reason": "the symbol of the polar angle over its column"

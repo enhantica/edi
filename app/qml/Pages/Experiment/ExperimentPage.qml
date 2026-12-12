@@ -48,7 +48,8 @@ WorkflowPage {
     readonly property var extrasContents: Object.assign({}, contents, {
         "peak_profile": peakExtrasContent,
         "background_estimate": backgroundExtrasContent,
-        "linked_structure": phaseRatiosContent
+        "linked_structure": phaseRatiosContent,
+        "magnetic_reflections": magneticReflectionsContent
     })
     // Linked structures' Extra part, the shared phase ratios, applies to a set: several experiments and several linked
     // structures.
@@ -257,6 +258,12 @@ WorkflowPage {
         PhaseRatiosGroup {
             experiment: page.experiment
             project: page.project
+        }
+    }
+    Component {
+        id: magneticReflectionsContent
+        MagneticReflectionsGroup {
+            experiment: page.experiment
         }
     }
     Component {

@@ -269,6 +269,12 @@
     "linked_structure.enabled": [
       "project.experiments[0].linked_structures[0].enabled"
     ],
+    "linked_structure.magnetic_d_min": [
+      "project.experiments[0].linked_structures[0].magnetic_d_min"
+    ],
+    "linked_structure.magnetic_d_min_mode": [
+      "project.experiments[0].linked_structures[0].magnetic_d_min_mode"
+    ],
     "linked_structure.scale": [
       "project.experiments[0].linked_structures[0].scale"
     ],
