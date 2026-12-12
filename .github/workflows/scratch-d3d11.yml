@@ -28,17 +28,19 @@ jobs:
       - name: Phases on Direct3D 11 (WARP)
         shell: bash
         env:
+          QT_QPA_PLATFORM: windows
           QSG_RHI_BACKEND: d3d11
           QSG_RHI_PREFER_SOFTWARE_RENDERER: '1'
           QSG_INFO: '1'
         run: |
           set +e
-          pixi run --manifest-path tools/installer/pixi.toml art/app/edi_app_tests.exe -nocrashhandler -maxwarnings 0 \
-            -input scratch/tst_structure_d3d11_phases.qml > d3d11.log 2>&1
+          mkdir -p cases/dumps cases/logs
+          echo '-input scratch/tst_structure_d3d11_phases.qml' > cases/list.txt
+          pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_cases.py             --runner art/app/edi_app_tests.exe --cases cases/list.txt --dumps cases/dumps --logs cases/logs
           echo "exit $?"
-          grep -n "PHASE\|input layout\|pipeline\|rhi\|Totals\|FAIL" d3d11.log | head -200
+          grep -h -n "PHASE\|input layout\|pipeline\|rhi\|Totals\|FAIL\|QWARN" cases/logs/*.log | head -300
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: d3d11-log
-          path: d3d11.log
+          path: cases
