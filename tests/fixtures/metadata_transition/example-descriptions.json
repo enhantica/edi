@@ -19,6 +19,11 @@
     "after": "385c90a23d21be5fd9123e4b09db2fc8997bdbcc81b2fec3a4c4fef0e87cd297",
     "description": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements"
   },
+  "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/project.edi": {
+    "before": "f5acd6b14e9a490a3d2ed5371bfd72dc67124d3f2fe9edd2fbe83e63497063cf",
+    "after": "241b560ef54fea3c1f7f163483b3172524951f0031b00def48665d3d0dbe5224",
+    "description": "Cubic perovskite · Le Bail fit · Atoms kept for the switch back to Rietveld"
+  },
   "docs/user/cli/pd-neut-cwl_lbco_simulation/project/project.edi": {
     "before": "89c218d2341960e592be84df92ce9d31c8b4d893c498e8a2ba17cd34c409e567",
     "after": "18b231e10f4cb6b520d78202178d8e8e9a5367f89a9d077a206bd4002bca13e7",

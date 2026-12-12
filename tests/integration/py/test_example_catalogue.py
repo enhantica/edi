@@ -14,7 +14,6 @@ import yaml
 from tests.fixtures import experiment_blocks
 from tests.fixtures.example_catalogue.current_selection import (
     APP_ONLY_IDS,
-    D20_LINKED_SCAN,
     HEXAFERRITE,
     LAMN_3T2,
     NEW_PROJECTS,
@@ -49,7 +48,7 @@ def selected(root=ROOT):
 def app_cases(root=ROOT):
     declared = [row['id'] for row in registry(root) if 'app-only' in row]
     assert declared == list(APP_ONLY_IDS), (
-        'Only the measured WISH series may appear as an app-only example'
+        'Only the declared Le Bail, Pawley and measured WISH cases may appear as app-only examples'
     )
     actual = selected(root)
     assert actual == public_case_ids(), (
@@ -267,7 +266,6 @@ def test_magnetic_structure_membership_and_filter_counts_have_independent_expect
         NIO_TYPE_IV,
         'pd-neut-cwl_cosio-d20_2k',
         'pd-neut-cwl_cosio-d20_scan-213f',
-        D20_LINKED_SCAN,
         'sc-neut-cwl_cosio-heidi',
         WISH_MODE_FIT,
         WISH_SERIES,
