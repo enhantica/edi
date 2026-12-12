@@ -239,10 +239,12 @@ def test_ready_labels_cannot_replace_a_complete_native_publication_consumer_join
             item['source'][field] = value
         if escape == 'stale-selection-and-publication':
             chosen['source'][field] = value
-    elif escape in {'wrong-kind', 'partial-scan', 'zero-payload'}:
+    elif escape == 'partial-scan':
+        for item in [payload, *consumers]:
+            item.update(loaded=2, covered=2, count=2)
+    elif escape in {'wrong-kind', 'zero-payload'}:
         field, value = {
             'wrong-kind': ('kind', 'DescriptionTab'),
-            'partial-scan': ('covered', 2),
             'zero-payload': ('count', 0),
         }[escape]
         for item in [payload, *consumers]:

@@ -256,6 +256,52 @@ def view_types():
     return {v: k for k, v in contract['views'].items()}
 
 
+def hidden_input_history(start, end, changes, invalidations, before, after):
+    view = start['view']
+    generation, digest = start.get('input_generation'), start.get('input_hash')
+    need(
+        type(generation) is int and generation >= 0 and isinstance(digest, str) and bool(digest),
+        'each hidden input history starts at a sampled native model: ' + view,
+    )
+    need(
+        len(changes) == len(invalidations),
+        'each actual change to a hidden view input has one invalidation: ' + view,
+    )
+    for change, invalidation in zip(changes, invalidations, strict=True):
+        next_generation, next_digest = change.get('generation'), change.get('after_hash')
+        need(
+            type(next_generation) is int
+            and next_generation > generation
+            and change.get('before_hash') == digest
+            and isinstance(next_digest, str)
+            and bool(next_digest)
+            and next_digest != digest
+            and before < change['t_ms'] <= invalidation['t_ms'] < after,
+            'hidden input changes are distinct and ordered within the hidden interval: ' + view,
+        )
+        need(
+            invalidation.get('generation') == next_generation
+            and invalidation.get('after_hash') == next_digest,
+            'the invalidation identifies the changed bytes of this view input: ' + view,
+        )
+        generation, digest = next_generation, next_digest
+    need(
+        end.get('input_generation') == generation and end.get('input_hash') == digest,
+        'the hidden input history reaches the independently sampled end state: ' + view,
+    )
+
+
+def view_input_events(trace, population):
+    by_event = {}
+    for event in ('input-change', 'invalidate'):
+        grouped = defaultdict(list)
+        for row in rows(trace, event):
+            need(row.get('view') in population, 'input events name an initialized native view')
+            grouped[row['view']].append(row)
+        by_event[event] = grouped
+    return by_event
+
+
 def lifecycle(trace, kinds):
     hierarchy = unique(trace, 'hierarchy')
     population = {
@@ -289,6 +335,7 @@ def lifecycle(trace, kinds):
         ),
         'observed changes form a continuous model history',
     )
+    by_event = view_input_events(trace, population)
     hidden_kinds = set()
     for snapshot in before['views']:
         view = snapshot['view']
@@ -305,14 +352,13 @@ def lifecycle(trace, kinds):
         if effective:
             continue
         hidden_kinds.add(snapshot['kind'])
-        invalidations = [r for r in rows(trace, 'invalidate') if r['view'] == view]
-        need(
-            [r['generation'] for r in invalidations] == [r['generation'] for r in changes],
-            'every hidden instance is invalidated by each distinct actual change',
-        )
-        need(
-            [r['after_hash'] for r in invalidations] == [r['after_hash'] for r in changes],
-            'invalidations bind the actual changed model content',
+        hidden_input_history(
+            snapshot,
+            ends[view],
+            by_event['input-change'][view],
+            by_event['invalidate'][view],
+            before['t_ms'],
+            after['t_ms'],
         )
         show = unique(trace, 'shown-before', view=view)
         caught = unique(trace, 'shown-after', view=view)
@@ -326,12 +372,9 @@ def lifecycle(trace, kinds):
             'hidden counters cannot rise before showing',
         )
         need(
-            all(before['t_ms'] < r['t_ms'] < after['t_ms'] for r in invalidations),
-            'invalidations belong to this hide/change/show lifecycle',
-        )
-        need(
-            caught['wanted_generation'] == invalidations[-1]['generation'],
-            'show consumes the newest actual invalidation',
+            caught.get('shown_input_hash') == ends[view]['input_hash']
+            and caught.get('wanted_generation') == ends[view]['input_generation'],
+            'show consumes the newest actual input of this view: ' + view,
         )
     need(set(kinds) <= hidden_kinds, 'every claimed data-view kind has a hidden instance')
     created = rows(trace, 'lazy-created')
