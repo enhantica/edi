@@ -121,8 +121,9 @@ Column {
                 objectName: `magneticReflections.minD.${row.index}`
                 uid: "linked_structure.magnetic_d_min"
                 accepts: "number"
-                // Four places in every mode, as the reflection tables show d (the dictionary's fixed 4).
-                value: row.minD === undefined || row.minD === null ? "" : Number(row.minD).toFixed(4)
+                // Shown by the dictionary's display rule (four places), in every mode.
+                displayed: true
+                value: row.minD === undefined || row.minD === null ? "" : Number(row.minD)
                 // Auto shows the derived d, read-only; Manual takes a typed one.
                 locked: row.mode !== "manual"
                 ToolTip.text: row.mode === "manual" && row.extracted ? qsTr("Min d does not apply to Le Bail or Pawley intensities, which are stored and never cut") : row.mode === "manual" ? qsTr("The lowest d calculated for this structure's magnetic reflections, in Å") : row.mode === "full" ? qsTr("Every magnetic reflection is calculated, down to the smallest d of the measured range. Choose Manual to type a d") : !row.limited ? qsTr("Every reflection is calculated: a form factor with a higher term in use falls too slowly to cut, and Le Bail or Pawley intensities come from the pattern. Choose Manual to type a d") : qsTr("Derived from the magnetic form factors: below it every form factor stays under 1 % of its largest value, and nothing magnetic is calculated. Choose Manual to type a d")
