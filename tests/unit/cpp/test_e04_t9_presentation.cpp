@@ -130,7 +130,16 @@ void exercise_decimator(const std::vector<double>& x, const std::vector<double>&
 }  // namespace
 
 TEST_CASE("E04-T9 gate 1 every CLI presentation equals crysta's independently loaded categories") {
-    const auto paths = e04_t9::projects();
+    auto latp = edi::load_project(e04_t9::linked_latp_scan);
+    CHECK_MESSAGE((latp.sequential_fit.template_file == "latp_312.dat" &&
+                   latp.experiment().collection_id == "pd-xray-cwl_latp-bm01_scan-scan-files" &&
+                   latp.experiment().data_file_count == 73 && !latp.experiment().data),
+                  "The linked LATP scan retains its declared template and remote members without opening measurements");
+    auto wish = edi::load_project(e04_t9::linked_wish_scan);
+    CHECK_MESSAGE((wish.experiment().collection_id == "pd-neut-tof_y2cugamn4o12-wish_scan-32p-scan-files" &&
+                   wish.experiment().data_file_count == 128 && !wish.experiment().data),
+                  "The linked WISH scan retains its declared remote members without opening measurements");
+    const auto paths = e04_t9::projects(true);
     REQUIRE_MESSAGE((!paths.empty()), " gate 1 committed CLI corpus is nonempty");
     for (const auto& path : paths) {
         INFO(path);
@@ -246,7 +255,7 @@ TEST_CASE("E04-T9 gate 1 every CLI presentation equals crysta's independently lo
 }
 
 TEST_CASE("E04-T9 gate 2 independent pixel extrema over corpus and stress measurements") {
-    auto paths = e04_t9::projects();
+    auto paths = e04_t9::projects(true);
     paths.push_back("D3");
     for (const auto& path : paths) {
         INFO(path);

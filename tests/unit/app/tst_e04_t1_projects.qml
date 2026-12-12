@@ -29,10 +29,10 @@ TestCase {
         return Oracle.frozen.projects.filter(p => Oracle.frozen.app_ids.includes(p.id));
     }
     function expectedAppIds() {
-        // The approved lesson 5.5 case follows the CoSiO4 2.3 K case in the public roster.
+        // The approved NiO, magnetic and polarized cases follow the CoSiO4 2.3 K case.
         const ids = Oracle.frozen.app_ids.slice();
-        ids.splice(ids.indexOf("pd-neut-cwl_cosio-d20_2k") + 1, 0, typeIvExample);
-        ids.splice(ids.indexOf("pd-neut-cwl_cosio-d20_scan-213f") + 1, 0, "pd-neut-cwl_cosio-d20_scan-linked");
+        ids.splice(ids.indexOf("pd-neut-cwl_cosio-d20_2k") + 1, 0, typeIvExample,
+                   "pd-neut-cwl_ceb6-d20", "pd-neut-cwl_ho2banio5-d1b", "pd-neut-cwl_lamn-3t2");
         return ids;
     }
     function init() {
