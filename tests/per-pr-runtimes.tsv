@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-12T03:47:24Z
+# measured_utc = 2026-12-12T05:27:37Z
 #
+# Recorded from: tests-seq69/final.log on edi daed2fcb5 and crysta 375eebde (15 project lock nodes)
 # Recorded from: tests-seq66/exact.log on edi 55b586c88 and crysta 464bebe2
 # Recorded from: tests-seq66/prebuilt.log (scoped product publication replay)
 # Recorded from: seq65-final-baseline.log on edi 1c3c27c8b (publication gates)
@@ -105,8 +106,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 316023
 # inventory_cpp = 71
-# inventory_measured = 222409
-# inventory_unmeasured = 93685
+# inventory_measured = 222416
+# inventory_unmeasured = 93678
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 119955
 
@@ -303665,21 +303666,21 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_preserves_competing_drafts_and_backups[ordinary-edi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_rechecks_inputs_before_publication[external-grid-crysta]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_rechecks_inputs_before_publication[external-grid-edi]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_rechecks_inputs_before_publication[structure-crysta]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_rechecks_inputs_before_publication[structure-edi]
+0.060	tests/system/py/test_native_command_publication.py::test_calc_rechecks_inputs_before_publication[structure-crysta]
+0.270	tests/system/py/test_native_command_publication.py::test_calc_rechecks_inputs_before_publication[structure-edi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_restores_other_documents_after_a_rollback_refusal[crysta]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_restores_other_documents_after_a_rollback_refusal[edi]
 0.330	tests/system/py/test_native_command_publication.py::test_engine_cli_in_place_calc_does_not_leave_one_updated_experiment
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_fresh_archive_retries_after_its_parent_disappears[h5]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_fresh_archive_retries_after_its_parent_disappears[zip]
-0.120	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-crysta-crysta]
-0.350	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-crysta-edi]
-0.320	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-edi-crysta]
-0.530	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-edi-edi]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-crysta-crysta]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-crysta-edi]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-edi-crysta]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-edi-edi]
+0.110	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-crysta-crysta]
+0.340	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-crysta-edi]
+0.290	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-edi-crysta]
+0.560	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-edi-edi]
+0.180	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-crysta-crysta]
+0.410	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-crysta-edi]
+0.400	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-edi-crysta]
+1.054	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-edi-edi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_installed_fit_keeps_parent_entry_owned_by_a_rival[directory]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_installed_fit_keeps_parent_entry_owned_by_a_rival[replacement-file]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_installed_fit_names_permission_refusal_and_retains_stage
@@ -303689,7 +303690,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_installed_fit_refuses_output_inside_its_source[direct]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_overlapping_archive_save_and_save_as_use_private_drafts[h5]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_overlapping_archive_save_and_save_as_use_private_drafts[zip]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_project_operations_during_calc_keep_a_complete_generation[reopen]
+0.400	tests/system/py/test_native_command_publication.py::test_project_operations_during_calc_keep_a_complete_generation[reopen]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_project_operations_during_calc_keep_a_complete_generation[save-as]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_project_operations_during_calc_keep_a_complete_generation[save]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_reopen_after_interrupted_link_materialisation[grouped-document]
@@ -316373,7 +316374,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 15.301	tests/system/py/test_load_project_native_controls.py
 # module-cost: 1.504	tests/system/py/test_magnetic_token_consumer_inventory.py
 # module-cost: 24.655	tests/system/py/test_maintenance_update_macos.py
-# module-cost: 0.086	tests/system/py/test_native_command_publication.py
+# module-cost: 0.266	tests/system/py/test_native_command_publication.py
 # module-cost: 28.190	tests/system/py/test_onboarding_extra_tables.py
 # module-cost: 1.011	tests/system/py/test_online_collection.py
 # module-cost: 2.041	tests/system/py/test_online_file_loading.py

@@ -11,9 +11,11 @@ import edi
 def main():
     operation, project_path, destination = sys.argv[1:]
     ready = int(os.environ['EDI_COMMAND_PUBLICATION_CONTENDER_FD'])
+    lock_file = os.environ.pop('EDI_COMMAND_PUBLICATION_CONTENDER_LOCK')
     project = edi.Project.load(project_path) if operation == 'save' else None
     os.write(ready, b'r')
     sys.stdin.readline()
+    os.environ['EDI_COMMAND_PUBLICATION_CONTENDER_LOCK'] = lock_file
     try:
         if project is None:
             project = edi.Project.load(project_path)

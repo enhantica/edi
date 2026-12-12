@@ -213,19 +213,20 @@ int FAULT(close)(int fd) {
 
 int FAULT(flock)(int fd, int operation) {
     int (*original)(int, int) = REAL(flock);
-    const char* project = getenv("EDI_COMMAND_PUBLICATION_CONTENDER_PROJECT");
+    const char* lock_file = getenv("EDI_COMMAND_PUBLICATION_CONTENDER_LOCK");
     struct stat target, handle;
-    if (project && (operation & (LOCK_EX | LOCK_SH)) && stat(project, &target) == 0 &&
+    if (lock_file && (operation & LOCK_EX) && stat(lock_file, &target) == 0 &&
         fstat(fd, &handle) == 0 && target.st_dev == handle.st_dev && target.st_ino == handle.st_ino) {
+        static unsigned lock_attempts = 0;
+        ++lock_attempts;
         const char* ready = getenv("EDI_COMMAND_PUBLICATION_CONTENDER_FD");
-        if (ready) (void)write(atoi(ready), "c", 1);
-        static int input_replaced = 0;
+        if (ready && lock_attempts == 1) (void)write(atoi(ready), "c", 1);
         const char* input = getenv("EDI_COMMAND_PUBLICATION_EDIT_INPUT");
         const char* revision = getenv("EDI_COMMAND_PUBLICATION_INPUT_REVISION");
-        if (!input_replaced && (operation & LOCK_EX) && input && revision) {
-            input_replaced = 1;
+        // Calc acquires this lock to load the project, then again to publish its results.
+        if (input && revision && lock_attempts == 2) {
             int (*move)(const char*, const char*) = REAL(rename);
-            if (move(revision, input) == 0) record("input replaced at write lock\n");
+            if (move(revision, input) == 0) record("input replaced at publication lock\n");
         }
     }
     return original(fd, operation);

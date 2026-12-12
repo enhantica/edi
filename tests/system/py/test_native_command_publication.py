@@ -17,7 +17,11 @@ import pytest
 
 from conftest import corpus_case_dir, crysta_reference_prefix
 from tests.fixtures.project_output import command_publication
-from tests.fixtures.project_output.command_publication import invoke, python_calc
+from tests.fixtures.project_output.command_publication import (
+    invoke,
+    project_lock_file,
+    python_calc,
+)
 from tests.system.py.test_calc_output_snapshot import (
     BANK,
     CELL,
@@ -176,7 +180,7 @@ def overlap_at_move(first, second, path, command_fault, receipts, *, project=Non
     second_env = {**env, 'EDI_COMMAND_PUBLICATION_RECEIPT': str(receipts[1])}
     if project is not None:
         second_env.update(
-            EDI_COMMAND_PUBLICATION_CONTENDER_PROJECT=str(project),
+            EDI_COMMAND_PUBLICATION_CONTENDER_LOCK=str(project_lock_file(project)),
             EDI_COMMAND_PUBLICATION_CONTENDER_FD=str(ready_write),
         )
     with subprocess.Popen(
@@ -349,7 +353,7 @@ def compete_with_calc(source, output, operation, command_fault):
     environment = {
         **os.environ,
         **command_fault,
-        'EDI_COMMAND_PUBLICATION_CONTENDER_PROJECT': str(source),
+        'EDI_COMMAND_PUBLICATION_CONTENDER_LOCK': str(project_lock_file(source)),
         'EDI_COMMAND_PUBLICATION_CONTENDER_FD': str(ready_write),
         'EDI_COMMAND_PUBLICATION_READY_FD': str(ready_write),
         'EDI_COMMAND_PUBLICATION_RESUME_FD': str(resume),
@@ -489,17 +493,21 @@ def test_calc_rechecks_inputs_before_publication(tmp_path, command_fault, driver
         expected_source[CELL.parent][Path(CELL.name)] = after.encode()
     revision = tmp_path / 'new-input'
     revision.write_text(after)
+    if dependency == 'external-grid':
+        # A same-size edit can retain its timestamp on a coarse-grained filesystem.
+        original = changed_input.stat()
+        os.utime(revision, ns=(original.st_atime_ns, original.st_mtime_ns))
     receipt = tmp_path / 'receipt'
     result = invoke(
         calc_command(driver, source),
         **command_fault,
-        EDI_COMMAND_PUBLICATION_CONTENDER_PROJECT=str(source),
+        EDI_COMMAND_PUBLICATION_CONTENDER_LOCK=str(project_lock_file(source)),
         EDI_COMMAND_PUBLICATION_EDIT_INPUT=str(changed_input),
         EDI_COMMAND_PUBLICATION_INPUT_REVISION=str(revision),
         EDI_COMMAND_PUBLICATION_RECEIPT=str(receipt),
     )
-    assert receipt.is_file() and receipt.read_text() == 'input replaced at write lock\n', (
-        f'The input must change at the native project write lock: {result.stderr}'
+    assert receipt.is_file() and receipt.read_text() == 'input replaced at publication lock\n', (
+        f'The input must change at the native project publication lock: {result.stderr}'
     )
     assert changed_input.read_text() == after, 'Calc must leave the later authored input intact'
     if result.returncode:

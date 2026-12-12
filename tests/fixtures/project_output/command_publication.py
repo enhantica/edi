@@ -35,6 +35,14 @@ def command_fault(tmp_path_factory):
     return {'DYLD_INSERT_LIBRARIES' if sys.platform == 'darwin' else 'LD_PRELOAD': str(library)}
 
 
+def project_lock_file(project):
+    # Match the POSIX name used by Crysta's project_lock_path (edi ADR-0137).
+    key = 14695981039346656037
+    for byte in os.fsencode(project.resolve()):
+        key = ((key ^ byte) * 1099511628211) & ((1 << 64) - 1)
+    return Path('/tmp') / f'crysta-locks-{os.getuid()}' / f'crysta-project-{key:016x}.lock'
+
+
 def invoke(args, **environment):
     return subprocess.run(
         list(map(str, args)),
