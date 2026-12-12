@@ -248,6 +248,56 @@ def test_windows_calc_rolls_back_after_refused_second_document(tmp_path):
     )
 
 
+@pytest.mark.skipif(sys.platform != 'win32', reason='Requires Windows handle sharing')
+def test_windows_retries_recovery_of_linked_project_after_held_destination(tmp_path):
+    source = _powder(tmp_path / 'source', banks=('east', 'west'))
+    folder = source / 'experiments'
+    external = folder.rename(tmp_path / 'shared-experiments')
+    _symlink(external, folder)
+    link_target = folder.readlink()
+    held = source / 'analysis/beam-monitor.txt'
+    held.parent.mkdir(exist_ok=True)
+    held.write_bytes(b'earlier monitor counts: 28 31 27\n')
+    before, linked_before = _snapshot(source), _snapshot(external)
+
+    # A stopped file-set publication reached its linked folder and replaced a regular member.
+    folder.unlink()
+    shutil.copytree(external, folder)
+    east = folder / 'east.edi'
+    east.write_bytes(east.read_bytes() + b'\n# half-published experiment\n')
+    run = source / '.crysta-write-held-recovery'
+    run.mkdir()
+    recovery = held.rename(run / 'old-1')
+    later = b'uncommitted monitor counts: 91 97 93\n'
+    held.write_bytes(later)
+    (run / 'journal').write_bytes(
+        (
+            'prepared\nfile\t0\t1\texperiments/east.edi\n'
+            'file\t1\t1\tanalysis/beam-monitor.txt\n'
+            f'link\texperiments\t{link_target}\n'
+        ).encode()
+    )
+    with deny_windows_replacement(held):
+        with pytest.raises(OSError, match=r'beam-monitor[.]txt'):
+            held.replace(held.with_suffix('.probe'))
+        with pytest.raises((OSError, RuntimeError, ValueError)) as error:
+            edi.Project.load(source)
+        assert held.name in str(error.value) and run.name in str(error.value), (
+            'A held restoration must name its refused destination and retained earlier copy'
+        )
+        assert (
+            held.read_bytes() == later
+            and recovery.read_bytes() == before[Path('analysis')][Path(held.name)]
+        ), 'The held destination stays complete and the earlier contents stay available for retry'
+        assert folder.is_symlink() and _snapshot(external) == linked_before, (
+            'The first recovery must restore the link and preserve its external target'
+        )
+    project = edi.Project.load(source)
+    assert project.experiments.names == ['east', 'west'] and _snapshot(source) == before, (
+        'A load after release must restore the earlier project and clear the journal'
+    )
+
+
 @pytest.mark.parametrize('external', [True, False], ids=['external-grid-copy', 'cif-in-place'])
 def test_calc_detects_a_changed_input_after_load(tmp_path, monkeypatch, capsys, external):
     source = _powder(tmp_path / 'source')

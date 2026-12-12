@@ -266,6 +266,35 @@ QJsonObject joint_live_slice(const std::string& path, bool d_spacing) {
 }
 
 
+QJsonObject scan_result_publication(const std::string& path, const std::string& action) {
+    auto project = edi::load_project(path);
+    edi_app::ScanSession session(nullptr);
+    const auto analysis = std::filesystem::path(path) / "analysis";
+    std::string error;
+    bool reached = false;
+    if (action == "restore-run") {
+        const auto kept = analysis / ".edi-set-aside" / "earlier-run";
+        reached = std::filesystem::is_regular_file(kept / "scan-run.json");
+        error = session.restoreRunFile(project, kept.string()).toStdString();
+    } else {
+        edi_app::ScanSession::Files taken;
+        error = session.takeFiles(project, taken).toStdString();
+        reached = error.empty() && taken.results.has_value() &&
+                  !std::filesystem::exists(analysis / "results.csv");
+        if (reached && action == "undo-reset") {
+            bool committed = false;
+            error = session.putFiles(project, taken, &committed).toStdString();
+            reached = committed;
+        }
+        if (reached && action == "reset") {
+            reached = std::filesystem::exists(std::filesystem::path(taken.kept) / "results.csv");
+        }
+    }
+    return {{"reached", reached}, {"error", QString::fromStdString(error)},
+            {"results", QString::fromUtf8(contents(path, "analysis/results.csv"))},
+            {"run", QString::fromUtf8(contents(path, "analysis/scan-run.json"))}};
+}
+
 void replace_scan_state(const std::string& path, const char* file) {
     const auto source = std::filesystem::path(path) / "analysis" / file;
     auto temporary = source;

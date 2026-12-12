@@ -86,6 +86,23 @@ int FAULT(symlink)(const char* target, const char* link) {
     return original(target, link);
 }
 
+static void record_move_lock(const char* from, const char* to) {
+    const char* from_path = getenv("EDI_COMMAND_PUBLICATION_OBSERVE_LOCK_FROM");
+    const char* to_path = getenv("EDI_COMMAND_PUBLICATION_OBSERVE_LOCK_TO");
+    const char* lock = getenv("EDI_COMMAND_PUBLICATION_OBSERVE_LOCK_FILE");
+    if (!lock || !((from_path && strcmp(from, from_path) == 0) ||
+                   (to_path && strcmp(to, to_path) == 0))) return;
+    int (*lock_file)(int, int) = REAL(flock);
+    const int fd = open(lock, O_RDONLY);
+    if (fd < 0) {
+        record("result move has no project lock file\n");
+        return;
+    }
+    const int locked = lock_file(fd, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK;
+    close(fd);
+    record(locked ? "result move holds the project lock\n" : "result move lacks the project lock\n");
+}
+
 int FAULT(rename)(const char* from, const char* to) {
     int (*original)(const char*, const char*) = REAL(rename);
     static int fired = 0, restore_failed = 0;
@@ -106,6 +123,12 @@ int FAULT(rename)(const char* from, const char* to) {
         errno = EACCES;
         return -1;
     }
+    const char* recovery = getenv("EDI_COMMAND_PUBLICATION_REFUSE_RECOVERY_FROM");
+    if (recovery && strcmp(from, recovery) == 0) {
+        record("result restoration refused\n");
+        errno = EBUSY;
+        return -1;
+    }
     const char* second = getenv("EDI_COMMAND_PUBLICATION_SECOND");
     if (!fired && second && ends_with(to, second)) {
         fired = 1;
@@ -124,6 +147,7 @@ int FAULT(rename)(const char* from, const char* to) {
     const char* pause_from = getenv("EDI_COMMAND_PUBLICATION_PAUSE_FROM");
     park_writer((pause && strcmp(to, pause) == 0) ||
                 (pause_from && strcmp(from, pause_from) == 0));
+    record_move_lock(from, to);
     const int result = original(from, to);
     const int saved_errno = errno;
     const char* first = getenv("EDI_COMMAND_PUBLICATION_FIRST");
@@ -223,8 +247,10 @@ int FAULT(flock)(int fd, int operation) {
         if (ready && lock_attempts == 1) (void)write(atoi(ready), "c", 1);
         const char* input = getenv("EDI_COMMAND_PUBLICATION_EDIT_INPUT");
         const char* revision = getenv("EDI_COMMAND_PUBLICATION_INPUT_REVISION");
-        // Calc acquires this lock to load the project, then again to publish its results.
-        if (input && revision && lock_attempts == 2) {
+        // The source is acquired twice for an in-place calc and again for a fresh copy.
+        const char* edit_at = getenv("EDI_COMMAND_PUBLICATION_EDIT_AT_LOCK");
+        const unsigned publication = edit_at ? (unsigned)atoi(edit_at) : 2;
+        if (input && revision && lock_attempts == publication) {
             int (*move)(const char*, const char*) = REAL(rename);
             if (move(revision, input) == 0) record("input replaced at publication lock\n");
         }
