@@ -10,6 +10,12 @@ import edi
 import pytest
 from edi import __main__ as cli
 
+from tests.fixtures.project_output import command_publication
+from tests.fixtures.project_output.command_publication import (
+    invoke,
+    python_calc,
+    refuse_second_calc_document,
+)
 from tests.system.py.test_calc_output_snapshot import (
     BANK,
     CELL,
@@ -27,6 +33,7 @@ from tests.system.py.test_command_publication import (
     magnetic_command,
 )
 
+command_fault = command_publication.command_fault
 PUBLICATION_ERROR = 'test publication refused'
 
 
@@ -184,7 +191,7 @@ def test_calc_copy_keeps_the_inputs_used_for_its_series(tmp_path, monkeypatch, c
 
 
 @pytest.mark.parametrize('linked', [False, True], ids=['ordinary', 'linked'])
-def test_refused_python_calc_preserves_the_whole_project(tmp_path, monkeypatch, capsys, linked):
+def test_refused_python_calc_preserves_the_whole_project(tmp_path, command_fault, linked):
     source = _powder(tmp_path / 'source', banks=('east', 'west'))
     control = shutil.copytree(source, tmp_path / 'control')
     external = tmp_path / 'shared'
@@ -196,26 +203,13 @@ def test_refused_python_calc_preserves_the_whole_project(tmp_path, monkeypatch, 
     backup = (external if linked else source / 'experiments') / 'east.edi.old'
     backup.write_bytes(b'Another calculation still owns this recovery copy\n')
     before, external_before = _snapshot(source), _snapshot(external)
-    assert cli.main(['calc', str(control)]) == 0 and all(
+    result = invoke(python_calc(control))
+    assert result.returncode == 0 and all(
         _series(control / f'experiments/{name}.edi') == [(i, x, 5) for i, x in enumerate(GRID, 1)]
         for name in ('east', 'west')
     ), 'The authored powder control must calculate both documents'
-    capsys.readouterr()
-    replace = Path.replace
-    refused = []
-
-    def reject_second(path, destination):
-        destination = Path(destination)
-        if destination == source / 'experiments/west.edi' and not refused:
-            refused.append(path)
-            raise PermissionError(errno.EACCES, PUBLICATION_ERROR, str(destination))
-        return replace(path, destination)
-
-    monkeypatch.setattr(Path, 'replace', reject_second)
-    code = cli.main(['calc', str(source), '--report', 'machine'])
-    report = capsys.readouterr()
-    assert refused, 'The second experiment update must reach its filesystem refusal'
-    assert code != 0 and machine_records(report.out) == ['error'], (
+    result = refuse_second_calc_document(source, command_fault, tmp_path / 'receipt')
+    assert result.returncode != 0 and machine_records(result.stdout) == ['error'], (
         'A refused batch must produce exactly one failed terminal record'
     )
     assert (_snapshot(source), _snapshot(external)) == (before, external_before), (

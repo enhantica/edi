@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -112,6 +113,9 @@ int FAULT(rename)(const char* from, const char* to) {
     }
     const int result = original(from, to);
     const int saved_errno = errno;
+    const char* first = getenv("EDI_COMMAND_PUBLICATION_FIRST");
+    if (result == 0 && !fired && first && ends_with(to, first))
+        record("first experiment replaced\n");
     const char* read_only = getenv("EDI_COMMAND_PUBLICATION_READ_ONLY");
     if (result == 0 && scan_saved && read_only &&
         strncmp(to, read_only, strlen(read_only)) == 0 &&
@@ -194,6 +198,19 @@ int FAULT(close)(int fd) {
     return result;
 }
 
+int FAULT(flock)(int fd, int operation) {
+    int (*original)(int, int) = REAL(flock);
+    const char* project = getenv("EDI_COMMAND_PUBLICATION_CONTENDER_PROJECT");
+    struct stat target, handle;
+    if (project && (operation & (LOCK_EX | LOCK_SH)) && stat(project, &target) == 0 &&
+        fstat(fd, &handle) == 0 && target.st_dev == handle.st_dev && target.st_ino == handle.st_ino) {
+        const int ready = atoi(getenv("EDI_COMMAND_PUBLICATION_CONTENDER_FD"));
+        (void)write(ready, "c", 1);
+    }
+    return original(fd, operation);
+}
+
+INTERPOSE(flock)
 INTERPOSE(rename)
 INTERPOSE(close)
 INTERPOSE(mkdir)
