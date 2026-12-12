@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Pinned gui-components copy; its title takes the title text role (ADR-0140).
+// Pinned gui-components copy; its title takes the title text role (ADR-0140), and its menu items show while the box is
+// enabled (the base asked for a readOnly the box does not have).
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls
@@ -80,7 +81,7 @@ EaElements.ComboBox {
         color: EaStyle.Colors.textTitle
 
         font.bold: false
-        font.pixelSize: EaStyle.Colors.textMinorPixelSize
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
         text: control.shortPrettyName
     }
     // Title
@@ -133,7 +134,7 @@ EaElements.ComboBox {
                     text: 'error'
                 }
                 EaElements.Label {
-                    visible: control.fittable && !control.readOnly
+                    visible: control.fittable && control.enabled
                     color: EaStyle.Colors.themeForegroundMinor
                     text: 'vary'
                 }
@@ -156,7 +157,7 @@ EaElements.ComboBox {
                 }
                 EaElements.CheckBox {
                     id: fitCheckBox
-                    visible: control.fittable && !control.readOnly
+                    visible: control.fittable && control.enabled
                     padding: 0
                     checked: control.fit
                 }

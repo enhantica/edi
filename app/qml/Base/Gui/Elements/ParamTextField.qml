@@ -69,7 +69,7 @@ EaElements.TextField {
         color: EaStyle.Colors.textTitle
 
         font.bold: false
-        font.pixelSize: EaStyle.Colors.textMinorPixelSize
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
         text: control.shortPrettyName
     }
     // Title
@@ -85,7 +85,7 @@ EaElements.TextField {
         rightPadding: EaStyle.Sizes.fontPixelSize * 0.75
 
         font.family: control.font.family
-        font.pixelSize: EaStyle.Colors.textMinorPixelSize
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
         font.bold: false
         color: EaStyle.Colors.textUnits
 
@@ -101,6 +101,6 @@ EaElements.TextField {
     FontMetrics {
         id: unitsMetrics
         font.family: control.font.family
-        font.pixelSize: EaStyle.Colors.textMinorPixelSize
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
     }
 }

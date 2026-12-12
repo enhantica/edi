@@ -16,7 +16,8 @@ proposals on the app's own pages and chose option D on 2026-12-11.
 ## Decision
 
 1. **One set of roles.** `EaStyle.Colors` has the roles, one value per theme, each with its light and dark values
-   side by side (`lightText`, `darkText`) so a figure drawn for print takes the light ones in any theme:
+   side by side (`lightText`, `darkText`) so a figure drawn for print takes the light ones in any theme; their two
+   sizes are `EaStyle.Sizes.textPixelSize` and `textMinorPixelSize`, beside the font size they follow:
 
    | role | light | dark | size |
    |---|---|---|---|

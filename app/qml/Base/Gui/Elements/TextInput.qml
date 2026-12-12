@@ -61,7 +61,7 @@ T.TextField {
         height: control.height - (control.topPadding + control.bottomPadding)
         text: control.placeholderText
         font.family: control.font.family
-        font.pixelSize: EaStyle.Colors.textMinorPixelSize
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
         color: control.placeholderTextColor
         verticalAlignment: control.verticalAlignment
         elide: Text.ElideRight

@@ -72,10 +72,7 @@ QtObject {
     property color textOnColour: textRoles.onColour
     property color textOnAccent: textRoles.onAccent
     property color textOnFill: textRoles.onFill
-    // The sizes of the roles: primary, editable, read-only and status text at the font's size (14 px), titles, units,
-    // placeholders, s.u. and hints one size smaller (13 px).
-    readonly property int textPixelSize: Sizes.fontPixelSize
-    readonly property int textMinorPixelSize: Math.round(Sizes.fontPixelSize * 0.9)
+    // The roles' sizes are EaStyle.Sizes.textPixelSize and textMinorPixelSize.
 
     property color themeAccent: isDarkPalette ? "#4ec1ef": "#00a3e3"
     property color themeAccentMinor: isDarkPalette ? "#4d9dbd" : "#8ad6ed"
