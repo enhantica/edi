@@ -484,6 +484,11 @@ std::shared_ptr<void> lock_projects(const std::vector<std::string>& roots);
 /// `check_previous` runs on the earlier folder once it is aside and throws to put it back. Throws.
 void publish_folder(const std::string& staged, const std::string& root,
                     const std::function<void(const std::string&)>& check_previous = {});
+/// ADR-0137: replaces every (file, text) of `files` and takes away every file of `removed` that is there, inside the
+/// project folder `root`, as one journalled write set under the project's lock: all of it or none, and a stop leaves
+/// what the next load settles. Throws.
+void change_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
+                          const std::vector<std::string>& removed);
 /// ADR-0137: moves the project folder at `root` aside under crysta's folder-swap journal, for a caller that then puts
 /// a new folder at `root` in one move, the lock held by the caller. Dropping the result before finish_project_aside
 /// puts the earlier folder back when nothing is at `root`; a stop leaves it for the next lock holder. Throws.
@@ -495,6 +500,8 @@ void finish_project_aside(const std::shared_ptr<void>& aside);
 void recover_project_writes(const std::string& root);
 bool write_staged_scan_file(const Project& project, const std::filesystem::path& path,
                             const std::string& text, SavedScanFile kind);
+/// The bytes write_staged_scan_file writes for `text`, for a writer putting them through a write set.
+std::string scan_file_text(const Project& project, const std::string& text, SavedScanFile kind);
 // The fit's agreement records (each bank's, its phases' and every bank's together) recomputed by crysta from the
 // project's values, with due background estimates deferred, as a save that adopted rounded values keeps them. A project
 // holding no fit result, or one crysta cannot calculate, is left as it is.

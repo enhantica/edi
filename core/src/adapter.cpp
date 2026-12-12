@@ -8968,6 +8968,11 @@ void publish_folder(const std::string& staged, const std::string& root,
     });
 }
 
+void change_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
+                          const std::vector<std::string>& removed) {
+    crysta::output::change_files(root, files, removed);
+}
+
 std::shared_ptr<void> set_project_aside(const std::string& root) {
     auto swap = std::make_shared<crysta::output::FolderSwap>(std::filesystem::path(root));
     swap->set_aside();
@@ -8990,6 +8995,14 @@ bool write_staged_scan_file(const Project& model, const std::filesystem::path& p
             path, crysta::canonical_saved_scan_csv(*saved->native, kind == SavedScanFile::BankResults, text));
     }
     return crysta::output::write_temporary_file(path, text);
+}
+
+std::string scan_file_text(const Project& model, const std::string& text, SavedScanFile kind) {
+    const auto& saved = model.link()->saved_scan_names;
+    if (saved && kind != SavedScanFile::Other) {
+        return crysta::canonical_saved_scan_csv(*saved->native, kind == SavedScanFile::BankResults, text);
+    }
+    return text;
 }
 
 void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,
