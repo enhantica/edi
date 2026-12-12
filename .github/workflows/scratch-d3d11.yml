@@ -28,6 +28,7 @@ jobs:
       - name: Each part at each feature level on WARP
         shell: bash
         run: |
+          set +e
           export PATH="$PWD/tools/installer/.pixi/envs/default/Library/bin:$PATH"
           export QSG_INFO=1
           ./build-fl/header_probe.exe

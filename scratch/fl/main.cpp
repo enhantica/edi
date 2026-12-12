@@ -139,6 +139,7 @@ int main(int argc, char** argv) {
     }
     view.setGraphicsDevice(QQuickGraphicsDevice::fromAdapter(luid.LowPart, luid.HighPart, level));
     view.rootContext()->setContextProperty("part", part);
+    view.setResizeMode(QQuickView::SizeRootObjectToView);
     view.setSource(QUrl("qrc:/scene.qml"));
     view.resize(800, 600);
     view.show();
