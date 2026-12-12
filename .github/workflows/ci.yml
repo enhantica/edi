@@ -221,8 +221,8 @@ jobs:
   sdk-linux:
     timeout-minutes: 76
     name: crysta SDK ready · Linux
-    if: ${{ needs.changes.outputs.mode != 'replay' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    needs: changes
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.changes.outputs.mode != 'replay' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    needs: [changes, lint]
     runs-on: *linux
     env:
       SDK_PLATFORM: linux-64
@@ -239,8 +239,8 @@ jobs:
   sdk-macos:
     timeout-minutes: 228
     name: crysta SDK ready · macOS
-    if: ${{ (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    needs: changes
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    needs: [changes, lint]
     runs-on: *linux
     env:
       SDK_PLATFORM: osx-arm64
@@ -249,8 +249,8 @@ jobs:
   sdk-windows:
     timeout-minutes: 113
     name: crysta SDK ready · Windows
-    if: ${{ (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    needs: changes
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    needs: [changes, lint]
     runs-on: *linux
     env:
       SDK_PLATFORM: win-64
@@ -316,9 +316,9 @@ jobs:
   build-linux:
     timeout-minutes: 110
     name: build · Linux
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.sdk-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.sdk-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
-    needs: [changes, sdk-linux]
+    needs: [changes, sdk-linux, lint]
     outputs:
       app_attempt: ${{ steps.app-artifact.outputs.attempt }}
     env:
@@ -1010,10 +1010,10 @@ jobs:
 
   moc-linux:
     name: moc · Linux
-    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.sdk-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.mode == 'full' && needs.sdk-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     timeout-minutes: 100
     environment: crysta-sdk
-    needs: [changes, sdk-linux]
+    needs: [changes, sdk-linux, lint]
     runs-on: *linux
     outputs:
       artifact: ${{ steps.pack.outputs.artifact }}
@@ -1193,9 +1193,9 @@ jobs:
   build-macos:
     timeout-minutes: 165
     name: build · macOS
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.sdk-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.sdk-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
-    needs: [changes, sdk-macos]
+    needs: [changes, sdk-macos, lint]
     outputs:
       app_attempt: ${{ steps.app-artifact.outputs.attempt }}
     env:
@@ -1262,10 +1262,10 @@ jobs:
 
   moc-macos:
     name: moc · macOS
-    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.sdk-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.mode == 'full' && needs.sdk-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     timeout-minutes: 100
     environment: crysta-sdk
-    needs: [changes, sdk-macos]
+    needs: [changes, sdk-macos, lint]
     runs-on: *macos
     outputs:
       artifact: ${{ steps.pack.outputs.artifact }}
@@ -1788,9 +1788,9 @@ jobs:
   build-windows:
     timeout-minutes: 99
     name: build · Windows
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.sdk-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.sdk-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
-    needs: [changes, sdk-windows]
+    needs: [changes, sdk-windows, lint]
     outputs:
       app_attempt: ${{ steps.windows-build.outputs.app_attempt }}
     env:
