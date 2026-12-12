@@ -29,6 +29,7 @@
 
 ## 🔄 Changed
 
+- Magnetic patterns calculate faster by skipping reflections too weak to matter, with a limit you can set or read from a FullProf .pcr. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Follow short tutorials, most with Python and command-line versions, and use desktop for assistant lessons. `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
 - Explore the interface in three shorter tours. `desktop` `web` <!-- interfaces: desktop,web -->
 - New icons span the app, docs and reports, with compact icon-only tabs and Solid, Light or Technical styles. `desktop` `web` <!-- interfaces: desktop,web -->

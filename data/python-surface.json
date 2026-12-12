@@ -3594,6 +3594,33 @@
      "reason": "C",
      "verdict": "public"
     },
+    "magnetic_d_min": {
+     "need": {
+      "by": "deviation",
+      "ref": "D113",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "magnetic_d_min_mode": {
+     "need": {
+      "by": "deviation",
+      "ref": "D113",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "magnetic_reflections": {
+     "need": {
+      "by": "deviation",
+      "ref": "D113",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "parameters": {
      "need": {
       "by": "counterpart",
@@ -9774,6 +9801,9 @@
    "members": [
     "enabled",
     "extinction",
+    "magnetic_d_min",
+    "magnetic_d_min_mode",
+    "magnetic_reflections",
     "parameters",
     "scale",
     "structure_id",

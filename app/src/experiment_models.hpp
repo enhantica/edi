@@ -372,6 +372,37 @@ std::string next_link_target(const edi::Project& project, const edi::ExperimentB
 // The project's structures by canonical key, in project order: a structure's place is its colour.
 QStringList structure_keys(const edi::Project& project);
 
+// The Extra group Magnetic reflections: one row per linked structure with magnetic moments. Roles `structureId`,
+// `colorIndex` (the structure's colour), `mode` ("auto", "manual" or "full") and `minD`, the lower d in use in Å: the
+// one crysta derives from the magnetic form factors with auto, the typed one with manual, and the smallest d of the
+// measured range when nothing is left out (always with full); undefined before a calculation. `limited` says whether
+// anything is left out. Choosing manual starts from the derived d, in the same undo step.
+class MagneticReflectionListModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to an experiment")
+
+   public:
+    MagneticReflectionListModel(edi::Project& project, edi::ExperimentBase& experiment, ProjectEditor& editor,
+                                QObject* parent);
+    void sync();
+    Q_INVOKABLE bool setMode(int row, const QString& mode);
+    Q_INVOKABLE bool setMinD(int row, double d);
+
+   protected:
+    bool setRole(int row, const QString& role, const QVariant& value) override {
+        return role == QLatin1String("mode")   ? setMode(row, value.toString())
+               : role == QLatin1String("minD") ? setMinD(row, value.toDouble())
+                                               : false;
+    }
+
+   private:
+    edi::LinkedStructure* linkAt(int row) const;
+    edi::Project& project_;
+    edi::ExperimentBase& experiment_;
+    ProjectEditor& editor_;
+};
+
 // The experiment's linked structures (phases): roles `structureId`, `scale` (ParameterItem), `enabled`,
 // `colorIndex` (the structure's place in the project, its colour) and `weightFraction`, the read-only
 // Hill-Howard weight fraction as a map of `value` and `uncertainty` (exactly 1 for a single enabled structure, empty

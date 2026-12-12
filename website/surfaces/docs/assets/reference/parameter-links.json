@@ -313,6 +313,8 @@
   "linked_structure.structure_id": "physics/parameters/#linked-structure-structure-id",
   "linked_structure.enabled": "physics/parameters/#linked-structure-enabled",
   "linked_structure.weight_fraction": "physics/parameters/#linked-structure-weight-fraction",
+  "linked_structure.magnetic_d_min_mode": "physics/parameters/#linked-structure-magnetic-d-min-mode",
+  "linked_structure.magnetic_d_min": "physics/parameters/#linked-structure-magnetic-d-min",
   "preferred_orientation.structure_id": "physics/parameters/#preferred-orientation-structure-id",
   "preferred_orientation.index_h": "physics/parameters/#preferred-orientation-index-h",
   "preferred_orientation.index_k": "physics/parameters/#preferred-orientation-index-k",

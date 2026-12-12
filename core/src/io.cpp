@@ -1114,7 +1114,7 @@ const std::set<std::string>& known_covered_tags() {
         "_background_estimate.width",
         // _linked_structure
         "_linked_structure.enabled", "_linked_structure.extinction", "_linked_structure.fixed_peak_profile",
-        "_linked_structure.scale",
+        "_linked_structure.magnetic_d_min", "_linked_structure.magnetic_d_min_mode", "_linked_structure.scale",
         "_linked_structure.structure_id",
         // The derived Hill-Howard weight fraction crysta's writer adds: never read back.
         "_linked_structure.weight_fraction",
@@ -2959,6 +2959,30 @@ std::vector<std::shared_ptr<LinkedStructure>> read_linked_structures(const Block
                 fail_schema(where, "invalid-fixed-peak-profile", error.what());
             }
         }
+        // The magnetic d limit: automatic unless the row says manual, with its d in Å, or full, with no limit.
+        if (linked->column("_linked_structure.magnetic_d_min_mode") >= 0) {
+            const std::string mode = loop_cell(*linked, row, "_linked_structure.magnetic_d_min_mode", where);
+            if (mode != "auto" && mode != "manual" && mode != "full" && mode != "." && mode != "?") {
+                fail_schema(where, "invalid-magnetic-d-min-mode",
+                            "_linked_structure.magnetic_d_min_mode is '" + mode + "', expected auto, manual or full");
+            }
+            link->magnetic_d_min_mode = std::string(mode == "." || mode == "?" ? "auto" : mode);
+        }
+        if (linked->column("_linked_structure.magnetic_d_min") >= 0) {
+            const std::string token = loop_cell(*linked, row, "_linked_structure.magnetic_d_min", where);
+            if (token != "." && token != "?") {
+                const double d = parse_parameter(token, where).value;
+                if (!std::isfinite(d) || d <= 0.0) {
+                    fail_schema(where, "invalid-magnetic-d-min",
+                                "_linked_structure.magnetic_d_min is '" + token + "', expected a positive d in Å");
+                }
+                link->magnetic_d_min = d;
+            }
+        }
+        if (link->magnetic_d_min_mode.value() == "manual" && !link->magnetic_d_min.get()) {
+            fail_schema(where, "invalid-magnetic-d-min",
+                        "a manual _linked_structure.magnetic_d_min_mode needs _linked_structure.magnetic_d_min");
+        }
         // A time-of-flight phase's Sabine extinction; `.` or `?` declares none.
         if (linked->column(spec::linked_structure_extinction.edi_names[0]) >= 0) {
             const std::string token =
@@ -3174,6 +3198,13 @@ BraggPdExperiment single_crystal_from_block(const Block& block, const std::strin
         experiment.linked_structures.assign(read_linked_structures(block, where));
     } catch (const std::invalid_argument& error) {
         fail_domain(where, "duplicate-id", error.what());
+    }
+    // The magnetic d limit is a powder pattern's: a single crystal lists its measured reflections.
+    for (const auto& link : experiment.linked_structures) {
+        if (link->magnetic_d_min_mode.value() != "auto") {
+            fail_schema(where, "invalid-magnetic-d-min-mode",
+                        "_linked_structure.magnetic_d_min_mode applies to powder patterns, not to a single crystal");
+        }
     }
     // A single crystal without reflection rows (no `_refln` loop, or one without rows) is data-free, as a powder
     // one that declares no measured column is; loading its reflections makes it measured. A data-free
