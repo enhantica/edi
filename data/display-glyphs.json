@@ -542,6 +542,7 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/qml/Pages/Structure/AppearanceGroup.qml",
+    "app/qml/Pages/Structure/BondRulesGroup.qml",
     "app/qml/Pages/Structure/DistortionModesGroup.qml",
     "app/qml/Pages/Structure/PolyhedraGroup.qml",
     "app/qml/Pages/Structure/RotationalModesGroup.qml",
