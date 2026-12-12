@@ -73,7 +73,7 @@ Column {
                     "units": Session.units("geom.bond_distance_inc")
                 })
 
-            ToolTip.text: Session.tooltip("geom.bond_distance_inc")
+            ToolTip.text: Session.tooltip("geom.bond_distance_inc") + "\n" + Session.description("geom.bond_distance_inc")
 
             function commit() {
                 if (group.structure)

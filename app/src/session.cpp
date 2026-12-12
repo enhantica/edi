@@ -3741,6 +3741,10 @@ QString Session::tooltip(const QString& uid, const QString& variant) const {
     return from_bridge([&] { return edi::shown_label(uid.toStdString(), variant.toStdString()) + ": " + edi::edi_name(uid.toStdString()); });
 }
 
+QString Session::description(const QString& uid) const {
+    return from_bridge([&] { return edi::shown_description(uid.toStdString()); });
+}
+
 QString Session::optionLabel(const QString& uid, const QString& token) const {
     return from_bridge([&] { return edi::option_label(uid.toStdString(), token.toStdString()); }, token);
 }

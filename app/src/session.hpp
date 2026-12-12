@@ -397,6 +397,8 @@ class Session : public QObject {
     Q_INVOKABLE QString irrepLabel(const QString& irrep) const;
     Q_INVOKABLE QString units(const QString& uid, const QString& variant = QString()) const;
     Q_INVOKABLE QString tooltip(const QString& uid, const QString& variant = QString()) const;
+    // The dictionary's description of the item, for a tooltip that explains more than the name.
+    Q_INVOKABLE QString description(const QString& uid) const;
     Q_INVOKABLE QString optionLabel(const QString& uid, const QString& token) const;
     Q_INVOKABLE QString optionTooltip(const QString& uid, const QString& token) const;
     Q_INVOKABLE QUrl documentationUrl(const QString& uid) const;
