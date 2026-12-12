@@ -38,11 +38,11 @@ void restore(const std::vector<Wanted>& wanted, const Done& done);
 // stays for this session only.
 void publish(const std::vector<Wanted>& entries, const Done& done);
 // Removes every kept entry no tab holds and `keep` does not name.
-void clear(const std::vector<std::string>& keep);
+void clear(const std::vector<std::string>& keep, const std::function<void()>& done = {});
 // The bytes `clear(keep)` would remove, to `done`: 0 outside the browser or without its storage.
 void measure(const std::vector<std::string>& keep, const std::function<void(qint64)>& done);
 // Holds the kept entries to their limit, least recently used first, never one a live tab holds.
-void evict();
+void evict(const std::function<void()>& done = {});
 
 }  // namespace edi_app::web_data_cache
 

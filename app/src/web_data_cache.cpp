@@ -728,7 +728,11 @@ void publish(const std::vector<Wanted>& wanted, const Done& done) {
         });
 }
 
-void clear(const std::vector<std::string>& keep) { run("clear", {{"keep", strings(keep)}}, nullptr); }
+void clear(const std::vector<std::string>& keep, const std::function<void()>& done) {
+    run("clear", {{"keep", strings(keep)}}, [done](const QJsonObject&) {
+        if (done) done();
+    });
+}
 
 void measure(const std::vector<std::string>& keep, const std::function<void(qint64)>& done) {
     run("measure", {{"keep", strings(keep)}}, [done](const QJsonObject& answer) {
@@ -736,7 +740,11 @@ void measure(const std::vector<std::string>& keep, const std::function<void(qint
     });
 }
 
-void evict() { run("evict", {}, nullptr); }
+void evict(const std::function<void()>& done) {
+    run("evict", {}, [done](const QJsonObject&) {
+        if (done) done();
+    });
+}
 
 }  // namespace edi_app::web_data_cache
 
@@ -751,11 +759,15 @@ void restore(const std::vector<Wanted>&, const Done& done) {
 void publish(const std::vector<Wanted>&, const Done& done) {
     if (done) done({});
 }
-void clear(const std::vector<std::string>&) {}
+void clear(const std::vector<std::string>&, const std::function<void()>& done) {
+    if (done) done();
+}
 void measure(const std::vector<std::string>&, const std::function<void(qint64)>& done) {
     if (done) done(0);
 }
-void evict() {}
+void evict(const std::function<void()>& done) {
+    if (done) done();
+}
 
 }  // namespace edi_app::web_data_cache
 
