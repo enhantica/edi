@@ -348,6 +348,54 @@ def test_rasx_omega_scan_is_refused(tmp_path):
     refused(write(tmp_path, 'omega.rasx', archive), 'rigaku', r'\bOmega\b')
 
 
+@pytest.mark.parametrize('layout', ['ras', 'rasx'])
+@pytest.mark.parametrize('wave', ['Ka', 'Ka1'])
+def test_rigaku_wave_type_decides_the_second_line(tmp_path, layout, wave):
+    # The real files state the beam: MEAS_COND_XG_WAVE_TYPE in RAS, XrayGenerator/WaveType in
+    # RASX, Ka (both lines) or Ka1 (a monochromated beam). Neither states a Kalpha2 share.
+    if layout == 'ras':
+        contents = ras([{'rows': RAS_COUNTS, 'header': {'MEAS_COND_XG_WAVE_TYPE': wave}}])
+    else:
+        contents = rasx([{'rows': RAS_COUNTS, 'wave_type': wave}])
+    loaded = experiment(write(tmp_path, f'beam.{layout}', contents))
+    first, second, share = wavelengths(loaded)
+    assert first == pytest.approx(1.540593, rel=1e-9), 'Kalpha1 from the file is the wavelength'
+    if wave == 'Ka1':
+        assert share == 0, 'A Ka1 beam gives no Kalpha2 contribution'
+    else:
+        assert second == pytest.approx(1.544414, rel=1e-9), (
+            'Kalpha2 from the file is the second line'
+        )
+        assert share > 0, 'A Ka beam carries its Kalpha2 line'
+
+
+# Axis keys as a real RAS file writes them: the _INTERNAL name, then the name, then the position.
+def _ras_axes(omega):
+    return {
+        'MEAS_COND_AXIS_NAME_INTERNAL-3': 'Omega',
+        'MEAS_COND_AXIS_NAME_INTERNAL-4': 'TwoThetaTheta',
+        'MEAS_COND_AXIS_NAME-3': 'Omega',
+        'MEAS_COND_AXIS_NAME-4': 'TwoThetaTheta',
+        'MEAS_COND_AXIS_POSITION-3': omega,
+        'MEAS_COND_AXIS_POSITION-4': '36.1024',
+    }
+
+
+def test_ras_map_with_internal_axis_keys_is_refused(tmp_path):
+    scans = [
+        {'rows': RAS_COUNTS, 'header': _ras_axes(f'{18.0512 + k * 0.5:.4f}')} for k in range(3)
+    ]
+    refused(write(tmp_path, 'map.ras', ras(scans)), 'rigaku', r'map|Omega|reciprocal')
+
+
+def test_ras_scans_at_the_same_fixed_axes_stay_datasets(tmp_path):
+    scans = [{'rows': RAS_COUNTS, 'header': _ras_axes('18.0512')} for _ in range(2)]
+    loaded = datasets(write(tmp_path, 'repeat.ras', ras(scans)))
+    assert len(loaded) == 2, 'Repeated 2theta scans at the same omega, chi and phi are datasets'
+    for item in loaded:
+        assert_rows(rows(item), ((20, 400, 20), (20.02, 361, 19), (20.04, 324, 18)))
+
+
 def test_damaged_rasx_is_refused(tmp_path):
     archive = rasx([{'rows': RAS_COUNTS}])
     refused(write(tmp_path, 'cut.rasx', archive[: len(archive) // 2]), 'rigaku')
@@ -420,6 +468,23 @@ def test_ill_ins5_listed_uncertainties(tmp_path):
     assert_rows(
         rows(loaded), tuple(zip([20 + i * 0.05 for i in range(12)], values, sigmas, strict=True))
     )
+
+
+# Monitors 12000 and 3000: c = 4 by the linear ratio (ADR-0138 point 19, after FullProf's own fit
+# of maghem.dat), 16 by WinPLOTR's square. The intensities are kept as given.
+def test_ill_ins6_unequal_monitors_scale_the_uncertainty_by_their_ratio(tmp_path):
+    pairs = [(1, 100), (4, 81), (2, 50)]
+    file = write(tmp_path, 'd2b.dat', ill_ins6(5.0, 0.05, pairs, monitors=(12000.0, 3000.0)))
+    # sigma = sqrt(y c / w): sqrt(400), sqrt(81), sqrt(100); the square would give 40, 18, 20.
+    assert_rows(rows(experiment(file, NEUTRON)), ((5, 100, 20), (5.05, 81, 9), (5.1, 50, 10)))
+
+
+def test_ill_ins5_unequal_monitors_scale_the_uncertainty_by_their_ratio(tmp_path):
+    file = write(
+        tmp_path, 'd1a5.dat', ill_ins5(20.0, 0.5, [25.0, 9.0], monitors=(12000.0, 3000.0))
+    )
+    # sigma = sqrt(y c): sqrt(100) = 10 and sqrt(36) = 6; the square would give 20 and 12.
+    assert_rows(rows(experiment(file, NEUTRON)), ((20, 25, 10), (20.5, 9, 6)))
 
 
 def test_column_dat_file_loads_as_before(tmp_path):

@@ -150,17 +150,25 @@ RASX_DEFAULTS = {
 
 def _rasx_conditions(scan):
     info = {**RASX_DEFAULTS, **scan.get('scan', {})}
+    wave = scan.get('wave_type')
+    wave_type = '' if wave is None else f'<WaveType>{wave}</WaveType>'
     fields = ''.join(f'<{key}>{value}</{key}>' for key, value in info.items() if value is not None)
     return (
         '﻿<?xml version="1.0" encoding="utf-8"?>\r\n'
         '<MeasurementConditions><GeneralInformation>'
         f'<SampleName>{scan.get("sample", "made up")}</SampleName></GeneralInformation>'
         '<HardwareConfig><XrayGenerator><TargetName>Cu</TargetName>'
+        f'{wave_type}'
         f'<WavelengthKalpha1>{scan.get("alpha1", "1.540593")}</WavelengthKalpha1>'
         f'<WavelengthKalpha2>{scan.get("alpha2", "1.544414")}</WavelengthKalpha2>'
         '</XrayGenerator></HardwareConfig>'
         f'<ScanInformation>{fields}</ScanInformation></MeasurementConditions>'
     ).encode()
+
+
+def _member(name):
+    # A fixed time keeps the archive's bytes the same on every run.
+    return zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
 
 
 def rasx(scans, *, numbers=None, drop=()):
@@ -169,7 +177,7 @@ def rasx(scans, *, numbers=None, drop=()):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
         root = ''.join(f'<Data{k} Type="Profile" />' for k in numbers)
-        archive.writestr('root.xml', f'﻿<Root Version="1.1.0.0">{root}</Root>')
+        archive.writestr(_member('root.xml'), f'﻿<Root Version="1.1.0.0">{root}</Root>')
         for k, scan in zip(numbers, scans, strict=True):
             profile = ''.join(
                 '\t'.join(
@@ -184,17 +192,18 @@ def rasx(scans, *, numbers=None, drop=()):
             }
             for name, data in members.items():
                 if name not in drop:
-                    archive.writestr(name, data)
+                    archive.writestr(_member(name), data)
     return buffer.getvalue()
 
 
 def stoe_raw(start, step, counts, *, points=None, end=None, magic=b'RAW_1.06Powdat', blocks=None):
     """A STOE RAW_1.06Powdat file of one range: a 2048-byte file header, then a 512-byte
     range header at 2048 (u16 points at +34, f32 start +44, end +52, step +60) and i32
-    counts. Byte 496 holds the range's size in 512-byte blocks, header included."""
+    counts. Byte 496 holds the size of the range's data in 512-byte blocks, rounded up and
+    without the range header, as the real file has it (5404 points of 4 bytes, 43 blocks)."""
     points = len(counts) if points is None else points
     end = start + (points - 1) * step if end is None else end
-    size = 512 + 4 * len(counts)
+    size = 4 * len(counts)
     head = bytearray(2048)
     head[: len(magic)] = magic
     head[16:31] = b'12-Dec-26 10:00'
