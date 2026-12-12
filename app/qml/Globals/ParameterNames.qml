@@ -252,6 +252,6 @@ QtObject {
         if (!item)
             return fallback;
         const row = item.rowLabel !== "" ? item.rowLabel + " " : "";
-        return `${row}${item.shortName} · ${item.fullName}`;
+        return `${row}${item.tableName} · ${item.fullName}`;
     }
 }

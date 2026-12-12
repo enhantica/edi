@@ -69,12 +69,14 @@ EaElements.ParamComboBox {
     // Without a short form of its own, a name with abbreviations in brackets ("... (TCH) + ... (FCJ)") shortens to them.
     readonly property string bracketForm: (currentText.match(/\(([^()]+)\)/g) ?? []).map(part => part.slice(1, -1)).join(" + ")
     readonly property string shortForm: (shortForms[token] ?? "") !== "" ? shortForms[token] : registryShortForm !== "" ? registryShortForm : bracketForm
-    displayText: showsResolved ? `${currentText} <font color="${EaStyle.Colors.themeForegroundDisabled}">· ${greyText}</font>` : choiceMetrics.advanceWidth > textRoom && shortForm !== "" ? shortForm : currentText
+    displayText: showsResolved ? `${currentText} <span style="color: ${EaStyle.Colors.textSecondary}; font-size: ${EaStyle.Sizes.textMinorPixelSize}px">· ${greyText}</span>` : choiceMetrics.advanceWidth > textRoom && shortForm !== "" ? shortForm : currentText
     // Plain text elides at the box's end; rich text (the resolved choice in grey) cannot, and ran into the next box.
     textFormat: showsResolved ? Text.RichText : Text.PlainText
     elide: Text.ElideRight
     valueRole: "token"
     enabled: writable && options !== null && options.count > 0
+    // A selector that cannot be written (Facility, Instrument) shows its choice as a read-only value, not as disabled.
+    foregroundColor: !writable && options !== null && options.count > 0 ? EaStyle.Colors.textReadOnly : _foregroundColor()
     currentIndex: options && options.revision >= 0 ? options.indexOf(token) : -1
     // Why the selector is disabled and what enables it, shown instead of its help while it is.
     property string disabledReason: ""

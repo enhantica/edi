@@ -102,7 +102,7 @@ DataTable {
             elide: Text.ElideRight
             horizontalAlignment: Text.AlignLeft
             text: row.structureId
-            color: row.linkEnabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
+            color: row.linkEnabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.textReadOnly
             ToolTip.text: row.disabledHint
         }
         // A refused choice keeps the old one and says why, as the other selectors do.
@@ -175,8 +175,8 @@ DataTable {
                     inTable: true
                     visible: choice.token !== ""
                     // An import's law shows what it is, never a choice (owner, 2026-12-06).
-                    enabled: row.linkEnabled && !(row.choices[`${choice.modelData}_readonly`] ?? false)
-                    indicator.visible: !(row.choices[`${choice.modelData}_readonly`] ?? false)
+                    readOnly: row.choices[`${choice.modelData}_readonly`] ?? false
+                    enabled: row.linkEnabled && !box.readOnly
                     horizontalAlignment: Text.AlignLeft
                     anchors.verticalCenter: parent.verticalCenter
                     model: choice.allowed !== null ? choice.allowed.map(token => ({

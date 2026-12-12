@@ -44,6 +44,7 @@
 - Tips, help and explanations use the same style throughout the app. `desktop` `web` <!-- interfaces: desktop,web -->
 - Fit reports show magnetic intensities and magnetic reflection ticks. `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
 - Each multi-bank example uses one experiment and keeps each bank’s own calibration and background. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Parameters have new names: a sidebar field shows a word and a symbol (Length a, Gauss U, Size G), the Analysis table a short name without program codes (μR/λ for ABSCOR1, η₀ for Eta0), and a tooltip the full name; every text takes its colour and size from one set of text roles, darker and easier to read in both themes `desktop` `web` <!-- interfaces: desktop,web -->
 
 ## 🐞 Fixed
 

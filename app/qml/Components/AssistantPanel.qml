@@ -406,7 +406,7 @@ Popup {
                         rightPadding: leftPadding
                         // Signed in, it is a pill like Sessions and Usage that names the provider; otherwise the filled
                         // Connect button.
-                        readonly property color labelColor: accountView ? foregroundColor() : !enabled ? EaStyle.Colors.themeForegroundDisabled : "white"
+                        readonly property color labelColor: accountView ? foregroundColor() : !enabled ? EaStyle.Colors.themeForegroundDisabled : EaStyle.Colors.textOnAccent
                         // The filled Connect button takes the theme's accent, as edi's primary actions do; the dark
                         // theme's accent is too light under white text, so it keeps the light one there.
                         readonly property color fillColor: EaStyle.Colors.isDarkPalette ? "#00a3e3" : EaStyle.Colors.themeAccent
@@ -741,7 +741,7 @@ Popup {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: authCancel.text
                                     font: authCancel.font
-                                    color: panel.assistant.state === "connecting" && authCancel.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : authCancel.foregroundColor()
+                                    color: panel.assistant.state === "connecting" && authCancel.enabled ? EaStyle.Colors.textOnFill : authCancel.foregroundColor()
                                 }
                             }
                             onClicked: panel.assistant.cancel()
@@ -1207,6 +1207,7 @@ Popup {
                         }
                         EaComponents.ListViewLabel {
                             elide: Text.ElideRight
+                            marksCurrentRow: true
                             text: sessionRow.index + 1
                             horizontalAlignment: Text.AlignHCenter
                         }

@@ -161,7 +161,8 @@ EaComponents.SideBarColumn {
             }
         }
 
-        // The controls float over the text's top right corner; no row is kept for them (the owner, 2026-11-22).
+        // The controls sit at the frame's top right corner; the text and its scroll bar start below them, so no line runs
+        // under them (the owner, 2026-12-12).
         Item {
             id: textFrame
             anchors.fill: parent
@@ -169,7 +170,7 @@ EaComponents.SideBarColumn {
         Flickable {
             id: textView
             anchors.fill: textFrame
-            anchors.topMargin: AppSizes.textViewPadding
+            anchors.topMargin: controls.height + 2 * AppSizes.textViewPadding
             anchors.bottomMargin: AppSizes.textViewPadding
             anchors.leftMargin: AppSizes.textViewPadding
             anchors.rightMargin: AppSizes.textViewPadding

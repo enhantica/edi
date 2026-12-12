@@ -32,10 +32,10 @@ EaElements.ParamTextField {
     readonly property bool outsideRange: item !== null && item.outsideRange
     readonly property string warningText: refusal !== "" ? refusal : outsideRange ? qsTr("Outside its range, %1 to %2").arg(item.minimum).arg(item.maximum) : item !== null ? item.domainWarning : ""
 
-    // A free value is in the status bar's green, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
+    // A free value is in the fitted text role, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
     // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
     // ADR-0116; the owner, 2026-12-08).
-    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
 
     // The badge after a constrained or shared value: a glyph after the idle text, before the units (ValueBadge).
     readonly property ValueBadge valueBadge: ValueBadge {

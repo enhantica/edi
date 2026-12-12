@@ -164,6 +164,8 @@ in the same change — see `AGENTS.md` §ADRs.
 | [0136](0136-gsas-measured-data-files.md) | GSAS measured data files | Accepted | ✅ | High | Which GSAS layouts are read, what their x and intensity mean, and which files are refused; always copied, never linked |
 | [0137](0137-in-place-project-writes.md) | In-place project writes | Accepted | ✅ | High | Files of one command replaced together or not at all, one writer at a time, through a run folder of its own |
 | [0138](0138-magnetic-reflections-group.md) | Magnetic reflections group | Accepted | ✅ | Medium | An Extra group per linked magnetic structure: Auto shows the d crysta derives from the form factors, Manual takes a typed d; .pcr DLIM imports and exports as Manual |
+| [0139](0139-parameter-names.md) | Parameter names | Accepted | ✅ | Medium | Each fittable parameter's full name (tooltip), Analysis name and sidebar title from one table, app/data/parameter_names.tsv |
+| [0140](0140-text-roles.md) | Text roles | Accepted | ✅ | Medium | Every text takes its colour and size from one set of roles in EaStyle.Colors, one value per theme; a check refuses text colour literals |
 
 New cross-cutting decisions that should also bind crysta are authored as **(shared)** and, once the
 Copier agent-OS template exists (ADR-0004), live in its shared-ADR range so `copier update`

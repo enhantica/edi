@@ -561,8 +561,10 @@ qt_add_resources(edi_app_module "edi_tutorials" PREFIX "/edi/tutorials"
 # collection, which `build_collection.py populate` writes them into.
 qt_add_resources(edi_app_module "edi_documentation_script" PREFIX "/edi/docs"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/docs FILES docs/y2o3-spodi.js)
-# The label registry: every label's long and short forms and icon (Session.labelForms).
-qt_add_resources(edi_app_module "edi_labels" PREFIX "/edi" BASE ${CMAKE_CURRENT_SOURCE_DIR}/data FILES data/labels.tsv)
+# The label registry: every label's long and short forms and icon (Session.labelForms), and the three names of each
+# fittable parameter.
+qt_add_resources(edi_app_module "edi_labels" PREFIX "/edi" BASE ${CMAKE_CURRENT_SOURCE_DIR}/data
+                 FILES data/labels.tsv data/parameter_names.tsv)
 qt_add_resources(edi_app_module "edi_example_metadata" PREFIX "/edi/examples"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/examples FILES ${CMAKE_CURRENT_SOURCE_DIR}/examples/metadata.json
                  ${CMAKE_CURRENT_SOURCE_DIR}/examples/tags.json)

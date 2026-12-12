@@ -8040,7 +8040,7 @@ QString ProjectViewModel::propagationSearchProgress(qint64 id) const {
     if (!k_search_job_ || k_search_job_->snapshot != id) return tr("Searching…");
     const std::scoped_lock lock(k_search_job_->mutex);
     const auto& progress = k_search_job_->progress;
-    const QString count = QLocale().toString(static_cast<qulonglong>(progress.considered));
+    const QString count = QString::number(static_cast<qulonglong>(progress.considered));
     if (progress.sets) {
         return tr("Checking %1-arm sets · %2 extensions examined")
             .arg(progress.members)
@@ -8227,7 +8227,7 @@ void ProjectViewModel::loadScan() {
         if (item == nullptr) return QString();
         const QString row = item->rowLabel().isEmpty() ? QString() : item->rowLabel() + QLatin1Char(' ');
         const QString units = item->displayUnits().isEmpty() ? QString() : QStringLiteral(" (%1)").arg(item->displayUnits());
-        return row + item->shortName() + units + QStringLiteral(" · ") + item->fullName();
+        return row + item->tableName() + units + QStringLiteral(" · ") + item->fullName();
     });
     scan_views_ = new ScanViewModel(this);
     // A series' charts follow the chosen point and bank (the owner, 2026-11-16).

@@ -59,7 +59,8 @@ SideBarGroup {
             width: parent.width
             wrapMode: Text.Wrap
             visible: group.marking && text !== ""
-            color: EaStyle.Colors.themeForegroundMinor
+            color: EaStyle.Colors.textSecondary
+            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
             text: group.marking ? group.chart.peakNote : ""
         }
 

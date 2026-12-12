@@ -301,7 +301,7 @@ EaElements.StatusBar {
                 font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
-                color: visibleStop.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : visibleStop.foregroundColor()
+                color: visibleStop.enabled ? EaStyle.Colors.textOnFill : visibleStop.foregroundColor()
             }
             ToolTip.text: bar.assistantManualTakeover && !enabled ? qsTr("Manual control; open assistant to return") : qsTr("Stop assistant action")
             Accessible.name: ToolTip.text
