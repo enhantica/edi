@@ -35,6 +35,8 @@
 - Load an instrument resolution file (FullProf .irf, GSAS-II .instprm, GSAS .prm, MAUD .par or CIF) for an experiment, with its values fixed until you free them, so a fit refines only the sample `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Save a calibrated instrument as a FullProf, GSAS-II or CIF instrument file `desktop` `py` <!-- interfaces: desktop,python -->
 - Load an instrument file over an experiment that already has an instrument: what the file states replaces it, and what it does not state stays `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- Bond settings has a table of element pairs, where a pair's bond lengths can be set, switched off or reset to automatic `desktop` `web` <!-- interfaces: desktop,web -->
+- Bond lengths of element pairs can be listed and set from Python and from both command lines `py` `cli-py` `cli` <!-- interfaces: python,cli-python,cli-standalone -->
 
 ## Changed
 
@@ -47,7 +49,8 @@
 - Tooltips, help and refusals use one tooltip style throughout the app `desktop` `web` <!-- interfaces: desktop,web -->
 - Fit reports show magnetic intensities and the magnetic tick row, also from python -m edi report `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
 - Multi-bank examples now group detector banks under one experiment, with each bank keeping its own calibration and background. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- Bonds and polyhedra follow the literature: Bond settings has a table of element pairs whose range can be set, switched off or reset to the automatic rule, the margin is now called Bond length margin, and by default polyhedra are drawn only round cations with 4 to 6 anions in their first shell, so a perovskite's A site or the Ho and Ba of Ho2BaNiO5 stay spheres. Python and both command lines can list and set the pairs `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Polyhedra are drawn only round cations with 4 to 6 anions nearest to them, so a perovskite's A site stays a sphere `desktop` `web` <!-- interfaces: desktop,web -->
+- Tolerance in Bond settings is now called Bond length margin `desktop` `web` <!-- interfaces: desktop,web -->
 
 ## Fixed
 
