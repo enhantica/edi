@@ -1498,8 +1498,8 @@ void StructureViewModel::setBondDistanceIncrement(double increment) {
     emit bondPairsChanged();
 }
 
-QVariantList StructureViewModel::bondPairs() const {
-    QVariantList out;
+QList<BondPairView> StructureViewModel::bondPairs() const {
+    QList<BondPairView> out;
     std::vector<edi::BondPairRow> rows;
     try {
         rows = edi::bond_pair_rows(structure_);
@@ -1507,14 +1507,16 @@ QVariantList StructureViewModel::bondPairs() const {
         return out;  // a `_geom` the bond rule refuses: no automatic range to show
     }
     for (const edi::BondPairRow& row : rows) {
-        out.append(QVariantMap{{"element1", QString::fromStdString(row.pair.first)},
-                               {"element2", QString::fromStdString(row.pair.second)},
-                               {"minDistance", row.rule.min_distance},
-                               {"maxDistance", row.rule.max_distance},
-                               {"enabled", row.rule.enabled},
-                               {"overridden", row.overridden},
-                               {"automaticMin", row.automatic_min},
-                               {"automaticMax", row.automatic_max}});
+        BondPairView view;
+        view.element1 = QString::fromStdString(row.pair.first);
+        view.element2 = QString::fromStdString(row.pair.second);
+        view.minDistance = row.rule.min_distance;
+        view.maxDistance = row.rule.max_distance;
+        view.enabled = row.rule.enabled;
+        view.overridden = row.overridden;
+        view.automaticMin = row.automatic_min;
+        view.automaticMax = row.automatic_max;
+        out.append(view);
     }
     return out;
 }

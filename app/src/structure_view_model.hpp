@@ -75,6 +75,27 @@ struct ParentGroupView {
     bool standard = false;
 };
 
+// One element pair's row of the bond rules table: its rule, whether the structure declares it, and the automatic
+// range a reset returns to (crysta ADR-0074 addendum).
+struct BondPairView {
+    Q_GADGET
+    QML_VALUE_TYPE(bondPairView)
+    Q_PROPERTY(QString element1 MEMBER element1 CONSTANT)
+    Q_PROPERTY(QString element2 MEMBER element2 CONSTANT)
+    Q_PROPERTY(double minDistance MEMBER minDistance CONSTANT)
+    Q_PROPERTY(double maxDistance MEMBER maxDistance CONSTANT)
+    Q_PROPERTY(bool enabled MEMBER enabled CONSTANT)
+    Q_PROPERTY(bool overridden MEMBER overridden CONSTANT)
+    Q_PROPERTY(double automaticMin MEMBER automaticMin CONSTANT)
+    Q_PROPERTY(double automaticMax MEMBER automaticMax CONSTANT)
+
+   public:
+    QString element1, element2;
+    double minDistance = 0.0, maxDistance = 0.0;
+    bool enabled = true, overridden = false;
+    double automaticMin = 0.0, automaticMax = 0.0;
+};
+
 class ParameterRegistry;
 class ProjectEditor;
 
@@ -502,7 +523,7 @@ class StructureViewModel : public QObject {
     // The Bond settings table (crysta ADR-0074 addendum): one row per element pair, each {"element1", "element2",
     // "minDistance", "maxDistance", "enabled", "overridden", "automaticMin", "automaticMax"}. A row without a declared
     // rule shows the automatic range.
-    Q_PROPERTY(QVariantList bondPairs READ bondPairs NOTIFY bondPairsChanged)
+    Q_PROPERTY(QList<edi_app::BondPairView> bondPairs READ bondPairs NOTIFY bondPairsChanged)
     // Imported rotational modes, read-only (decision record 2026-12-04: crysta has no rigid-unit model to fit them):
     // Each row carries the number, ISODISTORT label and amplitude text from the file.
     Q_PROPERTY(edi_app::RotationalModeListModel* rotationalModes READ rotationalModes CONSTANT)
@@ -570,7 +591,7 @@ class StructureViewModel : public QObject {
     double minBondDistance() const;
     void setMinBondDistance(double distance);
     double bondDistanceIncrement() const;
-    QVariantList bondPairs() const;
+    QList<BondPairView> bondPairs() const;
     // Declares the pair's rule (one Undo step); a range the rule refuses leaves the pair as it was.
     Q_INVOKABLE void setBondRule(const QString& element1, const QString& element2, double minDistance,
                                  double maxDistance, bool enabled);
