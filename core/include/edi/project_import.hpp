@@ -81,6 +81,9 @@ void add_shared_shift_relations(Project& project, const std::vector<SharedShiftG
 // two; a bare symbol is the first setting of the International Tables, as MAUD's and TOPAS's tables list it.
 // Nothing when the symbol or its setting is unknown.
 std::optional<SpaceGroupSettingName> space_group_with_setting(const std::string& symbol);
+// A new constant-wavelength powder experiment to fill from another program's file: no linked structure yet, and a 2θ
+// offset of 0 that the instrument step can replace (it only changes an offset the experiment holds).
+BraggPdExperiment imported_cw_powder_experiment(RadiationProbeEnum probe);
 // A number as the relations write it: every digit a double holds.
 std::string relation_number(double value);
 // A file name another program wrote with its folder, as on the machine that wrote it (`c:\gsas\fap.xra`): the name

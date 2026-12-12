@@ -582,11 +582,7 @@ Project convert(const std::string& path) {
         names.insert(name);
     }
 
-    BraggPdExperiment experiment;
-    experiment.experiment_type.sample_form = SampleFormEnum::POWDER;
-    experiment.experiment_type.beam_mode = BeamModeEnum::CONSTANT_WAVELENGTH;
-    experiment.experiment_type.radiation_probe = RadiationProbeEnum::XRAY;
-    experiment.experiment_type.scattering_type = ScatteringTypeEnum::BRAGG;
+    BraggPdExperiment experiment = detail::imported_cw_powder_experiment(RadiationProbeEnum::XRAY);
     try {
         apply_instrument_file(experiment, instrument(inp, pattern));
     } catch (const std::invalid_argument& error) {
@@ -743,7 +739,7 @@ Project convert(const std::string& path) {
         detail::add_shared_shift_relations(project, groups, [&](const std::string& member) {
             file.fail("the shared parameter " + member + " has no name", 0);
         });
-        if (!apply_relations(project)) file.fail("the TOPAS shared parameters cannot be held as EasyDiffraction relations", 0);
+        if (!apply_relations(project)) file.fail("the TOPAS shared parameters cannot be held as EasyDiffraction relations: " + relation_problem(project), 0);
         refresh_relations(project);
     }
     return project;

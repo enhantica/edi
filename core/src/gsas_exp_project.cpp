@@ -316,12 +316,12 @@ PhaseProfile phase_profile(const Exp& exp, const Histogram& histogram, int p) {
     std::string text;
     for (const auto& line : lines) text += line + "\n";
     const InstrumentFile file = detail::read_gsas_prm_text(exp.file.path, text);
-    out.experiment.experiment_type.sample_form = SampleFormEnum::POWDER;
-    out.experiment.experiment_type.beam_mode =
-        histogram.type == "PNT" ? BeamModeEnum::TIME_OF_FLIGHT : BeamModeEnum::CONSTANT_WAVELENGTH;
-    out.experiment.experiment_type.radiation_probe =
-        histogram.type == "PXC" ? RadiationProbeEnum::XRAY : RadiationProbeEnum::NEUTRON;
-    out.experiment.experiment_type.scattering_type = ScatteringTypeEnum::BRAGG;
+    const RadiationProbeEnum probe = histogram.type == "PXC" ? RadiationProbeEnum::XRAY : RadiationProbeEnum::NEUTRON;
+    out.experiment = detail::imported_cw_powder_experiment(probe);
+    if (histogram.type == "PNT") {
+        out.experiment.experiment_type.beam_mode = BeamModeEnum::TIME_OF_FLIGHT;
+        out.experiment.instrument.calib_twotheta_offset.reset();
+    }
     try {
         apply_instrument_file(out.experiment, file);
     } catch (const std::invalid_argument& error) {
@@ -624,7 +624,7 @@ Project convert(const std::string& path) {
     for (const auto& [key, record] : exp.records) {
         if (key.starts_with("LEQV")) exp.file.fail("GSAS's LEQV constraints are not read", record.second);
     }
-    const Record& phase_types = exp.at(" EXPR NPHAS", "the project");
+    const Record& phase_types = exp.at(" EXPR NPHAS ", "the project");
     const auto list = histograms(exp);
     const bool keep_charge = std::any_of(list.begin(), list.end(), [](const Histogram& h) { return h.type == "PXC"; });
     std::map<int, Structure> structures;
@@ -665,7 +665,7 @@ Project convert(const std::string& path) {
         detail::add_shared_shift_relations(project, groups, [&](const std::string& member) {
             exp.file.fail("the constrained parameter " + member + " has no name", 0);
         });
-        if (!apply_relations(project)) exp.file.fail("the GSAS constraints cannot be held as EasyDiffraction relations", 0);
+        if (!apply_relations(project)) exp.file.fail("the GSAS constraints cannot be held as EasyDiffraction relations: " + relation_problem(project), 0);
         refresh_relations(project);
     }
     return project;

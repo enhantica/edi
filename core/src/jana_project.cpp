@@ -394,7 +394,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
     std::map<std::string, fs::path> files;
     for (const char* suffix : {".m50", ".m40", ".m41", ".m90"}) {
         files[suffix] = companion(path, suffix);
-        if (files[suffix].empty()) Source(path).fail("the job has no " + std::string(suffix) + " file beside it", 0);
+        if (files[suffix].empty()) Source(path).fail("the job has no " + fs::path(path).stem().string() + suffix + " beside it", 0);
     }
     const Source m50(files[".m50"].string()), m40(files[".m40"].string()), m41(files[".m41"].string()), m90(files[".m90"].string());
     Job jana = job(m50);
@@ -415,7 +415,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
     }
     const Pattern data = pattern(m90);
 
-    BraggPdExperiment experiment;
+    BraggPdExperiment experiment = detail::imported_cw_powder_experiment(RadiationProbeEnum::XRAY);
     try {
         apply_instrument_file(experiment, instrument(m41, prof, m90, data));
     } catch (const std::invalid_argument& error) {
@@ -499,7 +499,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
         detail::add_shared_shift_relations(project, groups, [&](const std::string& member) {
             m50.fail("the restricted parameter " + member + " has no name", 0);
         });
-        if (!apply_relations(project)) m50.fail("the Jana restrictions cannot be held as EasyDiffraction relations", 0);
+        if (!apply_relations(project)) m50.fail("the Jana restrictions cannot be held as EasyDiffraction relations: " + relation_problem(project), 0);
         refresh_relations(project);
     }
     return project;

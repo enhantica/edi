@@ -54,6 +54,9 @@ std::vector<ProjectImporter>& importers() {
         {"FullProf", {".pcr"}, [](const std::string& path, const WarningSink& on_warning) {
              return detail::import_fullprof_project(path, on_warning);
          }},
+        {"GSAS-II", {".gpx", ".gsas.json"}, [](const std::string& path, const WarningSink& on_warning) {
+             return load_gsas_project(path, on_warning);
+         }},
         {"GSAS", {".exp"}, [](const std::string& path, const WarningSink& on_warning) {
              return detail::import_gsas_exp_project(path, on_warning);
          }},
@@ -65,9 +68,6 @@ std::vector<ProjectImporter>& importers() {
          }},
         {"Jana", {".m50", ".m40", ".m41"}, [](const std::string& path, const WarningSink& on_warning) {
              return detail::import_jana_project(path, on_warning);
-         }},
-        {"GSAS-II", {".gpx", ".gsas.json"}, [](const std::string& path, const WarningSink& on_warning) {
-             return load_gsas_project(path, on_warning);
          }},
     };
     return list;
@@ -335,6 +335,19 @@ void add_shared_shift_relations(Project& project, const std::vector<SharedShiftG
             project.constraints.push_back(constraint);
         }
     }
+}
+
+BraggPdExperiment imported_cw_powder_experiment(RadiationProbeEnum probe) {
+    BraggPdExperiment experiment;
+    experiment.experiment_type.sample_form = SampleFormEnum::POWDER;
+    experiment.experiment_type.beam_mode = BeamModeEnum::CONSTANT_WAVELENGTH;
+    experiment.experiment_type.radiation_probe = probe;
+    experiment.experiment_type.scattering_type = ScatteringTypeEnum::BRAGG;
+    experiment.linked_structures.clear();
+    Parameter zero;
+    zero.spec = &spec::instrument_twotheta_offset;
+    experiment.instrument.calib_twotheta_offset = zero;
+    return experiment;
 }
 
 fs::path sibling_file(const fs::path& project, const fs::path& name, const std::function<void()>& on_several) {
