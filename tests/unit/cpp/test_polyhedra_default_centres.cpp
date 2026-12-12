@@ -28,7 +28,7 @@ edi::Structure fixture(const std::string& name) {
 }
 
 const std::filesystem::path kHo2BaNiO5 =
-    kRoot / "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2BaNiO5.edi";
+    kRoot / "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2BaNiO5_14_80.edi";
 
 edi::Structure ho2banio5() { return load(kHo2BaNiO5); }
 

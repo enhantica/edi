@@ -57,7 +57,7 @@ Item {
             return group;
         }
         function structureText() {
-            return SettingsProof.repoText("docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2BaNiO5.edi").replace("data_Ho2BaNiO5", "data_cosio");
+            return SettingsProof.repoText("docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2BaNiO5_14_80.edi").replace("data_Ho2BaNiO5_14_80", "data_cosio");
         }
         function reopenPage() {
             page = pageFactory.createObject(test, {
@@ -136,7 +136,7 @@ Item {
                 const get = name => findChild(group, "geom.bonds." + name + "." + index);
                 tryVerify(() => get("site1") !== null && get("site2") !== null && get("distance") !== null, 1000, "Each listed bond shows its two sites and distance");
                 const sites = [String(get("site1").text), String(get("site2").text)].sort();
-                if (sites[0] === "NI" && /^O\d$/.test(sites[1]))
+                if (sites[0] === "NI" && /^O\d+(_\d+)?$/.test(sites[1]))
                     found.push(Number(String(get("distance").text)));
             }
             return found;
