@@ -39,6 +39,8 @@ void restore(const std::vector<Wanted>& wanted, const Done& done);
 void publish(const std::vector<Wanted>& entries, const Done& done);
 // Removes every kept entry no tab holds and `keep` does not name.
 void clear(const std::vector<std::string>& keep);
+// The bytes `clear(keep)` would remove, to `done`: 0 outside the browser or without its storage.
+void measure(const std::vector<std::string>& keep, const std::function<void(qint64)>& done);
 // Holds the kept entries to their limit, least recently used first, never one a live tab holds.
 void evict();
 

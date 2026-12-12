@@ -32,8 +32,10 @@ class DataCache : public QObject {
     void emptyChanged();
 
    private:
+    void show(qint64 bytes);
     QString size_;
     qint64 bytes_ = -1;
+    int generation_ = 0;
 };
 
 }  // namespace edi_app
