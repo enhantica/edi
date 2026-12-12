@@ -627,3 +627,19 @@ def test_two_calcs_into_one_output_leave_one_whole_project(tmp_path: Path) -> No
     assert edi.Project.load(output).experiments['east'].data is not None
     assert '_data_calc' in (output / 'experiments/east.edi').read_text()
     assert sorted(path.name for path in tmp_path.iterdir()) == ['kept', 'one']
+
+
+def test_export_to_a_bare_file_name_writes_it_in_the_working_folder(tmp_path: Path) -> None:
+    # Lessons 1.2 and 3.13 write `edi export sim -o name.zip`: the output has no folder part.
+    _project(tmp_path / 'one', ('east',), 'single')
+    result = subprocess.run(
+        [sys.executable, '-m', 'edi', 'export', 'one', '-o', 'one.zip'],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr[-500:]
+    assert edi.Project.load(tmp_path / 'one.zip').experiments['east'].data is not None
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['one', 'one.zip']
