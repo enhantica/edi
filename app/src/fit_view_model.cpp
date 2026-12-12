@@ -560,7 +560,11 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
         const ProjectViewModel::PublicationScope publication(owner_);
         if (!owner_.retired_) startFitStep(FitStep::Finishing);
     };
+    preview_worker_ = std::make_unique<edi::work::Worker>([this](edi::work::Delivery delivery) {
+        QMetaObject::invokeMethod(this, std::move(delivery), Qt::QueuedConnection);
+    });
     job_ = std::make_unique<edi::FitJob>(project_, worker, std::move(hooks));
+    job_->preview_on(preview_worker_.get());
     job_->wait_for_patterns(waitsForView(pattern_updates_));
     job_->send_every_pattern(pattern_updates_ == kCatchUp);
     showRecord();
