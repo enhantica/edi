@@ -29,6 +29,8 @@ jobs:
         run: |
           export PATH="$PWD/tools/installer/.pixi/envs/default/Library/bin:$PATH"
           export QSG_INFO=1
+          ./build-fl/header_probe.exe
+          QSG_RHI_PREFER_SOFTWARE_RENDERER=1 ./build-fl/header_probe.exe
           for level in b100 b000 a100 a000 9300 9100; do
             for part in spheres cylinders cones polyhedra shared; do
               timeout 60 ./build-fl/fl_probe.exe $part $level > run-$part-$level.log 2>&1
