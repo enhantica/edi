@@ -7021,7 +7021,7 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
             if (e >= datasets.point_files[place->second].size()) {
                 refuse(where + " has no file for its experiment");
             }
-            const auto filename = project.sequential_fit.data_dir + "/" + datasets.point_files[place->second][e];
+            const auto filename = scan_rows_directory(project) + datasets.point_files[place->second][e];
             if (const std::string why = recorded_bank_refusal(recorded_header.names.at(cells[1]), cells, filename,
                                                              index.rows[place->second].converged);
                 !why.empty()) {
@@ -7553,7 +7553,7 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
         if (e >= check.files.size()) {
             refuse("has no file for experiment '" + bank + "'");
         }
-        const auto file = project.sequential_fit.data_dir + "/" + check.files[e];
+        const auto file = scan_rows_directory(project) + check.files[e];
         if (const std::string why = recorded_bank_refusal(names, cells, file, check.succeeded); !why.empty()) {
             refuse("'s row for " + bank + " " + why);
         }
