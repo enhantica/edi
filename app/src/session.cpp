@@ -1657,7 +1657,14 @@ void Session::moveZipStageToTemporary(Staged& staged) {
     bool linked = stays(staged.project->sequential_fit.data_dir);
     for (const auto& experiment : staged.project->experiments) linked = linked || stays(experiment->data_path);
     if (linked) return;
-    const QString root = QString::fromStdString(edi::fresh_archive_directory("saved"));
+    // The archive is already written: from here nothing may refuse the save, so whatever fails keeps the project
+    // working from the stage, where it already is.
+    QString root;
+    try {
+        root = QString::fromStdString(edi::fresh_archive_directory("saved"));
+    } catch (const std::exception&) {
+        return;
+    }
     const QString folder = QDir(root).filePath(QFileInfo(staged.folder).fileName());
     const std::string to = folder.toStdString();
     try {
@@ -1668,11 +1675,12 @@ void Session::moveZipStageToTemporary(Staged& staged) {
         std::filesystem::copy(std::filesystem::path(from), std::filesystem::path(to),
                               std::filesystem::copy_options::recursive, error);
         if (error) {
-            edi::remove_archive_directory(root.toStdString());
+            try { edi::remove_archive_directory(root.toStdString()); } catch (...) {}  // NOLINT(bugprone-empty-catch)
             return;  // the project works on from the stage, as before
         }
     }
-    edi::remove_archive_directory(staged.root.toStdString());
+    // The old stage is temporary: one left behind goes with the other temporary folders.
+    try { edi::remove_archive_directory(staged.root.toStdString()); } catch (...) {}  // NOLINT(bugprone-empty-catch)
     auto& project = *staged.project;
     const auto moved = [&](std::string& path) {
         if (path == from) path = to;
