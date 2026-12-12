@@ -164,15 +164,19 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
     // named twice, two loops of one name, an item and a loop of one name) is the source's error once the
     // instrument reads that name. A column's rows are many values under one declaration, and the measured scans a
     // data set may repeat are not the instrument's to read.
+    // MAUD writes each line of a tube's spectrum as its own subordinate object, so a wavelength item is declared
+    // once per object and the instrument collects one value from each.
+    std::vector<std::size_t> open;
+    std::size_t instrument_depth = 0;
     const auto declare = [&](const std::string& tag, std::size_t line) {
-        if (inside && !out.back().declared.insert(tag).second) out.back().redeclared.emplace(tag, line);
+        const bool per_line = tag.starts_with("_diffrn_radiation_wavelength") && open.size() > instrument_depth + 1;
+        const std::string once = per_line ? tag + "#" + std::to_string(open.back()) : tag;
+        if (inside && !out.back().declared.insert(once).second) out.back().redeclared.emplace(tag, line);
     };
     // MAUD declares the 2θ offset on the Instrument and on its AngularDisalignment, and each angular calibration reads
     // only its own (Instrument.getCorrectedCoordinate, AngularDisalignment.calibrateX): a name both may declare is
     // kept with its owning object, `name@object`, when a subordinate object's markers enclose it.
-    std::vector<std::size_t> open;
     const auto top = [&]() -> MaudObject& { return block.objects[open.back()]; };
-    std::size_t instrument_depth = 0;
     const auto owned = [&](const std::string& tag) {
         if (!inside || open.size() <= instrument_depth) return tag;
         if (tag != "_riet_par_2-theta_offset" && tag != "_inst_ang_calibration_coeff") return tag;
