@@ -655,8 +655,9 @@ void PatternChartController::setActive(bool active) {
             experiment_->setChartShown(this, active_);
         }
         emit activeChanged();
+        // Drawn after the layout that shows the chart has set its size, so the size and the catch-up share a drawing.
         if (active_ && dirty_) {
-            refresh();
+            invalidateLater();
         }
     }
 }
