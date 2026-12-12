@@ -1278,6 +1278,8 @@ bool FitViewModel::takeFile(const edi::ScanFileRecord& record, ScanSummary& coun
         // when the run returns), and the refusal is shown once.
         if (!scan_index_refused_) {
             scan_index_refused_ = true;
+            // Nothing the run writes after this can be shown, so it stops here; its end shows the refusal.
+            if (job_ && job_->running()) job_->cancel();
             emit resultsUnreadable(session->index().error.empty() ? tr("The row just written could not be indexed")
                                                                    : QString::fromStdString(session->index().error));
         }

@@ -312550,6 +312550,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.490	tests/test_calc_and_fit_records.py::test_calc_with_an_estimate_due_writes_only_the_series[single]
 0.210	tests/test_calc_and_fit_records.py::test_calc_with_nothing_to_write_creates_no_output
 1.080	tests/test_calc_and_fit_records.py::test_calc_writes_each_bank_into_its_own_block
+0.210	tests/test_calc_and_fit_records.py::test_export_to_a_bare_file_name_writes_it_in_the_working_folder
 0.030	tests/test_calc_and_fit_records.py::test_fit_output_keeps_what_appears_while_it_runs[empty]
 0.040	tests/test_calc_and_fit_records.py::test_fit_output_keeps_what_appears_while_it_runs[file]
 0.270	tests/test_calc_and_fit_records.py::test_fit_output_keeps_what_appears_while_it_runs[project]
