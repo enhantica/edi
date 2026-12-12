@@ -434,6 +434,18 @@ void put_geom(Output& out, const Geom& geom) {
             put_double(out, **value);
         }
     }
+    // The per-pair bond rules, only when declared, so a structure without any encodes as before.
+    if (!geom.bond_rules->empty()) {
+        out += 'R';
+        put_u64(out, geom.bond_rules->size());
+        for (const auto& [pair, rule] : geom.bond_rules.get()) {  // std::map: key-ordered
+            put_text(out, pair.first);
+            put_text(out, pair.second);
+            put_double(out, rule.min_distance);
+            put_double(out, rule.max_distance);
+            out += rule.enabled ? 'T' : 'F';
+        }
+    }
 }
 
 // A geometry input with the identity of its last write. The identity alone would do: no two
@@ -737,6 +749,7 @@ void geometry_inputs_write(Output& out, const Structure& structure) {
     put_geom(out, structure.geom);
     put_u64(out, structure.geom.min_bond_distance_cutoff.written());
     put_u64(out, structure.geom.bond_distance_inc.written());
+    if (!structure.geom.bond_rules->empty()) put_u64(out, structure.geom.bond_rules.written());
 
 }
 

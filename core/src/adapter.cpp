@@ -469,6 +469,14 @@ crysta::Structure converted_structure(const Structure& s, StructureModes modes, 
                                  built.geom.min_bond_distance_cutoff =
                                      s.geom.min_bond_distance_cutoff.get();
                                  built.geom.bond_distance_inc = s.geom.bond_distance_inc.get();
+                                 {
+                                     std::map<crysta::ElementPair, crysta::GeomBondRule> rules;
+                                     for (const auto& [pair, rule] : s.geom.bond_rules.get()) {
+                                         rules.emplace(pair, crysta::GeomBondRule{rule.min_distance,
+                                                                                  rule.max_distance, rule.enabled});
+                                     }
+                                     built.geom.bond_rules = std::move(rules);
+                                 }
                                  built.atom_site_aniso = detail::to_crysta_atom_site_aniso(s);
                                  detail::to_crysta_magnetic(s, built);
                                  const auto kept_mode = [](const crysta::KeptDeclaration& item) {
@@ -10599,6 +10607,47 @@ double default_min_bond_distance_cutoff() {
 }
 double default_bond_distance_inc() {
     return crysta::Geom::kDefaultBondDistanceInc;
+}
+
+ElementPair element_pair(std::string a, std::string b) {
+    return crysta::element_pair(std::move(a), std::move(b));
+}
+std::string bond_element(const std::string& type_symbol) {
+    return crysta::bond_element(type_symbol);
+}
+std::string bond_rule_refusal(const ElementPair& pair, const BondRule& rule) {
+    return crysta::geom_bond_rule_refusal(pair, {rule.min_distance, rule.max_distance, rule.enabled});
+}
+std::pair<double, double> automatic_bond_range(const Geom& geom, const ElementPair& pair) {
+    return crysta::automatic_bond_range(geom.min_bond_distance_cutoff->value_or(default_min_bond_distance_cutoff()),
+                                        geom.bond_distance_inc->value_or(default_bond_distance_inc()), pair.first,
+                                        pair.second);
+}
+std::vector<ElementPair> structure_element_pairs(const Structure& structure) {
+    std::vector<std::string> types;
+    for (const auto& site : structure.atom_sites) {
+        types.push_back(site->type_symbol.value());
+    }
+    return crysta::element_pairs(types);
+}
+std::vector<BondPairRow> bond_pair_rows(const Structure& structure) {
+    std::vector<BondPairRow> rows;
+    std::set<ElementPair> listed;
+    const auto add = [&](const ElementPair& pair) {
+        BondPairRow row;
+        row.pair = pair;
+        std::tie(row.automatic_min, row.automatic_max) = automatic_bond_range(structure.geom, pair);
+        const auto declared = structure.geom.bond_rules->find(pair);
+        row.overridden = declared != structure.geom.bond_rules->end();
+        row.rule = row.overridden ? declared->second : BondRule{row.automatic_min, row.automatic_max, true};
+        rows.push_back(row);
+        listed.insert(pair);
+    };
+    for (const ElementPair& pair : structure_element_pairs(structure)) add(pair);
+    for (const auto& [pair, rule] : structure.geom.bond_rules.get()) {
+        if (!listed.contains(pair)) add(pair);
+    }
+    return rows;
 }
 
 // crysta reads the method token: it is never compared as text here.

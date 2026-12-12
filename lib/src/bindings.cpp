@@ -2788,6 +2788,19 @@ void def_magnetic_analysis(nb::module_& m) {
             for (const auto& node : graph.nodes) rows.append(magnetic_node_row(node));
             return rows;
         });
+    // The rows of the Bond settings table, for `python -m edi bonds list`: (element_1, element_2, min, max, enabled,
+    // declared).
+    m.def(
+        "_bond_pair_rows",
+        [](const edi::Structure& structure) {
+            nb::list rows;
+            for (const edi::BondPairRow& row : edi::bond_pair_rows(structure)) {
+                rows.append(nb::make_tuple(row.pair.first, row.pair.second, row.rule.min_distance,
+                                           row.rule.max_distance, row.rule.enabled, row.overridden));
+            }
+            return rows;
+        },
+        "structure"_a);
     m.def(
         "_prepare_magnetic_bank",
         [](edi::Project& project, const std::string& experiment, const std::string& parent, bool require_residual) {
@@ -4135,7 +4148,34 @@ NB_MODULE(_edi, m) {
             },
             nb::arg("value").none(),
             "Increment added to the summed covalent radii (angstrom); None restores the default "
-            "0.25.");
+            "0.25.")
+        .def_prop_rw(
+            "bond_rules",
+            [](const edi::Geom& self) {
+                std::map<edi::ElementPair, std::tuple<double, double, bool>> out;
+                for (const auto& [pair, rule] : self.bond_rules.get()) {
+                    out.emplace(pair, std::tuple{rule.min_distance, rule.max_distance, rule.enabled});
+                }
+                return out;
+            },
+            [](edi::Geom& self, const std::map<edi::ElementPair, std::tuple<double, double, bool>>& value) {
+                std::map<edi::ElementPair, edi::BondRule> rules;
+                for (const auto& [given, row] : value) {
+                    edi::ElementPair pair = edi::element_pair(given.first, given.second);
+                    const edi::BondRule rule{std::get<0>(row), std::get<1>(row), std::get<2>(row)};
+                    if (const std::string why = edi::bond_rule_refusal(pair, rule); !why.empty()) {
+                        throw std::invalid_argument("geom.bond_rules: " + why);
+                    }
+                    if (!rules.emplace(std::move(pair), rule).second) {
+                        throw std::invalid_argument("geom.bond_rules: the pair " + given.first + "-" + given.second +
+                                                    " is given twice");
+                    }
+                }
+                self.bond_rules = std::move(rules);
+            },
+            "The bond rules by element pair: {(element_1, element_2): (min_distance, max_distance, enabled)}, in "
+            "angstrom. A pair's rule replaces the automatic bond test for it; a pair without one follows the automatic "
+            "rule.");
 
     nb::class_<SymopView>(m, "SpaceGroupSymop")
         .def_prop_ro(

@@ -1713,6 +1713,30 @@ Structure structure_from_block(const Block& block, const std::string& where,
             structure.geom.*field = value;
         }
     }
+    // The per-pair bond rules (crysta ADR-0074 addendum), each pair once.
+    if (const Loop* rules = block.loop_with("_geom_bond_rule.element_1")) {
+        std::map<ElementPair, BondRule> declared;
+        for (const auto& row : rules->rows) {
+            const auto cell = [&](const char* item) {
+                return loop_cell(*rules, row, std::string("_geom_bond_rule.") + item, where);
+            };
+            const std::string enabled = cell("enabled");
+            if (enabled != "true" && enabled != "false") {
+                fail_schema(where, "bad-bond-rule", "_geom_bond_rule.enabled is '" + enabled + "', expected true or false");
+            }
+            ElementPair pair = element_pair(cell("element_1"), cell("element_2"));
+            const BondRule rule{to_double(cell("min_distance"), where), to_double(cell("max_distance"), where),
+                                enabled == "true"};
+            if (const std::string why = bond_rule_refusal(pair, rule); !why.empty()) {
+                fail_domain(where, "out-of-range", "_geom_bond_rule: " + why);
+            }
+            if (!declared.emplace(pair, rule).second) {
+                fail_schema(where, "duplicate-bond-rule",
+                            "_geom_bond_rule declares the pair " + pair.first + "-" + pair.second + " more than once");
+            }
+        }
+        structure.geom.bond_rules = std::move(declared);
+    }
 
     // How the structure's intensities are calculated (edi ADR-0114), absent for Rietveld. Its CIF name is read
     // too; crysta decides which tokens there are.

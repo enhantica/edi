@@ -3176,6 +3176,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "bond_rules": {
+     "need": {
+      "by": "deviation",
+      "ref": "D113",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "min_bond_distance_cutoff": {
      "need": {
       "by": "counterpart",
@@ -9689,6 +9698,7 @@
    "kind": "class",
    "members": [
     "bond_distance_inc",
+    "bond_rules",
     "min_bond_distance_cutoff"
    ]
   },
