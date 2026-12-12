@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <string_view>
 #include <utility>
 
@@ -33,7 +34,12 @@ std::string whole_file(const std::string& path, const std::string& where) {
     std::ifstream file;
     if (std::filesystem::is_regular_file(path, error)) file.open(path, std::ios::binary);
     if (!file.is_open()) throw IoError("cannot read data file '" + where + "'");
-    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    // Through rdbuf, as the core's other readers, rather than istreambuf_iterator, which GCC 14 reports as a null
+    // dereference once inlined.
+    std::ostringstream bytes;
+    bytes << file.rdbuf();
+    if (file.bad()) throw IoError("cannot read data file '" + where + "'");
+    return std::move(bytes).str();
 }
 
 // The bytes of a binary RAW file, read little-endian. Every read past the end says the range is truncated.
