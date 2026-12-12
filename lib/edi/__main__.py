@@ -1524,7 +1524,6 @@ def _calc(
             pending.append((index, experiment.name, values))
     documents = _write_series(project, blocks, targets, pending, staged, source)
     if staged is not None:
-        source[2]()  # the copy is published only for the inputs it was calculated from
         _publish(staged, str(args.output))
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
