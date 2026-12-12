@@ -504,6 +504,10 @@ QJsonObject SeriesViewObserver::snapshotRow(const CensusView& view) const {
         }
     }
     if (view.id == QLatin1String("V12/report")) counters.insert("uploads", report_swaps_);
+    if (view.type == QLatin1String("DataTable") && table_changes_.contains(view.item.data())) {
+        const qint64 changes = table_changes_.value(view.item.data());
+        counters = {{"refreshes", changes}, {"uploads", changes}};
+    }
     for (auto it = counters.constBegin(); it != counters.constEnd(); ++it) row.insert(it.key(), it.value());
 
     const bool mounted = !view.page.isEmpty() && !view.tab.isEmpty();
@@ -565,8 +569,9 @@ void SeriesViewObserver::observeInputSources(CensusView& view) {
             connections.append(connect(experiment, &ExperimentViewModel::patternSourceChanged, this,
                 [observe, item = QPointer<QQuickItem>(item), experiment, controller = QPointer<PatternChartController>(controller)] {
                 if (!item) return;
+                // A chart without a controller holds its points while its `shown` is false and draws once shown.
                 if (controller ? controller->experiment() == experiment : boundObject(*item, "experiment") == experiment)
-                    observe(bool(controller));
+                    observe(bool(controller) || !item->property("shown").toBool());
             }));
         }
     } else if (view.type == QLatin1String("StructureView")) {
@@ -579,8 +584,12 @@ void SeriesViewObserver::observeInputSources(CensusView& view) {
     } else if (view.type == QLatin1String("CorrelationChart")) {
         const auto* model = qobject_cast<CorrelationViewModel*>(boundObject(*item, "correlations"));
         if (model) {
-            connections.append(connect(model, &CorrelationViewModel::valuesChanged, this, [observe] { observe(false); }));
-            connections.append(connect(model, &CorrelationViewModel::labelsChanged, this, [observe] { observe(false); }));
+            // The chart's cells follow the model only while its `shown` is true, so a hidden change is held.
+            const auto held = [observe, item = QPointer<QQuickItem>(item)] {
+                if (item) observe(!item->property("shown").toBool());
+            };
+            connections.append(connect(model, &CorrelationViewModel::valuesChanged, this, held));
+            connections.append(connect(model, &CorrelationViewModel::labelsChanged, this, held));
         }
     } else if (view.type == QLatin1String("DataTable")) {
         observeTable(*item);
@@ -723,6 +732,9 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
             consumed_requested_input = chart && chart->experiment() && !chart->traceConsumedWork().isEmpty() &&
                 chart->traceSourceGeneration() == static_cast<qint64>(chart->experiment()->patternGeneration());
             settled = chart && chart->current();
+        } else if (view.type == QLatin1String("DataTable")) {
+            // A table's rows are drawn from its model as they change; there is no build to wait for.
+            settled = table_changes_.contains(view.item.data());
         } else if (view.type == QLatin1String("MeasCalcChart") || view.type == QLatin1String("SingleCrystalChart")) {
             const auto layers = view.item->findChildren<MeasuredLayer*>();
             settled = !layers.isEmpty() && std::all_of(layers.cbegin(), layers.cend(), [](const MeasuredLayer* layer) {
@@ -764,10 +776,17 @@ void SeriesViewObserver::observeModel(QAbstractItemModel& model, QQuickItem& ite
     for (const auto& connection : view.connections) disconnect(connection);
     view.connections.clear();
     view.model = &model;
-    const auto write = [id = view.id, item = QPointer<QQuickItem>(&item), &model](const char* operation, int first,
-                                                                                int last, int rows) {
-        if (item && displayedModel(*item) == &model) writeRange(id, operation, first, last, rows);
+    table_changes_.insert(&item, table_changes_.value(&item));
+    const auto counted = [this, item = QPointer<QQuickItem>(&item), &model] {
+        if (!item || displayedModel(*item) != &model) return false;
+        ++table_changes_[item.data()];
+        return true;
     };
+    const auto write = [id = view.id, counted](const char* operation, int first, int last, int rows) {
+        if (counted()) writeRange(id, operation, first, last, rows);
+    };
+    view.connections.append(connect(&model, &QAbstractItemModel::modelReset, this, [counted] { counted(); }));
+    view.connections.append(connect(&model, &QAbstractItemModel::layoutChanged, this, [counted] { counted(); }));
     view.connections.append(connect(&model, &QAbstractItemModel::dataChanged, this,
         [write, &model](const QModelIndex& first, const QModelIndex& last) {
             if (first.isValid() && last.isValid() && !first.parent().isValid() && !last.parent().isValid())
