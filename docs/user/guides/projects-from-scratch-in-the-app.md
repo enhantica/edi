@@ -29,6 +29,10 @@ file of several detector banks gives one dataset per bank.
 Bruker data files (`.raw` versions 1 to 4, and `.brml`) are always copied too. A file of several ranges gives one dataset
 per range, and the tube's Kα1 and Kα2 fill the experiment's wavelengths. A `.raw` file is read by what it holds, so one
 written by another program is refused, and a file of processed values, which are not counts, is refused too.
+So are other diffractometers' files: PANalytical `.xrdml`, Rigaku `.ras` and `.rasx`, STOE `.raw` (version 1.06, one
+range) and ILL `.dat` files in FullProf's D1B/D20, D1A/D2B and two-axis layouts. Each scan gives one dataset. An ILL file
+gives no wavelength, so enter it in the experiment. A Rigaku map of many scans at different ω is refused, as it is not a
+powder pattern.
 In the web app the browser's file chooser opens; it lists the text formats only, and reads a chosen file
 whole, up to 50 MB. To use a NeXus pattern in the web app, load it from the data collection
 (**From online database…**) or a web address (**From web address…**), or open a project that already holds it.

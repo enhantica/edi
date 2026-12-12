@@ -48,6 +48,7 @@
 - Fit reports show magnetic intensities and the magnetic tick row, also from python -m edi report `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
 - Multi-bank examples now group detector banks under one experiment, with each bank keeping its own calibration and background. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Bruker `.raw` (versions 1 to 4) and `.brml` files load as measured data, one dataset per range, with the tube's wavelengths, and are copied into the project `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- PANalytical `.xrdml`, Rigaku `.ras` and `.rasx`, STOE `.raw` and ILL `.dat` files (FullProf's D1B/D20, D1A/D2B and two-axis layouts) load as measured data the same way `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 
 ## Fixed
 

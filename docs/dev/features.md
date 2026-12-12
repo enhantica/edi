@@ -25,6 +25,7 @@ roadmap stays authoritative for milestone status.
 | Measured-data intake (`.xye`/ascii; embedded `_data` loops) | ☐ | ☐ | ☐ | ☐ | E02 |
 | GSAS data files, one dataset per bank (ADR-0136) | ☑ | ➖ | ☑ | ☑ | E04 |
 | Bruker `.raw` (versions 1 to 4) and `.brml` data files, one dataset per range (ADR-0138) | ☑ | ➖ | ☑ | ☑ | E04 |
+| PANalytical `.xrdml`, Rigaku `.ras`/`.rasx`, STOE `.raw` and ILL `.dat` data files, one dataset per scan (ADR-0138) | ☑ | ➖ | ☑ | ☑ | E04 |
 | Format zoo (other programs' data files) normalizing to `.edi` | ☐ | ☐ | ☐ | ☐ | post-v1 (crysta C27 records ownership: here) |
 | Golden example projects (beta `Examples/`, NCAF first) | ☐ | ☐ | ☐ | ☐ | |
 
