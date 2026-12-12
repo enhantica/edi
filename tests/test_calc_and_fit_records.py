@@ -428,6 +428,33 @@ def test_calc_output_in_new_folders_keeps_linked_data_readable(tmp_path: Path) -
     assert sorted(path.name for path in (tmp_path / 'runs/today').iterdir()) == ['kept']
 
 
+def test_calc_output_refuses_a_linked_measurement_replaced_while_it_ran(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The copy keeps the link: published after a replacement, its measured data would come from the
+    # new file and its calculated series from the old one.
+    folder = shutil.copytree(CERIA, tmp_path / 'source/linked')
+    measurement = tmp_path / 'source/standard.xye'
+    measurement.write_text(LINKED)
+    native = folder / 'experiments/standard.edi'
+    setup = native.read_text().partition('\nloop_\n_data.two_theta\n')[0]
+    native.write_text(f'{setup}\n_data_source.path ../standard.xye\n')
+    before = _tree(folder)
+    original = cli._calc
+
+    def calc(*arguments):
+        # After calc's last look at the source, before it calculates.
+        measurement.write_text(LINKED.replace('121', '125'))
+        return original(*arguments)
+
+    monkeypatch.setattr(cli, '_calc', calc)
+    output = tmp_path / 'kept'
+    assert cli.main(['calc', str(folder), '--output', str(output)]) != 0
+    assert not output.exists()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['source']
+    assert _tree(folder) == before
+
+
 def test_calc_output_calculates_the_project_as_loaded(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

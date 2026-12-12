@@ -1567,9 +1567,18 @@ def _calc(
         if not args.dry:
             values = (experiment.data.axis(), calculated)
             pending.append((index, experiment.name, values))
-    documents = _write_series(project, blocks, targets, pending, staged, source)
-    if staged is not None:
-        _publish(staged, str(args.output))
+    if staged is None:
+        documents = _write_series(project, blocks, targets, pending, staged, source)
+    else:
+        # The copy keeps its link to a measurement outside the project, which can be replaced
+        # while calc runs: the source is checked once more under its lock while the series are
+        # written and the copy is published, so a copy never pairs these series with another
+        # measurement.
+        _, root, unchanged = source
+        with _native._ProjectLock(str(root)) if root.is_dir() else contextlib.nullcontext():
+            unchanged()
+            documents = _write_series(project, blocks, targets, pending, staged, source)
+            _publish(staged, str(args.output))
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
     if getattr(args, 'report', 'machine') == 'human':
