@@ -8940,6 +8940,34 @@ std::shared_ptr<void> lock_project(const std::string& root) {
     return std::make_shared<crysta::output::ProjectLock>(std::filesystem::path(root));
 }
 
+std::shared_ptr<void> lock_projects(const std::vector<std::string>& roots) {
+    std::vector<std::string> keys;
+    std::vector<std::filesystem::path> ordered;
+    for (const std::string& root : roots) {
+        if (root.empty()) continue;
+        const std::string key = crysta::output::ProjectLock::key(root);
+        if (std::find(keys.begin(), keys.end(), key) != keys.end()) continue;
+        keys.push_back(key);
+        ordered.emplace_back(root);
+    }
+    std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) {
+        return crysta::output::ProjectLock::key(a) < crysta::output::ProjectLock::key(b);
+    });
+    auto held = std::make_shared<std::vector<std::unique_ptr<crysta::output::ProjectLock>>>();
+    held->reserve(ordered.size());
+    for (const auto& root : ordered) held->push_back(std::make_unique<crysta::output::ProjectLock>(root));
+    return held;
+}
+
+void publish_folder(const std::string& staged, const std::string& root,
+                    const std::function<void(const std::string&)>& check_previous) {
+    crysta::output::FolderSwap swap{std::filesystem::path(root)};
+    swap.adopt(std::filesystem::path(staged));
+    swap.publish([&check_previous](const std::filesystem::path& previous) {
+        if (check_previous) check_previous(previous.string());
+    });
+}
+
 void recover_project_writes(const std::string& root) {
     crysta::output::recover_project_writes(std::filesystem::path(root));
 }

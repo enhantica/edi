@@ -35,8 +35,8 @@ file is written, and follows crysta's results publication, which already writes 
      record retirement), whose readers (`PublicationReadLock`) hold the same lock, and whose record stages in a
      folder of its own name;
    - a folder save and save as (crysta `save_project`), from before it copies the source to after the new folder is
-     in place, holding the lock of the destination and of the source in one order; its staging and previous folders
-     have names of their own;
+     in place, holding the lock of the destination and of the source in one order, the source's even when it is
+     missing for a moment;
    - the app's folder Save, from its stage to its swap, and every swap of a staged folder into place.
 2. **Private to the run.** The new texts, and the files they replace, live in a run folder of this writer's own
    (`.crysta-write-<random>`) inside the project, so they are on the same disk as their destinations and no other
@@ -66,7 +66,16 @@ file is written, and follows crysta's results publication, which already writes 
    and leaves out of the new tree any write set's run folder, publication journal or record staging folder, so a
    record never reaches a project it was not written in. Load, Save As and reopen all settle first, so none of them
    reads an unfinished write.
-7. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
+7. **A folder swap keeps the earlier project under a journal.** A save that puts a whole new folder at a project's
+   path (crysta `save_project`, the app's Save over an existing folder) builds it in a holder of its own beside the
+   project (`.<name>.crysta-save-<random>`) whose journal names the project and says `staging`, then `swapping`.
+   The swap moves the earlier folder into the holder and the new one to the path; until the new one is in place
+   the earlier one stays in the holder. The next lock holder (a load, a save, a calc) settles holders first, the
+   path empty included: when the journal says `swapping` and the path is empty, the earlier folder goes back; when
+   the new folder is in place, or nothing was swapped, the holder goes. A holder is removed only when its journal
+   names this project, never by its name alone, and one it cannot settle is kept and named. Every command looks
+   at a project folder, whether it exists included, only under its lock, after settling.
+8. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
    place; only the last rename differs between replacing an archive and making a new one.
 
 ## Consequences

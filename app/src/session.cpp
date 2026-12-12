@@ -1212,10 +1212,10 @@ bool Session::saveAsWith(const SaveOperation& operation, const QUrl& directory) 
     }
     if (!planned(operation)) return queueReplan(operation), false;
     // ADR-0137: the folder's lock is held from the copy to the swap, so no calc, fit or other writer changes the
-    // folder between them and loses its work to the swap.
+    // folder between them and loses its work to the swap; the source's with it, in the one order every saver takes.
     std::shared_ptr<void> project_lock;
     try {
-        project_lock = edi::lock_project(folder.toStdString());
+        project_lock = edi::lock_projects({folder.toStdString(), operation.snapshot->path});
     } catch (const std::exception& refusal) {
         setLastError(tr("%1 could not be written: %2").arg(folder, QString::fromUtf8(refusal.what())));
         return false;
@@ -1725,58 +1725,19 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
         setLastError(tr("%1 changed after you chose to replace it; nothing was replaced.").arg(destination));
         return false;
     }
-    // The old folder goes into a new folder of this save's own beside it, made just now and private, so nothing put
-    // there by name later is what gets checked, moved back or removed.
-    fs::path holder = to;
-    holder += ".edi-replaced";
-    for (int n = 2; !fs::create_directory(holder, error); ++n) {
-        if (error || n > 100) {
-            setLastError(tr("%1 could not be replaced: no folder could be made beside it.").arg(destination));
-            return false;
-        }
-        holder = to;
-        holder += ".edi-replaced-" + std::to_string(n);
-    }
-    fs::permissions(holder, fs::perms::owner_all, fs::perm_options::replace, error);
-    const fs::path aside = holder / to.filename();
-    const QString asidePath = QString::fromStdString(aside.string());
-    const auto dropHolder = [&holder] {
-        std::error_code ignored;
-        fs::remove(holder, ignored);  // only when empty
-    };
-    if (const QString refused = move(to.string(), aside.string()); !refused.isEmpty()) {
-        dropHolder();
-        setLastError(tr("%1 could not be replaced: %2").arg(destination, refused));
+    // The old folder goes into the swap's own holder beside it, under its journal, until the stage is in its place
+    // (ADR-0137): a stop at any point leaves the old folder where the next open or save puts it back. What was moved
+    // aside must be the folder the user confirmed replacing, not one put there since.
+    const QString changed = tr("%1 changed after you chose to replace it; nothing was replaced.").arg(destination);
+    try {
+        edi::publish_folder(stage.toStdString(), to.string(), [&isApproved, &changed](const std::string& previous) {
+            if (!isApproved(QString::fromStdString(previous))) throw edi::IoError(changed.toStdString());
+        });
+    } catch (const std::exception& refusal) {
+        const QString why = QString::fromUtf8(refusal.what());
+        setLastError(why == changed ? changed : tr("%1 could not be replaced: %2").arg(destination, why));
         return false;
     }
-    // What was moved must be the folder the user confirmed replacing, not one put there since.
-    if (!isApproved(asidePath)) {
-        if (!move(aside.string(), to.string()).isEmpty()) {
-            setLastError(tr("%1 changed after you chose to replace it, and the folder it held is now %2; nothing was "
-                            "replaced.").arg(destination, asidePath));
-        } else {
-            dropHolder();
-            setLastError(tr("%1 changed after you chose to replace it; nothing was replaced.").arg(destination));
-        }
-        return false;
-    }
-    if (const QString refused = move(stage.toStdString(), to.string()); !refused.isEmpty()) {
-        if (!move(aside.string(), to.string()).isEmpty()) {
-            setLastError(tr("%1 could not be replaced, and the folder it held is now %2: %3")
-                             .arg(destination, asidePath, refused));
-        } else {
-            dropHolder();
-            setLastError(tr("%1 could not be replaced: %2").arg(destination, refused));
-        }
-        return false;
-    }
-    // Removed only while it is still the folder that was replaced.
-    if (!isApproved(asidePath)) {
-        qCWarning(lcApp, "the replaced folder %s changed and was left behind", aside.string().c_str());
-        return true;
-    }
-    fs::remove_all(holder, error);
-    if (error) qCWarning(lcApp, "the replaced folder %s was left behind: %s", aside.string().c_str(), error.message().c_str());
     return true;
 }
 

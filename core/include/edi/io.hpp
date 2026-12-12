@@ -475,6 +475,15 @@ void replace_project_files(const std::string& root, const std::vector<std::pair<
 /// folder swap at that path keeps it. Held until the last copy of the result goes; a thread holding it takes it again
 /// at once. Throws when it cannot be taken.
 std::shared_ptr<void> lock_project(const std::string& root);
+/// ADR-0137: the locks of several project folders, taken in the one order every saver uses, so two writers each
+/// needing two projects never wait on each other.
+std::shared_ptr<void> lock_projects(const std::vector<std::string>& roots);
+/// ADR-0137: puts the folder `staged` (beside `root`, on the same disk) in place of the project folder `root` through
+/// crysta's journalled folder swap, the project's lock held by the caller: until the new folder is in place the
+/// earlier one stays under the swap's journal, so a stop leaves it where the next lock holder puts it back.
+/// `check_previous` runs on the earlier folder once it is aside and throws to put it back. Throws.
+void publish_folder(const std::string& staged, const std::string& root,
+                    const std::function<void(const std::string&)>& check_previous = {});
 /// ADR-0137: settles, under the project's lock, a write set a stopped writer left part way in `root`; throws, keeping
 /// its record, when it cannot.
 void recover_project_writes(const std::string& root);
