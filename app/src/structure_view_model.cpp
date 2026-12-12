@@ -1504,6 +1504,47 @@ void StructureViewModel::setBondDistanceIncrement(double increment) {
     emit bondsChanged();
 }
 
+QVariantList StructureViewModel::bondPairs() const {
+    QVariantList out;
+    std::vector<edi::BondPairRow> rows;
+    try {
+        rows = edi::bond_pair_rows(structure_);
+    } catch (const std::invalid_argument&) {
+        return out;  // a `_geom` the bond rule refuses: no automatic range to show
+    }
+    for (const edi::BondPairRow& row : rows) {
+        out.append(QVariantMap{{"element1", QString::fromStdString(row.pair.first)},
+                               {"element2", QString::fromStdString(row.pair.second)},
+                               {"minDistance", row.rule.min_distance},
+                               {"maxDistance", row.rule.max_distance},
+                               {"enabled", row.rule.enabled},
+                               {"overridden", row.overridden},
+                               {"automaticMin", row.automatic_min},
+                               {"automaticMax", row.automatic_max}});
+    }
+    return out;
+}
+
+void StructureViewModel::setBondRule(const QString& element1, const QString& element2, double minDistance,
+                                     double maxDistance, bool enabled) {
+    const edi::ElementPair pair = edi::element_pair(element1.toStdString(), element2.toStdString());
+    const edi::BondRule rule{minDistance, maxDistance, enabled};
+    const auto held = structure_.geom.bond_rules->find(pair);
+    if (edi::bond_rule_refusal(pair, rule).empty() &&
+        (held == structure_.geom.bond_rules->end() || !(held->second == rule))) {
+        editor_.apply(edi::Edit::bond_rule(structure_, pair, rule), true);
+    }
+    emit bondsChanged();
+}
+
+void StructureViewModel::resetBondRule(const QString& element1, const QString& element2) {
+    const edi::ElementPair pair = edi::element_pair(element1.toStdString(), element2.toStdString());
+    if (structure_.geom.bond_rules->contains(pair)) {
+        editor_.apply(edi::Edit::bond_rule(structure_, pair, std::nullopt), true);
+    }
+    emit bondsChanged();
+}
+
 QVariantList StructureViewModel::bonds() const {
     QVariantList out;
     if (!structure_.geometry_current()) {

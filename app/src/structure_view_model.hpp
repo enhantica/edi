@@ -508,6 +508,10 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(double minBondDistance READ minBondDistance WRITE setMinBondDistance NOTIFY minBondDistanceChanged)
     Q_PROPERTY(double bondDistanceIncrement READ bondDistanceIncrement WRITE setBondDistanceIncrement NOTIFY bondDistanceIncrementChanged)
     Q_PROPERTY(QVariantList bonds READ bonds NOTIFY bondsChanged)
+    // The Bond settings table (crysta ADR-0074 addendum): one row per element pair, each {"element1", "element2",
+    // "minDistance", "maxDistance", "enabled", "overridden", "automaticMin", "automaticMax"}. A row without a declared
+    // rule shows the automatic range.
+    Q_PROPERTY(QVariantList bondPairs READ bondPairs NOTIFY bondsChanged)
     // Imported rotational modes, read-only (decision record 2026-12-04: crysta has no rigid-unit model to fit them):
     // Each row carries the number, ISODISTORT label and amplitude text from the file.
     Q_PROPERTY(edi_app::RotationalModeListModel* rotationalModes READ rotationalModes CONSTANT)
@@ -575,6 +579,12 @@ class StructureViewModel : public QObject {
     double minBondDistance() const;
     void setMinBondDistance(double distance);
     double bondDistanceIncrement() const;
+    QVariantList bondPairs() const;
+    // Declares the pair's rule (one Undo step); a range the rule refuses leaves the pair as it was.
+    Q_INVOKABLE void setBondRule(const QString& element1, const QString& element2, double minDistance,
+                                 double maxDistance, bool enabled);
+    // Removes the pair's rule, so the pair follows the automatic rule again (one Undo step).
+    Q_INVOKABLE void resetBondRule(const QString& element1, const QString& element2);
     void setBondDistanceIncrement(double increment);
     QVariantList bonds() const;
     RotationalModeListModel* rotationalModes() const { return rotational_modes_; }
