@@ -137,7 +137,8 @@ built from it was accepted on 2026-11-21.
    - **T12** The vertical scroll bar shows exactly when the content is taller than the view.
 
    Only the Analysis parameter table drops columns, whole ones by its priority (Change, Max, Min, Start, then the
-   unit); every other table keeps its columns and draws its numbers smaller. A table never scrolls sideways, with three
+   unit); every other table keeps its columns, each number column as wide as its widest value at the table's font
+   size, so a number is never drawn smaller to fit (the owner, 2026-12-12). A table never scrolls sideways, with three
    exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280

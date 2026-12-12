@@ -7656,9 +7656,10 @@ QString tableTypeSample(const QString& type) {
     if (type == QLatin1String("short")) return QStringLiteral("00000");
     // An s.u. has two significant digits (0.00017, 0.046); a smaller one switches to scientific notation (ADR-0051).
     if (type == QLatin1String("uncertainty")) return QStringLiteral("0.0000");
-    // A fitted parameter's value: a sign and five or six significant digits (-0.46646, 10.2503); a longer one
-    // switches notation (ADR-0051).
-    if (type == QLatin1String("value")) return QStringLiteral("-0.0000");
+    // A fitted parameter's value: a sign and up to six significant digits (-0.286975, 10.2503); a longer one
+    // switches notation (ADR-0051). The column is as wide as the widest of these, so no value is drawn smaller to fit
+    // (the owner, 2026-12-12).
+    if (type == QLatin1String("value")) return QStringLiteral("-0.000000");
     // A unit, the longest written being the time-of-flight μs/Å².
     if (type == QLatin1String("unit")) return QStringLiteral("\u03bcs/\u00c5\u00b2");
     // A displacement parameter: six characters, the widest it shows (a U of 0.0045, a B of 1.012; the owner, 2026-11-23);
