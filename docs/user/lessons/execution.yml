@@ -743,9 +743,9 @@
     commands: [step-01, step-02, step-04]
     result:
       step-02:
-        - '^_data_source\.file_count 213$'
+        - '^_data_source\.file_count 73$'
       step-04:
-        - '^213 patterns, 213 converged$'
+        - '^73 patterns, 73 converged$'
 
 '7.1':
   app:
