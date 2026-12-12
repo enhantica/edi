@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <regex>
 #include <string>
 #include <vector>
 
@@ -88,7 +89,8 @@ InstrumentScan rigaku_scan(const Conditions& scan, const std::vector<Row>& rows,
             throw IoError(where + " has an attenuator factor of " + std::to_string(row.factor) + " at 2θ = " + std::to_string(row.x) +
                           ", which is not read. Only files with a factor of 1 at every point are read.");
         if (!(row.y >= 0.0)) throw IoError(where + " holds " + std::to_string(row.y) + " at 2θ = " + std::to_string(row.x) + ", which is not an intensity");
-        // Rigaku's counts need not be whole: the instrument corrects them for its counting loss.
+        // Files from a HyPix detector hold counts that are not whole, and no reader or note says how they relate to
+        // the counts measured. √y is the usual estimate for them (GSAS-II takes the same), not a counting statistic.
         read.x.push_back(row.x);
         read.y.push_back(row.y);
         read.sigma.push_back(std::sqrt(cps ? row.y / *time : row.y));
@@ -107,13 +109,23 @@ void refuse_map(const std::vector<InstrumentScan>& scans, const std::vector<Cond
         }
 }
 
-// Rigaku files give the tube's Kα1 and Kα2 but not their ratio, so the usual 0.5 is taken (the Burger-Dorgelo rule,
-// GSAS-II's default). An incident-beam monochromator leaves Kα1 alone.
-void take_wavelengths(InstrumentHeader& header, const std::string& alpha1, const std::string& alpha2, bool monochromator,
-                      const std::string& where) {
+// The lines the beam holds, by the file's wave type (RAS MEAS_COND_XG_WAVE_TYPE, RASX WaveType): Ka both, Ka1 or Kb
+// that line alone. The files give no ratio, so a Kα beam takes the usual 0.5 (the Burger-Dorgelo rule, GSAS-II's
+// default). A file that does not say is taken as Kα, the tube's beam without a monochromator. Another wave type
+// presets nothing.
+void take_wavelengths(InstrumentHeader& header, const std::string& wave_type, const std::string& alpha1, const std::string& alpha2,
+                      const std::string& beta, const std::string& where) {
     const double first = optional_number(alpha1, where + " Kα1").value_or(0.0);
-    const double second = optional_number(alpha2, where + " Kα2").value_or(0.0);
-    set_wavelengths(header, first, second, monochromator ? 0.0 : 0.5);
+    if (wave_type == "Ka" || wave_type.empty())
+        set_wavelengths(header, first, optional_number(alpha2, where + " Kα2").value_or(0.0), 0.5);
+    if (wave_type == "Ka1") set_wavelengths(header, first, 0.0, 0.0);
+    if (wave_type == "Kb") set_wavelengths(header, optional_number(beta, where + " Kβ").value_or(0.0), 0.0, 0.0);
+}
+
+// A header value, empty when the key is absent.
+std::string value_of(const std::map<std::string, std::string>& header, const std::string& key) {
+    const auto found = header.find(key);
+    return found == header.end() ? std::string{} : found->second;
 }
 
 std::string unquoted(std::string_view value) {
@@ -163,24 +175,29 @@ InstrumentData read_ras(const std::string& bytes, const std::string& file_name) 
             state = Points;
         } else if (line.substr(0, 12) == "*RAS_INT_END") {
             Conditions scan;
-            scan.axis = header["MEAS_SCAN_AXIS_X"];
-            scan.unit_x = header["MEAS_SCAN_UNIT_X"];
-            scan.unit_y = header["MEAS_SCAN_UNIT_Y"];
-            scan.mode = header["MEAS_SCAN_MODE"];
-            scan.speed_unit = header["MEAS_SCAN_SPEED_UNIT"];
-            scan.step = optional_number(header["MEAS_SCAN_STEP"], scan_where + " MEAS_SCAN_STEP");
-            scan.speed = optional_number(header["MEAS_SCAN_SPEED"], scan_where + " MEAS_SCAN_SPEED");
-            if (const auto count = optional_number(header["MEAS_DATA_COUNT"], scan_where + " MEAS_DATA_COUNT"))
+            const auto key = [&](const char* name) { return value_of(header, name); };
+            scan.axis = key("MEAS_SCAN_AXIS_X");
+            scan.unit_x = key("MEAS_SCAN_UNIT_X");
+            scan.unit_y = key("MEAS_SCAN_UNIT_Y");
+            scan.mode = key("MEAS_SCAN_MODE");
+            scan.speed_unit = key("MEAS_SCAN_SPEED_UNIT");
+            scan.step = optional_number(key("MEAS_SCAN_STEP"), scan_where + " MEAS_SCAN_STEP");
+            scan.speed = optional_number(key("MEAS_SCAN_SPEED"), scan_where + " MEAS_SCAN_SPEED");
+            if (const auto count = optional_number(key("MEAS_DATA_COUNT"), scan_where + " MEAS_DATA_COUNT"))
                 scan.declared = static_cast<std::size_t>(std::llround(*count));
-            for (const auto& [key, value] : header)
-                if (key.substr(0, 19) == "MEAS_COND_AXIS_NAME" && (value == "Omega" || value == "Chi" || value == "Phi"))
-                    scan.angles[value] = header["MEAS_COND_AXIS_POSITION" + key.substr(19)];
+            // MEAS_COND_AXIS_NAME-<n> names an axis and MEAS_COND_AXIS_POSITION-<n> holds where it stood. The
+            // MEAS_COND_AXIS_NAME_INTERNAL-<n> keys beside them are not these.
+            static const std::regex axis_name("MEAS_COND_AXIS_NAME-([0-9]+)");
+            for (const auto& [name, value] : header) {
+                std::smatch number;
+                if (std::regex_match(name, number, axis_name) && (value == "Omega" || value == "Chi" || value == "Phi"))
+                    scan.angles[value] = value_of(header, "MEAS_COND_AXIS_POSITION-" + number[1].str());
+            }
             file.scans.push_back(rigaku_scan(scan, rows, scan_where));
             if (conditions.empty()) {
-                file.header.sample = utf8_of_latin1(header["FILE_SAMPLE"]);
-                const std::string monochromator = header["HW_I_MONOCHRO_NAME"];
-                take_wavelengths(file.header, header["HW_XG_WAVE_LENGTH_ALPHA1"], header["HW_XG_WAVE_LENGTH_ALPHA2"],
-                                 !monochromator.empty() && monochromator != "None", scan_where);
+                file.header.sample = utf8_of_latin1(key("FILE_SAMPLE"));
+                take_wavelengths(file.header, key("MEAS_COND_XG_WAVE_TYPE"), key("HW_XG_WAVE_LENGTH_ALPHA1"),
+                                 key("HW_XG_WAVE_LENGTH_ALPHA2"), key("HW_XG_WAVE_LENGTH_BETA"), scan_where);
             }
             conditions.push_back(std::move(scan));
             state = Outside;
@@ -254,7 +271,8 @@ InstrumentData read_rasx(const std::string& bytes, const std::string& file_name)
         file.scans.push_back(rigaku_scan(scan, rows, scan_where));
         if (conditions.empty()) {
             file.header.sample = value("SampleName");
-            take_wavelengths(file.header, value("WavelengthKalpha1"), value("WavelengthKalpha2"), false, scan_where);
+            take_wavelengths(file.header, value("WaveType"), value("WavelengthKalpha1"), value("WavelengthKalpha2"),
+                             value("WavelengthKbeta"), scan_where);
         }
         conditions.push_back(std::move(scan));
     }
