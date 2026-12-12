@@ -459,6 +459,7 @@ class FitViewModel : public QObject {
     bool candidate_ = false, stop_rollback_ = false, manual_since_accepted_ = false, restoring_ = false;
     int fit_writing_ = 0;
     int finishing_ = 0;
+    bool record_writing_ = false;  // a fit's results files are being written after it was shown
     bool assistant_busy_ = false;
     quint64 candidate_owner_ = 0, stop_owner_ = 0;
     // The project's Undo depth when the accepted fit was taken: a whole-project restore drops the trial's own Undo
@@ -577,6 +578,8 @@ class FitViewModel : public QObject {
     bool viewReady() const;
     // The running fit's clock, shown once a second.
     QElapsedTimer clock_;
+    bool clock_from_start_ = false;  // clock_ runs from the user's Start, a data download included
+    QElapsedTimer run_clock_;        // from the fit's admission: the scan time a scan stores, as before
     int fit_iteration_ = 0;     // the running fit's last iteration, of a run of several fits
     int past_iterations_ = 0;   // and all those of the run's fits before it
     std::chrono::steady_clock::time_point scan_began_;  // the files' end times are told on this clock

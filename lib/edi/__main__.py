@@ -1186,6 +1186,9 @@ def _check_output(output: str, source: str) -> None:
             raise ValueError(
                 f'--output {output} is the input project or overlaps it: give a new folder'
             )
+    # A stopped save of that folder leaves its path empty, the earlier project beside it: that
+    # project comes back first, so it is never taken for a free path (ADR-0137).
+    _native._recover_project_writes(str(target))
     if target.exists() or target.is_symlink():
         raise ValueError(_EXISTS.format(output=output))
 
@@ -1431,6 +1434,10 @@ def run_calc(args: argparse.Namespace) -> int:
     # experiment's data.intensity_calc), never computed alongside, so the record and the
     # written series can only describe what the facade actually did.
     started = time.perf_counter()
+    # A write a stop left part way is settled first, as the load settles it, so the state taken
+    # below is the one the load reads.
+    if not args.dry:
+        _native._settle_project(_project_folder(args.project))
     # The source as calc first saw it, before the load: whatever calc saves is built from it.
     state = () if args.dry else _source_state(args.project)
     texts = {} if args.dry else _document_texts(state)

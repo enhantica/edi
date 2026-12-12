@@ -35,8 +35,8 @@ file is written, and follows crysta's results publication, which already writes 
      record retirement), whose readers (`PublicationReadLock`) hold the same lock, and whose record stages in a
      folder of its own name;
    - a folder save and save as (crysta `save_project`), from before it copies the source to after the new folder is
-     in place, holding the lock of the destination and of the source in one order; its staging and previous folders
-     have names of their own;
+     in place, holding the lock of the destination and of the source in one order, the source's even when it is
+     missing for a moment;
    - the app's folder Save, from its stage to its swap, and every swap of a staged folder into place.
 2. **Private to the run.** The new texts, and the files they replace, live in a run folder of this writer's own
    (`.crysta-write-<random>`) inside the project, so they are on the same disk as their destinations and no other
@@ -60,13 +60,31 @@ file is written, and follows crysta's results publication, which already writes 
    At publication, under the lock and before anything moves, calc checks again that every other file of the project
    is still as it first saw it, so no series is published for a different or older authored input; a change refuses
    and the user runs calc again.
-5. **One file is a set of one.** `replace_file` writes through the same set, so every writer of project files takes
+5. **A set may take files away.** `change_files` replaces some files and removes others in one journalled set.
+   The app's scan Reset fits removes the result files and writes their copies into a set-aside folder in one set,
+   and its Undo writes the wanted files and removes the others and those copies in one set, so a stop leaves the
+   results before or after, never a mix; the run record's swap and its restore are sets too. A results
+   publication journal that is there but cannot be read refuses the load or archive, as a missing one does not.
+6. **One file is a set of one.** `replace_file` writes through the same set, so every writer of project files takes
    the lock and uses private names.
-6. **Saves carry no writer's record.** A save settles what a stopped writer left in the source before it copies it,
+7. **Saves carry no writer's record.** A save settles what a stopped writer left in the source before it copies it,
    and leaves out of the new tree any write set's run folder, publication journal or record staging folder, so a
    record never reaches a project it was not written in. Load, Save As and reopen all settle first, so none of them
    reads an unfinished write.
-7. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
+8. **A folder swap keeps the earlier project under a journal.** A save that puts a whole new folder at a project's
+   path (crysta `save_project`, the app's Save over an existing folder) builds it in a holder of its own beside the
+   project (`.<name>.crysta-save-<random>`) whose journal names the project and says `staging`, then `swapping`.
+   The swap moves the earlier folder into the holder and the new one to the path; until the new one is in place
+   the earlier one stays in the holder. The next lock holder (a load, a save, a calc) settles holders first, the
+   path empty included: when the journal says `swapping` and the path is empty, the earlier folder goes back; when
+   the new folder is in place, or nothing was swapped, the holder goes. A holder is removed only when its journal
+   names this project, never by its name alone, and one it cannot settle is kept and named. Every command looks
+   at a project folder, whether it exists included, only under its lock, after settling: every Save, Save As,
+   Create over a folder and command `--output` settles its destination before it decides the destination is free,
+   so a retry never places a second project beside a kept one. A caller that places the new folder itself (Create
+   over a folder) moves the earlier one aside under the same journal in an `aside` state; a stop with nothing at
+   the path puts it back, and a stop with a folder there keeps both and names them.
+9. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
    place; only the last rename differs between replacing an archive and making a new one.
 
 ## Consequences

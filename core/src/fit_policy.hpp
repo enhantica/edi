@@ -12,6 +12,7 @@
 // are defined in fit_policy.cpp too; they read the model's embedded data and delegate.
 
 #include <cstddef>
+#include <functional>
 #include <vector>
 
 #include "crysta/model.hpp"
@@ -72,6 +73,26 @@ class WithoutFitRecord {
 
    private:
     bool before_;
+};
+
+// While one lives, a fit on this thread keeps the writing of the project's results files here instead of doing it: the
+// app shows the fit first and writes its record after, on the same worker. What is kept and not written by then is
+// written when it ends.
+class FitRecordLater {
+   public:
+    FitRecordLater();
+    ~FitRecordLater();
+    FitRecordLater(const FitRecordLater&) = delete;
+    FitRecordLater& operator=(const FitRecordLater&) = delete;
+    static bool active();
+    // Into the innermost live one; the latest kept replaces an earlier one.
+    static void keep(std::function<void()> write);
+    bool pending() const { return static_cast<bool>(write_); }
+    void write();
+
+   private:
+    FitRecordLater* before_;
+    std::function<void()> write_;
 };
 
 // edi ADR-0081: the independent mode without a scan fits each experiment alone against the structures it links,

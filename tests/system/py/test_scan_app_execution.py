@@ -19,6 +19,7 @@ from tests.conftest import (
     _build_native_observer,  # noqa: PLC2701 - shared native input observer
     corpus_case_dir,
 )
+from tests.fixtures.project_output import command_publication
 from tests.fixtures.scan_app.harness import (
     FULL,
     SMALL,
@@ -77,6 +78,59 @@ def scan_app_harness(tmp_path_factory):
     root = tmp_path_factory.mktemp('scan-app-execution')
     library, preload = _build_native_observer(root)
     return Harness(root, library, preload)
+
+
+command_fault = command_publication.command_fault
+
+
+@pytest.mark.parametrize('operation', ['reset', 'undo-reset', 'restore-run'])
+def test_scan_result_publication_holds_the_project_lock(
+    tmp_path, scan_app_harness, command_fault, monkeypatch, operation
+):
+    project = copy_project(SMALL, tmp_path / 'project')
+    analysis = project / 'analysis'
+    results = analysis / 'results.csv'
+    record = analysis / 'scan-run.json'
+    rows = 'file_path,rwp\n./experiments/d20_scan/observation.dat,1.25\n'
+    earlier_run = json.dumps({
+        'template': 'earlier',
+        'last': 'scan',
+        'seconds': 2,
+        'outcome': 'success',
+    })
+    results.write_text(rows)
+    record.write_text(
+        json.dumps({'template': 'later', 'last': 'scan', 'seconds': 7, 'outcome': 'success'})
+    )
+    if operation == 'restore-run':
+        kept = analysis / '.edi-set-aside/earlier-run'
+        kept.mkdir(parents=True)
+        (kept / record.name).write_text(earlier_run)
+    receipt = tmp_path / 'receipt'
+    direction = 'FROM' if operation == 'reset' else 'TO'
+    for key, value in command_fault.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv('EDI_COMMAND_PUBLICATION_RECEIPT', str(receipt))
+    monkeypatch.setenv(
+        'EDI_COMMAND_PUBLICATION_OBSERVE_LOCK_FILE',
+        str(command_publication.project_lock_file(project)),
+    )
+    monkeypatch.setenv(
+        f'EDI_COMMAND_PUBLICATION_OBSERVE_LOCK_{direction}',
+        str(record if operation == 'restore-run' else results),
+    )
+    result = scan_app_harness.invoke('scan-result-publication', project, operation, deadline=15)
+    assert result['reached'] and not result['error'], (
+        'The app result route must complete its real move across the project boundary'
+    )
+    assert result['results'] == ('' if operation == 'reset' else rows), (
+        'Reset must remove the public results, and Undo must restore the whole saved result set'
+    )
+    if operation == 'restore-run':
+        assert result['run'] == earlier_run, 'The app must restore the earlier complete run record'
+    assert receipt.is_file() and receipt.read_text() == 'result move holds the project lock\n', (
+        'The actual scan result move must hold the same lock as folder Save and calc'
+    )
 
 
 @pytest.fixture(scope='module')

@@ -32,6 +32,8 @@ def write_project_files(
     refuse the set.
     ``newline=''`` keeps the text's own line ends; ``None`` writes the platform's, as a text file.
     """
+    if not files:
+        return  # nothing to write takes no lock and touches no folder
     keep = newline is not None and not newline  # '' keeps the text's own line ends
     if not keep and os.linesep != '\n':
         files = [(path, text.replace('\n', os.linesep)) for path, text in files]

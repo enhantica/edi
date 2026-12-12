@@ -9,7 +9,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from tests.fixtures.metadata_transition import microstructure_inputs
+from tests.fixtures.metadata_transition import latp_scan, microstructure_inputs
 from tests.fixtures.path_keys import repository_key
 
 HERE = Path(__file__).parent
@@ -277,6 +277,7 @@ def rows():
 
 def previous_bytes(relative, data, *, require_current=False):
     key = repository_key(relative)
+    data = latp_scan.previous_bytes(key, data)
     row = rows().get(key)
     if key in _CERIA_INPUTS:
         retake = receipt()['ceria_calibration_retake']['files'][key]

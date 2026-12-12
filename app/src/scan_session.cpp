@@ -38,13 +38,6 @@ fs::path working_root(const edi::Project& project) {
 
 fs::path analysis_dir(const edi::Project& project) { return working_root(project) / "analysis"; }
 
-// The scan's files are written into the project's own analysis/ folder: a link standing at it, or at its set-aside
-// folder, is first replaced by a folder of the project's own, so nothing behind the link is written.
-void own_analysis_dir(const edi::Project& project) {
-    crysta::output::own_folder(analysis_dir(project), working_root(project));
-    crysta::output::own_folder(analysis_dir(project) / ".edi-set-aside", working_root(project));
-}
-
 // A series of joint fits' bank rows are its results too (ADR-0132), and so are a Le Bail or Pawley scan's intensities:
 // taken, set aside and put back with the point rows, so every file always comes from the same run.
 // The files one results generation is stamped by, the run record last (writeRun updates its entry alone).
@@ -535,7 +528,6 @@ QString ScanSession::writeRun(const edi::Project& project, const Run& run) {
         object.insert(QStringLiteral("seconds"), run.seconds);
     }
     try {
-        own_analysis_dir(project);
         put_file(analysis_dir(project) / "scan-run.json", QJsonDocument(object).toJson().toStdString());
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
@@ -570,64 +562,11 @@ std::string fresh_name(const char* kind) {
            "-" + std::to_string(++serial);
 }
 
-// Renames `from` over `to`. The source is proven first, and nothing is removed before the rename, which replaces
-// `to` in one step: a failure leaves both as they were.
-void move_file(const fs::path& from, const fs::path& to) {
-    std::error_code error;
-    if (!fs::exists(from, error)) {
-        throw std::runtime_error("cannot move " + from.string() + ": it is not there");
-    }
-    crysta::output::rename(from, to, error);
-    if (error) {
-        throw std::runtime_error("cannot move " + from.string() + " to " + to.string() + ": " + error.message());
-    }
-}
-
-// Moves the present result files aside, recording in `moved` each one that moved; a failure throws with `moved`
-// telling the caller, which alone undoes them, what to move back.
-void set_aside(const edi::Project& project, const ScanSession::Files& present, const fs::path& aside,
-               std::vector<int>& moved) {
-    moved.reserve(kResultFileCount); // Every successful rename can be recorded without a later allocation.
-    const fs::path directory = analysis_dir(project);
-    crysta::output::own_folder(aside, working_root(project));
-    for (int which = 0; which < kResultFileCount; ++which) {
-        if (*slot(present, which)) {
-            move_file(directory / kResultFiles[which], aside / kResultFiles[which]);
-            moved.push_back(which);
-        }
-    }
-}
-
-// Moves back what `moved` says went aside; false when one could not (it stays aside).
-bool move_back(const edi::Project& project, const fs::path& aside, const std::vector<int>& moved) {
-    bool all = true;
-    for (const int which : moved) {
-        try {
-            move_file(aside / kResultFiles[which], analysis_dir(project) / kResultFiles[which]);
-        } catch (const std::exception&) {
-            all = false;
-        }
-    }
-    return all;
-}
-
 // A set-aside folder that cannot be removed stays where it is: its name is never taken again (fresh_name), so nothing
 // is written into it later.
 void drop_set_aside(const fs::path& aside) {
     std::error_code error;
     (void)crysta::output::remove_all(aside, error);
-}
-
-// A staged file that cannot be removed stays: the next write at its name removes it first, or refuses
-// (write_temporary_file), so it is never written through.
-void drop_staged(const fs::path& directory, int which) {
-    std::error_code error;
-    (void)crysta::output::remove(directory / (std::string(kResultFiles[which]) + ".edi-staged"), error);
-}
-
-QString kept_aside(const fs::path& aside, const std::exception& refusal) {
-    return QStringLiteral("%1; the earlier result files are kept in %2")
-        .arg(QString::fromUtf8(refusal.what()), QString::fromStdString(aside.string()));
 }
 
 // A parametric fit publishes the result files as one set: one it interrupted is settled first, and copying the files
@@ -662,121 +601,72 @@ QString ScanSession::takeFiles(const edi::Project& project, Files& taken) {
     const fs::path directory = analysis_dir(project);
     taken = {};
     std::optional<crysta::PublicationWriteLock> held;
-    // ADR-0137: the project's lock from before the folder is made the project's own to after the files are aside.
+    // ADR-0137: one write set under the project's lock takes the result files away and keeps their copies in a
+    // set-aside folder, all of it or none: a stop at any point leaves what the next load settles, never part of a set.
     std::optional<crysta::output::ProjectLock> locked;
+    const fs::path aside = set_aside_dir(project, fresh_name("taken"));
     try {
         locked.emplace(working_root(project));
-        own_analysis_dir(project);  // a series never saved has none, and the lock is on it
+        crysta::output::recover_project_writes(working_root(project));
         hold_results(project, held);
         for (int which = 0; which < kResultFileCount; ++which) {
             *slot(taken, which) = read_file(directory / kResultFiles[which]);
         }
         migrateRunBytes(taken.run);
-    } catch (const std::exception& refusal) {
-        return QString::fromUtf8(refusal.what());
-    }
-    // Set aside, all or none, and kept there until an Undo puts them back (the caller holds the bytes too).
-    const fs::path aside = set_aside_dir(project, fresh_name("taken"));
-    std::string kept = aside.string(); // Own the post-rename recovery path before the first move.
-    std::vector<int> moved;
-    try {
-        set_aside(project, taken, aside, moved);
-    } catch (const std::exception& refusal) {
-        if (!move_back(project, aside, moved)) {
-            return kept_aside(aside, refusal);
+        std::vector<std::pair<std::string, std::string>> copies;
+        std::vector<std::string> removed;
+        for (int which = 0; which < kResultFileCount; ++which) {
+            if (const std::optional<std::string>& text = *slot(taken, which)) {
+                copies.emplace_back((aside / kResultFiles[which]).string(), *text);
+                removed.push_back((directory / kResultFiles[which]).string());
+            }
         }
-        drop_set_aside(aside);
+        if (!removed.empty()) edi::change_project_files(working_root(project).string(), copies, removed);
+    } catch (const std::exception& refusal) {
+        taken = {};
         return QString::fromUtf8(refusal.what());
     }
-    taken.kept = std::move(kept);
+    taken.kept = aside.string();
     run_ = {};
     return {};
 }
 
 QString ScanSession::putFiles(const edi::Project& project, const Files& files, bool* committed) {
     if (committed) *committed = false;
-    // Parse/copy and own every bounded rename receipt before touching staging.
     Run restored;
     (void)decodeRun(files.run, restored);
-    std::vector<int> staged, moved_aside, moved_in;
-    staged.reserve(kResultFileCount);
-    moved_aside.reserve(kResultFileCount);
-    moved_in.reserve(kResultFileCount);
     const fs::path directory = analysis_dir(project);
-    Files current;
+    const fs::path captured = files.kept.empty() ? fs::path{} : fs::path(files.kept);
     std::optional<crysta::PublicationWriteLock> held;
-    std::optional<crysta::output::ProjectLock> locked;  // ADR-0137, as takeFiles
+    // ADR-0137: the wanted files go in and the present ones that are not wanted go, with the copies kept when these
+    // were taken, as one write set under the project's lock: a stop leaves the set before or after it, never a mix.
+    std::optional<crysta::output::ProjectLock> locked;
     try {
         locked.emplace(working_root(project));
-        own_analysis_dir(project);
+        crysta::output::recover_project_writes(working_root(project));
         hold_results(project, held);
+        std::vector<std::pair<std::string, std::string>> wanted;
+        std::vector<std::string> removed;
         for (int which = 0; which < kResultFileCount; ++which) {
-            *slot(current, which) = read_file(directory / kResultFiles[which]);
-        }
-    } catch (const std::exception& refusal) {
-        return QString::fromUtf8(refusal.what());
-    }
-    const fs::path aside = set_aside_dir(project, fresh_name("replaced"));
-    const fs::path captured = files.kept.empty() ? fs::path{} : fs::path(files.kept);
-    // 1. The wanted files written beside their places; a failure here changes nothing.
-    const Files& wanted = files;
-    try {
-        for (int which = 0; which < kResultFileCount; ++which) {
-            if (const std::optional<std::string>& text = *slot(wanted, which)) {
-                const fs::path path = directory / (std::string(kResultFiles[which]) + ".edi-staged");
-                staged.push_back(which);
+            const fs::path path = directory / kResultFiles[which];
+            if (const std::optional<std::string>& text = *slot(files, which)) {
                 edi::SavedScanFile kind = edi::SavedScanFile::Other;
                 if (which == 0) kind = edi::SavedScanFile::PointResults;
                 if (which == 4) kind = edi::SavedScanFile::BankResults;
-                if (!edi::write_staged_scan_file(project, path, *text, kind)) {
-                    throw std::runtime_error("cannot write " + path.string());
-                }
+                wanted.emplace_back(path.string(), edi::scan_file_text(project, *text, kind));
+            } else {
+                removed.push_back(path.string());
             }
+            if (!captured.empty()) removed.push_back((captured / kResultFiles[which]).string());
         }
+        edi::change_project_files(working_root(project).string(), wanted, removed);
     } catch (const std::exception& refusal) {
-        for (const int which : staged) {
-            drop_staged(directory, which);
-        }
         return QString::fromUtf8(refusal.what());
     }
-    // 2. The present files set aside; 3. the staged ones moved in. A failure puts the earlier ones back.
-    try {
-        set_aside(project, current, aside, moved_aside);
-        for (const int which : staged) {
-            move_file(directory / (std::string(kResultFiles[which]) + ".edi-staged"), directory / kResultFiles[which]);
-            moved_in.push_back(which);
-        }
-    } catch (const std::exception& refusal) {
-        // Undone here alone, exactly as far as it went: the files moved in go back to their staged names (the bytes
-        // to put back stay on disk), then the files set aside return.
-        bool whole = true;
-        for (const int which : moved_in) {
-            try {
-                move_file(directory / kResultFiles[which], directory / (std::string(kResultFiles[which]) + ".edi-staged"));
-            } catch (const std::exception&) {
-                whole = false;
-            }
-        }
-        whole = move_back(project, aside, moved_aside) && whole;
-        if (!whole) {
-            return kept_aside(aside, refusal);
-        }
-        for (const int which : staged) {
-            drop_staged(directory, which);
-        }
-        drop_set_aside(aside);
-        return QString::fromUtf8(refusal.what());
-    }
-    // All actual result files have committed. The caller must finish its already
-    // prepared model restore even if later cleanup/presentation cannot complete.
     if (committed) *committed = true;
     static_assert(std::is_nothrow_move_assignable_v<Run>);
     run_ = std::move(restored);
-    // Put back: the replaced files and the copies kept when these were taken go.
-    drop_set_aside(aside);
-    if (!files.kept.empty()) {
-        drop_set_aside(captured);
-    }
+    if (!captured.empty()) drop_set_aside(captured);  // now an empty folder
     return {};
 }
 
@@ -793,8 +683,7 @@ bool ScanSession::runFile(const edi::Project& project, std::optional<std::string
 
 QString ScanSession::putRunFile(const edi::Project& project, const std::optional<std::string>& bytes) {
     try {
-        own_analysis_dir(project);
-        put_file(analysis_dir(project) / kResultFiles[2], bytes);
+        put_file(analysis_dir(project) / kResultFiles[2], bytes);  // a write set: it owns the folder under its journal
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
@@ -806,36 +695,18 @@ QString ScanSession::swapRunFile(const edi::Project& project, const std::optiona
                                  std::string& kept) {
     const fs::path record = analysis_dir(project) / kResultFiles[2];
     const fs::path aside = set_aside_dir(project, fresh_name("run"));
-    std::optional<crysta::output::ProjectLock> locked;  // ADR-0137: one writer of the project at a time
+    // ADR-0137: the new record and a copy of the earlier one, kept for restoreRunFile, as one write set.
     try {
-        locked.emplace(working_root(project));
+        const crysta::output::ProjectLock locked(working_root(project));
+        crysta::output::recover_project_writes(working_root(project));
+        const std::optional<std::string> earlier = read_file(record);
+        std::vector<std::pair<std::string, std::string>> files;
+        std::vector<std::string> removed;
+        if (bytes) files.emplace_back(record.string(), *bytes);
+        else removed.push_back(record.string());
+        if (earlier) files.emplace_back((aside / kResultFiles[2]).string(), *earlier);
+        edi::change_project_files(working_root(project).string(), files, removed);
     } catch (const std::exception& refusal) {
-        return QString::fromUtf8(refusal.what());
-    }
-    std::error_code error;
-    const bool present = fs::exists(record, error);
-    try {
-        own_analysis_dir(project);
-        crysta::output::own_folder(aside, working_root(project));
-        if (present) {
-            move_file(record, aside / kResultFiles[2]);
-        }
-    } catch (const std::exception& refusal) {
-        drop_set_aside(aside);
-        return QString::fromUtf8(refusal.what());
-    }
-    try {
-        put_file(record, bytes);
-    } catch (const std::exception& refusal) {
-        if (present) {
-            try {
-                move_file(aside / kResultFiles[2], record);
-            } catch (const std::exception&) {
-                return QStringLiteral("%1; the run record is kept in %2")
-                    .arg(QString::fromUtf8(refusal.what()), QString::fromStdString(aside.string()));
-            }
-        }
-        drop_set_aside(aside);
         return QString::fromUtf8(refusal.what());
     }
     kept = aside.string();
@@ -850,14 +721,16 @@ void ScanSession::dropRunFile(const std::string& kept) {
 QString ScanSession::restoreRunFile(const edi::Project& project, const std::string& kept) {
     const fs::path record = analysis_dir(project) / kResultFiles[2];
     const fs::path aside(kept);
+    // ADR-0137: the earlier record back, or none when there was none, as one write set.
     try {
-        own_analysis_dir(project);
-        std::error_code error;
-        if (fs::exists(aside / kResultFiles[2], error)) {
-            move_file(aside / kResultFiles[2], record);  // replaces the earlier record in one step
-        } else {
-            put_file(record, std::nullopt);  // there was none before the swap
-        }
+        const crysta::output::ProjectLock locked(working_root(project));
+        crysta::output::recover_project_writes(working_root(project));
+        const std::optional<std::string> earlier = read_file(aside / kResultFiles[2]);
+        std::vector<std::pair<std::string, std::string>> files;
+        std::vector<std::string> removed{(aside / kResultFiles[2]).string()};
+        if (earlier) files.emplace_back(record.string(), *earlier);
+        else removed.push_back(record.string());
+        edi::change_project_files(working_root(project).string(), files, removed);
     } catch (const std::exception& refusal) {
         readRun(project);
         return QStringLiteral("%1; the newer run record is kept in %2")

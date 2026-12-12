@@ -490,6 +490,15 @@ bool Session::openProject(const QUrl& location) {
     const auto binding=replacement_generation_;
     QString source;
     if (location.isLocalFile()) {
+        // A save stopped between its two moves left the folder absent with the project beside it: it comes back
+        // before the folder is looked at (ADR-0137). One that cannot be settled is refused by the load, which says why.
+        const QString path = QDir::cleanPath(location.toLocalFile());
+        if (!QFileInfo::exists(path) && !QFileInfo(path).isSymLink()) {
+            try {
+                edi::recover_project_writes(path.toStdString());
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the load refuses it with its reason
+            }
+        }
         const QFileInfo given(QDir::cleanPath(location.toLocalFile()));
         source = given.isFile() && given.fileName() == QStringLiteral("project.edi")
             ? QFileInfo(given.absolutePath()).canonicalFilePath() : given.canonicalFilePath();
@@ -1185,10 +1194,22 @@ bool Session::saveAs(const QUrl& directory) {
     return operation && saveAsWith(*operation, directory);
 }
 
+bool Session::settleDestination(const QString& path) {
+    try {
+        edi::recover_project_writes(path.toStdString());
+        return true;
+    } catch (const std::exception& refusal) {
+        setLastError(tr("%1 could not be written: %2").arg(path, QString::fromUtf8(refusal.what())));
+        return false;
+    }
+}
+
 bool Session::saveAsWith(const SaveOperation& operation, const QUrl& directory) {
     if (!owns(operation)) return false;
     if (!planned(operation)) return queueReplan(operation), false;
     if(directory.isLocalFile()) {
+        // A destination is fresh only once any stopped save of it is settled: that puts its earlier project back.
+        if (!settleDestination(directory.toLocalFile())) return false;
         const QFileInfo target(directory.toLocalFile());
         if(!target.exists() && !target.isSymLink())return saveProjectAsFreshWith(operation,directory,false,false,true);
     }
@@ -1212,10 +1233,10 @@ bool Session::saveAsWith(const SaveOperation& operation, const QUrl& directory) 
     }
     if (!planned(operation)) return queueReplan(operation), false;
     // ADR-0137: the folder's lock is held from the copy to the swap, so no calc, fit or other writer changes the
-    // folder between them and loses its work to the swap.
+    // folder between them and loses its work to the swap; the source's with it, in the one order every saver takes.
     std::shared_ptr<void> project_lock;
     try {
-        project_lock = edi::lock_project(folder.toStdString());
+        project_lock = edi::lock_projects({folder.toStdString(), operation.snapshot->path});
     } catch (const std::exception& refusal) {
         setLastError(tr("%1 could not be written: %2").arg(folder, QString::fromUtf8(refusal.what())));
         return false;
@@ -1267,16 +1288,16 @@ void Session::leaveTemporaryOrigin() {
 }
 
 // Same original staged native save/adopt owner; only fresh publication differs.
-bool Session::saveProjectAsFresh(const QUrl& destination,bool zip,bool copy,bool notify) {
+bool Session::saveProjectAsFresh(const QUrl& destination,bool zip,bool copy,bool notify,bool replace) {
     if (untitled_ && !copy) return saveUntitledAs(destination, zip);
-    const auto operation=beginSave(true,zip,[this,destination,zip,copy,notify](const SaveOperation& answered) {
-        saveProjectAsFreshWith(answered,destination,zip,copy,notify);},
-        [this,destination,zip,copy,notify]{return saveProjectAsFresh(destination,zip,copy,notify);});
-    return operation && saveProjectAsFreshWith(*operation,destination,zip,copy,notify);
+    const auto operation=beginSave(true,zip,[this,destination,zip,copy,notify,replace](const SaveOperation& answered) {
+        saveProjectAsFreshWith(answered,destination,zip,copy,notify,nullptr,replace);},
+        [this,destination,zip,copy,notify,replace]{return saveProjectAsFresh(destination,zip,copy,notify,replace);});
+    return operation && saveProjectAsFreshWith(*operation,destination,zip,copy,notify,nullptr,replace);
 }
 
 bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& destination,bool zip,bool copy,
-                                     bool notify,const std::shared_ptr<UntitledOperation>& untitled) {
+                                     bool notify,const std::shared_ptr<UntitledOperation>& untitled,bool replace) {
     if(!owns(operation))return false;
     if(!copy && !planned(operation))return queueReplan(operation),false;
     const QPointer<Session> receiver(this);
@@ -1290,8 +1311,9 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     if(!destination.isLocalFile() || destination.toLocalFile().isEmpty()) {
         setLastError(tr("A fresh project destination must be a local file or folder."));return false;
     }
+    if (!settleDestination(QDir::cleanPath(destination.toLocalFile()))) return false;
     const QFileInfo requested(QDir::cleanPath(destination.toLocalFile()));
-    const bool replacing=untitled && untitled->destination.replace;
+    const bool replacing=(untitled && untitled->destination.replace) || (replace && !zip && !copy);
     if((requested.exists() || requested.isSymLink()) && !replacing) {
         setLastError(tr("The fresh project destination already exists; nothing was replaced."));return false;
     }
@@ -1333,6 +1355,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
         if(zip) {
             if(!readyToWrite(operation,staged))return false;
             edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString());
+            if(!copy)moveZipStageToTemporary(staged);
         } else {
             // What the stage declares must read the same from the destination, before anything is published: nothing
             // is rewritten after the folder is in place.
@@ -1356,7 +1379,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
             }
             if(!current() || target->revision()!=revision)return false;
             if(!readyToWrite(operation,staged) ||
-               !publishStaged(staged.folder,where,replacing,replacing?&untitled->destination:nullptr))return false;
+               !publishStaged(staged.folder,where,replacing,untitled && replacing?&untitled->destination:nullptr))return false;
             staged.project->path=where.toStdString();staged.project->metadata.path=staged.project->path;
             if(staged.scan.listing)staged.scan.listing->relocate(staged.project,staged.folder,where);
         }
@@ -1631,6 +1654,54 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     return true;
 }
 
+void Session::moveZipStageToTemporary(Staged& staged) {
+    if (!staged.project) return;
+    const std::string from = staged.folder.toStdString();
+    const auto inside = QDir::cleanPath(staged.folder) + QLatin1Char('/');
+    const auto stays = [&](const std::string& declared) {
+        if (declared.empty() || QDir::isAbsolutePath(QString::fromStdString(declared))) return false;
+        const auto file = QString::fromStdString(edi::linked_data_file(from, declared));
+        return !QDir::cleanPath(file).startsWith(inside);
+    };
+    bool linked = stays(staged.project->sequential_fit.data_dir);
+    for (const auto& experiment : staged.project->experiments) linked = linked || stays(experiment->data_path);
+    if (linked) return;
+    // The archive is already written: from here nothing may refuse the save, so whatever fails keeps the project
+    // working from the stage, where it already is.
+    QString root;
+    try {
+        root = QString::fromStdString(edi::fresh_archive_directory("saved"));
+    } catch (const std::exception&) {
+        return;
+    }
+    const QString folder = QDir(root).filePath(QFileInfo(staged.folder).fileName());
+    const std::string to = folder.toStdString();
+    try {
+        edi::detail::rename_directory_no_replace(from, to);
+    } catch (const std::exception&) {
+        // Another drive: copied, and the stage removed below with its root.
+        std::error_code error;
+        std::filesystem::copy(std::filesystem::path(from), std::filesystem::path(to),
+                              std::filesystem::copy_options::recursive, error);
+        if (error) {
+            try { edi::remove_archive_directory(root.toStdString()); } catch (...) {}  // NOLINT(bugprone-empty-catch)
+            return;  // the project works on from the stage, as before
+        }
+    }
+    // The old stage is temporary: one left behind goes with the other temporary folders.
+    try { edi::remove_archive_directory(staged.root.toStdString()); } catch (...) {}  // NOLINT(bugprone-empty-catch)
+    auto& project = *staged.project;
+    const auto moved = [&](std::string& path) {
+        if (path == from) path = to;
+    };
+    moved(project.path);
+    moved(project.metadata.path);
+    moved(project.scan_data_root);
+    if (staged.scan.listing) staged.scan.listing->relocate(staged.project, staged.folder, folder);
+    staged.root = root;
+    staged.folder = folder;
+}
+
 bool Session::sealed(const SaveOperation& operation, const Staged& staged) {
     if (const QString changed = project_ != nullptr && owns(operation)
                                     ? project_->carriedBytesDiffer(operation.inputs, staged.folder, staged.written)
@@ -1673,8 +1744,10 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
     std::error_code error;
     const fs::path to(destination.toStdString());
     // ADR-0137: the swap runs under the destination's lock, after any write left part way there is settled.
+    // Settled whether or not the destination is there: a stopped swap leaves its path empty with the earlier
+    // project kept beside it, and that project comes back before this one is placed.
     const std::shared_ptr<void> project_lock = edi::lock_project(destination.toStdString());
-    if (fs::is_directory(to, error)) edi::recover_project_writes(destination.toStdString());
+    edi::recover_project_writes(destination.toStdString());
     error.clear();
     const fs::file_status status = fs::symlink_status(to, error);
     // The folder keeps the permissions of the one it replaces, and a fresh one gets the usual ones, not the stage's
@@ -1725,58 +1798,19 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
         setLastError(tr("%1 changed after you chose to replace it; nothing was replaced.").arg(destination));
         return false;
     }
-    // The old folder goes into a new folder of this save's own beside it, made just now and private, so nothing put
-    // there by name later is what gets checked, moved back or removed.
-    fs::path holder = to;
-    holder += ".edi-replaced";
-    for (int n = 2; !fs::create_directory(holder, error); ++n) {
-        if (error || n > 100) {
-            setLastError(tr("%1 could not be replaced: no folder could be made beside it.").arg(destination));
-            return false;
-        }
-        holder = to;
-        holder += ".edi-replaced-" + std::to_string(n);
-    }
-    fs::permissions(holder, fs::perms::owner_all, fs::perm_options::replace, error);
-    const fs::path aside = holder / to.filename();
-    const QString asidePath = QString::fromStdString(aside.string());
-    const auto dropHolder = [&holder] {
-        std::error_code ignored;
-        fs::remove(holder, ignored);  // only when empty
-    };
-    if (const QString refused = move(to.string(), aside.string()); !refused.isEmpty()) {
-        dropHolder();
-        setLastError(tr("%1 could not be replaced: %2").arg(destination, refused));
+    // The old folder goes into the swap's own holder beside it, under its journal, until the stage is in its place
+    // (ADR-0137): a stop at any point leaves the old folder where the next open or save puts it back. What was moved
+    // aside must be the folder the user confirmed replacing, not one put there since.
+    const QString changed = tr("%1 changed after you chose to replace it; nothing was replaced.").arg(destination);
+    try {
+        edi::publish_folder(stage.toStdString(), to.string(), [&isApproved, &changed](const std::string& previous) {
+            if (!isApproved(QString::fromStdString(previous))) throw edi::IoError(changed.toStdString());
+        });
+    } catch (const std::exception& refusal) {
+        const QString why = QString::fromUtf8(refusal.what());
+        setLastError(why == changed ? changed : tr("%1 could not be replaced: %2").arg(destination, why));
         return false;
     }
-    // What was moved must be the folder the user confirmed replacing, not one put there since.
-    if (!isApproved(asidePath)) {
-        if (!move(aside.string(), to.string()).isEmpty()) {
-            setLastError(tr("%1 changed after you chose to replace it, and the folder it held is now %2; nothing was "
-                            "replaced.").arg(destination, asidePath));
-        } else {
-            dropHolder();
-            setLastError(tr("%1 changed after you chose to replace it; nothing was replaced.").arg(destination));
-        }
-        return false;
-    }
-    if (const QString refused = move(stage.toStdString(), to.string()); !refused.isEmpty()) {
-        if (!move(aside.string(), to.string()).isEmpty()) {
-            setLastError(tr("%1 could not be replaced, and the folder it held is now %2: %3")
-                             .arg(destination, asidePath, refused));
-        } else {
-            dropHolder();
-            setLastError(tr("%1 could not be replaced: %2").arg(destination, refused));
-        }
-        return false;
-    }
-    // Removed only while it is still the folder that was replaced.
-    if (!isApproved(asidePath)) {
-        qCWarning(lcApp, "the replaced folder %s changed and was left behind", aside.string().c_str());
-        return true;
-    }
-    fs::remove_all(holder, error);
-    if (error) qCWarning(lcApp, "the replaced folder %s was left behind: %s", aside.string().c_str(), error.message().c_str());
     return true;
 }
 
@@ -2565,6 +2599,7 @@ bool Session::createProjectImpl(const QString& name, const QString& description,
     }
     // Over a project folder already at the location, once the user chose Replace: the ordinary save writes into
     // it, so a refused write leaves the old project as it was (the owner, 2026-11-04).
+    if (!settleDestination(location)) return false;
     const QFileInfo existing(location);
     const bool replacing = replace && (existing.exists() || existing.isSymLink());
     bool saved = false;
@@ -2572,24 +2607,12 @@ bool Session::createProjectImpl(const QString& name, const QString& description,
     else if (!existing.isDir() || !QFileInfo::exists(existing.absoluteFilePath() + QStringLiteral("/project.edi")))
         setLastError(tr("%1 exists and is not a project folder; nothing was replaced.").arg(existing.absoluteFilePath()));
     else {
-        // Nothing of the old project survives (the owner, 2026-11-04): it moves aside, the new one is saved fresh in
-        // its place, and only then is the old one removed; a refused save puts it back as it was.
-        const QString place = existing.absoluteFilePath();
-        QString aside = place + QStringLiteral(".edi-replaced");
-        for (int n = 2; QFileInfo::exists(aside); ++n) aside = place + QStringLiteral(".edi-replaced-%1").arg(n);
-        if (!QDir().rename(place, aside)) {
-            setLastError(tr("The project %1 could not be replaced: it could not be moved aside").arg(existing.fileName()));
-        } else {
-            saved = saveProjectAsFresh(QUrl::fromLocalFile(place), false, false, false);
-            if (saved) {
-                QDir(aside).removeRecursively();
-            } else {
-                const QString why = last_error_;
-                QDir(place).removeRecursively();
-                QDir().rename(aside, place);
-                if (current()) setLastError(tr("The project %1 could not be replaced: %2").arg(existing.fileName(), why));
-            }
-        }
+        // Nothing of the old project survives (the owner, 2026-11-04): the new one is staged whole, then swapped for the
+        // old folder under the folder-swap journal (ADR-0137, publishStaged), which removes the old one only once the
+        // new one is in place. A refused save never touches it, and a stop at any point puts it back.
+        saved = saveProjectAsFresh(QUrl::fromLocalFile(existing.absoluteFilePath()), false, false, false, true);
+        if (!saved && current())
+            setLastError(tr("The project %1 could not be replaced: %2").arg(existing.fileName(), last_error_));
     }
     const QString error=current()?(saved?QString{}:last_error_):QStringLiteral("The original Create save owner changed");
     if (outcome) { outcome->error = error; outcome->saved = error.isEmpty(); outcome->path = originalCreated ? originalCreated->path() : QString{}; }
@@ -2804,6 +2827,15 @@ bool Session::projectDirectoryExists(const QString& path) const {
     try {
         const QFileInfo location(path);
         const auto source = path.toStdString();
+        if (!path.isEmpty() && !location.exists() && !location.isSymLink()) {
+            // A save stopped between its two moves leaves the folder absent and the project in its holder beside it
+            // (ADR-0137), where opening it puts it back.
+            const QString name = QFileInfo(QDir::cleanPath(path)).fileName();
+            return !name.isEmpty() && !location.absoluteDir()
+                                           .entryList({QLatin1Char('.') + name + QStringLiteral(".crysta-save-*")},
+                                                      QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot)
+                                           .isEmpty();
+        }
         return !path.isEmpty() && (location.isDir() || edi::is_project_archive(source) ||
                                    (location.isFile() && edi::is_imported_project_path(source)));
     } catch (...) {

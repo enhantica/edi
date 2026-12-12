@@ -20,7 +20,8 @@ from tests.fixtures.cif_import_baseline.canonical_positions import (
     restore_representative,
 )
 from tests.fixtures.cif_import_baseline.current_profile import schema_six
-from tests.fixtures.metadata_transition import shared_taurine
+from tests.fixtures.metadata_transition import latp_scan, shared_taurine
+from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
 
 BASE = Path(__file__).resolve().parents[2] / 'fixtures/cif_import_baseline'
 PINS = json.loads(gzip.decompress((BASE / 'readers-before.json.gz').read_bytes()))
@@ -45,12 +46,9 @@ def source_reader_values(row, original, data, expected):
     return expected
 
 
-@pytest.mark.parametrize('row', PINS['rows'], ids=lambda row: row['kind'] + ':' + row['path'])
-def test_main_reader_model_regression_pin_changes_only_published_parameter_state(tmp_path, row):
+def saved_reader_model(tmp_path, row, original, data):
     api = importlib.import_module(case.API)
     factory = api.StructureFactory if row['kind'] == 'structure' else api.ExperimentFactory
-    original = reference.source_path(row['path'])
-    data = wish_banks.read_source(original)
     source = original
     if not original.is_file():
         # The single-entity reader takes one file. Use the actual named block,
@@ -59,11 +57,25 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
         source.write_bytes(data)
     obj = factory.from_cif_path(source)
     project = case.attach(api, row['kind'], obj)
+    linked_latp = Path(row['path']) == latp_scan.EXPERIMENT
+    if linked_latp:
+        latp_scan.archived_experiment(data)
+        project.analysis.sequential_fit.data_dir = latp_scan.SCAN_DIR.as_posix()
     project.save_as(tmp_path / 'saved')
     folder = tmp_path / 'saved' / ('structures' if row['kind'] == 'structure' else 'experiments')
     files = list(folder.glob('*.edi'))
     assert len(files) == 1, 'The regression observer reads exactly its one imported entity'
-    actual = reference.normalized(files[0].read_text())
+    content = files[0].read_bytes()
+    if linked_latp:
+        content = latp_scan.saved_experiment(native_edi_bytes(content))
+    return reference.normalized(content.decode())
+
+
+@pytest.mark.parametrize('row', PINS['rows'], ids=lambda row: row['kind'] + ':' + row['path'])
+def test_main_reader_model_regression_pin_changes_only_published_parameter_state(tmp_path, row):
+    original = reference.source_path(row['path'])
+    data = wish_banks.read_source(original)
+    actual = saved_reader_model(tmp_path, row, original, data)
     expected = row['values']
     # Labelled regression pins: ADR-0092 rounds saved values and recalculates
     # current results; ADR-0106 fixes published parameters and infers absent letters.
