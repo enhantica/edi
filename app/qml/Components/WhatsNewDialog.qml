@@ -30,6 +30,28 @@ AppDialog {
         return unseen.length > 0 ? unseen : days.slice(0, 1);
     }
     readonly property var shownDays: updateMode || showAll ? days : newDays
+    readonly property var releaseSections: [
+        { name: "Added", heading: "➕ Added", icon: "ed:plus-circle" },
+        { name: "Changed", heading: "🔄 Changed", icon: "ed:sync" },
+        { name: "Fixed", heading: "🐞 Fixed", icon: "ed:bug" }
+    ]
+
+    function noteSections(text) {
+        const blocks = text.split(/^#{2,3} /m);
+        if (blocks.length === 1)
+            return null;
+        const sections = [];
+        for (const block of blocks.slice(1)) {
+            const newline = block.indexOf("\n");
+            if (newline < 0)
+                continue;
+            const heading = block.slice(0, newline).trim();
+            const section = releaseSections.find(item => heading === item.name || heading === item.heading);
+            if (section)
+                sections.push({ name: section.name, icon: section.icon, notes: block.slice(newline + 1).trim() });
+        }
+        return sections;
+    }
 
     // Keeps the newest date as seen, written to the settings file at once.
     function markSeen(date) {
@@ -147,6 +169,7 @@ AppDialog {
                     id: day
 
                     required property var modelData
+                    readonly property var sections: dialog.noteSections(modelData.text)
 
                     objectName: `whatsNew.day.${modelData.date}`
                     width: column.width
@@ -161,29 +184,42 @@ AppDialog {
                     }
 
                     NotesText {
-                        visible: !day.modelData.version
+                        visible: !day.modelData.version && day.sections === null
                         text: visible ? day.modelData.text : ""
                     }
 
                     Repeater {
-                        model: day.modelData.version ? day.modelData.text.split(/^### /m).filter(section => section.length > 0) : []
+                        model: day.sections || []
 
                         Column {
                             id: section
 
-                            required property string modelData
-                            readonly property int titleEnd: modelData.indexOf("\n")
+                            required property var modelData
 
                             width: day.width
                             spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
-                            EaElements.Label {
-                                font.bold: true
-                                text: section.modelData.slice(0, section.titleEnd)
+                            Row {
+                                spacing: EaStyle.Sizes.fontPixelSize * 0.5
+
+                                EaElements.Label {
+                                    readonly property var resolvedIcon: EaStyle.Fonts.icon(section.modelData.icon)
+
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    font.family: resolvedIcon.family
+                                    font.styleName: resolvedIcon.style
+                                    text: resolvedIcon.text
+                                }
+
+                                EaElements.Label {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    font.bold: true
+                                    text: section.modelData.name
+                                }
                             }
 
                             NotesText {
-                                text: section.modelData.slice(section.titleEnd + 1).trim()
+                                text: section.modelData.notes
                             }
                         }
                     }
