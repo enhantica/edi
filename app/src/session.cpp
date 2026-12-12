@@ -1211,6 +1211,15 @@ bool Session::saveAsWith(const SaveOperation& operation, const QUrl& directory) 
         if (!target || !owns(operation)) return false;
     }
     if (!planned(operation)) return queueReplan(operation), false;
+    // ADR-0137: the folder's lock is held from the copy to the swap, so no calc, fit or other writer changes the
+    // folder between them and loses its work to the swap.
+    std::shared_ptr<void> held;
+    try {
+        held = edi::lock_project(folder.toStdString());
+    } catch (const std::exception& refusal) {
+        setLastError(tr("%1 could not be written: %2").arg(folder, QString::fromUtf8(refusal.what())));
+        return false;
+    }
     Staged staged;
     if (!stageCopy(operation, "saved", {}, staged, QFileInfo(folder).absolutePath())) return false;
     const auto release = qScopeGuard([root = staged.root] { remove_archive_directory_quietly(root); });
@@ -1663,6 +1672,10 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
     namespace fs = std::filesystem;
     std::error_code error;
     const fs::path to(destination.toStdString());
+    // ADR-0137: the swap runs under the destination's lock, after any write left part way there is settled.
+    const std::shared_ptr<void> held = edi::lock_project(destination.toStdString());
+    if (fs::is_directory(to, error)) edi::recover_project_writes(destination.toStdString());
+    error.clear();
     const fs::file_status status = fs::symlink_status(to, error);
     // The folder keeps the permissions of the one it replaces, and a fresh one gets the usual ones, not the stage's
     // private ones.

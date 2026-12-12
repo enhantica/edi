@@ -1268,6 +1268,21 @@ def _documents_read(project: str, targets: list, state: tuple, texts: dict) -> d
     return read
 
 
+def _inputs_check(project: str, state: tuple, read: dict):
+    """The check calc's in-place write runs under the project's lock before anything moves.
+
+    The inputs must still be the ones calculated from (ADR-0137): every file of the project but the
+    documents written, which the write checks by their bytes.
+    """
+    written = {os.path.realpath(path) for path in read}
+
+    def unchanged() -> None:
+        if _without(_source_state(project), written) != _without(state, written):
+            raise ValueError(f'{project} changed while calc ran: run calc again')
+
+    return unchanged
+
+
 def _document_texts(state: tuple) -> dict[str, str]:
     """Each .edi document of a source state's files, by resolved path, as it reads now."""
     texts = {}
@@ -1355,6 +1370,7 @@ def run_calc(args: argparse.Namespace) -> int:
     )
     read = {} if output or args.dry else _documents_read(args.project, targets, state, texts)
     root = Path(_project_folder(args.project))
+
     staged = None
     made: list[Path] = []
     published = False
@@ -1371,7 +1387,15 @@ def run_calc(args: argparse.Namespace) -> int:
             if _source_state(args.project) != state:
                 raise ValueError(f'{args.project} changed while calc read it: run calc again')
             copy._save_as_silent(str(staged))
-        code = _calc(args, project, blocks, targets, started, staged, (read, root))
+        code = _calc(
+            args,
+            project,
+            blocks,
+            targets,
+            started,
+            staged,
+            (read, root, _inputs_check(args.project, state, read)),
+        )
         published = staged is not None
         return code
     finally:
@@ -1387,14 +1411,15 @@ def _write_series(
     targets: list,
     pending: list,
     staged: Path | None,
-    read: dict[Path, str],
-    root: Path,
+    source: tuple[dict[Path, str], Path, object],
 ) -> dict[Path, str]:
     """Write each experiment document's calculated series, into the staged copy if there is one.
 
     In place, each document's series go into the text ``read`` holds for it, read with the
-    project, and the write refuses a document another writer has changed since (ADR-0137).
+    project, and the write refuses a document another writer has changed since, or any other file
+    of the project changed since it was read (ADR-0137).
     """
+    read, root, unchanged = source
     if staged is not None:
         root = staged
         targets = [
@@ -1419,6 +1444,7 @@ def _write_series(
             newline='',
             based_on=[read[path] for path in documents] if staged is None else None,
             rebase=lambda index, current: edi._with_calculated_series(current, banks[index]),
+            check=unchanged if staged is None else None,
         )
     return documents
 
@@ -1430,11 +1456,12 @@ def _calc(
     targets: list,
     started: float,
     staged: Path | None,
-    source: tuple[dict[Path, str], Path],
+    source: tuple[dict[Path, str], Path, object],
 ) -> int:
     """Calculate, write the series, publish a staged --output copy, and report.
 
-    ``source`` holds the documents as read with the project, by path, and the project folder.
+    ``source`` holds the documents as read with the project, by path, the project folder and the
+    check its in-place write runs under the project's lock.
     """
     # ADR-0040: an experiment in auto background mode estimates its points or terms first when
     # its data or settings changed. The estimate is used in memory only, as crysta's calc does:
@@ -1462,7 +1489,7 @@ def _calc(
         if not args.dry:
             values = (experiment.data.axis(), calculated)
             pending.append((index, experiment.name, values))
-    documents = _write_series(project, blocks, targets, pending, staged, *source)
+    documents = _write_series(project, blocks, targets, pending, staged, source)
     if staged is not None:
         _publish(staged, str(args.output))
     elapsed_ms = (time.perf_counter() - started) * 1000.0

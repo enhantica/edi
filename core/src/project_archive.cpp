@@ -304,6 +304,10 @@ static void write_project_archive_impl(const std::string& directory, const std::
                       " inside the project folder it archives");
     }
     const bool h5 = h5_name(target);
+    // ADR-0137: the members are read under the project's lock, after any write left part way is settled, so the
+    // archive holds one state of the folder.
+    const std::shared_ptr<void> held = lock_project(directory);
+    recover_project_writes(directory);
     const std::string bytes = h5 ? std::string() : project_archive_bytes(directory);
     // Every save writes its draft in a folder of its own beside the archive (ADR-0137): a draft two saves of the
     // same archive shared could be renamed into place while the other still writes it. Replacing or fresh, only
