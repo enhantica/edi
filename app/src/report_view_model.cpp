@@ -124,20 +124,12 @@ void ReportViewModel::refresh() {
     publish(published_writes_pdf_, writesPdf(), &ReportViewModel::writesPdfChanged);
     publish(published_writes_cif_, writesCif(), &ReportViewModel::writesCifChanged);
     dirty_ = true;
-    if (active_) EDI_UI_TRACE("view-invalidation", traceViewState());
+    EDI_UI_TRACE("view-invalidation", traceViewState());
     // A hidden page waits: its saved reports' states need the model, and building it for every change of a running
     // scan made each fitted dataset rebuild the whole report. The page builds once when shown (setActive); a build
     // running when the change came is superseded.
     if (!active_) {
         withdrawBuilds();
-        // Each change the hidden page misses is a generation of its own, as the evolution view's are; the build
-        // when shown takes the next one.
-        wanted_->store(++build_generation_);
-#if EDI_UI_INSTRUMENTATION
-        QJsonObject missed = traceViewState();
-        missed.insert("generation", static_cast<qint64>(build_generation_));
-        EDI_UI_TRACE("view-invalidation", missed);
-#endif
 #if EDI_UI_INSTRUMENTATION
         if (ui_trace_series_work()) {
             if (const auto* session = project_.scanSession()) {
