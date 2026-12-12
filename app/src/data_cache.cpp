@@ -18,9 +18,11 @@ void DataCache::refresh() {
     edi::online::evict(edi::online::default_cache_limit, {});
     edi_app::web_data_cache::evict();  // the browser's kept copies, under their own limit
     const auto bytes = static_cast<qint64>(edi::online::cache_size());
-    const QString next = QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeSIFormat);
-    if (next == size_) return;
+    // A decimal point whatever the system's locale, as every number the app shows.
+    const QString next = QLocale::c().formattedDataSize(bytes, 1, QLocale::DataSizeSIFormat);
+    if (next == size_ && bytes == bytes_) return;
     size_ = next;
+    bytes_ = bytes;
     emit sizeChanged();
 }
 

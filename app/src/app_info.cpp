@@ -1032,11 +1032,12 @@ QList<edi_app::TagChip> ApplicationInfo::sourceKindTags(const QStringList& kinds
         QString icon;
         const char* tone;
     };
-    // The icons of the app bar's Project, Structure and Experiment pages and of the Measured data group.
+    // The icons of the app bar's Project, Structure and Experiment pages and of the Measured data group; the tones the
+    // Examples list gives the same kinds (an experiment's type tags, a project's workflow tags).
     const Kind known[] = {{"structure", tr("Structures"), QStringLiteral("ed:structure"), "structure"},
-                          {"experiment", tr("Experiments"), QStringLiteral("ed:experiment"), "technique"},
+                          {"experiment", tr("Experiments"), QStringLiteral("ed:experiment"), "type"},
                           {"data", tr("Measured data"), QString::fromStdString(edi::category_icon("data")), "neutral"},
-                          {"project", tr("Projects"), QStringLiteral("ed:project"), "mode"}};
+                          {"project", tr("Projects"), QStringLiteral("ed:project"), "workflow"}};
     QList<edi_app::TagChip> tags;
     for (const QString& kind : kinds) {
         for (const Kind& k : known) {
@@ -12942,7 +12943,7 @@ qreal ApplicationInfo::sessionBrowserButtonsWidth(QObject* panel, QObject* butto
 
 QString ApplicationInfo::fileSizeKilobytes(qint64 bytes) const {
     if(bytes<0)return tr("Size unavailable");
-    return tr("%1 KB").arg(QLocale().toString(static_cast<double>(bytes)/1000.0,'f',1));
+    return tr("%1 KB").arg(QString::number(static_cast<double>(bytes) / 1000.0, 'f', 1));
 }
 
 namespace {

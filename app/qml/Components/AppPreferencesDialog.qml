@@ -176,7 +176,9 @@ AppDialog {
         }
     }
 
-    readonly property real columnSpacing: EaStyle.Sizes.fontPixelSize * 2
+    // Side by side fields and buttons as far apart as the sidebar's paired buttons, as Excluded regions'
+    // Add and Estimate (the owner, 2026-12-12).
+    readonly property real columnSpacing: EaStyle.Sizes.fontPixelSize
     readonly property real rowSpacing: EaStyle.Sizes.fontPixelSize
     readonly property real labelSpacing: EaStyle.Sizes.fontPixelSize * 0.3
     readonly property real contentRowWidth: Math.max(0, pages.availableWidth)
@@ -709,7 +711,7 @@ AppDialog {
                                         required property var modelData
                                         label: modelData.label
                                         icon: modelData.glyph
-                                        ink: EaStyle.Colors.isDarkPalette ? modelData.dark : modelData.light
+                                        ink: (EaStyle.Colors.isDarkPalette ? modelData.dark : modelData.light) || EaStyle.Colors.themeForeground
                                     }
                                 }
                             }
@@ -760,28 +762,24 @@ AppDialog {
                     }
                 }
             }
-            FieldButton {
-                objectName: "preferences.online.sources.add"
-                text: qsTr("Add online source")
-                fontIcon: "ed:add-an-item"
-                ToolTip.text: qsTr("Add a collection to search: a URL holding an index.json and the files it names")
-                onClicked: Session.onlineSources.add()
-            }
-            // Linked measured data is kept here for offline use (ADR-0130): its size and Clear, as Updates shows its
-            // status beside its button.
-            Field {
-                label: qsTr("Data cache")
-                ReadOnlyField {
-                    objectName: "preferences.dataCache"
-                    text: DataCache.size
+            // Add a source, and beside it Clear for the linked measured data kept for offline use (ADR-0130), its size in
+            // the label (the owner, 2026-12-12).
+            TabRow {
+                FieldButton {
+                    objectName: "preferences.online.sources.add"
+                    text: qsTr("Add online source")
+                    fontIcon: "ed:add-an-item"
+                    ToolTip.text: qsTr("Add a collection to search: a URL holding an index.json and the files it names")
+                    onClicked: Session.onlineSources.add()
                 }
-            }
-            FieldButton {
-                objectName: "preferences.dataCache.clear"
-                text: qsTr("Clear data cache")
-                fontIcon: "ed:eraser"
-                ToolTip.text: qsTr("Delete the downloaded copies of linked data; a project downloads them again when it needs them")
-                onClicked: DataCache.clear()
+                FieldButton {
+                    objectName: "preferences.dataCache.clear"
+                    enabled: !DataCache.empty
+                    text: DataCache.empty ? qsTr("Clear data cache") : qsTr("Clear data cache (%1)").arg(DataCache.size)
+                    fontIcon: "ed:eraser"
+                    ToolTip.text: qsTr("Delete the downloaded copies of linked data; a project downloads them again when it needs them")
+                    onClicked: DataCache.clear()
+                }
             }
         }
 
@@ -1249,7 +1247,6 @@ AppDialog {
                 Field {
                     label: " "
                     TabRow {
-                        spacing: dialog.rowSpacing
                         EaElements.SideBarButton {
                             objectName: "preferences.openSettingsFolder"
                             visible: !WebFiles.available
