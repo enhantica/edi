@@ -31,9 +31,21 @@ AppDialog {
     }
     readonly property var shownDays: updateMode || showAll ? days : newDays
     readonly property var releaseSections: [
-        { name: "Added", heading: "➕ Added", icon: "fa-solid:plus-circle" },
-        { name: "Changed", heading: "🔄 Changed", icon: "fa-solid:sync" },
-        { name: "Fixed", heading: "🐞 Fixed", icon: "fa-solid:bug" }
+        {
+            name: "Added",
+            heading: "➕ Added",
+            icon: "fa-solid:plus-circle"
+        },
+        {
+            name: "Changed",
+            heading: "🔄 Changed",
+            icon: "fa-solid:sync"
+        },
+        {
+            name: "Fixed",
+            heading: "🐞 Fixed",
+            icon: "fa-solid:bug"
+        }
     ]
 
     function noteSections(text) {
@@ -48,7 +60,11 @@ AppDialog {
             const heading = block.slice(0, newline).trim();
             const section = releaseSections.find(item => heading === item.name || heading === item.heading);
             if (section)
-                sections.push({ name: section.name, icon: section.icon, notes: block.slice(newline + 1).trim() });
+                sections.push({
+                    name: section.name,
+                    icon: section.icon,
+                    notes: block.slice(newline + 1).trim()
+                });
         }
         return sections;
     }
