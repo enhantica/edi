@@ -60,8 +60,9 @@ T.TextField {
         width: control.width - (control.leftPadding + control.rightPadding)
         height: control.height - (control.topPadding + control.bottomPadding)
         text: control.placeholderText
+        // The size of the typed text, in the placeholder grey (ADR-0140).
         font.family: control.font.family
-        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+        font.pixelSize: control.font.pixelSize
         color: control.placeholderTextColor
         verticalAlignment: control.verticalAlignment
         elide: Text.ElideRight
