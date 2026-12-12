@@ -297,6 +297,12 @@ and lets binarycreator attach its metadata to the smaller executable.
 The archive step signs the final bundle, and the protocol and installed
 application checks exercise installation, updating and removal.
 
+**Amended 2026-12-12:** Qt replaced the 4.11.0 archives in its online repository with 4.11.1, and
+the 4.11.1 macOS archive holds x86_64 binaries only. The installer must run natively on Apple
+Silicon, without Rosetta (owner). macOS therefore stays on 4.11.0, downloaded from an unmodified
+copy of Qt's file in the `edi-download` releases; its SHA-256 matches the pin Qt's own download
+satisfied. Windows and Linux use 4.11.1.
+
 ## Downloadable component compression
 
 The online component repository uses Qt Installer Framework's normal compression
