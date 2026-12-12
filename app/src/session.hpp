@@ -402,6 +402,8 @@ class Session : public QObject {
     // A fittable parameter's sidebar title (Fractional x, Moment |M|), the long form of its column's header; empty for
     // an item with no row in app/data/parameter_names.tsv.
     Q_INVOKABLE QString parameterTitle(const QString& uid, const QString& variant = QString()) const;
+    // The dictionary's description of the item, for a tooltip that explains more than the name.
+    Q_INVOKABLE QString description(const QString& uid) const;
     Q_INVOKABLE QString optionLabel(const QString& uid, const QString& token) const;
     Q_INVOKABLE QString optionTooltip(const QString& uid, const QString& token) const;
     Q_INVOKABLE QUrl documentationUrl(const QString& uid) const;

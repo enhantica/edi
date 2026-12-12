@@ -133,6 +133,7 @@ WorkflowPage {
             }
             PolyhedraGroup {
                 options: page.project ? page.project.structureViewOptions : null
+                controller: page.pageViewItem ? page.pageViewItem.structureController : null
             }
         }
     }

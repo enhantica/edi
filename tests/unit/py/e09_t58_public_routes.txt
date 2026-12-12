@@ -547,6 +547,7 @@ ExpandedAtomSites.site_symmetry	other-public
 ExpandedAtomSites.u_iso	other-public
 Geom	other-public
 Geom.bond_distance_inc	other-public
+Geom.bond_rules	other-public
 Geom.min_bond_distance_cutoff	other-public
 GeomBond	other-public
 GeomBond.atom_site_label_1	other-public

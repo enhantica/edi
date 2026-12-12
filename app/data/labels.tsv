@@ -506,7 +506,7 @@ fitting_mode.type=joint	Joint: all patterns as one fit
 fitting_mode.type=sequential	Sequential: each from the previous		
 fitting_mode.type=single	Single experiment		
 geom	Bond settings		ruler-combined
-geom.bond_distance_inc	Tolerance		
+geom.bond_distance_inc	Bond length margin		
 geom.min_bond_distance_cutoff	Minimum distance		
 geom_bond	Bonds		grip-lines
 geom_bond.atom_site_label_1	Site 1		

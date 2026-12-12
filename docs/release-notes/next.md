@@ -26,6 +26,8 @@
 - Learn to fit crystallite size and strain with the LaMnO₃ lesson. `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
 - Load FullProf, GSAS-II, GSAS, MAUD or CIF instrument resolution files with values fixed until freed. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Save a calibrated instrument in FullProf, GSAS-II or CIF format. `desktop` `py` <!-- interfaces: desktop,python -->
+- Set, switch off or reset to automatic the bond lengths of each element pair in Bond settings. `desktop` `web` <!-- interfaces: desktop,web -->
+- List and set element-pair bond lengths from Python and both command lines. `py` `cli-py` `cli` <!-- interfaces: python,cli-python,cli-standalone -->
 
 ## 🔄 Changed
 
@@ -45,6 +47,8 @@
 - Fit reports show magnetic intensities and magnetic reflection ticks. `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
 - Each multi-bank example uses one experiment and keeps each bank’s own calibration and background. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Parameters have new names: a sidebar field shows a word and a symbol (Length a, Gauss U, Size G), the Analysis table a short name without program codes (μR/λ for ABSCOR1, η₀ for Eta0), and a tooltip the full name; every text takes its colour and size from one set of text roles, darker and easier to read in both themes `desktop` `web` <!-- interfaces: desktop,web -->
+- Polyhedra are drawn only around cations with 4 to 6 nearest anions, so a perovskite’s A site stays a sphere. `desktop` `web` <!-- interfaces: desktop,web -->
+- Tolerance in Bond settings is now called Bond length margin. `desktop` `web` <!-- interfaces: desktop,web -->
 
 ## 🐞 Fixed
 

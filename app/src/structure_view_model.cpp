@@ -1486,6 +1486,7 @@ void StructureViewModel::setMinBondDistance(double distance) {
     }
     emit minBondDistanceChanged();
     emit bondsChanged();
+    emit bondPairsChanged();
 }
 
 void StructureViewModel::setBondDistanceIncrement(double increment) {
@@ -1494,6 +1495,52 @@ void StructureViewModel::setBondDistanceIncrement(double increment) {
     }
     emit bondDistanceIncrementChanged();
     emit bondsChanged();
+    emit bondPairsChanged();
+}
+
+QList<BondPairView> StructureViewModel::bondPairs() const {
+    QList<BondPairView> out;
+    std::vector<edi::BondPairRow> rows;
+    try {
+        rows = edi::bond_pair_rows(structure_);
+    } catch (const std::invalid_argument&) {
+        return out;  // a `_geom` the bond rule refuses: no automatic range to show
+    }
+    for (const edi::BondPairRow& row : rows) {
+        BondPairView view;
+        view.element1 = QString::fromStdString(row.pair.first);
+        view.element2 = QString::fromStdString(row.pair.second);
+        view.minDistance = row.rule.min_distance;
+        view.maxDistance = row.rule.max_distance;
+        view.enabled = row.rule.enabled;
+        view.overridden = row.overridden;
+        view.automaticMin = row.automatic_min;
+        view.automaticMax = row.automatic_max;
+        out.append(view);
+    }
+    return out;
+}
+
+void StructureViewModel::setBondRule(const QString& element1, const QString& element2, double minDistance,
+                                     double maxDistance, bool enabled) {
+    const edi::ElementPair pair = edi::element_pair(element1.toStdString(), element2.toStdString());
+    const edi::BondRule rule{minDistance, maxDistance, enabled};
+    const auto held = structure_.geom.bond_rules->find(pair);
+    if (edi::bond_rule_refusal(pair, rule).empty() &&
+        (held == structure_.geom.bond_rules->end() || !(held->second == rule))) {
+        editor_.apply_undoable(edi::Edit::bond_rule(structure_, pair, rule));
+    }
+    emit bondsChanged();
+    emit bondPairsChanged();
+}
+
+void StructureViewModel::resetBondRule(const QString& element1, const QString& element2) {
+    const edi::ElementPair pair = edi::element_pair(element1.toStdString(), element2.toStdString());
+    if (structure_.geom.bond_rules->contains(pair)) {
+        editor_.apply_undoable(edi::Edit::bond_rule(structure_, pair, std::nullopt));
+    }
+    emit bondsChanged();
+    emit bondPairsChanged();
 }
 
 QVariantList StructureViewModel::bonds() const {
@@ -1566,6 +1613,7 @@ void StructureViewModel::sync() {
     emit minBondDistanceChanged();
     emit bondDistanceIncrementChanged();
     emit bondsChanged();
+    emit bondPairsChanged();
     syncCalcMethod();
     const auto hidden = hidden_categories(structure_);
     categories_->setHidden(hidden);

@@ -3781,6 +3781,10 @@ QString Session::parameterTitle(const QString& uid, const QString& variant) cons
     return names != nullptr ? QString(names->sidebar).replace(QLatin1String("%1"), label(uid, variant)) : QString();
 }
 
+QString Session::description(const QString& uid) const {
+    return from_bridge([&] { return edi::shown_description(uid.toStdString()); });
+}
+
 QString Session::optionLabel(const QString& uid, const QString& token) const {
     return from_bridge([&] { return edi::option_label(uid.toStdString(), token.toStdString()); }, token);
 }
