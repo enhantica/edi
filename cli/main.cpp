@@ -214,8 +214,8 @@ void fit(const std::string& source, const std::string& output, bool dry,
         try {
             edi::save_project_as(project, stage.string());
         } catch (...) {
-            std::error_code ignored;
-            std::filesystem::remove_all(stage, ignored);
+            std::error_code cleanup;
+            std::filesystem::remove_all(stage, cleanup);
             remove_made(made);
             throw;
         }
