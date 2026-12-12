@@ -175,6 +175,8 @@ nav:
           - "ADR-0135 Instrument files per bank": dev/adrs/0135-instrument-files-per-bank.md
           - "ADR-0136 GSAS measured data files": dev/adrs/0136-gsas-measured-data-files.md
           - "ADR-0137 In-place project writes": dev/adrs/0137-in-place-project-writes.md
+          - "ADR-0139 Parameter names": dev/adrs/0139-parameter-names.md
+          - "ADR-0140 Text roles": dev/adrs/0140-text-roles.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md

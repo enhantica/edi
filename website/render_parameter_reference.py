@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import html
 import json
@@ -260,11 +261,24 @@ def explanation(item: dict) -> str:
     return plain(item['description'])
 
 
+@functools.cache
+def owner_names() -> dict[str, list[str]]:
+    """The app's names of each fittable parameter, by uid: full, Analysis and sidebar (edi ADR-0139)."""
+    rows = (ROOT.parent / 'app/data/parameter_names.tsv').read_text(encoding='utf-8').splitlines()[1:]
+    return {row.split('\t')[0]: row.split('\t')[1:] for row in rows if row and '@' not in row.split('\t')[0]}
+
+
 def _gui_name(item: dict, lookup: dict, glyphs: dict, rules: list) -> str:
     category = item['category']
     label = plain(item['label'])
     if not item['parameter']:
         return label
+    sidebar = ''
+    named = owner_names().get(item['uid'])
+    if named:
+        # The Analysis table's name, and the sidebar's title where it differs (the app's own names).
+        table, title = (plain(text.replace('%1', item['label'])) for text in named[1:])
+        label, sidebar = table, title if title != table else ''
     block_icon = (
         'ed:structure' if category in STRUCTURE else 'microscope' if category in EXPERIMENT else ''
     )
@@ -276,6 +290,7 @@ def _gui_name(item: dict, lookup: dict, glyphs: dict, rules: list) -> str:
         + '</span><span class="ed-icon-text">'
         + label
         + '</span></span>'
+        + (f'<br><small>Sidebar: {sidebar}</small>' if sidebar else '')
     )
 
 
