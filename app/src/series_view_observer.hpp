@@ -58,6 +58,7 @@ class SeriesViewObserver final : public QObject {
         qint64 exposure_frame = -1;
         bool observed_shown = false;
         bool after_show = false;
+        QString pending_state;  // the last unfinished catch-up state written to the app log
     };
     struct EvolutionObservation {
         qint64 last_upload = 0;

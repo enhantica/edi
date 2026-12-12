@@ -779,6 +779,18 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
         const bool finished = view.before_show && complete_counters && settled &&
             (changed ? consumed_requested_input && wanted == view.input_generation && refreshes == 1 && uploads == 1
                      : refreshes == 0 && uploads == 0);
+        if (!finished) {
+            // Why a shown view has not settled its catch-up yet, written once per change of state to the app log.
+            const QString state = QStringLiteral("before %1 counters %2 settled %3 consumed %4 refreshes %5 uploads %6 "
+                                                 "input %7 wanted %8")
+                                      .arg(view.before_show).arg(complete_counters).arg(settled)
+                                      .arg(consumed_requested_input).arg(refreshes).arg(uploads)
+                                      .arg(view.input_generation).arg(wanted);
+            if (state != view.pending_state) {
+                view.pending_state = state;
+                qInfo("series check: %s (%s) waits: %s", qPrintable(view.id), qPrintable(view.type), qPrintable(state));
+            }
+        }
         if (view.observed_shown && !finished) continue;
         // The current source is independently re-read after a frame in which the view remained actually exposed.
         SeriesInputs inputs(project_, index_digest_);
@@ -788,6 +800,12 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
         if (!view.observed_shown) {
             view.observed_shown = true;
             EDI_UI_TRACE("show", row);
+        }
+        if (finished && (presented_source.isEmpty() || presented_source != view.input_hash) &&
+            view.pending_state != QLatin1String("source")) {
+            view.pending_state = QStringLiteral("source");
+            qInfo("series check: %s (%s) waits: the shown input differs from the last sampled one", qPrintable(view.id),
+                  qPrintable(view.type));
         }
         if (finished && !presented_source.isEmpty() && presented_source == view.input_hash) {
             row.insert("generation", view.input_generation);
