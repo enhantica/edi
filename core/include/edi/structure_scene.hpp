@@ -2,7 +2,10 @@
 #ifndef EDI_STRUCTURE_SCENE_HPP
 #define EDI_STRUCTURE_SCENE_HPP
 
+#include "edi/bond_rule.hpp"
+
 #include <array>
+#include <map>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -111,6 +114,8 @@ struct SceneSource {
     // The sites that stand for the crystal's asymmetric unit (for a magnetic structure, its parent group's; empty when
     // every listed site does), and the sites that carry a moment.
     std::set<std::string> crystal_sites, magnetic_sites;
+    // `_geom_bond_rule`: a pair's rule also decides which of its atoms are in a polyhedron's first shell.
+    std::map<ElementPair, BondRule> bond_rules;
 };
 // Owner thread. Reads the stored geometry only while `structure.geometry_current()` is true, and never
 // computes it; otherwise the source has `current` false and no column.
@@ -124,9 +129,11 @@ struct SceneOptions {
     AtomSubset atoms = AtomSubset::All;
     bool bonds = true, cell = true, axes = true, labels = false;
     // Coordination polyhedra, as VESTA and Jmol define them: round each centre atom with at least four corner atoms
-    // near it, in its colour or grey. The centres and corners are element symbols; no centre given means every element
-    // that is not a corner (the cations), no corner given means the usual anions (N, O, F, S, Cl, Se, Br, Te, I). A
-    // corner is near within `polyhedra_max_distance` Angstrom, or, at 0, when the bond cut-offs bond it to the centre.
+    // near it, in its colour or grey. The centres and corners are element symbols; no corner given means the usual
+    // anions (N, O, F, S, Cl, Se, Br, Te, I). A corner is near within `polyhedra_max_distance` Angstrom, or, at 0, in
+    // the centre's first coordination shell: within 1.3 times its nearest centre-corner distance, or a bond rule's
+    // range (crysta ADR-0074 A5). No centre given means the cations with 4 to 6 such neighbours, or, when none has,
+    // the element of the least coordinated cation.
     bool polyhedra = false;
     std::set<std::string> polyhedra_centres, polyhedra_corners;
     double polyhedra_max_distance = 0.0;
@@ -215,6 +222,7 @@ struct StructureScene {
     std::vector<SceneLabel> labels;
     std::vector<SceneMoment> moments;
     std::vector<ScenePolyhedron> polyhedra;
+    std::vector<std::string> polyhedra_centres;  // the centre elements used, declared or chosen, sorted
     MomentColours moment_colours = MomentColours::GreyedAtom;  // as the options asked
     MomentView moment_view = MomentView::ThroughAtom;          // as the options asked
     std::vector<SceneLegendEntry> legend;
