@@ -1404,7 +1404,7 @@ def run_calc(args: argparse.Namespace) -> int:
     # The source's state, the load and the --output copy are taken under one hold of the project's
     # lock, after a stopped writer's leftovers are settled (ADR-0137): no writer runs between them.
     # It is let go before the calculation, which other writers need not wait for.
-    held = None if args.dry or not folder.is_dir() else edi._ProjectLock(str(folder))
+    held = None if args.dry or not folder.is_dir() else _native._ProjectLock(str(folder))
     try:
         return _run_calc_held(args, started, held)
     finally:
