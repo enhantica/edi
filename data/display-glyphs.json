@@ -587,8 +587,10 @@
     "core/src/adapter.cpp",
     "core/src/nexus_read.cpp",
     "core/src/presentation.cpp",
+    "crysta:src/bindings/bind_model.cpp",
     "crysta:src/core/magnetic.cpp",
-    "crysta:src/core/magnetic_modes.cpp"
+    "crysta:src/core/magnetic_modes.cpp",
+    "crysta:src/core/model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -2421,8 +2423,7 @@
    "code": "U+2192",
    "font": "Edi Sans",
    "sites": [
-    "core/src/fit_sequence.cpp",
-    "data/changelog.md"
+    "core/src/fit_sequence.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
