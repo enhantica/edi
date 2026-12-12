@@ -3723,8 +3723,8 @@ std::optional<DemoDriver::ContentSelection> DemoDriver::trace_content_selection(
             if (ui_trace_ms() - pending.issued_ms < kFrameWaitMs) return false;
             // Leave the actual observation in the trace and allow the replay to diagnose this incomplete view.
             EDI_UI_TRACE("content-not-settled", {{"request", pending.request}, {"area", area}, {"kind", visit->kind},
-                                                 {"observation", observation}, {"source", sample.source},
-                                                 {"binding", sample.binding}});
+                                                 {"observation", observation}, {"accepted", accepted},
+                                                 {"source", sample.source}, {"binding", sample.binding}});
         }
         if (!sample.source.isEmpty()) selection.sources.insert(area, sample.source);
         if (!sample.binding.isEmpty()) selection.bindings.insert(sample.role, sample.binding);
